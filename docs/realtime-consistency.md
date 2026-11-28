@@ -68,7 +68,7 @@ found.
 | Chat: conversations list (W M) | journal, every `Welcome`, `aheadOf` by `lastSeq` | — | |
 | Chat: timeline (W M) | journal, `seq`, union by ID, catch-up by `lastSeq` | — | |
 | Chat: unread totals, read cursors, typing, calls (W M) | version counter, forward-only cursors, `asOf` | — | |
-| Notifications: inbox, badge (W M) | cancel + reread, every `Welcome` | the list's own read overwrites a newer pushed unread count | #533 |
+| Notifications: inbox, badge (W M) | cancel + reread, every `Welcome`; a page's counts through `pushAfter` | — | |
 | Friends (W M) | reread on pushes, every `Welcome`; forgetters on removal | — | |
 | Notes: timelines (W M) | hints on every `Welcome`, a look after the first page | — | |
 | Notes: card topic (W M) | read again on `onSubscribed` and on refusal, batched | — | |
@@ -89,7 +89,7 @@ found.
 | School: own session (W M) | timer `serverTime` | a stopped session comes back until the heartbeat fails | #531 |
 | Wallet: balance (W M) | `revision`, every `Welcome` | — | |
 | Wallet: ledger, purchases, payouts (W M) | journal, status stages, every `Welcome` | — | |
-| Ask (W M) | `setQueryData`, every `Welcome` | a new question drops out of the inbox and badge | #535 |
+| Ask (W M) | journal, every `Welcome` | — | |
 | Quest (W M) | journal, `totalXp`, every `Welcome` | — | |
 | Emoji catalogue (W M) | `version`, `onSubscribed` sync | the sync on `onSubscribed` joins one read before it | #537 |
 | Engagement, counters (W) | `setQueryData`, every `Welcome` | counts go back to an older read | #541 |
