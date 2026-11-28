@@ -131,7 +131,7 @@ test.describe("mini apps", () => {
       path: "/",
       scopes: ["profile", "friends"],
     });
-    const yui = await createAccount(request, "ゆい");
+    const yui = await createAccount(request, "yui");
     await befriend(request, me, yui);
     const conversationId = await directWith(request, me, yui);
     await rpc(
@@ -169,7 +169,7 @@ test.describe("mini apps", () => {
     await frameOf(page).getByRole("button", { name: "友達をえらぶ" }).click();
     const picker = page.getByRole("dialog");
     await expect(picker).toContainText("友達をえらぼう");
-    await picker.getByRole("button", { name: /ゆい/ }).click();
+    await picker.getByRole("button", { name: /yui/ }).click();
     await picker.getByRole("button", { name: "1人をわたす" }).click();
     await expect(frameOf(page).locator("#each")).toHaveText("¥6,000");
     await page.screenshot({ path: testInfo.outputPath("mini-app.png") });

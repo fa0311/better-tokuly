@@ -42,7 +42,12 @@ export async function serveSample({
     const path = new URL(request.url ?? "/", "http://sample").pathname;
     void respond(path, hostOrigins, pages).then(
       ({ status, type, body }) => {
-        response.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+        response.writeHead(status, {
+          "content-type": type,
+          "cache-control": "no-store",
+          // The frame's origin is opaque, so even its own module scripts are CORS requests.
+          "access-control-allow-origin": "*",
+        });
         response.end(body);
       },
       () => {

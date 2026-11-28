@@ -52,8 +52,9 @@ clients draw it as the mini app's card. Opening it loads
 - **Sandbox.** `sandbox="allow-scripts allow-forms"`: an opaque origin
   (no cookies or storage of any site, no access to the page around it), no
   top navigation, pop-ups or dialogs. `allow=""`: no powerful features.
-  `allow-same-origin` stays off; a mini app talks to its server with CORS
-  without credentials.
+  `allow-same-origin` stays off; everything a mini app fetches, its own
+  module scripts included, is a CORS request from origin `null`, so its
+  server answers with `Access-Control-Allow-Origin: *` and no credentials.
 - **Pinned origin.** `frame-src` holds the approved origin, so neither the
   mini app nor anything it links to can turn the frame into another site.
   Launch URLs are `https`, on a domain that is not Tokuly's or under it.
