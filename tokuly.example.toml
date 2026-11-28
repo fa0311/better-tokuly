@@ -1802,8 +1802,8 @@
 # (TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE; restart: api, worker)
 # webhook_allow_private = false
 
-# Development and tests: let a mini app's launch URL be `http://` on a loopback address. Refused
-# in production.
+# Development and tests: let a mini app's launch URL be `http://` on a loopback address. Refused in
+# production.
 # (TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK; restart: api, worker)
 # mini_app_allow_loopback = false
 
