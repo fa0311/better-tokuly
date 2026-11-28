@@ -83,6 +83,25 @@ async fn forged_signatures_change_nothing() {
     parts.uri = inbox.parse().unwrap();
     assert_eq!(ctx.send(axum::http::Request::from_parts(parts, body)).await.status, 401);
 
+    // Signed for another server: a recording of what its inbox got, replayed here.
+    let abroad = url::Url::parse(&format!("https://elsewhere.example{inbox}")).unwrap();
+    let body = follow.to_string().into_bytes();
+    let mut recorded = axum::http::Request::post(&inbox).header("content-type", "application/activity+json");
+    for (name, value) in tokuly_federation::signatures::sign_request(
+        &remote.key("mallory"),
+        &remote.key_id("mallory"),
+        &axum::http::Method::POST,
+        &abroad,
+        Some(&body),
+        "application/activity+json",
+        chrono::Utc::now(),
+    )
+    .unwrap()
+    {
+        recorded = recorded.header(name, value);
+    }
+    assert_eq!(ctx.send(recorded.body(axum::body::Body::from(body)).unwrap()).await.status, 401);
+
     // The actor's document shows another key than the one that signed.
     remote.impersonate("eve");
     let follow_eve = remote.follow("eve", &ctx.actor_url(&yui));

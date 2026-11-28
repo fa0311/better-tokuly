@@ -255,8 +255,9 @@ impl Federation {
         Ok(due.len())
     }
 
-    /// Drops settled deliveries after a week, and accounts that were turned
-    /// off once nothing is left to tell their followers' servers.
+    /// Drops settled deliveries after a week, accounts that were turned off
+    /// once nothing is left to tell their followers' servers, and what was
+    /// kept of other servers' accounts that follow nobody here.
     pub(crate) async fn purge(&self) -> AppResult<()> {
         sqlx::query(
             "DELETE FROM federation_deliveries WHERE next_attempt_at IS NULL AND status NOT IN ('pending', 'retrying')
@@ -270,6 +271,13 @@ impl Federation {
              RETURNING a.user_id",
         )
         .fetch_all(&self.core.db)
+        .await?;
+        // Accounts elsewhere that follow nobody here and have not been heard of for a week.
+        sqlx::query(
+            "DELETE FROM federation_remote_actors a WHERE a.fetched_at < now() - interval '7 days'
+             AND NOT EXISTS (SELECT 1 FROM federation_followers f WHERE f.actor_uri = a.uri)",
+        )
+        .execute(&self.core.db)
         .await?;
         // What is kept about erased accounts goes with their key.
         sqlx::query(

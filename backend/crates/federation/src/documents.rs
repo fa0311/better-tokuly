@@ -51,6 +51,14 @@ impl Urls {
         &self.host
     }
 
+    /// Whether a request's `Host` names this server (the default port may be spelled out).
+    pub fn is_host(&self, host: &str) -> bool {
+        let default_port = if self.base.starts_with("https://") { ":443" } else { ":80" };
+        let host = host.trim();
+        host.eq_ignore_ascii_case(&self.host)
+            || host.strip_suffix(default_port).is_some_and(|name| name.eq_ignore_ascii_case(&self.host))
+    }
+
     pub fn actor(&self, user_id: Uuid) -> String {
         format!("{}/ap/users/{user_id}", self.base)
     }
@@ -391,6 +399,8 @@ mod tests {
         assert_eq!(urls.actor_id(&urls.actor(id)), Some(id));
         assert_eq!(urls.actor_id("https://elsewhere.example/ap/users/00000000-0000-0000-0000-000000000000"), None);
         assert_eq!(Urls::new("http://localhost:8080").address("yui"), "@yui@localhost:8080");
+        assert!(urls.is_host("Tokuly.example") && urls.is_host("tokuly.example:443"));
+        assert!(!urls.is_host("elsewhere.example") && !urls.is_host("tokuly.example:8443"));
     }
 
     #[test]

@@ -5,8 +5,9 @@
 //! (see [`crate::signatures`]) by a key whose owner is the activity's
 //! actor. The key is fetched from its server through the egress guard and
 //! cached; a signature that fails with a cached key fetches it once more
-//! (the other side may have rotated it). Each server may post
-//! `inbox_per_host_per_minute` activities a minute.
+//! (the other side may have rotated it). The request must have been made to
+//! this server's host. Each server may post `inbox_per_host_per_minute`
+//! activities a minute, counted once its signature holds.
 //!
 //! Understood: `Follow` of an account that federates (accepted at once,
 //! unless that account blocked the follower or has as many followers as
@@ -83,20 +84,15 @@ impl Federation {
             now,
         )
         .map_err(|_| (StatusCode::UNAUTHORIZED, "signature"))?;
+        // The signature covers the host: a request recorded at another server's inbox is not for this one.
+        if !request.host.is_some_and(|host| self.urls.is_host(host)) {
+            return Err((StatusCode::UNAUTHORIZED, "host"));
+        }
         let activity: Value =
             serde_json::from_slice(request.body).map_err(|_| (StatusCode::BAD_REQUEST, "not JSON"))?;
         let actor_uri = activity["actor"].as_str().ok_or((StatusCode::BAD_REQUEST, "no actor"))?.to_owned();
         let actor_url = self.check_remote_url(&actor_uri).map_err(|_| (StatusCode::BAD_REQUEST, "actor"))?;
         let host = authority(&actor_url).ok_or((StatusCode::BAD_REQUEST, "actor"))?;
-        self.core
-            .cache
-            .rate_limit(
-                &format!("federation:inbox:host:{host}"),
-                self.cfg.inbox_per_host_per_minute,
-                Duration::from_secs(60),
-            )
-            .await
-            .map_err(|_| (StatusCode::TOO_MANY_REQUESTS, "slow down"))?;
         // The key must be on the actor's server before anything is fetched for it.
         let key_host = url::Url::parse(&signed.key_id).ok().and_then(|url| authority(&url));
         if key_host.as_deref() != Some(host.as_str()) {
@@ -112,6 +108,16 @@ impl Federation {
         if signer.uri != actor_uri {
             return Err((StatusCode::UNAUTHORIZED, "signed by someone else"));
         }
+        // Counted once the signature holds: nobody else can use up a server's share by naming it.
+        self.core
+            .cache
+            .rate_limit(
+                &format!("federation:inbox:host:{host}"),
+                self.cfg.inbox_per_host_per_minute,
+                Duration::from_secs(60),
+            )
+            .await
+            .map_err(|_| (StatusCode::TOO_MANY_REQUESTS, "slow down"))?;
         self.act(request.inbox_of, &signer, &activity).await.map_err(|e| {
             tracing::warn!(error = %e, actor = %signer.uri, "federation: activity not handled");
             (StatusCode::INTERNAL_SERVER_ERROR, "error")
