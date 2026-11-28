@@ -81,6 +81,30 @@ function ConsentButtons({ onAllow, onDeny }: { onAllow(): void; onDeny(): void }
   );
 }
 
+function SendButton({ onShare }: { onShare(): Promise<void> }) {
+  const { t } = useTranslation(NS);
+  const armed = useArmed();
+  const [sending, setSending] = useState(false);
+  const share = async () => {
+    setSending(true);
+    try {
+      await onShare();
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <Button
+      disabled={!armed}
+      loading={sending}
+      icon={<Send className="size-4" />}
+      onClick={() => armed && void share()}
+    >
+      {t("share.send")}
+    </Button>
+  );
+}
+
 /** The person picks up to `max` friends; only those are handed to the mini app. */
 export function FriendsSheet({
   open,
@@ -107,18 +131,28 @@ export function FriendsSheet({
       title={t("friends.title")}
       description={t("friends.lead", { name: miniAppName, max })}
       className="sm:h-[min(40rem,calc(100dvh-4rem))]"
-      footer={
-        <Button disabled={selected.length === 0} onClick={() => onPick(selected)}>
-          {t("friends.give", { count: selected.length })}
-        </Button>
-      }
+      footer={open && <GiveButton count={selected.length} onGive={() => onPick(selected)} />}
     >
       <FriendPicker selected={selected} onChange={setSelected} limit={max} />
     </Dialog>
   );
 }
 
-/** What the mini app wants to post, as it will look, and where it goes. */
+/** Armed like "Allow": the mini app chooses when its sheets appear. */
+function GiveButton({ count, onGive }: { count: number; onGive(): void }) {
+  const { t } = useTranslation(NS);
+  const armed = useArmed();
+  return (
+    <Button disabled={!armed || count === 0} onClick={() => armed && onGive()}>
+      {t("friends.give", { count })}
+    </Button>
+  );
+}
+
+/**
+ * What the mini app wants to post, as it will look. "Send" is armed like
+ * "Allow": a tap meant for the mini app must not post as the person.
+ */
 export function ShareSheet({
   open,
   miniApp,
@@ -133,26 +167,13 @@ export function ShareSheet({
   onCancel(): void;
 }) {
   const { t } = useTranslation(NS);
-  const [sending, setSending] = useState(false);
-  const share = async () => {
-    setSending(true);
-    try {
-      await onShare();
-    } finally {
-      setSending(false);
-    }
-  };
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => !next && onCancel()}
       title={t("share.title")}
       description={t("share.lead", { name: miniApp.name })}
-      footer={
-        <Button loading={sending} icon={<Send className="size-4" />} onClick={() => void share()}>
-          {t("share.send")}
-        </Button>
-      }
+      footer={open && <SendButton onShare={onShare} />}
     >
       {card && (
         <div

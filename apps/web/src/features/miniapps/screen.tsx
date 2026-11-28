@@ -37,6 +37,9 @@ export interface MiniAppSearch {
   o?: string;
 }
 
+/** How long a mini app may not open another sheet after the person closed one. */
+const QUIET_AFTER_NO_MS = 3000;
+
 /** A call that waits for the person. */
 type Waiting =
   | { id: string; kind: "consent"; scope: Scope; call: Call }
@@ -105,6 +108,7 @@ function Frame({
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [reloads, setReloads] = useState(0);
   const [reporting, setReporting] = useState(false);
+  const quietUntil = useRef(0);
   const conversationId = search.c ?? "";
   const back = conversationId ? `/chat/${conversationId}` : "/chat";
   // The address names the origin the page's policy allows; the frame shows
@@ -155,6 +159,12 @@ function Frame({
       return send(refuse(id, "BUSY", "another call is waiting for the person"));
     const step = nextStep(call, { requested, granted, inConversation: launch.inConversation });
     if (step.kind === "refuse") return send(refuse(id, step.code, step.message));
+    // After a "no", no sheet for a moment: a mini app that asks again at once
+    // would keep the person from Tokuly's bar (back, report).
+    const asks =
+      step.kind === "ask" || call.method === "pickFriends" || call.method === "shareCard";
+    if (asks && Date.now() < quietUntil.current)
+      return send(refuse(id, "BUSY", "the person just said no; ask again later"));
     if (step.kind === "ask") return setWaiting({ id, kind: "consent", scope: step.scope, call });
     run(id, call);
   };
@@ -209,6 +219,7 @@ function Frame({
 
   const cancel = (code: "CONSENT_DENIED" | "CANCELLED") => {
     if (waiting) send(refuse(waiting.id, code, "the person said no"));
+    quietUntil.current = Date.now() + QUIET_AFTER_NO_MS;
     settle();
   };
 
