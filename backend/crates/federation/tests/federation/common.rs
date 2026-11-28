@@ -209,6 +209,8 @@ struct RemoteState {
     keys: Mutex<HashMap<String, Arc<SigningKey>>>,
     /// Accounts whose documents show a key other than the one they sign with.
     impostors: Mutex<Vec<String>>,
+    /// Accounts whose documents show these (`preferredUsername`, `name`).
+    names: Mutex<HashMap<String, (Value, Value)>>,
     received: Mutex<Vec<Received>>,
 }
 
@@ -227,6 +229,7 @@ impl Remote {
             base: format!("http://{address}"),
             keys: Mutex::default(),
             impostors: Mutex::default(),
+            names: Mutex::default(),
             received: Mutex::default(),
         });
         let router = Router::new()
@@ -263,6 +266,11 @@ impl Remote {
     /// From now on the actor's document shows someone else's key.
     pub fn impersonate(&self, name: &str) {
         self.state.impostors.lock().unwrap().push(name.to_owned());
+    }
+
+    /// From now on the actor's document shows this username and display name.
+    pub fn rename(&self, name: &str, username: Value, display_name: Value) {
+        self.state.names.lock().unwrap().insert(name.to_owned(), (username, display_name));
     }
 
     pub fn received(&self) -> Vec<Received> {
@@ -327,14 +335,22 @@ async fn remote_actor(State(state): State<Arc<RemoteState>>, Path(name): Path<St
 
 fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> impl IntoResponse + use<> {
     let actor = remote.actor(name);
+    let (username, display_name) = remote
+        .state
+        .names
+        .lock()
+        .unwrap()
+        .get(name)
+        .cloned()
+        .unwrap_or_else(|| (json!(name), json!(format!("{name} (remote)"))));
     (
         [("content-type", "application/activity+json")],
         json!({
             "@context": ["https://www.w3.org/ns/activitystreams", "https://w3id.org/security/v1"],
             "id": actor,
             "type": "Person",
-            "preferredUsername": name,
-            "name": format!("{name} (remote)"),
+            "preferredUsername": username,
+            "name": display_name,
             "inbox": format!("{actor}/inbox"),
             "endpoints": { "sharedInbox": format!("{}/inbox", remote.state.base) },
             "url": format!("{}/@{name}", remote.state.base),

@@ -33,7 +33,9 @@ struct NoteEvent {
 
 impl Federation {
     pub async fn on_note_event(&self, event: &Event) -> AppResult<()> {
-        if !self.cfg.enabled {
+        // Withdrawals are handled even once the server stopped federating.
+        let publishes = matches!(event.topic.as_str(), "notes.note.created" | "notes.note.edited");
+        if publishes && !self.cfg.enabled {
             return Ok(());
         }
         let Ok(payload) = event.data::<NoteEvent>() else {
@@ -155,6 +157,10 @@ impl Federation {
         .bind(deleted)
         .fetch_optional(&mut *tx)
         .await?;
+        if withdrawn.is_some() {
+            // What the note said leaves the delivery log at once.
+            delivery::forget_notes(&mut tx, author_id, Some(note_id)).await?;
+        }
         let Some((true, generation)) = withdrawn else {
             tx.commit().await?;
             return Ok(());

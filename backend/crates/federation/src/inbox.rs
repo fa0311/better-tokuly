@@ -7,7 +7,8 @@
 //! cached; a signature that fails with a cached key fetches it once more
 //! (the other side may have rotated it). The request must have been made to
 //! this server's host. Each server may post `inbox_per_host_per_minute`
-//! activities a minute, counted once its signature holds.
+//! activities a minute, counted once its signature holds. A signed request
+//! is taken once: the same key, date and body again is refused.
 //!
 //! Understood: `Follow` of an account that federates (accepted at once,
 //! unless that account blocked the follower or has as many followers as
@@ -32,6 +33,9 @@ use crate::{
 pub(crate) const MAX_ACTIVITY_BYTES: usize = 256 * 1024;
 /// Activities one address may post per minute, whoever signs them.
 const POSTS_PER_ADDRESS_PER_MINUTE: u32 = 600;
+/// How long a signed request is remembered: the dates a signature is
+/// accepted with lie within this span (`signatures::MAX_SKEW` either way).
+const REPLAY_MEMORY: Duration = Duration::from_secs(2 * 3600 + 300);
 /// A cached key that fails is fetched again only if it is older than this.
 const REFETCH_AFTER: chrono::Duration = chrono::Duration::minutes(1);
 
@@ -99,7 +103,8 @@ impl Federation {
             return Err((StatusCode::UNAUTHORIZED, "key"));
         }
         let is_self_delete = activity["type"] == "Delete" && id_of(&activity["object"]) == Some(actor_uri.as_str());
-        let signer = match self.verified_signer(&signed).await {
+        let requester = request.client_ip.as_deref();
+        let signer = match self.verified_signer(&signed, requester).await {
             Ok(signer) => signer,
             // An account that is gone cannot show its key any more: nothing to undo.
             Err(_) if is_self_delete => return Ok((StatusCode::ACCEPTED, "unknown actor")),
@@ -107,6 +112,16 @@ impl Federation {
         };
         if signer.uri != actor_uri {
             return Err((StatusCode::UNAUTHORIZED, "signed by someone else"));
+        }
+        // A request is taken once: a recording sent again (Follow after Undo) is refused.
+        let first = self
+            .core
+            .cache
+            .set_nx(&format!("federation:seen:{}", signed.replay_key()), "1", REPLAY_MEMORY)
+            .await
+            .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "try again"))?;
+        if !first {
+            return Err((StatusCode::UNAUTHORIZED, "replayed"));
         }
         // Counted once the signature holds: nobody else can use up a server's share by naming it.
         self.core
@@ -125,19 +140,19 @@ impl Federation {
     }
 
     /// The actor whose key made the signature.
-    async fn verified_signer(&self, signed: &SignedRequest) -> Result<RemoteActor, Answer> {
+    async fn verified_signer(&self, signed: &SignedRequest, requester: Option<&str>) -> Result<RemoteActor, Answer> {
         let unverified = |e: FetchError| {
             tracing::debug!(error = %e, key = %signed.key_id, "federation: key not had");
             (StatusCode::UNAUTHORIZED, "key")
         };
-        let actor = self.actor_for_key(&signed.key_id, false).await.map_err(unverified)?;
+        let actor = self.actor_for_key(&signed.key_id, false, requester).await.map_err(unverified)?;
         if signed.verify(&actor.public_key_pem) {
             return Ok(actor);
         }
         if chrono::Utc::now() - actor.fetched_at < REFETCH_AFTER {
             return Err((StatusCode::UNAUTHORIZED, "signature"));
         }
-        let actor = self.actor_for_key(&signed.key_id, true).await.map_err(unverified)?;
+        let actor = self.actor_for_key(&signed.key_id, true, requester).await.map_err(unverified)?;
         if signed.verify(&actor.public_key_pem) { Ok(actor) } else { Err((StatusCode::UNAUTHORIZED, "signature")) }
     }
 

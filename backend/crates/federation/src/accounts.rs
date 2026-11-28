@@ -262,6 +262,7 @@ impl Federation {
             .execute(&mut *tx)
             .await?;
         sqlx::query("DELETE FROM federation_followers WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
+        delivery::forget_notes(&mut tx, user_id, None).await?;
         // The notes went with the actor; turned on again, they are not sent again.
         sqlx::query("UPDATE federation_notes SET state = 'withdrawn' WHERE author_id = $1 AND state = 'published'")
             .bind(user_id)

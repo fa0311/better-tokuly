@@ -27,7 +27,8 @@ None.
 
 Durable consumers `federation-notes` and `federation-accounts`. Every
 handler reads the note or account as it is now, so a repeated or late event
-changes nothing.
+changes nothing. Withdrawals are handled while the server's switch is off
+too; publications are not.
 
 | Topic | Reaction |
 |---|---|
@@ -36,6 +37,7 @@ changes nothing.
 | `notes.note.edited` | A published note goes out again (`Update`). |
 | `notes.note.deleted` | A published note is withdrawn for good. |
 | `identity.user.deleted` | The account is taken off the fediverse like one turned off (`Delete(Person)`); its blocks go now, its key, publications and deliveries once nothing is left to deliver. |
+| `identity.user.banned` | The same farewell; the account stays off after the suspension is lifted until its owner turns it on. |
 
 ## Jobs and timers
 
@@ -43,7 +45,7 @@ changes nothing.
 |---|---|
 | `federation.deliver` `{ delivery_id }` | One attempt at one delivery (`federation_deliveries`): asks whether it may still go, signs it with the account's current key, sends it. |
 | timer, 15 s | Queues deliveries whose retry is due (the safety net for lost jobs). |
-| timer, 1 h | Drops settled deliveries after a week, and turned-off accounts (their keys) a day after nothing is left to deliver. |
+| timer, 1 h | Drops settled deliveries after a week, turned-off accounts (their keys) a day after nothing is left to deliver, and remote actors that follow nobody here after a week. |
 
 ## Configuration
 

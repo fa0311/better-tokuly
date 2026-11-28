@@ -156,6 +156,9 @@ pub struct SignedRequest {
     pub key_id: String,
     signing_string: String,
     signature: String,
+    /// The `Date` and `Digest` header values, for [`Self::replay_key`].
+    date: String,
+    digest: String,
 }
 
 impl SignedRequest {
@@ -186,7 +189,8 @@ impl SignedRequest {
         if let Some(missing) = required.into_iter().find(|name| !names.iter().any(|n| n == name)) {
             return Err(Rejection::Uncovered(missing.to_owned()));
         }
-        let date = header_line(headers, "date").and_then(|d| parse_http_date(&d)).ok_or(Rejection::Stale)?;
+        let date_line = header_line(headers, "date").ok_or(Rejection::Stale)?;
+        let date = parse_http_date(&date_line).ok_or(Rejection::Stale)?;
         if (now - date).abs() > MAX_SKEW {
             return Err(Rejection::Stale);
         }
@@ -208,7 +212,20 @@ impl SignedRequest {
             _ => header_line(headers, name),
         };
         let signing_string = signing_string(&names, method, path_and_query, lookup)?;
-        Ok(Self { key_id, signing_string, signature })
+        let digest = header_line(headers, "digest").unwrap_or_default();
+        Ok(Self { key_id, signing_string, signature, date: date_line, digest })
+    }
+
+    /// What tells this request apart from every other one its key signs: a
+    /// hash of the key, the date and the body's digest. The same value twice
+    /// within [`MAX_SKEW`] either way is a replay.
+    pub fn replay_key(&self) -> String {
+        let mut hash = Sha256::new();
+        for part in [&self.key_id, &self.date, &self.digest] {
+            hash.update(part.as_bytes());
+            hash.update([0]);
+        }
+        STANDARD.encode(hash.finalize())
     }
 
     /// Whether the signature verifies with the key in `public_key_pem`.
@@ -348,6 +365,19 @@ mod tests {
             SignedRequest::read(&Method::POST, PATH, None, &headers, Some(FOLLOW.as_bytes()), now).unwrap_err(),
             Rejection::Unsigned
         );
+    }
+
+    #[test]
+    fn a_replay_key_names_key_date_and_body() {
+        let now = at("Sun, 29 Nov 2026 10:20:00 GMT");
+        let read = |headers: &HeaderMap| {
+            SignedRequest::read(&Method::POST, PATH, None, headers, Some(FOLLOW.as_bytes()), now).unwrap().replay_key()
+        };
+        let original = read(&openssl_request());
+        assert_eq!(original, read(&openssl_request()), "the same request twice");
+        let mut later = openssl_request();
+        later.insert("date", HeaderValue::from_static("Sun, 29 Nov 2026 10:00:01 GMT"));
+        assert_ne!(original, read(&later), "signed again a second later");
     }
 
     #[test]

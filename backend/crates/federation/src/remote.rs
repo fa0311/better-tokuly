@@ -8,7 +8,8 @@
 //! connection is made, and on the peer that answered. Requests are signed
 //! with the server's own key, answers are read up to [`MAX_DOCUMENT_BYTES`],
 //! and one host is asked at most [`FETCHES_PER_HOST_PER_MINUTE`] times a
-//! minute however many activities name it.
+//! minute on behalf of one requester (the address whose request made the
+//! fetch necessary): nobody can use up the share of the host's own server.
 use std::time::Duration;
 
 use axum::http::Method;
@@ -22,8 +23,9 @@ const MAX_DOCUMENT_BYTES: usize = 256 * 1024;
 const FETCHES_PER_HOST_PER_MINUTE: u32 = 60;
 /// A cached actor is used for this long before it is fetched again.
 const ACTOR_FRESH_FOR: chrono::Duration = chrono::Duration::days(1);
-/// Longest name or address kept from another server.
-const MAX_TEXT_CHARS: usize = 200;
+/// Longest username and display name kept from another server.
+const MAX_USERNAME_CHARS: usize = 64;
+const MAX_DISPLAY_NAME_CHARS: usize = 100;
 const MAX_URL_BYTES: usize = 2048;
 
 /// Why another server's document could not be had.
@@ -89,8 +91,67 @@ pub fn authority(url: &url::Url) -> Option<String> {
     })
 }
 
-fn text_of(value: &Value, max: usize) -> String {
-    value.as_str().unwrap_or_default().chars().filter(|c| !c.is_control()).take(max).collect()
+/// A username as addresses show it (`@name@host`): ASCII letters, digits,
+/// `_`, `.` and `-` only, at most [`MAX_USERNAME_CHARS`]. `None` for anything
+/// else: no space, `@`, look-alike or direction mark can make an address
+/// read as another one.
+pub fn clean_username(value: &Value) -> Option<String> {
+    let name = value.as_str()?;
+    let fits = !name.is_empty()
+        && name.chars().count() <= MAX_USERNAME_CHARS
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'));
+    fits.then(|| name.to_owned())
+}
+
+/// Characters that change how the text around them reads without showing
+/// themselves: direction overrides and isolates, zero-width characters (the
+/// joiner emoji are made of stays),
+/// invisible fillers, tags, private use. Never kept from another server.
+fn is_invisible(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}' | '\u{180E}'
+        | '\u{200B}' | '\u{200C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{3164}'
+        | '\u{FEFF}' | '\u{FFA0}' | '\u{FFF9}'..='\u{FFFB}' | '\u{E000}'..='\u{F8FF}'
+        | '\u{E0000}'..='\u{E007F}' | '\u{F0000}'..='\u{10FFFF}')
+}
+
+/// Combining marks, of which a run longer than [`MAX_MARKS`] stacks into
+/// text that covers its neighbours.
+fn is_combining(c: char) -> bool {
+    matches!(c, '\u{0300}'..='\u{036F}' | '\u{1AB0}'..='\u{1AFF}' | '\u{1DC0}'..='\u{1DFF}' | '\u{20D0}'..='\u{20FF}' | '\u{FE20}'..='\u{FE2F}')
+}
+const MAX_MARKS: usize = 2;
+
+/// A display name safe to show next to ours: control and invisible
+/// characters dropped, combining marks at most [`MAX_MARKS`] in a row, every
+/// run of whitespace one space, at most [`MAX_DISPLAY_NAME_CHARS`].
+pub fn clean_display_name(value: &Value) -> String {
+    let mut out = String::new();
+    let mut marks = 0;
+    let mut space = false;
+    for c in value.as_str().unwrap_or_default().chars() {
+        if c.is_whitespace() || matches!(c, '\u{2028}' | '\u{2029}') {
+            space = !out.is_empty();
+            continue;
+        }
+        if c.is_control() || is_invisible(c) {
+            continue;
+        }
+        if is_combining(c) {
+            marks += 1;
+            if marks > MAX_MARKS {
+                continue;
+            }
+        } else {
+            marks = 0;
+        }
+        if space {
+            out.push(' ');
+            space = false;
+        }
+        out.push(c);
+    }
+    out.chars().take(MAX_DISPLAY_NAME_CHARS).collect()
 }
 
 impl Federation {
@@ -114,12 +175,17 @@ impl Federation {
     }
 
     /// GETs a document of another server, signed with the server's key.
-    pub async fn fetch_document(&self, text: &str) -> Result<Value, FetchError> {
+    /// `requester` is the address whose request needs it (`None`: this server).
+    pub async fn fetch_document(&self, text: &str, requester: Option<&str>) -> Result<Value, FetchError> {
         let url = self.check_remote_url(text)?;
         let host = authority(&url).ok_or(FetchError::Invalid("no host"))?;
         self.core
             .cache
-            .rate_limit(&format!("federation:fetch:{host}"), FETCHES_PER_HOST_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(
+                &format!("federation:fetch:{host}:{}", requester.unwrap_or("-")),
+                FETCHES_PER_HOST_PER_MINUTE,
+                Duration::from_secs(60),
+            )
             .await
             .map_err(|_| FetchError::Limited)?;
         let key = self.instance_key().await.map_err(|e| FetchError::Failed(e.to_string()))?;
@@ -157,7 +223,12 @@ impl Federation {
 
     /// The actor whose key `key_id` names: from the cache while it is
     /// fresh (unless `refresh`), fetched otherwise.
-    pub async fn actor_for_key(&self, key_id: &str, refresh: bool) -> Result<RemoteActor, FetchError> {
+    pub async fn actor_for_key(
+        &self,
+        key_id: &str,
+        refresh: bool,
+        requester: Option<&str>,
+    ) -> Result<RemoteActor, FetchError> {
         if !refresh {
             let cached: Option<RemoteActor> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT {ACTOR_COLUMNS} FROM federation_remote_actors WHERE key_id = $1 AND fetched_at > $2 ORDER BY fetched_at DESC LIMIT 1"
@@ -171,7 +242,7 @@ impl Federation {
                 return Ok(actor);
             }
         }
-        self.fetch_actor_by_key(key_id).await
+        self.fetch_actor_by_key(key_id, requester).await
     }
 
     /// Fetches the actor that owns `key_id` and stores it. The key's URL
@@ -179,10 +250,10 @@ impl Federation {
     /// to a key document naming its owner; either way the actor must list
     /// that key with itself as owner, live on the key's host, and each
     /// document must be the one its URL names.
-    async fn fetch_actor_by_key(&self, key_id: &str) -> Result<RemoteActor, FetchError> {
+    async fn fetch_actor_by_key(&self, key_id: &str, requester: Option<&str>) -> Result<RemoteActor, FetchError> {
         let key_url = self.check_remote_url(key_id)?;
         let host = authority(&key_url).ok_or(FetchError::Invalid("no host"))?;
-        let document = self.fetch_document(key_url.as_str()).await?;
+        let document = self.fetch_document(key_url.as_str(), requester).await?;
         let same = |value: &Value, url: &str| value["id"].as_str().is_some_and(|id| id == url);
         let actor = if document.get("inbox").is_some() {
             if !same(&document, key_url.as_str()) {
@@ -195,7 +266,7 @@ impl Federation {
             if authority(&owner_url).as_deref() != Some(host.as_str()) {
                 return Err(FetchError::Invalid("the key's owner lives elsewhere"));
             }
-            let actor = self.fetch_document(owner_url.as_str()).await?;
+            let actor = self.fetch_document(owner_url.as_str(), requester).await?;
             if !same(&actor, &owner) {
                 return Err(FetchError::Invalid("the actor is not the one its URL names"));
             }
@@ -240,8 +311,9 @@ impl Federation {
             shared_inbox,
             key_id: key_id.to_owned(),
             public_key_pem: pem.to_owned(),
-            username: text_of(&actor["preferredUsername"], MAX_TEXT_CHARS),
-            display_name: text_of(&actor["name"], MAX_TEXT_CHARS),
+            username: clean_username(&actor["preferredUsername"])
+                .ok_or(FetchError::Invalid("the username is not one an address can hold"))?,
+            display_name: clean_display_name(&actor["name"]),
             profile_url,
             fetched_at: chrono::Utc::now(),
         };
@@ -269,5 +341,44 @@ impl Federation {
         .execute(&self.core.db)
         .await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn usernames_are_plain_ascii() {
+        for good in ["alice", "Alice_01", "a.b-c"] {
+            assert_eq!(clean_username(&json!(good)).as_deref(), Some(good));
+        }
+        for bad in [
+            json!("al ice"),
+            json!("al@ice"),
+            json!("аlice"),
+            json!("alice\u{202E}"),
+            json!(""),
+            json!("a".repeat(65)),
+            json!(5),
+        ] {
+            assert_eq!(clean_username(&bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn display_names_lose_what_hides_or_misleads() {
+        assert_eq!(clean_display_name(&json!("みか🌙")), "みか🌙");
+        assert_eq!(clean_display_name(&json!("evil\u{202E}gnp.exe")), "evilgnp.exe");
+        assert_eq!(clean_display_name(&json!("a\u{200B}b\u{FEFF}c\u{3164}")), "abc");
+        assert_eq!(clean_display_name(&json!("  two \n\t  words \u{2028} ")), "two words");
+        assert_eq!(clean_display_name(&json!("z\u{0301}\u{0301}\u{0301}\u{0301}")), "z\u{0301}\u{0301}");
+        assert_eq!(clean_display_name(&json!("ok\u{E0041}\u{E000}")), "ok");
+        assert_eq!(clean_display_name(&json!("あ".repeat(300))).chars().count(), MAX_DISPLAY_NAME_CHARS);
+        assert_eq!(clean_display_name(&json!(null)), "");
+        // Emoji keep their variation selectors and joiners.
+        assert_eq!(clean_display_name(&json!("❤\u{FE0F}👩\u{200D}💻")), "❤\u{FE0F}👩\u{200D}💻");
     }
 }

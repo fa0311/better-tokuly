@@ -198,3 +198,40 @@ async fn a_deleted_remote_account_takes_its_follows_along() {
     assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &delete)).await.status, 202);
     assert_eq!(ctx.follower_count(&yui).await, 0);
 }
+
+#[tokio::test]
+async fn a_signed_request_is_taken_once() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let follow = remote.follow("alice", &ctx.actor_url(&yui));
+    let at = chrono::Utc::now();
+    assert_eq!(ctx.send(remote.signed_at("alice", "/ap/inbox", &follow, at)).await.status, 202);
+    let undo = json!({ "id": format!("{}/undo/2", remote.actor("alice")), "type": "Undo", "actor": remote.actor("alice"), "object": follow });
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &undo)).await.status, 202);
+    assert_eq!(ctx.follower_count(&yui).await, 0);
+    // The recorded Follow sent again: refused, alice stays unfollowed.
+    assert_eq!(ctx.send(remote.signed_at("alice", "/ap/inbox", &follow, at)).await.status, 401);
+    assert_eq!(ctx.follower_count(&yui).await, 0);
+    // Signed anew (another date), the same Follow is a new request.
+    let later = at + chrono::Duration::seconds(1);
+    assert_eq!(ctx.send(remote.signed_at("alice", "/ap/inbox", &follow, later)).await.status, 202);
+    assert_eq!(ctx.follower_count(&yui).await, 1);
+}
+
+#[tokio::test]
+async fn remote_names_are_stored_safe() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    remote.rename("tricky", json!("tricky"), json!("ad\u{202E}nim\u{200B}  \n\t ほげ\u{E0041}"));
+    ctx.send(remote.signed("tricky", "/ap/inbox", &remote.follow("tricky", &ctx.actor_url(&yui)))).await;
+    let list = ctx.rpc("ListRemoteFollowers", Some(&yui), json!({})).await.unwrap();
+    assert_eq!(list["followers"][0]["displayName"], "adnim ほげ");
+    assert_eq!(list["followers"][0]["address"], format!("@tricky@{}", remote.host()));
+    // A username no address can hold: the account is not taken at all.
+    remote.rename("spoof", json!("admin@tokuly.example "), json!("Admin"));
+    let answer = ctx.send(remote.signed("spoof", "/ap/inbox", &remote.follow("spoof", &ctx.actor_url(&yui)))).await;
+    assert_eq!(answer.status, 401);
+    assert_eq!(ctx.follower_count(&yui).await, 1);
+}

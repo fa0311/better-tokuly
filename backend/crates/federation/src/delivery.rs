@@ -55,6 +55,27 @@ pub(crate) async fn follower_inboxes(tx: &mut PgConnection, user_id: Uuid) -> Ap
     .await?)
 }
 
+/// Forgets what the deliveries of a withdrawn note (or, with `note_id`
+/// `None`, of every note of `user_id`) said: their activities keep only
+/// their ID and type, and those not sent yet will not be. In flight ones
+/// are left to `still_wanted`, which cancels their next attempt.
+pub(crate) async fn forget_notes(tx: &mut PgConnection, user_id: Uuid, note_id: Option<Uuid>) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE federation_deliveries
+         SET activity = jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type'),
+             status = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN 'cancelled' ELSE status END,
+             last_error = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN 'the note was withdrawn' ELSE last_error END,
+             next_attempt_at = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN NULL ELSE next_attempt_at END,
+             completed_at = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN now() ELSE completed_at END
+         WHERE user_id = $1 AND kind IN ('create', 'update') AND ($2::uuid IS NULL OR note_id = $2)",
+    )
+    .bind(user_id)
+    .bind(note_id)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
 /// Stores the deliveries of `out` to `inboxes` (once per activity and
 /// inbox, whatever happens twice). Hand the IDs to [`Federation::dispatch`]
 /// after the commit.
@@ -121,14 +142,16 @@ impl Federation {
             .bind(delivery.user_id)
             .fetch_optional(&self.core.db)
             .await?;
-        if !self.cfg.enabled {
-            return Ok(Some("the server does not federate"));
-        }
+        // Withdrawals go out while the key is there, whatever the account's
+        // standing now — and even once the server stopped federating: what
+        // was decided before is still owed to the other servers.
         match delivery.kind.as_str() {
             "delete_actor" => return Ok((enabled == Some(true)).then_some("the account federates again")),
-            // A withdrawal goes out while the key is there, whatever the account's standing now.
             "delete" => return Ok(enabled.is_none().then_some("the account is gone")),
             _ => {}
+        }
+        if !self.cfg.enabled {
+            return Ok(Some("the server does not federate"));
         }
         if self.federating(delivery.user_id).await?.is_none() {
             return Ok(Some("the account does not federate"));
