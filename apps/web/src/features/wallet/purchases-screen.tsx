@@ -1,8 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toDate, wallet } from "@tokuly/api";
-import { journal } from "@tokuly/core/query";
-import { formatMoney, uniqueById, walletKeys, walletQueries } from "@tokuly/core/wallet";
+import { formatMoney, uniqueById, walletQueries } from "@tokuly/core/wallet";
 import { ChevronRight, ShoppingBag } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "#/components/ui/button";
@@ -106,13 +105,7 @@ export function PurchasesScreen() {
  */
 export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proof?: string }) {
   const { t, i18n } = useTranslation("wallet");
-  const { data: purchase, isPending } = useQuery({
-    queryKey: walletKeys.purchase(purchaseId),
-    queryFn: async ({ signal }) =>
-      (await walletClient().getPurchase({ purchaseId }, { signal })).purchase ?? null,
-    // Its status is pushed: a read in flight does not take it back (`rememberPurchase`).
-    persister: journal,
-  });
+  const { data: purchase, isPending } = useQuery(walletQueries.purchase(walletClient, purchaseId));
   const { confirm } = usePurchaseActions(purchaseId);
 
   const unpaid = purchase?.status === wallet.PurchaseStatus.PENDING;

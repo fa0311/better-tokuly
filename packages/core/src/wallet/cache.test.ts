@@ -117,3 +117,44 @@ describe("lists read while a movement or a status was pushed", () => {
     );
   });
 });
+
+describe("a purchase closed unpaid, then paid after all", () => {
+  const { PurchaseStatus } = wallet;
+  const purchase = (status: wallet.PurchaseStatus) =>
+    create(wallet.PurchaseSchema, { id: "p1", status });
+  const status = (queryClient: QueryClient) =>
+    queryClient.getQueryData<wallet.Purchase>(walletKeys.purchase("p1"))?.status;
+
+  it.each([PurchaseStatus.EXPIRED, PurchaseStatus.FAILED, PurchaseStatus.CANCELLED])(
+    "stays completed when the older %s arrives last",
+    (closed) => {
+      const queryClient = new QueryClient();
+      rememberPurchase(queryClient, purchase(PurchaseStatus.PENDING));
+      rememberPurchase(queryClient, purchase(closed));
+      // The money was taken at the last moment: asked again, the purchase completes.
+      rememberPurchase(queryClient, purchase(PurchaseStatus.COMPLETED));
+      expect(status(queryClient)).toBe(PurchaseStatus.COMPLETED);
+      // The state from before, answered by a request that started earlier, arrives last.
+      rememberPurchase(queryClient, purchase(closed));
+      expect(status(queryClient)).toBe(PurchaseStatus.COMPLETED);
+    },
+  );
+
+  it("is completed on its own page when a read made before the payment lands", async () => {
+    const queryClient = new QueryClient();
+    let answer: (response: wallet.GetPurchaseResponse) => void = () => {};
+    const client = () =>
+      ({ getPurchase: () => new Promise((resolve) => (answer = resolve)) }) as never;
+    queryClient.setQueryData(walletKeys.purchase("p1"), purchase(PurchaseStatus.PENDING));
+    const loading = queryClient.fetchQuery({
+      ...walletQueries.purchase(client, "p1"),
+      staleTime: 0,
+    });
+    rememberPurchase(queryClient, purchase(PurchaseStatus.COMPLETED));
+    answer(
+      create(wallet.GetPurchaseResponseSchema, { purchase: purchase(PurchaseStatus.PENDING) }),
+    );
+    await loading;
+    expect(status(queryClient)).toBe(PurchaseStatus.COMPLETED);
+  });
+});

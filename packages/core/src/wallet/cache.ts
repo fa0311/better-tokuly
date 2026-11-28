@@ -74,9 +74,14 @@ export function rememberEntry(queryClient: QueryClient, entry: wallet.LedgerEntr
 
 const { PurchaseStatus: P, PayoutStatus: R } = wallet;
 
-/** How far along a purchase is: waiting for the payment, or over (one way or another). */
+/**
+ * How far along a purchase is: waiting for the payment, closed unpaid
+ * (failed, cancelled, expired), or completed. Completed is last: a closed
+ * purchase is asked about again and completes when the money was taken after
+ * all (`ConfirmPurchase`, a late webhook), and a completed one never changes.
+ */
 const purchaseStage = (status: wallet.PurchaseStatus) =>
-  status === P.UNSPECIFIED ? 0 : status === P.PENDING ? 1 : 2;
+  status === P.UNSPECIFIED ? 0 : status === P.PENDING ? 1 : status === P.COMPLETED ? 3 : 2;
 
 /** How far along a payout is: waiting for review, approved, or over. */
 const payoutStage = (status: wallet.PayoutStatus) =>

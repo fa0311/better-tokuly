@@ -50,6 +50,17 @@ export const walletQueries = {
     queryFn: async () => (await client().getSpendingLimit({})).limit ?? null,
   }),
 
+  /**
+   * One purchase of the caller; `null` when there is none. Its status is
+   * pushed (`rememberPurchase`): a read in flight does not take it back.
+   */
+  purchase: (client: Wallet, purchaseId: string) => ({
+    queryKey: walletKeys.purchase(purchaseId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await client().getPurchase({ purchaseId }, { signal })).purchase ?? null,
+    persister: journal,
+  }),
+
   /** The caller's purchases, newest first, page by page. */
   purchases: (client: Wallet, pageSize: number) => ({
     queryKey: walletKeys.purchases,
