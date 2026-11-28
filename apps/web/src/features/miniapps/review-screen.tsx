@@ -1,7 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { miniAppKeys } from "@tokuly/core/miniapps";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -12,6 +11,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
+import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { type dev, NS, reviewClient } from "./api";
 import { AppIcon } from "./parts";

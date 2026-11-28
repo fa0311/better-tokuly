@@ -13,7 +13,6 @@ import {
 } from "@tokuly/miniapp/protocol";
 import { ArrowLeft, Flag, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
@@ -21,6 +20,7 @@ import { Menu } from "#/components/ui/menu";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
+import { useTranslation } from "#/lib/use-translation";
 import { useMe, useSessionStatus } from "#/stores/session";
 import { type dev, messageClient, miniAppClient, NS, useMiniApp } from "./api";
 import { listenToFrame, reply } from "./bridge";

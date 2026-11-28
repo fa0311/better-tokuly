@@ -2,12 +2,12 @@ import type { common } from "@tokuly/api";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, Send } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FriendPicker } from "#/features/chat";
 import { EmojiText } from "#/features/emoji";
 import { useArmed } from "#/lib/armed";
+import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, NS } from "./api";
 import { AppIcon } from "./parts";
 

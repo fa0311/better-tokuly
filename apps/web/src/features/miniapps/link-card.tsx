@@ -1,9 +1,9 @@
 import { type MiniAppLink, miniAppHref } from "@tokuly/core/miniapps";
 import { Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 import { NS, useMiniApp } from "./api";
 import { AppIcon } from "./parts";
 
