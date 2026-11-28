@@ -82,7 +82,13 @@ pub(crate) fn launch_url(input: &str, allow_loopback: bool, tokuly_host: &str) -
     }
     match url.scheme() {
         "https" => {
+            // The origin goes into the page's `frame-src`: a plain host name,
+            // nothing a policy would read as a pattern, and no trailing dot
+            // (the same site under another name).
             let domain = url.domain().ok_or_else(|| invalid("must name a domain"))?;
+            if domain.ends_with('.') || !domain.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.') {
+                return Err(invalid("must name a plain domain"));
+            }
             let tokuly = tokuly_host.to_ascii_lowercase();
             if domain == tokuly || domain.ends_with(&format!(".{tokuly}")) {
                 return Err(invalid("must not be on Tokuly's own site"));
@@ -374,7 +380,8 @@ impl MiniAppService for Dev {
     ) -> ServiceResult<GetMiniAppResponse> {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
-            self.limit_consent(user_id, "view", 120).await?;
+            // Its own budget: every card in a chat asks, and that must not use up the consent screens'.
+            self.limit_consent(user_id, "mini-app-view", 300).await?;
             let (mini_app, asked) = self.openable_mini_app(request.app_id).await?;
             let granted_scopes = self.granted_scopes(parse_id(&mini_app.app_id)?, user_id, &asked).await?;
             ok(GetMiniAppResponse { mini_app: mini_app.into(), granted_scopes, ..Default::default() })
@@ -560,6 +567,9 @@ mod tests {
             "https://tokuly.app/miniapps",
             "https://evil.tokuly.app/",
             "https://TOKULY.app/",
+            "https://tokuly.app./",
+            "https://*.example/",
+            "https://warikan_.example/",
             "https://203.0.113.5/",
             "javascript:alert(1)",
             "data:text/html,hi",
