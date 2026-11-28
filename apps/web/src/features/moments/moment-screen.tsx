@@ -1,20 +1,22 @@
 import { common } from "@tokuly/api";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
 import { Flag } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Suspense, useState } from "react";
+import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
+import { useTranslation } from "#/lib/use-translation";
 import { useMoment, useReactions } from "./api";
 import { MomentPair } from "./pair";
 import { ReactionFace, ReactionPicker } from "./reactions";
 
-const StaticMapPreview = lazy(() =>
-  import("#/features/map").then((module) => ({ default: module.StaticMapPreview })),
+const StaticMapPreview = onDemand(
+  () => import("#/features/map").then((module) => module.StaticMapPreview),
+  "notice",
 );
 
 /** One moment, as the caller may see it, with everyone who reacted. */

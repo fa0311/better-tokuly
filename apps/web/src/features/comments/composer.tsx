@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, engagement, media } from "@tokuly/api";
 import { ChevronDown, Clock, ImagePlus, SendHorizontal, Smile, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -14,16 +13,23 @@ import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
+import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { commentClient, updateReplies, updateThread, useCommentIdentities } from "./api";
+import {
+  commentClient,
+  listedComment,
+  updateReplies,
+  updateThread,
+  useCommentIdentities,
+} from "./api";
 import { channelFace } from "./author";
-import { withComment, withPatched, withReply } from "./cache";
+import { withComment, withReply, withReplyCountMoved } from "./cache";
 import { formatClock } from "./clock";
 import { completeMention, mentionAtCaret } from "./text";
 import { useThread } from "./thread-context";
 
 const MAX_LENGTH = 1000;
-export const IDENTITY_KEY = "tokuly.comments.identity";
+const IDENTITY_KEY = "tokuly.comments.identity";
 
 /** The channel the person last commented as in this browser ("" = as themselves). */
 function storedIdentity(): string {
@@ -113,13 +119,14 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
       if (!comment) return;
       const published = comment.status === engagement.CommentStatus.PUBLISHED;
       if (comment.parentId) {
-        updateReplies(queryClient, comment.parentId, (data) => withReply(data, comment, true));
-        if (published)
+        const { parentId } = comment;
+        updateReplies(queryClient, thread.subject, parentId, (data) =>
+          withReply(data, comment, true),
+        );
+        const parent = listedComment(queryClient, thread.subject, parentId);
+        if (published && parent)
           updateThread(queryClient, thread.subject, (data) =>
-            withPatched(data, comment.parentId, (parent) => ({
-              ...parent,
-              replyCount: parent.replyCount + 1,
-            })),
+            withReplyCountMoved(data, parentId, parent.replyCount, 1),
           );
       } else {
         updateThread(queryClient, thread.subject, (data) => withComment(data, comment, published));

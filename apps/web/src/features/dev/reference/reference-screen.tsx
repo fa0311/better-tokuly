@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet } from "@tanstack/react-router";
 import { ChevronLeft, Search, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Chip } from "#/components/ui/card";
 import { LogoMark } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -10,6 +9,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { API_PATH } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useTranslation } from "#/lib/use-translation";
 import { dev, eventTypesQuery, localized, scopesQuery } from "../api";
 import { CopyButton, Notice } from "../parts";
 import { splitScopes } from "../scopes";
@@ -85,7 +85,7 @@ function ServiceBrowser({ className }: { className?: string }) {
           aria-label={t("reference.search")}
           autoCapitalize="none"
           spellCheck={false}
-          className="h-11 w-full rounded-full border-2 border-line bg-surface pr-10 pl-10 text-sm font-bold placeholder:font-medium placeholder:text-ink-faint focus:border-brand focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+          className="h-11 w-full rounded-full border-2 border-line bg-surface pr-10 pl-10 text-sm font-bold placeholder:font-normal placeholder:text-ink-faint focus:border-brand focus:outline-none [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button

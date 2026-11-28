@@ -10,7 +10,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -20,10 +19,12 @@ import { ReportDialog } from "#/features/engagement";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { realtime } from "#/lib/realtime";
+import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useHideTabBar } from "#/stores/shell";
 import { messageClient, useCapabilities } from "./api";
 import { AssistConsent } from "./assist";
+import { BotOffBanner } from "./bot";
 import { Composer } from "./composer";
 import {
   ConversationBanners,
@@ -245,10 +246,14 @@ function OpenConversation({
 
   // While the reader is at the bottom of a visible page, messages that arrive are on screen at once:
   // they do not count as unread in the meantime.
+  // (Several may be on screen at once, on the deck: each lets go only of its own.)
   const reading = visible && atEnd && !hasNewer && loaded !== undefined;
   useEffect(() => {
-    useLive.getState().setReading(reading ? conversationId : null);
-    return () => useLive.getState().setReading(null);
+    if (!reading) return;
+    useLive.getState().setReading(conversationId);
+    return () => {
+      if (useLive.getState().readingId === conversationId) useLive.getState().setReading(null);
+    };
   }, [reading, conversationId]);
 
   // ── New messages while scrolled away ──
@@ -324,7 +329,7 @@ function OpenConversation({
     if (!removing) return;
     setRemovingBusy(true);
     try {
-      await actions.remove(removing.id);
+      await actions.remove(removing);
       setRemoving(null);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -475,15 +480,20 @@ function OpenConversation({
           {pendingRequest ? (
             <RequestBar onDeclined={() => void navigate({ to: "/chat", search: {} })} />
           ) : (
-            <Composer
-              replyTo={replyTo}
-              onCancelReply={() => setReplyTo(undefined)}
-              editing={editing}
-              onCancelEdit={() => setEditing(undefined)}
-              onSent={afterSend}
-              onRequestPov={requestPov}
-              dropped={dropped}
-            />
+            <>
+              <BotOffBanner
+                peer={isGroup(conversation) ? undefined : peerOf(conversation, me.id)}
+              />
+              <Composer
+                replyTo={replyTo}
+                onCancelReply={() => setReplyTo(undefined)}
+                editing={editing}
+                onCancelEdit={() => setEditing(undefined)}
+                onSent={afterSend}
+                onRequestPov={requestPov}
+                dropped={dropped}
+              />
+            </>
           )}
 
           <div

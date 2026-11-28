@@ -17,7 +17,6 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -28,6 +27,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
   commentKeys,
@@ -169,6 +169,7 @@ function Received({ queue }: { queue?: boolean }) {
     void queryClient.invalidateQueries({ queryKey: commentKeys.heldCount });
     // Threads on screen elsewhere show the change the next time they are read.
     void queryClient.invalidateQueries({ queryKey: [...commentKeys.all, "thread"] });
+    void queryClient.invalidateQueries({ queryKey: [...commentKeys.all, "replies"] });
   };
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "comments" }));
 
@@ -457,6 +458,7 @@ function MyComments() {
             : data,
       );
       void queryClient.invalidateQueries({ queryKey: [...commentKeys.all, "thread"] });
+      void queryClient.invalidateQueries({ queryKey: [...commentKeys.all, "replies"] });
       toast.success(t("toast.deleted"));
     },
     onError: (error) => {

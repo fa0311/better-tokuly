@@ -1,4 +1,5 @@
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
+import { droppableConnection, holdAnswers, pushes } from "./races";
 import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 
 // Rooms and hangouts carry sound over LiveKit. Chrome's fake microphone (a beep) stands in for a
@@ -424,6 +425,52 @@ test("the host ends the room: listeners land on its summary", async ({
   await theirs.context().close();
 });
 
+test("a room that ends while it is read again does not show LIVE again", async ({
+  page,
+  request,
+  me: _me,
+}) => {
+  const host = await createAccount(request, "host");
+  const space = await liveRoom(request, host, { title: `すぐおわる会 ${Date.now()}` });
+  const connection = await droppableConnection(page);
+  await page.goto(`/spaces/${space.id}`);
+  await expect(page.getByTestId("join-room")).toBeVisible({ timeout: 20_000 });
+
+  // The connection drops; once the room's topic is back, the room is read again. That read is
+  // answered now, while the room is live, and lands only after it ended.
+  const reconnected = await connection.drop();
+  let answered = () => {};
+  const read = new Promise<void>((resolve) => (answered = resolve));
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/${SPACES}/GetSpace`, async (route) => {
+    if (!reconnected()) return route.continue();
+    const response = await route.fetch();
+    answered();
+    await released;
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await read;
+  await rpc(request, `${SPACES}/EndSpace`, { spaceId: space.id }, host);
+  await expect(page.getByTestId("join-room")).toHaveCount(0, { timeout: 30_000 });
+
+  // From now on the page notes whether the way in is ever drawn again, however briefly.
+  await page.evaluate(() => {
+    const seen = window as { joinBack?: boolean };
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="join-room"]')) seen.joinBack = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const landed = page.waitForEvent("requestfinished", (finished) =>
+    finished.url().endsWith(`${SPACES}/GetSpace`),
+  );
+  release();
+  await landed;
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as { joinBack?: boolean }).joinBack)).toBe(undefined);
+  await expect(page.getByTestId("join-room")).toHaveCount(0);
+});
+
 test("a scheduled room: a friend sets a reminder and is taken along when it starts", async ({
   page,
   request,
@@ -730,4 +777,69 @@ test("a hangout's owner renames it and removes a member, who is cut off at once"
   await expect(notice).toContainText("このたまり場はもうないよ");
   await expect(theirs.getByTestId("mini-player")).toHaveCount(0);
   await theirs.context().close();
+});
+
+// A read answered before a push and landing after it does not undo the push
+// (`docs/realtime-consistency.md`, rule 2): a hangout the person was taken out
+// of does not come back with who is in it.
+
+/** A hangout `owner` made with `me` in it, as a member. */
+async function hangoutWith(request: APIRequestContext, me: Account, name: string) {
+  const owner = await friendOf(request, me, "kai");
+  const { hangout } = await rpc<{ hangout: { id: string } }>(
+    request,
+    `${HANGOUTS}/CreateHangout`,
+    { name, emoji: "🛹", inviteeIds: [me.userId] },
+    owner,
+  );
+  await rpc(
+    request,
+    `${HANGOUTS}/RespondToHangoutInvite`,
+    { hangoutId: hangout.id, accept: true },
+    me,
+  );
+  return { owner, hangoutId: hangout.id };
+}
+
+test("a hangout the person is taken out of while its page loads does not come back", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { owner, hangoutId } = await hangoutWith(request, me, "スケボー部");
+  const connected = await pushes(page);
+  const aboutTheHangout = await pushes(page, hangoutId);
+  const read = await holdAnswers(page, `${HANGOUTS}/GetHangout`);
+
+  await page.goto(`/spaces/hangouts/${hangoutId}`);
+  // Every read of the hangout has its answer while the person is still in it.
+  await expect.poll(connected).toBeGreaterThan(0);
+  await expect.poll(read.answered).toBe(true);
+  await rpc(request, `${HANGOUTS}/RemoveHangoutMember`, { hangoutId, userId: me.userId }, owner);
+  await expect.poll(aboutTheHangout).toBeGreaterThan(0);
+
+  await read.release();
+  await expect(page.getByText("このたまり場は見つからないよ")).toBeVisible();
+  await expect(page.getByTestId("hangout-members")).toHaveCount(0);
+});
+
+test("a hangout the person is taken out of while the list loads stays off it", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { owner, hangoutId } = await hangoutWith(request, me, "放課後の屋上");
+  const connected = await pushes(page);
+  const aboutTheHangout = await pushes(page, hangoutId);
+  const read = await holdAnswers(page, `${HANGOUTS}/ListHangouts`);
+
+  await page.goto("/spaces?tab=hangouts");
+  await expect.poll(connected).toBeGreaterThan(0);
+  await expect.poll(read.answered).toBe(true);
+  await rpc(request, `${HANGOUTS}/RemoveHangoutMember`, { hangoutId, userId: me.userId }, owner);
+  await expect.poll(aboutTheHangout).toBeGreaterThan(0);
+
+  await read.release();
+  await expect(page.getByRole("button", { name: "たまり場をつくる" })).toBeVisible();
+  await expect(page.getByText("放課後の屋上")).toHaveCount(0);
 });

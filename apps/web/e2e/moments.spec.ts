@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { postMoment, promptReached } from "./moments";
+import { droppableConnection } from "./races";
 import {
   type Account,
   adminAccount,
@@ -98,6 +99,28 @@ test("the prompt counts down, the pair is taken in the browser, and friends' mom
   expect(today.mine).toMatchObject({ caption: "はじめての瞬間", retakes: 1 });
 });
 
+test("a friend who unfriends or blocks me takes their moments off my open screen", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await friendOf(request, me, "Aoi");
+  const ren = await friendOf(request, me, "Ren");
+  promptReached([me, aoi, ren]);
+  await postMoment(request, aoi);
+  await postMoment(request, ren);
+
+  await page.goto("/moments");
+  await expect(cardOf(page, "Aoi")).toBeVisible({ timeout: 30_000 });
+  await expect(cardOf(page, "Ren")).toBeVisible();
+
+  // On the other side, while the screen is open: the realtime connection says so.
+  await rpc(request, "tokuly.social.v1.FriendService/RemoveFriend", { userId: me.userId }, aoi);
+  await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: me.userId }, ren);
+  await expect(cardOf(page, "Aoi")).toHaveCount(0);
+  await expect(cardOf(page, "Ren")).toHaveCount(0);
+});
+
 test("a moment after the window says how late it is", async ({ page, me, request }) => {
   const aoi = await friendOf(request, me, "Aoi");
   promptReached([me, aoi], 3 * 3600 + 300);
@@ -183,6 +206,46 @@ test("the calendar keeps my own moments, and a deleted one keeps the day used", 
   await expect(page.getByText("今日の瞬間は削除したよ。また次の合図でね!")).toBeVisible();
   await page.goto("/moments/camera");
   await expect(page.getByText("今日の瞬間はもうシェアしたよ")).toBeVisible();
+});
+
+test("a friend's moment deleted while the list was read again does not come back with that read", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await friendOf(request, me, "Aoi");
+  promptReached([me, aoi]);
+  const moment = await postMoment(request, aoi, { caption: "すぐ消す" });
+  const connection = await droppableConnection(page);
+  await page.goto("/moments");
+  const card = cardOf(page, "Aoi");
+  await expect(card).toBeVisible({ timeout: 30_000 });
+
+  // The connection drops; the Welcome after it reads friends' moments again. That read is
+  // answered now, while the moment is there, and lands only after it was deleted.
+  const reconnected = await connection.drop();
+  let answered = () => {};
+  const read = new Promise<void>((resolve) => (answered = resolve));
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/${MOMENTS}/ListFriendMoments`, async (route) => {
+    if (!reconnected()) return route.continue();
+    const response = await route.fetch();
+    answered();
+    await released;
+    await route.fulfill({ response });
+  });
+  await read;
+  await rpc(request, `${MOMENTS}/DeleteMoment`, { momentId: moment }, aoi);
+  await expect(card).toHaveCount(0, { timeout: 30_000 });
+
+  const landed = page.waitForEvent("requestfinished", (finished) =>
+    finished.url().endsWith(`${MOMENTS}/ListFriendMoments`),
+  );
+  release();
+  await landed;
+  await page.waitForTimeout(500);
+  await expect(card).toHaveCount(0);
 });
 
 test("an admin sends a region's moment now from the console, once a day", async ({

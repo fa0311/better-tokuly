@@ -2,14 +2,15 @@ import { Link } from "@tanstack/react-router";
 import { type chat, media } from "@tokuly/api";
 import { readMiniAppLink } from "@tokuly/core/miniapps";
 import { CornerUpRight, MapPin, Play } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Suspense, useState } from "react";
+import { onDemand } from "#/components/on-demand";
 import { CommunityLinkCard } from "#/features/community";
 import { EmojiText } from "#/features/emoji";
 import { MiniAppLinkCard } from "#/features/miniapps";
 import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
 import { linkPreviewImage } from "#/lib/link-preview-image";
+import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "./conversation-context";
 import { FileRow, isVisual, VisualTile, VoicePlayer } from "./media-parts";
 import { displayName } from "./people";
@@ -17,8 +18,8 @@ import { replyText } from "./preview";
 import { tokenize } from "./text";
 
 // The map library is big: it loads with the first location a conversation shows.
-const StaticMapPreview = lazy(() =>
-  import("#/features/map").then((module) => ({ default: module.StaticMapPreview })),
+const StaticMapPreview = onDemand(() =>
+  import("#/features/map").then((module) => module.StaticMapPreview),
 );
 
 /** What goes inside a message: its text, pictures, quote, preview… one component per part. */

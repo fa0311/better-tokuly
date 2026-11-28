@@ -1,9 +1,11 @@
-import { lazy, Suspense, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Suspense, useState } from "react";
+import { onDemand } from "#/components/on-demand";
+import { useTranslation } from "#/lib/use-translation";
 import { answerCallPrompt, useCallPrompt } from "./session";
 
-const ConfirmDialog = lazy(() =>
-  import("#/components/ui/confirm").then((module) => ({ default: module.ConfirmDialog })),
+const ConfirmDialog = onDemand(
+  () => import("#/components/ui/confirm").then((module) => module.ConfirmDialog),
+  "toast",
 );
 
 /**

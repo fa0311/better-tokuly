@@ -9,11 +9,11 @@ import {
   SquarePlus,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 import { closeInstallGuide, useInstall, useInstallWay } from "./install";
 
 /**
@@ -171,7 +171,7 @@ function OpenInSafari() {
   return (
     <section className="sticker mb-5 rounded-card bg-sun p-4 text-[#17122b]">
       <p className="font-black leading-snug">{t("guide.inApp.title")}</p>
-      <p className="mt-1 text-sm font-medium leading-relaxed">{t("guide.inApp.body")}</p>
+      <p className="mt-1 text-sm font-normal leading-relaxed">{t("guide.inApp.body")}</p>
       <Button
         variant="secondary"
         size="sm"

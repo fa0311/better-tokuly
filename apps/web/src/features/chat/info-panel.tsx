@@ -19,7 +19,6 @@ import {
   UserRound,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -31,12 +30,14 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiText } from "#/features/emoji";
+import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { chatKeys, conversationClient } from "./api";
+import { BotMark, InviteBotButton } from "./bot";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
-import { putConversation } from "./conversations";
+import { putAnswer } from "./conversations";
 import { errorMessage } from "./errors";
 import { FriendPicker } from "./friend-picker";
 import { GroupIconPicker } from "./group-icon";
@@ -173,11 +174,9 @@ function GroupIdentity() {
   const update = async (change: { name?: string; iconAssetId?: string }) => {
     setSaving(true);
     try {
-      const response = await conversationClient().updateGroup({
-        conversationId: conversation.id,
-        ...change,
-      });
-      if (response.conversation) putConversation(queryClient, response.conversation);
+      await putAnswer(queryClient, conversation.id, () =>
+        conversationClient().updateGroup({ conversationId: conversation.id, ...change }),
+      );
       setRenaming(false);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -298,11 +297,12 @@ function Members() {
     }, done);
   const remove = (member: chat.Member) =>
     run(async () => {
-      const response = await conversationClient().removeMember({
-        conversationId: conversation.id,
-        userId: member.user!.id,
-      });
-      if (response.conversation) putConversation(queryClient, response.conversation);
+      await putAnswer(queryClient, conversation.id, () =>
+        conversationClient().removeMember({
+          conversationId: conversation.id,
+          userId: member.user!.id,
+        }),
+      );
     }, t("toast.memberRemoved"));
 
   const menuFor = (member: chat.Member): MenuAction[] => {
@@ -349,14 +349,21 @@ function Members() {
           {t("members.title", { count: conversation.memberCount })}
         </SectionTitle>
         {conversation.memberCount < capabilities.maxGroupMembers && (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<UserPlus className="size-4" />}
-            onClick={() => setAdding(true)}
-          >
-            {t("members.add")}
-          </Button>
+          <>
+            <InviteBotButton
+              conversationId={conversation.id}
+              memberIds={rows.flatMap((member) => (member.user ? [member.user.id] : []))}
+              onAdded={refresh}
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<UserPlus className="size-4" />}
+              onClick={() => setAdding(true)}
+            >
+              {t("members.add")}
+            </Button>
+          </>
         )}
       </div>
       {members.isPending ? (
@@ -383,11 +390,14 @@ function Members() {
                 >
                   <Avatar user={member.user} size="sm" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold">
-                      <EmojiText text={displayName(member.user)} />
-                      {member.user.id === me.id && (
-                        <span className="text-ink-faint"> ({t("people.you")})</span>
-                      )}
+                    <span className="flex items-center gap-1.5 text-sm font-bold">
+                      <span className="truncate">
+                        <EmojiText text={displayName(member.user)} />
+                        {member.user.id === me.id && (
+                          <span className="text-ink-faint"> ({t("people.you")})</span>
+                        )}
+                      </span>
+                      <BotMark user={member.user} />
                     </span>
                     <span className="block truncate text-xs text-ink-soft">
                       @{member.user.handle}
@@ -472,11 +482,12 @@ function AddMembersDialog({
   const add = async () => {
     setAdding(true);
     try {
-      const response = await conversationClient().addMembers({
-        conversationId: conversation.id,
-        userIds: chosen.map((user) => user.id),
-      });
-      if (response.conversation) putConversation(queryClient, response.conversation);
+      const response = await putAnswer(queryClient, conversation.id, () =>
+        conversationClient().addMembers({
+          conversationId: conversation.id,
+          userIds: chosen.map((user) => user.id),
+        }),
+      );
       toast.success(t("toast.membersAdded", { count: response.added.length }));
       setChosen([]);
       onAdded();

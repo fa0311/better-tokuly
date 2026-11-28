@@ -41,9 +41,11 @@
     "./stories": "./src/stories/index.ts",
     "./video": "./src/video/index.ts",
     "./video/search": "./src/video/search.ts",
+    "./theme": "./src/theme/index.ts",
     "./tokens": "./src/tokens/index.ts",
     "./wallet": "./src/wallet/index.ts",
-    "./*/keys": "./src/*/keys.ts"
+    "./*/keys": "./src/*/keys.ts",
+    "./*/forget": "./src/*/forget.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

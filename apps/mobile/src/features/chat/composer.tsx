@@ -8,10 +8,12 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { EmojiPicker } from "#/features/emoji/picker";
+import { fromPicker } from "#/features/media/pick";
 import { StampPicker } from "#/features/stamps/picker";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
+import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities } from "./data";
 import { type OutgoingPhoto, send } from "./outbox";
 import { displayName, replyText } from "./text";
@@ -42,6 +44,7 @@ export function Composer({
   editing,
   onDone,
   textOnly,
+  group,
 }: {
   conversationId: string;
   myId: string;
@@ -51,6 +54,8 @@ export function Composer({
   onDone(): void;
   /** A message request still waiting: text and stamps only. */
   textOnly: boolean;
+  /** A group: a mention of Tokuly Bot it will not answer gets a hint. */
+  group: boolean;
 }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
@@ -93,7 +98,7 @@ export function Composer({
     }
   };
 
-  const pick = async (source: "library" | "camera") => {
+  const pickFrom = async (source: "library" | "camera") => {
     const options: ImagePicker.ImagePickerOptions = {
       mediaTypes: ["images"],
       quality: 0.85,
@@ -103,30 +108,33 @@ export function Composer({
         ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     };
     if (source === "camera") {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      const permission = await fromPicker(ImagePicker.requestCameraPermissionsAsync);
       if (!permission.granted) return Alert.alert(tm("chat.cameraDenied"));
-      const result = await ImagePicker.launchCameraAsync(options);
+      const result = await fromPicker(() => ImagePicker.launchCameraAsync(options));
       if (!result.canceled) setPhotos((held) => [...held, ...result.assets.map(photoOf)]);
       return;
     }
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    const permission = await fromPicker(ImagePicker.requestMediaLibraryPermissionsAsync);
     if (!permission.granted) return Alert.alert(tm("chat.photoDenied"));
-    const result = await ImagePicker.launchImageLibraryAsync({
-      ...options,
-      allowsMultipleSelection: true,
-      selectionLimit: Math.max(1, maxAttachments - photos.length),
-    });
+    const result = await fromPicker(() =>
+      ImagePicker.launchImageLibraryAsync({
+        ...options,
+        allowsMultipleSelection: true,
+        selectionLimit: Math.max(1, maxAttachments - photos.length),
+      }),
+    );
     if (!result.canceled)
       setPhotos((held) => [...held, ...result.assets.map(photoOf)].slice(0, maxAttachments));
   };
+  const pick = (source: "library" | "camera") =>
+    pickFrom(source).catch((error: unknown) => Alert.alert(errorMessage(error)));
 
   const trimmed = text.trim();
   const canSend = editing ? trimmed.length > 0 : trimmed.length > 0 || photos.length > 0;
   const submit = () => {
     if (!canSend) return;
     if (editing) {
-      const id = editing.id;
-      editMessage(queryClient, id, trimmed).catch((error) =>
+      editMessage(queryClient, editing, trimmed).catch((error) =>
         Alert.alert(errorMessage(error, { namespace: "chat" })),
       );
     } else {
@@ -179,6 +187,7 @@ export function Composer({
 
   return (
     <View className="gap-2 border-t border-line bg-surface px-3 pt-2 pb-2">
+      {group && <BotMentionHint text={text} />}
       {banner && (
         <View className="flex-row items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2">
           <View className="min-w-0 flex-1">

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { befriend, createAccount, expect, PASSWORD, rpc, test } from "./support";
+import { befriend, createAccount, expect, failToLoadPage, PASSWORD, rpc, test } from "./support";
 
 /**
  * The frame every feature lives in: the tab bar and the rail, the hub and
@@ -198,4 +198,39 @@ test("a redirect that would leave the app is ignored", async ({ page }) => {
   await expect(page).toHaveURL(/\/signup$/);
   await page.goto("/login?redirect=https://example.com/");
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test("a page whose code cannot load says so inside the app, with the navigation, and loads when tried again", async ({
+  page,
+  me: _me,
+}) => {
+  await page.goto("/me");
+  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  // The page's code fails to arrive, as when the connection drops right as it is opened.
+  const letThrough = await failToLoadPage(page, "announcements.index.tsx");
+
+  await page.getByRole("main").getByRole("link", { name: "アップデート情報" }).click();
+  await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "main" })).toBeVisible();
+
+  await letThrough();
+  await page.getByRole("button", { name: "もう一度ためす" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "アップデート情報" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
+});
+
+test("a page the server rendered is taken over as it is, its words loaded first", async ({
+  page,
+}) => {
+  // React throws the server's page away (and says so) when the first render in the browser
+  // differs from it: a screen that showed nothing while its strings were still loading did.
+  const thrownAway: string[] = [];
+  page.on("pageerror", (error) => thrownAway.push(`${page.url()}: ${error.message}`));
+  for (const path of ["/login", "/signup"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    // The browser has taken the page over once its code and strings have arrived.
+    await page.waitForLoadState("networkidle");
+  }
+  expect(thrownAway).toEqual([]);
 });

@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type admin, toDate } from "@tokuly/api";
 import { CircleAlert, CircleCheck, RefreshCw } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { compactDuration } from "#/lib/format";
+import { useTranslation } from "#/lib/use-translation";
 import { ADMIN_NAMESPACES, ADMIN_SECTIONS } from "#/seams/admin";
 import { systemClient } from "../api";
 import { formatBytes, formatCompact, formatCount, formatDateTime } from "../format";
@@ -326,7 +326,7 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
               <tr key={consumer.name} className="hover:bg-surface-2">
                 <th
                   scope="row"
-                  className="max-w-0 truncate px-4 py-1 text-left font-medium text-ink-soft"
+                  className="max-w-0 truncate px-4 py-1 text-left font-normal text-ink-soft"
                 >
                   {consumer.name}
                 </th>

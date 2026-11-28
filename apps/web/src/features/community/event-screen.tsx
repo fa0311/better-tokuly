@@ -29,9 +29,9 @@ import {
   Video,
   X,
 } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Suspense, useState } from "react";
 import { toast } from "sonner";
+import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -47,6 +47,7 @@ import { EmojiText } from "#/features/emoji";
 import { ReactionBar } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useAttendees, useEvent } from "./api";
 import { useCurrentCommunity } from "./context";
 import { EventFormDialog, MyAnswerChip } from "./events";
@@ -54,8 +55,9 @@ import { ContentHistoryDialog, ReasonDialog } from "./mod-dialogs";
 import { Notice, SectionTitle, useWhen } from "./parts";
 import { useShareMenu } from "./share";
 
-const StaticMapPreview = lazy(() =>
-  import("#/features/map").then((module) => ({ default: module.StaticMapPreview })),
+const StaticMapPreview = onDemand(
+  () => import("#/features/map").then((module) => module.StaticMapPreview),
+  "notice",
 );
 
 const A = community.AttendanceStatus;

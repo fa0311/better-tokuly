@@ -3,21 +3,21 @@ import { common } from "@tokuly/api";
 import { subjectTopic } from "@tokuly/core/engagement";
 import {
   applyNotesEvent,
-  forgetUserNotes,
   isNoteNotification,
-  patchNote,
+  putRefreshedNote,
+  readNoteAgain,
 } from "@tokuly/core/notes";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { realtime } from "#/lib/realtime";
-import { markNoteDeleted, noteClient } from "./data";
+import { loadNote, markNoteDeleted, noteClient } from "./data";
 
 /**
  * "Something new may belong on top of a timeline": timelines on screen
  * listen and look. The connection has no event for a friend's new note, so
  * the hints come from what it does push (a notification about a note, a
  * reply, quote or renote count going up on a note on screen, the connection
- * coming back) and from the app returning to the front.
+ * opening) and from the app returning to the front.
  */
 const hintListeners = new Set<() => void>();
 
@@ -36,11 +36,7 @@ async function refreshNote(queryClient: QueryClient, noteId: string): Promise<vo
   const client = noteClient();
   try {
     const { note: fresh } = await client.getNote({ noteId });
-    if (fresh)
-      patchNote(queryClient, noteId, (note) => ({
-        ...fresh,
-        counters: note.counters ?? fresh.counters,
-      }));
+    if (fresh) putRefreshedNote(queryClient, fresh);
   } catch {
     // Gone or hidden meanwhile: the other pushes say so.
   }
@@ -51,18 +47,12 @@ export function useNotesSync(): void {
   const queryClient = useQueryClient();
   useEffect(() => {
     const client = realtime();
-    let connectedBefore = false;
     const off = client.onFrame((frame) => {
       const body = frame.body;
       if (body.case === "welcome") {
-        // Whatever was posted while the connection was down was not announced.
-        if (connectedBefore) hintTimelines();
-        connectedBefore = true;
-        return;
-      }
-      // A friendship ended, or the other side put up a block: their notes leave the timelines.
-      if (body.case === "social" && body.value.event.case === "friendRemovedUserId") {
-        forgetUserNotes(queryClient, body.value.event.value);
+        // Pushes arrive from `Welcome` on: whatever was posted before it — while a timeline was
+        // already loading or on screen, or while the connection was down — was not announced.
+        hintTimelines();
         return;
       }
       if (body.case === "notify") {
@@ -101,19 +91,31 @@ const followed = new Map<string, number>();
 /**
  * Follows a note's realtime topic while the calling card is mounted, so its
  * counters, edits, poll and deletion arrive live. Several cards may follow
- * the same note.
+ * the same note. Whenever the topic takes effect (again after a reconnect),
+ * or is refused (the viewer may no longer see the note), the note is read
+ * again: it may have changed in between (`readNoteAgain`).
  */
 export function useNoteTopic(noteId: string, enabled = true): void {
+  const queryClient = useQueryClient();
   useEffect(() => {
     if (!noteId || !enabled) return;
     const topic = subjectTopic(common.SubjectType.NOTE, noteId);
+    const readAgain = () =>
+      readNoteAgain(queryClient, loadNote, noteId).then(
+        (gone) => gone && markNoteDeleted(queryClient, noteId),
+        // Not read: the next push, or the next time the topic takes effect, tries again.
+        () => {},
+      );
     let release: (() => void) | undefined;
     const timer = setTimeout(() => {
       const count = followed.get(topic) ?? 0;
       if (count === 0 && followed.size >= TOPIC_BUDGET) return;
       followed.set(topic, count + 1);
       const client = realtime();
-      const subscription = client.subscribe(topic);
+      const subscription = client.subscribe(topic, {
+        onSubscribed: readAgain,
+        onRevoked: readAgain,
+      });
       client.start();
       release = () => {
         subscription.release();
@@ -126,5 +128,5 @@ export function useNoteTopic(noteId: string, enabled = true): void {
       clearTimeout(timer);
       release?.();
     };
-  }, [noteId, enabled]);
+  }, [noteId, enabled, queryClient]);
 }

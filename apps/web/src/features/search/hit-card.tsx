@@ -2,10 +2,10 @@ import { search } from "@tokuly/api";
 import { extraFlag, extraNumber, extraText, type HitExtra, hitExtra } from "@tokuly/core/search";
 import { BadgeCheck, EyeOff, ListVideo, MessageCircle, Reply, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 import { AppLink } from "./app-link";
 import { ageLabel, formatCount, formatDuration } from "./format";
 import { Segments } from "./highlight";
@@ -196,7 +196,7 @@ function NoteFace({ hit, extra }: FaceProps) {
             className="line-clamp-3 text-[15px] leading-snug break-words"
           />
         ) : (
-          <Title hit={hit} className="line-clamp-3 text-[15px] leading-snug font-medium" />
+          <Title hit={hit} className="line-clamp-3 text-[15px] leading-snug font-normal" />
         )}
         {hidden && (
           <span className="mt-0.5 inline-flex w-fit items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">

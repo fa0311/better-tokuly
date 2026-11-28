@@ -4,7 +4,6 @@ import { common, identity, social, toDate } from "@tokuly/api";
 import { profileKeys, profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { Ban, LogOut, MessageCircle, Music, Settings, UserMinus, UserPlus } from "lucide-react";
 import { useEffect } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -16,7 +15,8 @@ import { StoryRing } from "#/features/stories";
 import { api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { formatDistance } from "#/lib/format";
-import { forgetUser } from "#/seams/forget-user";
+import { useTranslation } from "#/lib/use-translation";
+import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
 import { type ProfileSectionProps, ProfileSlotView, ProfileStat } from "#/seams/profile";
 import { signOut as signOutOfApp } from "#/stores/session";
 
@@ -69,7 +69,7 @@ export function ProfileScreen({ handle }: { handle: string }) {
   const block = useMutation({
     mutationFn: () => friendClient().blockUser({ userId: user!.id }),
     onSuccess: () => {
-      forgetUser(queryClient, user!.id);
+      forgetBlockedUser(queryClient, user!.id);
       return navigate({ to: "/map" });
     },
     onError,

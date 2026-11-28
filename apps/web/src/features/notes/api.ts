@@ -1,12 +1,14 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { type QueryClient, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
 import {
   loadTimelinePage,
+  noteLoader,
   notesKeys,
   PAGE_SIZE,
+  readNoteAgain,
   type TimelineClients,
-  type TimelinePage,
   type TimelineSource,
+  timelineQuery,
 } from "@tokuly/core/notes";
 import { create as createStore } from "zustand";
 import { api } from "#/lib/api";
@@ -21,30 +23,12 @@ const timelineClients: TimelineClients = {
   antennas: () => api().service(notes.AntennaService),
 };
 
-/** Reads one page of a timeline. */
-export function fetchTimeline(
-  source: TimelineSource,
-  cursor: string,
-  limit = PAGE_SIZE,
-): Promise<TimelinePage> {
-  return loadTimelinePage(timelineClients, source, cursor, limit);
-}
+/** Reads the newest page of a timeline: what goes on top of the one on screen. */
+export const freshPage = (source: TimelineSource) => loadTimelinePage(timelineClients, source, "");
 
-/**
- * A timeline, newest first, paged. It never goes stale by itself: a refetch
- * would read every loaded page again. New notes are put on top instead
- * (`withFreshEntries`), which is what the timeline component does when it
- * returns to the screen, is refreshed, or is told that something was posted.
- */
+/** A timeline, newest first, paged (`timelineQuery`). */
 export function useTimeline(source: TimelineSource, enabled = true) {
-  return useInfiniteQuery({
-    queryKey: notesKeys.timeline(source),
-    queryFn: ({ pageParam }) => fetchTimeline(source, pageParam),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.nextCursor || undefined,
-    enabled,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  return useInfiniteQuery({ ...timelineQuery(timelineClients, source), enabled });
 }
 
 /** A note in its conversation: the notes it answers, itself, and its replies oldest first (paged). */
@@ -72,45 +56,8 @@ export function useQuotes(noteId: string, enabled = true) {
 
 // ───────────────────────────── Single notes, batched ─────────────────────────────
 
-/** `BatchGetNotes` takes at most this many IDs. */
-const BATCH_LIMIT = 100;
-
-interface Waiter {
-  noteId: string;
-  resolve(note: notes.Note | null): void;
-  reject(error: unknown): void;
-}
-
-let waiting: Waiter[] = [];
-let scheduled = false;
-
-async function flush(): Promise<void> {
-  scheduled = false;
-  const waiters = waiting;
-  waiting = [];
-  const ids = [...new Set(waiters.map((waiter) => waiter.noteId))];
-  for (let start = 0; start < ids.length; start += BATCH_LIMIT) {
-    const chunk = new Set(ids.slice(start, start + BATCH_LIMIT));
-    const mine = waiters.filter((waiter) => chunk.has(waiter.noteId));
-    try {
-      const response = await noteClient().batchGetNotes({ noteIds: [...chunk] });
-      const found = new Map(response.notes.map((note) => [note.id, note]));
-      for (const waiter of mine) waiter.resolve(found.get(waiter.noteId) ?? null);
-    } catch (error) {
-      for (const waiter of mine) waiter.reject(error);
-    }
-  }
-}
-
 /** One note by ID; `null` when it is gone or hidden. Requests of the same moment share one `BatchGetNotes` call. */
-export function loadNote(noteId: string): Promise<notes.Note | null> {
-  return new Promise((resolve, reject) => {
-    waiting.push({ noteId, resolve, reject });
-    if (scheduled) return;
-    scheduled = true;
-    setTimeout(() => void flush(), 10);
-  });
-}
+export const loadNote = noteLoader(noteClient);
 
 /** A note shown outside a timeline (a saved note, a feed card). Kept current by the same live updates as timelines. */
 export function useNote(noteId: string, enabled = true) {
@@ -140,6 +87,15 @@ export function markNoteDeleted(noteId: string): void {
 
 export function useIsDeleted(noteId: string | undefined): boolean {
   return useDeletedNotes((state) => (noteId ? state.ids.has(noteId) : false));
+}
+
+/** A card's topic took effect, or was refused: its note is read again, and hidden when it is gone. */
+export function readCardAgain(queryClient: QueryClient, noteId: string): void {
+  readNoteAgain(queryClient, loadNote, noteId).then(
+    (gone) => gone && markNoteDeleted(noteId),
+    // Not read: the next push, or the next time the topic takes effect, tries again.
+    () => {},
+  );
 }
 
 /** Nothing known to be deleted anymore: the next account starts clean. */

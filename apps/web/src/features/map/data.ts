@@ -1,6 +1,7 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, geo, social, toMillis } from "@tokuly/api";
 import { mapKeys } from "@tokuly/core/map";
+import { journal, pushTo, reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
@@ -67,18 +68,27 @@ export const useGhostSettings = () =>
     staleTime: 60_000,
   });
 
+/**
+ * The gatherings the caller sees, with where their members are. Pushes reach
+ * it through `pushTo` (`docs/realtime-consistency.md`, rule 2): a read made
+ * before a gathering ended, or a member left, does not bring them back.
+ */
 export const useGatherings = () =>
   useQuery({
     queryKey: mapKeys.gatherings,
-    queryFn: async () => (await locationClient().listGatherings({})).gatherings,
+    queryFn: async ({ signal }) =>
+      (await locationClient().listGatherings({}, { signal })).gatherings,
     staleTime: 60_000,
+    persister: journal,
   });
 
+/** The trips under way the caller sees, theirs and friends'; pushes reach it like the gatherings. */
 export const useActiveTrips = () =>
   useQuery({
     queryKey: mapKeys.trips,
-    queryFn: async () => (await tripClient().listActiveTrips({})).trips,
+    queryFn: async ({ signal }) => (await tripClient().listActiveTrips({}, { signal })).trips,
     staleTime: 60_000,
+    persister: journal,
   });
 
 export const useActiveSos = () =>
@@ -109,12 +119,24 @@ export const useMapViews = () =>
     staleTime: 60_000,
   });
 
-function upsertById<T extends { id: string }>(list: T[] | undefined, item: T): T[] {
-  const rest = (list ?? []).filter((entry) => entry.id !== item.id);
-  return [...rest, item];
+function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
+  return [...withoutId(list, item.id), item];
 }
 
-function applyGeoEvent(
+function withoutId<T extends { id: string }>(list: T[], id: string): T[] {
+  return list.filter((entry) => entry.id !== id);
+}
+
+/** A trip as it is now: on the list while under way, off it once over. */
+export function pushTrip(queryClient: QueryClient, trip: geo.Trip): void {
+  const active = trip.status === geo.TripStatus.ACTIVE;
+  pushTo<geo.Trip[]>(queryClient, mapKeys.trips, (list) =>
+    active ? upsertById(list, trip) : withoutId(list, trip.id),
+  );
+}
+
+/** Brings the map's cached queries and pins in line with a pushed `GeoEvent`. */
+export function applyGeoEvent(
   queryClient: QueryClient,
   { event, removalSequence }: geo.GeoEvent,
   myId: string | undefined,
@@ -124,22 +146,23 @@ function applyGeoEvent(
     case "location":
       locations.upsert(event.value, removalSequence);
       break;
-    case "gatheringUpdated":
-      queryClient.setQueryData<geo.Gathering[]>(mapKeys.gatherings, (list) =>
-        upsertById(list, event.value),
+    case "gatheringUpdated": {
+      const gathering = event.value;
+      pushTo<geo.Gathering[]>(queryClient, mapKeys.gatherings, (list) =>
+        upsertById(list, gathering),
       );
       break;
-    case "gatheringEndedId":
-      queryClient.setQueryData<geo.Gathering[]>(mapKeys.gatherings, (list) =>
-        (list ?? []).filter((gathering) => gathering.id !== event.value),
+    }
+    case "gatheringEndedId": {
+      const gatheringId = event.value;
+      pushTo<geo.Gathering[]>(queryClient, mapKeys.gatherings, (list) =>
+        withoutId(list, gatheringId),
       );
       break;
+    }
     case "tripUpdated": {
       const trip = event.value;
-      const active = trip.status === geo.TripStatus.ACTIVE;
-      queryClient.setQueryData<geo.Trip[]>(mapKeys.trips, (list) =>
-        active ? upsertById(list, trip) : (list ?? []).filter((entry) => entry.id !== trip.id),
-      );
+      pushTrip(queryClient, trip);
       if (trip.status === geo.TripStatus.ARRIVED) {
         const mine = trip.user?.id === myId;
         toast.success(
@@ -295,7 +318,6 @@ export function useMapSync(): void {
       }
     };
 
-    let welcomed = false;
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return; // Topic-scoped frames (a public share) belong to whoever subscribed.
       if (frame.body.case === "geo") applyGeoEvent(queryClient, frame.body.value, myId);
@@ -303,21 +325,17 @@ export function useMapSync(): void {
         applySocialEvent(queryClient, frame.body.value.event, myId);
       else if (frame.body.case === "presence")
         useLocations.getState().setOnline(frame.body.value.userId, frame.body.value.online);
-      else if (frame.body.case === "welcome") {
-        // Anything missed while disconnected is covered by a fresh look.
-        void loadSnapshot();
-        if (welcomed)
-          for (const queryKey of [
-            mapKeys.ghost,
-            mapKeys.gatherings,
-            mapKeys.trips,
-            mapKeys.sos,
-            mapKeys.alerts,
-          ])
-            void queryClient.invalidateQueries({ queryKey });
-        welcomed = true;
-      }
+      // Anything missed while disconnected is covered by a fresh look.
+      else if (frame.body.case === "welcome") void loadSnapshot();
     });
+    // Pushed before the connection was up, or while it was down: an SOS must not wait for a refetch.
+    const offWelcome = rereadOnWelcome(queryClient, client, [
+      mapKeys.ghost,
+      mapKeys.gatherings,
+      mapKeys.trips,
+      mapKeys.sos,
+      mapKeys.alerts,
+    ]);
     // Friends' pins are pushed only while the app is in front: back, look again.
     const offForeground = client.onForeground(() => void loadSnapshot());
     client.start();
@@ -325,6 +343,7 @@ export function useMapSync(): void {
     return () => {
       cancelled = true;
       offFrame();
+      offWelcome();
       offForeground();
     };
   }, [queryClient, myId]);
@@ -334,7 +353,8 @@ export function useMapSync(): void {
  * Runs on every page while someone is signed in, so that a position never
  * stays in memory longer than its reason for being there:
  * - someone who stops being visible to me (unfriended, blocked, banned)
- *   leaves the store at once, whatever page is open;
+ *   leaves the store at once, whatever page is open (an ended friendship:
+ *   `./forget-user.ts`);
  * - the store is emptied when the account signs out or another one signs in,
  *   so the next account never sees the previous one's friends.
  * It also keeps the server clock in step from the connection's welcome frame.
@@ -344,20 +364,15 @@ export function useFriendPositionsHousekeeping(): void {
   const myId = useMe()?.user?.id;
   useEffect(() => {
     const client = realtime();
-    const forget = (userId: string, removalSequence?: bigint) => {
+    const forget = (userId: string, removalSequence: bigint) => {
       useLocations.getState().remove(userId, removalSequence);
-      void queryClient.invalidateQueries({ queryKey: mapKeys.friends });
+      void reread(queryClient, [mapKeys.friends]);
     };
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return;
       if (frame.body.case === "welcome") setServerTime(toMillis(frame.body.value.serverTime));
       else if (frame.body.case === "geo" && frame.body.value.event.case === "locationRemovedUserId")
         forget(frame.body.value.event.value, frame.body.value.removalSequence);
-      else if (
-        frame.body.case === "social" &&
-        frame.body.value.event.case === "friendRemovedUserId"
-      )
-        forget(frame.body.value.event.value);
     });
     client.start();
     return () => {

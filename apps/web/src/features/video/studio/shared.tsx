@@ -1,16 +1,16 @@
 import { type common, toMillis, video } from "@tokuly/api";
 import { CircleAlert, Clock3, Loader } from "lucide-react";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 import { useMyChannels } from "../api";
 import { visibilityOption } from "../labels";
 import { ChannelAvatar } from "../video-card";
 
 const { ProcessingState, VideoStatus } = video;
 
-export const CHANNEL_KEY = "tokuly.studio.channel";
+const CHANNEL_KEY = "tokuly.studio.channel";
 
 /** The channel the studio is showing; remembered between visits. */
 const useSelection = create<{ channelId: string }>(() => ({

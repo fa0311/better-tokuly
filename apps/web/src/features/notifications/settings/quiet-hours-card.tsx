@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { identity, type notify } from "@tokuly/api";
 import { Globe, Moon } from "lucide-react";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -10,6 +9,7 @@ import { TextField } from "#/components/ui/field";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys } from "../api";
 import { type QuietHoursValue, usePreferenceActions } from "../preferences";
 import { Toggle } from "../toggle";
@@ -128,7 +128,7 @@ function TimeZone({ accountZone }: { accountZone: string }) {
       <p className="min-w-0 flex-1 font-bold">
         {t("quiet.zone", { zone: accountZone })}
         {deviceZone && deviceZone !== accountZone && (
-          <span className="block font-medium text-ink-soft">
+          <span className="block font-normal text-ink-soft">
             {t("quiet.zoneDiffers", { zone: deviceZone })}
           </span>
         )}

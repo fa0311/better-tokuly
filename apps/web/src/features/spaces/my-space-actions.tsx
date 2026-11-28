@@ -1,14 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { spaces } from "@tokuly/api";
+import { pushTo } from "@tokuly/core/query";
 import { rememberSpace, spacesKeys } from "@tokuly/core/spaces";
 import { Pencil, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { errorMessage } from "#/lib/errors";
+import { useTranslation } from "#/lib/use-translation";
 import { spaceClient } from "./api";
 import { adoptSpace, ensureAudioFocus } from "./session";
 import { SpaceForm } from "./space-form";
@@ -61,7 +62,7 @@ export function MySpaceActions({
   const remove = useMutation({
     mutationFn: () => spaceClient().deleteSpace({ spaceId: space.id }),
     onSuccess: () => {
-      queryClient.setQueryData(spacesKeys.space(space.id), null);
+      pushTo<spaces.Space | null>(queryClient, spacesKeys.space(space.id), () => null);
       refreshLists();
       setConfirming(null);
       toast.success(t("toast.deleted"));

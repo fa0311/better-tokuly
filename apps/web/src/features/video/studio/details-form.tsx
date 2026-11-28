@@ -2,12 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
 import { Clock, Plus, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Button } from "#/components/ui/button";
 import { TextArea, TextField } from "#/components/ui/field";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
 import { CircleField, LockedNote } from "../audience";
 import { CATEGORIES, VIDEO_VISIBILITIES } from "../labels";
@@ -397,7 +397,7 @@ function ChaptersField({
                 </Button>
               </div>
               {error && (
-                <p role="alert" className="mt-1 px-1 text-sm font-medium text-danger">
+                <p role="alert" className="mt-1 px-1 text-sm font-normal text-danger">
                   {t(`studio.chapters.errors.${error}`)}
                 </p>
               )}

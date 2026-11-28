@@ -1,5 +1,4 @@
 import {
-  infiniteQueryOptions,
   type QueryClient,
   useInfiniteQuery,
   useQuery,
@@ -11,10 +10,12 @@ import {
   clipKeys,
   listKeys,
   loadTimelinePage,
+  noteLoader,
   notesKeys,
   PAGE_SIZE,
   type TimelineClients,
   type TimelineSource,
+  timelineQuery,
 } from "@tokuly/core/notes";
 import { nextCursor } from "@tokuly/core/query";
 import { api } from "#/lib/api";
@@ -32,29 +33,20 @@ export const antennaClient = () => api().service(notes.AntennaService);
 export const clipClient = () => api().service(notes.ClipService);
 export const muteClient = () => api().service(notes.NoteMuteService);
 
+/** One note by ID; `null` when it is gone or hidden. Requests of the same moment share one `BatchGetNotes` call. */
+export const loadNote = noteLoader(noteClient);
+
 const timelineClients: TimelineClients = {
   notes: noteClient,
   lists: listClient,
   antennas: antennaClient,
 };
 
-export function timelineQuery(source: TimelineSource) {
-  return infiniteQueryOptions({
-    queryKey: notesKeys.timeline(source),
-    queryFn: ({ pageParam }) => loadTimelinePage(timelineClients, source, pageParam),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.nextCursor || undefined,
-    // A timeline never refetches by itself (that would read every page again):
-    // new notes go on top instead (`withFreshEntries`).
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
 /** The newest page of a timeline, read now: what goes on top of the one on screen. */
 export const freshPage = (source: TimelineSource) => loadTimelinePage(timelineClients, source, "");
 
 export function useTimeline(source: TimelineSource) {
-  return useInfiniteQuery(timelineQuery(source));
+  return useInfiniteQuery(timelineQuery(timelineClients, source));
 }
 
 /** A note in its conversation: the notes it answers, itself, and its replies oldest first (paged). */

@@ -6,6 +6,8 @@
  * a message on its way is drawn and queued. Live state (typing, read
  * cursors, calls) and the uploads of outgoing messages stay in each app.
  */
+
+export { botHint, mentionsBot } from "./bot";
 export {
   type Capabilities,
   capabilitiesOf,
@@ -20,8 +22,8 @@ export {
   type ListPage,
   listAfter,
   patchConversation,
+  putAnswer,
   putConversation,
-  putInLists,
   readConversation,
 } from "./conversation-cache";
 export { applyChatEvent, type ChatSync, type EventContext, resynchronize } from "./events";
@@ -29,6 +31,7 @@ export { chatKeys, LIST_FILTERS, type ListFilter } from "./keys";
 export {
   readTimeline,
   type Stored,
+  storeAnswer,
   storeCreated,
   storeOwnRead,
   storeReaction,

@@ -12,12 +12,12 @@ import {
   Zap,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 import {
   hasGuide,
   type InstallWay,
@@ -89,7 +89,7 @@ function InstallCard() {
           <h2 className="text-lg font-black leading-snug">
             {way === "installed" ? t("install.installedTitle") : t("install.justInstalledTitle")}
           </h2>
-          <p className="mt-0.5 text-sm font-medium leading-relaxed">
+          <p className="mt-0.5 text-sm font-normal leading-relaxed">
             {way === "installed" ? t("install.installedBody") : t("install.justInstalledBody")}
           </p>
         </div>
@@ -138,7 +138,7 @@ function InstallCard() {
           {t("install.howTo")}
         </Button>
       ) : (
-        <p className="mt-5 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-medium leading-relaxed text-ink-soft [word-break:auto-phrase]">
+        <p className="mt-5 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-normal leading-relaxed text-ink-soft [word-break:auto-phrase]">
           {t(`install.hints.${hintKey(way)}`)}
         </p>
       )}

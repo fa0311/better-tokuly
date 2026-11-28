@@ -1,4 +1,5 @@
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
+import { holdAnswers } from "./answers";
 import {
   type Account,
   expect as baseExpect,
@@ -459,6 +460,71 @@ test("a chat line sent while the room is still subscribing shows once the subscr
   await expect(chatLines(page).filter({ hasText: "そのあと！" })).toBeVisible();
 });
 
+test("a pin moved or deleted while the stream is read again stays as pushed", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  const send = async (text: string) =>
+    (
+      await rpc<{ message: { id: string } }>(
+        request,
+        `${CHAT}/SendChatMessage`,
+        { streamId: stream.id, text },
+        me,
+      )
+    ).message.id;
+  const pin = (messageId: string) => rpc(request, `${CHAT}/PinChatMessage`, { messageId }, me);
+  const first = await send("さいしょのピン");
+  const second = await send("つぎのピン");
+  await pin(first);
+
+  await page.goto(`/live/${stream.shortId}`);
+  const pinned = page.getByTestId("pinned-message");
+  await expect(pinned).toContainText("さいしょのピン");
+  // Lines arrive live: the room is subscribed.
+  await send("つながった！");
+  await expect(chatLines(page).filter({ hasText: "つながった！" })).toBeVisible();
+
+  // New chat rules make the page read the stream again; that answer is slow.
+  const rules = (slowModeSeconds: number) =>
+    rpc(
+      request,
+      `${CHAT}/UpdateChatSettings`,
+      {
+        streamId: stream.id,
+        chat: {
+          enabled: true,
+          slowModeSeconds,
+          audience: "CHAT_AUDIENCE_EVERYONE",
+          linkPolicy: "LINK_POLICY_ALLOW",
+          stampsEnabled: true,
+        },
+      },
+      me,
+    );
+  let reads = await holdAnswers(page, `${STREAMS}/GetStream`);
+  await rules(30);
+  await expect.poll(reads.held).toBeGreaterThan(0);
+  // Pushed after that answer was made: the pin moves.
+  await pin(second);
+  await expect(pinned).toContainText("つぎのピン");
+  await reads.release();
+  await expect(pinned).toContainText("つぎのピン");
+
+  // Again, and this time the moderator deletes the pinned line.
+  reads = await holdAnswers(page, `${STREAMS}/GetStream`);
+  await rules(0);
+  await expect.poll(reads.held).toBeGreaterThan(0);
+  await rpc(request, `${CHAT}/DeleteChatMessage`, { messageId: second }, me);
+  await expect(pinned).toHaveCount(0);
+  await reads.release();
+  await expect(pinned).toHaveCount(0);
+  await expect(chatLines(page).filter({ hasText: "つぎのピン" })).toHaveCount(0);
+});
+
 // ───────────────────────────── Polls ─────────────────────────────
 
 test("a poll round trip: the streamer opens it, a viewer votes, the results move for both", async ({
@@ -556,6 +622,59 @@ test("a streamer under 18 is told that gifts come from 18 on", async ({ page, re
 });
 
 // ───────────────────────────── Overlays ─────────────────────────────
+
+test("a widget deleted while it was being read again stays gone", async ({ page, request, me }) => {
+  const channelId = await createChannel(request, me);
+  const { overlay } = await rpc<{ overlay: { id: string; token: string } }>(
+    request,
+    `${OVERLAYS}/CreateOverlay`,
+    { channelId, kind: "OVERLAY_KIND_ALERT_BOX", name: "消えるアラート" },
+    me,
+  );
+  let reads = 0;
+  page.on("requestfinished", (finished) => {
+    if (finished.url().endsWith(`${OVERLAYS}/GetOverlay`)) reads++;
+  });
+  await page.goto(`/overlay/${overlay.token}`);
+  await expect(page.getByTestId("overlay-root")).toBeAttached();
+  // Read once to open, and once more when its topic took effect.
+  await expect.poll(() => reads).toBe(2);
+
+  // Its settings change: it is read again. That read is answered now, while the widget still
+  // exists, and lands only after the widget was deleted.
+  let answered = () => {};
+  const read = new Promise<void>((resolve) => (answered = resolve));
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/${OVERLAYS}/GetOverlay`, async (route) => {
+    const response = await route.fetch();
+    answered();
+    await released;
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await rpc(request, `${OVERLAYS}/UpdateOverlay`, { overlayId: overlay.id, name: "改名" }, me);
+  await read;
+  await rpc(request, `${OVERLAYS}/DeleteOverlay`, { overlayId: overlay.id }, me);
+  await expect(page.getByTestId("overlay-gone")).toBeVisible({ timeout: 30_000 });
+
+  // From now on the page notes whether the widget is ever drawn again, however briefly.
+  await page.evaluate(() => {
+    const seen = window as { widgetBack?: boolean };
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="overlay-root"]')) seen.widgetBack = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const landed = page.waitForEvent("requestfinished", (finished) =>
+    finished.url().endsWith(`${OVERLAYS}/GetOverlay`),
+  );
+  release();
+  await landed;
+  await page.waitForTimeout(1000);
+  baseExpect(await page.evaluate(() => (window as { widgetBack?: boolean }).widgetBack)).toBe(
+    undefined,
+  );
+  await expect(page.getByTestId("overlay-gone")).toBeVisible();
+});
 
 test("the chat overlay shows a message on a bare page that keeps its address to itself", async ({
   page,

@@ -3,13 +3,13 @@ import type { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { BookmarkX, Check, FolderPlus } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useTranslation } from "#/lib/use-translation";
 import {
   bookmarkClient,
   engagementKeys,
@@ -151,7 +151,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
             maxLength={COLLECTION_NAME_MAX}
             placeholder={t("bookmarks.newCollection")}
             aria-label={t("bookmarks.newCollection")}
-            className="min-w-0 flex-1 bg-transparent font-bold outline-none placeholder:font-medium placeholder:text-ink-faint"
+            className="min-w-0 flex-1 bg-transparent font-bold outline-none placeholder:font-normal placeholder:text-ink-faint"
           />
         </label>
         <Button

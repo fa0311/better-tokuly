@@ -90,6 +90,10 @@ export default {
     locationHint: "Only friends who see your precise location on the map see it",
     locationFailed: "Couldn't get your location, sharing without it",
     audience: "Who sees it",
+    audienceHint: "Only for this Moment. Your usual audience won't change.",
+    promptChangedTitle: "A new Moment prompt arrived",
+    promptChangedBody:
+      "Your photos are ready. Review who can see the new Moment, then share again.",
     friends: "Friends",
     closeFriends: "Close friends",
     post: "Share!",
@@ -129,6 +133,29 @@ export default {
     emptyState: {
       title: "No Moments this month",
       body: "The Moments you post will show up here.",
+    },
+    recap: "See the year recap",
+  },
+  recap: {
+    title: "Year in Moments",
+    previousYear: "Previous year",
+    nextYear: "Next year",
+    posted: "Posted",
+    onTime: "On time",
+    activeMonths: "Active months",
+    loadError: "Couldn't load Moments for this year.",
+    loadingMonth: "Loading {{month}}",
+    monthLoadError: "Couldn't load {{month}}",
+    monthSummary: "{{month}}, {{posted}} Moments, {{onTime}} on time",
+    upcomingMonth: "{{month}}, not yet",
+    soon: "Later",
+    notReady: {
+      title: "Today's prompt hasn't arrived yet",
+      body: "The year recap will be available after you receive a prompt.",
+    },
+    empty: {
+      title: "No Moments for this year",
+      body: "The Moments you post will fill this year with memories.",
     },
   },
   settings: {
