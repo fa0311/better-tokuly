@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/query-core";
 import { create, wallet } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { applyWalletEvent, rememberBalance } from "./cache";
+import { applyWalletEvent, rememberBalance, rememberPurchase } from "./cache";
 import { walletKeys } from "./keys";
 import { walletQueries } from "./queries";
 
@@ -34,8 +34,8 @@ describe("walletQueries.balance", () => {
           return create(wallet.GetBalanceResponseSchema, { balance: balance(100n, 4n) });
         },
       }) as never;
-    const answer = await walletQueries.balance(client, queryClient).queryFn();
-    expect(answer.coins).toBe(30n);
+    await queryClient.fetchQuery(walletQueries.balance(client, queryClient));
+    expect(queryClient.getQueryData<wallet.Balance>(walletKeys.balance)?.coins).toBe(30n);
   });
 });
 
@@ -60,5 +60,60 @@ describe("applyWalletEvent", () => {
     const pages = queryClient.getQueryData<{ pages: wallet.ListLedgerEntriesResponse[] }>(key);
     expect(pages?.pages[0]?.entries.map((entry) => entry.id)).toEqual(["new", "old"]);
     expect(queryClient.getQueryData<wallet.Balance>(walletKeys.balance)?.coins).toBe(9n);
+  });
+});
+
+describe("lists read while a movement or a status was pushed", () => {
+  it("keeps a pushed movement on top when an older page of the history lands", async () => {
+    const queryClient = new QueryClient();
+    let answer: (page: wallet.ListLedgerEntriesResponse) => void = () => {};
+    const client = () =>
+      ({ listLedgerEntries: () => new Promise((resolve) => (answer = resolve)) }) as never;
+    const query = walletQueries.ledger(client, wallet.LedgerAccount.UNSPECIFIED, 20);
+    const loading = queryClient.fetchInfiniteQuery(query);
+    applyWalletEvent(
+      queryClient,
+      create(wallet.WalletEventSchema, {
+        event: {
+          case: "balanceChanged",
+          value: { entry: create(wallet.LedgerEntrySchema, { id: "new", coinsDelta: 5n }) },
+        },
+      }),
+    );
+    answer(ledgerPage("old"));
+    await loading;
+    const pages = queryClient.getQueryData<{ pages: wallet.ListLedgerEntriesResponse[] }>(
+      query.queryKey,
+    );
+    expect(pages?.pages[0]?.entries.map((entry) => entry.id)).toEqual(["new", "old"]);
+  });
+
+  it("does not take a completed purchase back to pending, from an older page or an older push", async () => {
+    const queryClient = new QueryClient();
+    const purchase = (status: wallet.PurchaseStatus) =>
+      create(wallet.PurchaseSchema, { id: "p1", status });
+    let answer: (page: wallet.ListPurchasesResponse) => void = () => {};
+    const client = () =>
+      ({ listPurchases: () => new Promise((resolve) => (answer = resolve)) }) as never;
+    const query = walletQueries.purchases(client, 20);
+    const pending = create(wallet.ListPurchasesResponseSchema, {
+      purchases: [purchase(wallet.PurchaseStatus.PENDING)],
+    });
+    // The list shows it pending and is being read again when the payment goes through.
+    queryClient.setQueryData(query.queryKey, { pages: [pending], pageParams: [""] });
+    const loading = queryClient.fetchInfiniteQuery({ ...query, staleTime: 0 });
+    rememberPurchase(queryClient, purchase(wallet.PurchaseStatus.COMPLETED));
+    answer(pending);
+    await loading;
+    const status = () =>
+      queryClient.getQueryData<{ pages: wallet.ListPurchasesResponse[] }>(query.queryKey)?.pages[0]
+        ?.purchases[0]?.status;
+    expect(status()).toBe(wallet.PurchaseStatus.COMPLETED);
+    // The pending state, answered by a request that started before the payment, arrives last.
+    rememberPurchase(queryClient, purchase(wallet.PurchaseStatus.PENDING));
+    expect(status()).toBe(wallet.PurchaseStatus.COMPLETED);
+    expect(queryClient.getQueryData<wallet.Purchase>(walletKeys.purchase("p1"))?.status).toBe(
+      wallet.PurchaseStatus.COMPLETED,
+    );
   });
 });

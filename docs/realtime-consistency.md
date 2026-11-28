@@ -88,7 +88,7 @@ found.
 | School: room (W) | journal, `onSubscribed` | — | |
 | School: own session (W M) | timer `serverTime` | a stopped session comes back until the heartbeat fails | #531 |
 | Wallet: balance (W M) | `revision`, every `Welcome` | — | |
-| Wallet: ledger, purchases, payouts (W M) | `setQueryData`, every `Welcome` | a new entry or status is overwritten by an older page | #534 |
+| Wallet: ledger, purchases, payouts (W M) | journal, status stages, every `Welcome` | — | |
 | Ask (W M) | `setQueryData`, every `Welcome` | a new question drops out of the inbox and badge | #535 |
 | Quest (W M) | write + invalidate, every `Welcome` | a level up goes back to the old level | #536 |
 | Emoji catalogue (W M) | `version`, `onSubscribed` sync | the sync on `onSubscribed` joins one read before it | #537 |
