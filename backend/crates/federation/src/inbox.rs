@@ -8,7 +8,7 @@
 //! (the other side may have rotated it). The request must have been made to
 //! this server's host. Each server may post `inbox_per_host_per_minute`
 //! activities a minute, counted once its signature holds. A signed request
-//! is taken once: the same key, date and body again is refused.
+//! is taken once: the same key, inbox, date and body again is refused.
 //!
 //! Understood: `Follow` of an account that federates (accepted at once,
 //! unless that account blocked the follower or has as many followers as

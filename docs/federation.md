@@ -60,8 +60,9 @@ nothing a person who is not signed in could not read on the web.
   a digest that matches the body, a `Host` that is this server, and a key
   whose owner is the activity's actor and lives on the actor's server. A
   failing cached key is fetched again once (rotation on the other side).
-- A signed request is taken once: its key, date and digest are remembered
-  for the two hours its date can be accepted in, and a repeat is refused.
+- A signed request is taken once: its key and what it signed (inbox, date,
+  digest) are remembered for the two hours its date can be accepted in, and
+  a repeat is refused.
 
 ## Requests to other servers
 

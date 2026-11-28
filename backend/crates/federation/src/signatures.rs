@@ -156,9 +156,6 @@ pub struct SignedRequest {
     pub key_id: String,
     signing_string: String,
     signature: String,
-    /// The `Date` and `Digest` header values, for [`Self::replay_key`].
-    date: String,
-    digest: String,
 }
 
 impl SignedRequest {
@@ -189,8 +186,7 @@ impl SignedRequest {
         if let Some(missing) = required.into_iter().find(|name| !names.iter().any(|n| n == name)) {
             return Err(Rejection::Uncovered(missing.to_owned()));
         }
-        let date_line = header_line(headers, "date").ok_or(Rejection::Stale)?;
-        let date = parse_http_date(&date_line).ok_or(Rejection::Stale)?;
+        let date = header_line(headers, "date").and_then(|d| parse_http_date(&d)).ok_or(Rejection::Stale)?;
         if (now - date).abs() > MAX_SKEW {
             return Err(Rejection::Stale);
         }
@@ -212,19 +208,19 @@ impl SignedRequest {
             _ => header_line(headers, name),
         };
         let signing_string = signing_string(&names, method, path_and_query, lookup)?;
-        let digest = header_line(headers, "digest").unwrap_or_default();
-        Ok(Self { key_id, signing_string, signature, date: date_line, digest })
+        Ok(Self { key_id, signing_string, signature })
     }
 
     /// What tells this request apart from every other one its key signs: a
-    /// hash of the key, the date and the body's digest. The same value twice
-    /// within [`MAX_SKEW`] either way is a replay.
+    /// hash of the key and of everything the signature covers (the inbox it
+    /// was posted to, the date, the body's digest). The same value twice
+    /// within [`MAX_SKEW`] either way is a replay; the same activity posted
+    /// to two inboxes in one second is not.
     pub fn replay_key(&self) -> String {
         let mut hash = Sha256::new();
-        for part in [&self.key_id, &self.date, &self.digest] {
-            hash.update(part.as_bytes());
-            hash.update([0]);
-        }
+        hash.update(self.key_id.as_bytes());
+        hash.update([0]);
+        hash.update(self.signing_string.as_bytes());
         STANDARD.encode(hash.finalize())
     }
 
@@ -368,16 +364,17 @@ mod tests {
     }
 
     #[test]
-    fn a_replay_key_names_key_date_and_body() {
+    fn a_replay_key_names_the_key_and_what_it_signed() {
         let now = at("Sun, 29 Nov 2026 10:20:00 GMT");
-        let read = |headers: &HeaderMap| {
-            SignedRequest::read(&Method::POST, PATH, None, headers, Some(FOLLOW.as_bytes()), now).unwrap().replay_key()
+        let read = |path: &str, headers: &HeaderMap| {
+            SignedRequest::read(&Method::POST, path, None, headers, Some(FOLLOW.as_bytes()), now).unwrap().replay_key()
         };
-        let original = read(&openssl_request());
-        assert_eq!(original, read(&openssl_request()), "the same request twice");
+        let original = read(PATH, &openssl_request());
+        assert_eq!(original, read(PATH, &openssl_request()), "the same request twice");
         let mut later = openssl_request();
         later.insert("date", HeaderValue::from_static("Sun, 29 Nov 2026 10:00:01 GMT"));
-        assert_ne!(original, read(&later), "signed again a second later");
+        assert_ne!(original, read(PATH, &later), "signed again a second later");
+        assert_ne!(original, read("/inbox", &openssl_request()), "posted to another inbox");
     }
 
     #[test]
