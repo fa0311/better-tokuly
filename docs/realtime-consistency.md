@@ -91,7 +91,7 @@ found.
 | Wallet: ledger, purchases, payouts (W M) | `setQueryData`, every `Welcome` | a new entry or status is overwritten by an older page | #534 |
 | Ask (W M) | `setQueryData`, every `Welcome` | a new question drops out of the inbox and badge | #535 |
 | Quest (W M) | journal, `totalXp`, every `Welcome` | — | |
-| Emoji catalogue (W M) | `version`, `onSubscribed` sync | the sync on `onSubscribed` joins one read before it | #537 |
+| Emoji catalogue (W M) | `version`, `onSubscribed` sync that follows one in flight | — | |
 | Engagement, counters (W) | `setQueryData`, every `Welcome` | counts go back to an older read | #541 |
 | Footprints, history (W) | invalidate / `resetQueries` | — | |
 
