@@ -181,6 +181,7 @@ test.describe("mini apps", () => {
     await expect(kidRow).toContainText("この友達はミニアプリにわたせないよ");
     await expect(kidRow).toBeDisabled();
     await picker.getByRole("button", { name: /yui/ }).click();
+    await page.screenshot({ path: testInfo.outputPath("picker.png") });
     await picker.getByRole("button", { name: "1人をわたす" }).click();
     await expect(frameOf(page).locator("#each")).toHaveText("¥6,000");
     // The mini app got its own IDs for the two, never Tokuly's IDs or handles.
