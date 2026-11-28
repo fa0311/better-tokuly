@@ -71,9 +71,10 @@ clients draw it as the mini app's card. Opening it loads
   picks each time). A call needs a scope the approved manifest asks for
   (`SCOPE_NOT_REQUESTED` otherwise) and that the person granted. The first
   such call asks once for every scope of the manifest; the grant is stored
-  (`GrantMiniApp`) and withdrawn from the page's menu. The allow button
-  works only after the sheet has been in front for a moment, because the
-  mini app chooses when the sheet appears.
+  (`GrantMiniApp`) and withdrawn from the page's menu. The buttons that
+  hand something over (allow, give, send) work only after their sheet has
+  been in front for a moment, because the mini app chooses when a sheet
+  appears; after a "no" it cannot open another for three seconds.
 - **Sharing.** A card is posted only after the person sends it from a sheet
   that shows it, as an ordinary message from their session into the
   conversation the mini app was opened from: chat's own rules apply.
