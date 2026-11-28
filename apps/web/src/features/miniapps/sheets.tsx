@@ -82,9 +82,9 @@ function ConsentButtons({ onAllow, onDeny }: { onAllow(): void; onDeny(): void }
   );
 }
 
-function SendButton({ onShare }: { onShare(): Promise<void> }) {
+function SendButton({ ready, onShare }: { ready: boolean; onShare(): Promise<void> }) {
   const { t } = useTranslation(NS);
-  const armed = useArmed();
+  const armed = useArmed() && ready;
   const [sending, setSending] = useState(false);
   const share = async () => {
     setSending(true);
@@ -192,7 +192,10 @@ export function ShareSheet({
       onOpenChange={(next) => !next && onCancel()}
       title={t("share.title")}
       description={t("share.lead", { name: miniApp.name, to: to || "…" })}
-      footer={open && <SendButton onShare={onShare} />}
+      // Not before the person can read where it goes; armed from when they can.
+      footer={
+        open && <SendButton key={to ? "named" : "unnamed"} ready={Boolean(to)} onShare={onShare} />
+      }
     >
       {card && (
         <div

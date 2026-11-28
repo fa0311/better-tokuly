@@ -169,6 +169,15 @@ test.describe("mini apps", () => {
     await consent.getByRole("button", { name: "許可する" }).click();
     const frame = frameOf(page);
     await expect(frame.locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん!`);
+    // Where a card would go is held back for now (see the share sheet below).
+    let nameConversation: () => void = () => undefined;
+    const conversationNamed = new Promise<void>((resolve) => {
+      nameConversation = resolve;
+    });
+    await page.route("**/tokuly.chat.v1.ConversationService/GetConversation", async (route) => {
+      await conversationNamed;
+      await route.continue();
+    });
     await page.reload();
     await expect(frameOf(page).locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん!`);
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -208,7 +217,12 @@ test.describe("mini apps", () => {
     await expect(share.getByTestId("mini-app-share-preview")).toContainText(
       "割り勘: ¥12,000 を2人で",
     );
-    // It says where the card goes.
+    // It says where the card goes, and cannot be sent before the person can read that.
+    await expect(share).toContainText("「割り勘」がこのカードを「…」に送ろうとしています。");
+    // Longer than the button takes to arm (`ARM_DELAY_MS`): still not while the name is missing.
+    await page.waitForTimeout(1_500);
+    await expect(share.getByRole("button", { name: "送る" })).toBeDisabled();
+    nameConversation();
     await expect(share).toContainText("「割り勘」がこのカードを「yui」に送ろうとしています。");
     await page.screenshot({ path: testInfo.outputPath("share.png") });
     await share.getByRole("button", { name: "送る" }).click();
