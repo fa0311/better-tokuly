@@ -53,6 +53,7 @@ mod tests {
     #[test]
     #[ignore]
     fn keeps_rotates_and_forgets_a_token() {
+        let _serial = crate::SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let server = "http://keychain-test.invalid".to_owned();
         keep_refresh_token(server.clone(), "first".to_owned()).unwrap();
         keep_refresh_token(server.clone(), "rotated".to_owned()).unwrap();
