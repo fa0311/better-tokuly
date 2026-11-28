@@ -69,7 +69,6 @@ export default {
     label: "Reactions",
     stamp: "Stamp",
     remove: "Take my reaction back",
-    sent: "Reacted!",
     sending: "Sending…",
     failed: "Couldn't react. Please try again.",
     needSelfie: "No RealMoji for this face yet. Take one now!",

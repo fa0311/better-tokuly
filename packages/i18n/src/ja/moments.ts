@@ -69,7 +69,6 @@ export default {
     label: "リアクション",
     stamp: "スタンプ",
     remove: "リアクションを取り消す",
-    sent: "リアクションしたよ!",
     sending: "送信中…",
     failed: "リアクションできなかったよ。もう一度試してね。",
     needSelfie: "この顔のRealMojiをまだ撮ってないよ。いま撮ろう!",
