@@ -50,13 +50,13 @@ export function showClaim(
     dailyBonus: response.dailyBonus ?? known.dailyBonus,
   }));
   const progress = response.progress;
-  // Nothing loaded yet: the answer is the first progress there is.
-  if (progress && !queryClient.getQueryData(keys.progress))
-    queryClient.setQueryData(keys.progress, progress);
-  else if (progress)
+  if (progress) {
     pushTo<Progress>(queryClient, keys.progress, (known) =>
       totalXp(known) > totalXp(progress) ? known : progress,
     );
+    // Nothing loaded yet: the answer is the first progress there is.
+    if (!queryClient.getQueryData(keys.progress)) queryClient.setQueryData(keys.progress, progress);
+  }
   void reread(queryClient, [keys.missions]);
 }
 
