@@ -103,6 +103,51 @@ describe("a person leaves the lists on screen at once", () => {
   });
 });
 
+/**
+ * The lists above are taken out of at once; like every friends-only query (`forget.test.ts`, which
+ * holds placeholder data these updates cannot read), they are still dropped off screen, and a read
+ * of them begun before the unfriend does not count.
+ */
+describe("the lists a person leaves at once are still forgotten", () => {
+  type Forget = (queryClient: QueryClient, userId: string) => Promise<void>;
+  const board = (ids: string[]) => ({ joined: true, entries: ids.map(row) });
+  const LISTS: [string, Forget, QueryKey, (ids: string[]) => unknown][] = [
+    ["studying friends", forgetUserSchool, schoolKeys.studying, (ids) => ids.map(row)],
+    ["the study ranking", forgetUserSchool, schoolKeys.ranking(), board],
+    ["friends in rooms", forgetUserSpaces, spacesKeys.friendsInRooms, (ids) => ids.map(row)],
+    ["a quest leaderboard", forgetUserQuest, questKeys.leaderboard("xp", 1), board],
+    [
+      "the friends' footprint leaderboard",
+      forgetUserFootprints,
+      footprintKeys.leaderboard("world", geo.LeaderboardScope.FRIENDS),
+      board,
+    ],
+  ];
+
+  it.each(LISTS)("%s: off screen, it is not kept", async (_name, forget, key, held) => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(key, held(["ex", "ren"]));
+    await forget(queryClient, "ex");
+    expect(queryClient.getQueryData(key)).toBeUndefined();
+  });
+
+  it.each(LISTS)(
+    "%s: on screen, a read begun before does not bring them back",
+    async (_name, forget, key, held) => {
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(key, held(["ex", "ren"]));
+      const read = onScreen(queryClient, key);
+      expect(read.answers).toHaveLength(1);
+      const forgotten = forget(queryClient, "ex");
+      read.answers[0]?.(held(["ex", "ren"]));
+      read.answers[1]?.(held(["ren"]));
+      await forgotten;
+      expect(queryClient.getQueryData(key)).toEqual(held(["ren"]));
+      read.stop();
+    },
+  );
+});
+
 describe("the viewer's block in communities", () => {
   const thread = (id: string, author: string) =>
     create(community.ThreadSchema, { id, communityId: "c1", author: user(author) });
