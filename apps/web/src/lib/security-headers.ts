@@ -73,7 +73,8 @@ export function miniAppFrameOrigin(deployment: Deployment, url: URL): string | u
   const origin = parsed(named)?.origin;
   if (!origin || origin !== named) return undefined;
   const { protocol, hostname } = new URL(origin);
-  if (protocol === "https:") return origin;
+  // A host as it is, never a pattern: `*` in a source would allow every site under it.
+  if (protocol === "https:") return /^[a-z0-9.-]+$/.test(hostname) ? origin : undefined;
   const loopback = hostname === "127.0.0.1" || hostname === "[::1]";
   return protocol === "http:" && loopback && deployment.loopbackMiniApps ? origin : undefined;
 }
