@@ -42,24 +42,44 @@ export function patchSpace(
   });
 }
 
-/** Stores a room the server just returned (with the caller's `viewer`). */
+/**
+ * Stores a room the server just returned (with the caller's `viewer`). It is
+ * the answer to a mutation, written as it is and not replayed on a read in
+ * flight: that read may have been answered later (after the room ended), and
+ * what changes after this answer is pushed anyway.
+ */
 export function rememberSpace(queryClient: QueryClient, space: spaces.Space | undefined): void {
   if (!space) return;
-  // Not loaded yet: this is the first the cache holds of it.
-  if (!queryClient.getQueryData(spacesKeys.space(space.id)))
-    queryClient.setQueryData(spacesKeys.space(space.id), space);
-  patchSpace(queryClient, space.id, (loaded) => ({
-    ...space,
-    friendsInside: loaded.friendsInside,
-  }));
+  const remembered = (loaded: spaces.Space) => ({ ...space, friendsInside: loaded.friendsInside });
+  queryClient.setQueryData<spaces.Space | null>(spacesKeys.space(space.id), (loaded) =>
+    loaded ? remembered(loaded) : space,
+  );
+  queryClient.setQueriesData<InfiniteData<SpacePage, string>>(
+    { queryKey: spacesKeys.lists },
+    (list) =>
+      list && {
+        ...list,
+        pages: list.pages.map((page) => ({
+          ...page,
+          spaces: page.spaces.map((loaded) =>
+            loaded.id === space.id ? remembered(loaded) : loaded,
+          ),
+        })),
+      },
+  );
 }
 
-/** Takes someone who left out of the room's lists of people, and out of a page of them in flight. */
+/**
+ * Takes someone who left out of the room's lists of the people inside, and out
+ * of a page of them in flight. The list of who is gone (`PAST`) is where they
+ * go: it is read again (`refreshPeople`).
+ */
 function withoutPerson(queryClient: QueryClient, spaceId: string, userId: string): void {
-  pushToAll<InfiniteData<ParticipantPage, string>>(
-    queryClient,
-    spacesKeys.everyParticipants(spaceId),
-    (list) => {
+  for (const query of queryClient.getQueryCache().findAll({
+    queryKey: spacesKeys.everyParticipants(spaceId),
+  })) {
+    if (query.queryKey[3] === spaces.ParticipantFilter.PAST) continue;
+    pushTo<InfiniteData<ParticipantPage, string>>(queryClient, query.queryKey, (list) => {
       if (!list.pages.some((page) => page.participants.some((entry) => entry.user?.id === userId)))
         return list;
       return {
@@ -69,8 +89,8 @@ function withoutPerson(queryClient: QueryClient, spaceId: string, userId: string
           participants: page.participants.filter((entry) => entry.user?.id !== userId),
         })),
       };
-    },
-  );
+    });
+  }
 }
 
 /** Rewrites a hangout wherever it is loaded, and in a read of it in flight when it lands. */
