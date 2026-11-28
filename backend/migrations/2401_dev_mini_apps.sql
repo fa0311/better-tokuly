@@ -37,11 +37,16 @@ CREATE TRIGGER dev_mini_apps_updated_at
 EXECUTE FUNCTION set_updated_at();
 
 -- What a person let a mini app have through the bridge (mini-app scopes,
--- not API scopes: no token is issued under it).
+-- not API scopes: no token is issued under it). A grant holds for the
+-- approved origin and scope set it was given for; an approved copy that
+-- changes either is asked about again.
 CREATE TABLE dev_mini_app_grants (
     app_id     uuid        NOT NULL REFERENCES dev_mini_apps (app_id) ON DELETE CASCADE,
     user_id    uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     scopes     text[]      NOT NULL,
+    -- The approved copy's origin and scopes when the person agreed.
+    for_origin text        NOT NULL,
+    for_scopes text[]      NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (app_id, user_id)

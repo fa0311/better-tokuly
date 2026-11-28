@@ -16,12 +16,13 @@ export type Scope = "profile" | "friends";
 
 export const SCOPES: readonly Scope[] = ["profile", "friends"];
 
-/** A person as a mini app sees them. */
+/** A person as a mini app sees them: never Tokuly's user ID or handle. */
 export interface Person {
+  /** Theirs for this mini app only: stable for it, different in every other mini app. */
   id: string;
+  /** Their display name. */
   name: string;
-  handle: string;
-  /** Empty when they have no picture. */
+  /** Empty for a minor and for people without a picture. */
   avatarUrl: string;
 }
 

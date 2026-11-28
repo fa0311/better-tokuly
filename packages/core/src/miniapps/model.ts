@@ -1,4 +1,4 @@
-import type { common } from "@tokuly/api";
+import type * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import {
   type Call,
   type Card,
@@ -62,14 +62,12 @@ export function cardMessage(card: Card, webOrigin: string, appId: string): strin
   return [card.title, card.text, link].filter(Boolean).join("\n");
 }
 
-/** A person as a mini app sees them: never more than these four fields. */
-export function personOf(user: common.UserSummary): Person {
-  return {
-    id: user.id,
-    name: user.displayName || user.handle,
-    handle: user.handle,
-    avatarUrl: user.avatar?.url ?? "",
-  };
+/**
+ * A person as the server hands them to a mini app (`GetMiniAppPeople`): the
+ * mini app's own ID for them, never Tokuly's.
+ */
+export function personOf(person: dev.MiniAppPerson): Person {
+  return { id: person.appUserId, name: person.name, avatarUrl: person.avatarUrl };
 }
 
 /** What a host does with a call before running it. */

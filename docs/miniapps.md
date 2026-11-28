@@ -29,6 +29,10 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
   changed or was decided since; one decision wins when two are made at once)
   and never on their own application (`OWN_APP`). Rejecting needs a note.
   The owner is notified (`dev.mini_app_reviewed`).
+- Review pins the name, icon, launch URL and scopes, not what the server at
+  that URL serves: it can change its pages at any time, and draw anything in
+  the frame, a fake sign-in form included. People report a mini app from its
+  page's menu (`SUBJECT_TYPE_APP`); moderation takes the application down.
 - A mini app goes with its application: unusable while the application is
   disabled by moderation or its owner suspended, deleted with it. The owner
   can take it out of Tokuly (`DeleteMiniApp`) unless moderation disabled the
@@ -62,22 +66,33 @@ clients draw it as the mini app's card. Opening it loads
   frame's window with the opaque origin `"null"`; anything else (the page
   itself, another frame, an extension) is ignored. Answers go to that window
   with target `*`, the only way to address an opaque origin, which the
-  pinned origin makes safe. The SDK sends only to the parent, under the
-  Tokuly origin it found in `document.referrer` (the frame sends
-  `referrerpolicy="origin"`) and which the mini app lists in `hostOrigins`,
-  and reads only that window's messages from that origin.
-- **Scopes.** Mini-app scopes, not API scopes, and no token: `profile`
-  (name, username, picture) and `friends` (the same of friends the person
-  picks each time). A call needs a scope the approved manifest asks for
-  (`SCOPE_NOT_REQUESTED` otherwise) and that the person granted. The first
-  such call asks once for every scope of the manifest; the grant is stored
-  (`GrantMiniApp`) and withdrawn from the page's menu. The buttons that
+  pinned origin makes safe. The SDK sends only to the parent, addressed by
+  the origins the mini app lists in `hostOrigins` (the browser delivers to
+  the parent only under its real origin), and from the first answer on reads
+  only that window's messages from that origin. It does not use
+  `document.referrer`, which a page the frame navigated to does not have.
+- **People.** A mini app never learns Tokuly's user IDs or handles. Each
+  person has an ID of their own per mini app, a keyed hash of the two IDs
+  under the server secret (`GetMiniAppPeople`): stable for that mini app,
+  unrelated across mini apps, new when the secret is replaced. Besides it a
+  mini app gets a display name and a picture. Friends who are minors cannot
+  be picked (shown disabled, `CheckMiniAppFriends`; refused as
+  `PERSON_NOT_SHAREABLE`); a minor's own `profile` gives their ID and name,
+  no picture.
+- **Scopes.** Mini-app scopes, not API scopes, and no token: `profile` (the
+  person) and `friends` (friends they pick each time). A call needs a scope
+  the approved manifest asks for (`SCOPE_NOT_REQUESTED` otherwise) and that
+  the person granted. The first such call asks once for every scope of the
+  manifest; the grant is stored (`GrantMiniApp`) with the approved origin
+  and scope set it was given for, so a newly approved copy that changes
+  either asks again. It is withdrawn from the page's menu. The buttons that
   hand something over (allow, give, send) work only after their sheet has
   been in front for a moment, because the mini app chooses when a sheet
   appears; after a "no" it cannot open another for three seconds.
 - **Sharing.** A card is posted only after the person sends it from a sheet
-  that shows it, as an ordinary message from their session into the
-  conversation the mini app was opened from: chat's own rules apply.
+  that shows it and names the conversation it goes to, as an ordinary
+  message from their session into the conversation the mini app was opened
+  from: chat's own rules apply.
 - One sheet at a time (`BUSY`). Location and coin payments are not part of
   the bridge.
 
@@ -89,7 +104,7 @@ Request `{ protocol: "tokuly.miniapp.v1", id, call }`, answered once with
 | `call.method` | Fields | Needs | Result |
 |---|---|---|---|
 | `hello` | — | — | `{ path, language, inConversation, grantedScopes }` |
-| `getProfile` | — | `profile` | `{ id, name, handle, avatarUrl }` |
+| `getProfile` | — | `profile` | `{ id, name, avatarUrl }`: the mini app's ID for the person |
 | `pickFriends` | `max` (1-20, default 20) | `friends` | the picked people, as `getProfile` |
 | `shareCard` | `card: { title (1-60), text (≤200), path (on the mini app's origin, ≤500) }` | a conversation | `{ shared: true }` |
 | `close` | — | — | `{ closed: true }`, then the page goes back to the chat |

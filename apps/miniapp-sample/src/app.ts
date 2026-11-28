@@ -38,6 +38,7 @@ function render(): void {
       face.className = "dot";
       if (face instanceof HTMLImageElement) face.src = person.avatarUrl;
       item.append(face, person.name);
+      item.dataset.person = person.id;
       return item;
     }),
   );
@@ -64,6 +65,7 @@ async function start(tokuly: MiniApp): Promise<void> {
   try {
     me = await tokuly.getProfile();
     $("hello").textContent = `こんにちは、${me.name}さん!`;
+    $("hello").dataset.person = me.id;
     render();
   } catch (error) {
     explain(error);

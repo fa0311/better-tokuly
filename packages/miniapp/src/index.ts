@@ -7,10 +7,10 @@
  *   const friends = await tokuly.pickFriends({ max: 5 });
  *   await tokuly.shareCard({ title: "割り勘", text: "1人 ¥1,200", path: "/?total=3600" });
  *
- * It talks only to the Tokuly that framed it: on the web, the parent window
- * whose origin is one of `hostOrigins` (read from `document.referrer`, which
- * Tokuly sends as its origin), and only messages from that window and
- * origin are read; in the mobile app, the native bridge of its WebView.
+ * It talks only to the Tokuly that framed it: on the web, the parent window,
+ * addressed by its origin, which must be one of `hostOrigins`; only messages
+ * from that window and origin are read. In the mobile app, the native bridge
+ * of its WebView.
  */
 import {
   type Call,
@@ -80,24 +80,25 @@ export function browserEnvironment(hostOrigins: string[]): Environment {
           if (event.source === null && event.origin === "") receive(event.data);
         }),
     };
-  const host = originOf(document.referrer);
-  if (window.parent === window || !host || !hostOrigins.includes(host))
+  if (window.parent === window || hostOrigins.length === 0)
     throw new BridgeError("NOT_IN_TOKULY", "this page is not open inside Tokuly");
+  // Until Tokuly answered, a request goes to each accepted origin: the browser
+  // delivers it only if the parent has that origin. The one that answers is
+  // the host from then on. (No `document.referrer`: a page the frame
+  // navigated to has none.)
+  let host: string | undefined;
   return {
-    send: (request) => window.parent.postMessage(request, host),
+    send: (request) => {
+      for (const origin of host ? [host] : hostOrigins) window.parent.postMessage(request, origin);
+    },
     listen: (receive) =>
       window.addEventListener("message", (event) => {
-        if (event.source === window.parent && event.origin === host) receive(event.data);
+        if (event.source !== window.parent) return;
+        if (host ? event.origin !== host : !hostOrigins.includes(event.origin)) return;
+        host = event.origin;
+        receive(event.data);
       }),
   };
-}
-
-function originOf(url: string): string | undefined {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Starts talking to Tokuly; resolves once Tokuly answered with the launch details. */

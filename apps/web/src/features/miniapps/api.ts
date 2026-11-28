@@ -12,6 +12,34 @@ export const NS = "miniapps";
 export const miniAppClient = () => api().service(dev.MiniAppService);
 export const reviewClient = () => api().service(dev.MiniAppReviewService);
 export const messageClient = () => api().service(chat.MessageService);
+export const conversationClient = () => api().service(chat.ConversationService);
+
+/**
+ * The conversation a mini app was opened from, as far as the caller may see
+ * it: where a card would go. Never retried: one that is not there stays so.
+ */
+export function useConversation(conversationId: string) {
+  return useQuery({
+    queryKey: ["miniapps", "conversation", conversationId],
+    queryFn: async () =>
+      (await conversationClient().getConversation({ conversationId })).conversation,
+    enabled: Boolean(conversationId),
+    retry: false,
+  });
+}
+
+/** What a conversation is called: a group's name, or the other people in it. */
+export function conversationName(
+  conversation: chat.Conversation | undefined,
+  myId: string | undefined,
+): string {
+  if (!conversation) return "";
+  if (conversation.name) return conversation.name;
+  return conversation.members
+    .filter((member) => member.id !== myId)
+    .map((member) => member.displayName || member.handle)
+    .join("、");
+}
 
 /** An approved mini app as the caller opens it, with what they granted it. */
 export function useMiniApp(appId: string) {

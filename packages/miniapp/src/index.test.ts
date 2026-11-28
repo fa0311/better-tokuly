@@ -27,7 +27,7 @@ describe("connect", () => {
     const environment = host((request) => {
       if (request.call.method === "hello") return answer(request.id, launch);
       if (request.call.method === "getProfile")
-        return answer(request.id, { id: "u1", name: "ゆい", handle: "yui", avatarUrl: "" });
+        return answer(request.id, { id: "a1", name: "ゆい", avatarUrl: "" });
       return refuse(request.id, "CANCELLED", "closed");
     });
     const tokuly = await connect({ hostOrigins: [] }, environment);

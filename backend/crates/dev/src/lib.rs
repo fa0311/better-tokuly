@@ -28,8 +28,8 @@
 //! Wiring, done by the server: [`Dev::new`], [`Dev::register`],
 //! [`Dev::http_routes`] merged into the HTTP router (inside the auth
 //! middleware), [`Dev::spawn_workers`], [`Dev::set_images`] bridged to
-//! the media domain and [`Dev::set_conversation_notices`] bridged to the
-//! chat domain. See `docs/events/dev.md`.
+//! the media domain, [`Dev::set_conversation_notices`] bridged to the
+//! chat domain and [`Dev::set_friendships`] bridged to the social domain. See `docs/events/dev.md`.
 use std::{ops::Deref, sync::Arc};
 
 use parking_lot::RwLock;
@@ -44,6 +44,7 @@ mod consent_svc;
 pub mod delivery;
 pub mod events;
 pub mod fanout;
+pub mod friends;
 pub mod images;
 pub mod mini_apps;
 pub mod notices;
@@ -60,6 +61,7 @@ pub mod webhooks;
 mod workers;
 
 pub use config::DevConfig;
+pub use friends::Friendships;
 pub use images::ImageStore;
 pub use notices::ConversationNotices;
 
@@ -73,6 +75,8 @@ pub struct DevInner {
     images: RwLock<Option<Arc<dyn ImageStore>>>,
     /// Tells a bot's conversations when it changes hands (see [`Dev::set_conversation_notices`]).
     notices: RwLock<Option<Arc<dyn ConversationNotices>>>,
+    /// Who is whose friend (see [`Dev::set_friendships`]).
+    friendships: RwLock<Option<Arc<dyn Friendships>>>,
     /// The API as its descriptor set describes it.
     reference: reference::Reference,
     /// Sends webhook deliveries; never follows redirects, never connects
@@ -105,6 +109,7 @@ impl Dev {
             webhook_http: delivery::http_client(&cfg)?,
             images: RwLock::new(None),
             notices: RwLock::new(None),
+            friendships: RwLock::new(None),
             subscribed: fanout::SubscribedTypes::default(),
             core,
             identity,
@@ -128,6 +133,13 @@ impl Dev {
     /// over to the chat domain. Until this is called they get none.
     pub fn set_conversation_notices(&self, notices: Arc<dyn ConversationNotices>) {
         *self.notices.write() = Some(notices);
+    }
+
+    /// Connects the friend list the mini-app bridge checks picked friends
+    /// against to the social domain. Until this is called no friend can be
+    /// handed to a mini app.
+    pub fn set_friendships(&self, friendships: Arc<dyn Friendships>) {
+        *self.friendships.write() = Some(friendships);
     }
 
     pub(crate) fn images(&self) -> AppResult<Arc<dyn ImageStore>> {

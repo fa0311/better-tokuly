@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardMessage, miniAppHref, nextStep, readMiniAppLink } from "./model";
+import { cardMessage, miniAppHref, nextStep, personOf, readMiniAppLink } from "./model";
 
 const ID = "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
 const WEB = "https://tokuly.app";
@@ -71,5 +71,18 @@ describe("nextStep", () => {
     expect(nextStep(share, { ...state, inConversation: false })).toMatchObject({
       code: "NOT_IN_CONVERSATION",
     });
+  });
+});
+
+describe("personOf", () => {
+  it("hands over the mini app's own ID, a name and a picture, nothing else", () => {
+    const person = personOf({
+      $typeName: "tokuly.dev.v1.MiniAppPerson",
+      userId: "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b",
+      appUserId: "k3x9AbQ2fT1mZ8pLw0sYvA",
+      name: "ゆい",
+      avatarUrl: "",
+    });
+    expect(person).toEqual({ id: "k3x9AbQ2fT1mZ8pLw0sYvA", name: "ゆい", avatarUrl: "" });
   });
 });

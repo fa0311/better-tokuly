@@ -23,13 +23,14 @@ export default {
   },
   friends: {
     title: "Pick friends",
-    lead: 'Only the name, username and picture of the friends you pick go to "{{name}}" (up to {{max}}).',
+    lead: 'Only the display name and picture of the friends you pick go to "{{name}}" (up to {{max}}), never their username or Tokuly ID.',
+    unavailable: "This friend cannot be given to mini apps",
     give_one: "Give {{count}} friend",
     give_other: "Give {{count}} friends",
   },
   share: {
     title: "Send to the chat?",
-    lead: '"{{name}}" wants to send this card to the chat you opened it from.',
+    lead: '"{{name}}" wants to send this card to "{{to}}".',
     send: "Send",
     done: "Sent to the chat!",
   },

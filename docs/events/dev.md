@@ -262,7 +262,8 @@ Besides the per-token request limit of the auth middleware (`RATE_LIMITED`):
 | Test pings; replays | 20 / min; 60 / hour per person |
 | Usage statistics | 60 / min per person |
 | Mini apps: writing a manifest; submitting; reviewing | 60 / hour per person; 10 / day per application; 30 / hour per application |
-| Opening a mini app; granting it scopes | the consent screen's limits (120 / 5 min; 30 / 5 min per person) |
+| Handing people to a mini app; checking friends for the picker | 60 / min; 120 / min per person |
+| Opening a mini app; granting it scopes | 300 / 5 min (a budget of its own); 30 / 5 min per person (the consent screen's) |
 | API reference RPCs | 120 / min per address |
 
 The limits on tokens, applications, bots and webhooks per account are
@@ -305,6 +306,8 @@ dev.set_images(Arc<dyn tokuly_dev::ImageStore>)                  // bridge to to
                                                                  //   hold(tx, asset_id, holder) / release(tx, holder)   (on the caller's transaction)
 dev.set_conversation_notices(Arc<dyn tokuly_dev::ConversationNotices>)   // bridge to tokuly_chat::Chat::post_notice:
                                                                  //   post_to_direct_conversations(account, key, notice)   (once per key)
+dev.set_friendships(Arc<dyn tokuly_dev::Friendships>)           // bridge to tokuly_social::graph, for the friends handed to a mini app:
+                                                                 //   friends_among(user, candidates)
 dev.bot_owner(bot_id) -> AppResult<Option<Uuid>>                 // for moderation; also for bots deleted within the retention
 dev.set_app_rate_tier(app_id, "standard" | "elevated") -> AppResult<()>
 dev.fan_out(&Event) -> AppResult<usize>                          // webhook consumer body

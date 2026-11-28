@@ -337,3 +337,128 @@ async fn deleting_takes_the_mini_app_and_its_grants() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+/// Makes two people friends (each asks the other; the second request accepts the first).
+async fn befriend(ctx: &Ctx, a: &TestUser, b: &TestUser) {
+    for (from, to) in [(a, b), (b, a)] {
+        let request = serde_json::json!({ "userId": to.id.to_string() });
+        let _: serde_json::Value = ctx
+            .app
+            .call("tokuly.social.v1.FriendService/SendFriendRequest", Some(from), &request)
+            .await
+            .expect("friends");
+    }
+}
+
+/// A user who is 15 today, with a profile picture.
+async fn minor(ctx: &Ctx, name: &str) -> TestUser {
+    let user = ctx.app.user(name).await;
+    sqlx::query(
+        "UPDATE users SET birthdate = current_date - interval '15 years', avatar = '{\"url\": \"https://media.test/kid.webp\"}' WHERE id = $1",
+    )
+        .bind(user.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    user
+}
+
+async fn people(
+    ctx: &Ctx,
+    caller: &TestUser,
+    app_id: &str,
+    users: &[&TestUser],
+) -> Result<Vec<MiniAppPerson>, RpcError> {
+    let request = GetMiniAppPeopleRequest {
+        app_id: app_id.into(),
+        user_ids: users.iter().map(|user| user.id.to_string()).collect(),
+        ..Default::default()
+    };
+    call::<_, GetMiniAppPeopleResponse>(ctx, "GetMiniAppPeople", caller, &request).await.map(|found| found.people)
+}
+
+#[tokio::test]
+async fn a_mini_app_sees_its_own_ids_and_adult_friends_only() {
+    let ctx = start().await;
+    let (dana, mod_, eve, fred) = (
+        ctx.app.user("dana").await,
+        ctx.app.user_with_roles("mod", &["moderator"]).await,
+        ctx.app.user("eve").await,
+        ctx.app.user("fred").await,
+    );
+    let kid = minor(&ctx, "kid").await;
+    befriend(&ctx, &eve, &fred).await;
+    befriend(&ctx, &kid, &eve).await;
+    let warikan = approved(&ctx, &dana, &mod_, &["profile", "friends"]).await;
+    let other = approved(&ctx, &dana, &mod_, &["profile", "friends"]).await;
+
+    // Nothing before the person grants it.
+    assert_eq!(people(&ctx, &eve, &warikan, &[&eve]).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
+    grant(&ctx, &eve, &warikan, &["profile", "friends"]).await.unwrap();
+    grant(&ctx, &eve, &other, &["profile", "friends"]).await.unwrap();
+
+    let found = people(&ctx, &eve, &warikan, &[&eve, &fred]).await.unwrap();
+    assert_eq!(found.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["eve", "fred"]);
+    for person in &found {
+        let user_id = Uuid::parse_str(&person.user_id).unwrap();
+        assert!(person.app_user_id.len() >= 20 && !person.app_user_id.contains(&user_id.simple().to_string()));
+        assert_ne!(person.app_user_id, person.user_id);
+    }
+    // Stable for this app, different for another: no matching people across apps.
+    let again = people(&ctx, &eve, &warikan, &[&fred]).await.unwrap();
+    assert_eq!(again[0].app_user_id, found[1].app_user_id);
+    let elsewhere = people(&ctx, &eve, &other, &[&fred]).await.unwrap();
+    assert_ne!(elsewhere[0].app_user_id, found[1].app_user_id);
+
+    // Minors and strangers cannot be handed over, and the picker learns which friends not to offer.
+    assert_eq!(people(&ctx, &eve, &warikan, &[&kid]).await.unwrap_err().reason, "PERSON_NOT_SHAREABLE");
+    assert_eq!(people(&ctx, &eve, &warikan, &[&fred, &dana]).await.unwrap_err().reason, "PERSON_NOT_SHAREABLE");
+    let request = CheckMiniAppFriendsRequest {
+        user_ids: [&fred, &kid, &dana].iter().map(|user| user.id.to_string()).collect(),
+        ..Default::default()
+    };
+    let checked: CheckMiniAppFriendsResponse = call(&ctx, "CheckMiniAppFriends", &eve, &request).await.unwrap();
+    assert_eq!(checked.unshareable_user_ids, [kid.id.to_string()], "only friends are answered for");
+
+    // A minor's own grant gives their name and the app's ID for them, no picture.
+    grant(&ctx, &kid, &warikan, &["profile"]).await.unwrap();
+    let me = people(&ctx, &kid, &warikan, &[&kid]).await.unwrap();
+    assert_eq!((me[0].name.as_str(), me[0].avatar_url.as_str()), ("kid", ""));
+    assert!(!me[0].app_user_id.is_empty());
+    // Only the friends scope hands over friends.
+    assert_eq!(people(&ctx, &kid, &warikan, &[&eve]).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
+}
+
+#[tokio::test]
+async fn a_new_origin_or_scope_set_asks_again() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app_id = approved(&ctx, &dana, &mod_, &["profile"]).await;
+    grant(&ctx, &eve, &app_id, &["profile"]).await.unwrap();
+
+    let approve = |launch_url: &'static str, scopes: &'static [&'static str]| {
+        let (ctx, dana, mod_, app_id) = (&ctx, &dana, &mod_, app_id.clone());
+        async move {
+            let draft = set(ctx, dana, &manifest(&app_id, launch_url, scopes)).await;
+            submit(ctx, dana, &app_id).await.unwrap();
+            review(ctx, mod_, &app_id, draft.revision, true, "").await.unwrap();
+        }
+    };
+    // Another page on the same origin with the same scopes: the grant holds.
+    approve("https://warikan.example/v2", &["profile"]).await;
+    assert_eq!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes, ["profile"]);
+    // Another origin: asked again.
+    approve("https://warikan.example.net/", &["profile"]).await;
+    assert!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes.is_empty());
+    grant(&ctx, &eve, &app_id, &["profile"]).await.unwrap();
+    assert_eq!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes, ["profile"]);
+    // A scope added: asked again, for the whole set.
+    approve("https://warikan.example.net/", &["profile", "friends"]).await;
+    assert!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes.is_empty());
+    assert_eq!(people(&ctx, &eve, &app_id, &[&eve]).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
+    // A scope taken away again: still a different set than the one agreed to.
+    grant(&ctx, &eve, &app_id, &["friends"]).await.unwrap();
+    approve("https://warikan.example.net/", &["friends"]).await;
+    assert!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes.is_empty());
+}

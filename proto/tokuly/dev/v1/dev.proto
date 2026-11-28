@@ -1087,7 +1087,10 @@ message GetUsageResponse {
 // staff review it (`MiniAppReviewService`). People open the approved copy,
 // so an edit is reviewed before anyone sees it. What the bridge hands over
 // is decided by mini-app scopes (`ListMiniAppScopes`), which a person grants
-// once per mini app; they are not API scopes and give the app no token.
+// once per mini app and approved origin and scope set; they are not API
+// scopes and give the app no token. A mini app never learns Tokuly's user IDs
+// or handles: each person has an ID of their own per mini app
+// (`MiniAppPerson.app_user_id`).
 //
 // Session only, except `ListMiniAppScopes`.
 service MiniAppService {
@@ -1123,6 +1126,15 @@ service MiniAppService {
   // Withdraws everything the caller granted a mini app. Not an error when
   // there was nothing.
   rpc RevokeMiniAppGrant(RevokeMiniAppGrantRequest) returns (RevokeMiniAppGrantResponse);
+  // The people the caller hands to a mini app, as the mini app may see
+  // them: the caller (needs `profile`) and friends they picked (needs
+  // `friends`; never a minor). All or nothing. Reasons: `MINI_APP_NOT_FOUND`,
+  // `MINI_APP_SCOPE_NOT_GRANTED`, `PERSON_NOT_SHAREABLE` (not a friend, or a
+  // minor), `TOO_MANY_PEOPLE` (more than 20).
+  rpc GetMiniAppPeople(GetMiniAppPeopleRequest) returns (GetMiniAppPeopleResponse);
+  // Which of the caller's friends cannot be handed to a mini app (shown
+  // disabled in the picker). At most 200 IDs. Reason: `TOO_MANY_PEOPLE`.
+  rpc CheckMiniAppFriends(CheckMiniAppFriendsRequest) returns (CheckMiniAppFriendsResponse);
 }
 
 // Reviewing mini apps. Moderators only (`FORBIDDEN`); session only.
@@ -1264,6 +1276,37 @@ message RevokeMiniAppGrantRequest {
 }
 
 message RevokeMiniAppGrantResponse {}
+
+// A person as a mini app sees them.
+message MiniAppPerson {
+  // Tokuly's ID, for the client's own use: never handed to the mini app.
+  string user_id = 1;
+  // The person's ID for this mini app: stable for it, different for every
+  // other mini app, and new when the server secret is replaced.
+  string app_user_id = 2;
+  string name = 3;
+  // Empty for a minor and for people without a picture.
+  string avatar_url = 4;
+}
+
+message GetMiniAppPeopleRequest {
+  string app_id = 1;
+  // The caller, and friends they picked; 1-20.
+  repeated string user_ids = 2;
+}
+
+message GetMiniAppPeopleResponse {
+  // In the order asked.
+  repeated MiniAppPerson people = 1;
+}
+
+message CheckMiniAppFriendsRequest {
+  repeated string user_ids = 1;
+}
+
+message CheckMiniAppFriendsResponse {
+  repeated string unshareable_user_ids = 1;
+}
 
 message ListMiniAppReviewsRequest {
   tokuly.common.v1.PageRequest page = 1;

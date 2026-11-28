@@ -107,6 +107,13 @@ async function directWith(request: APIRequestContext, as: Account, other: Accoun
   return conversation.id;
 }
 
+/** A birthdate that makes someone 15 today. */
+function fifteenYearsAgo(): string {
+  const date = new Date();
+  date.setFullYear(date.getFullYear() - 15);
+  return date.toISOString().slice(0, 10);
+}
+
 const frameOf = (page: Page) => page.frameLocator('[data-testid="mini-app-frame"]');
 
 test.describe("mini apps", () => {
@@ -133,6 +140,9 @@ test.describe("mini apps", () => {
     });
     const yui = await createAccount(request, "yui");
     await befriend(request, me, yui);
+    // A friend who is 15: listed in the picker, but never handed to a mini app.
+    const kid = await createAccount(request, "kid", { birthdate: fifteenYearsAgo() });
+    await befriend(request, kid, me);
     const conversationId = await directWith(request, me, yui);
     await rpc(
       request,
@@ -154,9 +164,7 @@ test.describe("mini apps", () => {
     // The sample asks who the person is as it starts: once, and only for what it declared.
     const consent = page.getByRole("dialog");
     await expect(consent).toContainText("「割り勘」に許可する?");
-    await expect(consent.getByTestId("mini-app-scopes")).toContainText(
-      "名前・ユーザー名・アイコン",
-    );
+    await expect(consent.getByTestId("mini-app-scopes")).toContainText("表示名とアイコン");
     await page.screenshot({ path: testInfo.outputPath("consent.png") });
     await consent.getByRole("button", { name: "許可する" }).click();
     const frame = frameOf(page);
@@ -169,9 +177,28 @@ test.describe("mini apps", () => {
     await frameOf(page).getByRole("button", { name: "友達をえらぶ" }).click();
     const picker = page.getByRole("dialog");
     await expect(picker).toContainText("友達をえらぼう");
+    const kidRow = picker.getByRole("button", { name: /kid/ });
+    await expect(kidRow).toContainText("この友達はミニアプリにわたせないよ");
+    await expect(kidRow).toBeDisabled();
     await picker.getByRole("button", { name: /yui/ }).click();
     await picker.getByRole("button", { name: "1人をわたす" }).click();
     await expect(frameOf(page).locator("#each")).toHaveText("¥6,000");
+    // The mini app got its own IDs for the two, never Tokuly's IDs or handles.
+    const received = await frameOf(page)
+      .locator("[data-person]")
+      .evaluateAll((elements) =>
+        elements.map((element) => (element as HTMLElement).dataset.person ?? ""),
+      );
+    expect(received).toHaveLength(3);
+    expect(new Set(received).size).toBe(2);
+    for (const id of received) {
+      expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/);
+      for (const known of [me.userId, yui.userId, me.handle, yui.handle])
+        expect(id).not.toContain(known);
+    }
+    const frameHtml = await frameOf(page).locator("body").innerHTML();
+    for (const known of [me.userId, yui.userId, me.handle, yui.handle])
+      expect(frameHtml).not.toContain(known);
     await page.screenshot({ path: testInfo.outputPath("mini-app.png") });
 
     // A card goes to the chat only once the person sends it.
@@ -180,9 +207,15 @@ test.describe("mini apps", () => {
     await expect(share.getByTestId("mini-app-share-preview")).toContainText(
       "割り勘: ¥12,000 を2人で",
     );
+    // It says where the card goes.
+    await expect(share).toContainText("「割り勘」がこのカードを「yui」に送ろうとしています。");
     await page.screenshot({ path: testInfo.outputPath("share.png") });
     await share.getByRole("button", { name: "送る" }).click();
     await expect(frameOf(page).locator("#status")).toHaveText("チャットに送ったよ!");
+    // A page the frame navigates to still finds Tokuly (no referrer there).
+    await frameOf(page).getByRole("link", { name: "最初からやりなおす" }).click();
+    await expect(frameOf(page).locator("#total")).toHaveValue("12000");
+    await expect(frameOf(page).locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん!`);
     await expect
       .poll(async () => {
         const { messages = [] } = await rpc<{ messages?: { text: string }[] }>(

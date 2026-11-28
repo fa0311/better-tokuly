@@ -312,6 +312,8 @@ const TABLE: &[(&str, &[(&str, Rule)])] = &[
         ("GetMiniApp", Session),
         ("GrantMiniApp", Session),
         ("RevokeMiniAppGrant", Session),
+        ("GetMiniAppPeople", Session),
+        ("CheckMiniAppFriends", Session),
     ]),
     ("tokuly.dev.v1.MiniAppReviewService", &[
         ("ListMiniAppReviews", Session),

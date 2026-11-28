@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, Send } from "lucide-react";
@@ -8,7 +9,7 @@ import { FriendPicker } from "#/features/chat";
 import { EmojiText } from "#/features/emoji";
 import { useArmed } from "#/lib/armed";
 import { useTranslation } from "#/lib/use-translation";
-import { type dev, localized, NS } from "./api";
+import { type dev, localized, miniAppClient, NS } from "./api";
 import { AppIcon } from "./parts";
 
 /**
@@ -121,9 +122,18 @@ export function FriendsSheet({
 }) {
   const { t } = useTranslation(NS);
   const [selected, setSelected] = useState<common.UserSummary[]>([]);
+  const [shown, setShown] = useState<string[]>([]);
   useEffect(() => {
     if (open) setSelected([]);
   }, [open]);
+  // Friends who cannot be handed to a mini app (minors) are shown, but not offered.
+  const unshareable = useQuery({
+    queryKey: ["miniapps", "unshareable", shown],
+    queryFn: async () =>
+      new Set((await miniAppClient().checkMiniAppFriends({ userIds: shown })).unshareableUserIds),
+    enabled: open && shown.length > 0,
+    staleTime: 60_000,
+  });
   return (
     <Dialog
       open={open}
@@ -133,7 +143,13 @@ export function FriendsSheet({
       className="sm:h-[min(40rem,calc(100dvh-4rem))]"
       footer={open && <GiveButton count={selected.length} onGive={() => onPick(selected)} />}
     >
-      <FriendPicker selected={selected} onChange={setSelected} limit={max} />
+      <FriendPicker
+        selected={selected}
+        onChange={setSelected}
+        limit={max}
+        onCandidates={setShown}
+        unavailable={{ ids: unshareable.data ?? new Set(), reason: t("friends.unavailable") }}
+      />
     </Dialog>
   );
 }
@@ -157,12 +173,15 @@ export function ShareSheet({
   open,
   miniApp,
   card,
+  to,
   onShare,
   onCancel,
 }: {
   open: boolean;
   miniApp: dev.MiniApp;
   card: Card | undefined;
+  /** The conversation's name: where the card goes. */
+  to: string;
   onShare(): Promise<void>;
   onCancel(): void;
 }) {
@@ -172,7 +191,7 @@ export function ShareSheet({
       open={open}
       onOpenChange={(next) => !next && onCancel()}
       title={t("share.title")}
-      description={t("share.lead", { name: miniApp.name })}
+      description={t("share.lead", { name: miniApp.name, to: to || "…" })}
       footer={open && <SendButton onShare={onShare} />}
     >
       {card && (

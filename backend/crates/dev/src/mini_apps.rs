@@ -26,17 +26,25 @@ use crate::{
 };
 
 const MAX_PAGE_SIZE: i64 = 100;
+/// People handed to a mini app at once (the bridge's `pickFriends` limit and the caller).
+const MAX_PEOPLE: usize = 21;
+/// Friends the picker asks about at once.
+const MAX_CHECKED: usize = 200;
 const MAX_URL_LEN: usize = 2000;
 const MODERATOR: &str = "moderator";
 
 /// The mini-app scopes: what the bridge may hand a mini app, in the words
 /// people agree to. `(scope, ja, en)`.
 pub const SCOPES: &[(&str, &str, &str)] = &[
-    ("profile", "あなたの名前・ユーザー名・アイコンを見る", "See your name, username and profile picture"),
+    (
+        "profile",
+        "あなたの表示名とアイコンを見る（このアプリ専用のIDつき。ユーザー名は見えません）",
+        "See your display name and picture, with an ID of yours for this app only (never your username)",
+    ),
     (
         "friends",
-        "あなたがその都度選んだ友達の名前・ユーザー名・アイコンを見る（友達リストは見えません）",
-        "See the name, username and picture of the friends you pick each time (never your friend list)",
+        "あなたがその都度選んだ友達の表示名とアイコンを見る（友達リストは見えません）",
+        "See the display name and picture of the friends you pick each time (never your friend list)",
     ),
 ];
 
@@ -111,6 +119,24 @@ fn icon_holder(app_id: Uuid) -> String {
 /// Keeps the approved copy's icon alive while the draft's changes.
 fn live_icon_holder(app_id: Uuid) -> String {
     format!("dev:mini-app-live-icon:{app_id}")
+}
+
+/// The approved copy of a mini app, as far as grants are concerned.
+struct Approved {
+    app_id: Uuid,
+    origin: String,
+    scopes: Vec<String>,
+}
+
+impl Approved {
+    fn is_what_was_agreed(&self, origin: &str, scopes: &[String]) -> bool {
+        let sorted = |scopes: &[String]| {
+            let mut scopes = scopes.to_vec();
+            scopes.sort();
+            scopes
+        };
+        origin == self.origin && sorted(scopes) == sorted(&self.scopes)
+    }
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -203,7 +229,7 @@ impl Dev {
     }
 
     /// An approved mini app people may open, with its copy as they open it.
-    async fn openable_mini_app(&self, app_id: &str) -> AppResult<(MiniApp, Vec<String>)> {
+    async fn openable_mini_app(&self, app_id: &str) -> AppResult<(MiniApp, Approved)> {
         let not_found = || AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found");
         let app_id = Uuid::parse_str(app_id).map_err(|_| not_found())?;
         let app = self.find_app(app_id).await?.filter(|app| app.is_usable(&self.identity)).ok_or_else(not_found)?;
@@ -221,19 +247,43 @@ impl Dev {
             developer: developer.into(),
             ..Default::default()
         };
-        Ok((mini_app, live.scopes))
+        let approved = Approved { app_id, origin: mini_app.origin.clone(), scopes: live.scopes };
+        Ok((mini_app, approved))
     }
 
-    /// What `user_id` granted, narrowed to what the approved copy asks for.
-    async fn granted_scopes(&self, app_id: Uuid, user_id: Uuid, asked: &[String]) -> AppResult<Vec<String>> {
-        let granted: Option<Vec<String>> =
-            sqlx::query_scalar("SELECT scopes FROM dev_mini_app_grants WHERE app_id = $1 AND user_id = $2")
-                .bind(app_id)
-                .bind(user_id)
-                .fetch_optional(&self.core.db)
-                .await?;
-        let granted: HashSet<String> = granted.unwrap_or_default().into_iter().collect();
-        Ok(asked.iter().filter(|scope| granted.contains(*scope)).cloned().collect())
+    /// What `user_id` granted the approved copy. A grant given for another
+    /// origin or another set of scopes counts for nothing: the person is asked again.
+    async fn granted_scopes(&self, approved: &Approved, user_id: Uuid) -> AppResult<Vec<String>> {
+        let grant: Option<(Vec<String>, String, Vec<String>)> = sqlx::query_as(
+            "SELECT scopes, for_origin, for_scopes FROM dev_mini_app_grants WHERE app_id = $1 AND user_id = $2",
+        )
+        .bind(approved.app_id)
+        .bind(user_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        let Some((granted, for_origin, for_scopes)) = grant else { return Ok(Vec::new()) };
+        if !approved.is_what_was_agreed(&for_origin, &for_scopes) {
+            return Ok(Vec::new());
+        }
+        let granted: HashSet<String> = granted.into_iter().collect();
+        Ok(approved.scopes.iter().filter(|scope| granted.contains(*scope)).cloned().collect())
+    }
+
+    /// The members of `candidates` who are friends of `user_id`; nobody
+    /// while the server has not connected the social domain.
+    async fn friends_among(&self, user_id: Uuid, candidates: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let friendships = self.friendships.read().clone();
+        match friendships {
+            Some(friendships) => friendships.friends_among(user_id, candidates).await,
+            None => Ok(HashSet::new()),
+        }
+    }
+
+    /// The ID `user_id` has for this mini app: a keyed hash, so mini apps
+    /// cannot match people across each other or with Tokuly's IDs.
+    fn app_user_id(&self, app_id: Uuid, user_id: Uuid) -> String {
+        let mac = self.core.keys.mac("dev.mini-app.person", format!("{app_id}:{user_id}").as_bytes());
+        tokuly_core::keys::b64url(&mac[..16])
     }
 
     /// Releases what a mini app holds, on the caller's transaction (its
@@ -382,8 +432,8 @@ impl MiniAppService for Dev {
             let user_id = ctx.require_session()?.user_id;
             // Its own budget: every card in a chat asks, and that must not use up the consent screens'.
             self.limit_consent(user_id, "mini-app-view", 300).await?;
-            let (mini_app, asked) = self.openable_mini_app(request.app_id).await?;
-            let granted_scopes = self.granted_scopes(parse_id(&mini_app.app_id)?, user_id, &asked).await?;
+            let (mini_app, approved) = self.openable_mini_app(request.app_id).await?;
+            let granted_scopes = self.granted_scopes(&approved, user_id).await?;
             ok(GetMiniAppResponse { mini_app: mini_app.into(), granted_scopes, ..Default::default() })
         })
         .await
@@ -398,23 +448,31 @@ impl MiniAppService for Dev {
             let user_id = ctx.require_session()?.user_id;
             self.limit_consent(user_id, "approve", 30).await?;
             let req = request.to_owned_message();
-            let (mini_app, asked) = self.openable_mini_app(&req.app_id).await?;
-            if let Some(extra) = req.scopes.iter().find(|scope| !asked.contains(scope)) {
+            let (_, approved) = self.openable_mini_app(&req.app_id).await?;
+            if let Some(extra) = req.scopes.iter().find(|scope| !approved.scopes.contains(scope)) {
                 bail!(invalid, "MINI_APP_SCOPE_UNKNOWN", "this mini app does not ask for {extra:?}");
             }
-            let app_id = parse_id(&mini_app.app_id)?;
+            // Added to an earlier grant for the same approved origin and scopes;
+            // one given for anything else is replaced.
             sqlx::query(
-                "INSERT INTO dev_mini_app_grants (app_id, user_id, scopes) VALUES ($1, $2, $3)
+                "INSERT INTO dev_mini_app_grants (app_id, user_id, scopes, for_origin, for_scopes) VALUES ($1, $2, $3, $4, $5)
                  ON CONFLICT (app_id, user_id) DO UPDATE
-                    SET scopes = (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(dev_mini_app_grants.scopes || EXCLUDED.scopes) AS s),
-                        updated_at = now()",
+                    SET scopes = CASE
+                            WHEN dev_mini_app_grants.for_origin = EXCLUDED.for_origin
+                             AND dev_mini_app_grants.for_scopes @> EXCLUDED.for_scopes
+                             AND dev_mini_app_grants.for_scopes <@ EXCLUDED.for_scopes
+                            THEN (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(dev_mini_app_grants.scopes || EXCLUDED.scopes) AS s)
+                            ELSE EXCLUDED.scopes END,
+                        for_origin = EXCLUDED.for_origin, for_scopes = EXCLUDED.for_scopes, updated_at = now()",
             )
-            .bind(app_id)
+            .bind(approved.app_id)
             .bind(user_id)
             .bind(&req.scopes)
+            .bind(&approved.origin)
+            .bind(&approved.scopes)
             .execute(&self.core.db)
             .await?;
-            let granted_scopes = self.granted_scopes(app_id, user_id, &asked).await?;
+            let granted_scopes = self.granted_scopes(&approved, user_id).await?;
             ok(GrantMiniAppResponse { granted_scopes, ..Default::default() })
         })
         .await
@@ -435,6 +493,95 @@ impl MiniAppService for Dev {
                     .await?;
             }
             ok(RevokeMiniAppGrantResponse::default())
+        })
+        .await
+    }
+
+    async fn get_mini_app_people(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetMiniAppPeopleRequest>,
+    ) -> ServiceResult<GetMiniAppPeopleResponse> {
+        handle(async {
+            let user_id = ctx.require_session()?.user_id;
+            let req = request.to_owned_message();
+            ensure!(
+                (1..=MAX_PEOPLE).contains(&req.user_ids.len()),
+                invalid,
+                "TOO_MANY_PEOPLE",
+                "hand 1-{MAX_PEOPLE} people over at once"
+            );
+            let people = parse_ids(&req.user_ids)?;
+            self.core.cache.rate_limit(&format!("dev-mini-app-people:{user_id}"), 60, Duration::from_secs(60)).await?;
+            let (_, approved) = self.openable_mini_app(&req.app_id).await?;
+            let granted = self.granted_scopes(&approved, user_id).await?;
+            let has = |scope: &str| granted.iter().any(|granted| granted == scope);
+            let others: Vec<Uuid> = people.iter().copied().filter(|id| *id != user_id).collect();
+            ensure!(
+                (others.len() == people.len() || has("profile")) && (others.is_empty() || has("friends")),
+                denied,
+                "MINI_APP_SCOPE_NOT_GRANTED",
+                "the person has not granted what this needs"
+            );
+            if !others.is_empty() {
+                let friends = self.friends_among(user_id, &others).await?;
+                let minors = tokuly_identity::age::minors_among(&self.core, &others).await?;
+                ensure!(
+                    others.iter().all(|id| friends.contains(id) && !minors.contains(id)),
+                    not_found,
+                    "PERSON_NOT_SHAREABLE",
+                    "only friends who are adults can be handed to a mini app"
+                );
+            }
+            // The caller as a minor: their name and the app's ID for them, no picture.
+            let caller_is_minor =
+                people.contains(&user_id) && tokuly_identity::age::is_minor(&self.core, user_id).await?;
+            let summaries = tokuly_identity::summaries(&self.core, &people).await?;
+            let people = people
+                .iter()
+                .map(|id| {
+                    let user = tokuly_identity::users::pick(&summaries, *id);
+                    let picture = !(*id == user_id && caller_is_minor);
+                    MiniAppPerson {
+                        user_id: id.to_string(),
+                        app_user_id: self.app_user_id(approved.app_id, *id),
+                        name: if user.display_name.is_empty() {
+                            user.handle.clone()
+                        } else {
+                            user.display_name.clone()
+                        },
+                        avatar_url: user
+                            .avatar
+                            .as_option()
+                            .filter(|_| picture)
+                            .map(|image| image.url.clone())
+                            .unwrap_or_default(),
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            ok(GetMiniAppPeopleResponse { people, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn check_mini_app_friends(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, CheckMiniAppFriendsRequest>,
+    ) -> ServiceResult<CheckMiniAppFriendsResponse> {
+        handle(async {
+            let user_id = ctx.require_session()?.user_id;
+            let req = request.to_owned_message();
+            ensure!(req.user_ids.len() <= MAX_CHECKED, invalid, "TOO_MANY_PEOPLE", "ask about at most {MAX_CHECKED}");
+            let people = parse_ids(&req.user_ids)?;
+            self.core.cache.rate_limit(&format!("dev-mini-app-check:{user_id}"), 120, Duration::from_secs(60)).await?;
+            // Only about friends: anyone else is not in the picker, and is not answered for.
+            let friends = self.friends_among(user_id, &people).await?;
+            let asked: Vec<Uuid> = people.into_iter().filter(|id| friends.contains(id)).collect();
+            let minors = tokuly_identity::age::minors_among(&self.core, &asked).await?;
+            let unshareable_user_ids = asked.iter().filter(|id| minors.contains(id)).map(Uuid::to_string).collect();
+            ok(CheckMiniAppFriendsResponse { unshareable_user_ids, ..Default::default() })
         })
         .await
     }

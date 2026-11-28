@@ -22,7 +22,15 @@ import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe, useSessionStatus } from "#/stores/session";
-import { type dev, messageClient, miniAppClient, NS, useMiniApp } from "./api";
+import {
+  conversationName,
+  type dev,
+  messageClient,
+  miniAppClient,
+  NS,
+  useConversation,
+  useMiniApp,
+} from "./api";
 import { listenToFrame, reply } from "./bridge";
 import { AppIcon } from "./parts";
 import { ConsentSheet, FriendsSheet, ShareSheet } from "./sheets";
@@ -110,6 +118,8 @@ function Frame({
   const [reporting, setReporting] = useState(false);
   const quietUntil = useRef(0);
   const conversationId = search.c ?? "";
+  // Where a card goes; one the person cannot see is no conversation at all.
+  const conversation = useConversation(conversationId);
   const back = conversationId ? `/chat/${conversationId}` : "/chat";
   // The address names the origin the page's policy allows; the frame shows
   // only what the API approved. When they differ, the address is corrected.
@@ -126,12 +136,27 @@ function Frame({
   const launch: Launch = {
     path: new URL(src).pathname + new URL(src).search,
     language: i18n.language.startsWith("ja") ? "ja" : "en",
-    inConversation: Boolean(conversationId),
+    inConversation: Boolean(conversationId) && !conversation.isError,
     grantedScopes: granted.filter((scope): scope is Scope => requested.includes(scope)),
   };
 
   const send = (response: Parameters<typeof reply>[1]) => {
     if (frame.current) reply(frame.current, response);
+  };
+
+  /**
+   * The people handed to the mini app, as the server gives them out: the
+   * mini app's own ID for each, never Tokuly's ID or handle.
+   */
+  const handOver = async (id: string, userIds: string[], single: boolean) => {
+    try {
+      const { people } = await miniAppClient().getMiniAppPeople({ appId: miniApp.appId, userIds });
+      const persons = people.map(personOf);
+      send(answer(id, single ? persons[0] : persons));
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: NS }));
+      send(refuse(id, "UNAVAILABLE", "the people could not be handed over"));
+    }
   };
 
   /** Runs a call whose scope (if any) is granted. */
@@ -141,7 +166,7 @@ function Frame({
         return send(answer(id, launch));
       case "getProfile":
         return me?.user
-          ? send(answer(id, personOf(me.user)))
+          ? void handOver(id, [me.user.id], true)
           : send(refuse(id, "UNAVAILABLE", "not signed in"));
       case "pickFriends":
         return setWaiting({ id, kind: "friends", max: call.max });
@@ -320,7 +345,12 @@ function Frame({
         miniAppName={miniApp.name}
         max={waiting?.kind === "friends" ? waiting.max : 1}
         onPick={(friends: common.UserSummary[]) => {
-          if (waiting) send(answer(waiting.id, friends.map(personOf)));
+          if (waiting)
+            void handOver(
+              waiting.id,
+              friends.map((friend) => friend.id),
+              false,
+            );
           settle();
         }}
         onCancel={() => cancel("CANCELLED")}
@@ -329,6 +359,7 @@ function Frame({
         open={waiting?.kind === "share"}
         miniApp={miniApp}
         card={waiting?.kind === "share" ? waiting.card : undefined}
+        to={conversationName(conversation.data, me?.user?.id)}
         onShare={shareCard}
         onCancel={() => cancel("CANCELLED")}
       />
