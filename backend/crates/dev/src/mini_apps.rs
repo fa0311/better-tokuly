@@ -545,11 +545,8 @@ impl MiniAppService for Dev {
                     MiniAppPerson {
                         user_id: id.to_string(),
                         app_user_id: self.app_user_id(approved.app_id, *id),
-                        name: if user.display_name.is_empty() {
-                            user.handle.clone()
-                        } else {
-                            user.display_name.clone()
-                        },
+                        // The display name only: never the handle, even where there is no name.
+                        name: user.display_name.clone(),
                         avatar_url: user
                             .avatar
                             .as_option()

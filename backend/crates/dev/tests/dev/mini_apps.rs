@@ -403,6 +403,12 @@ async fn a_mini_app_sees_its_own_ids_and_adult_friends_only() {
         let user_id = Uuid::parse_str(&person.user_id).unwrap();
         assert!(person.app_user_id.len() >= 20 && !person.app_user_id.contains(&user_id.simple().to_string()));
         assert_ne!(person.app_user_id, person.user_id);
+        // Nothing a mini app sees names the account: no handle, no Tokuly ID.
+        for user in [&eve, &fred] {
+            for seen in [&person.app_user_id, &person.name, &person.avatar_url] {
+                assert!(!seen.contains(&user.handle) && !seen.contains(&user.id.to_string()), "{seen}");
+            }
+        }
     }
     // Stable for this app, different for another: no matching people across apps.
     let again = people(&ctx, &eve, &warikan, &[&fred]).await.unwrap();
