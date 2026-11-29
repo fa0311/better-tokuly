@@ -29,6 +29,8 @@ export class UnreadTotals {
   private settling: ReturnType<typeof setTimeout> | undefined;
   /** conversation → the newest message being read there that the server may still count. */
   private unmarked = new Map<string, bigint>();
+  /** Conversations whose screen let the grace run out: they hold nothing off until one is marked read. */
+  private overdue = new Set<string>();
   private setAside = false;
   private grace: ReturnType<typeof setTimeout> | undefined;
 
@@ -77,14 +79,17 @@ export class UnreadTotals {
    * the screen has marked it read, the server's totals are set aside. A screen
    * that goes before it does leaves it unread, as the server says: after
    * `READ_GRACE_MS` its totals stand again. The grace runs from the first
-   * message waiting, not the last: messages that keep coming to a screen
-   * that never marks them read (its mark-read fails) cannot hold the
-   * server's totals off for longer.
+   * message waiting, not the last; and a conversation whose screen let it
+   * run out holds nothing off again until it marks something read. So
+   * messages that keep coming to a screen that never marks them read (its
+   * mark-read fails) cannot hold the server's totals off for longer.
    */
   awaitRead(queryClient: QueryClient, conversationId: string, seq: bigint): void {
+    if (this.overdue.has(conversationId)) return;
     if ((this.unmarked.get(conversationId) ?? -1n) < seq) this.unmarked.set(conversationId, seq);
     this.grace ??= setTimeout(() => {
       this.grace = undefined;
+      for (const late of this.unmarked.keys()) this.overdue.add(late);
       this.unmarked.clear();
       this.release(queryClient);
     }, READ_GRACE_MS);
@@ -92,6 +97,7 @@ export class UnreadTotals {
 
   /** The server has the viewer's read position in a conversation at `readSeq` (a mark-read answer, a read receipt). */
   markedRead(queryClient: QueryClient, conversationId: string, readSeq: bigint): void {
+    this.overdue.delete(conversationId);
     const waiting = this.unmarked.get(conversationId);
     if (waiting === undefined || waiting > readSeq) return;
     this.unmarked.delete(conversationId);
@@ -114,6 +120,7 @@ export class UnreadTotals {
     clearTimeout(this.grace);
     this.grace = undefined;
     this.unmarked.clear();
+    this.overdue.clear();
     this.setAside = false;
   }
 

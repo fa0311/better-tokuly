@@ -474,6 +474,34 @@ describe("the server's totals while a conversation is being read", () => {
     }
   });
 
+  it("lets the server's count stand after the grace even while messages keep coming, until the screen marks one read", () => {
+    vi.useFakeTimers();
+    try {
+      const queryClient = client([conversation("c1")]);
+      // A busy conversation on a screen that never manages to mark it read (its mark-read fails).
+      let seq = 3;
+      const arrives = () => applyChatEvent(queryClient, created(message(seq++, "aoi")), reading, sync);
+      arrives();
+      vi.advanceTimersByTime(5_000);
+      // A message comes in before the server has answered again: the answer stands all the same.
+      arrives();
+      sync.totals.apply(queryClient, counting(2), sync.totals.version());
+      expect(unreadOf(queryClient)?.badge).toBe(2);
+      arrives();
+      sync.totals.apply(queryClient, counting(3), sync.totals.version());
+      expect(unreadOf(queryClient)?.badge).toBe(3);
+
+      // Once the screen marks it read, what arrives next is held off again.
+      sync.totals.markedRead(queryClient, "c1", BigInt(seq - 1));
+      arrives();
+      sync.totals.apply(queryClient, counting(1), sync.totals.version());
+      expect(unreadOf(queryClient)?.badge).toBe(3);
+    } finally {
+      sync.totals.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("holds the server's totals off for no longer than the grace, however many messages keep coming", () => {
     vi.useFakeTimers();
     try {
