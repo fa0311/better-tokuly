@@ -564,6 +564,13 @@ impl Dev {
         self.forget_removed(&removed).await
     }
 
+    /// Takes back a sign-in code that was just issued (its grant went meanwhile).
+    pub(crate) async fn withdraw_sign_in_code(&self, framed: &str) -> AppResult<()> {
+        let Some(code) = secrets::unwrap(SecretKind::Code, framed) else { return Ok(()) };
+        self.oauth().server.store().take_authorization_code(code).await.map_err(storage)?;
+        Ok(())
+    }
+
     /// Whether application `app_id` has an approved mini app that signs people in (`account`).
     pub(crate) async fn signs_people_in(&self, app_id: Uuid) -> AppResult<bool> {
         Ok(sqlx::query_scalar::<_, bool>(

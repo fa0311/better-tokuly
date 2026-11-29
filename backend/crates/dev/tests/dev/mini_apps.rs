@@ -732,3 +732,27 @@ async fn a_taken_down_mini_app_signs_nobody_in() {
     assert_eq!(sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
     assert_ne!(redeem(&ctx, &app, &code, &verifier).await.status, 200, "a code issued before is worth nothing");
 }
+
+#[tokio::test]
+async fn a_sign_in_racing_a_withdrawal_leaves_no_valid_code() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app = with_account(&ctx, &dana, &mod_).await;
+    let (verifier, challenge) = pkce();
+    let withdraw = RevokeMiniAppGrantRequest { app_id: app.id.clone(), ..Default::default() };
+    // Within the sign-in budget (20 a minute): every round starts one.
+    for round in 0..15 {
+        grant(&ctx, &eve, &app.id, &["account"]).await.unwrap();
+        let (started, withdrawn) = tokio::join!(
+            sign_in(&ctx, &eve, &app.id, &challenge),
+            call::<_, RevokeMiniAppGrantResponse>(&ctx, "RevokeMiniAppGrant", &eve, &withdraw),
+        );
+        withdrawn.unwrap();
+        // Whichever came first, once the withdrawal is done no code of this grant redeems.
+        if let Ok(code) = started {
+            let redeemed = redeem(&ctx, &app, &code, &verifier).await;
+            assert_ne!(redeemed.status, 200, "round {round}: a code outlived the grant it was issued under");
+        }
+    }
+}

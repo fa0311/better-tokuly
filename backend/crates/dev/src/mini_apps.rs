@@ -503,6 +503,14 @@ impl MiniAppService for Dev {
                 "this mini app's application has no client secret"
             );
             let code = self.issue_sign_in_code(approved.app_id, user_id, session_id, request.code_challenge).await?;
+            // A withdrawal deletes the grant, then the codes. Asked again now that the code is
+            // in the store: either this sees the grant gone and takes the code back, or the code
+            // was there before the grant went and the withdrawal removes it. Never a valid code
+            // for a grant that is gone (no lock is held across the two stores).
+            if !self.granted_scopes(&approved, user_id).await?.iter().any(|scope| scope == ACCOUNT) {
+                self.withdraw_sign_in_code(&code).await?;
+                bail!(denied, "MINI_APP_SCOPE_NOT_GRANTED", "the person has just withdrawn this mini app");
+            }
             ok(StartMiniAppSignInResponse { code, ..Default::default() })
         })
         .await
@@ -616,7 +624,9 @@ impl MiniAppService for Dev {
                     .bind(user_id)
                     .execute(&self.core.db)
                     .await?;
-                // Its server's sign-in ends with it (the store revokes by client and person:
+                // Its server's sign-in ends with it, after the grant is gone: a sign-in started
+                // meanwhile either sees the grant gone or left its code for this to remove
+                // (the store revokes by client and person:
                 // the application's other tokens for this person go too, the safe side).
                 self.revoke_sign_ins(app_id, user_id).await?;
             }
