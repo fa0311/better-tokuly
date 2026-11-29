@@ -365,6 +365,7 @@ export default {
   APP_DISABLED: "停止中のアプリは変更も削除もできません",
   APP_NAME_INVALID: "アプリ名は1〜60文字で入力してね",
   APP_NOT_FOUND: "このアプリは見つかりません",
+  AUTHORIZATION_FAILED: "アプリとの連携がうまくいかなかったよ。少しして試してみてね",
   AUTHORIZATION_NOT_FOUND: "このアプリとは連携していません",
   AUTHORIZATION_REQUEST_INVALID: "このリクエストは正しくないため、許可できませんでした",
   BIO_TOO_LONG: "自己紹介が長すぎるよ",

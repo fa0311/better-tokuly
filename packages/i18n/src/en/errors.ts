@@ -366,6 +366,7 @@ export default {
   APP_DISABLED: "A disabled app cannot be changed or deleted",
   APP_NAME_INVALID: "The app name must be 1-60 characters",
   APP_NOT_FOUND: "This app does not exist",
+  AUTHORIZATION_FAILED: "Connecting to the app didn't go through. Try again in a moment",
   AUTHORIZATION_NOT_FOUND: "You are not connected to this app",
   AUTHORIZATION_REQUEST_INVALID: "The request is not valid, so it could not be allowed",
   BIO_TOO_LONG: "The bio is too long",
