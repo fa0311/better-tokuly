@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { identity, maxLength, minLength } from "@tokuly/api";
 import { Check, X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
@@ -182,7 +183,8 @@ function SignUp() {
           value={form.password}
           onChange={update("password")}
           autoComplete="new-password"
-          minLength={8}
+          minLength={minLength(identity.SignUpRequestSchema, "password")}
+          maxLength={maxLength(identity.SignUpRequestSchema, "password")}
           required
         />
         <TextField
