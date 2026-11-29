@@ -128,6 +128,12 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("H3", "h3-js", "https://h3geo.org/", "Apache-2.0"),
         library("hls.js", "hls.js", "https://github.com/video-dev/hls.js", "Apache-2.0"),
         library("i18next", "i18next", "https://www.i18next.com/", "MIT"),
+        library(
+          "dotLottie Web",
+          "@lottiefiles/dotlottie-web",
+          "https://github.com/LottieFiles/dotlottie-web",
+          "MIT",
+        ),
         library("LiveKit", "livekit-client", "https://livekit.io/", "Apache-2.0"),
         library("MapLibre GL JS", "maplibre-gl", "https://maplibre.org/", "BSD-3-Clause"),
         library(
