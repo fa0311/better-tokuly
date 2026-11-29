@@ -148,6 +148,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "https://formatjs.github.io/",
           "MIT",
         ),
+        library("Emojibase data", "emojibase-data", "https://emojibase.dev/", "MIT"),
         library("H3", "h3-js", "https://h3geo.org/", "Apache-2.0"),
         library("hls.js", "hls.js", "https://github.com/video-dev/hls.js", "Apache-2.0"),
         library("idb", "idb", "https://github.com/jakearchibald/idb", "ISC"),
