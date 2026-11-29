@@ -139,6 +139,13 @@ impl Federation {
 
     /// Whether the delivery may still go, and if not, why.
     async fn still_wanted(&self, delivery: &DeliveryRow) -> AppResult<Option<&'static str>> {
+        // Nothing goes to a suspended server, not even a withdrawal.
+        let host = url::Url::parse(&delivery.inbox).ok().and_then(|url| crate::remote::authority(&url));
+        if let Some(host) = host
+            && self.policy_of(&host).await? == crate::instances::Policy::Suspend
+        {
+            return Ok(Some("the server is suspended"));
+        }
         let enabled: Option<bool> = sqlx::query_scalar("SELECT enabled FROM federation_accounts WHERE user_id = $1")
             .bind(delivery.user_id)
             .fetch_optional(&self.core.db)

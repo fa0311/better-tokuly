@@ -1204,7 +1204,8 @@ async fn apply_counter_deltas(
          SET reply_count = GREATEST(n.reply_count + d.replies, 0), quote_count = GREATEST(n.quote_count + d.quotes, 0)
          FROM unnest($1::uuid[], $2::int[], $3::int[]) AS d(id, replies, quotes)
          WHERE n.id = d.id AND n.id IN (SELECT id FROM locked)
-         RETURNING n.id, n.reply_count, n.renote_count, n.quote_count, n.like_count, n.view_count",
+         RETURNING n.id, n.reply_count + n.remote_reply_count AS reply_count, n.renote_count + n.remote_renote_count AS renote_count,
+                   n.quote_count, n.like_count + n.remote_like_count AS like_count, n.view_count",
     )
     .bind(&targets)
     .bind(&replies)
@@ -1257,6 +1258,9 @@ mod tests {
             like_count: 0,
             view_count: 0,
             clip_count: 0,
+            remote_reply_count: 0,
+            remote_renote_count: 0,
+            remote_like_count: 0,
             pinned_at: None,
             edited_at: None,
             edit_count: 0,
