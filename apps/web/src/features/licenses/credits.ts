@@ -16,6 +16,7 @@ export const LICENSES = {
   ISC: "https://opensource.org/license/isc-license-txt",
   "Apache-2.0": "https://www.apache.org/licenses/LICENSE-2.0",
   "BSD-3-Clause": "https://opensource.org/license/bsd-3-clause",
+  "Unicode-3.0": "https://www.unicode.org/license.txt",
 } as const;
 
 export type License = keyof typeof LICENSES;
@@ -51,6 +52,13 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           licenses: ["BSD-3-Clause"],
           package: "@protomaps/basemaps",
           use: "mapStyle",
+        },
+        {
+          name: "Unicode CLDR",
+          url: "https://cldr.unicode.org/",
+          holder: "© 1991-2025 Unicode, Inc.",
+          licenses: ["Unicode-3.0"],
+          use: "emojiNames",
         },
         {
           name: "GeoNames",
