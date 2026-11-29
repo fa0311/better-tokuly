@@ -18,10 +18,28 @@ fn origins(server: &str) -> Result<(String, String), String> {
         "http" => "ws",
         _ => return Err(format!("not an http(s) server: {server}")),
     };
-    if host.is_empty() || host.contains(['@', ' ', ';', '\'', '"']) {
+    if !is_host(host) {
         return Err(format!("not a server origin: {server}"));
     }
     Ok((format!("{scheme}://{host}"), format!("{socket}://{host}")))
+}
+
+/// Whether `host` is a host name or IPv4 address with an optional port, and
+/// nothing else. It goes into the policy as it is: a `*`, any whitespace (a
+/// tab, a line break) or a `;` would widen or end the directive.
+fn is_host(host: &str) -> bool {
+    let (name, port) = match host.rsplit_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    let label = |label: &str| {
+        (1..=63).contains(&label.len())
+            && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+    };
+    let digits = |port: &str| (1..=5).contains(&port.len()) && port.bytes().all(|b| b.is_ascii_digit());
+    name.split('.').all(label) && port.is_none_or(digits)
 }
 
 /// Whether `origin` is this machine.
@@ -73,8 +91,24 @@ mod tests {
 
     #[test]
     fn refuses_what_is_not_a_server() {
-        for server in ["", "tokuly.example", "file:///etc", "https://", "https://a b", "https://x; script-src *"] {
-            assert!(release_csp(server).is_err(), "{server}");
+        for server in [
+            "",
+            "tokuly.example",
+            "file:///etc",
+            "https://",
+            "https://a b",
+            "https://x; script-src *",
+            // What would widen the directive: a wildcard, or another source after whitespace.
+            "https://*",
+            "https://*.example",
+            "https://tokuly.example\t*",
+            "https://tokuly.example\nhttps:",
+            "https://tokuly.example,https://evil.example",
+            "https://tokuly.example:*",
+            "https://tokuly.example.",
+            "https://[::1]:3000",
+        ] {
+            assert!(release_csp(server).is_err(), "{server:?}");
         }
     }
 }
