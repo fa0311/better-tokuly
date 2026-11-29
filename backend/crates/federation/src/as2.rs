@@ -14,12 +14,18 @@
 //!
 //! The checks cover the properties this server reads, as the vocabulary
 //! defines their values: `id`, `href` and `url` are absolute IRIs,
-//! references are an IRI (or a term), an object or a list of them, natural-language values are strings or maps
-//! keyed by registered language tags (BCP 47 and the IANA registry, through
-//! `language-tags`), `type` is one or more strings, and collections keep
-//! their kind (`items` or `orderedItems`, pages as `first`). Extension
-//! properties are left alone.
-use language_tags::LanguageTag;
+//! references are an IRI (or a term), an object or a list of them,
+//! natural-language values are strings or maps keyed by well-formed
+//! language tags (BCP 47 syntax as Unicode locale identifiers, through
+//! `icu_locale_core`: private-use-only tags such as `x-…` are not), `type` is one
+//! or more strings, and collections keep their kind (`items` or
+//! `orderedItems`, pages as `first`). Extension properties are left alone.
+//!
+//! A language tag is not looked up in the IANA registry: a snapshot of it
+//! in a crate goes stale, and a language registered since (`tok`, which
+//! Mastodon offers) would refuse the whole post. That is the one place the
+//! W3C corpus asks for more (see the tests).
+use icu_locale_core::Locale;
 use serde_json::Value;
 
 use crate::documents::PUBLIC;
@@ -199,8 +205,8 @@ fn check_object(value: &Value, depth: usize) -> Result<(), Invalid> {
 
 fn check_language_map(map: &Value) -> Result<(), Invalid> {
     for (language, text) in map.as_object().into_iter().flatten() {
-        if !LanguageTag::parse(language).is_ok_and(|tag| tag.validate().is_ok()) {
-            return Err(Invalid("a language map names no registered language"));
+        if language.parse::<Locale>().is_err() {
+            return Err(Invalid("a language map names no language tag"));
         }
         if !(text.is_string() || text.is_null()) {
             return Err(Invalid("a natural-language value is not text"));
@@ -356,12 +362,28 @@ mod tests {
         }
     }
 
+    /// Known-bad corpus documents taken on purpose (see the module
+    /// documentation and the fixtures' README): a well-formed language tag
+    /// not in the registry (`sp`) refuses nothing here.
+    const TAKEN_ON_PURPOSE: &[&str] = &["namemap-as-name.json"];
+
     #[test]
     fn the_w3c_known_bad_documents_are_refused() {
         let documents = corpus("fail");
         assert_eq!(documents.len(), 20, "the corpus is there");
         for (name, bytes) in documents {
-            assert!(parse(&bytes).is_err(), "{name} is taken");
+            let taken = parse(&bytes).is_ok();
+            assert_eq!(taken, TAKEN_ON_PURPOSE.contains(&name.as_str()), "{name}");
+        }
+    }
+
+    #[test]
+    fn languages_registered_after_any_snapshot_are_taken() {
+        // Toki Pona, registered in 2022 and offered by Mastodon; others Mastodon sends.
+        for language in ["tok", "zh-TW", "pt-BR", "und", "ja", "zgh"] {
+            let note = json!({ "type": "Note", "contentMap": { language: "<p>o</p>" } });
+            assert_eq!(check(&note), Ok(()), "{language}");
+            assert_eq!(text(&note, "content"), Some(("<p>o</p>", Some(language))));
         }
     }
 
@@ -414,7 +436,7 @@ mod tests {
         for bad in [
             json!({ "@context": "https://schema.org", "type": "Person" }),
             json!({ "type": "Note", "id": "notes/1" }),
-            json!({ "type": "Note", "content": { "sp": "x" } }),
+            json!({ "type": "Note", "content": { "de-419-DE": "x" } }),
             json!({ "type": "Note", "contentMap": { "en_US-x-": "x" } }),
             json!({ "type": "Create", "object": 3 }),
             json!({ "type": "Create", "object": { "type": "Note", "url": "relative/path" } }),

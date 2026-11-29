@@ -28,6 +28,7 @@ pub mod events;
 pub mod export;
 pub mod flags;
 pub mod geoindex;
+pub mod html;
 pub mod ids;
 pub mod jobs;
 pub mod keys;
@@ -48,6 +49,7 @@ pub mod storage;
 pub mod subject;
 pub mod telemetry;
 pub mod time;
+pub mod validation;
 
 pub use crate::core::{Core, CoreInner, SESSIONS_CUT_OFF_MARGIN};
 pub use crate::error::{AppError, AppResult};

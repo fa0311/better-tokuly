@@ -49,7 +49,7 @@ use bytes::{Buf as _, BufMut as _, Bytes, BytesMut};
 use futures::StreamExt as _;
 use http_body_util::BodyExt as _;
 use serde::{Serialize, de::DeserializeOwned};
-use tokuly_core::{Core, auth::ClientMeta, events::Event};
+use tokuly_core::{Core, auth::ClientMeta, events::Event, validation::ValidationReasons};
 use tokuly_identity::{Identity, IdentityConfig, UserRow};
 pub use tokuly_proto::realtime::ServerFrame;
 use tokuly_proto::{RealtimeEvent, common::SubjectType};
@@ -209,7 +209,11 @@ impl TestApp {
         let identity = Identity::new(core.clone(), IdentityConfig::default()).expect("identity");
         let connect = register(&core, &identity, connectrpc::Router::new());
         let router = axum::Router::new()
-            .fallback_service(connect.into_axum_service())
+            .fallback_service(
+                connect
+                    .into_axum_service()
+                    .with_interceptor(ValidationReasons::from_descriptors(tokuly_proto::FILE_DESCRIPTOR_SET)),
+            )
             .layer(axum::middleware::from_fn_with_state(core.auth_layer.clone(), tokuly_core::auth::auth_middleware));
         use rand::RngExt as _;
         let mut rng = rand::rng();
@@ -370,15 +374,15 @@ impl TestApp {
                 if flags & 0x02 != 0 {
                     // End of stream: either clean or carrying an error.
                     let end: serde_json::Value = serde_json::from_slice(&payload).unwrap_or_default();
-                    if let Some(error) = end.get("error") {
-                        if messages.is_empty() {
-                            let reason = end
-                                .pointer("/metadata/x-tokuly-error/0")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or_default()
-                                .to_owned();
-                            return Err(Self::error_from(200, reason, error.to_string().as_bytes()));
-                        }
+                    if let Some(error) = end.get("error")
+                        && messages.is_empty()
+                    {
+                        let reason = end
+                            .pointer("/metadata/x-tokuly-error/0")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_owned();
+                        return Err(Self::error_from(200, reason, error.to_string().as_bytes()));
                     }
                     return Ok(messages);
                 }

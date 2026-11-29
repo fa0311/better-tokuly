@@ -110,6 +110,25 @@ pub(crate) fn requested(reaction: Option<&Reaction>) -> AppResult<Stored> {
     }
 }
 
+/// The reaction of a removal request in its stored form, without the checks
+/// of [`requested`]: a reaction kept from rules that have since changed can
+/// still be taken back (only the caller's own rows match).
+pub(crate) fn requested_removal(reaction: &Reaction) -> AppResult<Stored> {
+    match reaction.kind.as_known() {
+        Some(ReactionKind::REACTION_KIND_EMOJI) => {
+            let emoji = reaction.emoji.trim();
+            let emoji = match emoji.strip_prefix(':').and_then(|rest| rest.strip_suffix(':')) {
+                Some(_) => tokuly_emoji::validate::normalize_name(emoji).map(|name| format!(":{name}:")),
+                None => None,
+            };
+            let emoji = emoji.unwrap_or_else(|| reaction.emoji.trim().to_owned());
+            ensure!(!emoji.is_empty(), invalid, "EMOJI_INVALID", "name the emoji to take back");
+            Ok(Stored { kind: EMOJI, emoji })
+        }
+        _ => requested(Some(reaction)),
+    }
+}
+
 /// One Unicode emoji, or a custom emoji's `:shortcode:` (lowered).
 pub(crate) fn requested_emoji(input: &str) -> AppResult<String> {
     let emoji = input.trim();
@@ -513,17 +532,14 @@ impl Engagement {
         for event in change_events(user_id, subject.key, owner_id, &changed) {
             events::emit(&mut *tx, REACTION_CHANGED, Some(user_id), &event).await?;
         }
-        if changed.added.is_some() {
-            if let Some(owner_id) = owner_to_tell
-                && self.core.cache.set_nx(&notice_key, "1", LIKE_NOTICE_WINDOW).await.unwrap_or(true)
-            {
-                let picture = pictures
-                    .get(&new.emoji)
-                    .and_then(|picture| picture.image.as_option())
-                    .map(|image| image.url.as_str());
-                let request = notice::applause(owner_id, user_id, &actor_name, subject, new, others, picture);
-                outbound::notify(&mut *tx, &request).await?;
-            }
+        if changed.added.is_some()
+            && let Some(owner_id) = owner_to_tell
+            && self.core.cache.set_nx(&notice_key, "1", LIKE_NOTICE_WINDOW).await.unwrap_or(true)
+        {
+            let picture =
+                pictures.get(&new.emoji).and_then(|picture| picture.image.as_option()).map(|image| image.url.as_str());
+            let request = notice::applause(owner_id, user_id, &actor_name, subject, new, others, picture);
+            outbound::notify(&mut *tx, &request).await?;
         }
         tx.commit().await?;
         self.apply(effects).await;
@@ -542,7 +558,8 @@ impl Engagement {
             }
             self.core.analytics.track(tracked).await;
             if added.kind == EMOJI
-                && let Err(error) = tokuly_emoji::catalog::record_use(&self.core, user_id, &[added.emoji.clone()]).await
+                && let Err(error) =
+                    tokuly_emoji::catalog::record_use(&self.core, user_id, std::slice::from_ref(&added.emoji)).await
             {
                 tracing::warn!(%error, "emoji use was not recorded");
             }
@@ -717,6 +734,16 @@ mod tests {
             custom_emoji: true,
             sensitive_emoji: false,
         }
+    }
+
+    #[test]
+    fn removals_take_back_what_older_rules_allowed() {
+        let removal = |kind, text: &str| requested_removal(&reaction(kind, text));
+        assert_eq!(removal(ReactionKind::REACTION_KIND_EMOJI, " ★ ").unwrap(), emoji("★"));
+        assert_eq!(removal(ReactionKind::REACTION_KIND_EMOJI, ":BlobCat:").unwrap(), emoji(":blobcat:"));
+        assert_eq!(removal(ReactionKind::REACTION_KIND_LIKE, "").unwrap(), like());
+        assert_eq!(removal(ReactionKind::REACTION_KIND_EMOJI, " ").unwrap_err().reason, "EMOJI_INVALID");
+        assert_eq!(removal(ReactionKind::REACTION_KIND_UNSPECIFIED, "").unwrap_err().reason, "REACTION_INVALID");
     }
 
     #[test]

@@ -16,6 +16,10 @@
 use std::{net::IpAddr, time::Duration};
 
 use axum::http::Method;
+use icu_properties::{
+    CodePointSetData,
+    props::{DefaultIgnorableCodePoint, VariationSelector},
+};
 use serde_json::Value;
 use tokuly_core::{egress, prelude::*, proxies};
 use unicode_properties::{GeneralCategory, UnicodeEmoji, UnicodeGeneralCategory};
@@ -163,13 +167,16 @@ pub fn clean_username(value: &Value) -> Option<String> {
 /// zero-width spaces, tags; the joiner emoji are made of stays), private
 /// use and unassigned code points. Never kept from another server.
 fn is_invisible(c: char) -> bool {
-    matches!(c.general_category(), GeneralCategory::Format | GeneralCategory::PrivateUse | GeneralCategory::Unassigned)
-        && c != '\u{200D}'
-        // Shown as nothing though their category says otherwise
-        // (Default_Ignorable_Code_Point, which no category gives): the Hangul
-        // fillers are letters, the combining grapheme joiner and the Khmer
-        // inherent vowels are marks.
-        || matches!(c, '\u{115F}' | '\u{1160}' | '\u{3164}' | '\u{FFA0}' | '\u{034F}' | '\u{17B4}' | '\u{17B5}')
+    // The joiner and the variation selectors are part of emoji.
+    let emoji_glue = c == '\u{200D}' || CodePointSetData::new::<VariationSelector>().contains(c);
+    let hidden = matches!(
+        c.general_category(),
+        GeneralCategory::Format | GeneralCategory::PrivateUse | GeneralCategory::Unassigned
+    )
+        // Shown as nothing whatever their category (the Hangul fillers are
+        // letters, the combining grapheme joiner a mark).
+        || CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(c);
+    hidden && !emoji_glue
 }
 
 /// Marks that sit on the character before them (General_Category Mn and Me,
@@ -418,8 +425,7 @@ impl Federation {
             .build();
         let path = PathAndQuery::try_from(&query).map_err(|_| FetchError::Invalid("not an address"))?;
         let finger = self.fetch_json(&format!("{scheme}://{host}{path}"), JRD, requester).await?;
-        let finger: WebFingerResponse =
-            serde_json::from_value(finger).map_err(|_| FetchError::Invalid("not a WebFinger answer"))?;
+        let finger = jrd(finger, query.resource.as_str()).ok_or(FetchError::Invalid("not a WebFinger answer"))?;
         let actor = finger
             .links
             .iter()
@@ -524,11 +530,31 @@ impl Federation {
     }
 }
 
+/// A WebFinger answer as `webfinger-rs` reads it. Its `subject` is only a
+/// SHOULD (RFC 7033 §4.4.1) though the library needs one: without it, the
+/// answer is about the resource asked for.
+fn jrd(mut answer: Value, resource: &str) -> Option<WebFingerResponse> {
+    answer.as_object_mut()?.entry("subject").or_insert_with(|| Value::from(resource));
+    serde_json::from_value(answer).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_webfinger_answer_needs_no_subject() {
+        let links =
+            json!([{ "rel": "self", "type": "application/activity+json", "href": "https://m.example/users/a" }]);
+        let without = jrd(json!({ "links": links }), "acct:a@m.example").unwrap();
+        assert_eq!(without.subject.to_string(), "acct:a@m.example");
+        assert_eq!(without.links.len(), 1);
+        let with = jrd(json!({ "subject": "acct:A@m.example", "links": links }), "acct:a@m.example").unwrap();
+        assert_eq!(with.subject.to_string(), "acct:A@m.example", "the answer's own subject stands");
+        assert!(jrd(json!("not an object"), "acct:a@m.example").is_none());
+    }
 
     #[test]
     fn usernames_are_plain_ascii() {
@@ -552,6 +578,10 @@ mod tests {
     fn display_names_lose_what_hides_or_misleads() {
         assert_eq!(clean_display_name(&json!("みか🌙")), "みか🌙");
         assert_eq!(clean_display_name(&json!("evil\u{202E}gnp.exe")), "evilgnp.exe");
+        // The right-to-left and Arabic letter marks, and the Hangul filler, go;
+        // emoji keep their joiner and variation selector.
+        assert_eq!(clean_display_name(&json!("ali\u{200F}ce\u{061C}\u{3164}")), "alice");
+        assert_eq!(clean_display_name(&json!("❤\u{FE0F}👩\u{200D}💻")), "❤\u{FE0F}👩\u{200D}💻");
         assert_eq!(clean_display_name(&json!("a\u{200B}b\u{FEFF}c\u{3164}")), "abc");
         assert_eq!(clean_display_name(&json!("  two \n\t  words \u{2028} ")), "two words");
         assert_eq!(clean_display_name(&json!("z\u{0301}\u{0301}\u{0301}\u{0301}")), "z\u{0301}\u{0301}");
