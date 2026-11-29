@@ -38,6 +38,7 @@ import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -732,6 +733,9 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
                     onChange={(event) => change(event.target.value)}
                     onBlur={field.handleBlur}
                     onKeyDown={(event) => {
+                      // Escape and Enter while a Japanese conversion is under way belong to the
+                      // input method (Escape takes the conversion back, it does not end the edit).
+                      if (isInputMethodKey(event)) return;
                       if (event.key === "Escape") onDone();
                       else if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
                         event.currentTarget.form?.requestSubmit();
