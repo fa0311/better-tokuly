@@ -20,7 +20,7 @@ use buffa_descriptor::generated::descriptor::{
 };
 use cel::{
     IdedExpr,
-    common::ast::{Expr, LiteralValue, operators},
+    common::ast::{EntryExpr, Expr, LiteralValue, operators},
     parser::Parser,
 };
 use protovalidate_buffa::proto::{
@@ -206,6 +206,12 @@ fn check(
             }
         }
         Expr::Comprehension(walk) => {
+            // Inside, `this` would be the element: the paths below would not
+            // say what they name.
+            if [Some(&walk.iter_var), walk.iter_var2.as_ref(), Some(&walk.accu_var)].contains(&Some(&"this".to_owned()))
+            {
+                out.push("names a comprehension variable `this`".to_owned());
+            }
             match &walk.iter_range.expr {
                 // A list written in the rule is as long as the rule.
                 Expr::List(_) | Expr::Map(_) => {}
@@ -243,7 +249,50 @@ fn check(
                 check(element, this, lists, bounded, out);
             }
         }
+        Expr::Map(map) => {
+            for entry in &map.entries {
+                check_entry(&entry.expr, this, lists, bounded, out);
+            }
+        }
+        Expr::Struct(message) => {
+            for entry in &message.entries {
+                check_entry(&entry.expr, this, lists, bounded, out);
+            }
+        }
         _ => {}
+    }
+}
+
+fn check_entry(
+    entry: &EntryExpr,
+    this: This<'_>,
+    lists: &dyn Lists,
+    bounded: &HashMap<Vec<String>, i64>,
+    out: &mut Vec<String>,
+) {
+    match entry {
+        EntryExpr::MapEntry(entry) => {
+            check(&entry.key, this, lists, bounded, out);
+            check(&entry.value, this, lists, bounded, out);
+        }
+        EntryExpr::StructField(field) => check(&field.value, this, lists, bounded, out),
+    }
+}
+
+/// How many comprehensions an expression has.
+fn walks(expr: &IdedExpr) -> usize {
+    let below = |e: &IdedExpr| walks(e);
+    match &expr.expr {
+        Expr::Comprehension(walk) => {
+            1 + [&walk.iter_range, &walk.accu_init, &walk.loop_cond, &walk.loop_step, &walk.result]
+                .into_iter()
+                .map(below)
+                .sum::<usize>()
+        }
+        Expr::Call(call) => call.target.iter().map(|t| below(t)).chain(call.args.iter().map(below)).sum(),
+        Expr::Select(select) => below(&select.operand),
+        Expr::List(list) => list.elements.iter().map(below).sum(),
+        _ => 0,
     }
 }
 
@@ -303,8 +352,17 @@ fn rules<'a>(set: &'a FileDescriptorSet) -> Vec<(String, This<'a>, String)> {
 fn every_walk_over_a_list_is_bounded_first() {
     let set = descriptors();
     let api = Api::new(&set);
+    let rules = rules(&set);
+    // Not true of zero rules: the deck's columns rule (#848) is read, and it
+    // walks its list twice, within the bound.
+    let (_, deck, columns) = rules
+        .iter()
+        .find(|(at, _, expression)| at == "tokuly.identity.v1.DeckLayout" && expression.contains("this.columns"))
+        .expect("the rules are read: DeckLayout's columns rule is among them");
+    assert_eq!(walks(&Parser::new().parse(columns).unwrap()), 2, "{columns}");
+    assert_eq!(problems(columns, *deck, &api), Vec::<String>::new());
     let mut unbounded = Vec::new();
-    for (at, this, expression) in rules(&set) {
+    for (at, this, expression) in rules {
         for problem in problems(&expression, this, &api) {
             unbounded.push(format!("{at}: {problem} ({expression})"));
         }
@@ -337,6 +395,7 @@ fn the_guard_bounds_the_list_that_is_walked() {
     assert_eq!(ok(&format!("this.tags.size() > 3 || this.columns.size() > 5 || {walk}")), Vec::<String>::new());
     // A literal list is as long as the rule.
     assert_eq!(ok("[1, 2, 3].all(x, x > 0)"), Vec::<String>::new());
+    assert_eq!(ok("this.columns.size() > 12 || {'a': this.columns.all(c, c != '')}['a']"), Vec::<String>::new());
 
     // Unguarded, guarded on another field (the Mac agent's case), guarded
     // above max_items, guarded only for what comes before, a list without a
@@ -349,8 +408,15 @@ fn the_guard_bounds_the_list_that_is_walked() {
         "this.notes.size() > 5 || this.notes.all(n, n != '')".to_owned(),
         "this.columns.size() > 12 || this.columns.all(c, c.cells.all(x, x != ''))".to_owned(),
         "this.columns.size() > 12 && this.columns.all(c, c != '')".to_owned(),
+        // Walks inside map and message literals, and a `this` that is not the message.
+        "{'a': this.notes.all(n, n != '')}['a']".to_owned(),
+        "{'a': true}[this.columns.filter(c, c != '').size() == 0 ? 'a' : 'b']".to_owned(),
+        "test.v1.Fixture{tags: this.columns.filter(c, c != '')}.tags.size() == 0".to_owned(),
+        "this.columns.size() > 12 || this.columns.all(this, this.tags.all(t, t != ''))".to_owned(),
     ];
     for expression in refused {
-        assert!(!ok(&expression).is_empty(), "{expression}");
+        let found = ok(&expression);
+        // Refused for its walk, not because the case does not parse.
+        assert!(!found.is_empty() && found.iter().all(|p| !p.starts_with("does not parse")), "{expression}: {found:?}");
     }
 }
