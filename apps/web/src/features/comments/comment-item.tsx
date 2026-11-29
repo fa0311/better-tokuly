@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, create, engagement, toMillis } from "@tokuly/api";
-import { COMMENT_MAX, commentTextRule } from "@tokuly/core/engagement/rules";
+import { COMMENT_INPUT_MAX, commentTextRule } from "@tokuly/core/engagement/rules";
 import { journal } from "@tokuly/core/query";
 import {
   Ban,
@@ -726,7 +726,7 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
                     // biome-ignore lint/a11y/noAutofocus: the person just chose "edit".
                     autoFocus
                     value={text}
-                    maxLength={COMMENT_MAX + 200}
+                    maxLength={COMMENT_INPUT_MAX}
                     aria-label={t("actions.edit")}
                     className="field-sizing-content block max-h-60 min-h-20 w-full resize-none rounded-control border-2 border-line bg-surface px-4 py-2.5 text-[15px] leading-relaxed outline-none focus:border-brand"
                     onChange={(event) => change(event.target.value)}

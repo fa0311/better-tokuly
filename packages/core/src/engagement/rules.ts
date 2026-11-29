@@ -10,6 +10,11 @@ import * as v from "valibot";
  */
 
 export const COMMENT_MAX = 1000;
+/**
+ * The field's `maxLength`, which counts UTF-16 units: room for 1000 code
+ * points of two units each (emoji), and for space the server trims.
+ */
+export const COMMENT_INPUT_MAX = COMMENT_MAX * 2 + 200;
 
 /** A comment's text as the server stores it (`text::clean`). */
 export function cleanComment(text: string): string {

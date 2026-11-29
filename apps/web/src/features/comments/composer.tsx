@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, engagement, media } from "@tokuly/api";
-import { COMMENT_MAX, commentLength, commentRefusal } from "@tokuly/core/engagement/rules";
+import {
+  COMMENT_INPUT_MAX,
+  COMMENT_MAX,
+  commentLength,
+  commentRefusal,
+} from "@tokuly/core/engagement/rules";
 import { ChevronDown, Clock, ImagePlus, SendHorizontal, Smile, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -239,7 +244,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
             // biome-ignore lint/a11y/noAutofocus: opened on purpose by tapping "reply" or "edit".
             autoFocus={autoFocus}
             rows={1}
-            maxLength={COMMENT_MAX + 200}
+            maxLength={COMMENT_INPUT_MAX}
             placeholder={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
             aria-label={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
             className="field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-4 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-ink-faint"

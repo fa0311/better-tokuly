@@ -572,6 +572,25 @@ test("mentions are suggested while typing and become links; a comment can be edi
   await expect(commentWith(page, "すごい！")).toHaveCount(0);
 });
 
+test("1000 emoji fit in a comment, as the server counts them; one more does not", async ({
+  page,
+  request,
+  me: _me,
+}) => {
+  const { video } = await makeCreator(request);
+  await openThread(page, video.shortId);
+  const field = thread(page).getByLabel("コメントを書く…");
+  await field.focus();
+  // Pasted: the field keeps all of them (each emoji is two UTF-16 units).
+  await page.keyboard.insertText("😺".repeat(1000));
+  await expect(thread(page).getByText("1000/1000")).toBeVisible();
+  const send = thread(page).getByRole("button", { name: "コメント", exact: true });
+  await expect(send).toBeEnabled();
+  await page.keyboard.insertText("😺");
+  await expect(thread(page).getByText("1001/1000")).toBeVisible();
+  await expect(send).toBeDisabled();
+});
+
 test("a comment can carry a picture and a moment of the video", async ({
   page,
   me: _me,
