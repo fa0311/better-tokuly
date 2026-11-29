@@ -5,11 +5,10 @@ import {
   contrastProblems,
   contrastRatio,
   NO_CUSTOM_COLORS,
-  parseThemeFile,
   TOKEN_GROUPS,
-  themeFile,
   withoutBrand,
 } from ".";
+import { parseThemeFile, themeFile } from "./file";
 
 describe("custom theme colours", () => {
   it("offers every design token once", () => {
