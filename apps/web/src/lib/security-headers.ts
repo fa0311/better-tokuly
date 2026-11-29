@@ -14,9 +14,11 @@
  * `content-security-policy-builder`, the Permissions-Policy as a Structured
  * Fields dictionary (RFC 9651) by `structured-headers`, which checks every
  * name and value as it encodes them (`self` a token, an origin a string).
- * The CSP builder refuses a directive named twice but checks no source: every
- * origin here comes out of `URL` (`origins`, `miniAppFrameOrigin`), so none
- * can carry a `;` or a space into the header.
+ * The CSP builder refuses a directive named twice but checks no source, and
+ * `URL` keeps a `;`, `,` or quote in a host (`https://x;frame-ancestors`): an
+ * origin from the deployment's variables is kept only when it is a plain
+ * `scheme://host[:port]` (`origins`), and the mini-app origin only when its
+ * host is (`miniAppFrameOrigin`), so none can split the header.
  */
 import buildContentSecurityPolicy from "content-security-policy-builder";
 import { type InnerList, serializeDictionary, Token } from "structured-headers";
@@ -223,8 +225,19 @@ function parsed(url: string): URL | undefined {
   }
 }
 
+/**
+ * An origin as a CSP source names it: `scheme://host[:port]`, the host letters,
+ * digits, dots and hyphens or a bracketed IPv6 address. `URL` also lets
+ * through `;`, `,` and quotes, which would end a directive or a source.
+ */
+const PLAIN_ORIGIN = /^[a-z][a-z0-9+.-]*:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d+)?$/;
+
 function origins(urls: string[]): string[] {
   return [
-    ...new Set(urls.map((url) => parsed(url)?.origin).filter((value) => value !== undefined)),
+    ...new Set(
+      urls
+        .map((url) => parsed(url)?.origin)
+        .filter((value): value is string => value !== undefined && PLAIN_ORIGIN.test(value)),
+    ),
   ];
 }
