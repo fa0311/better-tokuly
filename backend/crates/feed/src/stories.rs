@@ -168,6 +168,7 @@ fn tray_entry(reel: &Reel, people: &HashMap<Uuid, UserSummary>) -> MapStoryTrayE
     }
 }
 
+#[protovalidate_buffa::connect_impl]
 impl MapStoryService for Feed {
     async fn list_map_stories(
         &self,

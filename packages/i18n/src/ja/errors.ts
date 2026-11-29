@@ -573,6 +573,8 @@ export default {
   INVALID_LANGUAGE: "そのことばはえらべないよ",
   INVALID_TAG: "そのタグでは絞り込めないよ",
   NEWS_ARTICLE_NOT_FOUND: "このニュースはもう読めないみたい",
+  NEWS_TRAINING_CHOICE_REQUIRED: "オンかオフをえらんでね",
+  NEWS_TRAINING_MINORS: "おすすめの改善への協力は18歳から!",
   // notelists
   ANTENNA_NOT_FOUND: "アンテナが見つからないよ",
   CANNOT_FOLLOW_OWN_LIST: "自分のリストはフォローできないよ",
