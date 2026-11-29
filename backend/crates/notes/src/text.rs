@@ -1,10 +1,10 @@
 //! What the server reads out of the text people write: length, hashtags,
-//! `@mentions`, the first link, and whether a reaction is one emoji. Pure
-//! functions, no I/O.
+//! `@mentions` and the first link. Pure functions, no I/O.
 //!
 //! Hashtags and mentions are only recognised outside of links, so the
 //! fragment of `https://example.com/#top` is not a hashtag and the user part
 //! of `https://example.com/@someone` is not a mention.
+use tokuly_core::links;
 use unicode_normalization::UnicodeNormalization as _;
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -140,36 +140,13 @@ pub(crate) fn run_end(chars: &[char], from: usize, accept: fn(char) -> bool) -> 
     end
 }
 
-/// If a link starts at `start`, the index just past it.
-///
-/// A link runs to the first character that cannot be part of one. Japanese
-/// text usually follows a link without a space, so any non-ASCII character
-/// ends it. Sentence punctuation right after the link is not part of it.
+/// If an http(s) link starts at `start`, the index just past it (see
+/// [`tokuly_core::links`] for where a link ends).
 pub(crate) fn url_end(chars: &[char], start: usize, previous: Option<char>) -> Option<usize> {
     if previous.is_some_and(|p| p.is_ascii_alphanumeric()) {
         return None;
     }
-    let scheme_len = ["https://", "http://"].into_iter().find_map(|scheme| {
-        let matches = chars[start..].iter().zip(scheme.chars()).filter(|(a, b)| a.eq_ignore_ascii_case(b)).count()
-            == scheme.len();
-        matches.then_some(scheme.len())
-    })?;
-    let mut end = run_end(chars, start + scheme_len, |c| {
-        c.is_ascii_graphic() && !matches!(c, '<' | '>' | '"' | '`' | '{' | '}' | '|' | '\\' | '^')
-    });
-    while end > start + scheme_len {
-        let last = chars[end - 1];
-        let unbalanced_close = last == ')' && {
-            let inside = &chars[start..end];
-            inside.iter().filter(|c| **c == ')').count() > inside.iter().filter(|c| **c == '(').count()
-        };
-        if matches!(last, '.' | ',' | '!' | '?' | ':' | ';' | '\'' | ']') || unbalanced_close {
-            end -= 1;
-        } else {
-            break;
-        }
-    }
-    (end > start + scheme_len).then_some(end)
+    links::http_link_at(&chars[start..]).map(|length| start + length)
 }
 
 /// A hashtag as stored and compared: without `#`, compatibility forms
@@ -185,28 +162,6 @@ pub fn normalize_hashtag(input: &str) -> Option<String> {
         && tag.chars().all(is_hashtag_char)
         && !tag.chars().all(|c| c.is_numeric() || c == '_');
     valid.then_some(tag)
-}
-
-/// Whether `input` is exactly one emoji (one user-perceived character that
-/// is pictographic: a face, a flag, a keycap, a family joined by ZWJ…).
-pub fn is_single_emoji(input: &str) -> bool {
-    let mut graphemes = input.graphemes(true);
-    let (Some(grapheme), None) = (graphemes.next(), graphemes.next()) else { return false };
-    grapheme.len() <= 64 && grapheme.chars().any(is_pictographic)
-}
-
-fn is_pictographic(c: char) -> bool {
-    matches!(
-        c as u32,
-        0x00A9 | 0x00AE | 0x203C | 0x2049 | 0x2122 | 0x2139 | 0x20E3 | 0x24C2 | 0x3030 | 0x303D | 0x3297 | 0x3299
-            | 0x2190..=0x21FF
-            | 0x2300..=0x23FF
-            | 0x25A0..=0x25FF
-            | 0x2600..=0x27BF
-            | 0x2900..=0x297F
-            | 0x2B00..=0x2BFF
-            | 0x1F000..=0x1FAFF
-    )
 }
 
 /// The language of a note when it can be told from its letters: `ja` when
@@ -336,16 +291,5 @@ mod tests {
         assert_eq!(parse("HTTPS://Example.com/x, next").first_url.as_deref(), Some("HTTPS://Example.com/x"));
         assert_eq!(parse("xhttps://example.com https:// http://").first_url, None);
         assert_eq!(parse("no link here").first_url, None);
-    }
-
-    #[test]
-    fn reactions_are_one_emoji() {
-        for emoji in ["❤️", "😂", "👍🏽", "🇯🇵", "👨‍👩‍👧‍👦", "1️⃣", "✨", "©️"]
-        {
-            assert!(is_single_emoji(emoji), "{emoji}");
-        }
-        for not_emoji in ["", "a", "1", "😂😂", "ab", " ", "あ", "❤️ ", "<3"] {
-            assert!(!is_single_emoji(not_emoji), "{not_emoji:?}");
-        }
     }
 }

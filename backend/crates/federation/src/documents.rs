@@ -8,7 +8,7 @@
 //! public face (handle, name, avatar); notes carry their text, content
 //! warning, language and the note they answer, nothing else.
 use serde_json::{Value, json};
-use tokuly_core::prelude::*;
+use tokuly_core::{links, prelude::*};
 
 use crate::notes::PublicNote;
 
@@ -123,6 +123,13 @@ impl Urls {
     /// The actor ID an actor URL of this server names.
     pub fn actor_id(&self, url: &str) -> Option<Uuid> {
         url.strip_prefix(&format!("{}/ap/users/", self.base))?.parse().ok()
+    }
+
+    /// The note a URL of this server names: its object (`/ap/notes/<id>`)
+    /// or its page (`/notes/<id>`), as other servers may quote either.
+    pub fn note_id(&self, url: &str) -> Option<Uuid> {
+        let path = url.strip_prefix(&self.base)?;
+        path.strip_prefix("/ap/notes/").or_else(|| path.strip_prefix("/notes/"))?.parse().ok()
     }
 }
 
@@ -369,47 +376,32 @@ pub fn counted_collection(id: String, total: i64) -> Value {
 /// hashtags stay plain text.
 pub fn content_html(text: &str) -> String {
     let mut html = String::from("<p>");
-    let mut rest = text;
-    while !rest.is_empty() {
-        let next_link = ["https://", "http://"].iter().filter_map(|scheme| rest.find(scheme)).min();
-        let Some(start) = next_link else {
-            push_escaped(&mut html, rest);
-            break;
-        };
-        push_escaped(&mut html, &rest[..start]);
-        let link = &rest[start..];
-        let end = link
-            .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '「' | '」' | '、' | '。'))
-            .unwrap_or(link.len());
-        let (url, after) = link.split_at(end);
-        match url::Url::parse(url) {
-            Ok(parsed) if parsed.host_str().is_some() => {
-                html.push_str("<a href=\"");
-                push_escaped(&mut html, parsed.as_str());
-                html.push_str("\" rel=\"nofollow noopener noreferrer\" target=\"_blank\">");
-                push_escaped(&mut html, url);
-                html.push_str("</a>");
-            }
-            _ => push_escaped(&mut html, url),
+    let mut written = 0;
+    for link in links::http_links(text) {
+        let Ok(url) = url::Url::parse(&text[link.clone()]) else { continue };
+        if url.host_str().is_none() {
+            continue;
         }
-        rest = after;
+        push_text(&mut html, &text[written..link.start]);
+        html.push_str("<a href=\"");
+        html_escape::encode_double_quoted_attribute_to_string(url.as_str(), &mut html);
+        html.push_str("\" rel=\"nofollow noopener noreferrer\" target=\"_blank\">");
+        push_text(&mut html, &text[link.clone()]);
+        html.push_str("</a>");
+        written = link.end;
     }
+    push_text(&mut html, &text[written..]);
     html.push_str("</p>");
     html
 }
 
-fn push_escaped(out: &mut String, text: &str) {
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            '\n' => out.push_str("<br>"),
-            '\r' => {}
-            c => out.push(c),
+/// Escaped text with its line breaks as `<br>`.
+fn push_text(html: &mut String, text: &str) {
+    for (index, line) in text.split('\n').enumerate() {
+        if index > 0 {
+            html.push_str("<br>");
         }
+        html_escape::encode_quoted_attribute_to_string(line.replace('\r', ""), html);
     }
 }
 
@@ -425,6 +417,9 @@ mod tests {
         assert_eq!(urls.address("yui"), "@yui@tokuly.example");
         assert_eq!(urls.actor_id(&urls.actor(id)), Some(id));
         assert_eq!(urls.actor_id("https://elsewhere.example/ap/users/00000000-0000-0000-0000-000000000000"), None);
+        assert_eq!(urls.note_id(&urls.note(id)), Some(id));
+        assert_eq!(urls.note_id(&urls.note_page(id)), Some(id));
+        assert_eq!(urls.note_id("https://elsewhere.example/ap/notes/00000000-0000-0000-0000-000000000000"), None);
         assert_eq!(Urls::new("http://localhost:8080").address("yui"), "@yui@localhost:8080");
         assert!(urls.is_host("Tokuly.example") && urls.is_host("tokuly.example:443"));
         assert!(!urls.is_host("elsewhere.example") && !urls.is_host("tokuly.example:8443"));
@@ -444,6 +439,10 @@ mod tests {
         let html = content_html("https://x.example/\"onmouseover=alert(1) javascript:alert(1)");
         assert!(!html.contains("\"onmouseover") && !html.contains("href=\"javascript"), "{html}");
         assert_eq!(content_html("http://"), "<p>http://</p>");
+        assert_eq!(
+            content_html("「https://e.example/a」。"),
+            "<p>「<a href=\"https://e.example/a\" rel=\"nofollow noopener noreferrer\" target=\"_blank\">https://e.example/a</a>」。</p>"
+        );
     }
 
     #[test]

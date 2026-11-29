@@ -1,4 +1,6 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useState } from "react";
+import { type PointerEvent, type ReactNode, useState } from "react";
+import { ReadoutSlider } from "#/components/ui/readout-slider";
+import { axisTop, positionScale, trendPaths, valueScale } from "#/lib/chart";
 import { cn } from "#/lib/cn";
 
 /** One position along a chart's horizontal axis. */
@@ -8,29 +10,6 @@ export interface ChartPoint {
   label: string;
   /** In the readout and the table: the full date, or the moment of the video. */
   longLabel: string;
-}
-
-/** The smallest "round" number at or above `value` (1, 2, 2.5, 5 or 10 times a power of ten), for the top of an axis. */
-export function niceCeiling(value: number): number {
-  if (value <= 0) return 1;
-  const magnitude = 10 ** Math.floor(Math.log10(value));
-  const step = [1, 2, 2.5, 5, 10].find((candidate) => candidate * magnitude >= value) ?? 10;
-  return step * magnitude;
-}
-
-/** Walks a chart's positions with the arrow keys, Home and End. */
-function stepIndex(event: KeyboardEvent, index: number, count: number): number | null {
-  const next =
-    event.key === "ArrowLeft" || event.key === "ArrowDown"
-      ? index - 1
-      : event.key === "ArrowRight" || event.key === "ArrowUp"
-        ? index + 1
-        : event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? count - 1
-            : null;
-  return next === null ? null : Math.min(count - 1, Math.max(0, next));
 }
 
 function indexUnder(event: PointerEvent<HTMLElement>, count: number): number {
@@ -183,17 +162,16 @@ export function TrendChart({
 }: TrendChartProps) {
   const [active, setActive] = useState<number | null>(null);
   const peak = Math.max(0, ...points.map((point) => point.value));
-  const top = max ?? niceCeiling(peak);
+  const scale = valueScale(peak, { top: max });
+  const top = axisTop(scale);
   const empty = peak === 0;
   const count = points.length;
-  const x = (index: number) => (count <= 1 ? 50 : (index / (count - 1)) * 100);
-  const y = (value: number) => 100 - Math.min(100, (value / top) * 100);
-  const line = points
-    .map(
-      (point, index) =>
-        `${index === 0 ? "M" : "L"}${x(index).toFixed(2)},${y(point.value).toFixed(2)}`,
-    )
-    .join(" ");
+  const x = positionScale(count);
+  const y = (value: number) => 100 - scale(value);
+  const paths = trendPaths(
+    points.map((point) => point.value),
+    scale,
+  );
   // A position picked on the previous series (another period) stays inside this one.
   const shown = Math.min(active ?? count - 1, count - 1);
   const point = points[shown];
@@ -203,22 +181,14 @@ export function TrendChart({
       <div className="flex gap-2">
         <ValueAxis top={top} format={format} />
         <div className="min-w-0 flex-1">
-          <div
-            role="slider"
-            tabIndex={0}
-            aria-label={keyboardLabel}
-            aria-valuemin={0}
-            aria-valuemax={Math.max(0, count - 1)}
-            aria-valuenow={shown}
-            aria-valuetext={point ? `${point.longLabel}: ${format(point.value)}` : undefined}
+          <ReadoutSlider
+            count={count}
+            index={shown}
+            onIndexChange={setActive}
+            label={keyboardLabel}
+            valueText={point ? `${point.longLabel}: ${format(point.value)}` : undefined}
             data-testid="trend-chart"
-            className="relative h-44 touch-pan-y rounded-lg"
-            onKeyDown={(event) => {
-              const next = stepIndex(event, shown, count);
-              if (next === null) return;
-              event.preventDefault();
-              setActive(next);
-            }}
+            className="relative h-44 touch-pan-y"
             onBlur={() => setActive(null)}
             onPointerMove={(event) => setActive(indexUnder(event, count))}
             onPointerDown={(event) => setActive(indexUnder(event, count))}
@@ -238,12 +208,9 @@ export function TrendChart({
                   preserveAspectRatio="none"
                   aria-hidden
                 >
+                  <path d={paths.area} className="fill-brand opacity-10" />
                   <path
-                    d={`${line} L${x(count - 1)},100 L${x(0)},100 Z`}
-                    className="fill-brand opacity-10"
-                  />
-                  <path
-                    d={line}
+                    d={paths.line}
                     fill="none"
                     strokeWidth={2}
                     strokeLinejoin="round"
@@ -285,7 +252,7 @@ export function TrendChart({
                 </p>
               </div>
             )}
-          </div>
+          </ReadoutSlider>
           <PositionLabels points={points} />
         </div>
       </div>
@@ -327,7 +294,7 @@ export function ColumnChart({
 }: ColumnChartProps) {
   const [active, setActive] = useState<number | null>(null);
   const peak = Math.max(0, ...points.map((point) => point.value));
-  const top = niceCeiling(peak);
+  const scale = valueScale(peak);
   const empty = peak === 0;
   const shown = Math.min(active ?? points.length - 1, points.length - 1);
   const point = points[shown];
@@ -343,22 +310,14 @@ export function ColumnChart({
           </>
         )}
       </p>
-      <div
-        role="slider"
-        tabIndex={0}
-        aria-label={keyboardLabel}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(0, points.length - 1)}
-        aria-valuenow={shown}
-        aria-valuetext={point ? `${point.longLabel}: ${format(point.value)}` : undefined}
+      <ReadoutSlider
+        count={points.length}
+        index={shown}
+        onIndexChange={setActive}
+        label={keyboardLabel}
+        valueText={point ? `${point.longLabel}: ${format(point.value)}` : undefined}
         data-testid="column-chart"
         className={cn("relative flex items-stretch rounded-lg", compact ? "h-20" : "h-32")}
-        onKeyDown={(event) => {
-          const next = stepIndex(event, shown, points.length);
-          if (next === null) return;
-          event.preventDefault();
-          setActive(next);
-        }}
         onBlur={() => setActive(null)}
         onPointerLeave={(event) => event.pointerType === "mouse" && setActive(null)}
       >
@@ -383,13 +342,13 @@ export function ColumnChart({
                 active !== null && active !== index && "opacity-45",
               )}
               style={{
-                height: `${(bucket.value / top) * 100}%`,
+                height: `${scale(bucket.value)}%`,
                 minHeight: bucket.value > 0 ? 2 : 0,
               }}
             />
           </span>
         ))}
-      </div>
+      </ReadoutSlider>
       <PositionLabels points={points} />
       <DataTable
         caption={title}
