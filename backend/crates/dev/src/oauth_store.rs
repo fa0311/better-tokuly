@@ -456,6 +456,43 @@ impl OAuthStore {
         Ok(removed)
     }
 
+    /// Revokes everything a client holds for a person: their refresh families
+    /// (with the barriers a family revocation records), and the codes and
+    /// access tokens outside a family. A mini app's sign-ins carry no consent
+    /// record, so the person's withdrawal of the mini app reaches them here.
+    pub async fn revoke_client_subject(
+        &self,
+        client_id: &str,
+        subject: &str,
+        window: RevocationWindow,
+    ) -> Result<Removed, StorageError> {
+        reject_empty("client_id", client_id)?;
+        reject_empty("subject", subject)?;
+        let families: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT family_id FROM (
+                 SELECT family_id FROM dev_oauth_refresh_tokens WHERE client_id = $1 AND subject = $2
+                 UNION SELECT family_id FROM dev_oauth_access_tokens
+                       WHERE family_id IS NOT NULL AND client_id = $1 AND subject = $2
+             ) f",
+        )
+        .bind(client_id)
+        .bind(subject)
+        .fetch_all(&self.db)
+        .await
+        .map_err(db)?;
+        let mut removed = Removed::default();
+        for family in families {
+            removed.add(self.revoke_family(&family, window).await?);
+        }
+        let mut tx = self.begin().await?;
+        for table in [ACCESS_TOKENS.0, CODES.0] {
+            removed
+                .add(remove_where(&mut tx, table, "client_id = $1 AND subject = $2", client_id, Some(subject)).await?);
+        }
+        tx.commit().await.map_err(db)?;
+        Ok(removed)
+    }
+
     /// Revokes every refresh family with a token granted at or before
     /// `granted_before` (`tokuly sessions revoke-all`), a few hundred
     /// families at a time.

@@ -558,9 +558,9 @@ impl Dev {
         let removed = self
             .oauth()
             .store
-            .revoke_grant(&app_id.to_string(), &user_id.to_string(), self.revocation_window())
+            .revoke_client_subject(&app_id.to_string(), &user_id.to_string(), self.revocation_window())
             .await
-            .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
+            .map_err(storage)?;
         self.forget_removed(&removed).await
     }
 
