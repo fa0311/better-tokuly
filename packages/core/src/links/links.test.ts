@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { findLinks } from ".";
+import shared from "./cases.json";
+
+interface Case {
+  text: string;
+  links?: string[];
+  apps?: string[];
+}
 
 const urls = (text: string) => findLinks(text).map((link) => link.url);
 
 describe("findLinks", () => {
+  // The same texts the server's finder is tested with (backend/crates/core/src/links.rs).
+  it.each((shared.cases as Case[]).map((c) => [c.text, c.apps ?? c.links ?? []] as const))(
+    "finds in %j what the shared cases say",
+    (text, expected) => {
+      expect(urls(text)).toEqual(expected);
+    },
+  );
+
   it("ends a link where Japanese text or sentence punctuation follows it", () => {
     expect(urls("https://example.com/を見て")).toEqual(["https://example.com/"]);
     expect(urls("詳しくは https://tokuly.example/a?b=1. です")).toEqual([
