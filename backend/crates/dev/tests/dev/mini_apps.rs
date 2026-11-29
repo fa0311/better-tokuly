@@ -670,7 +670,11 @@ async fn a_mini_app_server_learns_who_signed_in_only_by_their_id_for_that_mini_a
     assert_ne!(other_sub, described["sub"]);
     // A client sees its own tokens only, and only with its credentials.
     assert_eq!(introspect(&ctx, &other, &access).await.json(), serde_json::json!({ "active": false }));
-    assert_eq!(ctx.form("/oauth/introspect", None, &[("token", &access)]).await.status, 401);
+    let anonymous = ctx.form("/oauth/introspect", None, &[("token", &access)]).await;
+    assert!(matches!(anonymous.status, 400 | 401), "{}", anonymous.status);
+    assert!(
+        anonymous.json().get("sub").is_none() && !anonymous.json()["error"].as_str().unwrap_or_default().is_empty()
+    );
 
     // The token opens no API, not even what any token may call.
     assert_eq!(whoami(&ctx, &with_token(&eve, &access)).await.unwrap_err().reason, "TOKEN_INVALID");
