@@ -760,3 +760,64 @@ async fn a_sign_in_racing_a_withdrawal_leaves_no_valid_code() {
         }
     }
 }
+
+#[tokio::test]
+async fn a_deleted_mini_app_leaves_its_server_no_one_signed_in() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app = with_account(&ctx, &dana, &mod_).await;
+    grant(&ctx, &eve, &app.id, &["account"]).await.unwrap();
+    let (verifier, challenge) = pkce();
+    let tokens = redeem(&ctx, &app, &sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap(), &verifier).await.json();
+    let access = tokens["access_token"].as_str().unwrap().to_owned();
+    let pending = sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap();
+    assert_eq!(introspect(&ctx, &app, &access).await.json()["active"], true);
+
+    let request = DeleteMiniAppRequest { app_id: app.id.clone(), ..Default::default() };
+    call::<_, DeleteMiniAppResponse>(&ctx, "DeleteMiniApp", &dana, &request).await.unwrap();
+
+    // What it handed out stands for nobody: the token reads as inactive, and neither a code
+    // given out before nor a refresh buys anything more.
+    assert_eq!(introspect(&ctx, &app, &access).await.json(), serde_json::json!({ "active": false }));
+    assert_ne!(redeem(&ctx, &app, &pending, &verifier).await.status, 200);
+    if let Some(refresh) = tokens["refresh_token"].as_str() {
+        let renewed =
+            ctx.form("/oauth/token", app.basic(), &[("grant_type", "refresh_token"), ("refresh_token", refresh)]).await;
+        assert_ne!(renewed.status, 200, "{}", String::from_utf8_lossy(&renewed.body));
+    }
+}
+
+#[tokio::test]
+async fn a_redemption_racing_a_withdrawal_leaves_its_server_no_one_signed_in() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app = with_account(&ctx, &dana, &mod_).await;
+    let (verifier, challenge) = pkce();
+    let withdraw = RevokeMiniAppGrantRequest { app_id: app.id.clone(), ..Default::default() };
+    // Within the sign-in budget (20 a minute): every round starts one.
+    for round in 0..15 {
+        grant(&ctx, &eve, &app.id, &["account"]).await.unwrap();
+        let code = sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap();
+        let (redeemed, withdrawn) = tokio::join!(
+            redeem(&ctx, &app, &code, &verifier),
+            call::<_, RevokeMiniAppGrantResponse>(&ctx, "RevokeMiniAppGrant", &eve, &withdraw),
+        );
+        withdrawn.unwrap();
+        // Whichever came first, once the withdrawal is done what the code bought is gone.
+        if redeemed.status == 200 {
+            let tokens = redeemed.json();
+            let access = tokens["access_token"].as_str().unwrap();
+            assert_eq!(
+                introspect(&ctx, &app, access).await.json(),
+                serde_json::json!({ "active": false }),
+                "round {round}: a token outlived the withdrawal"
+            );
+            if let Some(refresh) = tokens["refresh_token"].as_str() {
+                let params = [("grant_type", "refresh_token"), ("refresh_token", refresh)];
+                assert_ne!(ctx.form("/oauth/token", app.basic(), &params).await.status, 200, "round {round}");
+            }
+        }
+    }
+}

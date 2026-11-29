@@ -45,9 +45,9 @@ A card is a chat message whose text ends in `<web origin>/miniapps/<app id>[?p=<
 clients draw it as the mini app's card. Opening it loads
 `/miniapps/<id>?p=<path>&c=<conversation>&o=<approved origin>` as a new page:
 
-- The page's Content-Security-Policy adds `o` (a bare `https` origin; `http`
-  on a loopback address outside production) to `frame-src`, on this page
-  only. The page frames the mini app only after `GetMiniApp` confirmed that
+- The page's Content-Security-Policy makes `o` (a bare `https` origin; `http`
+  on a loopback address outside production) its only `frame-src`: no link
+  preview player either, since the bridge answers that frame's window. The page frames the mini app only after `GetMiniApp` confirmed that
   origin, and reloads itself with the right one when they differ, so a
   hand-made `o` allows a frame nothing ever loads.
 - The frame shows the launch URL, or the card's path on the same origin.
@@ -69,7 +69,7 @@ the web and on the phone. The mini app picked is sent as its link alone
   `allow-same-origin` stays off; everything a mini app fetches, its own
   module scripts included, is a CORS request from origin `null`, so its
   server answers with `Access-Control-Allow-Origin: *` and no credentials.
-- **Pinned origin.** `frame-src` holds the approved origin, so neither the
+- **Pinned origin.** `frame-src` holds the approved origin alone, so neither the
   mini app nor anything it links to can turn the frame into another site.
   Launch URLs are `https`, on a domain that is not Tokuly's or under it.
 - **Who is talking.** The host answers a message only when it comes from the

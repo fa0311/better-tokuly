@@ -298,6 +298,30 @@ async fn remove_where(
     Ok(Removed { records, access_tokens, existed: false })
 }
 
+/// Under the pair's lock, the consent-scope barrier for a client and a
+/// person, then their tokens, codes and approved device grants: what a
+/// withdrawal removes (with or without a consent record).
+async fn remove_pair(
+    tx: &mut PgConnection,
+    client_id: &str,
+    subject: &str,
+    window: RevocationWindow,
+) -> Result<Removed, StorageError> {
+    lock_exclusive(tx, &scope_key("consent", client_id, subject)).await?;
+    record_barrier(tx, "consent", client_id, "", subject, window).await?;
+    let mut removed = Removed::default();
+    for (table, column) in [
+        (ACCESS_TOKENS.0, "subject"),
+        (REFRESH_TOKENS.0, "subject"),
+        (CODES.0, "subject"),
+        (DEVICE_GRANTS.0, "approved_subject"),
+    ] {
+        let condition = format!("client_id = $1 AND {column} = $2");
+        removed.add(remove_where(tx, table, &condition, client_id, Some(subject)).await?);
+    }
+    Ok(removed)
+}
+
 fn key_column(table: &str) -> &'static str {
     if table == ACCESS_TOKENS.0 || table == REFRESH_TOKENS.0 { "token_hash" } else { "code_hash" }
 }
@@ -363,23 +387,13 @@ impl OAuthStore {
         // Refused before anything goes: the barrier names the pair.
         reject_empty("client_id", &client_id)?;
         reject_empty("subject", &subject)?;
-        lock_exclusive(&mut tx, &scope_key("consent", &client_id, &subject)).await?;
-        record_barrier(&mut tx, "consent", &client_id, "", &subject, window).await?;
         sqlx::query("DELETE FROM dev_oauth_consents WHERE consent_id = $1")
             .bind(consent_id)
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-        let mut removed = Removed { existed: true, ..Removed::default() };
-        for (table, column) in [
-            (ACCESS_TOKENS.0, "subject"),
-            (REFRESH_TOKENS.0, "subject"),
-            (CODES.0, "subject"),
-            (DEVICE_GRANTS.0, "approved_subject"),
-        ] {
-            let condition = format!("client_id = $1 AND {column} = $2");
-            removed.add(remove_where(&mut tx, table, &condition, &client_id, Some(&subject)).await?);
-        }
+        let mut removed = remove_pair(&mut tx, &client_id, &subject, window).await?;
+        removed.existed = true;
         tx.commit().await.map_err(db)?;
         Ok(removed)
     }
@@ -456,10 +470,12 @@ impl OAuthStore {
         Ok(removed)
     }
 
-    /// Revokes everything a client holds for a person: their refresh families
-    /// (with the barriers a family revocation records), and the codes and
-    /// access tokens outside a family. A mini app's sign-ins carry no consent
-    /// record, so the person's withdrawal of the mini app reaches them here.
+    /// What [`Self::withdraw`] does for a consent, for a client and person
+    /// with none to name: a mini app's sign-ins, when the person withdraws
+    /// the mini app. Under the pair's lock it records the consent-scope
+    /// barrier, so a code or a refresh issued before `window.recorded_at`
+    /// mints nothing more (a redemption in flight included), and removes the
+    /// pair's tokens, codes and approved device grants.
     pub async fn revoke_client_subject(
         &self,
         client_id: &str,
@@ -468,27 +484,8 @@ impl OAuthStore {
     ) -> Result<Removed, StorageError> {
         reject_empty("client_id", client_id)?;
         reject_empty("subject", subject)?;
-        let families: Vec<String> = sqlx::query_scalar(
-            "SELECT DISTINCT family_id FROM (
-                 SELECT family_id FROM dev_oauth_refresh_tokens WHERE client_id = $1 AND subject = $2
-                 UNION SELECT family_id FROM dev_oauth_access_tokens
-                       WHERE family_id IS NOT NULL AND client_id = $1 AND subject = $2
-             ) f",
-        )
-        .bind(client_id)
-        .bind(subject)
-        .fetch_all(&self.db)
-        .await
-        .map_err(db)?;
-        let mut removed = Removed::default();
-        for family in families {
-            removed.add(self.revoke_family(&family, window).await?);
-        }
         let mut tx = self.begin().await?;
-        for table in [ACCESS_TOKENS.0, CODES.0] {
-            removed
-                .add(remove_where(&mut tx, table, "client_id = $1 AND subject = $2", client_id, Some(subject)).await?);
-        }
+        let removed = remove_pair(&mut tx, client_id, subject, window).await?;
         tx.commit().await.map_err(db)?;
         Ok(removed)
     }

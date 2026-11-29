@@ -245,7 +245,7 @@ async fn introspect(
     }
     let (parts, body) = response.into_parts();
     let Ok(body) = axum::body::to_bytes(body, MAX_FORM_BYTES).await else { return server_error() };
-    let answer = match sign_in_only(&dev, &body) {
+    let answer = match sign_in_only(&dev, &body).await {
         Ok(answer) => answer,
         Err(error) => {
             tracing::error!(error = %error, "introspection could not be answered");
@@ -259,7 +259,9 @@ async fn introspect(
 }
 
 /// The library's introspection answer as a mini app may read it (see [`introspect`]).
-fn sign_in_only(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Value> {
+/// A sign-in stands only while its mini app does: deleted, or approved again
+/// without `account`, every token it gave out reads as inactive.
+async fn sign_in_only(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Value> {
     let inactive = serde_json::json!({ "active": false });
     let document: serde_json::Value = serde_json::from_slice(body)?;
     let field = |name: &str| document.get(name).and_then(serde_json::Value::as_str);
@@ -271,6 +273,9 @@ fn sign_in_only(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Value> {
     else {
         return Ok(inactive);
     };
+    if !dev.signs_people_in(app_id).await? {
+        return Ok(inactive);
+    }
     let mut answer = serde_json::json!({
         "active": true,
         "scope": SIGN_IN_SCOPE,
