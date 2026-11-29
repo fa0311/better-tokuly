@@ -29,13 +29,16 @@ const REPORT_CATEGORIES = [
 export const openRemoteProfile = (address: string) =>
   router.push(`/fediverse/${encodeURIComponent(address)}`);
 
-/** What an account elsewhere looks like next to ours: a letter, no picture is fetched. */
+/**
+ * What an account elsewhere looks like next to ours: its avatar as this
+ * server serves it (the image proxy, never loaded from the other server),
+ * or its initial when it has none.
+ */
 const asUser = (account: federation.RemoteAccount) => ({
   id: account.actorUrl,
   handle: account.address.replace(/^@/, ""),
   displayName: account.displayName || account.address,
   deleted: false,
-  // Served by this server (the image proxy), never loaded from the other one.
   avatar: account.avatar,
 });
 
