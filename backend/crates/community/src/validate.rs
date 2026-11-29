@@ -12,7 +12,6 @@ pub const MAX_NAME_CHARS: usize = 50;
 pub const MAX_DESCRIPTION_CHARS: usize = 1000;
 pub const MAX_TAGS: usize = 10;
 pub const MAX_TAG_CHARS: usize = 30;
-pub const MAX_RULES: usize = 20;
 pub const MAX_RULE_TITLE_CHARS: usize = 80;
 pub const MAX_RULE_BODY_CHARS: usize = 500;
 pub const MAX_QUESTIONS: usize = 5;
@@ -124,7 +123,6 @@ pub fn tag(input: &str) -> AppResult<String> {
 }
 
 pub fn rules(inputs: Vec<pb::Rule>) -> AppResult<Vec<pb::Rule>> {
-    ensure!(inputs.len() <= MAX_RULES, invalid, "TOO_MANY_RULES", "at most {MAX_RULES} rules");
     inputs
         .into_iter()
         .map(|rule| {
