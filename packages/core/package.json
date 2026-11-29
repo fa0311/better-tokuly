@@ -51,7 +51,8 @@
     "./tokens": "./src/tokens/index.ts",
     "./wallet": "./src/wallet/index.ts",
     "./*/keys": "./src/*/keys.ts",
-    "./*/forget": "./src/*/forget.ts"
+    "./*/forget": "./src/*/forget.ts",
+    "./server": "./src/server/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -62,15 +63,19 @@
     "@connectrpc/connect": "catalog:",
     "@date-fns/tz": "1.5.0",
     "@date-fns/utc": "2.1.1",
+    "@googlemaps/polyline-codec": "1.0.28",
     "@maplibre/maplibre-gl-style-spec": "catalog:",
     "@protomaps/basemaps": "catalog:",
     "@tanstack/query-core": "catalog:",
     "@tokuly/api": "workspace:*",
     "@tokuly/i18n": "workspace:*",
     "@tokuly/miniapp": "workspace:*",
+    "@turf/circle": "7.4.0",
+    "@turf/distance": "7.4.0",
     "culori": "^4.0.2",
     "date-fns": "4.4.0",
     "i18next": "catalog:",
+    "ipaddr.js": "2.5.0",
     "linkifyjs": "4.4.0",
     "pretty-bytes": "7.2.0",
     "supercluster": "9.1.0",
@@ -79,6 +84,8 @@
   "devDependencies": {
     "@types/culori": "^4.0.1",
     "@types/node": "catalog:",
+    "emojibase": "18.0.0",
+    "emojibase-data": "18.0.0",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
