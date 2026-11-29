@@ -713,8 +713,12 @@ message UpdateFlagRequest {
   optional string description = 2;
   optional bool enabled = 3;
   optional int32 rollout_percent = 4;
-  // Users to add to the allow-list.
-  repeated string add_allow_user_ids = 5;
+  // Users to add to the allow-list (the list after the change holds at most
+  // 1000, which the server checks).
+  repeated string add_allow_user_ids = 5 [
+    (buf.validate.field).repeated.max_items = 1000,
+    (tokuly.common.v1.reason) = "ALLOW_LIST_TOO_LONG"
+  ];
   // Users to remove from the allow-list.
   repeated string remove_allow_user_ids = 6;
 }
