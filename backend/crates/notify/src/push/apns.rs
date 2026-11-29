@@ -8,6 +8,8 @@
 //!
 //! Only enabled when `TOKULY_APNS_KEY_P8`, `_KEY_ID`, `_TEAM_ID` and `_TOPIC`
 //! are set.
+use std::time::{Duration, Instant};
+
 use apns_h2::{
     Client, ClientConfig, CollapseId, Endpoint, ErrorReason, NotificationOptions, Priority, PushType,
     request::payload::PayloadLike,
@@ -22,6 +24,9 @@ use super::{PushChannel, PushMessage, PushOutcome, PushTarget, Trim, collapse_id
 
 /// APNs' limit for a notification payload.
 const MAX_PAYLOAD_BYTES: usize = 4096;
+/// Apple refuses provider tokens renewed more often than this
+/// (`TooManyProviderTokenUpdates`).
+const MIN_TOKEN_RENEWAL: Duration = Duration::from_secs(20 * 60);
 
 /// What a provider token is made from. Kept so that a connection can be
 /// replaced by one with a freshly signed token.
@@ -39,13 +44,25 @@ impl Credentials {
     }
 }
 
+/// A client and when its provider token was signed (when it was made).
+struct Connection {
+    client: Client,
+    signed_at: Instant,
+}
+
+impl Connection {
+    fn new(client: Client) -> Mutex<Self> {
+        Mutex::new(Self { client, signed_at: Instant::now() })
+    }
+}
+
 pub struct Apns {
     credentials: Credentials,
     /// The app's bundle ID.
     topic: String,
-    production: Mutex<Client>,
+    production: Mutex<Connection>,
     /// Tokens issued to development builds only exist in the sandbox environment.
-    sandbox: Mutex<Client>,
+    sandbox: Mutex<Connection>,
 }
 
 impl Apns {
@@ -58,14 +75,14 @@ impl Apns {
             team_id: team_id.trim().to_owned(),
         };
         Ok(Self {
-            production: Mutex::new(credentials.client(Endpoint::Production)?),
-            sandbox: Mutex::new(credentials.client(Endpoint::Sandbox)?),
+            production: Connection::new(credentials.client(Endpoint::Production)?),
+            sandbox: Connection::new(credentials.client(Endpoint::Sandbox)?),
             credentials,
             topic: topic.trim().to_owned(),
         })
     }
 
-    fn connection(&self, target: &PushTarget) -> (&Mutex<Client>, Endpoint) {
+    fn connection(&self, target: &PushTarget) -> (&Mutex<Connection>, Endpoint) {
         if target.apns_sandbox { (&self.sandbox, Endpoint::Sandbox) } else { (&self.production, Endpoint::Production) }
     }
 
@@ -118,15 +135,20 @@ impl PushChannel for Apns {
             options: self.options(message, collapse.as_deref()),
         };
         let (connection, endpoint) = self.connection(target);
-        let client = connection.lock().clone();
+        let client = connection.lock().client.clone();
         let result = client.send(notification).await;
         if stale_provider_token(&result) {
             // `apns-h2` renews its token on a timer; one Apple calls stale
-            // (a clock that drifted, say) is replaced at once, so the retry
-            // goes out with a freshly signed one.
-            match self.credentials.client(endpoint) {
-                Ok(fresh) => *connection.lock() = fresh,
-                Err(e) => tracing::error!(error = %e, "APNs connection could not be renewed"),
+            // (a clock that drifted, say) is replaced, so the retry goes out
+            // with a freshly signed one. Once per connection and
+            // [`MIN_TOKEN_RENEWAL`]: the other messages that failed alongside
+            // use the replacement, and Apple refuses more frequent renewals.
+            let mut current = connection.lock();
+            if renewal_due(current.signed_at, Instant::now()) {
+                match self.credentials.client(endpoint) {
+                    Ok(fresh) => *current = Connection { client: fresh, signed_at: Instant::now() },
+                    Err(e) => tracing::error!(error = %e, "APNs connection could not be renewed"),
+                }
             }
         }
         outcome(&result)
@@ -186,6 +208,11 @@ pub fn outcome(result: &Result<apns_h2::Response, apns_h2::Error>) -> PushOutcom
         Err(Error::ConnectionError(_) | Error::ClientError(_)) => PushOutcome::Retry("network: request failed".into()),
         Err(e) => PushOutcome::Rejected(format!("APNs request could not be made: {e}")),
     }
+}
+
+/// Whether a connection whose token was signed at `signed_at` may be given a new one.
+fn renewal_due(signed_at: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(signed_at) >= MIN_TOKEN_RENEWAL
 }
 
 fn stale_provider_token(result: &Result<apns_h2::Response, apns_h2::Error>) -> bool {
@@ -313,6 +340,10 @@ mod tests {
         assert!(!stale_provider_token(&answer(403, &reason("InvalidProviderToken"))), "a new token would not help");
         assert!(!stale_provider_token(&answer(410, &reason("Unregistered"))));
         assert!(!stale_provider_token(&answer(200, "")));
+        // At most once in Apple's renewal interval, however many messages failed together.
+        let signed = Instant::now();
+        assert!(!renewal_due(signed, signed + Duration::from_secs(60)));
+        assert!(renewal_due(signed, signed + MIN_TOKEN_RENEWAL));
     }
 
     #[test]
