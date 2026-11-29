@@ -67,6 +67,14 @@ describe("Markdown", () => {
     expect(html("[外へ](//evil.example)")).toBe("<p>外へ</p>");
     expect(html("![罠](data:image/svg+xml,x)")).toBe("<p>罠</p>");
     expect(html("![罠](//evil.example/a.png)")).toBe("<p>罠</p>");
+    // A browser reads `/\host` as `//host`, another server. The parser encodes the
+    // backslash first (`%5C`, which no browser reads as one), so it stays a path here.
+    expect(html("[外へ](/\\evil.example)")).toBe(
+      '<p><a data-in-app="" href="/%5Cevil.example">外へ</a></p>',
+    );
+    expect(html("![罠](/\\evil.example/a.png)")).toBe(
+      '<p><img src="/%5Cevil.example/a.png" alt="罠" loading="lazy" decoding="async"/></p>',
+    );
     expect(html("<javascript:alert(1)>")).toBe("<p>javascript:alert(1)</p>");
   });
 
