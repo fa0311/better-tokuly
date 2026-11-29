@@ -26,8 +26,6 @@ use crate::{
     text::localized_text,
 };
 
-/// Most badges in a showcase.
-pub(crate) const MAX_SHOWCASE: usize = 5;
 
 /// Position of the quest cards among a profile's cards.
 const LEVEL_CARD_ORDER: i32 = 100;
