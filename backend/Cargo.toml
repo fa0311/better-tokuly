@@ -119,8 +119,17 @@ uuid = { version = "1.29", features = ["v4", "v7", "serde"] }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
 chrono-tz = "0.10"
 url = "2.5"
+ipnet = "2.12"
+percent-encoding = "2.3"
+crc32fast = "1.5"
 regex = "1.13"
 unicode-segmentation = "1.13"
+# HTML parsing (the spec's algorithm, html5ever) and the tree it builds.
+scraper = { version = "0.29", default-features = false }
+ego-tree = "0.11"
+# Unicode character properties (General_Category, Emoji).
+unicode-properties = "0.1"
+pem = "4"
 unicode-normalization = "0.1"
 # BCP 47 language tags (ICU4X); already in the tree through url.
 icu_locale_core = { version = "2.4", features = ["alloc"] }
