@@ -163,7 +163,10 @@ describe("MiniAppScreen", () => {
       allowUniversalAccessFromFileURLs: false,
       geolocationEnabled: false,
       mediaCapturePermissionGrantType: "deny",
+      refuseUnansweredLoads: true,
     });
+    // Downloads are the app's to handle, and it handles none.
+    expect(props.onFileDownload).toEqual(expect.any(Function));
     expect(props.injectedJavaScript).toBeUndefined();
     expect(props.injectedJavaScriptBeforeContentLoaded).toBeUndefined();
     expect(props.injectedJavaScriptObject).toBeUndefined();

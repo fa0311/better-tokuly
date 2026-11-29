@@ -110,12 +110,13 @@ export function MiniAppScreen({
  * The web view and its bridge. What keeps the mini app to itself:
  * - it loads only its approved origin (`mayLoad`; `originWhitelist` lets
  *   every request reach that check, since what it refuses itself it hands to
- *   other apps), and anything that still lands elsewhere is taken down;
+ *   other apps; a navigation the check does not answer in time is refused),
+ *   and anything that still lands elsewhere is taken down;
  * - only its main frame on that origin is answered (`readBridgeMessage`),
  *   and answers reach only that frame (`replyScript`);
  * - nothing of the app is in it: no injected script or object, no tokens,
  *   no cookies of the app's own (incognito, no third-party cookies), no
- *   files, no camera, microphone or location, no new windows;
+ *   files or downloads, no camera, microphone or location, no new windows;
  * - the web views' data is emptied before it opens and after the last web
  *   view closes, as for web screens: another account's mini apps never see
  *   what this one's stored.
@@ -379,6 +380,8 @@ function Host({
           source={{ uri: src }}
           originWhitelist={["*"]}
           onShouldStartLoadWithRequest={(request) => mayLoad(request, origin)}
+          // Android waits 250 ms for that answer, then allows the load (the patch).
+          refuseUnansweredLoads
           onNavigationStateChange={onNavigation}
           onLoadProgress={({ nativeEvent }) => onNavigation(nativeEvent)}
           onMessage={onMessage}
@@ -394,6 +397,9 @@ function Host({
           allowsLinkPreview={false}
           geolocationEnabled={false}
           mediaCapturePermissionGrantType="deny"
+          // Nothing is saved to the device, and no request leaves with the
+          // site's cookies (the patch makes this hold on Android).
+          onFileDownload={() => {}}
           mixedContentMode="never"
           webviewDebuggingEnabled={__DEV__}
           onContentProcessDidTerminate={() => setReloads((n) => n + 1)}
