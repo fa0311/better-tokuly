@@ -51,7 +51,7 @@ fn apns_token(token: &str, sandbox: bool) -> RegisterDeviceRequest {
 fn all_channels() -> NotifyConfig {
     NotifyConfig {
         fcm_service_account_json: fcm_service_account("https://oauth2.googleapis.com/token"),
-        apns_key_p8: APNS_KEY.p8.replace('\n', "\\n"), // as it would sit in an env file
+        apns_key_p8: APNS_KEY_P8.replace('\n', "\\n"), // as it would sit in an env file
         apns_key_id: "KEY1234567".into(),
         apns_team_id: "TEAM123456".into(),
         apns_topic: "app.tokuly.ios".into(),
@@ -233,7 +233,14 @@ async fn registrations_are_validated() {
     // With credentials, native tokens are checked for shape.
     let ctx = start_with(all_channels()).await;
     let alice = ctx.app.user("alice").await;
-    for request in [fcm_token("has spaces in it"), apns_token("abc", false), apns_token(&"zz".repeat(32), false)] {
+    for request in [
+        fcm_token("has spaces in it"),
+        fcm_token(""),
+        fcm_token(&"a".repeat(4097)),
+        apns_token("abc", false),
+        apns_token(&"zz".repeat(32), false),
+        apns_token(&"a".repeat(65), false),
+    ] {
         assert_eq!(try_register(&ctx, &alice, &request).await.unwrap_err().reason, "TOKEN_INVALID");
     }
 }

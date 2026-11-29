@@ -25,6 +25,8 @@ reqwest.workspace = true
 connectrpc.workspace = true
 buffa.workspace = true
 buffa-types.workspace = true
+buffa-descriptor = "0.9.2"
+protovalidate-buffa.workspace = true
 sqlx.workspace = true
 redis.workspace = true
 async-nats.workspace = true
@@ -46,10 +48,14 @@ serde_json.workspace = true
 uuid.workspace = true
 chrono.workspace = true
 url.workspace = true
+headers.workspace = true
+accept-language.workspace = true
 ipnet.workspace = true
 iprfc.workspace = true
 icu_locale_core.workspace = true
 linkify.workspace = true
+lol_html.workspace = true
+html-escape.workspace = true
 emojis.workspace = true
 thiserror.workspace = true
 anyhow.workspace = true
@@ -65,6 +71,7 @@ dashmap.workspace = true
 parking_lot.workspace = true
 moka.workspace = true
 lettre.workspace = true
+strsim.workspace = true
 
 [dev-dependencies]
 # The realtime tests publish and read back real event messages.
