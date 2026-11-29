@@ -380,7 +380,8 @@ function Host({
           source={{ uri: src }}
           originWhitelist={["*"]}
           onShouldStartLoadWithRequest={(request) => mayLoad(request, origin)}
-          // Android waits 250 ms for that answer, then allows the load (the patch).
+          // Android waits 250 ms for that answer; the library then allows the
+          // load, and with this (the patch) refuses it.
           refuseUnansweredLoads
           onNavigationStateChange={onNavigation}
           onLoadProgress={({ nativeEvent }) => onNavigation(nativeEvent)}
