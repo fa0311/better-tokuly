@@ -1,3 +1,4 @@
+import { base64urlnopad } from "@scure/base";
 import { TILE_ZOOMS, type TileConfig } from "@tokuly/core/map";
 import { readSecureNow } from "#/platform/secure-storage";
 
@@ -39,7 +40,7 @@ export const SERVER_URL = chosenServer() ?? (ALLOW_LOCAL_HTTP ? OFFERED_SERVER :
  * so the origin goes in as base64url (RFC 4648), one scope per origin.
  */
 export function serverScope(origin: string): string {
-  return btoa(origin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return base64urlnopad.encode(new TextEncoder().encode(origin));
 }
 
 export const API_URL = `${SERVER_URL}/api`;
