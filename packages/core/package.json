@@ -8,6 +8,7 @@
   "sideEffects": false,
   "exports": {
     "./format": "./src/format/index.ts",
+    "./format/bytes": "./src/format/bytes.ts",
     "./errors": "./src/errors/index.ts",
     "./engagement": "./src/engagement/index.ts",
     "./query": "./src/query/index.ts",
@@ -61,7 +62,8 @@
     "@tokuly/api": "workspace:*",
     "@tokuly/i18n": "workspace:*",
     "@tokuly/miniapp": "workspace:*",
-    "i18next": "catalog:"
+    "i18next": "catalog:",
+    "pretty-bytes": "7.2.0"
   },
   "devDependencies": {
     "@types/node": "catalog:",
