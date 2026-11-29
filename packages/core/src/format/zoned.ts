@@ -1,4 +1,4 @@
-import { TZDate, tzOffset, tzScan } from "@date-fns/tz";
+import { TZDate } from "@date-fns/tz";
 import { lightFormat } from "date-fns";
 import { shiftDay } from "./days";
 
@@ -55,32 +55,15 @@ export function zonedDate(ms: number, zone: string): string {
 
 /**
  * The moment (epoch milliseconds) at which the clock in `zone` shows `date`
- * and `minute` after midnight. A time shown twice (the clocks went back) is
- * its first showing; a time a daylight-saving jump skips resolves to the
- * moment the jump happens.
+ * and `minute` after midnight (minutes past midnight carry into the next
+ * days). A time shown twice (the clocks went back) is its first showing; a
+ * time a daylight-saving jump skips is read with the offset before the jump,
+ * so it lands as far after the jump as it was asked after the jump's start
+ * (RFC 5545 §3.3.5, Temporal's `"compatible"`): `TZDate`'s own reading.
  */
 export function zonedMoment(date: string, minute: number, zone: string): number {
-  const tz = known(zone);
   const [year = 1970, month = 1, day = 1] = date.split("-").map(Number);
-  const moment = new TZDate(year, month - 1, day, 0, minute, tz).getTime();
-  // What the clock was asked to show, with minutes past midnight carried into the date.
-  const wanted = new Date(Date.UTC(year, month - 1, day, 0, minute));
-  const shown = zonedTime(moment, tz);
-  const skipped =
-    shown.date !== wanted.toISOString().slice(0, 10) ||
-    shown.minute !== wanted.getUTCHours() * 60 + wanted.getUTCMinutes();
-  if (!skipped) return moment;
-  // The clocks jumped over it: it resolves to the jump. `tzScan` finds the hour the jump falls in
-  // (counting whole hours from the scan's start), `tzOffset` the minute.
-  const dayBefore = Math.floor((moment - 86_400_000) / 3_600_000) * 3_600_000;
-  const jump = tzScan(tz, { start: new Date(dayBefore), end: new Date(moment) })
-    .filter((change) => change.change > 0)
-    .at(-1);
-  if (!jump) return moment;
-  const after = tzOffset(tz, jump.date);
-  let at = jump.date.getTime();
-  while (tzOffset(tz, new Date(at - 60_000)) === after) at -= 60_000;
-  return at;
+  return new TZDate(year, month - 1, day, 0, minute, known(zone)).getTime();
 }
 
 /** Milliseconds from `ms` until the date changes in `zone`. */
