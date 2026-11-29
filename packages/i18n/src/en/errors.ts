@@ -389,7 +389,6 @@ export default {
     "Only an app with a client secret can let its server recognise people",
   CODE_CHALLENGE_INVALID: "The mini app's sign-in request is malformed",
   SCOPE_NOT_ALLOWED: "This permission can't be granted on an app's consent screen",
-  AUTHORIZATION_FAILED: "The authorization couldn't be completed. Please try again",
   MINI_APP_SCOPE_UNKNOWN: "One of the permissions cannot be chosen",
   MINI_APP_UNCHANGED: "Change something before submitting it again",
   OWN_APP: "You cannot review your own app",

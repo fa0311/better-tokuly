@@ -273,7 +273,7 @@ async fn sign_in_only(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Valu
     else {
         return Ok(inactive);
     };
-    if !dev.signs_people_in(app_id).await? {
+    if !dev.signs_people_in(app_id).await.map_err(|e| anyhow::anyhow!("{e}"))? {
         return Ok(inactive);
     }
     let mut answer = serde_json::json!({

@@ -388,7 +388,6 @@ export default {
     "「サーバーでの確認」はクライアントシークレットのあるアプリだけが使えます",
   CODE_CHALLENGE_INVALID: "ミニアプリのログイン要求の形がちがいます",
   SCOPE_NOT_ALLOWED: "この権限はアプリの許可画面ではえらべません",
-  AUTHORIZATION_FAILED: "許可を完了できませんでした。もう一度ためしてね",
   MINI_APP_SCOPE_UNKNOWN: "えらべない権限が含まれています",
   MINI_APP_UNCHANGED: "審査に出しなおす前に、内容を変えてね",
   OWN_APP: "自分のアプリは審査できません",
