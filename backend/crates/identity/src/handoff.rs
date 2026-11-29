@@ -61,11 +61,7 @@ use tokuly_proto::{
     identity::{ClientInfo, CreateWebHandoffRequest, CreateWebHandoffResponse},
 };
 
-use crate::{
-    Identity,
-    sessions::SessionOrigin,
-    users,
-};
+use crate::{Identity, sessions::SessionOrigin, users};
 
 /// How long a code works.
 const CODE_TTL: Duration = Duration::from_secs(60);
@@ -305,9 +301,7 @@ impl Identity {
         meta: &ClientMeta,
     ) -> AppResult<Redeemed> {
         let core = &self.core;
-        core.cache
-            .rate_limit(&format!("handoff:ip:{}", meta.ip), REDEEMS_PER_ADDRESS, Duration::from_secs(60))
-            .await?;
+        core.cache.rate_limit(&format!("handoff:ip:{}", meta.ip), REDEEMS_PER_ADDRESS, Duration::from_secs(60)).await?;
         // Not the app's web view (a link, a preview, a prefetch): nothing
         // happens, and the code stays for the app.
         let Some(verifier) = verifier.filter(|v| plausible_verifier(v)) else {
@@ -402,8 +396,13 @@ async fn redeem(
     let verifier = headers.get(VERIFIER_HEADER).and_then(|v| v.to_str().ok());
     match identity.redeem_web_handoff(&code, verifier, &meta).await {
         Ok(Redeemed::SignedIn { cookie, path }) => {
-            let secure = if identity.core.cfg.public_url.starts_with("https://") { "; Secure" } else { "" };
-            let hint = format!("{SESSION_HINT_COOKIE}=1; Path=/; Max-Age=120; SameSite=Lax{secure}");
+            let hint = cookie::Cookie::build((SESSION_HINT_COOKIE, "1"))
+                .path("/")
+                .max_age(cookie::time::Duration::seconds(120))
+                .same_site(cookie::SameSite::Lax)
+                .secure(identity.core.cfg.public_url.starts_with("https://"))
+                .build()
+                .to_string();
             redirect(&path, &[&cookie, &hint])
         }
         Ok(Redeemed::Refused) => redirect(SIGN_IN_PATH, &[]),

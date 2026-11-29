@@ -12,7 +12,9 @@ pub fn parse(registry: &Registry, text: &str, origin: &str) -> anyhow::Result<Ha
     let mut values = HashMap::new();
     for (section, entries) in table {
         let Some(entries) = entries.as_table() else {
-            anyhow::bail!("{origin}: `{section}` must be a section such as [core] or [media], with the setting inside it");
+            anyhow::bail!(
+                "{origin}: `{section}` must be a section such as [core] or [media], with the setting inside it"
+            );
         };
         if registry.section(&section).is_none() {
             let known: Vec<&str> = registry.sections().iter().map(|s| s.name).collect();
@@ -20,7 +22,10 @@ pub fn parse(registry: &Registry, text: &str, origin: &str) -> anyhow::Result<Ha
         }
         for (key, value) in entries {
             let Some(def) = registry.get(&section, key) else {
-                anyhow::bail!("{origin}: unknown setting [{section}] {key}{}", suggestion(key, registry.keys_of(&section)));
+                anyhow::bail!(
+                    "{origin}: unknown setting [{section}] {key}{}",
+                    suggestion(key, registry.keys_of(&section))
+                );
             };
             let raw = from_toml(def, value).map_err(|e| anyhow::anyhow!("{origin}: {}: {e}", def.name()))?;
             let raw = def.check_value(&raw).map_err(|e| anyhow::anyhow!("{origin}: {}: {e}", def.name()))?;
@@ -71,7 +76,7 @@ fn kind_text(kind: Kind) -> &'static str {
 /// ` (did you mean `x`?)` for the closest known name, if one is close.
 fn suggestion<'a>(given: &str, known: impl Iterator<Item = &'a str>) -> String {
     known
-        .map(|k| (distance(given, k), k))
+        .map(|k| (strsim::levenshtein(given, k), k))
         .filter(|(d, k)| *d <= 2.max(k.len() / 4))
         .min()
         .map(|(_, k)| format!(" (did you mean `{k}`?)"))
@@ -79,21 +84,6 @@ fn suggestion<'a>(given: &str, known: impl Iterator<Item = &'a str>) -> String {
 }
 
 /// Levenshtein distance.
-fn distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
-        let mut previous = row[0];
-        row[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let current = row[j + 1];
-            row[j + 1] = if ca == *cb { previous } else { 1 + previous.min(row[j]).min(row[j + 1]) };
-            previous = current;
-        }
-    }
-    row[b.len()]
-}
-
 /// A stored value written as TOML.
 pub fn to_toml(def: &Def, raw: &str) -> String {
     match def.kind {
@@ -103,8 +93,10 @@ pub fn to_toml(def: &Def, raw: &str) -> String {
             if raw.is_empty() {
                 return "[]".to_owned();
             }
-            let items: Vec<String> =
-                raw.split(def.delimiter.unwrap_or(',')).map(|s| toml::Value::String(s.to_owned()).to_string()).collect();
+            let items: Vec<String> = raw
+                .split(def.delimiter.unwrap_or(','))
+                .map(|s| toml::Value::String(s.to_owned()).to_string())
+                .collect();
             format!("[{}]", items.join(", "))
         }
     }
@@ -173,7 +165,10 @@ pub fn example(registry: &Registry) -> String {
             if def.live {
                 notes.push("applies at once".to_owned());
             } else {
-                notes.push(format!("restart: {}", def.processes.iter().map(|p| p.name()).collect::<Vec<_>>().join(", ")));
+                notes.push(format!(
+                    "restart: {}",
+                    def.processes.iter().map(|p| p.name()).collect::<Vec<_>>().join(", ")
+                ));
             }
             if !def.choices.is_empty() {
                 notes.push(format!("one of: {}", def.choices.join(", ")));
@@ -203,7 +198,8 @@ pub fn export(registry: &Registry, values: &HashMap<String, (String, String)>, h
     let mut out = String::new();
     comment(&mut out, header);
     for spec in registry.sections() {
-        let defs: Vec<&Def> = registry.defs().iter().filter(|d| d.section == spec.name && values.contains_key(&d.id)).collect();
+        let defs: Vec<&Def> =
+            registry.defs().iter().filter(|d| d.section == spec.name && values.contains_key(&d.id)).collect();
         if defs.is_empty() {
             continue;
         }
@@ -241,7 +237,9 @@ mod tests {
 
     #[test]
     fn values_of_the_right_type_are_read() {
-        let values = parse(&registry(), "[demo]\nlimit = 7\non = true\nhosts = [\"h1\", \"h2\"]\nname = \"n\"\n", "t.toml").unwrap();
+        let values =
+            parse(&registry(), "[demo]\nlimit = 7\non = true\nhosts = [\"h1\", \"h2\"]\nname = \"n\"\n", "t.toml")
+                .unwrap();
         assert_eq!(values["limit"], "7");
         assert_eq!(values["on"], "true");
         assert_eq!(values["hosts"], "h1,h2");
