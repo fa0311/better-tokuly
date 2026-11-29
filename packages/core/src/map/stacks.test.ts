@@ -37,6 +37,21 @@ describe("screenStacks", () => {
   });
 });
 
+describe("pinStacks partsAt", () => {
+  it("is a zoom at which the stack is parted, also from between whole zooms", () => {
+    // 20 points apart at zoom 16, so 40 at zoom 17: inside 46 there, though the radius used
+    // at zoom 16.7 (46 / 2^0.7, about 28) parts them at supercluster's level 17.
+    const step = (20 / (512 * 2 ** 16)) * 360;
+    const pins = [
+      { id: "a", lng: 0, lat: 0 },
+      { id: "b", lng: step, lat: 0 },
+    ];
+    const [stack] = pinStacks(pins, 16.7);
+    expect(stack?.ids).toEqual(["a", "b"]);
+    expect(pinStacks(pins, stack?.partsAt ?? 0)).toEqual([]);
+  });
+});
+
 describe("openStack", () => {
   it("fans out a small stack", () => {
     expect(openStack({ count: 3, partsAt: 15 }, 19, 8)).toEqual({ kind: "fan" });

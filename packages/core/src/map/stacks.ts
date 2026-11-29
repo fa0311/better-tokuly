@@ -18,7 +18,10 @@ export interface PinStack {
   /** Where the stack sits: the middle of its members. */
   lng: number;
   lat: number;
-  /** The zoom at which it parts; `Infinity` when its pins are in the same place and never part. */
+  /**
+   * The zoom at which it parts (fractional: the map's zoom, not supercluster's
+   * whole level); `Infinity` when its pins are in the same place and never part.
+   */
   partsAt: number;
 }
 
@@ -58,7 +61,10 @@ export function pinStacks(pins: StackPin[], zoom: number): PinStack[] {
           .sort(),
         lng,
         lat,
-        partsAt: partsAt > CLOSEST_ZOOM ? Number.POSITIVE_INFINITY : partsAt,
+        // The level where supercluster parts it, at the same fraction above it as `zoom`: there the
+        // radius is the one measured here. At the whole level the radius is 46 points again, which
+        // can still hold the pins together.
+        partsAt: partsAt > CLOSEST_ZOOM ? Number.POSITIVE_INFINITY : partsAt + (zoom - level),
       },
     ];
   });
