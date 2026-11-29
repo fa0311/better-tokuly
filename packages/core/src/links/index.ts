@@ -7,9 +7,11 @@ import { find } from "linkifyjs";
  * each area around the links, as the server reads them.
  *
  * Only `http(s)://` addresses count, never a bare domain, and an address
- * holds only what the server takes as one (`tokuly_notes::text`): printable
- * ASCII except `< > " \` { } | \ ^`. Japanese text right behind a link
- * ("https://…を見て") is not part of it.
+ * holds only what the server's finder (the `linkify` crate, on ASCII
+ * runs) takes as one: printable ASCII, and never `< > " \` |`, the
+ * characters RFC 3986 leaves out of addresses that the crate always stops
+ * at. linkifyjs would take both into a link. Japanese text right behind a
+ * link ("https://…を見て") is not part of it.
  */
 export interface FoundLink {
   /** Where it starts and ends in the text (string indices). */
@@ -18,7 +20,7 @@ export interface FoundLink {
   url: string;
 }
 
-const OUTSIDE_LINK = /[^\x21-\x7e]|[<>"`{}|\\^]/g;
+const OUTSIDE_LINK = /[^\x21-\x7e]|[<>"`|]/g;
 
 export function findLinks(text: string): FoundLink[] {
   // Each character a link cannot hold becomes a space of the same length, so linkify stops

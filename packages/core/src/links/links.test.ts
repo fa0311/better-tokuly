@@ -31,9 +31,20 @@ describe("findLinks", () => {
     ]);
   });
 
-  it("stops at characters the server does not take in an address", () => {
+  it("ends a link where the server's finder does (the linkify crate)", () => {
+    // Never in an address (RFC 3986): the crate stops there, linkifyjs would not.
     expect(urls('https://x.example/a"b')).toEqual(["https://x.example/a"]);
     expect(urls("https://x.example/<b>")).toEqual(["https://x.example/"]);
+    expect(urls("https://x.example/a|b https://x.example/c`d")).toEqual([
+      "https://x.example/a",
+      "https://x.example/c",
+    ]);
+    // Taken by both, as other link finders take them.
+    expect(urls("見て https://x.example/x{y}z です")).toEqual(["https://x.example/x{y}z"]);
+    expect(urls("https://x.example/a\\b https://x.example/a^b")).toEqual([
+      "https://x.example/a\\b",
+      "https://x.example/a^b",
+    ]);
   });
 
   it("gives string indices, also after characters outside the basic plane", () => {
