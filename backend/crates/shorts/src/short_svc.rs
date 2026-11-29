@@ -18,8 +18,6 @@ use crate::{
     sounds::SoundChoice,
 };
 
-/// Most shorts one `BatchGetShorts` call may ask for.
-const MAX_BATCH: usize = 50;
 /// Largest page of the lists in this service.
 const MAX_PAGE: i64 = 50;
 

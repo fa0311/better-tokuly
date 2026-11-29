@@ -14,8 +14,6 @@ use crate::{
     signals::{self, Report},
 };
 
-/// Most stays one `ReportPlayback` call may carry.
-const MAX_REPORTS: usize = 50;
 
 /// A feed page request: ten shorts unless the client asks otherwise.
 fn feed_page(page: Option<&tokuly_proto::common::PageRequestView<'_>>) -> Page {
