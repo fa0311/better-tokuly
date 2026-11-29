@@ -12,7 +12,9 @@
 //! - **OAuth 2.1** (`apps.rs` registers applications; `oauth.rs` holds the
 //!   protocol: authorization requests, codes with PKCE, token issue and
 //!   rotation, the device flow; `consent_svc.rs` is the user's side over
-//!   RPC, `oauth_http.rs` the endpoints OAuth libraries call).
+//!   RPC, `oauth_http.rs` the endpoints OAuth libraries call;
+//!   `oauth_store.rs` keeps the records of the `oauth-as` server taking
+//!   its place, #720).
 //! - **Bots** (`bots.rs`): accounts owned by a person; `transfers.rs`
 //!   hands one over to another person.
 //! - **Webhooks** (`webhooks.rs` subscriptions and the event catalogue,
@@ -50,6 +52,7 @@ pub mod mini_apps;
 pub mod notices;
 mod oauth;
 mod oauth_http;
+pub mod oauth_store;
 pub mod reference;
 pub mod scopes;
 pub mod secrets;
@@ -66,7 +69,14 @@ pub use images::ImageStore;
 pub use notices::ConversationNotices;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
-pub const SEALED: &[tokuly_core::rekey::Sealed] = &webhooks::SEALED;
+pub const SEALED: &[tokuly_core::rekey::Sealed] = &[
+    webhooks::SEALED[0],
+    webhooks::SEALED[1],
+    oauth_store::SEALED[0],
+    oauth_store::SEALED[1],
+    oauth_store::SEALED[2],
+    oauth_store::SEALED[3],
+];
 
 pub struct DevInner {
     pub core: Core,
