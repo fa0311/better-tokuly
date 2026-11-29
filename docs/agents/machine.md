@@ -42,7 +42,8 @@ Every released APK is signed with one key, and must stay so: a phone installs an
 key. Keep it for every later release; a lost key means every user uninstalls and reinstalls.
 
 - On the machine: `$TOKULY_DEV_HOME/secrets/android-release.p12` (PKCS12, alias `tokuly`) and
-  `android-release.env` (its password), mode 600. Back both up off the machine.
+  `android-release.env` (its password), mode 600. Off the machine: encrypted in the repository,
+  [`secrets/README.md`](../../secrets/README.md).
 - On GitHub: the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, read by `release.yml`.
 - Its certificate's SHA-256, for checking an APK (`apksigner verify --print-certs`):
   `CE:C2:66:B1:FD:5F:32:ED:7F:8D:2B:B1:8B:59:F2:52:2F:CC:D8:CF:39:F2:01:8B:FF:1D:4C:89:65:BC:40:B0`.

@@ -4,10 +4,11 @@
 # created with notes, what a self-hoster needs to run it without a checkout,
 # and the apps people install: the Android APK (signed with the one release
 # key, docs/agents/machine.md) and the studio for Linux, Windows and macOS.
-# The apps talk to the server in the repository variable APP_SERVER_URL.
+# The apps ask which server to use at first launch; the repository variable
+# APP_SERVER_URL, when set, is the address they offer (https only).
 #
 # A dry run (run by hand, or a pull request that changes this file) builds and
-# signs the apps for https://tokuly.example and keeps them as workflow
+# signs the apps (offering https://tokuly.example) and keeps them as workflow
 # artifacts (the APK for a day): no images, no tag, no Release. It signs with
 # a key made for the run, never the release key: only a release carries that.
 name: Release
@@ -42,8 +43,8 @@ jobs:
             version="${GITHUB_REF_NAME#v}"
             echo "dry-run=false" >> "$GITHUB_OUTPUT"
             case "$SERVER" in
-              https://*) ;;
-              *) echo "::error::Set the repository variable APP_SERVER_URL to the https:// origin the released apps talk to"; exit 1 ;;
+              "" | https://*) ;;
+              *) echo "::error::The repository variable APP_SERVER_URL must be an https:// origin, or unset"; exit 1 ;;
             esac
           else
             version="0.0.0-dry-run.$GITHUB_RUN_NUMBER"
@@ -122,10 +123,12 @@ jobs:
           fi
       # A release build for every phone ABI, signed by Gradle itself with that key
       # (the properties Android Studio's "Generate Signed APK" passes).
+      # The server the app offers, only when there is one: unset, the app has none to offer.
+      - if: needs.version.outputs.server != ''
+        run: echo "EXPO_PUBLIC_TOKULY_URL=${{ needs.version.outputs.server }}" >> "$GITHUB_ENV"
       - name: Build the Android app
         working-directory: apps/mobile
         env:
-          EXPO_PUBLIC_TOKULY_URL: ${{ needs.version.outputs.server }}
           TOKULY_APP_VERSION: ${{ needs.version.outputs.version }}
           TOKULY_ANDROID_VERSION_CODE: ${{ github.run_number }}
           KEYSTORE_PASSWORD: ${{ needs.version.outputs.dry-run == 'false' && secrets.ANDROID_KEYSTORE_PASSWORD || 'dry-run-only' }}
@@ -211,12 +214,13 @@ jobs:
           workspaces: apps/studio/src-tauri
           shared-key: studio
           save-if: false
+      - if: needs.version.outputs.server != ''
+        shell: bash
+        run: echo "VITE_TOKULY_URL=${{ needs.version.outputs.server }}" >> "$GITHUB_ENV"
       # The tag's version, merged over tauri.conf.json.
       - shell: bash
         run: echo '{"version":"${{ needs.version.outputs.version }}"}' > apps/studio/release.conf.json
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
-        env:
-          VITE_TOKULY_URL: ${{ needs.version.outputs.server }}
         with:
           projectPath: apps/studio
           tauriScript: pnpm tauri
