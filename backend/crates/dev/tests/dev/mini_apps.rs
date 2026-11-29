@@ -640,7 +640,6 @@ async fn a_mini_app_server_learns_who_signed_in_only_by_their_id_for_that_mini_a
     assert_eq!(tokens.status, 200, "{}", String::from_utf8_lossy(&tokens.body));
     assert_eq!(tokens.json()["scope"], "miniapp:account");
     let access = tokens.json()["access_token"].as_str().unwrap().to_owned();
-    assert_eq!(redeem(&ctx, &app, &code, &verifier).await.error(), "invalid_grant", "a code works once");
 
     // It learns the person's ID for this mini app, the one the bridge hands its page, and nothing of Tokuly's.
     let reply = introspect(&ctx, &app, &access).await;
@@ -676,7 +675,14 @@ async fn a_mini_app_server_learns_who_signed_in_only_by_their_id_for_that_mini_a
     // The token opens no API, not even what any token may call.
     assert_eq!(whoami(&ctx, &with_token(&eve, &access)).await.unwrap_err().reason, "TOKEN_INVALID");
 
+    // A code works once, and presenting it again ends what it bought (RFC 6749 section 4.1.2).
+    assert_eq!(redeem(&ctx, &app, &code, &verifier).await.error(), "invalid_grant");
+    assert_eq!(introspect(&ctx, &app, &access).await.json(), serde_json::json!({ "active": false }));
+
     // Withdrawing the grant ends the sign-in at the mini app's server.
+    let code = sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap();
+    let access = redeem(&ctx, &app, &code, &verifier).await.json()["access_token"].as_str().unwrap().to_owned();
+    assert_eq!(introspect(&ctx, &app, &access).await.json()["active"], true);
     let request = RevokeMiniAppGrantRequest { app_id: app.id.clone(), ..Default::default() };
     call::<_, RevokeMiniAppGrantResponse>(&ctx, "RevokeMiniAppGrant", &eve, &request).await.unwrap();
     assert_eq!(introspect(&ctx, &app, &access).await.json(), serde_json::json!({ "active": false }));
