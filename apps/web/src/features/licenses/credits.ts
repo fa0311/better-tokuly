@@ -126,6 +126,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "Apache-2.0",
         ),
         library("dnd kit", "@dnd-kit/core", "https://dndkit.com/", "MIT"),
+        library("dnd kit Accessibility", "@dnd-kit/accessibility", "https://dndkit.com/", "MIT"),
         library("dnd kit Sortable", "@dnd-kit/sortable", "https://dndkit.com/", "MIT"),
         library("dnd kit Utilities", "@dnd-kit/utilities", "https://dndkit.com/", "MIT"),
         library("H3", "h3-js", "https://h3geo.org/", "Apache-2.0"),

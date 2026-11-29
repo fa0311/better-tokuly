@@ -1,3 +1,4 @@
+import { LiveRegion, useAnnouncement } from "@dnd-kit/accessibility";
 import {
   type Announcements,
   closestCenter,
@@ -10,13 +11,17 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type {
-  CSSProperties,
-  KeyboardEvent,
-  MouseEventHandler,
-  ReactNode,
-  TouchEventHandler,
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEventHandler,
+  type ReactNode,
+  type TouchEventHandler,
+  useEffect,
+  useId,
+  useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -95,9 +100,13 @@ export function Sortable<T>({
     }),
   );
 
+  // dnd-kit announces drags only; an arrow-key move is announced here, the same way.
+  const { announce, announcement } = useAnnouncement();
+  const announcer = useId();
   const move = (from: number, to: number) => {
-    if (from < 0 || to < 0 || to >= items.length || from === to) return;
+    if (from < 0 || to < 0 || to >= items.length || from === to) return false;
     onReorder(arrayMove(items, from, to));
+    return true;
   };
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (over) move(keys.indexOf(String(active.id)), keys.indexOf(String(over.id)));
@@ -129,15 +138,29 @@ export function Sortable<T>({
               grab={grab}
               disabled={disabled}
               className={itemClassName}
-              onStep={(step) => move(index, index + step)}
+              onStep={(step) => {
+                if (move(index, index + step))
+                  announce(t("reorder.moved", { position: index + step + 1 }));
+              }}
             >
               {(state) => children(item, state)}
             </SortableItem>
           ))}
         </div>
       </SortableContext>
+      <KeyboardAnnouncer id={announcer} announcement={announcement} />
     </DndContext>
   );
+}
+
+/**
+ * dnd-kit's live region for the arrow-key moves, in the body as dnd-kit puts
+ * its own: never a child of the list's parent, whose layout it would change.
+ */
+function KeyboardAnnouncer({ id, announcement }: { id: string; announcement: string }) {
+  const [body, setBody] = useState<HTMLElement | null>(null);
+  useEffect(() => setBody(document.body), []);
+  return body && createPortal(<LiveRegion id={id} announcement={announcement} />, body);
 }
 
 function SortableItem({
