@@ -47,7 +47,7 @@ const REASON = /^[A-Z][A-Z0-9_]*$/;
 export interface RequestRules {
   /**
    * The reason the server would refuse this request with (the `errors`
-   * texts), or `undefined` when it meets its rules.
+   * texts), or `undefined` when it meets its rules (or they cannot be run here).
    */
   refusal<Desc extends DescMessage>(schema: Desc, message: MessageShape<Desc>): string | undefined;
 }
@@ -75,13 +75,18 @@ function checker(validator: Validator): RequestRules {
     refusal(schema, message) {
       const result = validator.validate(schema, message);
       if (result.kind === "valid") return undefined;
-      if (result.kind === "error") return "INVALID_ARGUMENT";
+      // The checker itself failed (a rule it cannot run here): the server decides, as before
+      // it has loaded. Refusing would turn every value down.
+      if (result.kind === "error") return undefined;
       const [first] = result.error.violations;
       if (!first) return undefined;
       if (REASON.test(first.ruleId)) return first.ruleId;
       const field = first.field.findLast((item): item is DescField => item.kind === "field");
       if (!field) return "INVALID_ARGUMENT";
-      const own = getOption(field, rule_reasons).find((r) => r.rule === first.ruleId);
+      // An empty value breaks a format rule as `<rule>_empty` (`string.uuid_empty`): the
+      // rule's own reason covers both.
+      const rule = first.ruleId.replace(/_empty$/, "");
+      const own = getOption(field, rule_reasons).find((r) => r.rule === rule);
       return own?.reason || getOption(field, reason) || "INVALID_ARGUMENT";
     },
   };

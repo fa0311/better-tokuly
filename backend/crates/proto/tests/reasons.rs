@@ -6,7 +6,7 @@ use std::{path::Path, process::Command, sync::OnceLock};
 
 use buffa::{Extension, ExtensionSet as _, Message as _, extension::codecs::StringCodec};
 use buffa_descriptor::generated::descriptor::{DescriptorProto, FileDescriptorSet};
-use protovalidate_buffa::proto::__buffa::ext::FIELD;
+use protovalidate_buffa::proto::__buffa::ext::{FIELD, MESSAGE};
 
 /// `(tokuly.common.v1.reason)`, declared here so the check needs no
 /// compiled package.
@@ -58,6 +58,34 @@ fn every_field_with_rules_names_its_reason() {
         }
     }
     assert!(missing.is_empty(), "fields with buf.validate rules but no (tokuly.common.v1.reason): {missing:?}");
+}
+
+/// A rule of a whole message has no field to take a reason from: its `id` is
+/// the reason, and `cel_expression` (which has no `id`) is not used there.
+fn message_rules_without_reason(scope: &str, message: &DescriptorProto, missing: &mut Vec<String>) {
+    let name = format!("{scope}.{}", message.name.as_deref().unwrap_or_default());
+    for nested in &message.nested_type {
+        message_rules_without_reason(&name, nested, missing);
+    }
+    let Some(rules) = message.options.as_option().and_then(|options| options.extension(&MESSAGE)) else { return };
+    let is_reason = |id: &str| {
+        id.starts_with(|c: char| c.is_ascii_uppercase())
+            && id.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+    };
+    if !rules.cel_expression.is_empty() || rules.cel.iter().any(|rule| !rule.id.as_deref().is_some_and(is_reason)) {
+        missing.push(name);
+    }
+}
+
+#[test]
+fn every_message_rule_is_named_by_its_reason() {
+    let mut missing = Vec::new();
+    for file in descriptors().file.iter().filter(|f| f.name.as_deref().is_some_and(|n| n.starts_with("tokuly/"))) {
+        for message in &file.message_type {
+            message_rules_without_reason(file.package.as_deref().unwrap_or_default(), message, &mut missing);
+        }
+    }
+    assert!(missing.is_empty(), "message rules whose id is not a SCREAMING_SNAKE reason: {missing:?}");
 }
 
 /// The services of the packages that have rules. Only a service impl with

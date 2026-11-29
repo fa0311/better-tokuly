@@ -97,7 +97,9 @@ impl ValidationReasons {
         };
         let Some(first) = validation.violations.first() else { return error };
         let reason = self.reason(procedure.unwrap_or_default(), first);
-        let message = format!("{}: {}", path(first), first.message);
+        // The rule, not its message: a message may quote the refused value, which the
+        // library keeps out of what it sends.
+        let message = format!("{}: {}", path(first), first.rule_id);
         let mut mapped = ConnectError::from(AppError::invalid(reason, message));
         mapped.details = error.details;
         mapped
@@ -136,7 +138,11 @@ impl Reasons {
             field = Some(found);
         }
         let field = field?;
-        field.rules.get(violation.rule_id.as_ref()).or(field.reason.as_ref()).cloned()
+        // An empty value breaks a format rule as `<rule>_empty` (`string.uuid_empty`): the
+        // rule's own reason covers both.
+        let rule = violation.rule_id.as_ref();
+        let own = field.rules.get(rule).or_else(|| field.rules.get(rule.strip_suffix("_empty")?));
+        own.or(field.reason.as_ref()).cloned()
     }
 }
 
@@ -180,5 +186,41 @@ mod tests {
         assert!(!is_reason("string.max_len"));
         assert!(!is_reason("required"));
         assert!(!is_reason(""));
+    }
+
+    fn violation(fields: &[(i32, &'static str)], rule_id: &'static str) -> Violation {
+        let elements = fields
+            .iter()
+            .map(|&(number, name)| protovalidate_buffa::FieldPathElement {
+                field_number: Some(number),
+                field_name: Some(name.into()),
+                ..Default::default()
+            })
+            .collect();
+        Violation {
+            field: protovalidate_buffa::FieldPath { elements },
+            rule: protovalidate_buffa::FieldPath::default(),
+            rule_id: rule_id.into(),
+            message: "".into(),
+            for_key: false,
+        }
+    }
+
+    #[test]
+    fn a_field_answers_with_the_reason_of_the_broken_rule() {
+        let reasons = ValidationReasons::from_descriptors(tokuly_proto::FILE_DESCRIPTOR_SET);
+        let delete = "/tokuly.notify.v1.InboxService/DeleteNotifications";
+        let ids = |rule| reasons.reason(delete, &violation(&[(1, "notification_ids")], rule));
+        assert_eq!(ids("repeated.min_items"), "IDS_REQUIRED");
+        assert_eq!(ids("repeated.max_items"), "TOO_MANY_IDS");
+        assert_eq!(ids("string.uuid"), "INVALID_ID");
+        assert_eq!(ids("string.uuid_empty"), "INVALID_ID", "an empty ID is still an ID");
+
+        let mark = "/tokuly.notify.v1.InboxService/MarkRead";
+        let nested = violation(&[(1, "ids"), (1, "ids")], "repeated.max_items");
+        assert_eq!(reasons.reason(mark, &nested), "TOO_MANY_IDS");
+        let quiet = "/tokuly.notify.v1.PreferencesService/UpdatePreferences";
+        let window = violation(&[(2, "quiet_hours")], "QUIET_HOURS_INVALID");
+        assert_eq!(reasons.reason(quiet, &window), "QUIET_HOURS_INVALID");
     }
 }

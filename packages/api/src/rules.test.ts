@@ -34,6 +34,8 @@ describe("requestRules", () => {
     expect(rules.refusal(notify.DeleteNotificationsRequestSchema, ids(["nope"]))).toBe(
       "INVALID_ID",
     );
+    // An empty ID breaks `string.uuid` as `string.uuid_empty`.
+    expect(rules.refusal(notify.DeleteNotificationsRequestSchema, ids([""]))).toBe("INVALID_ID");
     const many = Array.from({ length: 201 }, () => crypto.randomUUID());
     expect(rules.refusal(notify.DeleteNotificationsRequestSchema, ids(many))).toBe("TOO_MANY_IDS");
     expect(requestRules()).toBe(requestRules());
