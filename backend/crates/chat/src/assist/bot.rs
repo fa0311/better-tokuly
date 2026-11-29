@@ -377,7 +377,10 @@ impl Chat {
         ensure!(!text.is_empty(), invalid, "MESSAGE_EMPTY", "the answer is empty");
         let draft = Draft {
             client_id: Some(format!("bot-reply:{}", question.id)),
-            link_url: content::first_url(&text),
+            // No link preview: the server would fetch whatever address the answer holds, and an
+            // answer can be steered by text the asker did not write (a plan's title). A URL built
+            // from the asker's plans would reach its host without anyone opening it.
+            link_url: None,
             text,
             reply_to: Some((question.id, question.sender_id)),
             ..Draft::from_user(msg::TEXT, bot)
