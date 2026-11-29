@@ -125,6 +125,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "https://connectrpc.com/",
           "Apache-2.0",
         ),
+        library("Culori", "culori", "https://culorijs.org/", "MIT"),
         library("H3", "h3-js", "https://h3geo.org/", "Apache-2.0"),
         library("hls.js", "hls.js", "https://github.com/video-dev/hls.js", "Apache-2.0"),
         library("i18next", "i18next", "https://www.i18next.com/", "MIT"),

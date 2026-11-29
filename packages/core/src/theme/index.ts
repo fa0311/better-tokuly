@@ -1,5 +1,6 @@
 import { type ColorName, type Colors, colors } from "../tokens";
 import { accentTokens, DEFAULT_ACCENT } from "./accent";
+import { contrastRatio as colorContrast, luminance as colorLuminance } from "./color";
 
 export { ACCENTS, type AccentTokens, accentTokens, DEFAULT_ACCENT } from "./accent";
 
@@ -129,19 +130,10 @@ export function themeColors({ accent, custom }: AccountColors, theme: ThemeName)
 // ── Contrast ────────────────────────────────────────────────────────
 
 /** WCAG relative luminance of a #rrggbb colour, 0 (black) … 1 (white). */
-export function luminance(hex: string): number {
-  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((start) => {
-    const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
+export const luminance = (hex: string): number => colorLuminance(hex);
 
 /** WCAG contrast ratio of two #rrggbb colours, 1 … 21. */
-export function contrastRatio(a: string, b: string): number {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (light + 0.05) / (dark + 0.05);
-}
+export const contrastRatio = (a: string, b: string): number => colorContrast(a, b);
 
 /** WCAG AA (SC 1.4.3) for text below 18.66px bold / 24px regular. */
 export const AA_TEXT = 4.5;
