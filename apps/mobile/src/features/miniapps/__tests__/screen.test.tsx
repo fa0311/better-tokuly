@@ -178,6 +178,7 @@ describe("MiniAppScreen", () => {
       allowUniversalAccessFromFileURLs: false,
       geolocationEnabled: false,
       mediaCapturePermissionGrantType: "deny",
+      pinnedOrigin: ORIGIN,
       refuseUnansweredLoads: true,
     });
     // Downloads are the app's to handle, and it handles none.

@@ -127,9 +127,12 @@ the main frame, only while it shows the approved origin.
 - **Pinned origin.** The page goes nowhere but the approved origin
   (`mayLoad`; not by `originWhitelist`, which hands what it refuses to other
   apps); a page that still ends up elsewhere is taken down as soon as its
-  address shows it (a form post Android does not ask about). A navigation
-  the check does not answer within 250 ms is refused (`refuseUnansweredLoads`,
-  the patch; the library allows it). Frames inside it load what it embeds, as
+  address shows it (a form post Android does not ask about). Android
+  decides in the web view itself (`pinnedOrigin`, the patch): the approved
+  origin loads at once, any other host is refused, without waiting for JS.
+  Only URLs without a host go to JS there, and an answer later than 250 ms
+  refuses them (`refuseUnansweredLoads`; the library would allow the load).
+  Frames inside it load what it embeds, as
   on the web; iOS only guesses which requests are frames, so a frame counts
   as one only inside the mini app's page and never as a new window.
 - **Who is talking.** Any frame can reach `ReactNativeWebView`. A message

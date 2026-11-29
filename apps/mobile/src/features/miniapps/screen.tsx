@@ -112,8 +112,8 @@ export function MiniAppScreen({
  * The web view and its bridge. What keeps the mini app to itself:
  * - it loads only its approved origin (`mayLoad`; `originWhitelist` lets
  *   every request reach that check, since what it refuses itself it hands to
- *   other apps; a navigation the check does not answer in time is refused),
- *   and anything that still lands elsewhere is taken down;
+ *   other apps; Android decides it natively, `pinnedOrigin`), and anything
+ *   that still lands elsewhere is taken down;
  * - only its main frame on that origin is answered (`readBridgeMessage`),
  *   and answers reach only that frame (`replyScript`);
  * - nothing of the app is in it: no injected script or object, no tokens,
@@ -411,8 +411,11 @@ function Host({
           source={{ uri: src }}
           originWhitelist={["*"]}
           onShouldStartLoadWithRequest={(request) => mayLoad(request, origin)}
-          // Android waits 250 ms for that answer; the library then allows the
-          // load, and with this (the patch) refuses it.
+          // Android (the patch): the same rule, decided natively, so a redirect
+          // within the origin never waits for JS; for a URL without a host,
+          // which it leaves to JS, an answer later than 250 ms is a refusal
+          // (the library would allow the load).
+          pinnedOrigin={origin}
           refuseUnansweredLoads
           onNavigationStateChange={onNavigation}
           onLoadProgress={({ nativeEvent }) => onNavigation(nativeEvent)}
