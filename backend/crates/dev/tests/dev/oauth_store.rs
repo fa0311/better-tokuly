@@ -6,7 +6,7 @@ use oauth_as::{
     ClientId, DeviceGrant, DeviceGrantState,
     scope::ScopeSet,
     store::{RevocationWindow, Storage, WriteOutcome},
-    token::IssuedToken,
+    token::{IssuedToken, RefreshTokenRecord},
 };
 use tokuly_core::keys::Keys;
 use tokuly_dev::oauth_store::OAuthStore;
@@ -46,7 +46,8 @@ async fn records_survive_a_change_of_the_server_secret() {
     assert_eq!(new.take_device_grant("dc-rotation").await.unwrap(), Some(approved));
     assert_eq!(new.take_device_grant("dc-rotation").await.unwrap(), None, "single use across the change");
 
-    // Without the previous secret, what was written under it is unreachable.
+    // Without the previous secret, a row nobody touched is out of reach
+    // until `tokuly rekey` has run (the test below).
     old.put_device_grant(device_grant("dc-orphan", "BCDF-GHJK")).await.unwrap();
     let only_new = OAuthStore::new(app.core.db.clone(), Keys::new("new-secret-new-secret-new-secret!"));
     assert_eq!(only_new.get_device_grant("dc-orphan").await.unwrap(), None);
@@ -91,6 +92,53 @@ fn family_token(access_token: &str, family_id: &str) -> IssuedToken {
         "family_id": family_id,
     }))
     .expect("an IssuedToken")
+}
+
+/// A refresh token of a chain without an absolute lifetime: what nobody may
+/// lose to a change of the server secret.
+fn lasting_refresh_token(refresh_token: &str, family_id: &str) -> RefreshTokenRecord {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap();
+    serde_json::from_value(serde_json::json!({
+        "refresh_token": refresh_token,
+        "client_id": "app-rekey",
+        "subject": "u1",
+        "scope": "profile:read",
+        "resource": [],
+        "grant_established_at": { "secs_since_epoch": since.as_secs(), "nanos_since_epoch": since.subsec_nanos() },
+        "expires_at": null,
+        "family_id": family_id,
+        "state": "Active",
+    }))
+    .expect("a RefreshTokenRecord")
+}
+
+#[tokio::test]
+async fn tokuly_rekey_moves_every_record_to_the_new_secret() {
+    let Ctx { app, .. } = start().await;
+    let (old_secret, new_secret) = ("rekey-old-rekey-old-rekey-old-rekey", "rekey-new-rekey-new-rekey-new-rekey");
+    let old = OAuthStore::new(app.core.db.clone(), Keys::new(old_secret));
+    let grant = device_grant("dc-rekey", "XRKY-VWXZ");
+    old.put_device_grant(grant.clone()).await.unwrap();
+    let access = family_token("at-rekey", "family-rekey");
+    assert!(old.put_token(access.clone()).await.unwrap().is_applied());
+    let refresh = lasting_refresh_token("rt-rekey", "family-rekey");
+    assert!(old.put_refresh_token(refresh.clone()).await.unwrap().is_applied());
+
+    // TOKULY_SECRET changed, the old one is the previous one, `tokuly rekey` ran ...
+    let rotated = Keys::new(new_secret).with_previous(old_secret);
+    for column in tokuly_dev::SEALED {
+        tokuly_core::rekey::rekey(&app.core.db, &rotated, column).await.unwrap();
+    }
+    // ... and the previous one is gone: everything is found under the new one alone.
+    let new = OAuthStore::new(app.core.db.clone(), Keys::new(new_secret));
+    assert_eq!(new.find_device_grant_by_user_code("XRKYVWXZ").await.unwrap(), Some(grant.clone()));
+    assert_eq!(new.get_token("at-rekey").await.unwrap().as_deref(), Some(&access));
+    assert_eq!(new.get_refresh_token("rt-rekey").await.unwrap().as_deref(), Some(&refresh));
+    assert_eq!(new.take_device_grant("dc-rekey").await.unwrap(), Some(grant));
+    assert_eq!(new.take_device_grant("dc-rekey").await.unwrap(), None, "still single use");
+    assert_eq!(new.take_refresh_token("rt-rekey").await.unwrap(), Some(refresh));
+    assert_eq!(new.take_refresh_token("rt-rekey").await.unwrap(), None);
+    new.delete_token("at-rekey").await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

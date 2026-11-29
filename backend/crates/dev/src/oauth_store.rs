@@ -39,7 +39,10 @@ use oauth_as::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
-use tokuly_core::{keys::Keys, rekey::Sealed};
+use tokuly_core::{
+    keys::Keys,
+    rekey::{Hashed, Sealed},
+};
 
 /// The tables of sealed records, each with its seal label.
 const DEVICE_GRANTS: (&str, &str) = ("dev_oauth_device_grants", "oauth/device-grant");
@@ -47,13 +50,31 @@ const CODES: (&str, &str) = ("dev_oauth_codes", "oauth/code");
 const ACCESS_TOKENS: (&str, &str) = ("dev_oauth_access_tokens", "oauth/access-token");
 const REFRESH_TOKENS: (&str, &str) = ("dev_oauth_refresh_tokens", "oauth/refresh-token");
 
-/// The sealed columns of the store (`tokuly rekey`).
+/// The sealed columns of the store (`tokuly rekey`). The keys of the rows
+/// are keyed hashes of the credentials the records hold, so `rekey` computes
+/// them again from the records: once the previous secret is gone, a row it
+/// did not touch could not be found.
 pub(crate) const SEALED: [Sealed; 4] = [
-    Sealed::bytes(DEVICE_GRANTS.0, "sealed", DEVICE_GRANTS.1),
-    Sealed::bytes(CODES.0, "sealed", CODES.1),
-    Sealed::bytes(ACCESS_TOKENS.0, "sealed", ACCESS_TOKENS.1),
-    Sealed::bytes(REFRESH_TOKENS.0, "sealed", REFRESH_TOKENS.1),
+    Sealed::bytes(DEVICE_GRANTS.0, "sealed", DEVICE_GRANTS.1).hashed_by(&[
+        Hashed { column: "code_hash", credential: |record| member(record, "device_code") },
+        Hashed {
+            column: "user_code_hash",
+            credential: |record| member(record, "user_code").map(|code| normalize_user_code(&code)),
+        },
+    ]),
+    Sealed::bytes(CODES.0, "sealed", CODES.1)
+        .hashed_by(&[Hashed { column: "code_hash", credential: |record| member(record, "code") }]),
+    Sealed::bytes(ACCESS_TOKENS.0, "sealed", ACCESS_TOKENS.1)
+        .hashed_by(&[Hashed { column: "token_hash", credential: |record| member(record, "access_token") }]),
+    Sealed::bytes(REFRESH_TOKENS.0, "sealed", REFRESH_TOKENS.1)
+        .hashed_by(&[Hashed { column: "token_hash", credential: |record| member(record, "refresh_token") }]),
 ];
+
+/// A string member of a record as the store seals it (JSON).
+fn member(record: &[u8], name: &str) -> Option<String> {
+    let record: serde_json::Value = serde_json::from_slice(record).ok()?;
+    record.get(name)?.as_str().map(str::to_owned)
+}
 
 /// Rows one sweep statement removes at a time, so that a large backlog never
 /// holds one long lock.

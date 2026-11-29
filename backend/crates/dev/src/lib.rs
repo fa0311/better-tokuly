@@ -252,3 +252,12 @@ pub(crate) fn clean_name(input: &str, max_chars: usize, reason: &'static str, wh
     );
     Ok(name)
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_sealed_column_is_handed_to_rekey() {
+        // `SEALED` lists them by index: one added to a module is not there by itself.
+        assert_eq!(super::SEALED.len(), super::webhooks::SEALED.len() + super::oauth_store::SEALED.len());
+    }
+}
