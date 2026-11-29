@@ -16,7 +16,6 @@ use crate::{
     videos::{self, NewVideo, VideoRow, video_columns},
 };
 
-
 fn video_not_found() -> AppError {
     AppError::not_found("VIDEO_NOT_FOUND", "video not found")
 }

@@ -21,7 +21,6 @@ use crate::{
     videos::{self, VideoRow},
 };
 
-
 fn not_host() -> AppError {
     AppError::denied("NOT_PARTY_HOST", "only the host can do this")
 }
