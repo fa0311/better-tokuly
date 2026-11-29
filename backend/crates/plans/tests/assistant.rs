@@ -29,19 +29,49 @@ async fn an_assistant_is_told_the_plans_the_person_is_in_and_what_they_need_of_t
     ctx.rsvp(aoi, &declined.id, Rsvp::RSVP_DECLINED).await;
     ctx.create_plan(aoi, plan_at("自分の勉強会", soon + Duration::days(1), &[])).await;
     ctx.create_plan(mika, plan_at("aoi のいない予定", soon, &[])).await;
+    // mika hosts it, ren co-hosts it: either may have written its title and place.
+    ctx.befriend(mika, ren).await;
+    let party = ctx.create_plan(mika, plan_at("部活の打ち上げ", soon + Duration::hours(2), &[aoi, ren])).await;
+    ctx.rsvp(aoi, &party.id, Rsvp::RSVP_GOING).await;
+    let _: SetPlanRoleResponse = ctx
+        .call(
+            PLANS,
+            "SetPlanRole",
+            mika,
+            &SetPlanRoleRequest {
+                plan_id: party.id.clone(),
+                user_id: ren.id.to_string(),
+                role: PlanRole::PLAN_ROLE_CO_HOST.into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("make ren a co-host");
 
     let told = ctx.plans.plans_for_assistant(aoi.id).await.unwrap();
     let titles: Vec<&str> = told.iter().map(|plan| plan.title.as_str()).collect();
-    assert_eq!(titles, ["カラオケ", "自分の勉強会"], "soonest first; not declined, not someone else's");
+    assert_eq!(
+        titles,
+        ["カラオケ", "部活の打ち上げ", "自分の勉強会"],
+        "soonest first; not declined, not someone else's"
+    );
     let first = &told[0];
     assert_eq!(first.place_name, "渋谷駅 ハチ公前");
     assert_eq!((first.answer, first.hosting), (PlanAnswer::Going, false));
     assert!(matches!(&first.when, PlanWhen::At { time_zone, .. } if time_zone == "Asia/Tokyo"));
     assert!(first.when.describe().ends_with("(Asia/Tokyo)"));
-    assert!(told[1].hosting);
-    assert_eq!((first.host_id, told[1].host_id), (ren.id, aoi.id), "the host, for the host's own consent");
+    assert!(told[2].hosting);
+    // Every organizer, for their consent: the host, and the co-hosts.
+    assert_eq!(first.organizer_ids, [ren.id]);
+    let mut organizers = told[1].organizer_ids.clone();
+    organizers.sort();
+    let mut expected = vec![mika.id, ren.id];
+    expected.sort();
+    assert_eq!((organizers, told[1].hosting), (expected, false));
+    assert_eq!(told[2].organizer_ids, [aoi.id]);
 
-    // A block either way takes the host's plans away, even one the person is going to.
+    // A block either way takes an organizer's plans away, even one the person is going to: the
+    // plan ren hosts, and the one ren co-hosts.
     ctx.block(ren, aoi).await;
     let told = ctx.plans.plans_for_assistant(aoi.id).await.unwrap();
     let titles: Vec<&str> = told.iter().map(|plan| plan.title.as_str()).collect();

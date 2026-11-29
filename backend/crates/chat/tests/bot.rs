@@ -519,7 +519,8 @@ impl tokuly_chat::PersonalPlans for FakePlans {
     }
 }
 
-fn plan(title: &str, place: &str, host: &TestUser, hosting: bool) -> tokuly_chat::BotPlan {
+/// A plan organized by `organizers` (its host and co-hosts); `hosting`: the asker is one of them.
+fn plan(title: &str, place: &str, organizers: &[&TestUser], hosting: bool) -> tokuly_chat::BotPlan {
     tokuly_chat::BotPlan {
         title: title.into(),
         emoji: "🎤".into(),
@@ -528,7 +529,7 @@ fn plan(title: &str, place: &str, host: &TestUser, hosting: bool) -> tokuly_chat
         address: String::new(),
         my_answer: if hosting { "going" } else { "maybe" },
         hosting,
-        host_id: host.id,
+        organizer_ids: organizers.iter().map(|user| user.id).collect(),
         details_withheld: false,
     }
 }
@@ -567,9 +568,12 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
     allow_message_use(&ctx, &hana, true).await;
     allow_message_use(&ctx, &ken, false).await;
     ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![
-        plan("カラオケ", "渋谷駅 ハチ公前", &hana, false),
-        plan("ひみつの会", "ken の家", &ken, false),
-        plan("自分の勉強会", "図書館", &taro, true),
+        plan("カラオケ", "渋谷駅 ハチ公前", &[&hana], false),
+        plan("ひみつの会", "ken の家", &[&ken], false),
+        plan("自分の勉強会", "図書館", &[&taro], true),
+        // A co-host who does not consent keeps the title and the place back, whoever else organizes it.
+        plan("合同練習", "第二体育館", &[&hana, &ken], false),
+        plan("みんなの打ち上げ", "駅前の焼肉屋", &[&taro, &ken], true),
     ])));
     let bot = bot_id(&ctx, &taro).await;
     let direct = open_bot(&ctx, &taro).await;
@@ -602,6 +606,9 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
     // The host's words only with the host's consent; the asker's own plan in full.
     assert!(sent.contains("カラオケ") && sent.contains("渋谷駅 ハチ公前"));
     assert!(!sent.contains("ひみつの会") && !sent.contains("ken の家"), "{sent}");
+    for words in ["合同練習", "第二体育館", "みんなの打ち上げ", "駅前の焼肉屋"] {
+        assert!(!sent.contains(words), "a co-host's consent is needed too: {words}");
+    }
     assert!(sent.contains("details_withheld") && sent.contains("maybe"), "the time and the asker's answer stay");
     assert!(sent.contains("自分の勉強会") && sent.contains("図書館"));
 

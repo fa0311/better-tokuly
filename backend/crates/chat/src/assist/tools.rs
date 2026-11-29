@@ -36,12 +36,14 @@ pub struct BotPlan {
     pub address: String,
     /// `invited` (no answer yet), `going`, `maybe` or `waitlisted`.
     pub my_answer: &'static str,
+    /// The asker is its host or a co-host.
     pub hosting: bool,
-    /// Who hosts it: never sent, for the host's consent.
+    /// Its host and co-hosts, any of whom may have written its title and
+    /// place: never sent, for their consent.
     #[serde(skip)]
-    pub host_id: Uuid,
-    /// The title and the place left out: the host does not let AI services
-    /// read their words.
+    pub organizer_ids: Vec<Uuid>,
+    /// The title and the place left out: an organizer other than the asker
+    /// does not let AI services read their words.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub details_withheld: bool,
 }
@@ -54,10 +56,11 @@ pub trait PersonalPlans: Send + Sync + 'static {
     async fn plans_for_assistant(&self, user_id: Uuid) -> AppResult<Vec<BotPlan>>;
 }
 
-/// The bot's look at the asker's plans (`BOT_TOOL_PLANS`). A plan someone
-/// else hosts carries the host's words (its title and place): those go to
-/// the AI service only when the host allows AI use of their words, the same
-/// consent as for their messages (`Chat::ai_message_use_allowed`);
+/// The bot's look at the asker's plans (`BOT_TOOL_PLANS`). A plan's title
+/// and place may have been written by any of its organizers (the host and
+/// the co-hosts, who can all edit them): they go to the AI service only when
+/// every organizer other than the asker allows AI use of their words, the
+/// same consent as for their messages (`Chat::ai_message_use_allowed`);
 /// otherwise only the time and the asker's part in it do.
 #[derive(Clone)]
 pub(crate) struct PlansTool {
@@ -87,7 +90,7 @@ impl Tool for PlansTool {
     fn description(&self) -> String {
         "The asker's own plans (予定) that are not over yet, and those that ended since yesterday, soonest first: \
          what, when (in the plan's time zone), where, the asker's answer and whether they host it. \
-         A plan marked details_withheld has no title or place: its host keeps them from AI services. Use it when the \
+         A plan marked details_withheld has no title or place: an organizer keeps their words from AI services. Use it when the \
          asker asks about their plans: when or where to meet, what is coming up. `now` is the current time in UTC."
             .to_owned()
     }
@@ -102,10 +105,18 @@ impl Tool for PlansTool {
             ToolUnavailable
         };
         let mut plans = self.plans.plans_for_assistant(self.asker).await.map_err(unavailable)?;
-        let hosts: Vec<Uuid> = plans.iter().filter(|plan| !plan.hosting).map(|plan| plan.host_id).collect();
-        let allowed = self.chat.ai_message_use_allowed(&hosts).await.map_err(unavailable)?;
-        for plan in plans.iter_mut().filter(|plan| !plan.hosting) {
-            if !allowed.get(&plan.host_id).copied().unwrap_or(false) {
+        let mut others: Vec<Uuid> =
+            plans.iter().flat_map(|plan| plan.organizer_ids.iter().copied()).filter(|id| *id != self.asker).collect();
+        others.sort_unstable();
+        others.dedup();
+        let allowed = self.chat.ai_message_use_allowed(&others).await.map_err(unavailable)?;
+        for plan in &mut plans {
+            let all_allow = plan
+                .organizer_ids
+                .iter()
+                .filter(|id| **id != self.asker)
+                .all(|id| allowed.get(id).copied().unwrap_or(false));
+            if !all_allow {
                 plan.title.clear();
                 plan.emoji.clear();
                 plan.place.clear();

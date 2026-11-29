@@ -6,11 +6,12 @@
 //!
 //! Only what the person sees of their own plans, and of that only what
 //! answers "what, when, where": the title, the time, the place, their own
-//! answer and whether they host it, and who hosts it (for the caller to
-//! apply the host's own consent: a title and a place are the host's words).
-//! Not the other people in a plan (their names are theirs), nor
-//! descriptions, comments or checklists. Never a plan of someone in a block
-//! with the person, either way, even one they said "going" to.
+//! answer and whether they organize it, and who organizes it: the host and
+//! the co-hosts, any of whom may have written the title and the place (for
+//! the caller to apply their consent). Not the other people in a plan
+//! (their names are theirs), nor descriptions, comments or checklists.
+//! Never a plan with an organizer in a block with the person, either way,
+//! even one they said "going" to.
 use chrono::{DateTime, NaiveDate, Utc};
 use tokuly_core::prelude::*;
 
@@ -74,8 +75,10 @@ pub struct AssistantPlan {
     pub place_name: String,
     pub place_address: String,
     pub answer: PlanAnswer,
+    /// The person is its host or a co-host.
     pub hosting: bool,
-    pub host_id: Uuid,
+    /// Its host and co-hosts (the person among them, when they are).
+    pub organizer_ids: Vec<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -91,24 +94,30 @@ struct Row {
     place_name: String,
     place_address: String,
     rsvp: i16,
-    hosting: bool,
-    host_id: Uuid,
+    organizer_ids: Vec<Uuid>,
 }
 
 impl Plans {
     /// `user_id`'s plans that are not over (and those that ended since
     /// yesterday), soonest first, the undecided ones last: the ones they are
-    /// in and did not decline, not cancelled or removed, not hosted by
-    /// someone in a block with them. At most [`ASSISTANT_PLANS`].
+    /// in and did not decline, not cancelled or removed, not organized by
+    /// anyone in a block with them. At most [`ASSISTANT_PLANS`].
     pub async fn plans_for_assistant(&self, user_id: Uuid) -> AppResult<Vec<AssistantPlan>> {
         let blocked = tokuly_social::graph::blocked_ids_either(&self.core, user_id).await?;
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT p.title, p.emoji, p.start_kind, p.start_at, p.end_at, p.start_date, p.end_date, p.time_zone,
-                    p.place_name, p.place_address, me.rsvp, p.host_id = $1 AS hosting, p.host_id
+                    p.place_name, p.place_address, me.rsvp, o.organizer_ids
              FROM plans p JOIN plan_participants me ON me.plan_id = p.id AND me.user_id = $1
+             CROSS JOIN LATERAL (
+                 SELECT array_agg(DISTINCT id) AS organizer_ids FROM (
+                     SELECT p.host_id AS id
+                     UNION ALL
+                     SELECT c.user_id FROM plan_participants c WHERE c.plan_id = p.id AND c.role IN (1, 2)
+                 ) organizers
+             ) o
              WHERE p.removed_at IS NULL AND p.status = 1 AND me.rsvp <> 4
                AND (p.over_at IS NULL OR p.over_at > now() - interval '1 day')
-               AND p.host_id <> ALL($3)
+               AND NOT (o.organizer_ids && $3::uuid[])
              ORDER BY p.sort_at NULLS LAST, p.id
              LIMIT $2",
         )
@@ -117,12 +126,12 @@ impl Plans {
         .bind(&blocked)
         .fetch_all(&self.core.db)
         .await?;
-        Ok(rows.into_iter().map(Row::into_plan).collect())
+        Ok(rows.into_iter().map(|row| row.into_plan(user_id)).collect())
     }
 }
 
 impl Row {
-    fn into_plan(self) -> AssistantPlan {
+    fn into_plan(self, user_id: Uuid) -> AssistantPlan {
         let when = match (self.start_kind, self.start_at, self.start_date) {
             (1, Some(start), _) => PlanWhen::At { start, end: self.end_at, time_zone: self.time_zone },
             (2, _, Some(start)) => PlanWhen::Day { start, end: self.end_date },
@@ -141,8 +150,8 @@ impl Row {
             place_name: self.place_name,
             place_address: self.place_address,
             answer,
-            hosting: self.hosting,
-            host_id: self.host_id,
+            hosting: self.organizer_ids.contains(&user_id),
+            organizer_ids: self.organizer_ids,
         }
     }
 }
