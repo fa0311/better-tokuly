@@ -178,10 +178,21 @@ export function layoutFromAccount(deck: identity.DeckLayout): DeckLayout {
   );
 }
 
-/** The layout to save with the account. */
+/** The longest column title the account keeps (`DeckColumn.title`, in characters). */
+const MAX_TITLE = 100;
+
+/**
+ * The layout to save with the account. A title is the name of what the
+ * column showed when last seen and has no limit here, so it is cut to what
+ * the account keeps: one long name must not make every save of the deck fail.
+ */
 export function layoutForAccount(layout: DeckLayout): identity.DeckLayout {
   return create(identity.DeckLayoutSchema, {
     enabled: layout.enabled,
-    columns: layout.columns.map((column) => ({ ...column, params: { ...column.params } })),
+    columns: layout.columns.map((column) => ({
+      ...column,
+      params: { ...column.params },
+      title: Array.from(column.title).slice(0, MAX_TITLE).join(""),
+    })),
   });
 }
