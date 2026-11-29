@@ -27,7 +27,19 @@ pub fn subscriber_of(address: IpAddr) -> IpAddr {
 fn parse_network(text: &str) -> Result<IpNet, String> {
     let network = match text.parse::<IpAddr>() {
         Ok(address) => IpNet::from(address.to_canonical()),
-        Err(_) => text.parse::<IpNet>().map_err(|_| format!("`{text}` is not an IP address or CIDR range"))?.trunc(),
+        Err(_) => {
+            let network = text.parse::<IpNet>().map_err(|_| format!("`{text}` is not an IP address or CIDR range"))?;
+            // An IPv4-mapped address with a shorter prefix than /96 is no IPv4
+            // range, and as an IPv6 one it would match no client (they are
+            // compared in canonical form): refused, as before.
+            if let IpNet::V6(v6) = network
+                && v6.addr().to_ipv4_mapped().is_some()
+                && v6.prefix_len() < 96
+            {
+                return Err(format!("`{text}` is an IPv4-mapped address with a prefix shorter than /96"));
+            }
+            network.trunc()
+        }
     };
     if let IpNet::V6(v6) = network
         && let (Some(mapped), Some(prefix)) = (v6.addr().to_ipv4_mapped(), v6.prefix_len().checked_sub(96))
@@ -120,7 +132,7 @@ mod tests {
         assert!(proxies(&["0.0.0.0/0"]).trusts(ip("8.8.8.8")));
         assert!(!proxies(&["::/0"]).trusts(ip("8.8.8.8")));
 
-        for invalid in ["", "ten", "10.0.0.0/33", "fc00::/129", "10.0.0.0/x"] {
+        for invalid in ["", "ten", "10.0.0.0/33", "fc00::/129", "10.0.0.0/x", "::ffff:10.0.0.0/95", "::ffff:0:0/64"] {
             assert!(parse_network(invalid).is_err(), "{invalid}");
         }
         assert!(TrustedProxies::parse(&["10.0.0.0/8".into(), "nonsense".into()]).is_err());
