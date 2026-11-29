@@ -35,8 +35,8 @@ const segmentWidth = (label: string) =>
  * The views of one screen (the web's `Tabs`), on the platform's segmented
  * control: UISegmentedControl on iOS, the package's own on Android, with the
  * platform's accessibility. A count that waits in a view is part of its
- * label. Segments are as wide as their labels; when they do not fit, the rail
- * scrolls sideways. A tab's test ID is `<testID>-<value>`.
+ * label. All segments are equally wide, each with room for the longest label;
+ * when they do not fit, the rail scrolls sideways. A tab's test ID is `<testID>-<value>`.
  */
 export function Tabs<T extends string>({
   items,
@@ -51,7 +51,9 @@ export function Tabs<T extends string>({
 }) {
   const { colors } = useTheme();
   const labels = items.map((item) => (item.badge ? `${item.label} ${item.badge}` : item.label));
-  const width = labels.reduce((total, label) => total + segmentWidth(label), 0);
+  // Every segment is as wide as the others (the package's control, and UISegmentedControl as it
+  // is configured): each gets room for the longest label.
+  const width = labels.length * Math.max(0, ...labels.map(segmentWidth));
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} className="shrink grow-0">
       <SegmentedControl
