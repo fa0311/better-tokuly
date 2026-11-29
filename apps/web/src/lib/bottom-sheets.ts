@@ -39,9 +39,16 @@ function standsOnBottom(sheet: HTMLElement): () => void {
   observer.observe(sheet);
   const onResize = () => measure(sheet);
   window.addEventListener("resize", onResize);
+  // A sheet first measured in its starting style (below the screen, its slide-in not begun, so
+  // nothing is running yet) is measured again where the slide-in ends: moving does not resize it.
+  const onArrived = (event: Event) => event.target === sheet && measure(sheet);
+  sheet.addEventListener("transitionend", onArrived);
+  sheet.addEventListener("animationend", onArrived);
   return () => {
     observer.disconnect();
     window.removeEventListener("resize", onResize);
+    sheet.removeEventListener("transitionend", onArrived);
+    sheet.removeEventListener("animationend", onArrived);
     sheets.delete(sheet);
     update();
   };
