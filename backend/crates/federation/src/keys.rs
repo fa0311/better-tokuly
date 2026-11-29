@@ -77,15 +77,9 @@ pub fn is_usable_public_key(text: &str) -> bool {
     pem_der(text).is_some_and(|der| aws_lc_rs::rsa::PublicKey::from_der(&der).is_ok())
 }
 
+/// `der` as PEM with `label`, lines of 64 ending in `\n` (as OpenSSL writes it).
 fn pem(label: &str, der: &[u8]) -> String {
-    let body = STANDARD.encode(der);
-    let mut out = format!("-----BEGIN {label}-----\n");
-    for line in body.as_bytes().chunks(64) {
-        out.push_str(std::str::from_utf8(line).expect("base64 is ASCII"));
-        out.push('\n');
-    }
-    out.push_str(&format!("-----END {label}-----\n"));
-    out
+    pem::encode_config(&pem::Pem::new(label, der), pem::EncodeConfig::new().set_line_ending(pem::LineEnding::LF))
 }
 
 /// The DER inside a PEM public key; `None` for anything else.
@@ -93,14 +87,8 @@ fn pem_der(text: &str) -> Option<Vec<u8>> {
     if text.len() > MAX_PEM_BYTES {
         return None;
     }
-    let text = text.trim();
-    let label = ["PUBLIC KEY", "RSA PUBLIC KEY"]
-        .into_iter()
-        .find(|label| text.starts_with(&format!("-----BEGIN {label}-----")))?;
-    let body =
-        text.strip_prefix(&format!("-----BEGIN {label}-----"))?.strip_suffix(&format!("-----END {label}-----"))?;
-    let compact: String = body.chars().filter(|c| !c.is_whitespace()).collect();
-    STANDARD.decode(compact).ok()
+    let parsed = pem::parse(text.trim()).ok()?;
+    matches!(parsed.tag(), "PUBLIC KEY" | "RSA PUBLIC KEY").then(|| parsed.into_contents())
 }
 
 #[cfg(test)]
@@ -113,13 +101,9 @@ pub(crate) mod tests {
     pub const OPENSSL_PUBLIC_KEY: &str = include_str!("../tests/fixtures/openssl-key.pub.pem");
 
     pub fn openssl_key() -> SigningKey {
-        let text = OPENSSL_PRIVATE_KEY.trim();
-        let body = text
-            .strip_prefix("-----BEGIN PRIVATE KEY-----")
-            .and_then(|rest| rest.strip_suffix("-----END PRIVATE KEY-----"))
-            .expect("a PKCS#8 PEM");
-        let compact: String = body.chars().filter(|c| !c.is_whitespace()).collect();
-        SigningKey::from_pkcs8(&STANDARD.decode(compact).unwrap()).unwrap()
+        let parsed = pem::parse(OPENSSL_PRIVATE_KEY).expect("a PEM");
+        assert_eq!(parsed.tag(), "PRIVATE KEY");
+        SigningKey::from_pkcs8(parsed.contents()).unwrap()
     }
 
     #[test]
@@ -145,6 +129,15 @@ pub(crate) mod tests {
         assert!(verify(&pem, b"hello", &signature));
         // Someone else's key does not verify it.
         assert!(!verify(OPENSSL_PUBLIC_KEY, b"hello", &signature));
+    }
+
+    #[test]
+    fn public_keys_are_read_however_they_are_wrapped() {
+        // Windows line ends, the PKCS#1 label: still the key; a private key is not a public one.
+        assert!(is_usable_public_key(&OPENSSL_PUBLIC_KEY.replace('\n', "\r\n")));
+        let pkcs1 = pem("RSA PUBLIC KEY", openssl_key().pair.public_key().as_ref());
+        assert!(is_usable_public_key(&pkcs1));
+        assert!(!is_usable_public_key(OPENSSL_PRIVATE_KEY));
     }
 
     #[test]
