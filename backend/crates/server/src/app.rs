@@ -435,6 +435,29 @@ fn request_metrics(
         .expect("the request metrics layer has nothing that can fail without custom options")
 }
 
+/// Refuses a request whose method is not one of HTTP's own (an extension
+/// method such as `FOO1`) before it is measured: the request metrics keep
+/// `http.request.method` as sent, so each made-up method would add series.
+/// No route of the API takes one.
+async fn standard_methods(request: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    const STANDARD: [Method; 9] = [
+        Method::GET,
+        Method::POST,
+        Method::PUT,
+        Method::DELETE,
+        Method::HEAD,
+        Method::OPTIONS,
+        Method::PATCH,
+        Method::CONNECT,
+        Method::TRACE,
+    ];
+    if STANDARD.contains(request.method()) {
+        next.run(request).await
+    } else {
+        axum::response::IntoResponse::into_response(StatusCode::METHOD_NOT_ALLOWED)
+    }
+}
+
 pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Router {
     let connect = domains.connect_router();
     tracing::info!(methods = connect.methods().count(), "RPC methods registered");
@@ -468,6 +491,7 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         // The media server asking who may publish and watch a live stream:
         .nest("/hooks/live", domains.live.http_routes())
         .layer(metrics)
+        .layer(axum::middleware::from_fn(standard_methods))
         .layer(TraceLayer::new_for_http())
         .layer(cors_layer(&core, api.cors_origins.clone()))
 }
@@ -510,7 +534,8 @@ mod tests {
     ];
 
     /// Every request is measured; the route is named only for routes and RPCs
-    /// the server has, so a scan of random paths adds no series.
+    /// the server has, so a scan of random paths adds no series, and a made-up
+    /// method is refused before it is measured.
     #[tokio::test]
     async fn requests_are_measured_by_route_and_unknown_paths_by_none() {
         use opentelemetry_sdk::metrics::{
@@ -524,12 +549,18 @@ mod tests {
         let app = axum::Router::new()
             .route("/healthz", get(|| async { "ok" }))
             .fallback(|| async { StatusCode::NOT_FOUND })
-            .layer(request_metrics(HashSet::from(["/tokuly.demo.v1.DemoService/Ping".to_owned()])));
+            .layer(request_metrics(HashSet::from(["/tokuly.demo.v1.DemoService/Ping".to_owned()])))
+            .layer(axum::middleware::from_fn(standard_methods));
         for path in
             ["/healthz", "/tokuly.demo.v1.DemoService/Ping", "/tokuly.demo.v1.DemoService/Nonsense", "/wp-login.php"]
         {
             let request = axum::http::Request::post(path).body(axum::body::Body::empty()).unwrap();
             app.clone().oneshot(request).await.unwrap();
+        }
+        for method in ["FOO1", "FOO2"] {
+            let request = axum::http::Request::builder().method(method).uri("/healthz").body(axum::body::Body::empty());
+            let response = app.clone().oneshot(request.unwrap()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{method}");
         }
         provider.force_flush().unwrap();
 
