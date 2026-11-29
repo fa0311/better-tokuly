@@ -64,8 +64,9 @@ them, and only:
   ID, so another account cannot take an ID first;
 - while someone here has a follow of that account its server accepted;
   once nobody follows it, its posts go;
-- as text: the HTML is read into paragraphs, line breaks and `http(s)`
-  links (`tokuly_federation::html`); scripts, styles, every other element
+- as text: the HTML (its first 32 KiB) is parsed as a browser parses it
+  (html5ever, through scraper) and read into paragraphs, line breaks and
+  `http(s)` links (`tokuly_federation::html`); scripts, styles, every other element
   and every attribute but a link's `href` are dropped, entities decoded
   once, the text capped at 5000 characters with the links' addresses
   counted. Links say where they go: a label that reads like another site's
@@ -167,9 +168,10 @@ the public internet, checked on the URL, at connection time on what the
 name resolves to, and on the peer that answered. A remote actor's inboxes
 must be on its own host. Answers are read up to 256 KiB. Of a remote actor
 only the username (ASCII letters, digits, `_ . -`, at most 64), a display
-name (control, direction and invisible characters dropped, a shown
-character made of at most 4 characters — 10 for an emoji — in any script,
-empty when nothing is left to see, at most 100), its inboxes, profile URL
+name (control, format, private-use and unassigned characters dropped,
+marks of any script at most two in a row, a shown character made of at most
+4 characters — 10 for an emoji — empty when nothing is left to see, at most
+100; Unicode properties from `unicode-properties`), its inboxes, profile URL
 and key are kept; actors that follow nobody here, nobody here follows and that
 have no like, boost, reply or mention kept here go after a week.
 `TOKULY_FEDERATION_ALLOW_LOOPBACK` (development and tests only, refused in
