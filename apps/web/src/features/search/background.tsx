@@ -1,6 +1,5 @@
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { onDemand } from "#/components/on-demand";
-import { useHotkeys, withModifier } from "#/lib/hotkeys";
 import { SEARCH_BOX_ATTRIBUTE, toggleQuickSearch, usePalette } from "./palette";
 
 const QuickSearch = onDemand(
@@ -28,6 +27,36 @@ function openSearch(event: KeyboardEvent): void {
   }
 }
 
+/** Something is being typed into: "/" is a character there. */
+function typing(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.matches("input, textarea, select, [role='textbox'], [role='combobox']"))
+  );
+}
+
+/**
+ * The two keys every signed-in page listens for. They are the only shortcuts
+ * in the chunk every page loads, so they are read here by hand: the screens
+ * with more keys (the deck, the player, the feeds, the notes compose button) load react-hotkeys-hook
+ * with their own code (`#/lib/hotkeys`).
+ */
+function onKeyDown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing || event.repeat) return;
+  const modifier = event.ctrlKey || event.metaKey || event.altKey;
+  if (paletteLoading() && event.key.length === 1 && !modifier) {
+    event.preventDefault();
+    usePalette.setState((state) => ({ query: state.query + event.key }));
+    return;
+  }
+  // Cmd/Ctrl+K anywhere, also in a text field; it closes the palette again too.
+  if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !event.altKey)
+    openSearch(event);
+  // "/" when nothing is being typed ("/" cannot come here while the palette is open: its field has the focus).
+  else if (event.key === "/" && !modifier && !typing(event.target)) openSearch(event);
+}
+
 /**
  * Search from anywhere: Cmd/Ctrl+K, or "/" when nothing is being typed,
  * opens the quick search. On a page with a search field of its own (`/search`)
@@ -38,37 +67,10 @@ export default function SearchBackground() {
   const open = usePalette((state) => state.open);
   const [opened, setOpened] = useState(false);
   if (open && !opened) setOpened(true);
-  useHotkeys(
-    "*",
-    (event) => {
-      if (event.key.length !== 1 || withModifier(event)) return;
-      event.preventDefault();
-      usePalette.setState((state) => ({ query: state.query + event.key }));
-    },
-    {
-      enabled: paletteLoading,
-      enableOnFormTags: true,
-      enableOnContentEditable: true,
-      ignoreEventWhen: (event) => event.defaultPrevented || event.isComposing || event.repeat,
-    },
-  );
-  // Cmd/Ctrl+K anywhere, also in a text field; it closes the palette again too.
-  useHotkeys("mod+k", openSearch, {
-    enableOnFormTags: true,
-    enableOnContentEditable: true,
-    ignoreEventWhen: (event) => event.defaultPrevented || event.isComposing || event.repeat,
-  });
-  // "/" when nothing is being typed ("/" cannot come here while the palette is open: its field has the focus).
-  useHotkeys("/", openSearch, {
-    useKey: true,
-    ignoreModifiers: true,
-    ignoreEventWhen: (event) =>
-      event.defaultPrevented ||
-      event.isComposing ||
-      event.repeat ||
-      withModifier(event) ||
-      paletteLoading(),
-  });
+  useEffect(() => {
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   return (
     opened && (
       <Suspense fallback={null}>
