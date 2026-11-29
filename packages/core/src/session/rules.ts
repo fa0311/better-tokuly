@@ -11,11 +11,37 @@ import * as v from "valibot";
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 256;
 
+/**
+ * Whether `text` passes identity's `validate_email`, which is the server's own
+ * policy rather than a standard. It must match exactly: valibot's `email()`
+ * refuses addresses the server takes (`o'brien@…`, a punycode domain such as
+ * `xn--r8jz45g.jp`), and its `rfcEmail()` differs both ways (`a@localhost`).
+ * Lower case, at most 254 bytes. A local part of 1–64 printable ASCII
+ * characters. A domain of `a-z`, `0-9`, `.` and `-` with a dot, which neither
+ * starts nor ends it.
+ */
+function serverTakesAddress(text: string): boolean {
+  const email = text.toLowerCase();
+  const at = email.indexOf("@");
+  if (at < 0 || new TextEncoder().encode(email).length > 254) return false;
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  return (
+    local.length > 0 &&
+    local.length <= 64 &&
+    /^[\x21-\x3f\x41-\x7e]+$/.test(local) &&
+    domain.includes(".") &&
+    !domain.startsWith(".") &&
+    !domain.endsWith(".") &&
+    /^[a-z0-9.-]+$/.test(domain)
+  );
+}
+
 export const emailRule = v.pipe(
   v.string(),
   v.trim(),
   v.nonEmpty("EMAIL_INVALID"),
-  v.email("EMAIL_INVALID"),
+  v.check(serverTakesAddress, "EMAIL_INVALID"),
 );
 
 /** A new password: 8–256 characters (code points, as the server counts). */
