@@ -7,6 +7,17 @@
 //! punctuation after a link (`.`, `,`, `!`, `?`, `:`, `;`) and a closing
 //! bracket that was not opened inside it are not part of it. A link glued to
 //! a word before it (`xhttps://…`) is not one.
+//!
+//! The apps find links with linkifyjs (`@tokuly/core/links`), which stops at
+//! the same characters (anything not printable ASCII, and `< > " ` |`) and
+//! agrees on Japanese text, sentence punctuation and brackets around a link.
+//! Where the two libraries' rules differ, the edges are not the same:
+//! linkifyjs keeps a trailing `*` (`…/a*`) and a `)` it did not open inside a
+//! path (`…/a)b`) where linkify stops before them; linkify keeps a closing
+//! `'` (`…/a'b'`) and a trailing `%`, and a host with a trailing dot
+//! (`x.example./a`) ends its link at the dot. Hosts no browser opens
+//! (`-x.example`, `x..example`, `https:///…`) are links only to linkifyjs,
+//! an IPv6 literal (`http://[::1]/`) only to linkify.
 
 use std::ops::Range;
 
