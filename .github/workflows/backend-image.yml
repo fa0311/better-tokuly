@@ -8,7 +8,7 @@ name: Backend image
 on:
   workflow_dispatch:
   push:
-    branches: [main, ci/backend-image-747]
+    branches: [main]
     # What infra/docker/backend.Dockerfile builds from.
     paths:
       - backend/**
