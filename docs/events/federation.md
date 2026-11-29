@@ -35,7 +35,11 @@ Through `outbound::notify`, in the notes category, subject the note
 | `note.remote_like` | the note's author | an account elsewhere liked it (gathered per note) |
 | `note.remote_boost` | the note's author | an account elsewhere boosted it (gathered per note) |
 | `note.remote_reply` | the note's author | an account elsewhere replied publicly (quoted, 100 characters) |
-| `note.remote_mention` | the account | a public post elsewhere mentioned it (quoted; path: the account's profile here) |
+| `note.remote_mention` | the account | a public post elsewhere mentioned it (quoted) |
+
+Likes and boosts open the note; a reply or mention opens its author's
+profile here (`/fediverse/@name@host`), where they can be blocked and their
+server hidden.
 
 ## Events consumed
 

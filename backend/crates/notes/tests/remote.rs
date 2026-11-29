@@ -290,6 +290,7 @@ async fn counts_from_other_servers_add_to_a_notes_own() {
         (&counters["likeCount"], &counters["renoteCount"], &counters["replyCount"]),
         (&json!("4"), &json!("2"), &json!("1"))
     );
+    assert_eq!(counters["remoteReplyCount"], json!("1"), "the replies not listed in the thread");
     // Muted words are the notes domain's to tell.
     let _: Value = ctx
         .app

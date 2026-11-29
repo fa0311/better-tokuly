@@ -234,9 +234,11 @@ fn notice(actor: &RemoteActor, incoming: &Incoming<'_>, user_id: Uuid) -> Notifi
             Localized::same(excerpt),
         ),
     };
-    let path = match incoming.note_id {
-        Some(note_id) => format!("/notes/{note_id}"),
-        None => format!("/fediverse/{address}"),
+    // Likes and boosts open the note; a reply or mention opens who wrote
+    // it, where they can be blocked or their server hidden.
+    let path = match (incoming.kind, incoming.note_id) {
+        (Kind::Like | Kind::Announce, Some(note_id)) => format!("/notes/{note_id}"),
+        _ => format!("/fediverse/{address}"),
     };
     let mut request = NotificationRequest::new(user_id, kind, title, body, path)
         .data(serde_json::json!({ "actor_url": actor.uri, "address": address, "url": incoming.url }));

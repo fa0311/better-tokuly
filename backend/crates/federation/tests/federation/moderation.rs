@@ -87,7 +87,9 @@ async fn likes_boosts_replies_and_mentions_reach_our_notes() {
     assert_eq!(kinds, ["note.remote_like", "note.remote_boost", "note.remote_reply", "note.remote_mention"]);
     let (_, reply_notice) = &notices(&ctx, &yui).await[2];
     assert_eq!(reply_notice["body"]["ja"], "すてき!");
-    assert_eq!(reply_notice["path"], format!("/notes/{note}"));
+    // A reply opens who wrote it (to block them, or hide their server); a like the note.
+    assert_eq!(reply_notice["path"], format!("/fediverse/@carol@{}", remote.host()));
+    assert_eq!(notices(&ctx, &yui).await[0].1["path"], format!("/notes/{note}"));
 
     // Undo and Delete take them back; someone else's Undo does nothing.
     send("carol", remote.activity("carol", "Undo", &liked)).await;

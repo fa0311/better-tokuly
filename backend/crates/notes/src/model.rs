@@ -185,6 +185,7 @@ impl NoteRow {
             like_count: self.like_count + self.remote_like_count,
             view_count: self.view_count,
             clip_count: self.clip_count,
+            remote_reply_count: self.remote_reply_count,
             ..Default::default()
         }
     }
