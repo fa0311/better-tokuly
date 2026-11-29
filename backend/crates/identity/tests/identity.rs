@@ -561,6 +561,17 @@ async fn the_deck_layout_is_kept_with_the_account_within_its_rules() {
     }
 }
 
+/// A request may hold as many columns as fit in 4 MiB; the uniqueness check
+/// compares every pair, so it must not run past the column limit.
+#[test]
+fn an_oversized_deck_is_refused_without_comparing_every_pair() {
+    use protovalidate_buffa::Validate as _;
+    let deck = DeckLayout { columns: vec![DeckColumn::default(); 100_000], ..Default::default() };
+    let started = std::time::Instant::now();
+    assert!(deck.validate().is_err());
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+}
+
 #[tokio::test]
 async fn status_can_be_set_and_cleared() {
     let app = app().await;

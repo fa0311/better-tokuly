@@ -668,11 +668,13 @@ message AppearanceSettings {
 // Columns side by side, like Misskey's deck or TweetDeck. What a column shows
 // is the client's business: the server keeps the layout as it is given.
 message DeckLayout {
-  // A column's ID names it once.
+  // A column's ID names it once. Checked only within the column limit
+  // (`max_items` refuses more): the check compares every pair, and a
+  // request may hold a million empty columns.
   option (buf.validate.message).cel = {
     id: "DECK_LAYOUT_INVALID"
     message: "column IDs must be unique"
-    expression: "this.columns.all(c, this.columns.filter(d, d.id == c.id).size() == 1)"
+    expression: "this.columns.size() > 12 || this.columns.all(c, this.columns.filter(d, d.id == c.id).size() == 1)"
   };
 
   // Off until the person turns it on; the columns stay while it is off.
