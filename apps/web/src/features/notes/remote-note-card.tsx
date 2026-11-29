@@ -10,7 +10,7 @@ import { NoteRichText } from "./rich-text";
 import { noteAge, noteDateTime, useClock } from "./time";
 
 /**
- * A post from another server in the home timeline: who wrote it there and
+ * A post from another server in the following timeline: who wrote it there and
  * when, its text, and the ways out — to its own server, to its author's
  * profile here, a report. Read-only: no likes, renotes or replies, and no
  * pictures (they stay on its server: a link says there are some).

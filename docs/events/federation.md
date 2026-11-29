@@ -41,6 +41,10 @@ too; publications are not.
 | `identity.user.deleted` | The account is taken off the fediverse like one turned off (`Delete(Person)`); its blocks go now, its key, publications and deliveries once nothing is left to deliver. |
 | `identity.user.banned` | The same farewell; the account stays off after the suspension is lifted until its owner turns it on. |
 
+## Metrics
+
+`tokuly.federation.posts_dropped` (counter, attribute `cap`: `minute`, `day`): posts over an account's cap.
+
 ## Jobs and timers
 
 | Name | What |
@@ -60,6 +64,8 @@ too; publications are not.
 | `TOKULY_FEDERATION_MAX_FOLLOWERS` | 10 000 | Followers elsewhere per account. |
 | `TOKULY_FEDERATION_MAX_FOLLOWING` | 1 000 | Accounts elsewhere one account follows. |
 | `TOKULY_FEDERATION_INBOX_PER_HOST_PER_MINUTE` | 300 | Activities one server may post. |
+| `TOKULY_FEDERATION_POSTS_PER_ACTOR_PER_MINUTE` | 30 | Posts (Create, Update) one account elsewhere may send; more are dropped. |
+| `TOKULY_FEDERATION_POSTS_PER_ACTOR_PER_DAY` | 1 000 | The same per day. |
 | `TOKULY_FEDERATION_ALLOW_LOOPBACK` | `false` | Development and tests only; refused in production. |
 
 The private keys (`federation_accounts.private_key`,

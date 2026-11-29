@@ -2,7 +2,7 @@ import { activity, publicNote, startFediverse } from "./fediverse";
 import { expect as baseExpect, rpc, signInAs, test } from "./support";
 
 // Following an account on another server: found by address, followed, and
-// its public post in the home timeline, marked as from elsewhere, without
+// its public post in the following timeline, marked as from elsewhere, without
 // the markup it was sent with. The other server is a stand-in on this
 // machine (see `fediverse.ts`), so this runs only where the API federates
 // and may reach loopback.
@@ -11,7 +11,7 @@ const expect = baseExpect.configure({ timeout: 20_000 });
 const FEDERATION = "tokuly.federation.v1.FederationService";
 const API_URL = process.env.TOKULY_E2E_API_URL;
 
-test("an account elsewhere is found, followed, and its post reaches the home timeline", async ({
+test("an account elsewhere is found, followed, and its post reaches the following timeline", async ({
   page,
   request,
   me,
@@ -57,7 +57,7 @@ test("an account elsewhere is found, followed, and its post reaches the home tim
     );
     expect(await fediverse.post("bob", activity(fediverse, "bob", "Create", note))).toBe(202);
 
-    await page.goto("/notes?tab=home");
+    await page.goto("/notes?tab=following");
     const post = page.getByTestId("remote-note").first();
     await expect(post).toContainText("ほかのサーバーからやっほー!");
     await expect(post).toContainText("ほかのサーバー");

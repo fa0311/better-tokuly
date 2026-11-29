@@ -1853,6 +1853,15 @@
 # (TOKULY_FEDERATION_INBOX_PER_HOST_PER_MINUTE; console; restart: api, worker)
 # inbox_per_host_per_minute = 300
 
+# Posts (Create and Update) one account on another server may send per minute; more are dropped,
+# whatever its server's share.
+# (TOKULY_FEDERATION_POSTS_PER_ACTOR_PER_MINUTE; console; restart: api, worker)
+# posts_per_actor_per_minute = 30
+
+# Posts one account on another server may send per day; more are dropped.
+# (TOKULY_FEDERATION_POSTS_PER_ACTOR_PER_DAY; console; restart: api, worker)
+# posts_per_actor_per_day = 1000
+
 # Development and tests: let federation reach loopback addresses on any port over `http://`. Private
 # and link-local addresses stay refused. Refused in production.
 # (TOKULY_FEDERATION_ALLOW_LOOPBACK; restart: api, worker)

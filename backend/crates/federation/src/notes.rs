@@ -5,7 +5,7 @@
 //!   (`tokuly_notes::listed`). Whatever the notes domain would not show
 //!   someone who is not signed in, this domain never learns of.
 //! - [`RemoteTimeline`]: posts from other servers, to hand them over to
-//!   the home timelines of the people who follow their authors
+//!   the following timelines of the people who follow their authors
 //!   (`tokuly_notes::remote`). The notes domain writes its own tables, in
 //!   the transaction this domain decides in.
 use async_trait::async_trait;

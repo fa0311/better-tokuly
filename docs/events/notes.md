@@ -54,7 +54,7 @@ listed ([`docs/federation.md`](../federation.md)).
 hands them over through `tokuly_notes::remote` (a server bridge, in its own
 transaction) for the people who follow their authors there
 (`note_remote_readers`). They are kept apart from notes
-(`note_remote_notes`), shown only in their readers' home timelines as
+(`note_remote_notes`), shown only in their readers' following timelines as
 `Note.remote`, read-only, and go when nobody reads their author.
 
 Web paths used in notifications, activity entries, search documents and

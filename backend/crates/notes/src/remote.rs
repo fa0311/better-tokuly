@@ -1,5 +1,5 @@
 //! Posts from other servers: what the federation domain hands over, and
-//! how they reach their readers' home timelines.
+//! how they reach their readers' following timelines.
 //!
 //! The federation domain decides what is taken (signed by its author,
 //! public, of an account someone here follows) and calls the functions

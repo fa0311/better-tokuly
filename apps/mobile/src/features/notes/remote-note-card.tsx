@@ -23,7 +23,7 @@ const REPORT_CATEGORIES = [
 ] as const;
 
 /**
- * A post from another server in the home timeline: who wrote it there and
+ * A post from another server in the following timeline: who wrote it there and
  * when, its text, the way to its own server and a report. Read-only: no
  * likes, renotes or replies, and no pictures (a line says there are some).
  */

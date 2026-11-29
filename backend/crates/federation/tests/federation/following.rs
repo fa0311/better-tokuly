@@ -1,5 +1,5 @@
 //! Following accounts on other servers: lookup, Follow and its answers,
-//! their posts in the home timeline, blocks both ways, limits.
+//! their posts in the following timeline, blocks both ways, limits.
 use serde_json::json;
 
 use tokuly_federation::FederationConfig;
@@ -137,7 +137,7 @@ async fn posts_of_followed_accounts_reach_the_home_timeline_sanitised() {
     let again = remote.activity("bob", "Create", &note);
     ctx.send(remote.signed("bob", &format!("{}/inbox", ctx.actor_path(&yui).await), &again)).await;
 
-    let home = ctx.home(&yui).await;
+    let home = ctx.timeline(&yui).await;
     assert_eq!(home.len(), 1);
     let post = &home[0];
     assert_eq!(post["remote"]["address"], format!("@bob@{}", remote.host()));
@@ -152,15 +152,17 @@ async fn posts_of_followed_accounts_reach_the_home_timeline_sanitised() {
         assert!(!body.contains(gone), "{gone} in {body}");
     }
     assert_eq!(post["createdAt"], "2026-11-28T10:00:00Z");
-    // Only who follows bob sees it.
-    assert!(ctx.home(&other).await.is_empty());
+    // Only who follows bob sees it, and not among friends' notes.
+    assert!(ctx.timeline(&other).await.is_empty());
+    let home = ctx.notes("GetHomeTimeline", &yui, json!({})).await;
+    assert!(home["entries"].is_null(), "{home}");
 
     // Edited.
     let edited = serde_json::json!({ "content": "<p>直した</p>", "updated": "2026-11-28T11:00:00Z" });
     let mut changed = note.clone();
     changed.as_object_mut().unwrap().extend(edited.as_object().unwrap().clone());
     ctx.send(remote.signed("bob", "/ap/inbox", &remote.activity("bob", "Update", &changed))).await;
-    let home = ctx.home(&yui).await;
+    let home = ctx.timeline(&yui).await;
     assert_eq!(home[0]["text"], "直した");
     assert!(home[0]["editedAt"].is_string());
 
@@ -170,12 +172,12 @@ async fn posts_of_followed_accounts_reach_the_home_timeline_sanitised() {
         ctx.send(remote.signed("bob", "/ap/inbox", &remote.activity("bob", "Delete", &tombstone))).await.status,
         202
     );
-    assert!(ctx.home(&yui).await.is_empty());
+    assert!(ctx.timeline(&yui).await.is_empty());
     // A Delete of bob's post by someone else is not bob's to make.
     let kept = remote.note("bob", "<p>残る</p>");
     ctx.send(remote.signed("bob", "/ap/inbox", &remote.activity("bob", "Create", &kept))).await;
     ctx.send(remote.signed("carol", "/ap/inbox", &remote.activity("carol", "Delete", &kept["id"]))).await;
-    assert_eq!(ctx.home(&yui).await.len(), 1);
+    assert_eq!(ctx.timeline(&yui).await.len(), 1);
 }
 
 #[tokio::test]
@@ -211,7 +213,7 @@ async fn only_public_posts_of_followed_accounts_by_their_author_are_taken() {
     assert_eq!(send("bob", remote.activity("bob", "Create", &elsewhere)).await, 400);
     // An Update of a post never taken.
     send("bob", remote.activity("bob", "Update", &remote.note("bob", "<p>知らない</p>"))).await;
-    assert!(ctx.home(&yui).await.is_empty());
+    assert!(ctx.timeline(&yui).await.is_empty());
 
     // Unlisted (cc public) is public; a content warning and pictures come along as marks.
     let mut unlisted = remote.note("bob", "<p>見てね</p>");
@@ -221,7 +223,7 @@ async fn only_public_posts_of_followed_accounts_by_their_author_are_taken() {
     unlisted["attachment"] =
         json!([{ "type": "Document", "mediaType": "image/png", "url": "https://elsewhere.example/a.png" }]);
     send("bob", remote.activity("bob", "Create", &unlisted)).await;
-    let home = ctx.home(&yui).await;
+    let home = ctx.timeline(&yui).await;
     assert_eq!(home.len(), 1);
     assert_eq!(home[0]["contentWarning"], true);
     assert_eq!(home[0]["contentWarningText"], "ネタバレ");
@@ -230,10 +232,10 @@ async fn only_public_posts_of_followed_accounts_by_their_author_are_taken() {
 
     // Unfollowed: its posts leave the timeline and new ones are not taken.
     ctx.rpc("UnfollowRemoteAccount", Some(&yui), json!({ "actorUrl": remote.actor("bob") })).await.unwrap();
-    assert!(ctx.home(&yui).await.is_empty());
+    assert!(ctx.timeline(&yui).await.is_empty());
     send("bob", remote.activity("bob", "Create", &remote.note("bob", "<p>後で</p>"))).await;
     ctx.follow_accepted(&yui, &remote, "bob").await;
-    assert!(ctx.home(&yui).await.is_empty());
+    assert!(ctx.timeline(&yui).await.is_empty());
 }
 
 #[tokio::test]
@@ -248,7 +250,7 @@ async fn a_rejected_follow_ends() {
     assert!(ctx.rpc("ListRemoteFollowing", Some(&yui), json!({})).await.unwrap()["accounts"].is_null());
     ctx.send(remote.signed("bob", "/ap/inbox", &remote.activity("bob", "Create", &remote.note("bob", "<p>x</p>"))))
         .await;
-    assert!(ctx.home(&yui).await.is_empty());
+    assert!(ctx.timeline(&yui).await.is_empty());
 }
 
 #[tokio::test]
@@ -280,7 +282,7 @@ async fn blocks_hold_both_ways() {
     assert_eq!(ctx.deliver_all(&yui).await, ["reject"]);
     ctx.send(remote.signed("bob", "/ap/inbox", &remote.activity("bob", "Create", &remote.note("bob", "<p>x</p>"))))
         .await;
-    assert!(ctx.home(&yui).await.is_empty());
+    assert!(ctx.timeline(&yui).await.is_empty());
     // Lifted.
     ctx.rpc("UnblockRemoteAccount", Some(&yui), json!({ "actorUrl": remote.actor("bob") })).await.unwrap();
     ctx.follow_accepted(&yui, &remote, "bob").await;
@@ -337,12 +339,12 @@ async fn leaving_or_losing_the_account_ends_the_follows() {
     ctx.follow_accepted(&yui, &remote, "bob").await;
     ctx.send(remote.signed("bob", "/ap/inbox", &remote.activity("bob", "Create", &remote.note("bob", "<p>x</p>"))))
         .await;
-    assert_eq!(ctx.home(&yui).await.len(), 1);
+    assert_eq!(ctx.timeline(&yui).await.len(), 1);
 
     // bob's account is deleted on its server: its posts go.
     let gone = remote.activity("bob", "Delete", &json!(remote.actor("bob")));
     assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &gone)).await.status, 202);
-    assert!(ctx.home(&yui).await.is_empty());
+    assert!(ctx.timeline(&yui).await.is_empty());
     assert!(ctx.rpc("ListRemoteFollowing", Some(&yui), json!({})).await.unwrap()["accounts"].is_null());
 
     // yui turns federation off: every follow is undone.
@@ -351,5 +353,52 @@ async fn leaving_or_losing_the_account_ends_the_follows() {
     let mut kinds = ctx.deliver_all(&yui).await;
     kinds.sort();
     assert_eq!(kinds, ["undo_follow"], "carol is told; nobody followed yui");
-    assert!(ctx.home(&yui).await.is_empty());
+    assert!(ctx.timeline(&yui).await.is_empty());
+}
+
+/// Sends `count` posts of `name` to the shared inbox; how many the reader's timeline then holds.
+async fn flood(ctx: &Ctx, remote: &Remote, name: &str, count: usize) -> usize {
+    for i in 0..count {
+        let post = remote.activity(name, "Create", &remote.note(name, &format!("<p>{i}</p>")));
+        let answer = ctx.send(remote.signed(name, "/ap/inbox", &post)).await;
+        // Dropped posts are acknowledged too, so their server does not send them again.
+        assert_eq!(answer.status, 202);
+    }
+    ctx.timeline_len().await
+}
+
+#[tokio::test]
+async fn one_account_elsewhere_cannot_flood_the_timeline() {
+    // Per minute.
+    let ctx = start_with(FederationConfig { posts_per_actor_per_minute: 3, ..config() }).await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    // Names of this run only: the counts live in the shared cache for a day.
+    let loud = format!("loud{}", uuid::Uuid::now_v7().simple());
+    let quiet = format!("quiet{}", uuid::Uuid::now_v7().simple());
+    ctx.follow_accepted(&yui, &remote, &loud).await;
+    ctx.follow_accepted(&yui, &remote, &quiet).await;
+    ctx.set_reader(&yui);
+    let first = remote.note(&loud, "<p>first</p>");
+    ctx.send(remote.signed(&loud, "/ap/inbox", &remote.activity(&loud, "Create", &first))).await;
+    assert_eq!(flood(&ctx, &remote, &loud, 4).await, 3);
+    // An edit counts too.
+    let mut edited = first.clone();
+    edited["content"] = json!("<p>edited</p>");
+    ctx.send(remote.signed(&loud, "/ap/inbox", &remote.activity(&loud, "Update", &edited))).await;
+    assert!(!ctx.timeline(&yui).await.iter().any(|note| note["text"] == "edited"));
+    // Another account of the same server still gets through.
+    assert_eq!(flood(&ctx, &remote, &quiet, 1).await, 4);
+    // A deletion is never capped.
+    let tombstone = json!({ "id": first["id"], "type": "Tombstone" });
+    ctx.send(remote.signed(&loud, "/ap/inbox", &remote.activity(&loud, "Delete", &tombstone))).await;
+    assert_eq!(ctx.timeline_len().await, 3);
+
+    // Per day.
+    let ctx = start_with(FederationConfig { posts_per_actor_per_day: 2, ..config() }).await;
+    let yui = ctx.federating("yui").await;
+    let daily = format!("daily{}", uuid::Uuid::now_v7().simple());
+    ctx.follow_accepted(&yui, &remote, &daily).await;
+    ctx.set_reader(&yui);
+    assert_eq!(flood(&ctx, &remote, &daily, 4).await, 2);
 }

@@ -487,7 +487,7 @@ the rest of the fediverse ([`federation.md`](federation.md)).
 - People elsewhere follow it (accepted at once); the owner sees them and can
   remove or block them.
 - It follows accounts elsewhere, found by address: their public posts reach
-  its home timeline as text, marked as remote and read-only, reportable.
+  its following timeline as text, marked as remote and read-only, reportable.
   Blocks hold both ways.
 - Later: replies, likes and boosts coming in, moderation of other servers,
   media, profile fields, Misskey's extensions.

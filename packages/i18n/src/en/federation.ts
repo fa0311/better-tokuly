@@ -83,7 +83,7 @@ export default {
     blocked: "Blocked",
     bot: "Bot",
     openOnServer: "Open on its server",
-    postsHint: "Follow them and their public posts reach the Friends tab of your notes!",
+    postsHint: "Follow them and their public posts reach the Following tab of your notes!",
     offHint: "Turn federation on first to follow",
     followed: "Followed! Their posts arrive once their server accepts",
     unfollowed: "Unfollowed",

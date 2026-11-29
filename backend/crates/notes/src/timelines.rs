@@ -71,8 +71,8 @@ pub(crate) fn with_renotes(filter: &str, renoters: &str) -> String {
     )
 }
 
-/// A row of the home timeline before hydration.
-enum HomeRow {
+/// A row of a timeline that merges in posts from other servers, before hydration.
+enum MergedRow {
     Local(EntryRow),
     Remote(RemoteRow),
 }
@@ -136,8 +136,7 @@ impl Notes {
     }
 
     /// Notes, quotes and renotes by the viewer and their friends, plus the
-    /// replies those people wrote to each other, and the posts of the
-    /// accounts on other servers the viewer follows ([`crate::remote`]).
+    /// replies those people wrote to each other.
     pub(crate) async fn home_timeline(
         &self,
         viewer: &Viewer,
@@ -149,7 +148,18 @@ impl Notes {
             outside = channels::outside_unfollowed_channels("n"),
         );
         let sql = with_renotes(&filter, "= ANY($7)");
-        let local = self.fetch_entries(viewer, page, sql, viewer.me_and_friends()).await?;
+        self.entries(viewer, page, sql, viewer.me_and_friends()).await
+    }
+
+    /// A page of `local` rows (fetched for `page`) together with the posts
+    /// from other servers of the accounts the viewer follows there
+    /// ([`crate::remote`]): both newest first, muted words applied to both.
+    async fn with_remote(
+        &self,
+        viewer: &Viewer,
+        page: &Page,
+        local: Vec<EntryRow>,
+    ) -> AppResult<(Vec<TimelineEntry>, PageInfo)> {
         let remote = match viewer.id {
             Some(user_id) => self.remote_page(user_id, page.decode()?, page.fetch()).await?,
             None => Vec::new(),
@@ -158,7 +168,7 @@ impl Notes {
             return self.page_of(viewer, page, local).await;
         }
         // Both are newest first on time-ordered IDs: the page is the newest of the two together.
-        let mut rows: Vec<HomeRow> = Vec::with_capacity(local.len() + remote.len());
+        let mut rows: Vec<MergedRow> = Vec::with_capacity(local.len() + remote.len());
         let (mut local, mut remote) = (local.into_iter().peekable(), remote.into_iter().peekable());
         loop {
             let take_local = match (local.peek(), remote.peek()) {
@@ -168,20 +178,20 @@ impl Notes {
                 (None, None) => break,
             };
             rows.push(if take_local {
-                HomeRow::Local(local.next().unwrap())
+                MergedRow::Local(local.next().unwrap())
             } else {
-                HomeRow::Remote(remote.next().unwrap())
+                MergedRow::Remote(remote.next().unwrap())
             });
         }
         let info = page.finish(&mut rows, |row| match row {
-            HomeRow::Local(row) => row.entry_id,
-            HomeRow::Remote(row) => row.id,
+            MergedRow::Local(row) => row.entry_id,
+            MergedRow::Remote(row) => row.id,
         });
         let (mut local, mut remote) = (Vec::new(), Vec::new());
         for row in rows {
             match row {
-                HomeRow::Local(row) => local.push(row),
-                HomeRow::Remote(row) => remote.push(row),
+                MergedRow::Local(row) => local.push(row),
+                MergedRow::Remote(row) => remote.push(row),
             }
         }
         viewer.drop_newly_locked(&self.core, &mut local, |row| &row.note).await?;
@@ -212,7 +222,8 @@ impl Notes {
 
     /// Notes, quotes and renotes by the viewer and the accounts they follow
     /// (leaving out those they muted), plus the replies those people wrote
-    /// to each other.
+    /// to each other, and the posts of the accounts they follow on other
+    /// servers.
     pub(crate) async fn following_timeline(
         &self,
         viewer: &Viewer,
@@ -230,7 +241,8 @@ impl Notes {
             channels::outside_unfollowed_channels("n"),
         );
         let sql = with_renotes(&filter, "= ANY($7)");
-        self.entries(viewer, page, sql, people).await
+        let local = self.fetch_entries(viewer, page, sql, people).await?;
+        self.with_remote(viewer, page, local).await
     }
 
     /// Every note that is not a reply and that everyone may see.

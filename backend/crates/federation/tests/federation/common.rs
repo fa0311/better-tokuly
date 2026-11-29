@@ -134,6 +134,8 @@ pub struct Ctx {
     pub app: TestApp,
     pub fed: Federation,
     pub routes: Router,
+    /// Whose following timeline `timeline_len` counts.
+    reader: Mutex<Option<TestUser>>,
 }
 
 /// Federation on, loopback allowed (the fake server lives there).
@@ -160,7 +162,7 @@ pub async fn start_with(cfg: FederationConfig) -> Ctx {
     .await;
     let fed = domain.expect("register ran");
     let routes = fed.http_routes();
-    Ctx { app, fed, routes }
+    Ctx { app, fed, routes, reader: Mutex::default() }
 }
 
 /// An HTTP answer of the federation endpoints.
@@ -254,10 +256,22 @@ impl Ctx {
         kinds
     }
 
-    /// The notes of `user`'s home timeline, newest first.
-    pub async fn home(&self, user: &TestUser) -> Vec<Value> {
-        let page = self.notes("GetHomeTimeline", user, json!({})).await;
+    /// The notes of `user`'s following timeline, newest first.
+    pub async fn timeline(&self, user: &TestUser) -> Vec<Value> {
+        let page = self.notes("GetFollowingTimeline", user, json!({})).await;
         page["entries"].as_array().cloned().unwrap_or_default().into_iter().map(|entry| entry["note"].clone()).collect()
+    }
+
+    /// Makes `timeline_len` count `user`'s following timeline.
+    pub fn set_reader(&self, user: &TestUser) {
+        *self.reader.lock().unwrap() = Some(user.clone());
+    }
+
+    /// How many notes the reader's following timeline holds (first 100).
+    pub async fn timeline_len(&self) -> usize {
+        let reader = self.reader.lock().unwrap().clone().expect("set_reader first");
+        let page = self.notes("GetFollowingTimeline", &reader, json!({ "page": { "limit": 100 } })).await;
+        page["entries"].as_array().map_or(0, Vec::len)
     }
 
     /// `user` follows `name` of `remote`, and its server accepts.

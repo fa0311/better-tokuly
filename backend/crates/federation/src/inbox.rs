@@ -18,7 +18,10 @@
 //! - `Accept` and `Reject` of a Follow sent from here (`following`);
 //! - `Create` and `Update` of a public post (a `Note` or a poll) by the
 //!   signer itself, taken only while someone here has an accepted follow of
-//!   it, and `Delete` of such a post, always honoured;
+//!   it and only up to `posts_per_actor_per_minute` and `_per_day` of that
+//!   account (more are acknowledged, dropped and counted in
+//!   `tokuly.federation.posts_dropped`), and `Delete` of such a post, always
+//!   honoured;
 //! - `Block` of an account here, and its `Undo` (`following`);
 //! - `Delete` of the actor itself (its follows and posts go).
 //!
@@ -257,6 +260,12 @@ impl Federation {
         if !followed {
             return Ok((StatusCode::ACCEPTED, "nobody follows"));
         }
+        if let Some(cap) = self.over_post_cap(&signer.uri).await? {
+            // Taken as delivered, so its server does not send it again.
+            self.dropped_posts.add(1, &[opentelemetry::KeyValue::new("cap", cap)]);
+            tracing::info!(actor = %signer.uri, cap, "federation: post over the account's cap dropped");
+            return Ok((StatusCode::ACCEPTED, "dropped"));
+        }
         let post = self.post_of(signer, uri, object);
         let mut tx = self.core.db.begin().await?;
         let taken = self.timeline().store(&mut tx, &post, edit).await?;
@@ -264,7 +273,23 @@ impl Federation {
         Ok((StatusCode::ACCEPTED, if taken { "taken" } else { "ignored" }))
     }
 
-    /// A post as the home timelines show it.
+    /// Which cap a post of `actor_uri` is over, if any: posts per minute or
+    /// per day of that one account, apart from its server's inbox share.
+    async fn over_post_cap(&self, actor_uri: &str) -> AppResult<Option<&'static str>> {
+        for (cap, max, window) in [
+            ("minute", self.cfg.posts_per_actor_per_minute, Duration::from_secs(60)),
+            ("day", self.cfg.posts_per_actor_per_day, Duration::from_secs(24 * 3600)),
+        ] {
+            match self.core.cache.rate_limit(&format!("federation:posts:{cap}:{actor_uri}"), max, window).await {
+                Ok(()) => {}
+                Err(e) if e.reason == "RATE_LIMITED" => return Ok(Some(cap)),
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(None)
+    }
+
+    /// A post as the following timelines show it.
     fn post_of(&self, signer: &RemoteActor, uri: &str, object: &Value) -> RemotePost {
         let now = chrono::Utc::now();
         // Mastodon puts the content warning's line in `summary`.

@@ -70,8 +70,9 @@ them, and only:
   fetched: the post says it has some and links to its server.
 
 They are the notes domain's to keep (`tokuly_notes::remote`, handed over
-through a bridge in the same transaction), shown in the followers' home
-timelines marked as remote and read-only, under the readers' muted words.
+through a bridge in the same transaction), shown in the followers'
+following timelines (not among friends' notes) marked as remote and
+read-only, under the readers' muted words.
 Anyone signed in can report one (`SUBJECT_TYPE_NOTE`, no owner); a
 moderator's takedown hides it for good. The author's `Update` replaces it,
 its `Delete` removes it, the account's `Delete` removes all of them.
@@ -138,6 +139,10 @@ production) admits loopback addresses; private ranges stay refused.
   (its follows are rejected from then on); its server is told.
 - Following elsewhere: at most `TOKULY_FEDERATION_MAX_FOLLOWING` per account;
   30 lookups a minute and 60 follows, unfollows and blocks an hour.
+- Posts coming in: per account elsewhere at most
+  `TOKULY_FEDERATION_POSTS_PER_ACTOR_PER_MINUTE` and `_PER_DAY`, apart from
+  its server's inbox share; more are acknowledged, dropped and counted
+  (`tokuly.federation.posts_dropped`). Deletions are never capped.
 - Owners: 10 changes of the setting an hour, 3 key rotations a day.
 - Deliveries: retried with a fourfold growing delay up to
   `TOKULY_FEDERATION_MAX_ATTEMPTS`; any 4xx but 408 and 429 ends them. A

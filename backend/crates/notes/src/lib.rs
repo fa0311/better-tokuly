@@ -12,7 +12,7 @@
 //! - [`listed`]: the notes everyone may see, as plain data, for publishing
 //!   them to other servers (federation, through a bridge).
 //! - [`remote`]: posts from other servers the federation domain hands over
-//!   (through a bridge), shown in their readers' home timelines.
+//!   (through a bridge), shown in their readers' following timelines.
 //!
 //! # Map of the crate
 //!
@@ -26,7 +26,7 @@
 //! | [`posting`] | posting, deleting, changing visibility, pinning, link previews |
 //! | [`reactions`] | likes, renotes, view counting |
 //! | [`timelines`] | every list of notes, threads |
-//! | [`remote`] | posts from other servers: taking them, their readers, their place in the home timeline |
+//! | [`remote`] | posts from other servers: taking them, their readers, their place in the following timeline |
 //! | [`hashtags`] | the hashtag directory, trending, completion |
 //! | `hydrate` | note rows → the `Note` messages one viewer gets |
 //! | [`stories`], [`highlights`] | stories, their viewers and reactions, the archive, highlights |

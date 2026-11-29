@@ -82,7 +82,7 @@ impl PublicNotes for NotesForFederation {
 }
 
 /// Posts from other servers: federation decides what is taken, the notes
-/// domain keeps it for the home timelines (`tokuly_notes::remote`).
+/// domain keeps it for the following timelines (`tokuly_notes::remote`).
 struct PostsFromOtherServers;
 
 fn remote_author(author: &RemoteAuthor) -> tokuly_notes::remote::RemoteAuthor {

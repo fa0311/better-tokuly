@@ -5,7 +5,7 @@
 //! Only an account that federates follows out — never a minor, never one
 //! that is suspended (see `accounts`). A follow is `pending` until the
 //! other server accepts it, then `accepted`: from then on that account's
-//! public posts are taken (`inbox`) and reach the follower's home timeline
+//! public posts are taken (`inbox`) and reach the follower's following timeline
 //! ([`crate::RemoteTimeline`]). A `Reject`, an Undo, a block either way, the
 //! other account's `Delete` or this one leaving the fediverse ends it.
 //!
@@ -192,7 +192,7 @@ impl Federation {
     }
 
     /// Ends the follow of `actor_uri` by `user_id`, if there is one: the
-    /// posts leave the home timeline, and its server is told (`Undo`).
+    /// posts leave the following timeline, and its server is told (`Undo`).
     /// Hand the deliveries to `dispatch` after the commit.
     pub(crate) async fn end_follow(
         &self,

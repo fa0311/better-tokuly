@@ -1,5 +1,5 @@
 //! Posts from other servers (`tokuly_notes::remote`): taken only for
-//! someone who reads their author, in that reader's home timeline among the
+//! someone who reads their author, in that reader's following timeline among the
 //! local notes, muted words apply, reportable, taken down for good.
 mod common;
 
@@ -55,10 +55,11 @@ async fn reads(ctx: &Ctx, user: &TestUser, name: &str) {
     tx.commit().await.unwrap();
 }
 
-async fn home(ctx: &Ctx, user: &TestUser, limit: i32, cursor: &str) -> Value {
+/// A page of the following timeline.
+async fn timeline(ctx: &Ctx, user: &TestUser, limit: i32, cursor: &str) -> Value {
     ctx.app
         .call(
-            "tokuly.notes.v1.NoteService/GetHomeTimeline",
+            "tokuly.notes.v1.NoteService/GetFollowingTimeline",
             Some(user),
             &json!({ "page": { "limit": limit, "cursor": cursor } }),
         )
@@ -66,7 +67,7 @@ async fn home(ctx: &Ctx, user: &TestUser, limit: i32, cursor: &str) -> Value {
         .unwrap()
 }
 
-fn home_texts(page: &Value) -> Vec<String> {
+fn texts_of(page: &Value) -> Vec<String> {
     page["entries"]
         .as_array()
         .into_iter()
@@ -76,10 +77,10 @@ fn home_texts(page: &Value) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn posts_reach_their_readers_home_among_the_local_notes() {
+async fn posts_reach_their_readers_following_timeline_among_the_local_notes() {
     let ctx = start().await;
     let (me, friend, stranger) = (ctx.member("me").await, ctx.member("friend").await, ctx.member("stranger").await);
-    ctx.befriend(&me, &friend).await;
+    ctx.follow(&me, &friend).await;
     let name = unique("bob");
 
     // Nobody reads bob yet: nothing is taken.
@@ -99,21 +100,23 @@ async fn posts_reach_their_readers_home_among_the_local_notes() {
     tick().await;
     store(&ctx, &post(&name, "remote 2"), false).await;
 
-    let all = home(&ctx, &me, 10, "").await;
-    assert_eq!(home_texts(&all), ["remote 2 リンク", "local 2", "remote 1 リンク", "local 1"]);
+    let all = timeline(&ctx, &me, 10, "").await;
+    assert_eq!(texts_of(&all), ["remote 2 リンク", "local 2", "remote 1 リンク", "local 1"]);
     let remote_note = &all["entries"][0]["note"];
     assert_eq!(remote_note["remote"]["address"], format!("@{name}@m.example"));
     assert_eq!(remote_note["author"]["handle"], format!("{name}@m.example"));
     assert_eq!(remote_note["visibility"], "VISIBILITY_PUBLIC");
     assert!(remote_note["body"].to_string().contains("https://example.org/"));
     // Pages hold across both kinds.
-    let first_page = home(&ctx, &me, 3, "").await;
-    assert_eq!(home_texts(&first_page), ["remote 2 リンク", "local 2", "remote 1 リンク"]);
+    let first_page = timeline(&ctx, &me, 3, "").await;
+    assert_eq!(texts_of(&first_page), ["remote 2 リンク", "local 2", "remote 1 リンク"]);
     let cursor = first_page["page"]["nextCursor"].as_str().unwrap();
-    assert_eq!(home_texts(&home(&ctx, &me, 3, cursor).await), ["local 1"]);
-    // Not for anyone else.
-    assert!(!home_texts(&home(&ctx, &friend, 10, "").await).iter().any(|text| text.starts_with("remote")));
-    assert!(home_texts(&home(&ctx, &stranger, 10, "").await).is_empty());
+    assert_eq!(texts_of(&timeline(&ctx, &me, 3, cursor).await), ["local 1"]);
+    // Not among friends' notes, and not for anyone else.
+    let home: Value = ctx.app.call("tokuly.notes.v1.NoteService/GetHomeTimeline", Some(&me), &json!({})).await.unwrap();
+    assert!(!texts_of(&home).iter().any(|text| text.starts_with("remote")));
+    assert!(!texts_of(&timeline(&ctx, &friend, 10, "").await).iter().any(|text| text.starts_with("remote")));
+    assert!(texts_of(&timeline(&ctx, &stranger, 10, "").await).is_empty());
 
     // An edit, also not under another author's name.
     let mut edited = first.clone();
@@ -126,20 +129,20 @@ async fn posts_reach_their_readers_home_among_the_local_notes() {
     reads(&ctx, &me, "mallory").await;
     assert!(!store(&ctx, &forged, true).await);
     assert!(store(&ctx, &edited, true).await);
-    assert!(home_texts(&home(&ctx, &me, 10, "").await).contains(&"remote 1 直した".to_owned()));
+    assert!(texts_of(&timeline(&ctx, &me, 10, "").await).contains(&"remote 1 直した".to_owned()));
 
     // Deleted by its author: gone; by someone else: nothing happens.
     let mut tx = ctx.app.core.db.begin().await.unwrap();
     assert!(!remote::delete(&mut tx, &author("mallory").actor_uri, &first.uri).await.unwrap());
     assert!(remote::delete(&mut tx, &first.author.actor_uri, &first.uri).await.unwrap());
     tx.commit().await.unwrap();
-    assert_eq!(home_texts(&home(&ctx, &me, 10, "").await), ["remote 2 リンク", "local 2", "local 1"]);
+    assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await), ["remote 2 リンク", "local 2", "local 1"]);
 
     // Read no more: its posts leave, and the author goes once nobody reads it.
     let mut tx = ctx.app.core.db.begin().await.unwrap();
     remote::remove_reader(&mut tx, me.id, Some(&first.author.actor_uri)).await.unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(home_texts(&home(&ctx, &me, 10, "").await), ["local 2", "local 1"]);
+    assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await), ["local 2", "local 1"]);
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM note_remote_authors WHERE actor_uri = $1")
         .bind(&first.author.actor_uri)
         .fetch_one(&ctx.app.core.db)
@@ -168,8 +171,8 @@ async fn muted_words_reports_and_takedowns_apply() {
         )
         .await
         .unwrap();
-    let page = home(&ctx, &me, 10, "").await;
-    assert_eq!(home_texts(&page), ["ふつう リンク"]);
+    let page = timeline(&ctx, &me, 10, "").await;
+    assert_eq!(texts_of(&page), ["ふつう リンク"]);
     let id = page["entries"][0]["note"]["id"].as_str().unwrap().to_owned();
 
     // A subject for reports: whoever reads it, and anyone signed in (it is public on its server).
@@ -188,7 +191,7 @@ async fn muted_words_reports_and_takedowns_apply() {
         json!({ "subject_type": note as i32, "subject_id": id, "reason": "spam", "moderator_id": Uuid::now_v7() });
     ctx.notes.handle_event(event("admin.content.removed", removal.clone())).await.unwrap();
     ctx.notes.handle_event(event("admin.content.removed", removal)).await.unwrap();
-    assert!(home_texts(&home(&ctx, &me, 10, "").await).is_empty());
+    assert!(texts_of(&timeline(&ctx, &me, 10, "").await).is_empty());
     assert!(!store(&ctx, &kept, false).await);
     assert!(!store(&ctx, &kept, true).await);
     assert!(subjects.resolve_for_report(note, &id, Some(me.id)).await.is_err());

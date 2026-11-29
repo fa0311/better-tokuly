@@ -7,7 +7,7 @@
 //! by WebFinger and follow; its notes that everyone may see go to its
 //! followers' servers as signed deliveries, and nothing else leaves the
 //! server. It can follow accounts on other servers too: their public posts
-//! then reach its home timeline. `docs/federation.md` is the security model.
+//! then reach its following timeline. `docs/federation.md` is the security model.
 //!
 //! # For other domains
 //!
@@ -79,6 +79,8 @@ pub struct FederationInner {
     timeline: RwLock<Arc<dyn RemoteTimeline>>,
     /// The server's own key, once loaded (see `accounts`).
     instance_key: tokio::sync::OnceCell<Arc<keys::SigningKey>>,
+    /// `tokuly.federation.posts_dropped`: posts over an account's cap (`inbox`).
+    dropped_posts: opentelemetry::metrics::Counter<u64>,
 }
 
 /// The federation domain. Cheap to clone.
@@ -107,6 +109,12 @@ impl Federation {
             notes: RwLock::new(Arc::new(notes::NoNotes)),
             timeline: RwLock::new(Arc::new(notes::NoTimeline)),
             instance_key: tokio::sync::OnceCell::new(),
+            dropped_posts: opentelemetry::global::meter("tokuly")
+                .u64_counter("tokuly.federation.posts_dropped")
+                .with_description(
+                    "Posts from other servers dropped over their account's cap (attribute `cap`: minute, day)",
+                )
+                .build(),
             core,
             identity,
             cfg,
@@ -124,7 +132,7 @@ impl Federation {
         self.notes.read().clone()
     }
 
-    /// Connects the home timelines. Until this is called no post from
+    /// Connects the following timelines. Until this is called no post from
     /// another server is taken.
     pub fn set_remote_timeline(&self, timeline: Arc<dyn RemoteTimeline>) {
         *self.timeline.write() = timeline;
