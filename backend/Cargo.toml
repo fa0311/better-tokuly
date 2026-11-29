@@ -140,6 +140,9 @@ unicode-segmentation = "1.13"
 # HTML parsing (the spec's algorithm, html5ever) and the tree it builds.
 scraper = { version = "0.29", default-features = false }
 ego-tree = "0.11"
+# Subtitles: WebVTT by the specification's parser (Servo), SubRip and WebVTT writing (fasrt).
+servo-webvtt = "0.8"
+fasrt = { version = "0.5", default-features = false, features = ["std"] }
 # Unicode character properties (General_Category, Emoji).
 unicode-properties = "0.1"
 # Unicode properties by name (Bidi_Control, Default_Ignorable_Code_Point); already in the tree through url.
@@ -154,6 +157,8 @@ httpdate = "1"
 webfinger-rs = { version = "0.1", features = ["axum"] }
 # The Public Suffix List, compiled in and regenerated with each release; MIT OR Apache-2.0.
 psl = "2"
+# NodeInfo 2.x documents (schema and discovery types only, no HTTP client).
+actpub-nodeinfo = { version = "0.2", default-features = false }
 unicode-normalization = "0.1"
 # BCP 47 language tags (ICU4X); already in the tree through url.
 icu_locale_core = { version = "2.4", features = ["alloc"] }
@@ -165,7 +170,7 @@ lol_html = "3"
 # Small codecs: base62 numbers, "did you mean" distances, durations, media type extensions.
 base62 = "2.2"
 strsim = "0.11"
-humantime = "2.4"
+jiff = "1"
 mime2ext = "0.1"
 # Unicode's emoji list (sequences, skin tones, flags, keycaps).
 emojis = "0.9"
@@ -189,6 +194,8 @@ tracing-opentelemetry = "0.34"
 opentelemetry = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
 opentelemetry-otlp = { version = "0.33", features = ["grpc-tonic"] }
+# Request metrics of the HTTP server (OpenTelemetry HTTP semantic conventions).
+opentelemetry-instrumentation-tower = { version = "0.19", features = ["axum"] }
 
 # ── misc ──
 dashmap = "6.2"

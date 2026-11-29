@@ -36,6 +36,8 @@
 //! | `delivery` | the deliveries: signing, sending, retries |
 //! | `http` | the plain HTTP endpoints (WebFinger, actors, outbox, inboxes, notes) |
 //! | `service`, `admin_svc` | `FederationService` and the staff's `FederationAdminService`, thin handlers |
+//! | `reports` | accounts elsewhere as reportable subjects; a moderator's removal suspends one |
+//! | `nodeinfo` | NodeInfo 2.1 (`actpub-nodeinfo`): what this server says of itself |
 //! | `cleanup`, `workers` | account deletion, the data export; background work |
 use std::{ops::Deref, sync::Arc};
 
@@ -57,16 +59,18 @@ mod inbox;
 pub mod instances;
 mod interactions;
 pub mod keys;
+mod nodeinfo;
 pub mod notes;
 mod publishing;
 pub mod remote;
+mod reports;
 mod service;
 pub mod signatures;
 mod workers;
 
 pub use config::FederationConfig;
 pub use delivery::DELIVER_JOB;
-pub use notes::{PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
+pub use notes::{PublicNote, PublicNotes, RemoteAuthor, RemoteImage, RemotePost, RemoteTimeline};
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
 pub const SEALED: &[tokuly_core::rekey::Sealed] = &[
@@ -88,6 +92,8 @@ pub struct FederationInner {
     instance_key: tokio::sync::OnceCell<Arc<keys::SigningKey>>,
     /// `tokuly.federation.posts_dropped`: posts over an account's cap (`inbox`).
     dropped_posts: opentelemetry::metrics::Counter<u64>,
+    /// `tokuly.federation.deliveries.waiting` (`delivery`), measured by the retry sweep.
+    waiting_deliveries: opentelemetry::metrics::Gauge<u64>,
 }
 
 /// The federation domain. Cheap to clone.
@@ -122,11 +128,18 @@ impl Federation {
                     "Posts from other servers dropped over their account's cap (attribute `cap`: minute, day)",
                 )
                 .build(),
+            waiting_deliveries: opentelemetry::global::meter("tokuly")
+                .u64_gauge("tokuly.federation.deliveries.waiting")
+                .with_description(
+                    "Deliveries to other servers waiting to be sent (attribute `status`: pending, retrying)",
+                )
+                .build(),
             core,
             identity,
             cfg,
         }));
         federation.core.exporters.register(Arc::new(cleanup::FederationExporter(federation.clone())));
+        reports::register(&federation);
         Ok(federation)
     }
 
