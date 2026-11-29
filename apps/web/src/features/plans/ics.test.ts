@@ -3,7 +3,7 @@ import { buildIcs } from "./ics";
 
 const NOW = new Date(Date.UTC(2026, 10, 22, 3, 0, 0));
 
-describe("buildIcs", async () => {
+describe("buildIcs", () => {
   it("writes a timed event in UTC, an hour long when it has no end", async () => {
     const text = await buildIcs(
       [{ uid: "plan-1", title: "カラオケ", start: new Date(Date.UTC(2026, 11, 24, 9, 30)) }],
