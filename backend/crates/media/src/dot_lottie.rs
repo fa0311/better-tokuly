@@ -4,7 +4,10 @@
 //! would exhaust the memory of every tab that shows it. The archive is read
 //! with the `zip` crate: its central directory first (entry count, declared
 //! sizes), then every entry is unpacked into nothing through a capped reader,
-//! since the declared sizes are the uploader's word.
+//! since the declared sizes are the uploader's word. The archive must also
+//! read the same to every unzipper: local headers that agree with the
+//! central directory, no entries hidden from it or overlapping, no
+//! duplicate names, and no name that points outside the archive (`../`).
 use std::io::{self, Cursor, Read};
 
 use zip::ZipArchive;
@@ -31,6 +34,9 @@ pub(crate) enum Refused {
 /// Checks a dotLottie archive and everything it unpacks to.
 pub(crate) fn check(bytes: &[u8]) -> Result<(), Refused> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| Refused::NotDotLottie)?;
+    // An app that reads the local headers in order (a streaming unzipper)
+    // would otherwise unpack what the checks below never see.
+    archive.validate_header_consistency().map_err(|_| Refused::NotDotLottie)?;
     if archive.index_for_name("manifest.json").is_none() {
         return Err(Refused::NotDotLottie);
     }
@@ -47,7 +53,11 @@ pub(crate) fn check(bytes: &[u8]) -> Result<(), Refused> {
     let mut unpacked = 0u64;
     for index in 0..archive.len() {
         let entry = archive.by_index(index).map_err(|_| Refused::NotDotLottie)?;
-        let json = entry.name().map_err(|_| Refused::NotDotLottie)?.ends_with(".json");
+        let name = entry.name().map_err(|_| Refused::NotDotLottie)?;
+        if entry.enclosed_name().is_none() || name.starts_with('/') || name.contains('\\') {
+            return Err(Refused::NotDotLottie);
+        }
+        let json = name.ends_with(".json");
         let limit = if json { MAX_ANIMATION_BYTES } else { allowed };
         let cap = limit.min(allowed - unpacked);
         let size = io::copy(&mut entry.take(cap + 1), &mut io::sink()).map_err(|_| Refused::NotDotLottie)?;
@@ -116,6 +126,19 @@ mod tests {
         assert_eq!(check(b"PK\x03\x04....manifest.json...."), Err(Refused::NotDotLottie));
         assert_eq!(check(b"manifest.json"), Err(Refused::NotDotLottie));
         assert_eq!(check(&archive(&[("other.json", b"{}".to_vec())])), Err(Refused::NotDotLottie));
+        // Names that leave the archive.
+        for name in ["../a.json", "/etc/a.json", "images\\..\\..\\a.png"] {
+            let outside = archive(&[("manifest.json", b"{}".to_vec()), (name, b"{}".to_vec())]);
+            assert_eq!(check(&outside), Err(Refused::NotDotLottie), "{name}");
+        }
+        // Two entries of one name: unzippers disagree on which one counts.
+        let mut twice = archive(&[("manifest.json", b"{}".to_vec()), ("manifesX.json", b"{}".to_vec())]);
+        for at in 0..twice.len() - 8 {
+            if &twice[at..at + 8] == b"manifesX" {
+                twice[at + 7] = b't';
+            }
+        }
+        assert_eq!(check(&twice), Err(Refused::NotDotLottie));
     }
 
     #[test]
