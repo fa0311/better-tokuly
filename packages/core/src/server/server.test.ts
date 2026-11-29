@@ -15,6 +15,15 @@ describe("serverAddress", () => {
     });
   });
 
+  it("reads an address typed full-width by a Japanese keyboard", () => {
+    expect(serverAddress("ｔｏｋｕｌｙ．ｅｘａｍｐｌｅ", release)).toEqual({
+      origin: "https://tokuly.example",
+    });
+    expect(serverAddress("１０．０．２．２：５３０００", dev)).toEqual({
+      origin: "http://10.0.2.2:53000",
+    });
+  });
+
   it("refuses what is not a server", () => {
     for (const input of [
       "",
