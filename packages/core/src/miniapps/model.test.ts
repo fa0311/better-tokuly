@@ -201,7 +201,7 @@ describe("requestSignIn", () => {
       ["MINI_APP_SCOPE_NOT_GRANTED", "CONSENT_DENIED"],
       ["CODE_CHALLENGE_INVALID", "INVALID_REQUEST"],
       ["MINI_APP_NOT_FOUND", "UNAVAILABLE"],
-    ])
+    ] as const)
       expect(await requestSignIn(refused(reason), ID, "c"), reason).toMatchObject({ error: code });
   });
 });
