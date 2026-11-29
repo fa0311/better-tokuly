@@ -16,6 +16,7 @@ export const LICENSES = {
   ISC: "https://opensource.org/license/isc-license-txt",
   "Apache-2.0": "https://www.apache.org/licenses/LICENSE-2.0",
   "BSD-3-Clause": "https://opensource.org/license/bsd-3-clause",
+  "Unicode-3.0": "https://www.unicode.org/license.txt",
 } as const;
 
 export type License = keyof typeof LICENSES;
@@ -51,6 +52,13 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           licenses: ["BSD-3-Clause"],
           package: "@protomaps/basemaps",
           use: "mapStyle",
+        },
+        {
+          name: "Unicode CLDR",
+          url: "https://cldr.unicode.org/",
+          holder: "© 1991-2025 Unicode, Inc.",
+          licenses: ["Unicode-3.0"],
+          use: "emojiNames",
         },
         {
           name: "GeoNames",
@@ -147,6 +155,13 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "@formatjs/intl-localematcher",
           "https://formatjs.github.io/",
           "MIT",
+        ),
+        library("Emojibase data", "emojibase-data", "https://emojibase.dev/", "MIT"),
+        library(
+          "Polyline codec",
+          "@googlemaps/polyline-codec",
+          "https://github.com/googlemaps/js-polyline-codec",
+          "Apache-2.0",
         ),
         library("H3", "h3-js", "https://h3geo.org/", "Apache-2.0"),
         library("hls.js", "hls.js", "https://github.com/video-dev/hls.js", "Apache-2.0"),
@@ -269,6 +284,8 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "https://github.com/dcastil/tailwind-merge",
           "MIT",
         ),
+        library("Turf circle", "@turf/circle", "https://turfjs.org/", "MIT"),
+        library("Turf distance", "@turf/distance", "https://turfjs.org/", "MIT"),
         library("unified", "unified", "https://unifiedjs.com/", "MIT"),
         library("Valibot", "valibot", "https://valibot.dev/", "MIT"),
         library("use-debounce", "use-debounce", "https://github.com/xnimorz/use-debounce", "MIT"),
