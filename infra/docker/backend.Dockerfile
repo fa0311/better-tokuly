@@ -28,7 +28,8 @@ COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
 # cached apart from the toolchain and the build.
 FROM toolchain AS about
 ARG CARGO_ABOUT_VERSION
-RUN cargo install cargo-about --version "${CARGO_ABOUT_VERSION}" --locked
+# The binary is behind the `cli` feature (without it, nothing is installed and the copy below fails).
+RUN cargo install cargo-about --version "${CARGO_ABOUT_VERSION}" --locked --features cli
 
 # The build is split into layers that change at different rates, so that a
 # layer cache (CI keeps one in the registry) skips what did not change:
