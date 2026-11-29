@@ -40,6 +40,7 @@
     "@tokuly/realtime": "workspace:*",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
+    "date-fns": "4.4.0",
     "h3-js": "catalog:",
     "hls.js": "catalog:",
     "i18next": "catalog:",
@@ -54,6 +55,8 @@
     "qrcode": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "react-easy-crop": "^6.2.5",
+    "react-hotkeys-hook": "^5.4.0",
     "react-i18next": "catalog:",
     "react-markdown": "10.1.0",
     "remark-breaks": "4.0.0",
@@ -66,6 +69,7 @@
     "use-debounce": "catalog:",
     "valibot": "catalog:",
     "workbox-window": "7.4.1",
+    "yet-another-react-lightbox": "^3.33.1",
     "zustand": "catalog:"
   },
   "devDependencies": {
