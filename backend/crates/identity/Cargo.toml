@@ -27,6 +27,7 @@ uuid.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 url.workspace = true
+cookie.workspace = true
 clap.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
@@ -38,10 +39,10 @@ rand.workspace = true
 reqwest.workspace = true
 unicode-segmentation.workspace = true
 unicode-normalization.workspace = true
-regex.workspace = true
 anyhow.workspace = true
 http.workspace = true
 axum.workspace = true
+unicode-security.workspace = true
 askama.workspace = true
 
 [dev-dependencies]

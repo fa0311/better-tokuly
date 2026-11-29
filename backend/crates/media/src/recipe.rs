@@ -178,7 +178,9 @@ pub fn max_duration_seconds(cfg: &MediaConfig, purpose: AssetPurpose) -> Option<
 /// [`max_duration_seconds`] for an asset of `kind`: only video and audio
 /// have a duration.
 pub fn max_duration_of(cfg: &MediaConfig, purpose: AssetPurpose, kind: AssetKind) -> Option<i64> {
-    matches!(kind, AssetKind::ASSET_KIND_VIDEO | AssetKind::ASSET_KIND_AUDIO).then(|| max_duration_seconds(cfg, purpose)).flatten()
+    matches!(kind, AssetKind::ASSET_KIND_VIDEO | AssetKind::ASSET_KIND_AUDIO)
+        .then(|| max_duration_seconds(cfg, purpose))
+        .flatten()
 }
 
 /// The `attrs` a new asset row starts with: the duration limit it was
@@ -337,14 +339,10 @@ fn sniff_subtitle(prefix: &[u8]) -> Option<&'static str> {
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     let counter = lines.next()?;
     let timing = lines.next()?;
-    let is_cue = counter.bytes().all(|b| b.is_ascii_digit()) && timing.contains("-->") && timing.starts_with(|c: char| c.is_ascii_digit());
+    let is_cue = counter.bytes().all(|b| b.is_ascii_digit())
+        && timing.contains("-->")
+        && timing.starts_with(|c: char| c.is_ascii_digit());
     is_cue.then_some("application/x-subrip")
-}
-
-/// A dotLottie file is a ZIP archive with a `manifest.json` entry. The whole
-/// file is checked: entry names of a ZIP are stored uncompressed.
-pub fn is_dot_lottie(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"PK\x03\x04") && bytes.windows(13).any(|w| w == b"manifest.json")
 }
 
 /// Lowercase extension of a file name, limited to short alphanumeric ones
@@ -392,7 +390,10 @@ mod tests {
     #[test]
     fn subtitles_are_recognised_by_their_first_cue() {
         assert_eq!(sniff(b"WEBVTT\n\n00:00.000 --> 00:01.000\nhi").content_type, "text/vtt");
-        assert_eq!(sniff("\u{feff}1\r\n00:00:01,000 --> 00:00:02,000\r\nこんにちは".as_bytes()).content_type, "application/x-subrip");
+        assert_eq!(
+            sniff("\u{feff}1\r\n00:00:01,000 --> 00:00:02,000\r\nこんにちは".as_bytes()).content_type,
+            "application/x-subrip"
+        );
         assert_eq!(sniff(b"just some notes --> not a cue").class, ContentClass::Other);
     }
 
@@ -426,7 +427,13 @@ mod tests {
     #[test]
     fn comment_images_emoji_and_community_art_have_limits_and_sizes_of_their_own() {
         use AssetPurpose::*;
-        let cfg = MediaConfig { max_comment_image_mb: 7, max_emoji_mb: 3, max_avatar_mb: 5, max_image_mb: 40, ..MediaConfig::default() };
+        let cfg = MediaConfig {
+            max_comment_image_mb: 7,
+            max_emoji_mb: 3,
+            max_avatar_mb: 5,
+            max_image_mb: 40,
+            ..MediaConfig::default()
+        };
         let max = |purpose| max_bytes(&cfg, purpose, ContentClass::Image);
         assert_eq!(max(ASSET_PURPOSE_COMMENT_IMAGE), Some(megabytes(7)), "not the notes' or the chat's limit");
         assert_eq!(max(ASSET_PURPOSE_CUSTOM_EMOJI), Some(megabytes(3)), "not the stamps' limit");
@@ -440,7 +447,9 @@ mod tests {
         assert_eq!(largest_image_edge(ASSET_PURPOSE_CUSTOM_EMOJI), 256);
         assert_eq!(largest_image_edge(ASSET_PURPOSE_COMMUNITY_ICON), 512);
         assert_eq!(largest_image_edge(ASSET_PURPOSE_COMMENT_IMAGE), 1024);
-        for full in [ASSET_PURPOSE_COMMUNITY_BANNER, ASSET_PURPOSE_NOTE_IMAGE, ASSET_PURPOSE_STAMP, ASSET_PURPOSE_AVATAR] {
+        for full in
+            [ASSET_PURPOSE_COMMUNITY_BANNER, ASSET_PURPOSE_NOTE_IMAGE, ASSET_PURPOSE_STAMP, ASSET_PURPOSE_AVATAR]
+        {
             assert_eq!(largest_image_edge(full), 2048, "{full:?}");
         }
         assert_eq!(largest_animation_edge(ASSET_PURPOSE_CUSTOM_EMOJI), 256);
@@ -525,10 +534,4 @@ mod tests {
         assert_eq!(extension_of("noext"), "");
     }
 
-    #[test]
-    fn dot_lottie_needs_a_manifest() {
-        assert!(is_dot_lottie(b"PK\x03\x04....manifest.json...."));
-        assert!(!is_dot_lottie(b"PK\x03\x04....other.json...."));
-        assert!(!is_dot_lottie(b"manifest.json"));
-    }
 }

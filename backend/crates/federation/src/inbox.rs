@@ -36,13 +36,13 @@ use tokuly_core::prelude::*;
 
 use crate::{
     Federation, RemotePost,
+    as2::{self, id_of, ids_of, is_public, time_of},
     delivery::{self, Outgoing},
-    documents::{self, PUBLIC},
-    html,
+    documents, html,
     instances::Policy,
     interactions::{Incoming, Kind, MAX_MENTIONS, MENTIONS_READ},
     remote::{FetchError, RemoteActor, authority},
-    signatures::SignedRequest,
+    signatures::{SignedRequest, Verified},
 };
 
 /// The largest activity accepted.
@@ -70,31 +70,10 @@ pub(crate) struct Delivered<'a> {
     pub client_ip: Option<String>,
 }
 
-/// The ID an activity field names, as a string or as an object with an `id`.
-fn id_of(value: &Value) -> Option<&str> {
-    value.as_str().or_else(|| value["id"].as_str())
-}
-
-/// The IDs an addressing field (`to`, `cc`) names.
-fn addressed(value: &Value) -> Vec<&str> {
-    match value {
-        Value::Array(items) => items.iter().filter_map(id_of).collect(),
-        other => id_of(other).into_iter().collect(),
-    }
-}
-
-/// Whether a post is addressed to everyone (to or cc the public collection).
-fn is_public(object: &Value) -> bool {
-    [&object["to"], &object["cc"]]
-        .into_iter()
-        .flat_map(addressed)
-        .any(|id| matches!(id, PUBLIC | "as:Public" | "Public"))
-}
-
-/// A time another server gave, if it is one.
-fn time_of(value: &Value) -> Option<Time> {
-    chrono::DateTime::parse_from_rfc3339(value.as_str()?).ok().map(|time| time.with_timezone(&chrono::Utc))
-}
+/// The activities understood here; the actor types an `Update` may be of.
+const ACTIVITIES: &[&str] =
+    &["Follow", "Undo", "Like", "Announce", "Accept", "Reject", "Block", "Create", "Update", "Delete"];
+const ACTORS: &[&str] = &["Person", "Service", "Application", "Group", "Organization"];
 
 /// The longest content-warning line kept.
 const MAX_WARNING_CHARS: usize = 100;
@@ -121,6 +100,7 @@ impl Federation {
         let now = chrono::Utc::now();
         let signed = SignedRequest::read(
             request.method,
+            &self.urls.origin(),
             request.path_and_query,
             request.host,
             request.headers,
@@ -132,8 +112,7 @@ impl Federation {
         if !request.host.is_some_and(|host| self.urls.is_host(host)) {
             return Err((StatusCode::UNAUTHORIZED, "host"));
         }
-        let activity: Value =
-            serde_json::from_slice(request.body).map_err(|_| (StatusCode::BAD_REQUEST, "not JSON"))?;
+        let activity = as2::parse(request.body).map_err(|_| (StatusCode::BAD_REQUEST, "not ActivityStreams"))?;
         let actor_uri = activity["actor"].as_str().ok_or((StatusCode::BAD_REQUEST, "no actor"))?.to_owned();
         let actor_url = self.check_remote_url(&actor_uri).map_err(|_| (StatusCode::BAD_REQUEST, "actor"))?;
         let host = authority(&actor_url).ok_or((StatusCode::BAD_REQUEST, "actor"))?;
@@ -149,10 +128,11 @@ impl Federation {
         if key_host.as_deref() != Some(host.as_str()) {
             return Err((StatusCode::UNAUTHORIZED, "key"));
         }
-        let is_self_delete = activity["type"] == "Delete" && id_of(&activity["object"]) == Some(actor_uri.as_str());
+        let is_self_delete =
+            as2::has_type(&activity, "Delete") && id_of(&activity["object"]) == Some(actor_uri.as_str());
         let requester = request.client_ip.as_deref();
-        let signer = match self.verified_signer(&signed, requester).await {
-            Ok(signer) => signer,
+        let (signer, verified) = match self.verified_signer(&signed, requester).await {
+            Ok(found) => found,
             // An account that is gone cannot show its key any more: nothing to undo.
             Err(_) if is_self_delete => return Ok((StatusCode::ACCEPTED, "unknown actor")),
             Err(answer) => return Err(answer),
@@ -164,7 +144,7 @@ impl Federation {
         let first = self
             .core
             .cache
-            .set_nx(&format!("federation:seen:{}", signed.replay_key()), "1", REPLAY_MEMORY)
+            .set_nx(&format!("federation:seen:{}", verified.replay_key()), "1", REPLAY_MEMORY)
             .await
             .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "try again"))?;
         if !first {
@@ -186,32 +166,38 @@ impl Federation {
         })
     }
 
-    /// The actor whose key made the signature.
-    async fn verified_signer(&self, signed: &SignedRequest, requester: Option<&str>) -> Result<RemoteActor, Answer> {
+    /// The actor whose key made the signature, and the request as verified.
+    async fn verified_signer(
+        &self,
+        signed: &SignedRequest,
+        requester: Option<&str>,
+    ) -> Result<(RemoteActor, Verified), Answer> {
         let unverified = |e: FetchError| {
             tracing::debug!(error = %e, key = %signed.key_id, "federation: key not had");
             (StatusCode::UNAUTHORIZED, "key")
         };
         let actor = self.actor_for_key(&signed.key_id, false, requester).await.map_err(unverified)?;
-        if signed.verify(&actor.public_key_pem) {
-            return Ok(actor);
+        if let Some(verified) = signed.verify(&actor.public_key_pem) {
+            return Ok((actor, verified));
         }
         if chrono::Utc::now() - actor.fetched_at < REFETCH_AFTER {
             return Err((StatusCode::UNAUTHORIZED, "signature"));
         }
         let actor = self.actor_for_key(&signed.key_id, true, requester).await.map_err(unverified)?;
-        if signed.verify(&actor.public_key_pem) { Ok(actor) } else { Err((StatusCode::UNAUTHORIZED, "signature")) }
+        match signed.verify(&actor.public_key_pem) {
+            Some(verified) => Ok((actor, verified)),
+            None => Err((StatusCode::UNAUTHORIZED, "signature")),
+        }
     }
 
     async fn act(&self, inbox_of: Option<Uuid>, signer: &RemoteActor, activity: &Value) -> AppResult<Answer> {
         let object = &activity["object"];
-        match activity["type"].as_str() {
+        let undone = as2::type_among(object, &["Block", "Like", "Announce", "Follow"]);
+        match as2::type_among(activity, ACTIVITIES) {
             Some("Follow") => self.followed(inbox_of, signer, activity).await,
-            Some("Undo") if object["type"] == "Block" => self.blocked_by(signer, id_of(&object["object"]), false).await,
-            Some("Undo") if matches!(object["type"].as_str(), Some("Like" | "Announce")) => {
-                self.undone(signer, object).await
-            }
-            Some("Undo") if object["type"] == "Follow" => self.unfollowed(signer, activity).await,
+            Some("Undo") if undone == Some("Block") => self.blocked_by(signer, id_of(&object["object"]), false).await,
+            Some("Undo") if matches!(undone, Some("Like" | "Announce")) => self.undone(signer, object).await,
+            Some("Undo") if undone == Some("Follow") => self.unfollowed(signer, activity).await,
             // Only an ID: a follow, or a like or boost, of this actor's.
             Some("Undo") if object.is_string() => match self.unfollowed(signer, activity).await? {
                 (_, "ignored") => self.undone(signer, object).await,
@@ -242,9 +228,7 @@ impl Federation {
             Some("Reject") => self.follow_answered(signer, activity, false).await,
             Some("Block") => self.blocked_by(signer, id_of(object), true).await,
             Some("Create") => self.posted(signer, object, false).await,
-            Some("Update") if object["type"] != "Person" && object["type"] != "Service" => {
-                self.posted(signer, object, true).await
-            }
+            Some("Update") if as2::type_among(object, ACTORS).is_none() => self.posted(signer, object, true).await,
             Some("Delete") if id_of(object) == Some(signer.uri.as_str()) => {
                 // The account is gone on its server: so are its follows and posts.
                 let mut tx = self.core.db.begin().await?;
@@ -274,7 +258,7 @@ impl Federation {
     /// `Create` (or, `edit`, `Update`) of a post: taken when it is the
     /// signer's own, public, not a reply, and someone here follows the signer.
     async fn posted(&self, signer: &RemoteActor, object: &Value, edit: bool) -> AppResult<Answer> {
-        if !matches!(object["type"].as_str(), Some("Note" | "Question")) {
+        if as2::type_among(object, &["Note", "Question"]).is_none() {
             return Ok((StatusCode::ACCEPTED, "ignored"));
         }
         let Some(uri) = object["id"].as_str().filter(|uri| uri.len() <= 2048) else {
@@ -282,10 +266,7 @@ impl Federation {
         };
         let on_host =
             self.check_remote_url(uri).ok().and_then(|url| authority(&url)).as_deref() == Some(signer.host.as_str());
-        let by_signer = match &object["attributedTo"] {
-            Value::Array(items) => items.iter().filter_map(id_of).any(|id| id == signer.uri),
-            other => id_of(other) == Some(signer.uri.as_str()),
-        };
+        let by_signer = ids_of(&object["attributedTo"]).contains(&signer.uri.as_str());
         if !on_host || !by_signer {
             return Ok((StatusCode::BAD_REQUEST, "not the signer's post"));
         }
@@ -331,7 +312,7 @@ impl Federation {
     /// author hears of it), mentions of accounts here (at most
     /// [`MAX_MENTIONS`], each once, the replied-to author not twice).
     async fn replied_or_mentioned(&self, signer: &RemoteActor, uri: &str, object: &Value) -> AppResult<()> {
-        let text = html::read_post(object["content"].as_str().unwrap_or_default(), &signer.host).plain;
+        let text = html::read_post(as2::text(object, "content").map_or("", |(text, _)| text), &signer.host).plain;
         let url = self.original_url(signer, uri, object);
         let reply_to = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent));
         let mut told = Vec::new();
@@ -351,17 +332,13 @@ impl Federation {
                 .await?;
             told.extend(author);
         }
-        let mentioned: Vec<Uuid> = match &object["tag"] {
-            Value::Array(tags) => tags.iter().collect::<Vec<_>>(),
-            tag @ Value::Object(_) => vec![tag],
-            _ => Vec::new(),
-        }
-        .into_iter()
-        .filter(|tag| tag["type"] == "Mention")
-        .filter_map(|tag| tag["href"].as_str().and_then(|href| self.urls.actor_id(href)))
-        // A post naming thousands of made-up accounts here costs a few lookups, not thousands.
-        .take(MENTIONS_READ)
-        .collect();
+        let mentioned: Vec<Uuid> = as2::values(&object["tag"])
+            .into_iter()
+            .filter(|tag| as2::has_type(tag, "Mention"))
+            .filter_map(|tag| id_of(tag).and_then(|href| self.urls.actor_id(href)))
+            // A post naming thousands of made-up accounts here costs a few lookups, not thousands.
+            .take(MENTIONS_READ)
+            .collect();
         let mut mentions = 0;
         for actor_id in mentioned {
             if mentions == MAX_MENTIONS {
@@ -411,32 +388,29 @@ impl Federation {
     /// Where a post can be read on its author's server: its `url` when that
     /// is there (a page elsewhere is not it), its ID otherwise.
     fn original_url(&self, signer: &RemoteActor, uri: &str, object: &Value) -> String {
-        match &object["url"] {
-            Value::Array(items) => items.iter().find_map(|item| item.as_str().or_else(|| item["href"].as_str())),
-            other => other.as_str().or_else(|| other["href"].as_str()),
-        }
-        .and_then(|url| self.check_remote_url(url).ok())
-        .filter(|url| authority(url).as_deref() == Some(signer.host.as_str()))
-        .map(|url| url.to_string())
-        .unwrap_or_else(|| uri.to_owned())
+        as2::urls(object)
+            .into_iter()
+            .filter_map(|url| self.check_remote_url(url).ok())
+            .find(|url| authority(url).as_deref() == Some(signer.host.as_str()))
+            .map(|url| url.to_string())
+            .unwrap_or_else(|| uri.to_owned())
     }
 
     /// A post as the following timelines show it.
     fn post_of(&self, signer: &RemoteActor, uri: &str, object: &Value) -> RemotePost {
         let now = chrono::Utc::now();
         // Mastodon puts the content warning's line in `summary`.
-        let warning =
-            object["summary"].as_str().map(|line| html::plain(line, MAX_WARNING_CHARS)).filter(|line| !line.is_empty());
+        let warning = as2::text(object, "summary")
+            .map(|(line, _)| html::plain(line, MAX_WARNING_CHARS))
+            .filter(|line| !line.is_empty());
         let content_warning = match (warning, object["sensitive"].as_bool() == Some(true)) {
             (Some(line), _) => Some(line),
             (None, true) => Some(String::new()),
             (None, false) => None,
         };
-        let text = html::read_post(object["content"].as_str().unwrap_or_default(), &signer.host);
+        let text = html::read_post(as2::text(object, "content").map_or("", |(text, _)| text), &signer.host);
         let url = self.original_url(signer, uri, object);
-        let language = object["contentMap"]
-            .as_object()
-            .and_then(|languages| languages.keys().next())
+        let language = as2::language(object, "content")
             .map(|language| language.split('-').next().unwrap_or_default().to_ascii_lowercase())
             .filter(|language| language.len() == 2 && language.chars().all(|c| c.is_ascii_lowercase()))
             .unwrap_or_default();
