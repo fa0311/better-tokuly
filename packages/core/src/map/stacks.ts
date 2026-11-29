@@ -28,8 +28,12 @@ export interface PinStack {
  * a stack.
  */
 export function pinStacks(pins: StackPin[], zoom: number): PinStack[] {
+  const level = Math.floor(zoom);
   const index = new Supercluster<{ id: string }>({
-    radius: STACK_POINTS,
+    // supercluster keeps one level per whole zoom. The map is shown 2^(zoom - level) times
+    // larger than that level, so the radius there is that much smaller: 46 points on screen
+    // at the zoom the map is at, not up to twice that just below the next whole zoom.
+    radius: STACK_POINTS / 2 ** (zoom - level),
     extent: 512,
     maxZoom: CLOSEST_ZOOM,
     minPoints: 2,
@@ -41,7 +45,7 @@ export function pinStacks(pins: StackPin[], zoom: number): PinStack[] {
       properties: { id: pin.id },
     })),
   );
-  return index.getClusters([-180, -90, 180, 90], Math.floor(zoom)).flatMap((feature) => {
+  return index.getClusters([-180, -90, 180, 90], level).flatMap((feature) => {
     if (!("cluster" in feature.properties)) return [];
     const cluster = feature.properties.cluster_id;
     const [lng = 0, lat = 0] = feature.geometry.coordinates;
