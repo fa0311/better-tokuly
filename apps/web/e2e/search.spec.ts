@@ -90,11 +90,11 @@ async function arrowTo(page: Page, option: ReturnType<Page["getByRole"]>): Promi
   await expect(option).toBeVisible();
   for (
     let presses = 0;
-    presses < 12 && (await option.getAttribute("aria-selected")) !== "true";
+    presses < 12 && (await option.getAttribute("data-highlighted")) === null;
     presses++
   )
     await page.keyboard.press("ArrowDown");
-  await expect(option).toHaveAttribute("aria-selected", "true");
+  await expect(option).toHaveAttribute("data-highlighted");
 }
 
 test.describe("searching", () => {
