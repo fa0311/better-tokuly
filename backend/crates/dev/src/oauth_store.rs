@@ -540,20 +540,30 @@ impl OAuthStore {
 
     /// The grant behind a refresh token, without touching it: what the HTTP
     /// edge checks before the library redeems it.
-    pub async fn refresh_subject(&self, refresh_token: &str) -> Result<Option<(String, Option<String>)>, StorageError> {
-        Ok(self
-            .get::<RefreshTokenRecord>(REFRESH_TOKENS, "token_hash", refresh_token)
-            .await?
-            .map(|record| (record.client_id.as_str().to_owned(), record.subject)))
+    pub async fn refresh_subject(&self, refresh_token: &str) -> Result<Option<Holder>, StorageError> {
+        Ok(self.get::<RefreshTokenRecord>(REFRESH_TOKENS, "token_hash", refresh_token).await?.map(|record| Holder {
+            client_id: record.client_id.as_str().to_owned(),
+            subject: record.subject,
+            scope: record.scope,
+        }))
     }
 
     /// The person and client behind an authorization code, without touching it.
-    pub async fn code_subject(&self, code: &str) -> Result<Option<(String, String)>, StorageError> {
-        Ok(self
-            .get::<AuthorizationCodeRecord>(CODES, "code_hash", code)
-            .await?
-            .map(|record| (record.client_id.as_str().to_owned(), record.subject)))
+    pub async fn code_subject(&self, code: &str) -> Result<Option<Holder>, StorageError> {
+        Ok(self.get::<AuthorizationCodeRecord>(CODES, "code_hash", code).await?.map(|record| Holder {
+            client_id: record.client_id.as_str().to_owned(),
+            subject: Some(record.subject),
+            scope: record.scope,
+        }))
     }
+}
+
+/// Who holds a code or a refresh token, and for what: what the token
+/// endpoint checks before the library spends it.
+pub struct Holder {
+    pub client_id: String,
+    pub subject: Option<String>,
+    pub scope: oauth_as::scope::ScopeSet,
 }
 
 // ───────────────────────────── revocation barriers ─────────────────────────────

@@ -30,6 +30,7 @@ use crate::{
     Dev,
     oauth::issuer,
     oauth_edge::{Endpoint, Form, outgoing},
+    oauth_store::Holder,
     sign_ins::SIGN_IN_SCOPE,
 };
 
@@ -141,6 +142,16 @@ async fn serve(dev: &Dev, endpoint: Endpoint, headers: &HeaderMap, form: &Form) 
 /// What the library cannot know: the person behind the grant is suspended
 /// or gone, or the session that approved it was revoked. Answered as the
 /// RFC answers a grant that is no good, before the library spends it.
+/// A mini app's sign-in whose mini app is gone (deleted, or approved again
+/// without `account`): its code and its refresh buy nothing more.
+async fn sign_in_gone(dev: &Dev, holder: &Holder) -> AppResult<bool> {
+    if !holder.scope.contains(SIGN_IN_SCOPE) {
+        return Ok(false);
+    }
+    let Ok(app_id) = Uuid::parse_str(&holder.client_id) else { return Ok(true) };
+    Ok(!dev.signs_people_in(app_id).await?)
+}
+
 async fn refused_grant(dev: &Dev, form: &Form) -> AppResult<Option<Response>> {
     let store = dev.oauth_store();
     let bad_grant =
@@ -149,17 +160,22 @@ async fn refused_grant(dev: &Dev, form: &Form) -> AppResult<Option<Response>> {
     match form.get("grant_type") {
         Some("authorization_code") => {
             let Some(code) = form.get("code") else { return Ok(None) };
-            let Some((_, subject)) = store.code_subject(code).await.map_err(storage)? else { return Ok(None) };
-            if dev.account_gone(&subject).await? || dev.approval_revoked(code).await? {
+            let Some(holder) = store.code_subject(code).await.map_err(storage)? else { return Ok(None) };
+            let Some(subject) = holder.subject.as_deref() else { return Ok(None) };
+            if dev.account_gone(subject).await?
+                || dev.approval_revoked(code).await?
+                || sign_in_gone(dev, &holder).await?
+            {
                 return Ok(Some(bad_grant()));
             }
         }
         Some("refresh_token") => {
             let Some(refresh_token) = form.get("refresh_token") else { return Ok(None) };
-            let Some((_, Some(subject))) = store.refresh_subject(refresh_token).await.map_err(storage)? else {
+            let Some(holder) = store.refresh_subject(refresh_token).await.map_err(storage)? else {
                 return Ok(None);
             };
-            if dev.account_gone(&subject).await? {
+            let Some(subject) = holder.subject.as_deref() else { return Ok(None) };
+            if dev.account_gone(subject).await? || sign_in_gone(dev, &holder).await? {
                 return Ok(Some(bad_grant()));
             }
         }
