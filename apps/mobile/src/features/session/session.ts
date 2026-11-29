@@ -49,6 +49,8 @@ function bindStore(nextGeneration = false): void {
  */
 export async function startSession(): Promise<void> {
   try {
+    // First, so that a reinstall departs them with the rest of their server's accounts.
+    await adoptUnscopedVault();
     await forgetPreviousInstall(
       [...(await previousInstallKeys()), DEVICE_ID_KEY, ...FEATURE_SECURE_KEYS],
       departPreviousInstall,
@@ -59,7 +61,6 @@ export async function startSession(): Promise<void> {
       return;
     }
     await rememberServer(SERVER_URL);
-    await adoptUnscopedVault();
     await dropDepartedActive();
     await prepareRealtime();
     bindStore();

@@ -35,10 +35,11 @@ export const SERVER_URL = chosenServer() ?? (ALLOW_LOCAL_HTTP ? OFFERED_SERVER :
 
 /**
  * What an origin's entries in secure storage are filed under (`tokuly.session.active.<scope>`):
- * every server keeps its own accounts. Keys may only hold letters, digits, `.`, `-` and `_`.
+ * every server keeps its own accounts. Keys may only hold letters, digits, `.`, `-` and `_`,
+ * so the origin goes in as base64url (RFC 4648), one scope per origin.
  */
 export function serverScope(origin: string): string {
-  return origin.replace(/[^A-Za-z0-9.-]/g, "_");
+  return btoa(origin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 export const API_URL = `${SERVER_URL}/api`;

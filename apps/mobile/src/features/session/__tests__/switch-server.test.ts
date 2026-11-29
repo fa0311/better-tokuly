@@ -81,8 +81,8 @@ describe("switching servers", () => {
 
   it("files each server's accounts under its own keys", () => {
     expect(VAULT).toEqual(vaultKeys(SERVER_URL));
-    expect(vaultKeys("https://tokuly.example:8443").active).toBe(
-      "tokuly.session.active.https___tokuly.example_8443",
+    expect(vaultKeys("https://tokuly.example:8443").active).toMatch(
+      /^tokuly\.session\.active\.[A-Za-z0-9_-]+$/,
     );
     expect(vaultKeys("https://a.example").parked).not.toBe(vaultKeys("https://b.example").parked);
   });

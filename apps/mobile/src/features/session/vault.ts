@@ -172,7 +172,7 @@ export async function previousInstallKeys(): Promise<string[]> {
     const keys = vaultKeys(origin);
     return [keys.active, keys.parked];
   });
-  return [...scoped, UNSCOPED.active, UNSCOPED.parked, CHOSEN_SERVER_KEY];
+  return [...scoped, CHOSEN_SERVER_KEY];
 }
 
 /**
@@ -196,14 +196,28 @@ export async function departPreviousInstall(): Promise<void> {
 }
 
 /**
- * The vault of a development build from before vaults were per server moves
- * into the vault of the server this run talks to (the build's own).
+ * Before vaults were per server, a build talked to its own server only
+ * (`EXPO_PUBLIC_TOKULY_URL`, else the web dev server): that server issued
+ * whatever the old vault holds.
+ */
+const UNSCOPED_ORIGIN = new URL(process.env.EXPO_PUBLIC_TOKULY_URL ?? "http://localhost:3000")
+  .origin;
+
+/**
+ * The vault of an install from before vaults were per server moves into the
+ * vault of the server that issued its tokens, never the one chosen now: a
+ * token of one server is never sent to another. Runs with no server chosen
+ * as well (it only moves entries in storage).
  */
 export async function adoptUnscopedVault(): Promise<void> {
+  const target = vaultKeys(UNSCOPED_ORIGIN);
+  let moved = false;
   for (const name of ["active", "parked", "departed"] as const) {
     const value = await readSecure(UNSCOPED[name]);
     if (value === null) continue;
-    if ((await readSecure(VAULT[name])) === null) await writeSecure(VAULT[name], value);
+    if ((await readSecure(target[name])) === null) await writeSecure(target[name], value);
     await writeSecure(UNSCOPED[name], null);
+    moved = true;
   }
+  if (moved) await rememberServer(UNSCOPED_ORIGIN);
 }
