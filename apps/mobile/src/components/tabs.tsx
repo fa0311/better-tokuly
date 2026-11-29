@@ -21,8 +21,15 @@ const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<
   SegmentedControlProps & { testIDS?: string[] }
 >;
 
-/** Room for one segment's label (Japanese runs about as wide as the font size per character). */
-const segmentWidth = (label: string) => Math.max(64, label.length * 15 + 28);
+/**
+ * Room for one segment's label at the control's 14px: a Japanese character
+ * runs about as wide as the font size, a Latin one a little over half of it.
+ */
+const segmentWidth = (label: string) =>
+  Math.max(
+    56,
+    [...label].reduce((width, character) => width + (character > "\u2e7f" ? 14 : 8.5), 32),
+  );
 
 /**
  * The views of one screen (the web's `Tabs`), on the platform's segmented
