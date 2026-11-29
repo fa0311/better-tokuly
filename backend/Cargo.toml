@@ -122,6 +122,8 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 chrono-tz = "0.10"
 url = "2.5"
 ipnet = "2.12"
+# The IANA special-purpose address registries (egress guard).
+iprfc = "1.0"
 percent-encoding = "2.3"
 crc32fast = "1.5"
 regex = "1.13"

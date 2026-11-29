@@ -37,6 +37,8 @@ use std::{
 };
 
 use bytes::{Bytes, BytesMut};
+use ipnet::Ipv6Net;
+use iprfc::{RFC1918, RFC2765, RFC3056, RFC3171, RFC4193, RFC4291, RFC6052, RFC6598, RFC6890};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use url::{Host, Url};
 
@@ -73,65 +75,46 @@ impl std::fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-// The special-purpose ranges are listed here rather than taken from a crate:
-// std's `IpAddr::is_global` is still unstable, and the crates that list them
-// are unmaintained (`ip_network`'s last release is from 2021, `ip_rfc`'s
-// from 2020).
+/// Whether `ip` is in a range that is never fetched: the IANA IPv4 and IPv6
+/// Special-Purpose Address Registries (RFC 6890, as `iprfc` ships them),
+/// IPv4 multicast (RFC 3171), and the IPv6 blocks of the addressing
+/// architecture (RFC 4291: multicast, link- and site-local). Stricter than
+/// the registry's "globally reachable" column on purpose: nothing we fetch
+/// lives on an anycast service address.
+fn is_special(ip: IpAddr) -> bool {
+    RFC6890.contains(&ip) || RFC3171.contains(&ip) || RFC4291.contains(&ip)
+}
 
 fn is_public_v4(ip: Ipv4Addr) -> bool {
-    let [a, b, c, _] = ip.octets();
-    let special = a == 0                                  // "this network"
-        || a == 10                                        // private
-        || a == 127                                       // loopback
-        || (a == 100 && (64..128).contains(&b))           // carrier-grade NAT
-        || (a == 169 && b == 254)                         // link-local, cloud metadata
-        || (a == 172 && (16..32).contains(&b))            // private
-        || (a == 192 && b == 168)                         // private
-        || (a == 192 && b == 0 && c == 0)                 // IETF protocol assignments
-        || (a == 192 && b == 0 && c == 2)                 // documentation
-        || (a == 192 && b == 88 && c == 99)               // 6to4 relay anycast
-        || (a == 198 && (18..20).contains(&b))            // benchmarking
-        || (a == 198 && b == 51 && c == 100)              // documentation
-        || (a == 203 && b == 0 && c == 113)               // documentation
-        || a >= 224; // multicast, reserved, broadcast
-    !special
+    !is_special(IpAddr::V4(ip))
 }
 
 fn is_public_v6(ip: Ipv6Addr) -> bool {
     // Forms that carry an IPv4 address are judged by that address.
-    if let Some(v4) = embedded_v4(ip) {
-        return is_public_v4(v4);
+    match embedded_v4(ip) {
+        Some(v4) => is_public_v4(v4),
+        None => !is_special(IpAddr::V6(ip)),
     }
-    let segments = ip.segments();
-    let special = ip.is_unspecified()
-        || ip.is_loopback()
-        || (segments[0] & 0xfe00) == 0xfc00               // unique local (fc00::/7)
-        || (segments[0] & 0xffc0) == 0xfe80               // link-local (fe80::/10)
-        || (segments[0] & 0xffc0) == 0xfec0               // site-local (deprecated)
-        || (segments[0] & 0xff00) == 0xff00               // multicast
-        || (segments[0] == 0x2001 && segments[1] == 0x0db8) // documentation
-        || (segments[0] == 0x2001 && segments[1] == 0)    // Teredo tunnels
-        || segments[..3] == [0x0064, 0xff9b, 0x0001]      // local-use NAT64 (64:ff9b:1::/48)
-        || (segments[0] == 0x0100 && segments[1..4] == [0, 0, 0]); // discard-only
-    !special
 }
 
-/// The IPv4 address inside an IPv4-mapped (`::ffff:a.b.c.d`),
-/// IPv4-translated (`::ffff:0:a.b.c.d`), IPv4-compatible (`::a.b.c.d`, the
-/// whole deprecated `::/96`), NAT64 (`64:ff9b::/96`) or 6to4 (`2002::/16`)
-/// IPv6 address. `::` and `::1` come out as `0.0.0.0` and `0.0.0.1`, which
-/// are refused like everything else in `0.0.0.0/8`.
+/// IPv4-compatible IPv6 addresses (deprecated, RFC 4291 §2.5.5.1): `::/96`.
+const IPV4_COMPATIBLE: Ipv6Net = Ipv6Net::new_assert(Ipv6Addr::UNSPECIFIED, 96);
+
+/// The IPv4 address inside an IPv4-mapped (`::ffff:a.b.c.d`) or
+/// IPv4-translated (`::ffff:0:a.b.c.d`, both RFC 2765), IPv4-compatible
+/// (`::a.b.c.d`, the whole deprecated `::/96`), NAT64 (`64:ff9b::/96`,
+/// RFC 6052) or 6to4 (`2002::/16`, RFC 3056) IPv6 address. `::` and `::1`
+/// come out as `0.0.0.0` and `0.0.0.1`, which are refused like everything
+/// else in `0.0.0.0/8`.
 fn embedded_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
-    let segments = ip.segments();
-    let low =
-        || Ipv4Addr::new((segments[6] >> 8) as u8, segments[6] as u8, (segments[7] >> 8) as u8, segments[7] as u8);
-    match segments {
-        [0, 0, 0, 0, 0, 0xffff, _, _] | [0, 0, 0, 0, 0xffff, 0, _, _] | [0, 0, 0, 0, 0, 0, _, _] => Some(low()),
-        [0x0064, 0xff9b, 0, 0, 0, 0, _, _] => Some(low()),
-        [0x2002, high, low_bits, ..] => {
-            Some(Ipv4Addr::new((high >> 8) as u8, high as u8, (low_bits >> 8) as u8, low_bits as u8))
-        }
-        _ => None,
+    let octets = ip.octets();
+    let v4 = |at: usize| Ipv4Addr::new(octets[at], octets[at + 1], octets[at + 2], octets[at + 3]);
+    if RFC2765.contains(&ip) || IPV4_COMPATIBLE.contains(&ip) || RFC6052.contains(&ip) {
+        Some(v4(12))
+    } else if RFC3056.contains(&ip) {
+        Some(v4(2))
+    } else {
+        None
     }
 }
 
@@ -186,16 +169,12 @@ fn is_private_network(ip: IpAddr) -> bool {
         IpAddr::V6(v6) => embedded_v4(v6),
     };
     if let Some(v4) = v4 {
-        let [a, b, ..] = v4.octets();
-        return is_public_v4(v4)
-            || a == 10
-            || a == 127
-            || (a == 172 && (16..32).contains(&b))
-            || (a == 192 && b == 168)
-            || (a == 100 && (64..128).contains(&b));
+        // Private networks (RFC 1918) and carrier-grade NAT (RFC 6598).
+        return is_public_v4(v4) || v4.is_loopback() || RFC1918.contains(&v4) || RFC6598.contains(&v4);
     }
+    // Unique local addresses (RFC 4193).
     let IpAddr::V6(v6) = ip else { return false };
-    is_public_v6(v6) || (v6.segments()[0] & 0xfe00) == 0xfc00
+    is_public_v6(v6) || RFC4193.contains(&v6)
 }
 
 /// The one host an operator allowed on a private network (see the module
@@ -487,6 +466,44 @@ mod tests {
         }
     }
 
+    /// One address of each kind of range the guard refuses, by the document
+    /// that reserves it: the registry's rows the hand-written list had, and
+    /// those it lacked (AS112, AMT, ORCHIDv2, IPv6 benchmarking and
+    /// documentation since RFC 9637, SRv6 SIDs).
+    #[test]
+    fn every_kind_of_special_purpose_range_is_refused() {
+        for (ip, range) in [
+            ("100.64.0.1", "shared address space, RFC 6598"),
+            ("192.0.2.1", "documentation TEST-NET-1, RFC 5737"),
+            ("198.51.100.1", "documentation TEST-NET-2, RFC 5737"),
+            ("203.0.113.1", "documentation TEST-NET-3, RFC 5737"),
+            ("198.18.0.1", "benchmarking, RFC 2544"),
+            ("192.88.99.1", "6to4 relay anycast, RFC 3068"),
+            ("192.31.196.1", "AS112, RFC 7535"),
+            ("192.52.193.1", "AMT, RFC 7450"),
+            ("192.175.48.1", "AS112 direct delegation, RFC 7534"),
+            ("224.0.0.251", "multicast, RFC 3171"),
+            ("2001:db8::1", "documentation, RFC 3849"),
+            ("3fff::1", "documentation, RFC 9637"),
+            ("2001:2::1", "benchmarking, RFC 5180"),
+            ("2001::1", "Teredo, RFC 4380"),
+            ("2001:3::1", "AMT, RFC 7450"),
+            ("2001:20::1", "ORCHIDv2, RFC 7343"),
+            ("2620:4f:8000::1", "AS112, RFC 7534"),
+            ("5f00::1", "SRv6 SIDs, RFC 9602"),
+            ("64:ff9b:1::1", "local-use NAT64, RFC 8215"),
+            ("100::1", "discard-only, RFC 6666"),
+            ("fec0::1", "site-local, RFC 4291"),
+            ("ff0e::1", "multicast, RFC 4291"),
+        ] {
+            assert!(!public(ip), "{ip} ({range}) must be refused");
+        }
+        // The translation prefixes are not refused as such: what they carry decides.
+        for ip in ["64:ff9b::808:808", "2002:808:808::1", "::ffff:8.8.8.8", "::ffff:0:808:808"] {
+            assert!(public(ip), "{ip} carries a public address");
+        }
+    }
+
     #[test]
     fn loopback_is_only_permitted_by_the_test_policy() {
         let strict = Policy::default();
@@ -584,10 +601,30 @@ mod tests {
         let base = Url::parse("http://lmstudio.local:1234/v1").unwrap();
         let allowance = HostAllowance::for_url(&base).unwrap();
         assert_eq!(allowance.host(), "lmstudio.local");
-        for ip in ["192.168.1.20", "10.0.0.5", "172.16.3.4", "100.100.1.1", "127.0.0.1", "::1", "fd12:3456::1", "::ffff:192.168.0.2", "8.8.8.8"] {
+        for ip in [
+            "192.168.1.20",
+            "10.0.0.5",
+            "172.16.3.4",
+            "100.100.1.1",
+            "127.0.0.1",
+            "::1",
+            "fd12:3456::1",
+            "::ffff:192.168.0.2",
+            "8.8.8.8",
+        ] {
             assert!(allowance.permits(ip.parse().unwrap()), "{ip} may be the operator's server");
         }
-        for ip in ["169.254.169.254", "fe80::1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::ffff:169.254.169.254", "192.0.2.1", "ff02::1", "::"] {
+        for ip in [
+            "169.254.169.254",
+            "fe80::1",
+            "0.0.0.0",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::ffff:169.254.169.254",
+            "192.0.2.1",
+            "ff02::1",
+            "::",
+        ] {
             assert!(!allowance.permits(ip.parse().unwrap()), "{ip} stays refused, allowance or not");
         }
         let check = |url: &str| check_url_allowing(&Url::parse(url).unwrap(), Policy::default(), Some(&allowance));
@@ -604,12 +641,19 @@ mod tests {
         assert_eq!(check("http://192.168.1.21/v1"), Err(Refusal::Address("192.168.1.21".parse().unwrap())));
         let metadata = HostAllowance::for_url(&Url::parse("http://169.254.169.254/").unwrap()).unwrap();
         assert_eq!(
-            check_url_allowing(&Url::parse("http://169.254.169.254/latest").unwrap(), Policy::default(), Some(&metadata)),
+            check_url_allowing(
+                &Url::parse("http://169.254.169.254/latest").unwrap(),
+                Policy::default(),
+                Some(&metadata)
+            ),
             Err(Refusal::Address("169.254.169.254".parse().unwrap())),
             "no allowance opens link-local addresses"
         );
         let v6 = HostAllowance::for_url(&Url::parse("http://[fd00::5]:1234/v1").unwrap()).unwrap();
-        assert_eq!(check_url_allowing(&Url::parse("http://[fd00::5]:1234/v1").unwrap(), Policy::default(), Some(&v6)), Ok(()));
+        assert_eq!(
+            check_url_allowing(&Url::parse("http://[fd00::5]:1234/v1").unwrap(), Policy::default(), Some(&v6)),
+            Ok(())
+        );
     }
 
     #[tokio::test]

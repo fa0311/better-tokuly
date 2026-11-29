@@ -47,6 +47,7 @@ uuid.workspace = true
 chrono.workspace = true
 url.workspace = true
 ipnet.workspace = true
+iprfc.workspace = true
 icu_locale_core.workspace = true
 linkify.workspace = true
 emojis.workspace = true
