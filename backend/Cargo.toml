@@ -133,6 +133,8 @@ pem = "4"
 unicode-normalization = "0.1"
 # BCP 47 language tags (ICU4X); already in the tree through url.
 icu_locale_core = { version = "2.4", features = ["alloc"] }
+# Unicode's emoji list (sequences, skin tones, flags, keycaps).
+emojis = "0.9"
 itertools = "0.15"
 
 # ── geo ──
