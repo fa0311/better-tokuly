@@ -14,7 +14,6 @@ use crate::{
     signals::{self, Report},
 };
 
-
 /// A feed page request: ten shorts unless the client asks otherwise.
 fn feed_page(page: Option<&tokuly_proto::common::PageRequestView<'_>>) -> Page {
     match page {

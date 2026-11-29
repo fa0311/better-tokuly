@@ -38,7 +38,6 @@ pub fn normalize_text(input: &str) -> AppResult<String> {
     Ok(text.to_owned())
 }
 
-
 pub fn validate_group_name(input: &str) -> AppResult<String> {
     let name = input.trim();
     let length = name.chars().count();
