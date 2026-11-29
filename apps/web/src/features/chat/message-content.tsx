@@ -51,6 +51,8 @@ export function MessageText({ message, tone }: { message: chat.Message; tone: To
                 rel="noreferrer"
                 className="underline decoration-1 underline-offset-2"
                 onClick={(event) => {
+                  // Opened already (inside a deck column, which takes the click first).
+                  if (event.defaultPrevented) return;
                   // Links into this app stay in this tab.
                   if (resolveTargetPath(token.href)?.type !== "internal") return;
                   event.preventDefault();
@@ -402,6 +404,8 @@ export function LinkPreviewCard({ preview, tone }: { preview: media.LinkPreview;
       className={cn(frame, border)}
       data-testid="link-preview"
       onClick={(event) => {
+        // Opened already (inside a deck column, which takes the click first).
+        if (event.defaultPrevented) return;
         if (resolveTargetPath(preview.url)?.type !== "internal") return;
         event.preventDefault();
         open(preview.url);

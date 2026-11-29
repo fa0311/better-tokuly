@@ -403,6 +403,66 @@ test.describe("on a wide screen", () => {
     await expect(subtitle).toHaveText("いまトークを見てるよ");
     await context.close();
   });
+
+  test("a note linked in a chat message opens inside the conversation's column; another site in a new tab", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const friend = await friendOf(request, me);
+    const { note } = await rpc<{ note: { id: string } }>(
+      request,
+      `${NOTES}/CreateNote`,
+      { text: "メッセージから開くノート", visibility: "VISIBILITY_FRIENDS" },
+      friend,
+    );
+    const { conversation } = await rpc<{ conversation: { id: string } }>(
+      request,
+      `${CONVERSATIONS}/OpenDirect`,
+      { userId: friend.userId },
+      me,
+    );
+    const layout = {
+      enabled: true,
+      columns: [
+        {
+          id: "chat",
+          kind: "chat-conversation",
+          params: { conversationId: conversation.id },
+          title: "",
+          width: 400,
+        },
+      ],
+    };
+    await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [
+      `tokuly.deck.${me.userId}`,
+      JSON.stringify(layout),
+    ] as const);
+    await page.context().route("https://example.com/**", (route) => route.fulfill({ body: "ok" }));
+    await page.goto("/deck");
+    const origin = new URL(page.url()).origin;
+    await say(
+      request,
+      friend,
+      conversation.id,
+      `これ見て ${origin}/notes/${note.id} と https://example.com/`,
+    );
+    const chat = page.locator('[data-deck-column="chat"]');
+
+    // Another site: a new tab, the deck stays.
+    const external = chat.getByRole("link", { name: "https://example.com/" });
+    await expect(external).toHaveAttribute("target", "_blank");
+    const popup = page.waitForEvent("popup");
+    await external.click();
+    await (await popup).close();
+    await expect(page).toHaveURL(/\/deck$/);
+
+    // A note of this app: inside the column, the deck stays.
+    await chat.getByRole("link", { name: `${origin}/notes/${note.id}` }).click();
+    await expect(chat.getByRole("heading", { level: 1, name: "ノート" })).toBeVisible();
+    await expect(chat.getByText("メッセージから開くノート")).toBeVisible();
+    await expect(page).toHaveURL(/\/deck$/);
+  });
 });
 
 test.describe("on a phone", () => {
