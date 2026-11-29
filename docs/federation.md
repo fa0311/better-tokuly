@@ -91,9 +91,9 @@ text (500 characters) and whether it is automated; no avatar is fetched.
 ## Likes, boosts, replies and mentions
 
 What accounts elsewhere do to a note of ours (`Like`, `Announce`, a public
-reply) or to an account here (a public mention, at most 5 accounts a post)
-is kept by this domain (`federation_interactions`; one like and one boost
-per account and note) only while the note is published to other servers
+reply) or to an account here (a public mention, at most 5 accounts a post,
+read from its first 20 mentions here) is kept by this domain (`federation_interactions`; one like and one boost
+per account and note, a Like or Announce named on its actor's server) only while the note is published to other servers
 (for a mention: while the account federates — never a minor's, never a
 suspended one's) and neither side blocked the other. Undo and Delete take
 it back; deleting the note, or the account elsewhere going, drops it.
@@ -115,7 +115,9 @@ it back; deleting the note, or the account elsewhere going, drops it.
 
 Staff (moderators) decide about a whole server, with a reason; every
 decision is kept (`federation_instance_actions`) and listed with who made
-it (`FederationAdminService`, staff console):
+it (`FederationAdminService`, staff console). A decision about a server
+holds for its subdomains and for its name with a trailing dot too (the
+strictest one counts):
 
 - **silence**: its posts and its accounts' interactions reach only people
   who follow its accounts;
@@ -168,8 +170,8 @@ only the username (ASCII letters, digits, `_ . -`, at most 64), a display
 name (control, direction and invisible characters dropped, a shown
 character made of at most 4 characters — 10 for an emoji — in any script,
 empty when nothing is left to see, at most 100), its inboxes, profile URL
-and key are kept; actors that follow nobody here and nobody here follows
-go after a week.
+and key are kept; actors that follow nobody here, nobody here follows and that
+have no like, boost, reply or mention kept here go after a week.
 `TOKULY_FEDERATION_ALLOW_LOOPBACK` (development and tests only, refused in
 production) admits loopback addresses; private ranges stay refused.
 

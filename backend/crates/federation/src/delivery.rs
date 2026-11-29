@@ -313,11 +313,14 @@ impl Federation {
         )
         .fetch_all(&self.core.db)
         .await?;
-        // Accounts elsewhere that follow nobody here, nobody here follows, and have not been heard of for a week.
+        // Accounts elsewhere that follow nobody here, nobody here follows, did
+        // nothing to our notes that is kept (their likes would go uncounted
+        // and could not be undone), and have not been heard of for a week.
         sqlx::query(
             "DELETE FROM federation_remote_actors a WHERE a.fetched_at < now() - interval '7 days'
              AND NOT EXISTS (SELECT 1 FROM federation_followers f WHERE f.actor_uri = a.uri)
-             AND NOT EXISTS (SELECT 1 FROM federation_following f WHERE f.actor_uri = a.uri)",
+             AND NOT EXISTS (SELECT 1 FROM federation_following f WHERE f.actor_uri = a.uri)
+             AND NOT EXISTS (SELECT 1 FROM federation_interactions x WHERE x.actor_uri = a.uri)",
         )
         .execute(&self.core.db)
         .await?;

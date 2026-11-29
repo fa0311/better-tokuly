@@ -1,7 +1,7 @@
 //! What accounts elsewhere do to our notes (likes, boosts, replies,
 //! mentions), and what staff and people decide about other servers.
 use serde_json::{Value, json};
-use tokuly_federation::FederationConfig;
+use tokuly_federation::{FederationConfig, instances::Policy};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
@@ -268,4 +268,68 @@ async fn staff_silence_limit_and_suspend_servers() {
     assert_eq!(actions[0]["policyBefore"], "INSTANCE_POLICY_LIMIT");
     assert_eq!(actions[0]["reason"], "違法な内容");
     assert_eq!(actions[0]["staff"]["id"], moderator.id.to_string());
+}
+
+#[tokio::test]
+async fn a_suspended_server_cannot_come_back_under_another_name_of_its() {
+    let ctx = start().await;
+    let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = ctx.federating("yui").await;
+    let db = &ctx.app.core.db;
+    // Accounts of it under a subdomain and with a trailing dot, one of them followed.
+    for (uri, host) in
+        [("https://a.evil.example/users/x", "a.evil.example"), ("https://evil.example./users/y", "evil.example.")]
+    {
+        sqlx::query(
+            "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem)
+             VALUES ($1, $2, $1 || '/inbox', $1 || '#key', '')",
+        )
+        .bind(uri)
+        .bind(host)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO federation_following (user_id, actor_uri, follow_id, state) VALUES ($1, $2, $3, 'accepted')",
+    )
+    .bind(yui.id)
+    .bind("https://a.evil.example/users/x")
+    .bind(format!("{HERE}/follows/{}", Uuid::now_v7()))
+    .execute(db)
+    .await
+    .unwrap();
+
+    let suspend = json!({ "host": "Evil.Example.", "policy": "INSTANCE_POLICY_SUSPEND", "reason": "違法な内容" });
+    ctx.admin("SetInstancePolicy", Some(&moderator), suspend).await.unwrap();
+    for host in ["evil.example", "a.evil.example", "b.a.evil.example", "evil.example.", "a.evil.example."] {
+        assert_eq!(ctx.fed.policy_of(host).await.unwrap(), Policy::Suspend, "{host}");
+    }
+    assert_eq!(ctx.fed.policy_of("notevil.example").await.unwrap(), Policy::None);
+    let follows: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_following WHERE user_id = $1")
+        .bind(yui.id)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(follows, 0, "the subdomain's follows went with the server");
+    let listed = ctx.admin("ListInstances", Some(&moderator), json!({ "query": "evil" })).await.unwrap();
+    assert_eq!(listed["instances"][0]["host"], "evil.example");
+}
+
+#[tokio::test]
+async fn a_like_is_named_on_its_own_server() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let (note, note_url) = published(&ctx, &yui, "こんにちは").await;
+    // Mallory takes the ID bob's server would give bob's like: refused, so bob's still counts.
+    let bobs = like(&remote, "bob", "Like", &note_url);
+    let squatted = {
+        let mut activity = like(&remote, "mallory", "Like", &note_url);
+        activity["id"] = json!("https://elsewhere.example/likes/1");
+        activity
+    };
+    assert_eq!(ctx.send(remote.signed("mallory", "/ap/inbox", &squatted)).await.status, 400);
+    assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &bobs)).await.status, 202);
+    assert_eq!(counters(&ctx, &yui, note).await, (1, 0, 0));
 }

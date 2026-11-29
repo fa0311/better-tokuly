@@ -27,6 +27,8 @@ use crate::{Federation, html, inbox::Answer, remote::RemoteActor};
 
 /// Accounts here one post may mention and be heard by.
 pub(crate) const MAX_MENTIONS: usize = 5;
+/// Mentions of accounts here one post is read for (the first ones).
+pub(crate) const MENTIONS_READ: usize = 4 * MAX_MENTIONS;
 /// The part of a reply or mention a notification quotes.
 const EXCERPT_CHARS: usize = 100;
 

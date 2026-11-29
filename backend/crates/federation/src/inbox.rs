@@ -40,7 +40,7 @@ use crate::{
     documents::{self, PUBLIC},
     html,
     instances::Policy,
-    interactions::{Incoming, Kind, MAX_MENTIONS},
+    interactions::{Incoming, Kind, MAX_MENTIONS, MENTIONS_READ},
     remote::{FetchError, RemoteActor, authority},
     signatures::SignedRequest,
 };
@@ -222,9 +222,15 @@ impl Federation {
                     // A boost of someone else's post: a later step.
                     return Ok((StatusCode::ACCEPTED, "ignored"));
                 };
+                // Its ID is on the signer's server: nobody can take another's first.
+                let activity_id = activity["id"].as_str().unwrap_or_default();
+                let on_host = url::Url::parse(activity_id).ok().and_then(|url| authority(&url));
+                if on_host.as_deref() != Some(signer.host.as_str()) {
+                    return Ok((StatusCode::BAD_REQUEST, "not the signer's activity"));
+                }
                 let incoming = Incoming {
                     kind: if kind == "Like" { Kind::Like } else { Kind::Announce },
-                    activity_id: activity["id"].as_str().unwrap_or_default(),
+                    activity_id,
                     note_id: Some(note_id),
                     user_id: None,
                     url: "",
@@ -353,6 +359,8 @@ impl Federation {
         .into_iter()
         .filter(|tag| tag["type"] == "Mention")
         .filter_map(|tag| tag["href"].as_str().and_then(|href| self.urls.actor_id(href)))
+        // A post naming thousands of made-up accounts here costs a few lookups, not thousands.
+        .take(MENTIONS_READ)
         .collect();
         let mut mentions = 0;
         for actor_id in mentioned {

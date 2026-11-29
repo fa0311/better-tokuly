@@ -117,22 +117,54 @@ struct ActionRow {
     created_at: Time,
 }
 
-/// `host[:port]`, lowercase, as servers are named here; `None` for anything else.
+/// `host[:port]`, as servers are named here (lowercase, an international
+/// name in its `xn--` form, no trailing dot); `None` for anything else.
 pub fn normalize_host(text: &str) -> Option<String> {
-    let host = text.trim().trim_end_matches('/').to_ascii_lowercase();
-    let host = host.strip_prefix("https://").or_else(|| host.strip_prefix("http://")).unwrap_or(&host).to_owned();
-    let parsed = url::Url::parse(&format!("https://{host}/")).ok()?;
-    (crate::remote::authority(&parsed).as_deref() == Some(host.as_str()) && host.contains(['.', ':'])).then_some(host)
+    let text = text.trim().to_ascii_lowercase();
+    let text = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://")).unwrap_or(&text);
+    let text = text.strip_suffix('/').unwrap_or(text);
+    if text.contains(['@', '/', '?', '#']) {
+        return None;
+    }
+    let host = canonical(&url::Url::parse(&format!("https://{text}/")).ok()?)?;
+    host.contains(['.', ':']).then_some(host)
+}
+
+/// The authority of `url` with a domain's trailing dots dropped
+/// (`evil.example.` is `evil.example`).
+fn canonical(url: &url::Url) -> Option<String> {
+    let host = url.host_str()?.trim_end_matches('.');
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    })
+}
+
+/// The names whose policy holds for `host`: the server itself and each
+/// domain it is under (`a.evil.example`, `evil.example`) — a decision about a
+/// server is one about its subdomains too, as on Mastodon and Misskey, so a
+/// suspended server cannot come back under another name of its own.
+pub fn covering_hosts(host: &str) -> Vec<String> {
+    let Ok(url) = url::Url::parse(&format!("https://{host}/")) else { return vec![host.to_ascii_lowercase()] };
+    let Some(url::Host::Domain(domain)) = url.host() else { return canonical(&url).into_iter().collect() };
+    let mut hosts: Vec<String> = canonical(&url).filter(|_| url.port().is_some()).into_iter().collect();
+    let mut rest = domain.trim_end_matches('.');
+    while rest.contains('.') {
+        hosts.push(rest.to_owned());
+        rest = rest.split_once('.').map_or("", |(_, parent)| parent);
+    }
+    hosts
 }
 
 impl Federation {
-    /// What staff decided about `host`.
+    /// What staff decided about `host`: the strictest decision about it or
+    /// a domain it is under ([`covering_hosts`]).
     pub async fn policy_of(&self, host: &str) -> AppResult<Policy> {
-        let policy: Option<String> = sqlx::query_scalar("SELECT policy FROM federation_instances WHERE host = $1")
-            .bind(host)
-            .fetch_optional(&self.core.db)
+        let policies: Vec<String> = sqlx::query_scalar("SELECT policy FROM federation_instances WHERE host = ANY($1)")
+            .bind(covering_hosts(host))
+            .fetch_all(&self.core.db)
             .await?;
-        Ok(policy.as_deref().map_or(Policy::None, Policy::parse))
+        Ok(policies.iter().map(|policy| Policy::parse(policy)).max().unwrap_or(Policy::None))
     }
 
     /// The server of an account was heard from.
@@ -261,8 +293,16 @@ impl Federation {
     /// notes (whose counts are put right). Its accounts' records stay, so
     /// their keys need not be fetched to drop what they send.
     async fn cut_off(&self, tx: &mut sqlx::PgConnection, host: &str) -> AppResult<()> {
-        let actors: Vec<String> = sqlx::query_scalar("SELECT uri FROM federation_remote_actors WHERE host = $1")
-            .bind(host)
+        // Its accounts under every name of it: subdomains, a trailing dot.
+        let mut hosts: Vec<String> =
+            sqlx::query_scalar("SELECT DISTINCT host FROM federation_remote_actors WHERE strpos(host, $1) > 0")
+                .bind(host)
+                .fetch_all(&mut *tx)
+                .await?;
+        hosts.retain(|name| covering_hosts(name).iter().any(|covering| covering == host));
+        hosts.push(host.to_owned());
+        let actors: Vec<String> = sqlx::query_scalar("SELECT uri FROM federation_remote_actors WHERE host = ANY($1)")
+            .bind(&hosts)
             .fetch_all(&mut *tx)
             .await?;
         let readers: Vec<(Uuid, String)> =
@@ -285,9 +325,9 @@ impl Federation {
         sqlx::query(
             "UPDATE federation_deliveries SET status = 'cancelled', last_error = 'the server is suspended',
                     next_attempt_at = NULL, completed_at = now()
-             WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND split_part(inbox, '/', 3) = $1",
+             WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND split_part(inbox, '/', 3) = ANY($1)",
         )
-        .bind(host)
+        .bind(&hosts)
         .execute(&mut *tx)
         .await?;
         Ok(())
@@ -408,9 +448,22 @@ mod tests {
         assert_eq!(normalize_host(" M.Example ").as_deref(), Some("m.example"));
         assert_eq!(normalize_host("https://m.example/").as_deref(), Some("m.example"));
         assert_eq!(normalize_host("127.0.0.1:8080").as_deref(), Some("127.0.0.1:8080"));
-        for bad in ["", "m example", "m.example/path", "localhost", "@m.example"] {
+        assert_eq!(normalize_host("m.example.").as_deref(), Some("m.example"));
+        assert_eq!(normalize_host("m.example:443").as_deref(), Some("m.example"));
+        assert_eq!(normalize_host("Bücher.example").as_deref(), Some("xn--bcher-kva.example"));
+        for bad in ["", "m example", "m.example/path", "localhost", "@m.example", "u@m.example", "m.example?x"] {
             assert_eq!(normalize_host(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_decision_holds_for_every_name_of_a_server() {
+        assert_eq!(covering_hosts("a.evil.example"), ["a.evil.example", "evil.example"]);
+        assert_eq!(covering_hosts("A.Evil.Example."), ["a.evil.example", "evil.example"]);
+        assert_eq!(covering_hosts("evil.example:8443"), ["evil.example:8443", "evil.example"]);
+        assert_eq!(covering_hosts("xn--bcher-kva.example"), ["xn--bcher-kva.example"]);
+        assert_eq!(covering_hosts("127.0.0.1:8080"), ["127.0.0.1:8080"]);
+        assert_eq!(covering_hosts("[::1]:8080"), ["[::1]:8080"]);
     }
 
     #[test]
