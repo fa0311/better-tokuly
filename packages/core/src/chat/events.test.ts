@@ -1,7 +1,7 @@
 import type { DescMessage, MessageShape } from "@bufbuild/protobuf";
 import { QueryClient } from "@tanstack/query-core";
 import { chat, create, fromDate, type MessageInitShape } from "@tokuly/api";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { journal } from "../query";
 import {
   findInLists,
@@ -432,5 +432,45 @@ describe("a read made before a change", () => {
       conversation("c1", { unreadCount: 2 }, { lastSeq: 4n, lastMessage: message(4, "aoi") }),
     ]);
     expect(findInLists(queryClient, "c1")?.viewer?.unreadCount).toBe(2);
+  });
+});
+
+describe("the server's totals while a conversation is being read", () => {
+  const reading = { myId: ME, readingIds: ["c1"] };
+  const counting = (badge: number) =>
+    create(chat.UnreadCountsSchema, { badge, unreadConversations: badge });
+  const invalidated = (queryClient: QueryClient) =>
+    queryClient.getQueryState(chatKeys.unread)?.isInvalidated ?? false;
+
+  it("sets aside an answer that still counts what the screen is about to mark read, and asks again once it has", () => {
+    const queryClient = client([conversation("c1"), conversation("c2")]);
+    applyChatEvent(queryClient, created(message(3, "aoi")), reading, sync);
+    // Another screen's mark-read answers: the server still counts c1's new message.
+    sync.totals.markedRead(queryClient, "c2", 5n);
+    sync.totals.apply(queryClient, counting(1), sync.totals.version());
+    expect(unreadOf(queryClient)?.badge).toBe(0);
+    expect(invalidated(queryClient)).toBe(false);
+
+    // c1's screen has marked it: the totals are asked for again, and stand from then on.
+    sync.totals.markedRead(queryClient, "c1", 3n);
+    expect(invalidated(queryClient)).toBe(true);
+    sync.totals.apply(queryClient, counting(0), sync.totals.version());
+    expect(unreadOf(queryClient)?.badge).toBe(0);
+  });
+
+  it("lets the server's count stand when the screen went without marking it read", () => {
+    vi.useFakeTimers();
+    try {
+      const queryClient = client([conversation("c1")]);
+      applyChatEvent(queryClient, created(message(3, "aoi")), reading, sync);
+      sync.totals.apply(queryClient, counting(1), sync.totals.version());
+      expect(unreadOf(queryClient)?.badge).toBe(0);
+      vi.advanceTimersByTime(5_000);
+      expect(invalidated(queryClient)).toBe(true);
+      sync.totals.apply(queryClient, counting(1), sync.totals.version());
+      expect(unreadOf(queryClient)?.badge).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
