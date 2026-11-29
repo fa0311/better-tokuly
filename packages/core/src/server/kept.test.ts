@@ -21,7 +21,12 @@ describe("keptServer", () => {
       "https://user:pw@tokuly.example",
       "tokuly.example",
       "javascript:alert(1)",
-      "https://tokuly.example\\nhttps://evil.example",
+      // A newline or a tab anywhere: the URL parser drops them, so the origin is no longer the value.
+      "https://tokuly.example\nhttps://evil.example",
+      "https://tokuly.example\n",
+      "\nhttps://tokuly.example",
+      "https://tok\nuly.example",
+      "https://tokuly.example\t",
     ]) {
       expect(keptServer(value, { allowLocalHttp: false }), String(value)).toBeNull();
     }
