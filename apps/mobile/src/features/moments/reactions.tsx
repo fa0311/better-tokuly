@@ -48,16 +48,24 @@ const CHOICES = [...REALMOJI_FACES, moments.RealmojiEmoji.INSTANT];
 export function MomentReactionStrip({ moment }: { moment: moments.Moment }) {
   const { t } = useTranslation("moments");
   if (moment.reactionCount === 0) return null;
+  const reactions = moment.reactions.slice(0, 5);
 
   return (
     <View
       accessibilityLabel={t("card.reactions", { count: moment.reactionCount })}
       className="flex-row items-center gap-2"
     >
-      <View className="flex-row">
-        {moment.reactions.slice(0, 5).map((reaction, index) => (
-          <ReactionFace key={reaction.id} reaction={reaction} index={index} />
-        ))}
+      <View className="relative">
+        <View className="flex-row">
+          {reactions.map((reaction, index) => (
+            <ReactionFace key={reaction.id} reaction={reaction} index={index} />
+          ))}
+        </View>
+        <View pointerEvents="none" className="absolute inset-0">
+          {reactions.map((reaction, index) => (
+            <ReactionFaceBadge key={reaction.id} reaction={reaction} index={index} />
+          ))}
+        </View>
       </View>
       <Text className="text-xs font-bold text-ink-soft">
         {t("card.reactions", { count: moment.reactionCount })}
@@ -72,20 +80,39 @@ function ReactionFace({ reaction, index }: { reaction: moments.MomentReaction; i
   return (
     <View
       style={{ marginLeft: index === 0 ? 0 : -6, width: 36, height: 36 }}
-      className="relative items-center justify-center overflow-hidden rounded-full border-2 border-surface bg-surface-2"
+      className="relative items-center justify-center"
     >
-      {value.case === "stamp" ? (
-        <StampImage stamp={value.value} size={30} />
-      ) : imageUrl ? (
-        <Image source={{ uri: imageUrl }} contentFit="cover" style={{ width: 36, height: 36 }} />
-      ) : (
-        <Avatar user={reaction.user} size="sm" />
-      )}
-      {value.case === "realmoji" && (
-        <Text className="absolute -right-0.5 -bottom-1 text-xs">
-          {realmojiGlyph(value.value.emoji)}
-        </Text>
-      )}
+      <View className="absolute inset-0 items-center justify-center overflow-hidden rounded-full border-2 border-surface bg-surface-2">
+        {value.case === "stamp" ? (
+          <StampImage stamp={value.value} size={30} />
+        ) : imageUrl ? (
+          <Image source={{ uri: imageUrl }} contentFit="cover" style={{ width: 36, height: 36 }} />
+        ) : (
+          <Avatar user={reaction.user} size="sm" />
+        )}
+      </View>
+    </View>
+  );
+}
+
+function ReactionFaceBadge({
+  reaction,
+  index,
+}: {
+  reaction: moments.MomentReaction;
+  index: number;
+}) {
+  const value = reaction.reaction;
+  if (value.case !== "realmoji") return null;
+
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: "absolute", left: index * 30, top: 0, width: 36, height: 36 }}
+    >
+      <Text className="absolute -right-0.5 -bottom-1 text-xs">
+        {realmojiGlyph(value.value.emoji)}
+      </Text>
     </View>
   );
 }
@@ -129,10 +156,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
       await work(account, abort.signal);
     } catch (error) {
       if (!(error instanceof AccountChanged) && !abort.signal.aborted) {
-        Alert.alert(
-          t("react.failed"),
-          errorMessage(error),
-        );
+        Alert.alert(t("react.failed"), errorMessage(error));
       }
     } finally {
       controller.current = null;
