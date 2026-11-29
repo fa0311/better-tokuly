@@ -15,10 +15,10 @@
 //! Anything still inside a tag when the input ends is dropped by the parser
 //! rather than leaked as text.
 
-use std::sync::LazyLock;
+use std::ops::ControlFlow;
 
 use ego_tree::iter::Edge;
-use scraper::{Html, Node, Selector};
+use scraper::{Html, Node};
 
 /// The most of a piece of markup that is parsed; the rest is not read. Titles
 /// and summaries are cut far shorter anyway, and the parsing algorithm takes
@@ -95,15 +95,6 @@ fn markup_text(fragment: &Html) -> String {
     text
 }
 
-/// Whether a fragment holds markup: an element or a comment.
-fn has_markup(fragment: &Html) -> bool {
-    fragment
-        .tree
-        .root()
-        .descendants()
-        .any(|node| matches!(node.value(), Node::Element(e) if e.name() != "html") || node.value().is_comment())
-}
-
 /// Single spaces, no control characters, no leading or trailing space.
 pub fn collapse(input: &str) -> String {
     let cleaned: String =
@@ -114,9 +105,9 @@ pub fn collapse(input: &str) -> String {
 /// The plain text of a piece of feed markup.
 pub fn html_to_text(input: &str) -> String {
     let once = markup_text(&parse(input));
-    // Feeds that escape their HTML twice leave tags behind after one round.
-    let again = parse(&once);
-    let text = if has_markup(&again) { markup_text(&again) } else { once };
+    // Feeds that escape their HTML twice leave tags behind after one round
+    // (even `<html>`, which a fragment parser drops: the tokenizer sees it).
+    let text = if tokuly_core::html::has_markup(&once) { markup_text(&parse(&once)) } else { once };
     collapse(&text)
 }
 
@@ -128,13 +119,16 @@ pub fn truncate(text: &str, max: usize) -> String {
     }
 }
 
-static IMAGES: LazyLock<Selector> = LazyLock::new(|| Selector::parse("img[src]").expect("a valid selector"));
-
-/// The first `<img src>` of a piece of markup, as written.
+/// The first `<img src>` of a piece of markup, as written. The whole body is
+/// read (a tokenizer, no tree: linear whatever the nesting), template
+/// contents left out.
 pub fn first_image(html: &str) -> Option<String> {
-    let fragment = parse(html);
-    let src = fragment.select(&IMAGES).find_map(|img| img.attr("src").map(str::trim).filter(|src| !src.is_empty()));
-    src.map(str::to_owned)
+    let mut src = None;
+    tokuly_core::html::scan(html, "img[src]", None, |img| {
+        src = img.attr("src").map(str::trim).filter(|src| !src.is_empty()).map(str::to_owned);
+        if src.is_some() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+    });
+    src
 }
 
 #[cfg(test)]
@@ -212,6 +206,10 @@ mod tests {
             assert!(started.elapsed() < std::time::Duration::from_secs(3), "{unit}: {:?}", started.elapsed());
         }
         assert_eq!(html_to_text(&format!("{}<b>late</b>", " ".repeat(MAX_MARKUP_BYTES))), "");
+        // An image is found anywhere in a body, outside templates.
+        let body =
+            format!("<template><img src=inert.png></template>{}<img src=late.png>", "<p>text</p>".repeat(10_000));
+        assert_eq!(first_image(&body).as_deref(), Some("late.png"));
     }
 
     #[test]
@@ -219,6 +217,7 @@ mod tests {
         // What is left after one round still forms markup: the feed escaped
         // its HTML twice, so a second round strips it.
         assert_eq!(html_to_text("&lt;p&gt;Hello&lt;/p&gt;"), "Hello");
+        assert_eq!(html_to_text("&lt;html&gt;hello&lt;/html&gt;"), "hello");
         assert_eq!(html_to_text("&lt;script&gt;alert(1)&lt;/script&gt;after"), "after");
         assert_eq!(html_to_text("&lt;p&gt;Tom &amp;amp; Jerry&lt;/p&gt;"), "Tom & Jerry");
         // No markup after one round: references are not decoded again.

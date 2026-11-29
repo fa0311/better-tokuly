@@ -11,9 +11,8 @@
 //! from one host at once. Pages are fetched through media's guarded fetcher
 //! (`tokuly_core::egress` underneath): public addresses only, every redirect
 //! hop checked, at most 512 KiB read, five seconds per page.
-use std::{sync::LazyLock, time::Duration};
+use std::{ops::ControlFlow, time::Duration};
 
-use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use tokuly_core::prelude::*;
 use tokuly_media::link_preview::fetch;
@@ -23,11 +22,6 @@ use crate::Identity;
 
 /// What a page may weigh before the rest is ignored.
 const MAX_PAGE_BYTES: usize = 512 * 1024;
-/// The most of a page that is parsed for `rel="me"` links. The parsing
-/// algorithm takes time that grows with the square of the nesting depth
-/// (html5ever does not cap it as browsers do), so the cap keeps a hostile
-/// page cheap.
-const MAX_PARSED_BYTES: usize = 64 * 1024;
 /// New links checked per account and day; more wait for the next day.
 pub const NEW_LINK_CHECKS_PER_DAY: u32 = 20;
 /// Pages fetched from one host at once, per process.
@@ -41,17 +35,19 @@ pub struct LinkCheckJob {
 }
 
 /// The `href`s of the `<a>` and `<link>` elements of `html` whose `rel`
-/// contains `me` (any case), resolved against `base`. The page (its first
-/// [`MAX_PARSED_BYTES`]) is parsed as a browser parses it (html5ever, through
-/// `scraper`).
+/// contains `me` (any case), resolved against `base`. The whole page is read
+/// as a browser tokenizes it ([`tokuly_core::html`]), template contents left out.
 pub fn rel_me_targets(html: &str, base: &Url) -> Vec<Url> {
-    static REL_ME: LazyLock<Selector> = LazyLock::new(|| {
-        Selector::parse(r#"a[rel~="me" i][href], link[rel~="me" i][href]"#).expect("a valid selector")
+    let mut targets = Vec::new();
+    tokuly_core::html::scan(html, "a[href], link[href]", None, |tag| {
+        let rel_me =
+            tag.attr("rel").is_some_and(|rel| rel.split_ascii_whitespace().any(|t| t.eq_ignore_ascii_case("me")));
+        if rel_me && let Some(url) = tag.attr("href").and_then(|href| base.join(href.trim()).ok()) {
+            targets.push(url);
+        }
+        ControlFlow::Continue(())
     });
-    Html::parse_document(&html[..html.floor_char_boundary(MAX_PARSED_BYTES)])
-        .select(&REL_ME)
-        .filter_map(|element| base.join(element.attr("href")?.trim()).ok())
-        .collect()
+    targets
 }
 
 /// Whether `target` is the profile of `handle` on this server
@@ -229,10 +225,18 @@ mod tests {
             <a rel="me" href="https://tokuly.app/u/unterminated"#;
         let targets: Vec<String> = rel_me_targets(html, &base).into_iter().map(|u| u.to_string()).collect();
         assert_eq!(targets, ["https://tokuly.app/u/a?x=1&y=2%E2%80%A6"]);
-        // The parser's worst cases stay cheap: only the first part is read.
+        // Inert template contents are no back-link.
+        let templated = r#"<template><a rel="me" href="https://tokuly.app/u/inert"></a></template>"#;
+        assert!(rel_me_targets(templated, &base).is_empty());
+        // A large profile page (GitHub's: the links come after 100 KB) is read
+        // whole, and hostile nesting stays linear.
+        let github =
+            format!("{}<a rel=\"nofollow me\" href=\"https://tokuly.app/@yui\">", "<div><span>x</span>".repeat(10_000));
+        assert!(github.len() > 150_000);
+        assert_eq!(rel_me_targets(&github, &base).len(), 1);
         let garbage = "<div>".repeat(512 * 1024 / 5) + "<a rel=me href=https://tokuly.app/u/late>";
         let started = std::time::Instant::now();
-        assert!(rel_me_targets(&garbage, &base).is_empty());
+        assert_eq!(rel_me_targets(&garbage, &base).len(), 1);
         assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
     }
 

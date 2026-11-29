@@ -41,7 +41,6 @@ unicode-normalization.workspace = true
 anyhow.workspace = true
 http.workspace = true
 axum.workspace = true
-scraper.workspace = true
 askama.workspace = true
 
 [dev-dependencies]

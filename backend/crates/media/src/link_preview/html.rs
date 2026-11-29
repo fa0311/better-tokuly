@@ -1,20 +1,14 @@
 //! Pulling preview metadata out of an HTML page.
 //!
-//! The page is parsed as browsers parse it (html5ever, through `scraper`), so
-//! unquoted attributes, stray `<` characters, scripts and every named entity
-//! come out as a browser would show them. Only `<meta>`, `<link>` and
-//! `<title>` are read. Mislabelled encodings are common: a preview that is
-//! slightly wrong beats none.
-use std::sync::LazyLock;
+//! The page is tokenized as browsers tokenize it (lol_html, through
+//! [`tokuly_core::html`]), whole and in linear time, so unquoted attributes,
+//! stray `<` characters, scripts, templates and named entities come out as a
+//! browser would show them. Only `<meta>`, `<link>` and `<title>` are read.
+//! Mislabelled encodings are common: a preview that is slightly wrong beats
+//! none.
+use std::ops::ControlFlow;
 
 use encoding_rs::{Encoding, UTF_8};
-use scraper::{Html, Selector};
-
-/// The most of a page that is parsed; metadata sits at the top, the rest
-/// is not read. The parsing algorithm takes time that grows with the square
-/// of the nesting depth (html5ever does not cap it as browsers do), so the
-/// cap keeps a hostile page cheap.
-pub const MAX_HTML_BYTES: usize = 64 * 1024;
 
 /// Longest title / description kept (characters).
 const MAX_TITLE: usize = 300;
@@ -90,19 +84,14 @@ fn set_if_empty(slot: &mut String, value: Option<String>) {
     }
 }
 
-static TAGS: LazyLock<Selector> = LazyLock::new(|| Selector::parse("meta, link, title").expect("a valid selector"));
-
-/// Extracts preview metadata from HTML text (its first [`MAX_HTML_BYTES`]).
-/// Open Graph wins over Twitter cards, which win over plain `<title>` /
-/// `<meta name="description">`.
+/// Extracts preview metadata from HTML text. Open Graph wins over Twitter
+/// cards, which win over plain `<title>` / `<meta name="description">`.
 pub fn extract(html: &str) -> PageMeta {
     let (mut og, mut twitter, mut plain) = (PageMeta::default(), PageMeta::default(), PageMeta::default());
     let mut favicon_best = 0u8;
-    let document = Html::parse_document(&html[..html.floor_char_boundary(MAX_HTML_BYTES)]);
-    for element in document.select(&TAGS) {
-        let tag = element.value();
+    let title = tokuly_core::html::scan(html, "meta, link", Some("title"), |tag| {
         let attribute = |name: &str| tag.attr(name).map(str::to_owned);
-        match tag.name() {
+        match tag.name.as_str() {
             "meta" => {
                 let key = tag.attr("property").or_else(|| tag.attr("name")).unwrap_or_default().to_ascii_lowercase();
                 let content = attribute("content");
@@ -133,10 +122,11 @@ pub fn extract(html: &str) -> PageMeta {
                     favicon_best = rank;
                 }
             }
-            "title" if plain.title.is_empty() => plain.title = element.text().collect(),
             _ => {}
         }
-    }
+        ControlFlow::Continue(())
+    });
+    plain.title = title.unwrap_or_default();
 
     let pick = |values: [&String; 3]| values.into_iter().find(|v| !v.is_empty()).cloned().unwrap_or_default();
     let image = pick([&og.image, &twitter.image, &plain.image]);
@@ -236,15 +226,19 @@ mod tests {
         );
         assert_eq!(meta.title, "real");
         assert_eq!(meta.description, "x");
-        // The parser's worst cases stay cheap: only the first part is read.
+        // Inert template contents are not metadata.
+        let meta =
+            extract("<template><meta property=og:title content=inert></template><meta property=og:title content=real>");
+        assert_eq!(meta.title, "real");
+        // The whole page is read, in linear time.
         for unit in ["<div>", "<b><i></b></i>", "<table><tr><td>", "<!--", "<a x=\"", "&amp"] {
             let html = unit.repeat(1024 * 1024 / unit.len());
             let started = std::time::Instant::now();
             assert_eq!(extract(&html), PageMeta::default(), "{unit}");
             assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit}: {:?}", started.elapsed());
         }
-        let late = format!("{}<meta property=og:title content=late>", " ".repeat(MAX_HTML_BYTES));
-        assert_eq!(extract(&late).title, "");
+        let late = format!("{}<meta property=og:title content=late>", "<div>".repeat(100_000));
+        assert_eq!(extract(&late).title, "late");
     }
 
     #[test]
