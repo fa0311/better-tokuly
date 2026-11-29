@@ -14,11 +14,19 @@
 //! (`tokuly_proto::tokuly::identity::v1::AuthService`); the short aliases
 //! below are what the rest of the workspace imports. The `client` feature
 //! adds the generated Connect clients.
+//!
+//! Every message an RPC takes implements [`protovalidate_buffa::Validate`]
+//! with the `buf.validate` rules of its proto (`docs/validation.md`).
 #![allow(refining_impl_trait_internal, refining_impl_trait_reachable)]
 #![allow(clippy::all)]
 
 // The modules of the enabled packages (see `build.rs`).
 include!(concat!(env!("OUT_DIR"), "/_tokuly.rs"));
+
+// `Validate` for the request messages of the enabled packages (see `build.rs`).
+mod validate {
+    include!(concat!(env!("OUT_DIR"), "/_validate.rs"));
+}
 
 #[cfg(feature = "realtime")]
 mod envelope;
@@ -28,12 +36,12 @@ pub use events::RealtimeEvent;
 
 /// Serialized `FileDescriptorSet` of the enabled packages and what they
 /// import (for gRPC reflection).
-pub const FILE_DESCRIPTOR_SET: &[u8] =
-    include_bytes!(concat!(env!("OUT_DIR"), "/tokuly_descriptor.bin"));
+pub const FILE_DESCRIPTOR_SET: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tokuly_descriptor.bin"));
 
 pub use buffa;
 pub use buffa_types;
 pub use buffa_types::google::protobuf::Timestamp;
+pub use protovalidate_buffa;
 
 #[cfg(feature = "admin")]
 pub use tokuly::admin::v1 as admin;

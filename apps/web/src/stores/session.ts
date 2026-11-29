@@ -20,23 +20,6 @@ export const useSessionStore = create<SessionStore>(() => ({ state: { status: "u
  */
 const SESSION_HINT_KEY = "tokuly.signedIn";
 
-/**
- * Set (readable, nothing secret in it) by the app's hand-off
- * (`/api/auth/handoff`) beside the refresh cookie: a fresh in-app web view
- * has no hint of its own, yet a session is waiting for it.
- */
-const HANDOFF_HINT_COOKIE = "tokuly_session_hint";
-
-/** Takes the hand-off's hint, if it is there (once: it is removed). */
-function takeHandoffHint(): boolean {
-  const present = document.cookie
-    .split(";")
-    .some((pair) => pair.trim().startsWith(`${HANDOFF_HINT_COOKIE}=`));
-  // biome-ignore lint/suspicious/noDocumentCookie: a fixed value, and the Cookie Store API is not in every browser yet
-  if (present) document.cookie = `${HANDOFF_HINT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
-  return present;
-}
-
 let started = false;
 
 /**
@@ -100,7 +83,13 @@ function listenForAccountChanges(): void {
   }
 }
 
-export function startSession(): void {
+/**
+ * Wires the store up and settles the session. `handedOff`: the server render
+ * found the app's hand-off hint (`/api/auth/handoff` sets it beside the
+ * refresh cookie, see `request-start.ts`), so a fresh in-app web view with
+ * no hint of its own still restores the session waiting for it.
+ */
+export function startSession({ handedOff = false }: { handedOff?: boolean } = {}): void {
   if (started || typeof window === "undefined") return;
   started = true;
   const session = api().session;
@@ -119,7 +108,6 @@ export function startSession(): void {
         console.error("sign-out: the cleanup could not run", error),
       );
   });
-  const handedOff = takeHandoffHint();
   if (handedOff || window.localStorage.getItem(SESSION_HINT_KEY)) void session.restore();
   else session.assumeSignedOut();
 }
