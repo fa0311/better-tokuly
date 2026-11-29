@@ -39,4 +39,16 @@ async fn an_assistant_is_told_the_plans_the_person_is_in_and_what_they_need_of_t
     assert!(matches!(&first.when, PlanWhen::At { time_zone, .. } if time_zone == "Asia/Tokyo"));
     assert!(first.when.describe().ends_with("(Asia/Tokyo)"));
     assert!(told[1].hosting);
+    assert_eq!((first.host_id, told[1].host_id), (ren.id, aoi.id), "the host, for the host's own consent");
+
+    // A block either way takes the host's plans away, even one the person is going to.
+    ctx.block(ren, aoi).await;
+    let told = ctx.plans.plans_for_assistant(aoi.id).await.unwrap();
+    let titles: Vec<&str> = told.iter().map(|plan| plan.title.as_str()).collect();
+    assert_eq!(titles, ["自分の勉強会"]);
+    let after = ctx.create_plan(mika, plan_at("mika の予定", soon, &[aoi])).await;
+    ctx.rsvp(aoi, &after.id, Rsvp::RSVP_GOING).await;
+    ctx.block(aoi, mika).await;
+    let told = ctx.plans.plans_for_assistant(aoi.id).await.unwrap();
+    assert!(told.iter().all(|plan| plan.title != "mika の予定"), "the person's own block too");
 }

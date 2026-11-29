@@ -215,7 +215,14 @@ impl BotRun {
                 if let Some(plans) = &tools.plans {
                     builder = builder.tool(plans.clone());
                 }
-                match builder.build().prompt(prompt).max_turns(MAX_TURNS).await {
+                self.refused.store(false, Ordering::Relaxed);
+                let answered = builder.build().prompt(prompt).max_turns(MAX_TURNS).await;
+                // A declined answer must never be posted as the bot's: rig reads a Chat Completions
+                // `refusal` as text, so the transport's note decides, whatever the run returned.
+                if self.refused.load(Ordering::Relaxed) {
+                    break Err(ai_refused());
+                }
+                match answered {
                     Ok(response) => {
                         break Ok(response
                             .content
@@ -226,7 +233,6 @@ impl BotRun {
                             })
                             .collect::<String>());
                     }
-                    Err(_) if self.refused.load(Ordering::Relaxed) => break Err(ai_refused()),
                     Err(e) if attempt < MAX_ATTEMPTS && retryable(&e) => {
                         tracing::warn!(attempt, failure = %failure_of(&e), provider = ?self.kind, "bot run failed; retrying");
                         tokio::time::sleep(Duration::from_millis(400 * u64::from(attempt) * u64::from(attempt))).await;

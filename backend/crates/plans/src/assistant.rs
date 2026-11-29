@@ -6,9 +6,11 @@
 //!
 //! Only what the person sees of their own plans, and of that only what
 //! answers "what, when, where": the title, the time, the place, their own
-//! answer and whether they host it. Not the other people in a plan (their
-//! names are theirs), nor descriptions, comments or checklists (other
-//! people's words).
+//! answer and whether they host it, and who hosts it (for the caller to
+//! apply the host's own consent: a title and a place are the host's words).
+//! Not the other people in a plan (their names are theirs), nor
+//! descriptions, comments or checklists. Never a plan of someone in a block
+//! with the person, either way, even one they said "going" to.
 use chrono::{DateTime, NaiveDate, Utc};
 use tokuly_core::prelude::*;
 
@@ -73,6 +75,7 @@ pub struct AssistantPlan {
     pub place_address: String,
     pub answer: PlanAnswer,
     pub hosting: bool,
+    pub host_id: Uuid,
 }
 
 #[derive(sqlx::FromRow)]
@@ -89,25 +92,29 @@ struct Row {
     place_address: String,
     rsvp: i16,
     hosting: bool,
+    host_id: Uuid,
 }
 
 impl Plans {
     /// `user_id`'s plans that are not over (and those that ended since
     /// yesterday), soonest first, the undecided ones last: the ones they are
-    /// in and did not decline, not cancelled or removed. At most
-    /// [`ASSISTANT_PLANS`].
+    /// in and did not decline, not cancelled or removed, not hosted by
+    /// someone in a block with them. At most [`ASSISTANT_PLANS`].
     pub async fn plans_for_assistant(&self, user_id: Uuid) -> AppResult<Vec<AssistantPlan>> {
+        let blocked = tokuly_social::graph::blocked_ids_either(&self.core, user_id).await?;
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT p.title, p.emoji, p.start_kind, p.start_at, p.end_at, p.start_date, p.end_date, p.time_zone,
-                    p.place_name, p.place_address, me.rsvp, p.host_id = $1 AS hosting
+                    p.place_name, p.place_address, me.rsvp, p.host_id = $1 AS hosting, p.host_id
              FROM plans p JOIN plan_participants me ON me.plan_id = p.id AND me.user_id = $1
              WHERE p.removed_at IS NULL AND p.status = 1 AND me.rsvp <> 4
                AND (p.over_at IS NULL OR p.over_at > now() - interval '1 day')
+               AND p.host_id <> ALL($3)
              ORDER BY p.sort_at NULLS LAST, p.id
              LIMIT $2",
         )
         .bind(user_id)
         .bind(ASSISTANT_PLANS)
+        .bind(&blocked)
         .fetch_all(&self.core.db)
         .await?;
         Ok(rows.into_iter().map(Row::into_plan).collect())
@@ -135,6 +142,7 @@ impl Row {
             place_address: self.place_address,
             answer,
             hosting: self.hosting,
+            host_id: self.host_id,
         }
     }
 }

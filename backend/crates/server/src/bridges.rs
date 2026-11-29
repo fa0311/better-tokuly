@@ -445,6 +445,8 @@ impl PersonalPlans for PlansForTheBot {
                     PlanAnswer::Waitlisted => "waitlisted",
                 },
                 hosting: plan.hosting,
+                host_id: plan.host_id,
+                details_withheld: false,
             })
             .collect())
     }

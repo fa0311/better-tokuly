@@ -23,6 +23,7 @@ use crate::Chat;
 /// told: what, when, where, and their own part in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BotPlan {
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub title: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub emoji: String,
@@ -36,6 +37,13 @@ pub struct BotPlan {
     /// `invited` (no answer yet), `going`, `maybe` or `waitlisted`.
     pub my_answer: &'static str,
     pub hosting: bool,
+    /// Who hosts it: never sent, for the host's consent.
+    #[serde(skip)]
+    pub host_id: Uuid,
+    /// The title and the place left out: the host does not let AI services
+    /// read their words.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub details_withheld: bool,
 }
 
 /// The person's plans, from the plans domain.
@@ -46,10 +54,15 @@ pub trait PersonalPlans: Send + Sync + 'static {
     async fn plans_for_assistant(&self, user_id: Uuid) -> AppResult<Vec<BotPlan>>;
 }
 
-/// The bot's look at the asker's plans (`BOT_TOOL_PLANS`).
+/// The bot's look at the asker's plans (`BOT_TOOL_PLANS`). A plan someone
+/// else hosts carries the host's words (its title and place): those go to
+/// the AI service only when the host allows AI use of their words, the same
+/// consent as for their messages (`Chat::ai_message_use_allowed`);
+/// otherwise only the time and the asker's part in it do.
 #[derive(Clone)]
 pub(crate) struct PlansTool {
     plans: Arc<dyn PersonalPlans>,
+    chat: Chat,
     asker: Uuid,
 }
 
@@ -73,7 +86,8 @@ impl Tool for PlansTool {
 
     fn description(&self) -> String {
         "The asker's own plans (予定) that are not over yet, and those that ended since yesterday, soonest first: \
-         what, when (in the plan's time zone), where, the asker's answer and whether they host it. Use it when the \
+         what, when (in the plan's time zone), where, the asker's answer and whether they host it. \
+         A plan marked details_withheld has no title or place: its host keeps them from AI services. Use it when the \
          asker asks about their plans: when or where to meet, what is coming up. `now` is the current time in UTC."
             .to_owned()
     }
@@ -83,10 +97,22 @@ impl Tool for PlansTool {
     }
 
     async fn call(&self, _: &mut ToolContext, _: Self::Args) -> Result<String, ToolUnavailable> {
-        let plans = self.plans.plans_for_assistant(self.asker).await.map_err(|e| {
+        let unavailable = |e: AppError| {
             tracing::warn!(error = %e, "the bot could not read the asker's plans");
             ToolUnavailable
-        })?;
+        };
+        let mut plans = self.plans.plans_for_assistant(self.asker).await.map_err(unavailable)?;
+        let hosts: Vec<Uuid> = plans.iter().filter(|plan| !plan.hosting).map(|plan| plan.host_id).collect();
+        let allowed = self.chat.ai_message_use_allowed(&hosts).await.map_err(unavailable)?;
+        for plan in plans.iter_mut().filter(|plan| !plan.hosting) {
+            if !allowed.get(&plan.host_id).copied().unwrap_or(false) {
+                plan.title.clear();
+                plan.emoji.clear();
+                plan.place.clear();
+                plan.address.clear();
+                plan.details_withheld = true;
+            }
+        }
         let answer = serde_json::json!({
             "now": chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string(),
             "plans": plans,
@@ -143,7 +169,7 @@ impl Chat {
         if allowed.contains(&BotTool::BOT_TOOL_PLANS)
             && let Some(plans) = self.personal_plans()
         {
-            tools.plans = Some(PlansTool { plans, asker });
+            tools.plans = Some(PlansTool { plans, chat: self.clone(), asker });
         }
         Ok(tools)
     }
