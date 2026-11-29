@@ -38,7 +38,8 @@ export default {
     invalid:
       "That doesn't look like an address. Enter it like tokuly.example or https://tokuly.example.",
     insecure: "Only https servers can be used. Check that the address starts with https://.",
-    unreachable: "Couldn't reach the server. Check that the address is a Tokuly server's and that you're online.",
+    unreachable:
+      "Couldn't reach the server. Check that the address is a Tokuly server's and that you're online.",
     notTokuly: "This doesn't seem to be a Tokuly server. Check the address.",
     notKept: "Couldn't save the server. Restart the app and try again.",
   },

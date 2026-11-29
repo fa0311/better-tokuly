@@ -34,7 +34,8 @@ export default {
     invalid:
       "アドレスの形がちがうみたい。tokuly.example や https://tokuly.example のように入れてね。",
     insecure: "https のサーバーにだけつなげます。アドレスが https:// ではじまるか確認してね。",
-    unreachable: "サーバーにつながりませんでした。アドレスが Tokuly のサーバーのものか、ネットワークがつながっているか確認してね。",
+    unreachable:
+      "サーバーにつながりませんでした。アドレスが Tokuly のサーバーのものか、ネットワークがつながっているか確認してね。",
     notTokuly: "ここは Tokuly のサーバーではないみたい。アドレスを確認してね。",
     notKept: "サーバーを保存できませんでした。アプリを再起動して、もう一度ためしてね。",
   },
