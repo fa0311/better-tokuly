@@ -12,12 +12,6 @@ export default {
   meTiles: { studio: "Studio", history: "Watch history", playlists: "Playlists" },
   age: {
     now: "just now",
-    minutes: "{{count}} min ago",
-    hours: "{{count}} h ago",
-    days: "{{count}} d ago",
-    weeks: "{{count}} wk ago",
-    months: "{{count}} mo ago",
-    years: "{{count}} y ago",
   },
   watchTime: { seconds: "{{value}} s", minutes: "{{value}} min", hours: "{{value}} h" },
   category: {
