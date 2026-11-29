@@ -562,6 +562,10 @@ test("mentions are suggested while typing and become links; a comment can be edi
   await comment.getByRole("button", { name: "その他" }).click();
   await page.getByRole("menuitem", { name: "編集する" }).click();
   const editing = thread(page).getByTestId("comment").first();
+  // Emptied, it is not saved: the rule says so first.
+  await editing.getByLabel("編集する").fill("   ");
+  await editing.getByRole("button", { name: "保存する" }).click();
+  await expect(editing.getByText("コメントを入力してね")).toBeVisible();
   await editing.getByLabel("編集する").fill("やっぱりこっち！");
   await editing.getByRole("button", { name: "保存する" }).click();
   await expect(commentWith(page, "やっぱりこっち！")).toContainText("編集済み");
