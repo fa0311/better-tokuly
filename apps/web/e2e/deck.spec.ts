@@ -160,23 +160,31 @@ test.describe("on a wide screen", () => {
     const mentions = column(page, "メンション");
     const back = mentions.getByRole("button", { name: "メンションにもどる" });
 
-    // The card opens its note inside the column; the deck stays.
+    // The card opens its note inside the column; the deck stays, and the focus is on the column.
     await mentions.getByText("列のなかで開くよ").click();
     await expect(mentions.getByRole("heading", { level: 1, name: "ノート" })).toBeVisible();
     await expect(back).toBeVisible();
+    await expect(mentions).toBeFocused();
     await expect(page).toHaveURL(/\/deck$/);
     await expect.poll(() => columnNames(page)).toEqual(["メンション", "ホーム"]);
 
     // A link inside it (the author) opens there too, on top.
-    await mentions.locator(`a[href="/u/${friend.handle}"]`).first().click();
-    await expect(mentions.getByText(`@${friend.handle}`).first()).toBeVisible();
+    // (The timeline stays laid out under it, hidden, so only the visible link counts.)
+    await mentions
+      .locator(`a[href="/u/${friend.handle}"]`)
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(
+      mentions.getByText(`@${friend.handle}`).filter({ visible: true }).first(),
+    ).toBeVisible();
     await expect(mentions.getByRole("heading", { level: 1, name: "ノート" })).toHaveCount(0);
     await expect(page).toHaveURL(/\/deck$/);
 
     // Back one page with the header's button, then out with Escape.
     await back.click();
     await expect(mentions.getByRole("heading", { level: 1, name: "ノート" })).toBeVisible();
-    await mentions.focus();
+    await expect(mentions).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(back).toHaveCount(0);
     await expect(mentions.getByText("列のなかで開くよ")).toBeVisible();

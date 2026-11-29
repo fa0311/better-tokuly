@@ -87,14 +87,37 @@ export function ColumnFrame({
   const router = useRouter();
   const [details, setDetails] = useState<DeckDetail[]>([]);
   const detail = details.at(-1);
+  const frame = useRef<HTMLElement>(null);
+  /** What had the focus when each page was opened, to give it back on the way back. */
+  const openers = useRef<(Element | null)[]>([]);
 
+  // The focus moves to the column itself: what had it (the link) is about to be hidden, and the
+  // column is where Escape goes back.
   const open = (href: string) => {
     const next = deckDetailAt(router, href);
     if (!next) return false;
+    openers.current = [...openers.current, document.activeElement].slice(-MAX_DETAILS);
     setDetails((current) => [...current, next].slice(-MAX_DETAILS));
+    frame.current?.focus();
     return true;
   };
-  const back = () => setDetails((current) => current.slice(0, -1));
+  // Back, the focus returns to what opened the page when it is there again (the link in the
+  // column's own view), or else to the column.
+  const back = () => {
+    const opener = openers.current.at(-1);
+    openers.current = openers.current.slice(0, -1);
+    setDetails((current) => current.slice(0, -1));
+    requestAnimationFrame(() => {
+      const target =
+        opener instanceof HTMLElement &&
+        opener !== frame.current &&
+        frame.current?.contains(opener) &&
+        !opener.closest("[inert]")
+          ? opener
+          : frame.current;
+      target?.focus();
+    });
+  };
 
   // A link the column can show opens inside it (a plain click: with a modifier key it goes where
   // the browser takes it).
@@ -110,7 +133,6 @@ export function ColumnFrame({
     if (event.key === "Escape" && detail && !event.defaultPrevented && !typing(event.target)) {
       event.preventDefault();
       back();
-      event.currentTarget.focus();
       return;
     }
     scrollWithKeys(event);
@@ -119,6 +141,7 @@ export function ColumnFrame({
   return (
     <div className="flex h-full">
       <section
+        ref={frame}
         data-deck-column={column.id}
         aria-label={title}
         tabIndex={-1}
@@ -201,7 +224,8 @@ export function ColumnFrame({
           />
         </header>
         <div className="relative min-h-0 flex-1" onClickCapture={openLinksHere}>
-          <div hidden={detail !== undefined} inert={detail !== undefined} className="h-full">
+          {/* Hidden, not taken out of the layout: it keeps its scroll position for the way back. */}
+          <div inert={detail !== undefined} className={cn("h-full", detail && "invisible")}>
             <DeckColumnContext.Provider value={{ retitle: onRetitle, open }}>
               <Suspense fallback={<PaneSpinner />}>
                 {kind ? (
@@ -213,11 +237,16 @@ export function ColumnFrame({
             </DeckColumnContext.Provider>
           </div>
           {detail && (
-            <DeckColumnContext.Provider value={{ retitle: () => {}, open, back }}>
-              <Suspense fallback={<PaneSpinner />}>
-                <detail.kind.Body key={`${details.length}:${detail.href}`} params={detail.params} />
-              </Suspense>
-            </DeckColumnContext.Provider>
+            <div className="absolute inset-0">
+              <DeckColumnContext.Provider value={{ retitle: () => {}, open, back }}>
+                <Suspense fallback={<PaneSpinner />}>
+                  <detail.kind.Body
+                    key={`${details.length}:${detail.href}`}
+                    params={detail.params}
+                  />
+                </Suspense>
+              </DeckColumnContext.Provider>
+            </div>
           )}
         </div>
       </section>
@@ -243,7 +272,7 @@ function scrollWithKeys(event: KeyboardEvent<HTMLElement>): void {
     return;
   // The view on screen: a page opened in the column hides the column's own.
   const view = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-deck-scroll]")].find(
-    (each) => !each.closest("[hidden]"),
+    (each) => !each.closest("[inert]"),
   );
   if (!view) return;
   const page = view.clientHeight * 0.85;
