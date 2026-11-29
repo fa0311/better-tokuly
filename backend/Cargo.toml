@@ -132,6 +132,10 @@ ego-tree = "0.11"
 # Unicode character properties (General_Category, Emoji).
 unicode-properties = "0.1"
 pem = "4"
+# BCP 47 language tags checked against the IANA registry (ActivityStreams language maps); MIT OR Apache-2.0.
+language-tags = "0.3"
+# WebFinger (RFC 7033) for federation; MIT OR Apache-2.0.
+webfinger-rs = { version = "0.1", features = ["axum"] }
 unicode-normalization = "0.1"
 # BCP 47 language tags (ICU4X); already in the tree through url.
 icu_locale_core = { version = "2.4", features = ["alloc"] }
