@@ -2,10 +2,8 @@
  * The accent colour of an account: the brand tokens it gives each theme
  * (`baseColors` puts them in).
  */
+import { DEFAULT_ACCENT } from "./account";
 import { hex, luminance, mix, rgb } from "./color";
-
-/** The colour the design ships with; choosing it removes the override. */
-export const DEFAULT_ACCENT = "#7c5cff";
 
 /** Colours offered in the settings; all are readable as text on a light surface. Names are `appearance.accent.colors.<id>`. */
 export const ACCENTS = [

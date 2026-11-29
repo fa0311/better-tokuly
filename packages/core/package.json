@@ -45,6 +45,7 @@
     "./video": "./src/video/index.ts",
     "./video/search": "./src/video/search.ts",
     "./theme": "./src/theme/index.ts",
+    "./theme/account": "./src/theme/account.ts",
     "./stored": "./src/stored/index.ts",
     "./theme/file": "./src/theme/file.ts",
     "./tokens": "./src/tokens/index.ts",
