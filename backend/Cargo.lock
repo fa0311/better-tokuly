@@ -8179,6 +8179,7 @@ dependencies = [
  "buffa-codegen",
  "buffa-descriptor",
  "buffa-types",
+ "cel",
  "connectrpc",
  "connectrpc-build",
  "protoc-gen-protovalidate-buffa",
