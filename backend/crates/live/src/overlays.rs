@@ -29,8 +29,7 @@ use tokuly_proto::{
     common::LocalizedText,
     live::{
         Alert, AlertBoxSettings, AlertKind, ChatBoxSettings, GoalKind, GoalProgress, GoalSettings, Overlay,
-        OverlayChanged, OverlayKind, OverlayPreset, OverlaySettings, PollWidgetSettings, live_event::Event,
-        overlay_settings::Widget,
+        OverlayChanged, OverlayKind, OverlayPreset, OverlaySettings, live_event::Event, overlay_settings::Widget,
     },
 };
 use tokuly_video::channels::{self, ChannelRow};
@@ -459,7 +458,7 @@ pub fn validate_settings(
                 ..Default::default()
             }))
         }
-        (KIND_POLL, None) => Widget::Poll(Box::new(PollWidgetSettings::default())),
+        (KIND_POLL, None) => Widget::Poll(Box::default()),
         (KIND_POLL, Some(Widget::Poll(poll))) => Widget::Poll(poll.clone()),
         _ => return Err(bad("these settings belong to another kind of overlay")),
     };

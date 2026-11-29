@@ -195,7 +195,7 @@ impl MediaConfig {
     /// Seconds of video one account may have transcoded in any 24 hours;
     /// `None` when there is no such budget.
     pub fn daily_transcode_seconds(&self) -> Option<f64> {
-        (self.daily_transcode_minutes > 0).then(|| self.daily_transcode_minutes as f64 * 60.0)
+        (self.daily_transcode_minutes > 0).then_some(self.daily_transcode_minutes as f64 * 60.0)
     }
 
     /// Part size and part count for a multipart upload of `size_bytes`.

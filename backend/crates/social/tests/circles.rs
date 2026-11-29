@@ -334,7 +334,7 @@ async fn the_audience_api_covers_followers_friends_and_circles() {
                 let many = graph::may_see_many(core, viewer_id, &items).await.unwrap();
                 for (i, audience) in audiences.iter().enumerate() {
                     let mut wanted = sees[i];
-                    if locked && *audience == Public && matches!(viewer, None)
+                    if locked && *audience == Public && viewer.is_none()
                         || locked && *audience == Public && viewer.is_some_and(|v| v.id == stranger.id)
                     {
                         wanted = false; // a locked owner's public content is for followers and friends

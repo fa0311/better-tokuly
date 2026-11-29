@@ -268,14 +268,13 @@ impl Geo {
         let (sender, receiver) = mpsc::channel(16);
         let shutdown = self.core.shutdown.clone();
         tokio::spawn(async move {
-            if let Some(location) = current {
-                if sender
+            if let Some(location) = current
+                && sender
                     .send(WatchLiveShareResponse { location: location.into(), ..Default::default() })
                     .await
                     .is_err()
-                {
-                    return;
-                }
+            {
+                return;
             }
             let remaining = (share.expires_at - Utc::now()).to_std().unwrap_or_default();
             let expiry = tokio::time::sleep(remaining);

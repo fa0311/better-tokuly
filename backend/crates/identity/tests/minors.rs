@@ -426,7 +426,7 @@ async fn a_too_young_account_is_let_in_on_its_birthday() {
     assert_eq!(until.seconds, tokyo_midnight.timestamp(), "the 13th birthday, where the account is");
 
     set_born(13).await.unwrap();
-    assert!(me(&app, &young).await.too_young == false, "by the date, whatever the token");
+    assert!(!me(&app, &young).await.too_young, "by the date, whatever the token");
     let teen = app.sign_in(child.id).await;
     let let_in = me(&app, &teen).await;
     assert!(!let_in.too_young && let_in.too_young_until.as_option().is_none());

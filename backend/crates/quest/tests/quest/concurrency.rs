@@ -659,6 +659,6 @@ async fn one_account_cannot_stall_the_api_for_everyone() {
     );
     // And the burst left consistent books: two missions claimed once each, one restore paid once.
     assert_eq!(ctx.counter(&alice, "missions_claimed").await, 2);
-    assert_eq!(ctx.coins(&alice).await, 100 - 100 + 10 + 5);
+    assert_eq!(ctx.coins(&alice).await, 10 + 5);
     assert_eq!(ctx.streak(&alice, &bob).await.days, 5);
 }

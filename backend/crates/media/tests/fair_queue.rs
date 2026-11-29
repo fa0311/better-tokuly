@@ -60,7 +60,7 @@ async fn one_accounts_backlog_does_not_hold_up_anyone_elses_video() {
         carols.push(upload(&h, &carol, &clip).await);
     }
     let claims = futures::future::join_all((0..8).map(|_| claim_next_transcode(core, 2))).await;
-    let claimed: Vec<Uuid> = claims.into_iter().map(Result::unwrap).flatten().collect();
+    let claimed: Vec<Uuid> = claims.into_iter().filter_map(Result::unwrap).collect();
     assert_eq!(claimed.len(), 2, "two at most per account: {claimed:?}");
     assert!(claimed.iter().all(|id| carols.contains(id)));
 }

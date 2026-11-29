@@ -1001,7 +1001,7 @@ async fn profile_views_leave_out_blocked_and_suspended_people() {
         .await
         .unwrap();
     let named: Vec<String> = views.viewers.iter().map(|v| v.user.as_option().unwrap().handle.clone()).collect();
-    assert_eq!(named, [friend.handle.clone()], "only people the owner may see are named");
+    assert_eq!(named, [friend.handle.as_str()], "only people the owner may see are named");
     assert_eq!(views.total, 2, "a blocked person's look is not even counted");
 
     // Someone blocked after looking drops out of the list as well.

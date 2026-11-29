@@ -81,12 +81,12 @@ impl Storage {
     /// Creates both buckets and makes the media bucket world-readable. Idempotent.
     pub async fn ensure_buckets(&self) -> anyhow::Result<()> {
         for name in [&self.media_bucket, &self.private_bucket] {
-            if self.internal.head_bucket().bucket(name).send().await.is_err() {
-                if let Err(e) = self.internal.create_bucket().bucket(name).send().await {
-                    let text = format!("{e:?}");
-                    if !text.contains("BucketAlreadyOwnedByYou") && !text.contains("BucketAlreadyExists") {
-                        anyhow::bail!("cannot create bucket {name}: {text}");
-                    }
+            if self.internal.head_bucket().bucket(name).send().await.is_err()
+                && let Err(e) = self.internal.create_bucket().bucket(name).send().await
+            {
+                let text = format!("{e:?}");
+                if !text.contains("BucketAlreadyOwnedByYou") && !text.contains("BucketAlreadyExists") {
+                    anyhow::bail!("cannot create bucket {name}: {text}");
                 }
             }
         }

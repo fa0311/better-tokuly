@@ -382,7 +382,7 @@ mod tests {
         // Without the section's prefix the variable keeps its whole name.
         let other = registry.get("demo", "other_name").unwrap();
         assert_eq!(other.choices, ["x", "y"]);
-        assert_eq!(other.check_value("z").unwrap_err().contains("'z'"), true);
+        assert!(other.check_value("z").unwrap_err().contains("'z'"));
         assert_eq!(limit.check_value("7"), Ok("7".to_owned()));
         assert!(limit.check_value("seven").is_err());
     }

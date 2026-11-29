@@ -23,10 +23,10 @@ pub struct Flag {
 
 impl Flag {
     pub fn is_on(&self, user_id: Option<Uuid>) -> bool {
-        if let Some(user_id) = user_id {
-            if self.allow_user_ids.contains(&user_id) {
-                return true;
-            }
+        if let Some(user_id) = user_id
+            && self.allow_user_ids.contains(&user_id)
+        {
+            return true;
         }
         if !self.enabled {
             return false;
