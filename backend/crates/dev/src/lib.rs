@@ -59,6 +59,7 @@ pub mod oauth_store;
 pub mod reference;
 pub mod scopes;
 pub mod secrets;
+pub mod sign_ins;
 mod tokens;
 mod transfers;
 mod usage;
@@ -70,6 +71,7 @@ pub use config::DevConfig;
 pub use friends::Friendships;
 pub use images::ImageStore;
 pub use notices::ConversationNotices;
+pub use sign_ins::{SignInCode, SignInCodes};
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
 pub const SEALED: &[tokuly_core::rekey::Sealed] = &[
@@ -90,6 +92,8 @@ pub struct DevInner {
     notices: RwLock<Option<Arc<dyn ConversationNotices>>>,
     /// Who is whose friend (see [`Dev::set_friendships`]).
     friendships: RwLock<Option<Arc<dyn Friendships>>>,
+    /// Issues a mini app's sign-in codes (see [`Dev::set_sign_in_codes`]).
+    sign_in_codes: RwLock<Option<Arc<dyn SignInCodes>>>,
     /// The API as its descriptor set describes it.
     reference: reference::Reference,
     /// Sends webhook deliveries; never follows redirects, never connects
@@ -126,6 +130,7 @@ impl Dev {
             images: RwLock::new(None),
             notices: RwLock::new(None),
             friendships: RwLock::new(None),
+            sign_in_codes: RwLock::new(None),
             subscribed: fanout::SubscribedTypes::default(),
             oauth: OnceLock::new(),
             core,
@@ -166,6 +171,18 @@ impl Dev {
     pub(crate) fn oauth(&self) -> &oauth::OAuth {
         // Set in `Dev::new`, before anyone holds a `Dev`.
         self.oauth.get().expect("the OAuth server is set up with the domain")
+    }
+
+    /// Connects the authorization server that issues a mini app's sign-in
+    /// codes (#720). Until this is called sign-in is unavailable.
+    pub fn set_sign_in_codes(&self, codes: Arc<dyn SignInCodes>) {
+        *self.sign_in_codes.write() = Some(codes);
+    }
+
+    pub(crate) fn sign_in_codes(&self) -> AppResult<Arc<dyn SignInCodes>> {
+        self.sign_in_codes.read().clone().ok_or_else(|| {
+            AppError::unimplemented("SIGN_IN_UNAVAILABLE", "this server cannot sign people in to mini apps yet")
+        })
     }
 
     pub(crate) fn images(&self) -> AppResult<Arc<dyn ImageStore>> {

@@ -46,7 +46,17 @@ pub const SCOPES: &[(&str, &str, &str)] = &[
         "あなたがその都度選んだ友達の表示名とアイコンを見る（友達リストは見えません）",
         "See the display name and picture of the friends you pick each time (never your friend list)",
     ),
+    (
+        "account",
+        "このアプリのサーバーが、このアプリ専用のIDであなたを確認できるようにする（Tokulyのアカウントは使えません）",
+        "Let this app's server recognise you by your ID for this app (it cannot use your Tokuly account)",
+    ),
 ];
+
+/// The scope whose sign-in the mini app's own server redeems (`StartMiniAppSignIn`).
+const ACCOUNT: &str = "account";
+/// Sign-ins one person starts per minute, across mini apps.
+const SIGN_INS_PER_MINUTE: u32 = 20;
 
 fn describe(scopes: &[String]) -> Vec<MiniAppScope> {
     SCOPES
@@ -347,6 +357,12 @@ impl MiniAppService for Dev {
             let (launch_url, _) =
                 launch_url(&req.launch_url, self.cfg.mini_app_allow_loopback, &self.core.cfg.public_host())?;
             let scopes = check_scopes(&req.scopes)?;
+            ensure!(
+                app.confidential || !scopes.iter().any(|scope| scope == ACCOUNT),
+                precondition,
+                "MINI_APP_SCOPE_NEEDS_SECRET",
+                "`account` needs an application with a client secret: its server redeems the sign-in"
+            );
             self.core.cache.rate_limit(&format!("dev-mini-app-update:{owner}"), 60, Duration::from_secs(3600)).await?;
             // Looked up before the transaction: it reads through the pool.
             let icon = ImageChange::resolve(self, owner, req.icon_asset_id.as_deref()).await?;
@@ -446,6 +462,55 @@ impl MiniAppService for Dev {
             let (mini_app, approved) = self.openable_mini_app(request.app_id).await?;
             let granted_scopes = self.granted_scopes(&approved, user_id).await?;
             ok(GetMiniAppResponse { mini_app: mini_app.into(), granted_scopes, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn start_mini_app_sign_in(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, StartMiniAppSignInRequest>,
+    ) -> ServiceResult<StartMiniAppSignInResponse> {
+        handle(async {
+            let user_id = ctx.require_session()?.user_id;
+            ensure!(
+                crate::sign_ins::is_s256_challenge(request.code_challenge),
+                invalid,
+                "CODE_CHALLENGE_INVALID",
+                "the code challenge is not an S256 challenge"
+            );
+            self.core
+                .cache
+                .rate_limit(&format!("dev-mini-app-sign-in:{user_id}"), SIGN_INS_PER_MINUTE, Duration::from_secs(60))
+                .await?;
+            let (_, approved) = self.openable_mini_app(request.app_id).await?;
+            let granted = self.granted_scopes(&approved, user_id).await?;
+            ensure!(
+                granted.iter().any(|scope| scope == ACCOUNT),
+                denied,
+                "MINI_APP_SCOPE_NOT_GRANTED",
+                "the person has not let this mini app's server recognise them"
+            );
+            // The application may have given up its secret since the manifest was approved.
+            let app = self
+                .find_app(approved.app_id)
+                .await?
+                .ok_or_else(|| AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found"))?;
+            ensure!(
+                app.confidential,
+                precondition,
+                "MINI_APP_SCOPE_NEEDS_SECRET",
+                "this mini app's application has no client secret"
+            );
+            let code = self
+                .sign_in_codes()?
+                .issue(crate::SignInCode {
+                    client_id: approved.app_id,
+                    subject: self.app_user_id(approved.app_id, user_id),
+                    code_challenge: request.code_challenge.to_owned(),
+                })
+                .await?;
+            ok(StartMiniAppSignInResponse { code, ..Default::default() })
         })
         .await
     }

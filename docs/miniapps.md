@@ -120,10 +120,29 @@ Request `{ protocol: "tokuly.miniapp.v1", id, call }`, answered once with
 | `getProfile` | — | `profile` | `{ id, name, avatarUrl }`: the mini app's ID for the person |
 | `pickFriends` | `max` (1-20, default 20) | `friends` | the picked people, as `getProfile` |
 | `shareCard` | `card: { title (1-60), text (≤200), path (on the mini app's origin, ≤500) }` | a conversation | `{ shared: true }` |
+| `requestSignIn` | `codeChallenge` (RFC 7636 `S256`) | `account` | `{ code }`: a one-time code for the mini app's server |
 | `close` | — | — | `{ closed: true }`, then the page goes back to the chat |
 
 Error codes: `INVALID_REQUEST`, `UNKNOWN_METHOD`, `SCOPE_NOT_REQUESTED`,
-`CONSENT_DENIED`, `CANCELLED`, `NOT_IN_CONVERSATION`, `BUSY`, `UNAVAILABLE`.
+`CONSENT_DENIED`, `CANCELLED`, `NOT_IN_CONVERSATION`, `BUSY`,
+`SIGN_IN_UNAVAILABLE`, `UNAVAILABLE`.
+
+## Signing in to the mini app's server
+
+With the `account` scope, a mini app's server can know who it is talking to
+without trusting its page. The design and threat model are in #916.
+
+- The server makes a PKCE verifier for the browser session and gives the page its
+  `S256` challenge. The page calls `requestSignIn`, and Tokuly
+  (`StartMiniAppSignIn`) issues an authorization code of its OAuth
+  authorization server for the mini app's application. The code is valid for 60
+  seconds and can be used once. The page hands the code to its server, which
+  redeems it at the token endpoint with the verifier and its client secret.
+- The token's scope is `miniapp:account`, which opens no Tokuly API. Its subject
+  is the person's ID for this mini app: the bridge's `id`, an HMAC per app, never a Tokuly ID.
+- Only an application with a client secret may ask for `account`
+  (`MINI_APP_SCOPE_NEEDS_SECRET`). Until the authorization server issues the
+  codes (#720), the answer is `SIGN_IN_UNAVAILABLE`.
 
 ## In the mobile app
 

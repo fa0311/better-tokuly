@@ -563,3 +563,98 @@ async fn the_store_leaves_out_developers_in_a_block_either_way() {
     // A card someone already sent still opens: only the store leaves it out.
     assert!(open(&ctx, &eve, &app).await.is_ok());
 }
+
+/// Stands in for the authorization server (#720): remembers what it was asked to issue.
+#[derive(Default)]
+struct FakeSignInCodes {
+    issued: parking_lot::Mutex<Vec<tokuly_dev::SignInCode>>,
+}
+
+#[async_trait::async_trait]
+impl tokuly_dev::SignInCodes for FakeSignInCodes {
+    async fn issue(&self, code: tokuly_dev::SignInCode) -> tokuly_core::AppResult<String> {
+        self.issued.lock().push(code);
+        Ok(format!("code-{}", self.issued.lock().len()))
+    }
+}
+
+/// RFC 7636 appendix B's challenge.
+const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+async fn sign_in(ctx: &Ctx, person: &TestUser, app_id: &str, challenge: &str) -> Result<String, RpcError> {
+    let request =
+        StartMiniAppSignInRequest { app_id: app_id.into(), code_challenge: challenge.into(), ..Default::default() };
+    call::<_, StartMiniAppSignInResponse>(ctx, "StartMiniAppSignIn", person, &request).await.map(|started| started.code)
+}
+
+/// An approved mini app asking for `account`, of a confidential application.
+async fn with_account(ctx: &Ctx, owner: &TestUser, moderator: &TestUser) -> String {
+    let app = create_app(ctx, owner, &["notes:read"], AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL).await;
+    let draft = set(ctx, owner, &manifest(&app.id, LAUNCH_URL, &["profile", "account"])).await;
+    submit(ctx, owner, &app.id).await.expect("submitted");
+    review(ctx, moderator, &app.id, draft.revision, true, "").await.expect("approved");
+    app.id
+}
+
+#[tokio::test]
+async fn only_an_application_with_a_secret_asks_to_sign_people_in() {
+    let ctx = start().await;
+    let dana = ctx.app.user("dana").await;
+    let public = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
+    let refused = call::<_, SetMiniAppManifestResponse>(
+        &ctx,
+        "SetMiniAppManifest",
+        &dana,
+        &manifest(&public.id, LAUNCH_URL, &["account"]),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refused.reason, "MINI_APP_SCOPE_NEEDS_SECRET");
+    let confidential = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL).await;
+    let draft = set(&ctx, &dana, &manifest(&confidential.id, LAUNCH_URL, &["account"])).await;
+    assert_eq!(draft.draft.as_option().unwrap().scopes, ["account"]);
+}
+
+#[tokio::test]
+async fn a_sign_in_code_names_the_person_only_by_their_id_for_that_mini_app() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app_id = with_account(&ctx, &dana, &mod_).await;
+    let other_app = with_account(&ctx, &dana, &mod_).await;
+
+    // No authorization server connected yet: nothing is issued.
+    grant(&ctx, &eve, &app_id, &["account"]).await.unwrap();
+    assert_eq!(sign_in(&ctx, &eve, &app_id, CHALLENGE).await.unwrap_err().reason, "SIGN_IN_UNAVAILABLE");
+
+    let codes = std::sync::Arc::new(FakeSignInCodes::default());
+    ctx.dev.set_sign_in_codes(codes.clone());
+    // Only an S256 challenge, only with `account` granted, only for a mini app people can open.
+    assert_eq!(sign_in(&ctx, &eve, &app_id, "plain").await.unwrap_err().reason, "CODE_CHALLENGE_INVALID");
+    assert_eq!(sign_in(&ctx, &eve, &other_app, CHALLENGE).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
+    assert_eq!(
+        sign_in(&ctx, &eve, &Uuid::now_v7().to_string(), CHALLENGE).await.unwrap_err().reason,
+        "MINI_APP_NOT_FOUND"
+    );
+    assert!(codes.issued.lock().is_empty());
+
+    let code = sign_in(&ctx, &eve, &app_id, CHALLENGE).await.unwrap();
+    assert_eq!(code, "code-1");
+    grant(&ctx, &eve, &other_app, &["account"]).await.unwrap();
+    sign_in(&ctx, &eve, &other_app, CHALLENGE).await.unwrap();
+    let issued = codes.issued.lock().clone();
+    assert_eq!(issued[0].client_id.to_string(), app_id);
+    assert_eq!(issued[0].code_challenge, CHALLENGE);
+    // The subject is the ID the bridge hands the page for this person, never Tokuly's.
+    grant(&ctx, &eve, &app_id, &["profile"]).await.unwrap();
+    let me = people(&ctx, &eve, &app_id, &[&eve]).await.unwrap();
+    assert_eq!(issued[0].subject, me[0].app_user_id);
+    assert!(!issued[0].subject.contains(&eve.id.to_string()) && !issued[0].subject.contains(&eve.handle));
+    // Another mini app knows the same person by an unrelated ID.
+    assert_eq!(issued[1].client_id.to_string(), other_app);
+    assert_ne!(issued[0].subject, issued[1].subject);
+
+    // Taken down, it signs nobody in.
+    ctx.dev.disable_app(Uuid::parse_str(&app_id).unwrap(), "spam").await.unwrap();
+    assert_eq!(sign_in(&ctx, &eve, &app_id, CHALLENGE).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+}
