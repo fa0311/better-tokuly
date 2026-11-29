@@ -25,9 +25,9 @@
 //! One deliberate exception exists: a [`HostAllowance`], which an operator
 //! grants to the single host of a server they run on their own network (an
 //! AI model server on the LAN). Requests to that host may reach private and
-//! loopback addresses on any port; link-local addresses (cloud metadata),
-//! multicast and the other special ranges stay refused even there, and
-//! every other host is judged by the policy as usual
+//! loopback addresses on any port; link-local addresses and every cloud
+//! metadata service, multicast and the other special ranges stay refused
+//! even there, and every other host is judged by the policy as usual
 //! ([`client_builder_allowing`], [`check_url_allowing`],
 //! [`check_peer_allowing`]).
 use std::{
@@ -177,6 +177,21 @@ fn is_private_network(ip: IpAddr) -> bool {
     is_public_v6(v6) || RFC4193.contains(&v6)
 }
 
+/// Cloud metadata services that live inside the ranges [`is_private_network`]
+/// opens: AWS's IPv6 endpoint (in unique-local `fc00::/7`) and Alibaba
+/// Cloud's (in carrier-grade NAT `100.64.0.0/10`). The others (AWS IPv4,
+/// GCP, Azure, Oracle…) are link-local or in `192.0.0.0/24`, refused anyway.
+const CLOUD_METADATA: [IpAddr; 2] =
+    [IpAddr::V6(Ipv6Addr::new(0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254)), IpAddr::V4(Ipv4Addr::new(100, 100, 100, 200))];
+
+fn is_cloud_metadata(ip: IpAddr) -> bool {
+    let v4 = match ip {
+        IpAddr::V6(v6) => embedded_v4(v6).map(IpAddr::V4),
+        IpAddr::V4(_) => None,
+    };
+    CLOUD_METADATA.contains(&ip) || v4.is_some_and(|v4| CLOUD_METADATA.contains(&v4))
+}
+
 /// The one host an operator allowed on a private network (see the module
 /// documentation). Hosts are compared as the URL parser normalises them
 /// (lowercase names, bracketed IPv6).
@@ -202,7 +217,7 @@ impl HostAllowance {
 
     /// Whether a connection to `ip` is permitted for the allowed host.
     pub fn permits(&self, ip: IpAddr) -> bool {
-        is_private_network(ip)
+        is_private_network(ip) && !is_cloud_metadata(ip)
     }
 }
 
@@ -624,6 +639,9 @@ mod tests {
             "192.0.2.1",
             "ff02::1",
             "::",
+            "fd00:ec2::254",
+            "100.100.100.200",
+            "::ffff:100.100.100.200",
         ] {
             assert!(!allowance.permits(ip.parse().unwrap()), "{ip} stays refused, allowance or not");
         }
