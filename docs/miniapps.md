@@ -123,8 +123,11 @@ the main frame, only while it shows the approved origin.
 
 - **Pinned origin.** The page goes nowhere but the approved origin
   (`mayLoad`; not by `originWhitelist`, which hands what it refuses to other
-  apps); a page that still ends up elsewhere is taken down. Frames inside it
-  load what it embeds, as on the web.
+  apps); a page that still ends up elsewhere is taken down as soon as its
+  address shows it (a form post Android does not ask about, a question it
+  stopped waiting for after 250 ms). Frames inside it load what it embeds, as
+  on the web; iOS only guesses which requests are frames, so a frame counts
+  as one only inside the mini app's page and never as a new window.
 - **Who is talking.** Any frame can reach `ReactNativeWebView`. A message
   counts only from the main frame (`isTopFrame`, which the patch adds to
   react-native-webview's messages on Android and iOS) of the approved origin

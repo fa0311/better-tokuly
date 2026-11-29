@@ -46,7 +46,12 @@ describe("mayLoad", () => {
     expect(mayLoad({ url: `${ORIGIN}/split?n=3`, isTopFrame: true }, ORIGIN)).toBe(true);
     // Android asks about the main frame only, and does not say so.
     expect(mayLoad({ url: `${ORIGIN}/` }, ORIGIN)).toBe(true);
-    expect(mayLoad({ url: "https://maps.example/embed", isTopFrame: false }, ORIGIN)).toBe(true);
+    expect(
+      mayLoad(
+        { url: "https://maps.example/embed", isTopFrame: false, mainDocumentURL: `${ORIGIN}/` },
+        ORIGIN,
+      ),
+    ).toBe(true);
     for (const url of [
       "https://evil.example/",
       "intent://scan/#Intent;scheme=zxing;end",
@@ -56,6 +61,23 @@ describe("mayLoad", () => {
       `${ORIGIN}.evil.example/`,
     ])
       expect(mayLoad({ url, isTopFrame: true }, ORIGIN)).toBe(false);
+  });
+});
+
+describe("mayLoad on iOS, which guesses the frame", () => {
+  // `isTopFrame` there is whether the URL is the main document's.
+  it("counts a frame only inside the mini app's own page, and never a new window", () => {
+    const evil = "https://evil.example/";
+    // No main document named, a page elsewhere around it, or a new window: the page itself.
+    for (const request of [
+      { url: evil, isTopFrame: false },
+      { url: evil, isTopFrame: false, mainDocumentURL: "https://other.example/" },
+      { url: evil, isTopFrame: false, hasTargetFrame: false, mainDocumentURL: `${ORIGIN}/` },
+    ])
+      expect(mayLoad(request, ORIGIN)).toBe(false);
+    expect(
+      mayLoad({ url: `${ORIGIN}/next`, isTopFrame: false, hasTargetFrame: false }, ORIGIN),
+    ).toBe(true);
   });
 });
 

@@ -173,6 +173,21 @@ describe("MiniAppScreen", () => {
     expect(mayStart({ url: "tokuly://wallet", isTopFrame: true })).toBe(false);
   });
 
+  it("takes the page down as soon as it is seen elsewhere, while it is still loading", async () => {
+    signIn();
+    await open();
+    const progress = mockWeb.props.onLoadProgress as (event: unknown) => void;
+    await act(async () =>
+      progress({ nativeEvent: { url: `${ORIGIN}/next`, canGoBack: true, progress: 0.3 } }),
+    );
+    expect(screen.queryByTestId("mini-app-left")).toBeNull();
+    await act(async () =>
+      progress({ nativeEvent: { url: "https://evil.example/", canGoBack: true, progress: 0.1 } }),
+    );
+    expect(screen.getByTestId("mini-app-left")).toBeTruthy();
+    expect(screen.queryByTestId("mini-app-view")).toBeNull();
+  });
+
   it("answers hello with where it opened; nothing from other frames is answered", async () => {
     signIn({ granted: ["profile"] });
     await open();

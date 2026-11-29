@@ -46,15 +46,34 @@ export function readBridgeMessage(
   return readRequest(data);
 }
 
+/** What `onShouldStartLoadWithRequest` hands over, as far as `mayLoad` reads it. */
+export interface LoadRequest {
+  url: string;
+  isTopFrame?: boolean;
+  /** iOS: false for a new window (`target=_blank`, `window.open`), which loads here. */
+  hasTargetFrame?: boolean;
+  /** iOS: the main document of the frame being loaded. */
+  mainDocumentURL?: string;
+}
+
 /**
  * Whether the web view may go to `url`. The page itself stays on the
  * approved origin: no other site, no other app (`intent:`, deep links), no
  * files. Frames inside it load what the mini app embeds (iOS asks about them,
  * Android does not), as frames inside the web's frame do.
+ *
+ * iOS does not say which frame a request is for: react-native-webview
+ * guesses (`isTopFrame` is whether the URL is the main document's). So a
+ * frame counts as one only inside the mini app's own page (`mainDocumentURL`
+ * on its origin) and not as a new window; anything else is the page itself.
  */
-export function mayLoad(request: { url: string; isTopFrame?: boolean }, origin: string): boolean {
-  if (request.isTopFrame === false) return true;
-  return originOf(request.url) === origin;
+export function mayLoad(request: LoadRequest, origin: string): boolean {
+  const inner =
+    request.isTopFrame === false &&
+    request.hasTargetFrame !== false &&
+    request.mainDocumentURL !== undefined &&
+    originOf(request.mainDocumentURL) === origin;
+  return inner || originOf(request.url) === origin;
 }
 
 /**
