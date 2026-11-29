@@ -62,9 +62,12 @@ describe("the chat's mini app picker", () => {
     expect(screen.getAllByText("@dev がつくったミニアプリ")).toHaveLength(2);
 
     fireEvent.changeText(screen.getByTestId("mini-app-search"), " 日程 ");
-    await waitFor(() => expect(screen.queryByText("割り勘")).toBeNull(), WAIT);
+    // The narrowed answer, not a moment in between.
+    await waitFor(() => {
+      expect(screen.queryByText("割り勘")).toBeNull();
+      expect(screen.getByText("日程調整")).toBeTruthy();
+    }, WAIT);
     expect(asked).toEqual(["", "日程"]);
-    expect(screen.getByText("日程調整")).toBeTruthy();
   });
 
   it("says when nothing matches", async () => {

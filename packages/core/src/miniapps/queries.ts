@@ -1,3 +1,4 @@
+import { keepPreviousData } from "@tanstack/query-core";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { type ClientSource, nextCursor } from "../query";
 
@@ -33,6 +34,9 @@ export const miniAppQueries = {
     initialPageParam: "",
     getNextPageParam: nextCursor,
     staleTime: 60_000,
+    // While a new search is on its way, the last results stay: the list does not empty into a
+    // spinner at every pause in typing.
+    placeholderData: keepPreviousData,
   }),
   scopes: (client: MiniApps) => ({
     queryKey: miniAppKeys.scopes,
