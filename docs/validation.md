@@ -95,9 +95,8 @@ comparisons, patterns and fixed sets. About 350 move to the proto.
   machine fetches it into buf's cache. Docker builds and CI path filters take `buf.lock` with `buf.yaml`.
 - `buf lint` checks the annotations themselves (a `max_len` below its `min_len` fails). `buf breaking`
   (`WIRE_JSON`) ignores them: a tightened rule rejects what older clients send, so say so in the PR.
-- Build cost, measured on `notify` + `common` in a scratch crate (debug, clean build of the crate): the
-  validators add 28 % to the generated source, 14 % CPU time (20.3 → 23.2 s) and 12 % peak memory
-  (403 → 453 MB). The plugin writes an impl for every message and view, rules or not, so the cost comes
-  with the package, not the rule: for the whole API 16.7 MB next to 72.4 MB (23 %). Expected for the full
-  `tokuly-proto` build: +10–15 %. Only messages reachable from an RPC input are passed to `emit`; the
-  pilot measures the real build.
+- Build cost of the API crate (`cargo build -p tokuly-proto --all-features`, the crate rebuilt with its
+  build script, on a GitHub-hosted runner, mean of two runs) with validators for every message an RPC
+  takes and rules in `notify` only: CPU time 298 → 392 s (+31 %), wall 3:37 → 4:40, peak memory 14.3 →
+  14.7 GiB (+3 %). The plugin writes an impl for every such message and view, rules or not, so the cost
+  came with this pilot; the other domains' rules add little to it.
