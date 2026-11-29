@@ -3,6 +3,7 @@ import { common, engagement } from "@tokuly/api";
 import {
   admit,
   cardMessage,
+  HAND_OVER_TIMEOUT_MS,
   miniAppKeys,
   opening,
   personOf,
@@ -272,7 +273,10 @@ function Host({
     const client = miniAppClient();
     try {
       // Everything the approved manifest asks for, agreed to once.
-      const response = await client.grantMiniApp({ appId: miniApp.appId, scopes: requested });
+      const response = await client.grantMiniApp(
+        { appId: miniApp.appId, scopes: requested },
+        { timeoutMs: HAND_OVER_TIMEOUT_MS },
+      );
       queryClient.setQueryData(miniAppKeys.app(miniApp.appId), {
         miniApp,
         grantedScopes: response.grantedScopes,
@@ -300,11 +304,10 @@ function Host({
     const { id, card, clientId } = waiting;
     const messages = messageClient();
     try {
-      await messages.sendMessage({
-        conversationId,
-        clientId,
-        text: cardMessage(card, SERVER_URL, miniApp.appId),
-      });
+      await messages.sendMessage(
+        { conversationId, clientId, text: cardMessage(card, SERVER_URL, miniApp.appId) },
+        { timeoutMs: HAND_OVER_TIMEOUT_MS },
+      );
       if (pending.current !== id) return;
       send(answer(id, { shared: true }));
       settle();

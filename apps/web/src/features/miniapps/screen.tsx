@@ -4,6 +4,7 @@ import { common } from "@tokuly/api";
 import {
   admit,
   cardMessage,
+  HAND_OVER_TIMEOUT_MS,
   miniAppHref,
   miniAppKeys,
   opening,
@@ -230,10 +231,10 @@ function Frame({
     const { id, call } = waiting;
     try {
       // OAuth-style: everything the approved manifest asks for, agreed to once.
-      const response = await miniAppClient().grantMiniApp({
-        appId: miniApp.appId,
-        scopes: requested,
-      });
+      const response = await miniAppClient().grantMiniApp(
+        { appId: miniApp.appId, scopes: requested },
+        { timeoutMs: HAND_OVER_TIMEOUT_MS },
+      );
       queryClient.setQueryData(miniAppKeys.app(miniApp.appId), {
         miniApp,
         grantedScopes: response.grantedScopes,
@@ -250,11 +251,14 @@ function Frame({
     if (waiting?.kind !== "share") return;
     const { id, card, clientId } = waiting;
     try {
-      await messageClient().sendMessage({
-        conversationId,
-        clientId,
-        text: cardMessage(card, window.location.origin, miniApp.appId),
-      });
+      await messageClient().sendMessage(
+        {
+          conversationId,
+          clientId,
+          text: cardMessage(card, window.location.origin, miniApp.appId),
+        },
+        { timeoutMs: HAND_OVER_TIMEOUT_MS },
+      );
       if (pending.current !== id) return;
       send(answer(id, { shared: true }));
       settle();

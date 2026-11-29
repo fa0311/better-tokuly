@@ -1,7 +1,9 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
+import { HAND_OVER_TIMEOUT_MS } from "@tokuly/core/miniapps";
 import { type Call, PROTOCOL } from "@tokuly/miniapp/protocol";
 import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -322,14 +324,40 @@ describe("MiniAppScreen", () => {
     ]);
   });
 
+  it("lets the sheet go when its yes never arrives: the grant has a time limit", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const limits: (number | undefined)[] = [];
+    signIn({
+      overrides: () => ({
+        grantMiniApp: async (_request: never, options?: { timeoutMs?: number }) => {
+          limits.push(options?.timeoutMs);
+          // What the transport does once the time limit has passed.
+          throw new ConnectError("the grant took too long", Code.DeadlineExceeded);
+        },
+      }),
+    });
+    await open();
+    await ask("1", { method: "getProfile" });
+    await screen.findByTestId("mini-app-consent");
+    await pressArmed("mini-app-allow");
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(limits).toEqual([HAND_OVER_TIMEOUT_MS]);
+    // Not stuck: "not now" works again, and the mini app hears it.
+    await waitFor(() => expect(screen.getByTestId("mini-app-deny")).toBeEnabled());
+    await act(() => fireEvent.press(screen.getByTestId("mini-app-consent-backdrop")));
+    await waitFor(() => expect(answerTo("1")?.error?.code).toBe("CONSENT_DENIED"));
+    alert.mockRestore();
+  });
+
   it("sends a card again under the same message ID after a lost answer: it posts once", async () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     let tries = 0;
     const sent = signIn({
       granted: ["profile", "friends"],
       overrides: (sent) => ({
-        sendMessage: async (request: never) => {
+        sendMessage: async (request: never, options?: { timeoutMs?: number }) => {
           sent.push({ method: "sendMessage", request });
+          expect(options?.timeoutMs).toBe(HAND_OVER_TIMEOUT_MS);
           tries += 1;
           // The server took the first one; only its answer got lost.
           if (tries === 1) throw new Error("network lost");
