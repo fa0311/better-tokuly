@@ -21,7 +21,7 @@ import { ExpirationPlugin } from "workbox-expiration";
 import * as navigationPreload from "workbox-navigation-preload";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
-import { keepFor, storable } from "./policy";
+import { fresh, keepFor, stamped, storable } from "./policy";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -95,7 +95,7 @@ function bypassWorker(event: RoutingInstallEvent): void {
  *
  *   tokuly-shell    /offline.html, stored when the worker installs if it can be
  *                   fetched then (installing never waits on it), and again
- *                   after a page load once it is a day old
+ *                   after a page load once the stored copy is a day old
  *   tokuly-assets   /assets/*: the app's scripts, styles and fonts. Their names
  *                   carry a content hash, so a stored file never goes stale:
  *                   cache first, for 45 days.
@@ -133,25 +133,27 @@ const plain = (request: Request) =>
 /** Here a URL names one file, whatever headers ask for it: `Vary` is not allowed to cause a miss. */
 const SAME_FILE = { ignoreVary: true };
 
-/** The offline page, fetched from the server (not the HTTP cache) and kept when it is an answer worth keeping. */
+/** The offline page, fetched from the server (not the HTTP cache) and kept, stamped, when it is an answer worth keeping. */
 const offlinePage = new NetworkOnly({
   plugins: [
     {
       fetchDidSucceed: async ({ response }: { response: Response }) => {
         if (storable(response, self.location.origin))
-          await (await caches.open(SHELL_CACHE)).put(OFFLINE_URL, response.clone());
+          await (await caches.open(SHELL_CACHE)).put(OFFLINE_URL, await stamped(response.clone()));
         return response;
       },
     },
   ],
 });
-/** When this worker last made sure the offline page is stored (it forgets when it is stopped). */
-let offlinePageCheckedAt = 0;
-/** Stores the offline page, at most once a day. Rejects when it cannot be fetched; what was stored stays. */
+/**
+ * Stores the offline page when none is stored or the stored copy is a day old (the age is the
+ * copy's, so a worker that was stopped and started again does not fetch it anew). Rejects when it
+ * cannot be fetched; what was stored stays.
+ */
 async function storeOfflinePage(event: ExtendableEvent): Promise<void> {
-  if (Date.now() - offlinePageCheckedAt < DAY_MS) return;
+  const stored = await (await caches.open(SHELL_CACHE)).match(OFFLINE_URL);
+  if (stored && fresh(stored, DAY_MS)) return;
   await offlinePage.handle({ event, request: new Request(OFFLINE_URL, { cache: "reload" }) });
-  offlinePageCheckedAt = Date.now();
 }
 const storedOfflinePage = async () =>
   (await (await caches.open(SHELL_CACHE)).match(OFFLINE_URL)) ?? bareOfflinePage();
@@ -236,7 +238,6 @@ async function clearOfflineData(event: ExtendableEvent): Promise<void> {
   await Promise.all(
     names.filter((name) => name.startsWith("tokuly-")).map((name) => caches.delete(name)),
   );
-  offlinePageCheckedAt = 0;
   await storeOfflinePage(event).catch(() => {});
 }
 
