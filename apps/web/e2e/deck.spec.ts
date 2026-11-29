@@ -457,8 +457,18 @@ test.describe("on a wide screen", () => {
     await (await popup).close();
     await expect(page).toHaveURL(/\/deck$/);
 
+    // With Ctrl or Cmd held, the browser's: the note in a new tab, the deck stays.
+    const noteLink = chat.getByRole("link", { name: `${origin}/notes/${note.id}` });
+    // (A tab opened in the background is the context's, not a popup of this page.)
+    const opened = page.context().waitForEvent("page");
+    await noteLink.click({ modifiers: ["ControlOrMeta"] });
+    const tab = await opened;
+    await tab.waitForURL(`**/notes/${note.id}`);
+    await tab.close();
+    await expect(page).toHaveURL(/\/deck$/);
+
     // A note of this app: inside the column, the deck stays.
-    await chat.getByRole("link", { name: `${origin}/notes/${note.id}` }).click();
+    await noteLink.click();
     await expect(chat.getByRole("heading", { level: 1, name: "ノート" })).toBeVisible();
     await expect(chat.getByText("メッセージから開くノート")).toBeVisible();
     await expect(page).toHaveURL(/\/deck$/);
