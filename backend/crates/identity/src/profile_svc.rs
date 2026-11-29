@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{db, prelude::*};
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{common::UserSummary, identity::*};
 
@@ -250,7 +250,7 @@ impl ProfileService for Identity {
             let page = Page::from_view(request.page.as_option(), 50);
             let offset: i64 = page.decode()?.unwrap_or(0);
             // Exact handle first, then prefix matches, then fuzzy (trigram) matches.
-            let pattern = format!("%{}%", query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+            let pattern = db::like_contains(query);
             let mut rows: Vec<SearchRow> = sqlx::query_as(
                 "SELECT id, handle::text AS handle, display_name, avatar, avatar_video_url, verified
              FROM users
