@@ -81,5 +81,7 @@ jobs:
             CARGO_BUILD_JOBS=4
           tags: ${{ steps.existing.outputs.tags }}
           push: true
+          # One manifest, no attestation beside it: ci-cleanup removes untagged versions.
+          provenance: false
           cache-from: type=registry,ref=${{ env.CACHE }}
           cache-to: ${{ env.MAIN == 'true' && format('type=registry,ref={0},mode=max', env.CACHE) || '' }}

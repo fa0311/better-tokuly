@@ -13,7 +13,8 @@
 # last backend change, else `edge`, the newest build of main that passed the Stack
 # workflow). They are built with the `ci` cargo profile (no LTO: half the time and
 # memory of a release build) and published to the registry as ci-<image>:sha-<commit>,
-# with a layer cache next to them (see infra/docker/backend.Dockerfile). Pull requests from forks
+# with a layer cache next to them (see infra/docker/backend.Dockerfile) and without
+# attestations (ci-cleanup.yml removes untagged versions). Pull requests from forks
 # cannot push there: their images travel to the test jobs as an artifact.
 # Old ci-* versions are removed by ci-cleanup.yml.
 name: End to end
@@ -175,6 +176,7 @@ jobs:
             CARGO_BUILD_JOBS=4
           tags: ${{ env.REGISTRY }}/ci-backend:${{ env.TAG }}
           outputs: ${{ format(steps.plan.outputs.output, 'backend') }}
+          provenance: false
           cache-from: |
             type=registry,ref=${{ env.REGISTRY }}/ci-cache:backend-${{ env.CACHE }}
             type=registry,ref=${{ env.REGISTRY }}/ci-cache:backend-main
@@ -186,6 +188,7 @@ jobs:
           file: infra/docker/web.Dockerfile
           tags: ${{ env.REGISTRY }}/ci-web:${{ env.TAG }}
           outputs: ${{ format(steps.plan.outputs.output, 'web') }}
+          provenance: false
           cache-from: |
             type=registry,ref=${{ env.REGISTRY }}/ci-cache:web-${{ env.CACHE }}
             type=registry,ref=${{ env.REGISTRY }}/ci-cache:web-main
@@ -197,6 +200,7 @@ jobs:
           context: infra/tiles
           tags: ${{ env.REGISTRY }}/ci-tiles:${{ env.TAG }}
           outputs: ${{ format(steps.plan.outputs.output, 'tiles') }}
+          provenance: false
       - name: Postgres
         if: contains(steps.plan.outputs.build, 'postgres')
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -204,6 +208,7 @@ jobs:
           context: infra/postgres
           tags: ${{ env.REGISTRY }}/ci-postgres:${{ env.TAG }}
           outputs: ${{ format(steps.plan.outputs.output, 'postgres') }}
+          provenance: false
 
       - name: Hand the images to the test jobs
         if: steps.plan.outputs.artifact != ''
