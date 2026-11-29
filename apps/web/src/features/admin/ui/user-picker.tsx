@@ -101,9 +101,17 @@ export function UserPicker({
           <Search className="size-4 shrink-0 text-ink-faint" />
           <Autocomplete.Input
             aria-label={label}
+            // An inline list is expanded to Base UI for as long as it is mounted, and leaves Escape
+            // to us.
+            aria-expanded={open && accounts.length > 0}
             onFocus={() => setOpen(true)}
             onBlur={() => setOpen(false)}
             onKeyDown={(event) => {
+              if (event.key === "Escape" && open) {
+                event.preventDefault();
+                setOpen(false);
+                return;
+              }
               if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
               event.preventBaseUIHandler();
               event.preventDefault();

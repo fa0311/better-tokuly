@@ -64,8 +64,9 @@ export function SuggestionRoot({
   children: ReactNode;
 }) {
   const highlighted = useRef<Suggestion | undefined>(undefined);
+  const expanded = open && suggestions.length > 0;
   return (
-    <ChoiceContext.Provider value={{ highlighted, open, onOpenChange, onChoose, onSubmit }}>
+    <ChoiceContext.Provider value={{ highlighted, expanded, onOpenChange, onChoose, onSubmit }}>
       <Autocomplete.Root
         items={suggestions}
         mode="none"
@@ -87,30 +88,39 @@ export function SuggestionRoot({
 
 const ChoiceContext = createContext<{
   highlighted: RefObject<Suggestion | undefined>;
-  open: boolean;
+  /** Whether the list is on screen (an inline list counts as always expanded to Base UI). */
+  expanded: boolean;
   onOpenChange?(open: boolean): void;
   onChoose(suggestion: Suggestion): void;
   onSubmit(): void;
-}>({ highlighted: { current: undefined }, open: false, onChoose: () => {}, onSubmit: () => {} });
+}>({
+  highlighted: { current: undefined },
+  expanded: false,
+  onChoose: () => {},
+  onSubmit: () => {},
+});
 
 /**
  * The field of a `SuggestionRoot`. Enter opens the highlighted line, or
  * searches for the text when none is; Escape closes the list when it is the
  * root's to close (an inline list leaves Escape to us, and a palette without
  * `onOpenChange` lets it close the dialog). Keys pressed while an input method
- * is composing (choosing kanji) are its own.
+ * is composing (choosing kanji) are its own. Base UI calls an inline list
+ * expanded for as long as it is mounted, so `aria-expanded` says whether ours
+ * is shown.
  */
 export function SuggestionInput({
   onKeyDown,
   ...props
 }: ComponentProps<typeof Autocomplete.Input>) {
-  const { highlighted, open, onOpenChange, onChoose, onSubmit } = useContext(ChoiceContext);
+  const { highlighted, expanded, onOpenChange, onChoose, onSubmit } = useContext(ChoiceContext);
   return (
     <Autocomplete.Input
       {...props}
+      aria-expanded={expanded}
       onKeyDown={(event) => {
         onKeyDown?.(event);
-        if (event.key === "Escape" && open && onOpenChange) {
+        if (event.key === "Escape" && expanded && onOpenChange) {
           event.preventDefault();
           onOpenChange(false);
           return;

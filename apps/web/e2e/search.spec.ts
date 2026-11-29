@@ -303,8 +303,10 @@ test.describe("typeahead", () => {
     await page.goto("/search");
     await searchBox(page).fill(name);
     await expect(page.getByRole("listbox", { name: "検索の候補" })).toBeVisible();
+    await expect(searchBox(page)).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("listbox", { name: "検索の候補" })).toHaveCount(0);
+    await expect(searchBox(page)).toHaveAttribute("aria-expanded", "false");
 
     await searchBox(page).press("Enter");
     await expect(page).toHaveURL((url) => url.searchParams.get("q") === name);
