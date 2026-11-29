@@ -175,6 +175,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "https://github.com/dcastil/tailwind-merge",
           "MIT",
         ),
+        library("Valibot", "valibot", "https://valibot.dev/", "MIT"),
         library("Zustand", "zustand", "https://github.com/pmndrs/zustand", "MIT"),
       ],
     },
