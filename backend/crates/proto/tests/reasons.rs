@@ -125,3 +125,78 @@ fn services_with_rules_check_them() {
     }
     assert!(unchecked.is_empty(), "service impls without #[protovalidate_buffa::connect_impl]: {unchecked:?}");
 }
+
+/// Every CEL expression of a field's rules, its list items' and its map
+/// entries' too.
+fn field_expressions(rules: &protovalidate_buffa::proto::FieldRules, out: &mut Vec<String>) {
+    use protovalidate_buffa::proto::__buffa::oneof::field_rules::Type;
+    out.extend(rules.cel.iter().filter_map(|rule| rule.expression.clone()));
+    out.extend(rules.cel_expression.iter().cloned());
+    match &rules.r#type {
+        Some(Type::Repeated(repeated)) => {
+            if let Some(items) = repeated.items.as_option() {
+                field_expressions(items, out);
+            }
+        }
+        Some(Type::Map(map)) => {
+            for entry in [map.keys.as_option(), map.values.as_option()].into_iter().flatten() {
+                field_expressions(entry, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn expressions(scope: &str, message: &DescriptorProto, out: &mut Vec<(String, String)>) {
+    let name = format!("{scope}.{}", message.name.as_deref().unwrap_or_default());
+    for nested in &message.nested_type {
+        expressions(&name, nested, out);
+    }
+    if let Some(rules) = message.options.as_option().and_then(|options| options.extension(&MESSAGE)) {
+        let cel =
+            rules.cel.iter().filter_map(|rule| rule.expression.clone()).chain(rules.cel_expression.iter().cloned());
+        out.extend(cel.map(|expression| (name.clone(), expression)));
+    }
+    for field in &message.field {
+        let Some(rules) = field.options.as_option().and_then(|options| options.extension(&FIELD)) else { continue };
+        let mut found = Vec::new();
+        field_expressions(&rules, &mut found);
+        let path = format!("{name}.{}", field.name.as_deref().unwrap_or_default());
+        out.extend(found.into_iter().map(|expression| (path.clone(), expression)));
+    }
+}
+
+/// protovalidate checks every rule of a request, not only until the first
+/// one fails: a `max_items` does not stop a CEL rule from walking all of a
+/// list that is far too long. One walk is as cheap as reading the request;
+/// a walk inside a walk (`all` over a `filter`) is quadratic, and one
+/// request of a few MiB is then 10¹² steps. Such a rule starts by refusing
+/// a list that is too long, `this.items.size() > 12 || …`, which CEL
+/// stops at; uniqueness is `repeated.unique` (linear) where it fits.
+#[test]
+fn cel_rules_that_walk_a_list_inside_a_list_bound_it_first() {
+    let mut all = Vec::new();
+    for file in descriptors().file.iter().filter(|f| f.name.as_deref().is_some_and(|n| n.starts_with("tokuly/"))) {
+        for message in &file.message_type {
+            expressions(file.package.as_deref().unwrap_or_default(), message, &mut all);
+        }
+    }
+    let walks = |expression: &str| {
+        [".all(", ".exists(", ".exists_one(", ".filter(", ".map("]
+            .iter()
+            .map(|m| expression.matches(m).count())
+            .sum::<usize>()
+    };
+    let guarded = |expression: &str| {
+        let (head, _) = expression.split_once("||").unwrap_or_default();
+        let head = head.trim();
+        head.ends_with(|c: char| c.is_ascii_digit()) && head.contains(".size() >") && walks(head) == 0
+    };
+    let unbounded: Vec<_> =
+        all.iter().filter(|(_, expression)| walks(expression) > 1 && !guarded(expression)).collect();
+    assert!(unbounded.is_empty(), "CEL rules that walk a list inside a list without a size guard first: {unbounded:?}");
+    assert!(guarded(
+        "this.columns.size() > 12 || this.columns.all(c, this.columns.filter(d, d.id == c.id).size() == 1)"
+    ));
+    assert!(!guarded("this.columns.all(c, this.columns.filter(d, d.id == c.id).size() == 1)"));
+}
