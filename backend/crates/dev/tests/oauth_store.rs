@@ -22,7 +22,11 @@ async fn empty(app: &TestApp) {
     .expect("the store tables empty");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+// One thread: the racers meet at the harness's rendezvous by polling one another, whatever the
+// machine's load (on several threads a busy machine makes them miss it, and the harness reports
+// `harness/race_setup`); their statements still race in PostgreSQL, each on its own connection.
+// A take written as read-then-delete is caught this way (all three `atomic_take` checks).
+#[tokio::test(flavor = "current_thread")]
 async fn the_store_meets_the_storage_contract() {
     let app = app().await;
     let (db, keys) = (app.core.db.clone(), app.core.keys.clone());
@@ -33,7 +37,7 @@ async fn the_store_meets_the_storage_contract() {
             OAuthStore::new(db, keys)
         }
     })
-    // Real tasks on a multi-threaded runtime: the atomicity checks race.
+    // Spawned tasks: the atomicity checks race.
     .with_spawn(|task| {
         tokio::spawn(task);
     })
