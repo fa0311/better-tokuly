@@ -12,12 +12,6 @@ export default {
   meTiles: { studio: "Studio", history: "Watch history", playlists: "Playlists" },
   age: {
     now: "just now",
-    minutes: "{{count}} min ago",
-    hours: "{{count}} h ago",
-    days: "{{count}} d ago",
-    weeks: "{{count}} wk ago",
-    months: "{{count}} mo ago",
-    years: "{{count}} y ago",
   },
   watchTime: { seconds: "{{value}} s", minutes: "{{value}} min", hours: "{{value}} h" },
   category: {
@@ -127,6 +121,8 @@ export default {
     fullscreenOff: "Leave fullscreen",
     failed: "The video could not be played",
     retry: "Try again",
+    timeOf: "{{current}} of {{total}}",
+    timeUnknown: "Not loaded yet",
   },
   watch: {
     notFound: "This video is not available",
@@ -707,8 +703,6 @@ export default {
       last48Hours: "Views in the last 48 hours",
       last60Minutes: "Views in the last 60 minutes",
       now: "Now",
-      hoursAgo: "{{count}} h ago",
-      minutesAgo: "{{count}} min ago",
       hour: "Hour",
       minute: "Time",
       noViewsYet: "No views yet",
