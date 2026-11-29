@@ -130,6 +130,8 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("dnd kit Accessibility", "@dnd-kit/accessibility", "https://dndkit.com/", "MIT"),
         library("dnd kit Sortable", "@dnd-kit/sortable", "https://dndkit.com/", "MIT"),
         library("dnd kit Utilities", "@dnd-kit/utilities", "https://dndkit.com/", "MIT"),
+        library("d3-scale", "d3-scale", "https://d3js.org/d3-scale", "ISC"),
+        library("d3-shape", "d3-shape", "https://d3js.org/d3-shape", "ISC"),
         library("date-fns", "date-fns", "https://date-fns.org/", "MIT"),
         library("date-fns tz", "@date-fns/tz", "https://github.com/date-fns/tz", "MIT"),
         library("date-fns UTC", "@date-fns/utc", "https://github.com/date-fns/utc", "MIT"),
@@ -151,6 +153,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         ),
         library("Linkify", "linkifyjs", "https://linkify.js.org/", "MIT"),
         library("LiveKit", "livekit-client", "https://livekit.io/", "Apache-2.0"),
+        library("Media Chrome", "media-chrome", "https://www.media-chrome.org/", "MIT"),
         library("MapLibre GL JS", "maplibre-gl", "https://maplibre.org/", "BSD-3-Clause"),
         library(
           "MapLibre Style Spec",
@@ -205,6 +208,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("remark-gfm", "remark-gfm", "https://github.com/remarkjs/remark-gfm", "MIT"),
         library("remark-parse", "remark-parse", "https://remark.js.org/", "MIT"),
         library("SimpleWebAuthn", "@simplewebauthn/browser", "https://simplewebauthn.dev/", "MIT"),
+        library("Supercluster", "supercluster", "https://github.com/mapbox/supercluster", "ISC"),
         library("Sonner", "sonner", "https://sonner.emilkowal.ski/", "MIT"),
         library("TanStack Query", "@tanstack/react-query", "https://tanstack.com/query", "MIT"),
         library("TanStack Query Core", "@tanstack/query-core", "https://tanstack.com/query", "MIT"),
@@ -233,6 +237,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("unified", "unified", "https://unifiedjs.com/", "MIT"),
         library("Valibot", "valibot", "https://valibot.dev/", "MIT"),
         library("use-debounce", "use-debounce", "https://github.com/xnimorz/use-debounce", "MIT"),
+        library("Workbox", "workbox-window", "https://developer.chrome.com/docs/workbox", "MIT"),
         library(
           "Yet Another React Lightbox",
           "yet-another-react-lightbox",

@@ -14,8 +14,15 @@ worktrees. The other agent (`agent:mac`) works through issues and pull requests 
 - stuck agents — every running delegate thread whose last update is over 30 minutes old: read its last
   items; if it hangs on a command, restart it in its own thread (`t3_thread_send`, mode `restart`) with
   what to do next, instead of starting over;
+- agents fighting over the machine — even when every thread is moving: builds killed by memguard
+  (the watchdog prints the last hour's count), agents waiting in loops for free memory, two agents on the
+  same emulator or port. Sort it out (who builds now, who waits or moves the job to CI) and fix the cause
+  in the tools, instead of letting each agent retry (owner, 11/29);
 - idle capacity — fewer delegates running than the machine allows: start the next issues by priority,
   at least half of them new features; no delegate running is never "nothing to do".
+  The machine, not a fixed count, sets the number: at most 3 agents building the Rust backend at once,
+  1 on Android/Gradle, the rest on light work (web, docs, reviews). While memguard killed builds in the
+  last hour, start no new heavy agent; when nothing was killed and memory is free, fill the slots (owner, 11/29).
 
 ## Delegating
 
