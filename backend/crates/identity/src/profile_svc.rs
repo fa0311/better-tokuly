@@ -257,7 +257,7 @@ impl ProfileService for Identity {
              WHERE deleted_at IS NULL AND banned_at IS NULL
                AND (handle::text ILIKE $2 OR display_name ILIKE $2 OR handle::text % $1 OR display_name % $1)
              ORDER BY (handle = $1::citext) DESC,
-                      (handle::text ILIKE $1 || '%') DESC,
+                      (handle::text ILIKE $5) DESC,
                       greatest(similarity(handle::text, $1), similarity(display_name, $1)) DESC,
                       id
              LIMIT $3 OFFSET $4",
@@ -266,6 +266,8 @@ impl ProfileService for Identity {
             .bind(&pattern)
             .bind(page.fetch())
             .bind(offset)
+            // The prefix boost takes the query literally too (it used to be `$1 || '%'`).
+            .bind(db::like_prefix(query))
             .fetch_all(&self.core.db)
             .await
             .map_err(AppError::from)?;
