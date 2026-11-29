@@ -11,8 +11,9 @@
 //! from one host at once. Pages are fetched through media's guarded fetcher
 //! (`tokuly_core::egress` underneath): public addresses only, every redirect
 //! hop checked, at most 512 KiB read, five seconds per page.
-use std::time::Duration;
+use std::{sync::LazyLock, time::Duration};
 
+use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use tokuly_core::prelude::*;
 use tokuly_media::link_preview::fetch;
@@ -22,6 +23,11 @@ use crate::Identity;
 
 /// What a page may weigh before the rest is ignored.
 const MAX_PAGE_BYTES: usize = 512 * 1024;
+/// The most of a page that is parsed for `rel="me"` links. The parsing
+/// algorithm takes time that grows with the square of the nesting depth
+/// (html5ever does not cap it as browsers do), so the cap keeps a hostile
+/// page cheap.
+const MAX_PARSED_BYTES: usize = 64 * 1024;
 /// New links checked per account and day; more wait for the next day.
 pub const NEW_LINK_CHECKS_PER_DAY: u32 = 20;
 /// Pages fetched from one host at once, per process.
@@ -35,32 +41,17 @@ pub struct LinkCheckJob {
 }
 
 /// The `href`s of the `<a>` and `<link>` elements of `html` whose `rel`
-/// contains `me`, resolved against `base`.
+/// contains `me` (any case), resolved against `base`. The page (its first
+/// [`MAX_PARSED_BYTES`]) is parsed as a browser parses it (html5ever, through
+/// `scraper`).
 pub fn rel_me_targets(html: &str, base: &Url) -> Vec<Url> {
-    static TAG: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r#"(?is)<(?:a|link)\b([^>]*)>"#).expect("static regex"));
-    static ATTR: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r#"(?is)([a-z][a-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#).expect("static regex")
+    static REL_ME: LazyLock<Selector> = LazyLock::new(|| {
+        Selector::parse(r#"a[rel~="me" i][href], link[rel~="me" i][href]"#).expect("a valid selector")
     });
-    let mut targets = Vec::new();
-    for tag in TAG.captures_iter(html) {
-        let (mut rel, mut href) = (None, None);
-        for attr in ATTR.captures_iter(&tag[1]) {
-            let value = attr.get(2).or(attr.get(3)).or(attr.get(4)).map(|m| m.as_str()).unwrap_or_default();
-            match attr[1].to_ascii_lowercase().as_str() {
-                "rel" => rel = Some(value.to_ascii_lowercase()),
-                "href" => href = Some(value.trim().replace("&amp;", "&")),
-                _ => {}
-            }
-        }
-        if rel.is_some_and(|rel| rel.split_whitespace().any(|token| token == "me"))
-            && let Some(href) = href
-            && let Ok(url) = base.join(&href)
-        {
-            targets.push(url);
-        }
-    }
-    targets
+    Html::parse_document(&html[..html.floor_char_boundary(MAX_PARSED_BYTES)])
+        .select(&REL_ME)
+        .filter_map(|element| base.join(element.attr("href")?.trim()).ok())
+        .collect()
 }
 
 /// Whether `target` is the profile of `handle` on this server
@@ -225,6 +216,24 @@ mod tests {
             <a href="https://tokuly.app/u/someone">not me</a></body></html>"#;
         let targets: Vec<String> = rel_me_targets(html, &base).into_iter().map(|u| u.to_string()).collect();
         assert_eq!(targets, ["https://tokuly.app/u/Yui", "https://tokuly.app/@yui?ref=1"]);
+    }
+
+    #[test]
+    fn hostile_pages_yield_only_real_rel_me_links() {
+        let base = Url::parse("https://blog.example.com/").unwrap();
+        let html = r#"<!-- <a rel="me" href="https://tokuly.app/u/comment"> -->
+            <script>document.write('<a rel="me" href="https://tokuly.app/u/script">')</script>
+            <textarea><a rel=me href="https://tokuly.app/u/textarea"></textarea>
+            <a rel="meme" href="https://tokuly.app/u/meme">x</a>
+            <a rel="ME" href="https://tokuly.app/u/a?x=1&amp;y=2&hellip;">ok</a>
+            <a rel="me" href="https://tokuly.app/u/unterminated"#;
+        let targets: Vec<String> = rel_me_targets(html, &base).into_iter().map(|u| u.to_string()).collect();
+        assert_eq!(targets, ["https://tokuly.app/u/a?x=1&y=2%E2%80%A6"]);
+        // The parser's worst cases stay cheap: only the first part is read.
+        let garbage = "<div>".repeat(512 * 1024 / 5) + "<a rel=me href=https://tokuly.app/u/late>";
+        let started = std::time::Instant::now();
+        assert!(rel_me_targets(&garbage, &base).is_empty());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
     }
 
     #[test]
