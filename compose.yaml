@@ -502,7 +502,8 @@ services:
     profiles: ["monitoring"]
     image: grafana/grafana:13.2.7
     restart: unless-stopped
-    mem_limit: 384m
+    # About 380 MB in use while the dashboards refresh with live data.
+    mem_limit: 512m
     environment:
       # Read-only and without a login: everything shown is provisioned from
       # infra/grafana, and the port is on this machine only.

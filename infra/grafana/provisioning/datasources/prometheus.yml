@@ -9,5 +9,7 @@ datasources:
     isDefault: true
     editable: false
     jsonData:
-      timeInterval: 15s
+      # What pushes OTLP does so every 60 s (the OpenTelemetry default): rates
+      # look at least 4 minutes back so that they always span two samples.
+      timeInterval: 60s
       httpMethod: POST

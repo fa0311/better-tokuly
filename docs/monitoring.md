@@ -5,6 +5,7 @@
 ```sh
 # .env（ほかのプロファイルとはカンマ区切り）
 COMPOSE_PROFILES=monitoring
+TOKULY_OTLP_METRICS_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics
 TOKULY_STORAGE_METRICS_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics
 ```
 
@@ -18,17 +19,17 @@ TOKULY_STORAGE_METRICS_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics
 
 - **集め方**: PostgreSQL・Valkey・NATS は隣のエクスポーター、ClickHouse と LiveKit は組み込みのエンドポイントを
   Prometheus が読みに行きます。バックエンドとストレージ（RustFS）は OTLP で Prometheus に送ります
-  （Prometheus 3 の OTLP 受信。間にコレクターはいりません）。バックエンドが送るリクエストのメトリクスは
-  #771 の続きで入り、それまで「Tokuly」の多くのパネルは空です。
+  （Prometheus 3 の OTLP 受信。間にコレクターはいりません）。
 - **見えるところ**: Grafana はこのマシンの `127.0.0.1` だけで待ち受け、閲覧専用です（ダッシュボードは
   `infra/grafana` のファイルから。画面で直しても保存されません）。Prometheus とエクスポーターのポートは
   外に出していません。
 - **別の置き場所に送る**（Grafana Cloud、Datadog、OTel Collector など）: OTLP の送り先を変えるだけです。
-- **メモリ**: 合わせて上限約 1 GB（Prometheus 384 MB、Grafana 384 MB、エクスポーター 64 MB × 3）。4 GB の予算
+- **メモリ**: 合わせて上限約 1.1 GB（Prometheus 384 MB、Grafana 512 MB、エクスポーター 64 MB × 3）。4 GB の予算
   （[`memory.md`](memory.md)）には入っていません。
 
 | 変数（`.env`） | 既定 | 中身 |
 |---|---|---|
 | `TOKULY_MONITORING_PORT` | `3002` | Grafana のポート（`127.0.0.1` のみ） |
 | `TOKULY_METRICS_RETENTION` | `15d` | Prometheus がメトリクスを残す期間 |
+| `TOKULY_OTLP_METRICS_ENDPOINT` | — | バックエンドのメトリクスの送り先（OTLP/HTTP、URL 全体）。空なら `TOKULY_OTLP_ENDPOINT` にトレースと一緒に送る |
 | `TOKULY_STORAGE_METRICS_ENDPOINT` | — | ストレージ（RustFS）のメトリクスの送り先（OTLP/HTTP） |
