@@ -728,7 +728,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("UpdateChannel", Write, SignedIn),
         ("ArchiveChannel", Write, SignedIn),
         ("GetChannel", Read, Anyone),
-        ("ListChannels", Read, SignedIn),
+        ("ListChannels", Read, Anyone),
         ("FollowChannel", Write, SignedIn),
         ("UnfollowChannel", Write, SignedIn),
         ("AddChannelModerator", Write, SignedIn),
