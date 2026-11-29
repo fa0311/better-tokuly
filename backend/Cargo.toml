@@ -150,6 +150,8 @@ pem = "4"
 # HTTP Signatures (draft-cavage-12, RFC 9421) for federation; MIT OR Apache-2.0, on aws-lc-rs.
 actpub-httpsig = "0.2"
 httpdate = "1"
+# WebFinger (RFC 7033) for federation; MIT OR Apache-2.0.
+webfinger-rs = { version = "0.1", features = ["axum"] }
 unicode-normalization = "0.1"
 # BCP 47 language tags (ICU4X); already in the tree through url.
 icu_locale_core = { version = "2.4", features = ["alloc"] }
@@ -197,6 +199,8 @@ thumbhash = "0.1"
 tempfile = "3.27"
 lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls", "ring", "webpki-roots", "smtp-transport", "builder", "hostname"] }
 infer = "0.22"
+# ZIP archives: emoji packs, dotLottie stamps.
+zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Mail templates, HTML escaped by default.
 askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
 # Snapshot tests (rendered mails).
