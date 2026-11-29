@@ -1,5 +1,6 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { onDemand } from "#/components/on-demand";
+import { useHotkeys, withModifier } from "#/lib/hotkeys";
 import { SEARCH_BOX_ATTRIBUTE, toggleQuickSearch, usePalette } from "./palette";
 
 const QuickSearch = onDemand(
@@ -7,18 +8,24 @@ const QuickSearch = onDemand(
   "toast",
 );
 
-/** Whether a key press belongs to something that is being typed into. */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target.matches("input, textarea, select, [role='textbox'], [role='combobox']")
-  );
+/** The palette was opened and its code is still on its way: what is typed meanwhile is its query. */
+function paletteLoading(): boolean {
+  return usePalette.getState().open && document.querySelector("[data-quick-search]") === null;
 }
 
-/** Another dialog is on screen: the shortcuts stay out of its way. */
-function dialogOpen(): boolean {
-  return document.querySelector("[role='dialog'], [role='alertdialog']") !== null;
+/** Puts the cursor in the page's own search field, or opens (or closes) the palette. */
+function openSearch(event: KeyboardEvent): void {
+  const ownField = document.querySelector<HTMLInputElement>(`[${SEARCH_BOX_ATTRIBUTE}]`);
+  const paletteOpen = document.querySelector("[data-quick-search]") !== null;
+  // Another dialog is on screen: the shortcuts stay out of its way.
+  if (!paletteOpen && document.querySelector("[role='dialog'], [role='alertdialog']")) return;
+  event.preventDefault();
+  if (ownField && !paletteOpen) {
+    ownField.focus();
+    ownField.select();
+  } else {
+    toggleQuickSearch();
+  }
 }
 
 /**
@@ -31,44 +38,37 @@ export default function SearchBackground() {
   const open = usePalette((state) => state.open);
   const [opened, setOpened] = useState(false);
   if (open && !opened) setOpened(true);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return;
-      // The first opening waits for the palette's code: what is typed meanwhile is its query.
-      const loading =
-        usePalette.getState().open && document.querySelector("[data-quick-search]") === null;
-      if (loading && event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        usePalette.setState((state) => ({ query: state.query + event.key }));
-        return;
-      }
-      const commandK =
-        event.key.toLowerCase() === "k" &&
-        (event.metaKey || event.ctrlKey) &&
-        !event.altKey &&
-        !event.shiftKey;
-      const slash =
-        event.key === "/" &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !isTyping(event.target);
-      if (!commandK && !slash) return;
-      const ownField = document.querySelector<HTMLInputElement>(`[${SEARCH_BOX_ATTRIBUTE}]`);
-      const paletteOpen = document.querySelector("[data-quick-search]") !== null;
-      if (!paletteOpen && dialogOpen()) return;
+  useHotkeys(
+    "*",
+    (event) => {
+      if (event.key.length !== 1 || withModifier(event)) return;
       event.preventDefault();
-      if (ownField && !paletteOpen) {
-        ownField.focus();
-        ownField.select();
-      } else {
-        // Cmd/Ctrl+K also closes the palette again ("/" cannot get here while it is open: its field has the focus).
-        toggleQuickSearch();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+      usePalette.setState((state) => ({ query: state.query + event.key }));
+    },
+    {
+      enabled: paletteLoading,
+      enableOnFormTags: true,
+      enableOnContentEditable: true,
+      ignoreEventWhen: (event) => event.defaultPrevented || event.isComposing || event.repeat,
+    },
+  );
+  // Cmd/Ctrl+K anywhere, also in a text field; it closes the palette again too.
+  useHotkeys("mod+k", openSearch, {
+    enableOnFormTags: true,
+    enableOnContentEditable: true,
+    ignoreEventWhen: (event) => event.defaultPrevented || event.isComposing || event.repeat,
+  });
+  // "/" when nothing is being typed ("/" cannot come here while the palette is open: its field has the focus).
+  useHotkeys("/", openSearch, {
+    useKey: true,
+    ignoreModifiers: true,
+    ignoreEventWhen: (event) =>
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.repeat ||
+      withModifier(event) ||
+      paletteLoading(),
+  });
   return (
     opened && (
       <Suspense fallback={null}>

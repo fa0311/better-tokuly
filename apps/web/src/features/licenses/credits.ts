@@ -160,6 +160,12 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("node-qrcode", "qrcode", "https://github.com/soldair/node-qrcode", "MIT"),
         library("React", "react", "https://react.dev/", "MIT"),
         library("React DOM", "react-dom", "https://react.dev/", "MIT"),
+        library(
+          "react-hotkeys-hook",
+          "react-hotkeys-hook",
+          "https://react-hotkeys-hook.vercel.app/",
+          "MIT",
+        ),
         library("react-i18next", "react-i18next", "https://react.i18next.com/", "MIT"),
         library(
           "react-markdown",
