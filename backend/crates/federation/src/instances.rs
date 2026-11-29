@@ -19,11 +19,14 @@
 //! longer read its accounts, though they still follow them) and its
 //! interactions are not announced to them.
 //!
-//! Both hold for the server and its subdomains, up to the registrable
-//! domain the Public Suffix List gives (through `psl`): a decision about
-//! `evil.example` holds for `a.evil.example`, one about `b.co.jp` never for
-//! the rest of `co.jp`. A public suffix itself (`co.jp`, `github.io`) is
-//! not a server and cannot be decided about.
+//! Both hold for the server and its subdomains, up to just below the ICANN
+//! public suffix the Public Suffix List gives (through `psl`): a decision
+//! about `evil.example` holds for `a.evil.example`, one about `b.co.jp`
+//! never for the rest of `co.jp`. An ICANN suffix itself (`co.jp`, `jp`)
+//! is not a server and cannot be decided about. The list's private entries
+//! (`github.io`, `ngrok-free.app`) are services that hand out names: a
+//! decision about the service covers every name it hands out, one about a
+//! name it handed out (`alice.github.io`) never another (`bob.github.io`).
 use std::time::Duration;
 
 use tokuly_core::prelude::*;
@@ -147,33 +150,37 @@ fn canonical(url: &url::Url) -> Option<String> {
 }
 
 /// The names whose policy holds for `host`: the server itself and each
-/// domain it is under up to its registrable domain (`a.evil.example`,
-/// `evil.example`; `a.b.co.jp`, `b.co.jp`, never `co.jp`) — a decision about
-/// a server is one about its subdomains too, as on Mastodon and Misskey, so
-/// a suspended server cannot come back under another name of its own.
+/// domain it is under down to just below its ICANN public suffix
+/// (`a.evil.example`, `evil.example`; `a.b.co.jp`, `b.co.jp`, never `co.jp`;
+/// `bob.github.io`, `github.io`) — a decision about a server is one about its
+/// subdomains too, as on Mastodon and Misskey, so a suspended server cannot
+/// come back under another name of its own, nor a service's user under
+/// another name of the service.
 pub fn covering_hosts(host: &str) -> Vec<String> {
     let Ok(url) = url::Url::parse(&format!("https://{host}/")) else { return vec![host.to_ascii_lowercase()] };
     let Some(url::Host::Domain(domain)) = url.host() else { return canonical(&url).into_iter().collect() };
     let mut hosts: Vec<String> = canonical(&url).filter(|_| url.port().is_some()).into_iter().collect();
-    let domain = domain.trim_end_matches('.');
-    // A name that is itself a public suffix covers only itself.
-    let registrable = psl::domain_str(domain).unwrap_or(domain);
-    let mut rest = domain;
-    loop {
-        hosts.push(rest.to_owned());
-        match rest.split_once('.') {
-            Some((_, parent)) if rest != registrable => rest = parent,
-            _ => break,
+    let mut rest = domain.trim_end_matches('.');
+    // An ICANN suffix itself covers only itself.
+    hosts.push(rest.to_owned());
+    while let Some((_, parent)) = rest.split_once('.') {
+        if is_icann_suffix(parent) {
+            break;
         }
+        hosts.push(parent.to_owned());
+        rest = parent;
     }
     hosts
 }
 
-/// Whether `host` is a public suffix (`co.jp`, `github.io`): a name under
-/// which unrelated people register servers of their own.
-pub fn is_public_suffix(host: &str) -> bool {
+/// Whether `host` is an ICANN public suffix (`co.jp`, `jp`, `co.uk`): a name
+/// under which unrelated people register domains of their own. A name the
+/// list does not know is under the default rule (its last label alone).
+/// The list's private entries (`github.io`) are services, not suffixes, here.
+pub fn is_icann_suffix(host: &str) -> bool {
     let domain = host.trim_end_matches('.').to_ascii_lowercase();
-    psl::suffix_str(&domain) == Some(domain.as_str())
+    psl::suffix(domain.as_bytes())
+        .is_some_and(|suffix| suffix.as_bytes() == domain.as_bytes() && suffix.typ() != Some(psl::Type::Private))
 }
 
 /// A host a staff decision or a person's hiding may name.
@@ -181,7 +188,7 @@ fn decidable_host(text: &str) -> AppResult<String> {
     let host =
         normalize_host(text).ok_or_else(|| AppError::invalid("INVALID_HOST", "a server is named by its host"))?;
     ensure!(
-        !is_public_suffix(&host),
+        !is_icann_suffix(&host),
         invalid,
         "PUBLIC_SUFFIX",
         "that name is shared by unrelated servers (a public suffix); name the server itself"
@@ -513,9 +520,11 @@ mod tests {
         assert_eq!(covering_hosts("A.Evil.Example."), ["a.evil.example", "evil.example"]);
         assert_eq!(covering_hosts("evil.example:8443"), ["evil.example:8443", "evil.example"]);
         assert_eq!(covering_hosts("xn--bcher-kva.example"), ["xn--bcher-kva.example"]);
-        // Up to the registrable domain only (the Public Suffix List).
+        // Down to just below the ICANN suffix (the Public Suffix List).
         assert_eq!(covering_hosts("a.b.co.jp"), ["a.b.co.jp", "b.co.jp"]);
-        assert_eq!(covering_hosts("alice.github.io"), ["alice.github.io"]);
+        // A private entry is a service: its own name covers its users'.
+        assert_eq!(covering_hosts("bob.github.io"), ["bob.github.io", "github.io"]);
+        assert_eq!(covering_hosts("x2.ngrok-free.app"), ["x2.ngrok-free.app", "ngrok-free.app"]);
         assert_eq!(
             covering_hosts("m.misskey.example.co.uk"),
             ["m.misskey.example.co.uk", "misskey.example.co.uk", "example.co.uk"]
@@ -526,13 +535,16 @@ mod tests {
     }
 
     #[test]
-    fn public_suffixes_are_no_servers() {
-        for suffix in ["co.jp", "jp", "github.io", "co.uk", "Co.Jp."] {
-            assert!(is_public_suffix(suffix), "{suffix}");
+    fn icann_suffixes_are_no_servers() {
+        for suffix in ["co.jp", "jp", "co.uk", "Co.Jp.", "example"] {
+            assert!(is_icann_suffix(suffix), "{suffix}");
+        }
+        for suffix in ["co.jp", "co.uk", "Co.Jp."] {
             assert!(decidable_host(suffix).is_err(), "{suffix}");
         }
-        for server in ["mstdn.jp", "misskey.io", "alice.github.io", "evil.example"] {
-            assert!(!is_public_suffix(server), "{server}");
+        // Private entries are services one may decide about, as their users.
+        for server in ["mstdn.jp", "misskey.io", "github.io", "ngrok-free.app", "alice.github.io", "evil.example"] {
+            assert!(!is_icann_suffix(server), "{server}");
             assert_eq!(decidable_host(server).unwrap(), server);
         }
     }

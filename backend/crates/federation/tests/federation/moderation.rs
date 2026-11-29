@@ -363,6 +363,7 @@ async fn known_and_read(ctx: &Ctx, user: &TestUser, host: &str, name: &str) -> S
         address: format!("@{name}@{host}"),
         display_name: name.into(),
         profile_url: String::new(),
+        avatar_url: String::new(),
     };
     tokuly_notes::remote::add_reader(&mut tx, user.id, &author).await.unwrap();
     tx.commit().await.unwrap();
@@ -404,11 +405,11 @@ async fn hiding_a_server_hides_its_subdomains_and_no_more() {
 }
 
 #[tokio::test]
-async fn a_public_suffix_is_no_server() {
+async fn an_icann_suffix_is_no_server() {
     let ctx = start().await;
     let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
     let yui = ctx.federating("yui").await;
-    for host in ["co.jp", "github.io", "co.uk"] {
+    for host in ["co.jp", "co.uk"] {
         let policy = json!({ "host": host, "policy": "INSTANCE_POLICY_SUSPEND", "reason": "全部" });
         assert_eq!(ctx.admin("SetInstancePolicy", Some(&moderator), policy).await.unwrap_err(), "PUBLIC_SUFFIX");
         assert_eq!(
@@ -421,4 +422,36 @@ async fn a_public_suffix_is_no_server() {
     ctx.admin("SetInstancePolicy", Some(&moderator), policy).await.unwrap();
     assert_eq!(ctx.fed.policy_of("m.b.co.jp").await.unwrap(), Policy::Suspend);
     assert_eq!(ctx.fed.policy_of("c.co.jp").await.unwrap(), Policy::None);
+}
+
+#[tokio::test]
+async fn a_service_that_hands_out_names_is_decided_about_as_a_whole_or_per_name() {
+    let ctx = start().await;
+    let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let suspend = |host: &str| json!({ "host": host, "policy": "INSTANCE_POLICY_SUSPEND", "reason": "スパム" });
+    // The whole service (a private entry of the list): every name it hands out.
+    ctx.admin("SetInstancePolicy", Some(&moderator), suspend("ngrok-free.app")).await.unwrap();
+    for host in ["x1.ngrok-free.app", "x2.ngrok-free.app", "a.x3.ngrok-free.app"] {
+        assert_eq!(ctx.fed.policy_of(host).await.unwrap(), Policy::Suspend, "{host}");
+    }
+    // One name it handed out: that one only, never a neighbour.
+    ctx.admin("SetInstancePolicy", Some(&moderator), suspend("alice.github.io")).await.unwrap();
+    assert_eq!(ctx.fed.policy_of("alice.github.io").await.unwrap(), Policy::Suspend);
+    assert_eq!(ctx.fed.policy_of("m.alice.github.io").await.unwrap(), Policy::Suspend);
+    assert_eq!(ctx.fed.policy_of("bob.github.io").await.unwrap(), Policy::None);
+    // A person may hide a whole service too.
+    let yui = ctx.federating("yui").await;
+    ctx.rpc("HideRemoteServer", Some(&yui), json!({ "host": "github.io" })).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_suspension_of_a_service_decided_before_keeps_holding() {
+    let ctx = start().await;
+    // As stored by an earlier version, before private entries were told apart.
+    sqlx::query("INSERT INTO federation_instances (host, policy, reason) VALUES ('fly.dev', 'suspend', 'スパム')")
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.fed.policy_of("spam1.fly.dev").await.unwrap(), Policy::Suspend);
+    assert_eq!(ctx.fed.policy_of("fly.dev").await.unwrap(), Policy::Suspend);
 }
