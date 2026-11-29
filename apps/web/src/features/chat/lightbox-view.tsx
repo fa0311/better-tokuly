@@ -128,10 +128,10 @@ export function LightboxView({
             <ChevronRight className="size-6" />
           </span>
         ),
-        slide: ({ slide }) => {
+        slide: ({ slide, offset }) => {
           const entry = items[slides.indexOf(slide as SlideImage)];
           return entry?.attachment.kind === media.AssetKind.VIDEO ? (
-            <LightboxVideo key={entry.key} attachment={entry.attachment} />
+            <LightboxVideo key={entry.key} attachment={entry.attachment} current={offset === 0} />
           ) : undefined;
         },
       }}
@@ -139,9 +139,34 @@ export function LightboxView({
   );
 }
 
-/** A video with the browser's controls. Short clips play as MP4; longer ones stream (HLS). */
-function LightboxVideo({ attachment }: { attachment: media.Attachment }) {
+/** How tall the browser's control bar is at most: a drag that starts there moves its sliders. */
+const CONTROLS_PX = 40;
+/** What a focused video does itself (seek, volume, play); Escape still closes the lightbox. */
+const VIDEO_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Home", "End"]);
+
+/**
+ * A video with the browser's controls. Short clips play as MP4; longer ones
+ * stream (HLS). As yet-another-react-lightbox's own Video plugin does: it
+ * plays only while it is the slide on screen (the lightbox keeps its
+ * neighbours mounted), and a drag on its control bar or a key pressed on it
+ * is the video's, not a swipe or a step to another slide.
+ */
+export function LightboxVideo({
+  attachment,
+  current,
+}: {
+  attachment: media.Attachment;
+  /** It is the slide on screen. */
+  current: boolean;
+}) {
   const element = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = element.current;
+    if (!video) return;
+    if (current) void video.play()?.catch(() => {});
+    else video.pause();
+  }, [current]);
   const info = attachment.video;
   const direct =
     info?.mp4Url || (attachment.url && !attachment.url.includes(".m3u8") ? attachment.url : "");
@@ -176,9 +201,13 @@ function LightboxVideo({ attachment }: { attachment: media.Attachment }) {
       src={direct || undefined}
       poster={info?.poster?.url}
       controls
-      autoPlay
       playsInline
       className="size-full object-contain"
+      onPointerDown={(event) => {
+        if (event.currentTarget.getBoundingClientRect().bottom - event.clientY < CONTROLS_PX)
+          event.stopPropagation();
+      }}
+      onKeyDown={(event) => VIDEO_KEYS.has(event.key) && event.stopPropagation()}
     />
   );
 }
