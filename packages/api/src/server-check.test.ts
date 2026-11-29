@@ -18,7 +18,7 @@ describe("checkServer", () => {
         "https://tokuly.example/api/tokuly.identity.v1.AuthService/GetAuthCapabilities",
       );
       expect(init?.credentials).toBe("omit");
-      return answer(body, "application/proto")();
+      return answer(body, "application/proto")(input, init);
     }) as typeof globalThis.fetch;
     await expect(checkServer("https://tokuly.example", { fetch })).resolves.toBe("ok");
   });
