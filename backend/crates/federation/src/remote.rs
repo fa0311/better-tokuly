@@ -157,9 +157,11 @@ pub fn clean_username(value: &Value) -> Option<String> {
 fn is_invisible(c: char) -> bool {
     matches!(c.general_category(), GeneralCategory::Format | GeneralCategory::PrivateUse | GeneralCategory::Unassigned)
         && c != '\u{200D}'
-        // Fillers that are letters by their category, shown as nothing
-        // (Default_Ignorable_Code_Point, which no category gives).
-        || matches!(c, '\u{115F}' | '\u{1160}' | '\u{3164}' | '\u{FFA0}')
+        // Shown as nothing though their category says otherwise
+        // (Default_Ignorable_Code_Point, which no category gives): the Hangul
+        // fillers are letters, the combining grapheme joiner and the Khmer
+        // inherent vowels are marks.
+        || matches!(c, '\u{115F}' | '\u{1160}' | '\u{3164}' | '\u{FFA0}' | '\u{034F}' | '\u{17B4}' | '\u{17B5}')
 }
 
 /// Marks that sit on the character before them (General_Category Mn and Me,
@@ -546,6 +548,8 @@ mod tests {
         // mark), unassigned code points, marks of other blocks (Cyrillic
         // titlo, an enclosing circle).
         assert_eq!(clean_display_name(&json!("a\u{2061}b\u{180E}c\u{061C}d\u{0378}e")), "abcde");
+        // Marks by their category that show nothing at all.
+        assert_eq!(clean_display_name(&json!("a\u{034F}b\u{17B4}c\u{17B5}")), "abc");
         assert_eq!(clean_display_name(&json!(format!("x{}", "\u{0483}".repeat(9)))), "x\u{0483}\u{0483}");
         assert_eq!(clean_display_name(&json!(format!("o{}", "\u{20DD}".repeat(9)))), "o\u{20DD}\u{20DD}");
         // Keycaps and flags are emoji too.

@@ -87,8 +87,17 @@ fn pem_der(text: &str) -> Option<Vec<u8>> {
     if text.len() > MAX_PEM_BYTES {
         return None;
     }
-    let parsed = pem::parse(text.trim()).ok()?;
-    matches!(parsed.tag(), "PUBLIC KEY" | "RSA PUBLIC KEY").then(|| parsed.into_contents())
+    let text = text.trim();
+    let parsed = pem::parse(text).ok()?;
+    let tag = parsed.tag();
+    // The PEM and nothing else, as before the library read it: the library
+    // also skips text before the first block and after it, and takes
+    // RFC 1421 headers (`Proc-Type: 4,ENCRYPTED`).
+    let alone = text.starts_with(&format!("-----BEGIN {tag}-----"))
+        && text.ends_with(&format!("-----END {tag}-----"))
+        && text.matches("-----").count() == 4
+        && parsed.headers().iter().next().is_none();
+    (alone && matches!(tag, "PUBLIC KEY" | "RSA PUBLIC KEY")).then(|| parsed.into_contents())
 }
 
 #[cfg(test)]
@@ -138,6 +147,19 @@ pub(crate) mod tests {
         let pkcs1 = pem("RSA PUBLIC KEY", openssl_key().pair.public_key().as_ref());
         assert!(is_usable_public_key(&pkcs1));
         assert!(!is_usable_public_key(OPENSSL_PRIVATE_KEY));
+    }
+
+    #[test]
+    fn a_public_key_is_the_pem_alone() {
+        // Text around it, a second block, or headers: not a key, as before.
+        let key = OPENSSL_PUBLIC_KEY.trim();
+        assert!(is_usable_public_key(&format!("\n {key} \n")));
+        assert!(!is_usable_public_key(&format!("junk {key}")));
+        assert!(!is_usable_public_key(&format!("{key} junk")));
+        assert!(!is_usable_public_key(&format!("{key}\n{key}")));
+        assert!(!is_usable_public_key(&format!("{}\n{key}", OPENSSL_PRIVATE_KEY.trim())));
+        let with_headers = key.replacen("-----\n", "-----\nProc-Type: 4,ENCRYPTED\n\n", 1);
+        assert!(!is_usable_public_key(&with_headers));
     }
 
     #[test]
