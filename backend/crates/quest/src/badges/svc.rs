@@ -12,10 +12,7 @@ use super::{
     catalog::{self, CATALOG, FAMILIES},
     masked, owned, to_proto,
 };
-use crate::{
-    Quest,
-    profile::title_of,
-};
+use crate::{Quest, profile::title_of};
 
 /// Friends shown as owners of a badge.
 const FRIEND_OWNERS_SHOWN: usize = 10;

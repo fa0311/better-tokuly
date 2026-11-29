@@ -26,7 +26,6 @@ use crate::{
     text::localized_text,
 };
 
-
 /// Position of the quest cards among a profile's cards.
 const LEVEL_CARD_ORDER: i32 = 100;
 const STREAK_CARD_ORDER: i32 = 110;
