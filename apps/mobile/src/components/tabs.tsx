@@ -1,6 +1,9 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { CountBadge } from "#/components/page";
-import { sticker, useTheme } from "#/lib/theme";
+import NativeSegmentedControl, {
+  type SegmentedControlProps,
+} from "@react-native-segmented-control/segmented-control";
+import type { ComponentType } from "react";
+import { ScrollView } from "react-native";
+import { useTheme } from "#/lib/theme";
 
 export interface TabItem<T extends string> {
   value: T;
@@ -10,9 +13,23 @@ export interface TabItem<T extends string> {
 }
 
 /**
- * A pill-shaped segmented control for the views of one screen (the web's
- * `Tabs`): the chosen one is a small sticker on the rail, which scrolls
- * sideways when the labels do not fit. A tab's test ID is `<testID>-<value>`.
+ * The package's control as a component of its props. Its typings declare it
+ * as a class React 19's types do not take, and leave out `testIDS` (a test ID
+ * per segment), which iOS and Android both support.
+ */
+const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<
+  SegmentedControlProps & { testIDS?: string[] }
+>;
+
+/** Room for one segment's label (Japanese runs about as wide as the font size per character). */
+const segmentWidth = (label: string) => Math.max(64, label.length * 15 + 28);
+
+/**
+ * The views of one screen (the web's `Tabs`), on the platform's segmented
+ * control: UISegmentedControl on iOS, the package's own on Android, with the
+ * platform's accessibility. A count that waits in a view is part of its
+ * label. Segments are as wide as their labels; when they do not fit, the rail
+ * scrolls sideways. A tab's test ID is `<testID>-<value>`.
  */
 export function Tabs<T extends string>({
   items,
@@ -26,38 +43,28 @@ export function Tabs<T extends string>({
   testID: string;
 }) {
   const { colors } = useTheme();
+  const labels = items.map((item) => (item.badge ? `${item.label} ${item.badge}` : item.label));
+  const width = labels.reduce((total, label) => total + segmentWidth(label), 0);
   return (
-    <View className="shrink overflow-hidden rounded-full bg-surface-3">
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerClassName="gap-1 p-1"
-      >
-        {items.map((item) => {
-          const active = item.value === value;
-          return (
-            <Pressable
-              key={item.value}
-              testID={`${testID}-${item.value}`}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              onPress={() => onChange(item.value)}
-              className={`h-9 flex-row items-center gap-1.5 rounded-full px-4 ${active ? "bg-surface" : ""}`}
-              style={
-                active ? sticker(colors, "sm") : { borderWidth: 2, borderColor: "transparent" }
-              }
-            >
-              <Text
-                numberOfLines={1}
-                className={`text-sm font-black ${active ? "text-ink" : "text-ink-soft"}`}
-              >
-                {item.label}
-              </Text>
-              {item.badge ? <CountBadge count={item.badge} /> : null}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="shrink grow-0">
+      <SegmentedControl
+        testID={testID}
+        testIDS={items.map((item) => `${testID}-${item.value}`)}
+        values={labels}
+        selectedIndex={Math.max(
+          0,
+          items.findIndex((item) => item.value === value),
+        )}
+        onChange={(event) => {
+          const chosen = items[event.nativeEvent.selectedSegmentIndex];
+          if (chosen && chosen.value !== value) onChange(chosen.value);
+        }}
+        backgroundColor={colors["surface-3"]}
+        tintColor={colors.surface}
+        fontStyle={{ color: colors["ink-soft"], fontSize: 14, fontWeight: "800" }}
+        activeFontStyle={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}
+        style={{ width, height: 36 }}
+      />
+    </ScrollView>
   );
 }
