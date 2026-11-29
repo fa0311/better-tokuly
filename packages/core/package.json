@@ -36,6 +36,7 @@
     "./session": "./src/session/index.ts",
     "./shorts": "./src/shorts/index.ts",
     "./shorts/search": "./src/shorts/search.ts",
+    "./links": "./src/links/index.ts",
     "./live": "./src/live/index.ts",
     "./spaces": "./src/spaces/index.ts",
     "./stamps": "./src/stamps/index.ts",
@@ -61,7 +62,8 @@
     "@tokuly/api": "workspace:*",
     "@tokuly/i18n": "workspace:*",
     "@tokuly/miniapp": "workspace:*",
-    "i18next": "catalog:"
+    "i18next": "catalog:",
+    "linkifyjs": "4.4.0"
   },
   "devDependencies": {
     "@types/node": "catalog:",
