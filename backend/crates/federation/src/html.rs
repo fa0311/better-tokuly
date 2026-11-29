@@ -386,6 +386,14 @@ pub fn read(html: &str) -> Text {
             continue;
         }
         let Some((tag, remaining)) = read_tag(after) else {
+            // A tag that never ends (no `>`, or a quote never closed) runs to
+            // the end of the input, as a browser reads it: nothing after it is
+            // text. Read on from the next `<` instead, every one would be
+            // looked for to the end again: a time that grows with the square
+            // of the input's length.
+            if after.strip_prefix('/').unwrap_or(after).starts_with(|c: char| c.is_ascii_alphabetic()) {
+                break;
+            }
             if hidden.is_none() {
                 out.push_text("<");
             }
@@ -520,6 +528,25 @@ mod tests {
     }
 
     #[test]
+    fn a_tag_that_never_ends_ends_the_text() {
+        assert_eq!(read_plain("ok <b"), "ok");
+        assert_eq!(read_plain(r#"ok <a href="https://x.example/>more <b>bold</b>"#), "ok");
+        // Not a tag: still text.
+        assert_eq!(read_plain("1 < 2 and 3 </ 4"), "1 < 2 and 3 </ 4");
+    }
+
+    #[test]
+    fn hostile_markup_takes_linear_time() {
+        // Each of these made every `<` look to the end of the input again.
+        for unit in ["<a", "<a x='>'", "<a x=\"", "</b"] {
+            let html = unit.repeat(256 * 1024 / unit.len());
+            let start = std::time::Instant::now();
+            let _ = read(&html);
+            assert!(start.elapsed() < std::time::Duration::from_secs(2), "{unit}: {:?}", start.elapsed());
+        }
+    }
+
+    #[test]
     fn long_texts_are_cut() {
         let long = "あ".repeat(MAX_TEXT_CHARS + 10);
         let read = read(&format!("<p>{long}</p><p>more</p>"));
@@ -529,3 +556,4 @@ mod tests {
         assert_eq!(plain("<p>abcdef</p>", 3), "abc…");
     }
 }
+
