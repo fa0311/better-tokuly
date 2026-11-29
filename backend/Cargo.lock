@@ -7432,6 +7432,7 @@ dependencies = [
  "url",
  "uuid",
  "webp",
+ "zip",
 ]
 
 [[package]]
