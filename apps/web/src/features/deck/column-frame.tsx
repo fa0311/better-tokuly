@@ -1,6 +1,8 @@
+import { useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
+  ChevronLeft,
   ChevronsLeftRight,
   ChevronsRightLeft,
   CircleHelp,
@@ -10,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   Suspense,
   useRef,
@@ -22,7 +25,13 @@ import type { SortableGrip } from "#/components/ui/sortable";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { DECK_NAMESPACES, DeckColumnContext, deckColumnKind } from "#/seams/deck";
+import {
+  DECK_NAMESPACES,
+  DeckColumnContext,
+  type DeckDetail,
+  deckColumnKind,
+  deckDetailAt,
+} from "#/seams/deck";
 import { clampWidth, type DeckColumn, MAX_WIDTH, MIN_WIDTH, WIDTH_STEP } from "./layout";
 
 export interface ColumnFrameProps {
@@ -46,10 +55,17 @@ export function useColumnTitle(column: DeckColumn): string {
   return column.title || (kind ? name(kind.label) : t("unknown.title"));
 }
 
+/** How many pages deep a column goes before the oldest ones are let go. */
+const MAX_DETAILS = 20;
+
 /**
  * One column of the deck: a header to grab it by (the arrow keys move it
  * too) with its menu, the area's view inside, and an edge to drag (or arrow)
  * to make it wider or narrower.
+ *
+ * A note or a profile opened from the column opens inside it, over its view
+ * (which stays as it was, scrolled where it was): the header's back button,
+ * or Escape, goes back. These pages are not kept with the layout.
  */
 export function ColumnFrame({
   column,
@@ -68,6 +84,37 @@ export function ColumnFrame({
   const [resizing, setResizing] = useState<number | null>(null);
   const width = resizing ?? column.width;
   const Icon = kind?.icon ?? CircleHelp;
+  const router = useRouter();
+  const [details, setDetails] = useState<DeckDetail[]>([]);
+  const detail = details.at(-1);
+
+  const open = (href: string) => {
+    const next = deckDetailAt(router, href);
+    if (!next) return false;
+    setDetails((current) => [...current, next].slice(-MAX_DETAILS));
+    return true;
+  };
+  const back = () => setDetails((current) => current.slice(0, -1));
+
+  // A link the column can show opens inside it (a plain click: with a modifier key it goes where
+  // the browser takes it).
+  const openLinksHere = (event: MouseEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+    if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+    if (open(link.href)) event.preventDefault();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Escape" && detail && !event.defaultPrevented && !typing(event.target)) {
+      event.preventDefault();
+      back();
+      event.currentTarget.focus();
+      return;
+    }
+    scrollWithKeys(event);
+  };
 
   return (
     <div className="flex h-full">
@@ -75,7 +122,7 @@ export function ColumnFrame({
         data-deck-column={column.id}
         aria-label={title}
         tabIndex={-1}
-        onKeyDown={scrollWithKeys}
+        onKeyDown={onKeyDown}
         style={{ width }}
         className={cn(
           "flex h-full flex-col overflow-hidden rounded-card border-2 border-line bg-bg outline-none",
@@ -84,6 +131,16 @@ export function ColumnFrame({
         )}
       >
         <header className="flex h-12 shrink-0 items-center gap-1.5 border-b-2 border-line bg-surface pr-1.5 pl-1">
+          {detail && (
+            <button
+              type="button"
+              onClick={back}
+              aria-label={t("column.back", { title })}
+              className="grid size-8 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-surface-2 hover:text-ink"
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+          )}
           <button
             type="button"
             {...grip}
@@ -143,16 +200,25 @@ export function ColumnFrame({
             ]}
           />
         </header>
-        <div className="relative min-h-0 flex-1">
-          <DeckColumnContext.Provider value={{ retitle: onRetitle }}>
-            <Suspense fallback={<PaneSpinner />}>
-              {kind ? (
-                <kind.Body params={column.params} columnId={column.id} />
-              ) : (
-                <EmptyState emoji="🧩" title={t("unknown.title")} body={t("unknown.body")} />
-              )}
-            </Suspense>
-          </DeckColumnContext.Provider>
+        <div className="relative min-h-0 flex-1" onClickCapture={openLinksHere}>
+          <div hidden={detail !== undefined} inert={detail !== undefined} className="h-full">
+            <DeckColumnContext.Provider value={{ retitle: onRetitle, open }}>
+              <Suspense fallback={<PaneSpinner />}>
+                {kind ? (
+                  <kind.Body params={column.params} columnId={column.id} />
+                ) : (
+                  <EmptyState emoji="🧩" title={t("unknown.title")} body={t("unknown.body")} />
+                )}
+              </Suspense>
+            </DeckColumnContext.Provider>
+          </div>
+          {detail && (
+            <DeckColumnContext.Provider value={{ retitle: () => {}, open, back }}>
+              <Suspense fallback={<PaneSpinner />}>
+                <detail.kind.Body key={`${details.length}:${detail.href}`} params={detail.params} />
+              </Suspense>
+            </DeckColumnContext.Provider>
+          )}
         </div>
       </section>
       <ResizeEdge
@@ -175,7 +241,10 @@ export function ColumnFrame({
 function scrollWithKeys(event: KeyboardEvent<HTMLElement>): void {
   if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey)
     return;
-  const view = event.currentTarget.querySelector<HTMLElement>("[data-deck-scroll]");
+  // The view on screen: a page opened in the column hides the column's own.
+  const view = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-deck-scroll]")].find(
+    (each) => !each.closest("[hidden]"),
+  );
   if (!view) return;
   const page = view.clientHeight * 0.85;
   const by: Record<string, number> = {
@@ -191,6 +260,14 @@ function scrollWithKeys(event: KeyboardEvent<HTMLElement>): void {
   if (top === undefined) return;
   event.preventDefault();
   view.scrollBy({ top });
+}
+
+/** Whether a key went to something being typed into. */
+function typing(target: EventTarget): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches("input, textarea, select"))
+  );
 }
 
 /** The edge between a column and the next: drag it, or focus it and press the arrow keys. */
