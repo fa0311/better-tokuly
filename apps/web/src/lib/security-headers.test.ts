@@ -1,3 +1,4 @@
+import { parseDictionary, Token } from "structured-headers";
 import { describe, expect, it } from "vitest";
 import {
   contentSecurityPolicy,
@@ -179,5 +180,16 @@ describe("permissionsPolicy", () => {
     const policy = permissionsPolicy({ embeddable: true });
     expect(policy).toContain("geolocation=()");
     expect(policy).not.toContain("self");
+  });
+
+  it("is a Structured Fields dictionary a browser reads back as written", () => {
+    const read = parseDictionary(permissionsPolicy());
+    const [allowed] = read.get("fullscreen") as [[unknown, unknown][], unknown];
+    expect(allowed.map(([value]) => value)).toEqual([
+      new Token("self"),
+      "https://www.youtube-nocookie.com",
+      "https://open.spotify.com",
+    ]);
+    expect((read.get("payment") as [unknown[], unknown])[0]).toEqual([]);
   });
 });
