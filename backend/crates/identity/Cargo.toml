@@ -43,8 +43,10 @@ anyhow.workspace = true
 http.workspace = true
 axum.workspace = true
 unicode-security.workspace = true
+askama.workspace = true
 
 [dev-dependencies]
+insta.workspace = true
 tokuly-testkit.workspace = true
 tower.workspace = true
 http-body-util.workspace = true
