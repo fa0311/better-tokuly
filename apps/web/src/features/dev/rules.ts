@@ -16,6 +16,9 @@ export const WEBHOOK_DESCRIPTION_MAX = 200;
 /** Characters as the server counts them (code points), not UTF-16 units. */
 const chars = (text: string) => Array.from(text).length;
 
+/** The length of an address as the server measures it: UTF-8 bytes, as typed. */
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+
 /** An http(s) address without a user name, password or fragment (WHATWG URL). */
 function parsed(text: string): URL | undefined {
   try {
@@ -38,7 +41,7 @@ function deliverable(text: string): boolean {
 export const webhookUrlRule = v.pipe(
   v.string(),
   v.trim(),
-  v.check((text) => text !== "" && text.length <= WEBHOOK_URL_MAX, "WEBHOOK_URL_INVALID"),
+  v.check((text) => text !== "" && bytes(text) <= WEBHOOK_URL_MAX, "WEBHOOK_URL_INVALID"),
   v.check(deliverable, "WEBHOOK_URL_INVALID"),
 );
 
@@ -90,7 +93,7 @@ export const pageUrlRule = v.pipe(
     if (text === "") return true;
     const url = parsed(text);
     return (
-      text.length <= URL_MAX &&
+      bytes(text) <= URL_MAX &&
       url?.protocol === "https:" &&
       url.host !== "" &&
       url.username === "" &&
@@ -118,10 +121,12 @@ const loopback = (url: URL) =>
  */
 function redirectUriOk(uri: string, confidential: boolean): boolean {
   const url = parsed(uri);
-  if (!url || uri.length > URL_MAX || !plain(url, uri)) return false;
+  if (!url || bytes(uri) > URL_MAX || !plain(url, uri)) return false;
   if (url.protocol === "https:") return url.host !== "";
   if (url.protocol === "http:") return loopback(url) || url.hostname === "localhost";
-  return !confidential && url.protocol.includes(".") && url.host === "";
+  // No authority at all (the server's `!has_host()`): `com.example.app:///cb` has an empty one,
+  // which `url.host` does not tell from none; the serialization does.
+  return !confidential && url.protocol.includes(".") && !url.href.startsWith(`${url.protocol}//`);
 }
 
 /** The redirect URIs field (one to a line) of a confidential or a public client. */

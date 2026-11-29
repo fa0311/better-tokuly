@@ -27,6 +27,8 @@ describe("the webhook rules", () => {
       "https://user:pw@example.com/",
       "https://example.com/#top",
       `https://example.com/${"a".repeat(2000)}`,
+      // Over 2,000 bytes as the server measures them, though fewer UTF-16 units.
+      `https://example.com/${"あ".repeat(661)}`,
     ])
       expect(reason(webhookUrlRule, bad), bad).toBe("WEBHOOK_URL_INVALID");
   });
@@ -79,6 +81,12 @@ describe("the application rules", () => {
     // A native app's own scheme is for public clients only.
     expect(reason(publicClient, "com.example.app:/callback")).toBeUndefined();
     expect(reason(publicClient, "myapp:/callback")).toBe("REDIRECT_URI_INVALID");
+    // An authority, even an empty one, is not an app scheme's (the server: `!has_host()`).
+    for (const bad of ["com.example.app:///callback", "com.example.app://host/callback"])
+      expect(reason(publicClient, bad), bad).toBe("REDIRECT_URI_INVALID");
+    expect(reason(confidential, `https://example.com/${"あ".repeat(661)}`)).toBe(
+      "REDIRECT_URI_INVALID",
+    );
     expect(reason(scopesRule, [])).toBe("SCOPES_REQUIRED");
     expect(reason(tokenNameRule, " ci ")).toBeUndefined();
     expect(reason(tokenNameRule, "")).toBe("TOKEN_NAME_INVALID");
