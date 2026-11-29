@@ -13,7 +13,8 @@ import ipaddr from "ipaddr.js";
 export type ServerAddress = { origin: string } | { problem: "invalid" | "insecure" };
 
 export function serverAddress(input: string, options: { allowLocalHttp: boolean }): ServerAddress {
-  const text = input.trim();
+  // A Japanese keyboard may type it full-width (`ｔｏｋｕｌｙ．ｅｘａｍｐｌｅ`): NFKC makes it ASCII.
+  const text = input.normalize("NFKC").trim();
   if (!text) return { problem: "invalid" };
   const bare = !/^[a-z][a-z\d+.-]*:\/\//i.test(text);
   let url: URL;
