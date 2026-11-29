@@ -299,8 +299,8 @@ impl Federation {
     /// Drops settled deliveries after a week, accounts that were turned off
     /// once nothing is left to tell their followers' servers, and what was
     /// kept of other servers' accounts that follow nobody here (unless a
-    /// moderator suspended them).
-    pub(crate) async fn purge(&self) -> AppResult<()> {
+    /// moderator suspended them). The hourly janitor (`workers`).
+    pub async fn purge(&self) -> AppResult<()> {
         sqlx::query(
             "DELETE FROM federation_deliveries WHERE next_attempt_at IS NULL AND status NOT IN ('pending', 'retrying')
              AND created_at < now() - interval '7 days'",

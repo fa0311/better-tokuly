@@ -105,6 +105,34 @@ async fn an_account_elsewhere_is_reported_and_taken_down() {
     ctx.fed.on_moderation_event(&other).await.unwrap();
     // Others of the same server are not touched.
     ctx.follow_accepted(&yui, &remote, "bob").await;
+
+    // A week later the janitor keeps it: its row is the suspension.
+    let db = &ctx.app.core.db;
+    sqlx::query("UPDATE federation_remote_actors SET fetched_at = now() - interval '8 days' WHERE uri = $1")
+        .bind(remote.actor("mallory"))
+        .execute(db)
+        .await
+        .unwrap();
+    // An ordinary account nobody needs, as stale, is not kept.
+    sqlx::query(
+        "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem, fetched_at)
+         VALUES ('https://idle.example/users/z', 'idle.example', 'https://idle.example/inbox', 'https://idle.example/users/z#key', '', now() - interval '8 days')",
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    ctx.fed.purge().await.unwrap();
+    let kept: Vec<String> = sqlx::query_scalar(
+        "SELECT uri FROM federation_remote_actors WHERE uri IN ($1, 'https://idle.example/users/z') AND (uri <> $1 OR suspended_at IS NOT NULL)",
+    )
+    .bind(remote.actor("mallory"))
+    .fetch_all(db)
+    .await
+    .unwrap();
+    assert_eq!(kept, [remote.actor("mallory")], "the suspended account stays suspended, the idle one goes");
+    let again = remote.activity("mallory", "Create", &remote.note("mallory", "<p>z</p>"));
+    assert_eq!(ctx.send(remote.signed("mallory", "/ap/inbox", &again)).await.status, 202);
+    assert!(ctx.timeline(&yui).await.is_empty(), "still dropped");
 }
 
 #[tokio::test]

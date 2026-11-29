@@ -148,6 +148,7 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
  * proxy, never loaded from the other server). A tap opens the original post.
  */
 function RemoteImages({ images, onOpen }: { images: notes.RemoteImage[]; onOpen(): void }) {
+  const { t } = useTranslation("federation");
   const shown = images.filter((picture) => picture.image?.url);
   return (
     <View testID="remote-images" className="flex-row flex-wrap gap-1.5 overflow-hidden rounded-2xl">
@@ -155,7 +156,10 @@ function RemoteImages({ images, onOpen }: { images: notes.RemoteImage[]; onOpen(
         <Pressable
           key={`${picture.image?.url}-${index}`}
           accessibilityRole="imagebutton"
-          accessibilityLabel={picture.alt || undefined}
+          // Without a description, named like the pictures of our own notes.
+          accessibilityLabel={
+            picture.alt || t("notes:media.open", { index: index + 1, count: shown.length })
+          }
           onPress={onOpen}
           style={{ width: shown.length > 1 ? "48.5%" : "100%" }}
         >

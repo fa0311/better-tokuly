@@ -152,7 +152,8 @@ function RemoteImages({ images }: { images: notes.RemoteImage[] }) {
           <RemotePicture
             key={`${picture.image.url}-${index}`}
             picture={picture}
-            square={images.length > 1}
+            index={index}
+            count={images.length}
           />
         ) : null,
       )}
@@ -160,11 +161,26 @@ function RemoteImages({ images }: { images: notes.RemoteImage[] }) {
   );
 }
 
-/** One picture; one that does not load (its server is down) leaves its description. */
-function RemotePicture({ picture, square }: { picture: notes.RemoteImage; square: boolean }) {
+/**
+ * One picture, named by its description or, without one, like the pictures
+ * of our own notes; one that does not load (its server is down) leaves its
+ * description.
+ */
+function RemotePicture({
+  picture,
+  index,
+  count,
+}: {
+  picture: notes.RemoteImage;
+  index: number;
+  count: number;
+}) {
+  const { t } = useTranslation("federation");
   const [failed, setFailed] = useState(false);
   const image = picture.image;
   if (!image) return null;
+  const square = count > 1;
+  const label = picture.alt || t("notes:media.open", { index: index + 1, count });
   if (failed)
     return (
       <div
@@ -178,10 +194,10 @@ function RemotePicture({ picture, square }: { picture: notes.RemoteImage; square
       </div>
     );
   return (
-    <a href={image.url} target="_blank" rel="noopener noreferrer">
+    <a href={image.url} target="_blank" rel="noopener noreferrer" aria-label={label}>
       <img
         src={image.url}
-        alt={picture.alt}
+        alt={label}
         title={picture.alt || undefined}
         loading="lazy"
         width={image.width || undefined}
