@@ -20,7 +20,9 @@ async fn one_accounts_backlog_does_not_hold_up_anyone_elses_video() {
     let core = &h.app.core;
     let (alice, bob) = (h.app.user("alice").await, h.app.user("bob").await);
     let dir = fixture_dir();
-    let clip = read(&video(dir.path(), "clip.mp4", VideoSpec { size: "160x90", seconds: 1, rate: 5, audio: false }).await).await;
+    let clip =
+        read(&video(dir.path(), "clip.mp4", VideoSpec { size: "160x90", seconds: 1, rate: 5, audio: false }).await)
+            .await;
     // Alice queues three videos; Bob's one arrives after all of them.
     let mut backlog = Vec::new();
     for _ in 0..3 {

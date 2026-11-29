@@ -39,7 +39,8 @@ const TOKEN_CHARS: usize = 32;
 /// Key space under which share tokens are sealed.
 const SEAL_LABEL: &str = "geo/share-token";
 
-pub(crate) const SEALED: tokuly_core::rekey::Sealed = tokuly_core::rekey::Sealed::bytes("geo_live_shares", "token_sealed", SEAL_LABEL).hashed("token_hash");
+pub(crate) const SEALED: tokuly_core::rekey::Sealed =
+    tokuly_core::rekey::Sealed::bytes("geo_live_shares", "token_sealed", SEAL_LABEL).hashed("token_hash");
 
 /// Realtime topic of a share.
 pub(crate) fn topic(token: &str) -> String {

@@ -390,9 +390,16 @@ async fn a_restore_interrupted_between_refund_and_withdrawal_settles_once() {
         .await
         .unwrap();
     // The half that ran before the stop: charged, then refunded — but the order was not withdrawn.
-    let (entry, _) = tokuly_wallet::ledger::spend(&ctx.app.core, erin.id, 100, "quest.streak_restore", &format!("quest.streak_restore:{order}"), json!({}))
-        .await
-        .unwrap();
+    let (entry, _) = tokuly_wallet::ledger::spend(
+        &ctx.app.core,
+        erin.id,
+        100,
+        "quest.streak_restore",
+        &format!("quest.streak_restore:{order}"),
+        json!({}),
+    )
+    .await
+    .unwrap();
     tokuly_wallet::ledger::refund(&ctx.app.core, entry, "quest.streak_restore.refund").await.unwrap();
     assert_eq!(ctx.coins(&erin).await, 100);
 
@@ -400,14 +407,28 @@ async fn a_restore_interrupted_between_refund_and_withdrawal_settles_once() {
     let streak = ctx.streak(&erin, &frank).await;
     assert_eq!(streak.state.as_known(), Some(StreakState::STREAK_STATE_LOST), "an undone restore restores nothing");
     assert_eq!(ctx.coins(&erin).await, 100, "and charges nothing");
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM quest_streak_restores WHERE id = $1").bind(order).fetch_one(&ctx.app.core.db).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM quest_streak_restores WHERE id = $1")
+        .bind(order)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
     assert_eq!(left, 0, "the withdrawal was finished");
     // Nothing is left for the background settle to retry.
-    let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM quest_streak_restores WHERE user_id = $1 AND applied_at IS NULL").bind(erin.id).fetch_one(&ctx.app.core.db).await.unwrap();
+    let pending: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM quest_streak_restores WHERE user_id = $1 AND applied_at IS NULL")
+            .bind(erin.id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
     assert_eq!(pending, 0);
     ctx.quest.settle_pending_restores().await.unwrap();
     assert_eq!(ctx.coins(&erin).await, 100);
-    let charges: i64 = sqlx::query_scalar("SELECT count(*) FROM wallet_entries WHERE from_user_id = $1 AND kind = 'spend'").bind(erin.id).fetch_one(&ctx.app.core.db).await.unwrap();
+    let charges: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM wallet_entries WHERE from_user_id = $1 AND kind = 'spend'")
+            .bind(erin.id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
     assert_eq!(charges, 1, "the one charge that was refunded");
 
     // The month's restore is free again, as after any withdrawn order: asking for it is a new, paid restore.

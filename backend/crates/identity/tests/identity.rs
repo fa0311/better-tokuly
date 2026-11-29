@@ -1845,9 +1845,16 @@ async fn an_erased_account_leaves_no_dead_letters() {
     let bus = &app.core.bus;
     let bury = async |user: uuid::Uuid| {
         let payload = serde_json::json!({ "topic": "notes.note.created", "data": { "author_id": user } }).to_string();
-        tokuly_core::dead_letters::bury(bus, "notify-events", "evt.notes.note.created", payload.as_bytes(), "no luck", 12)
-            .await
-            .unwrap();
+        tokuly_core::dead_letters::bury(
+            bus,
+            "notify-events",
+            "evt.notes.note.created",
+            payload.as_bytes(),
+            "no luck",
+            12,
+        )
+        .await
+        .unwrap();
     };
     let letters_about = async |user: uuid::Uuid| {
         let buried = tokuly_core::dead_letters::list(bus, None, 10_000).await.unwrap();
@@ -2021,13 +2028,21 @@ async fn a_signed_in_handle_check_is_counted_per_account() {
 async fn a_reset_link_works_once() {
     let app = app().await;
     let user = app.user("resetter").await;
-    let email: String = sqlx::query_scalar("SELECT email::text FROM users WHERE id = $1").bind(user.id).fetch_one(&app.core.db).await.unwrap();
+    let email: String = sqlx::query_scalar("SELECT email::text FROM users WHERE id = $1")
+        .bind(user.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
     let token = mailed_token(&app, user.id, "reset", &email).await;
     let reset = || async {
         app.call::<_, ResetPasswordResponse>(
             "tokuly.identity.v1.AuthService/ResetPassword",
             None,
-            &ResetPasswordRequest { token: token.clone(), new_password: "a much better secret".into(), ..Default::default() },
+            &ResetPasswordRequest {
+                token: token.clone(),
+                new_password: "a much better secret".into(),
+                ..Default::default()
+            },
         )
         .await
     };

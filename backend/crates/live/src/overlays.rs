@@ -56,7 +56,8 @@ pub const KIND_POLL: i32 = OverlayKind::OVERLAY_KIND_POLL as i32;
 
 const TOKEN_LABEL: &str = "live/overlay-token";
 
-pub(crate) const SEALED: tokuly_core::rekey::Sealed = tokuly_core::rekey::Sealed::bytes("live_overlays", "token_sealed", TOKEN_LABEL).hashed("token_hash");
+pub(crate) const SEALED: tokuly_core::rekey::Sealed =
+    tokuly_core::rekey::Sealed::bytes("live_overlays", "token_sealed", TOKEN_LABEL).hashed("token_hash");
 /// How long the widgets of a channel are remembered before they are read again.
 const TOPICS_TTL: Duration = Duration::from_secs(5);
 

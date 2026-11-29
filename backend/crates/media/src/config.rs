@@ -157,8 +157,14 @@ impl MediaConfig {
         anyhow::ensure!(self.upload_ttl_hours >= 1, "TOKULY_MEDIA_UPLOAD_TTL_HOURS must be at least 1");
         anyhow::ensure!(self.max_video_hours >= 1, "TOKULY_MEDIA_MAX_VIDEO_HOURS must be at least 1");
         anyhow::ensure!(self.transcodes_per_account >= 1, "TOKULY_MEDIA_TRANSCODES_PER_ACCOUNT must be at least 1");
-        anyhow::ensure!(self.daily_transcode_minutes >= 0, "TOKULY_MEDIA_DAILY_TRANSCODE_MINUTES cannot be negative (0 disables the budget)");
-        anyhow::ensure!(self.unattached_ttl_hours >= 0, "TOKULY_MEDIA_UNATTACHED_TTL_HOURS cannot be negative (0 disables collection)");
+        anyhow::ensure!(
+            self.daily_transcode_minutes >= 0,
+            "TOKULY_MEDIA_DAILY_TRANSCODE_MINUTES cannot be negative (0 disables the budget)"
+        );
+        anyhow::ensure!(
+            self.unattached_ttl_hours >= 0,
+            "TOKULY_MEDIA_UNATTACHED_TTL_HOURS cannot be negative (0 disables collection)"
+        );
         Ok(())
     }
 

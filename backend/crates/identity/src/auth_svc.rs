@@ -479,11 +479,12 @@ impl AuthService for Identity {
                 )
                 .await;
             } else if let Some(token) = cookie_value(&meta.cookies, REFRESH_COOKIE) {
-                let row: Option<(Uuid, Uuid)> =
-                    sqlx::query_as("SELECT id, user_id FROM sessions WHERE refresh_hash = ANY($1) AND revoked_at IS NULL")
-                        .bind(self.core.keys.token_hashes(token))
-                        .fetch_optional(&self.core.db)
-                        .await?;
+                let row: Option<(Uuid, Uuid)> = sqlx::query_as(
+                    "SELECT id, user_id FROM sessions WHERE refresh_hash = ANY($1) AND revoked_at IS NULL",
+                )
+                .bind(self.core.keys.token_hashes(token))
+                .fetch_optional(&self.core.db)
+                .await?;
                 if let Some((session_id, user_id)) = row {
                     self.revoke_session(user_id, session_id).await?;
                 }

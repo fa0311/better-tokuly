@@ -230,7 +230,9 @@ async fn many_member_changes_at_once_from_one_account_go_through() {
     }
     let close = ctx.close_friends(&owner).await;
     // More concurrent calls than the test pool has connections, each holding locks.
-    let results = futures::future::join_all(fans.iter().map(|fan| async { ctx.add_to_circle(&owner, &close.id, &[fan]).await })).await;
+    let results =
+        futures::future::join_all(fans.iter().map(|fan| async { ctx.add_to_circle(&owner, &close.id, &[fan]).await }))
+            .await;
     assert!(results.iter().all(|r| r.is_ok()), "{results:?}");
     assert_eq!(member_ids(&ctx, &owner, &close.id).await.len(), 12);
     // Unfollows racing with adds leave no member without a tie.
