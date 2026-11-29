@@ -39,6 +39,8 @@ unicode-segmentation.workspace = true
 unicode-properties.workspace = true
 pem.workspace = true
 opentelemetry.workspace = true
+scraper.workspace = true
+ego-tree.workspace = true
 
 [dev-dependencies]
 # The notes domain behind the bridge the server gives this one, so the
