@@ -1,12 +1,22 @@
 # A tag `vX.Y.Z` (or `vX.Y.Z-something` for a pre-release) makes a release:
 # the images are built for amd64 and arm64, checked end to end, published to
 # the GitHub Container Registry under that version, and a GitHub Release is
-# created with notes and what a self-hoster needs to run it without a checkout.
+# created with notes, what a self-hoster needs to run it without a checkout,
+# and the apps people install: the Android APK (signed with the one release
+# key, docs/agents/machine.md) and the studio for Linux, Windows and macOS.
+# The apps talk to the server in the repository variable APP_SERVER_URL.
+#
+# A dry run (run by hand, or a pull request that changes this file) builds and
+# signs the apps for https://tokuly.example and keeps them as workflow
+# artifacts (the APK for a day): no images, no tag, no Release.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/release.yml]
 
 permissions:
   contents: write
@@ -20,11 +30,27 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
       tags: ${{ steps.version.outputs.tags }}
+      dry-run: ${{ steps.version.outputs.dry-run }}
+      server: ${{ steps.version.outputs.server }}
     steps:
       - id: version
+        env:
+          SERVER: ${{ vars.APP_SERVER_URL }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version="${GITHUB_REF_NAME#v}"
+            echo "dry-run=false" >> "$GITHUB_OUTPUT"
+            case "$SERVER" in
+              https://*) ;;
+              *) echo "::error::Set the repository variable APP_SERVER_URL to the https:// origin the released apps talk to"; exit 1 ;;
+            esac
+          else
+            version="0.0.0-dry-run.$GITHUB_RUN_NUMBER"
+            echo "dry-run=true" >> "$GITHUB_OUTPUT"
+            SERVER=https://tokuly.example
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "server=$SERVER" >> "$GITHUB_OUTPUT"
           # 1.2.3-beta.1 is a pre-release; 1.2.3 is not, and also becomes `latest`.
           case "$version" in
             *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT"; echo "tags=$version" >> "$GITHUB_OUTPUT" ;;
@@ -55,14 +81,130 @@ jobs:
 
   images:
     needs: version
+    if: needs.version.outputs.dry-run == 'false'
     uses: ./.github/workflows/images.yml
     with:
       tags: ${{ needs.version.outputs.tags }}
       release: true
 
+  android:
+    name: Android app
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-js
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - name: The release key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/release.p12"
+      # A release build for every phone ABI, signed by Gradle itself with the release key
+      # (the properties Android Studio's "Generate Signed APK" passes).
+      - name: Build the Android app
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_TOKULY_URL: ${{ needs.version.outputs.server }}
+          TOKULY_APP_VERSION: ${{ needs.version.outputs.version }}
+          TOKULY_ANDROID_VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GRADLE_OPTS: -Xmx4g -Dorg.gradle.workers.max=2
+        run: |
+          pnpm exec expo prebuild --platform android --no-install
+          cd android
+          ./gradlew assembleRelease --build-cache \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias=tokuly \
+            -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+          mkdir -p "$RUNNER_TEMP/app"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app/tokuly-$VERSION-android.apk"
+      # Updates install only over the same key: the APK is signed by the release key, not the debug one.
+      - name: Signed with the release key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          signer=$("$apksigner" verify --print-certs "$RUNNER_TEMP/app/tokuly-$VERSION-android.apk" \
+            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          key=$(keytool -exportcert -alias tokuly -keystore "$RUNNER_TEMP/release.p12" -storepass:env KEYSTORE_PASSWORD \
+            | sha256sum | cut -d' ' -f1)
+          echo "APK signer: $signer"
+          [ -n "$signer" ] && [ "$signer" = "$key" ] || { echo "::error::The APK is not signed with the release key"; exit 1; }
+          rm "$RUNNER_TEMP/release.p12"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-android
+          path: ${{ runner.temp }}/app/*.apk
+          retention-days: ${{ needs.version.outputs.dry-run == 'true' && 1 || 7 }}
+
+  # The studio's bundles, built by Tauri's own action. Unsigned for now (the release notes say so).
+  studio:
+    name: Studio (${{ matrix.name }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported Ubuntu: the bundles then run on newer distributions too.
+          - name: Linux
+            runner: ubuntu-22.04
+            args: --bundles deb,rpm,appimage
+          # NSIS only: an MSI takes no pre-release version.
+          - name: Windows
+            runner: windows-latest
+            args: --bundles nsis
+          - name: macOS
+            runner: macos-latest
+            args: --bundles dmg --target universal-apple-darwin
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: The webview's development packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libdbus-1-dev patchelf
+      - uses: ./.github/actions/setup-js
+      # The backend's pinned Rust, as CI builds the shell.
+      - id: rust
+        shell: bash
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' backend/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: apps/studio/src-tauri
+          shared-key: studio
+          save-if: false
+      # The tag's version, merged over tauri.conf.json.
+      - shell: bash
+        run: echo '{"version":"${{ needs.version.outputs.version }}"}' > apps/studio/release.conf.json
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          VITE_TOKULY_URL: ${{ needs.version.outputs.server }}
+        with:
+          projectPath: apps/studio
+          tauriScript: pnpm tauri
+          args: ${{ matrix.args }} --config release.conf.json
+          uploadWorkflowArtifacts: true
+          workflowArtifactNamePattern: app-studio-[platform]-[arch]-[bundle]
+
   release:
     name: GitHub Release
-    needs: [version, images]
+    needs: [version, images, android, studio]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -74,6 +216,11 @@ jobs:
         with:
           pattern: tokuly-*
           path: binaries
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          merge-multiple: true
+          path: apps
 
       - name: Package what self-hosters need
         run: |
@@ -92,20 +239,45 @@ jobs:
           cp tools/init-env.sh "dist/$kit/tools/"
           cp -r infra/caddy infra/livekit "dist/$kit/infra/"
           tar -C dist -czf "dist/$kit.tar.gz" "$kit" && rm -r "dist/$kit"
-          (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
+          # The apps, under names without spaces (Tauri names its bundles after "Tokuly Studio").
+          find apps -type f \( -name '*.apk' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
+            -o -name '*.exe' -o -name '*.dmg' \) | while read -r file; do
+            name=$(basename "$file"); cp "$file" "dist/${name// /-}"
+          done
+          (cd dist && sha256sum ./* > SHA256SUMS)
           ls -la dist
 
+      # The notes: the lead's summary for users (the annotated tag's message), how to install
+      # the apps, the upgrade rule, then GitHub's list of changes.
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          git fetch --depth=1 origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          [ "$(git cat-file -t "$GITHUB_REF_NAME")" = tag ] || {
+            echo "::error::$GITHUB_REF_NAME is not an annotated tag: its message is the release's summary for users (docs/agents/process.md, \"Releasing\")"
+            exit 1
+          }
           if [ "$PRERELEASE" = true ]; then
-            notes="このプレリリースのデータを、この先のバージョンへ移行できるとは限りません。試用向けです。
+            upgrade="このプレリリースのデータを、この先のバージョンへ移行できるとは限りません。試用向けです。
           Data of this pre-release may not upgrade to later versions; it is for trying out."
           else
-            notes="アップグレードは安定版からのみ対応しています（アルファ版・ベータ版からの移行は保証しません）。
+            upgrade="アップグレードは安定版からのみ対応しています（アルファ版・ベータ版からの移行は保証しません）。
           Upgrades are supported from stable releases only, not from alpha or beta versions."
           fi
-          flags=(--title "Tokuly $VERSION" --notes "$notes" --generate-notes)
+          {
+            git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$GITHUB_REF_NAME"
+            echo "## アプリ / Apps"
+            echo
+            echo "- **Android**: \`tokuly-$VERSION-android.apk\` をダウンロードしてインストール。次のバージョンもこの APK の上からインストールできます。"
+            echo "  Download and install the APK; later versions install over it."
+            echo "- **配信スタジオ / Studio**: Linux（.deb / .rpm / .AppImage）、Windows（-setup.exe）、macOS（.dmg）。まだ署名していないので、初回は OS の警告が出ます（macOS は右クリック →「開く」）。"
+            echo "  Not code-signed yet: the OS warns on first launch (on macOS, right-click → Open)."
+            echo "- **iOS**: まだ配布していません。Safari で Web アプリを開いて「ホーム画面に追加」してね！"
+            echo "  Not distributed yet: open the web app in Safari and add it to the Home Screen."
+            echo
+            echo "$upgrade"
+          } > notes.md
+          flags=(--title "Tokuly $VERSION" --notes-file notes.md --generate-notes)
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS "${flags[@]}"
+          gh release create "$GITHUB_REF_NAME" dist/* "${flags[@]}"
