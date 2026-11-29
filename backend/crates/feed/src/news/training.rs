@@ -10,7 +10,9 @@
 //! Informfully's IDEA dataset, which `tools/news-recommender` trains on:
 //!
 //! - `interactions.json`: `[{informfully_id, articleId, createdAt}]`, one per
-//!   reader and article, at the reader's last click;
+//!   reader and article, on the day (UTC) of the reader's last click: the
+//!   exact moment would let anyone holding the clicks, or another export,
+//!   find the reader again by a few (article, time) pairs;
 //! - `articles.json`: `[{articleId, outlet, primaryCategory, subCategories,
 //!   datePublished}]` for the articles clicked: the source's name, the tags
 //!   and the date. No titles, summaries or links.
@@ -114,7 +116,10 @@ impl Feed {
                 .execute(&self.core.db)
                 .await?;
         } else {
-            sqlx::query("DELETE FROM news_training_opt_ins WHERE user_id = $1").bind(user_id).execute(&self.core.db).await?;
+            sqlx::query("DELETE FROM news_training_opt_ins WHERE user_id = $1")
+                .bind(user_id)
+                .execute(&self.core.db)
+                .await?;
         }
         self.training_consent(user_id).await
     }
@@ -133,7 +138,7 @@ impl Feed {
         let readers: Vec<Uuid> = opted_in.into_iter().filter(|id| !minors.contains(id)).collect();
 
         let clicks: Vec<ClickRow> = sqlx::query_as(
-            "SELECT c.user_id, c.article_id, c.last_clicked_at
+            "SELECT c.user_id, c.article_id, date_trunc('day', c.last_clicked_at, 'UTC') AS last_clicked_at
              FROM news_clicks c
              JOIN news_training_opt_ins o ON o.user_id = c.user_id
              JOIN news_articles n ON n.id = c.article_id
