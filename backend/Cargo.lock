@@ -7696,6 +7696,7 @@ dependencies = [
  "http-body-util",
  "insta",
  "parking_lot 0.13.0",
+ "protovalidate-buffa",
  "rand 0.10.4",
  "redis",
  "reqwest 0.13.5",

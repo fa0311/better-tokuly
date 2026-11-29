@@ -3,6 +3,8 @@ import {
   DEFAULT_WIDTH,
   EMPTY_LAYOUT,
   FIRST_COLUMNS,
+  layoutForAccount,
+  layoutFromAccount,
   MAX_COLUMNS,
   MAX_WIDTH,
   MIN_WIDTH,
@@ -119,5 +121,22 @@ describe("parseLayout", () => {
       enabled: true,
       columns: [{ id: "a", kind: "notes-home", params: { tag: "x" }, title: "", width: MAX_WIDTH }],
     });
+  });
+});
+
+describe("the layout the account keeps", () => {
+  it("goes there and comes back as it was", () => {
+    const layout = withColumn(withDeckOn(EMPTY_LAYOUT), {
+      kind: "notes-hashtag",
+      params: { tag: "tokuly" },
+      title: "#tokuly",
+    });
+    expect(layoutFromAccount(layoutForAccount(layout))).toEqual(layout);
+  });
+
+  it("is read with the same care as a stored one", () => {
+    const column = { id: "a", kind: "notes-home", params: {}, title: "", width: 9999 };
+    const deck = layoutForAccount({ enabled: true, columns: [column, { ...column, width: 300 }] });
+    expect(layoutFromAccount(deck).columns).toEqual([{ ...column, width: MAX_WIDTH }]);
   });
 });
