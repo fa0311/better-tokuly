@@ -69,8 +69,9 @@ them, and only:
   and every attribute but a link's `href` are dropped, entities decoded
   once, the text capped at 5000 characters with the links' addresses
   counted. Links say where they go: a label that reads like another site's
-  address becomes the real one, and a link off the author's server is
-  followed by its host. Pictures and videos are not fetched: the post says
+  address (or borrows one before an `@`) becomes the real one, and a link
+  off the author's server, or to an internationalised name, is followed by
+  its host as it is spelt (`xn--…`). Pictures and videos are not fetched: the post says
   it has some and links to its original, which must be on the author's
   server (its object ID otherwise).
 

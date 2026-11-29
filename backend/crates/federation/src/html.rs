@@ -395,7 +395,19 @@ fn named_host(label: &str) -> Option<String> {
     }
     let with_scheme =
         if label.contains("://") { label.to_owned() } else { format!("https://{}", label.trim_start_matches("//")) };
-    Url::parse(&with_scheme).ok().and_then(|url| authority_of(&url)).filter(|host| host.contains('.'))
+    let url = Url::parse(&with_scheme).ok()?;
+    // `bank.example@evil.example` names evil.example but reads as bank.example: it names no
+    // host it can be trusted to name (an empty one, which no link goes to).
+    if !url.username().is_empty() || url.password().is_some() {
+        return Some(String::new());
+    }
+    authority_of(&url).filter(|host| host.contains('.'))
+}
+
+/// Whether a host is written with letters that only look like ASCII ones
+/// may be (an internationalised name, kept as `xn--…`).
+fn international(host: &str) -> bool {
+    host.split(['.', ':']).any(|part| part.starts_with("xn--"))
 }
 
 /// Makes a paragraph's links say where they go: a label naming another host
@@ -414,6 +426,11 @@ fn show_targets(paragraph: Vec<Inline>, author_host: &str) -> Vec<Inline> {
                 if named.strip_prefix("www.").unwrap_or(&named) == target.strip_prefix("www.").unwrap_or(&target) =>
             {
                 out.push(Inline::Link { url, label });
+                // A label in letters that look like others' (`bаnk.example`, a Cyrillic а) names
+                // its own host faithfully but reads as another: the host follows as it is spelt.
+                if international(&target) && !target.eq_ignore_ascii_case(author_host) {
+                    out.push(Inline::Text(format!(" ({target})")));
+                }
             }
             // It reads like an address, of another site: show the real one.
             Some(_) => out.push(Inline::Link { label: url.clone(), url }),
@@ -651,6 +668,30 @@ mod tests {
             [vec![link("https://www.example.org/a/long/path", "example.org/a/lo…")]]
         );
         assert_eq!(post("<p>ok</p>"), read("<p>ok</p>").paragraphs);
+    }
+
+    #[test]
+    fn a_label_cannot_borrow_another_sites_name() {
+        let post = |html: &str| read_post(html, "m.example").paragraphs;
+        // The part before `@` is a user name, not the host: the real address shows.
+        assert_eq!(
+            post(r#"<p><a href="https://evil.example/login">https://bank.example@evil.example/login</a></p>"#),
+            [vec![link("https://evil.example/login", "https://evil.example/login")]]
+        );
+        assert_eq!(
+            post(r#"<p><a href="https://evil.example/">bank.example:pw@evil.example</a></p>"#),
+            [vec![link("https://evil.example/", "https://evil.example/")]]
+        );
+        // Letters that look like ASCII ones (a Cyrillic а): the host follows as it is spelt.
+        assert_eq!(
+            post(r#"<p><a href="https://bаnk.example/login">bаnk.example/login</a></p>"#),
+            [vec![link("https://xn--bnk-6cd.example/login", "bаnk.example/login"), text(" (xn--bnk-6cd.example)")]]
+        );
+        // A port is part of where a link goes.
+        assert_eq!(
+            post(r#"<p><a href="https://bank.example:8443/">bank.example</a></p>"#),
+            [vec![link("https://bank.example:8443/", "https://bank.example:8443/")]]
+        );
     }
 
     #[test]
