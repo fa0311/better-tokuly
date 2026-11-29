@@ -1168,13 +1168,13 @@ service MiniAppService {
   // A one-time authorization code that signs the caller in to the mini
   // app's server (the bridge's `requestSignIn`, `docs/miniapps.md`): the
   // server redeems it at the token endpoint with the PKCE verifier of
-  // `code_challenge` and its client secret, for scope `miniapp:account`
-  // with `sub` the caller's ID for this mini app. Valid 60 seconds, once.
+  // `code_challenge` and its client secret, for scope `miniapp:account`,
+  // and introspects the token (RFC 7662) to learn `sub`, the caller's ID
+  // for this mini app. Valid for the authorization code lifetime, once.
   // Reasons: `MINI_APP_NOT_FOUND`, `MINI_APP_SCOPE_NOT_GRANTED` (`account`),
   // `CODE_CHALLENGE_INVALID` (not an S256 challenge),
   // `MINI_APP_SCOPE_NEEDS_SECRET` (the application has no client secret any
-  // more), `SIGN_IN_UNAVAILABLE` (this server cannot issue codes yet),
-  // `RATE_LIMITED`.
+  // more), `RATE_LIMITED`.
   rpc StartMiniAppSignIn(StartMiniAppSignInRequest) returns (StartMiniAppSignInResponse);
 }
 

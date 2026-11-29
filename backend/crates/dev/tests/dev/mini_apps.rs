@@ -564,23 +564,7 @@ async fn the_store_leaves_out_developers_in_a_block_either_way() {
     assert!(open(&ctx, &eve, &app).await.is_ok());
 }
 
-/// Stands in for the authorization server (#720): remembers what it was asked to issue.
-#[derive(Default)]
-struct FakeSignInCodes {
-    issued: parking_lot::Mutex<Vec<tokuly_dev::SignInCode>>,
-}
-
-#[async_trait::async_trait]
-impl tokuly_dev::SignInCodes for FakeSignInCodes {
-    async fn issue(&self, code: tokuly_dev::SignInCode) -> tokuly_core::AppResult<String> {
-        self.issued.lock().push(code);
-        Ok(format!("code-{}", self.issued.lock().len()))
-    }
-}
-
-/// RFC 7636 appendix B's challenge.
-const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
-
+/// The first page of a sign-in: the page's code for `person`, for the server holding `verifier`.
 async fn sign_in(ctx: &Ctx, person: &TestUser, app_id: &str, challenge: &str) -> Result<String, RpcError> {
     let request =
         StartMiniAppSignInRequest { app_id: app_id.into(), code_challenge: challenge.into(), ..Default::default() };
@@ -588,12 +572,22 @@ async fn sign_in(ctx: &Ctx, person: &TestUser, app_id: &str, challenge: &str) ->
 }
 
 /// An approved mini app asking for `account`, of a confidential application.
-async fn with_account(ctx: &Ctx, owner: &TestUser, moderator: &TestUser) -> String {
+async fn with_account(ctx: &Ctx, owner: &TestUser, moderator: &TestUser) -> OAuthApp {
     let app = create_app(ctx, owner, &["notes:read"], AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL).await;
     let draft = set(ctx, owner, &manifest(&app.id, LAUNCH_URL, &["profile", "account"])).await;
     submit(ctx, owner, &app.id).await.expect("submitted");
     review(ctx, moderator, &app.id, draft.revision, true, "").await.expect("approved");
-    app.id
+    app
+}
+
+/// The mini app's server redeems a code (`authorization_code` with the verifier and its secret).
+async fn redeem(ctx: &Ctx, app: &OAuthApp, code: &str, verifier: &str) -> HttpReply {
+    let params = [("grant_type", "authorization_code"), ("code", code), ("code_verifier", verifier)];
+    ctx.form("/oauth/token", app.basic(), &params).await
+}
+
+async fn introspect(ctx: &Ctx, app: &OAuthApp, token: &str) -> HttpReply {
+    ctx.form("/oauth/introspect", app.basic(), &[("token", token)]).await
 }
 
 #[tokio::test]
@@ -616,45 +610,119 @@ async fn only_an_application_with_a_secret_asks_to_sign_people_in() {
 }
 
 #[tokio::test]
-async fn a_sign_in_code_names_the_person_only_by_their_id_for_that_mini_app() {
+async fn a_mini_app_server_learns_who_signed_in_only_by_their_id_for_that_mini_app() {
     let ctx = start().await;
     let (dana, mod_, eve) =
         (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
-    let app_id = with_account(&ctx, &dana, &mod_).await;
-    let other_app = with_account(&ctx, &dana, &mod_).await;
+    let app = with_account(&ctx, &dana, &mod_).await;
+    let other = with_account(&ctx, &dana, &mod_).await;
+    let (verifier, challenge) = pkce();
 
-    // No authorization server connected yet: nothing is issued.
-    grant(&ctx, &eve, &app_id, &["account"]).await.unwrap();
-    assert_eq!(sign_in(&ctx, &eve, &app_id, CHALLENGE).await.unwrap_err().reason, "SIGN_IN_UNAVAILABLE");
-
-    let codes = std::sync::Arc::new(FakeSignInCodes::default());
-    ctx.dev.set_sign_in_codes(codes.clone());
     // Only an S256 challenge, only with `account` granted, only for a mini app people can open.
-    assert_eq!(sign_in(&ctx, &eve, &app_id, "plain").await.unwrap_err().reason, "CODE_CHALLENGE_INVALID");
-    assert_eq!(sign_in(&ctx, &eve, &other_app, CHALLENGE).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
+    assert_eq!(sign_in(&ctx, &eve, &app.id, "plain").await.unwrap_err().reason, "CODE_CHALLENGE_INVALID");
+    assert_eq!(sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
     assert_eq!(
-        sign_in(&ctx, &eve, &Uuid::now_v7().to_string(), CHALLENGE).await.unwrap_err().reason,
+        sign_in(&ctx, &eve, &Uuid::now_v7().to_string(), &challenge).await.unwrap_err().reason,
         "MINI_APP_NOT_FOUND"
     );
-    assert!(codes.issued.lock().is_empty());
+    grant(&ctx, &eve, &app.id, &["profile", "account"]).await.unwrap();
+    let code = sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap();
+    assert!(!code.contains(&eve.id.to_string()));
 
-    let code = sign_in(&ctx, &eve, &app_id, CHALLENGE).await.unwrap();
-    assert_eq!(code, "code-1");
-    grant(&ctx, &eve, &other_app, &["account"]).await.unwrap();
-    sign_in(&ctx, &eve, &other_app, CHALLENGE).await.unwrap();
-    let issued = codes.issued.lock().clone();
-    assert_eq!(issued[0].client_id.to_string(), app_id);
-    assert_eq!(issued[0].code_challenge, CHALLENGE);
-    // The subject is the ID the bridge hands the page for this person, never Tokuly's.
-    grant(&ctx, &eve, &app_id, &["profile"]).await.unwrap();
-    let me = people(&ctx, &eve, &app_id, &[&eve]).await.unwrap();
-    assert_eq!(issued[0].subject, me[0].app_user_id);
-    assert!(!issued[0].subject.contains(&eve.id.to_string()) && !issued[0].subject.contains(&eve.handle));
-    // Another mini app knows the same person by an unrelated ID.
-    assert_eq!(issued[1].client_id.to_string(), other_app);
-    assert_ne!(issued[0].subject, issued[1].subject);
+    // Another client, or the wrong verifier, gets nothing for it.
+    assert_eq!(redeem(&ctx, &other, &code, &verifier).await.error(), "invalid_grant");
+    let code = sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap();
+    assert_eq!(redeem(&ctx, &app, &code, &pkce().0).await.error(), "invalid_grant");
 
-    // Taken down, it signs nobody in.
-    ctx.dev.disable_app(Uuid::parse_str(&app_id).unwrap(), "spam").await.unwrap();
-    assert_eq!(sign_in(&ctx, &eve, &app_id, CHALLENGE).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+    // The mini app's server redeems its code once.
+    let code = sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap();
+    let tokens = redeem(&ctx, &app, &code, &verifier).await;
+    assert_eq!(tokens.status, 200, "{}", String::from_utf8_lossy(&tokens.body));
+    assert_eq!(tokens.json()["scope"], "miniapp:account");
+    let access = tokens.json()["access_token"].as_str().unwrap().to_owned();
+    assert_eq!(redeem(&ctx, &app, &code, &verifier).await.error(), "invalid_grant", "a code works once");
+
+    // It learns the person's ID for this mini app, the one the bridge hands its page, and nothing of Tokuly's.
+    let reply = introspect(&ctx, &app, &access).await;
+    assert_eq!(reply.status, 200);
+    let described = reply.json();
+    let bridge = people(&ctx, &eve, &app.id, &[&eve]).await.unwrap();
+    assert_eq!(described["active"], true);
+    assert_eq!(described["scope"], "miniapp:account");
+    assert_eq!(described["client_id"], app.id);
+    assert_eq!(described["sub"], bridge[0].app_user_id);
+    let mut fields: Vec<&str> = described.as_object().unwrap().keys().map(String::as_str).collect();
+    fields.sort_unstable();
+    assert!(
+        fields
+            .iter()
+            .all(|field| ["active", "client_id", "exp", "iat", "iss", "scope", "sub", "token_type"].contains(field)),
+        "{fields:?}"
+    );
+    let body = String::from_utf8_lossy(&reply.body);
+    assert!(!body.contains(&eve.id.to_string()) && !body.contains(&eve.handle), "{body}");
+
+    // Another mini app, even the same developer's, knows the same person by an unrelated ID.
+    grant(&ctx, &eve, &other.id, &["account"]).await.unwrap();
+    let other_code = sign_in(&ctx, &eve, &other.id, &challenge).await.unwrap();
+    let other_access =
+        redeem(&ctx, &other, &other_code, &verifier).await.json()["access_token"].as_str().unwrap().to_owned();
+    let other_sub = introspect(&ctx, &other, &other_access).await.json()["sub"].clone();
+    assert_ne!(other_sub, described["sub"]);
+    // A client sees its own tokens only, and only with its credentials.
+    assert_eq!(introspect(&ctx, &other, &access).await.json(), serde_json::json!({ "active": false }));
+    assert_eq!(ctx.form("/oauth/introspect", None, &[("token", &access)]).await.status, 401);
+
+    // The token opens no API, not even what any token may call.
+    assert_eq!(whoami(&ctx, &with_token(&eve, &access)).await.unwrap_err().reason, "TOKEN_INVALID");
+
+    // Withdrawing the grant ends the sign-in at the mini app's server.
+    let request = RevokeMiniAppGrantRequest { app_id: app.id.clone(), ..Default::default() };
+    call::<_, RevokeMiniAppGrantResponse>(&ctx, "RevokeMiniAppGrant", &eve, &request).await.unwrap();
+    assert_eq!(introspect(&ctx, &app, &access).await.json(), serde_json::json!({ "active": false }));
+    assert_eq!(sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
+}
+
+#[tokio::test]
+async fn the_regular_flows_never_grant_the_sign_in_scope_nor_describe_their_tokens() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app = with_account(&ctx, &dana, &mod_).await;
+    let (_, challenge) = pkce();
+    // The consent screen refuses the scope, even for a client that redeems sign-in codes.
+    let request = ApproveAuthorizationRequest {
+        request: authorization_request(&app, "miniapp:account", &challenge).into(),
+        ..Default::default()
+    };
+    let refused: Result<ApproveAuthorizationResponse, RpcError> =
+        ctx.app.call(&format!("{AUTHORIZATION_SERVICE}/ApproveAuthorization"), Some(&eve), &request).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.reason, "SCOPE_NOT_ALLOWED");
+
+    // A token of the regular flow is not described: its subject is a Tokuly user.
+    let (code, verifier) = authorize(&ctx, &eve, &app, "notes:read").await;
+    let params = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("code_verifier", verifier.as_str()),
+        ("redirect_uri", REDIRECT_URI),
+    ];
+    let access =
+        ctx.form("/oauth/token", app.basic(), &params).await.json()["access_token"].as_str().unwrap().to_owned();
+    assert_eq!(introspect(&ctx, &app, &access).await.json(), serde_json::json!({ "active": false }));
+}
+
+#[tokio::test]
+async fn a_taken_down_mini_app_signs_nobody_in() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app = with_account(&ctx, &dana, &mod_).await;
+    grant(&ctx, &eve, &app.id, &["account"]).await.unwrap();
+    let (verifier, challenge) = pkce();
+    let code = sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap();
+    ctx.dev.disable_app(Uuid::parse_str(&app.id).unwrap(), "spam").await.unwrap();
+    assert_eq!(sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+    assert_ne!(redeem(&ctx, &app, &code, &verifier).await.status, 200, "a code issued before is worth nothing");
 }

@@ -215,11 +215,6 @@ export async function requestSignIn(
     return { code };
   } catch (error) {
     switch (errorReason(error)) {
-      case "SIGN_IN_UNAVAILABLE":
-        return {
-          error: "SIGN_IN_UNAVAILABLE",
-          message: "this Tokuly cannot sign people in to mini apps",
-        };
       case "MINI_APP_SCOPE_NOT_GRANTED":
         return { error: "CONSENT_DENIED", message: "the person has not granted account" };
       case "CODE_CHALLENGE_INVALID":

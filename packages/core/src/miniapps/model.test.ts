@@ -197,7 +197,6 @@ describe("requestSignIn", () => {
 
   it("says why not in the bridge's words", async () => {
     for (const [reason, code] of [
-      ["SIGN_IN_UNAVAILABLE", "SIGN_IN_UNAVAILABLE"],
       ["MINI_APP_SCOPE_NOT_GRANTED", "CONSENT_DENIED"],
       ["CODE_CHALLENGE_INVALID", "INVALID_REQUEST"],
       ["MINI_APP_NOT_FOUND", "UNAVAILABLE"],

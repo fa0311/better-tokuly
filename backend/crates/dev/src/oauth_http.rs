@@ -30,6 +30,7 @@ use crate::{
     Dev,
     oauth::issuer,
     oauth_edge::{Endpoint, Form, outgoing},
+    sign_ins::SIGN_IN_SCOPE,
 };
 
 /// Requests one address may make to the OAuth endpoints per minute.
@@ -44,6 +45,7 @@ pub(crate) fn routes(dev: Dev) -> Router {
     Router::new()
         .route("/oauth/token", post(token))
         .route("/oauth/revoke", post(revoke))
+        .route("/oauth/introspect", post(introspect))
         .route("/oauth/device_authorization", post(device_authorization))
         .route("/.well-known/oauth-authorization-server", get(metadata))
         .route("/reference/descriptor.binpb", get(descriptor))
@@ -107,6 +109,7 @@ async fn serve(dev: &Dev, endpoint: Endpoint, headers: &HeaderMap, form: &Form) 
     let url = match endpoint {
         Endpoint::Token => format!("{base}/oauth/token"),
         Endpoint::Revocation => format!("{base}/oauth/revoke"),
+        Endpoint::Introspection => format!("{base}/oauth/introspect"),
         Endpoint::DeviceAuthorization => format!("{base}/oauth/device_authorization"),
     };
     let path = url::Url::parse(&url).map(|url| url.path().to_owned()).unwrap_or_default();
@@ -215,6 +218,71 @@ async fn revoke(
         Ok(form) => serve(&dev, Endpoint::Revocation, &headers, &form).await,
         Err(refused) => refused,
     }
+}
+
+/// RFC 7662, for a mini app's server to learn who signed in. The library
+/// authenticates the client and answers only its own tokens; of those, only
+/// a sign-in (`miniapp:account`) is described, and only by what the mini app
+/// may know: `sub` is the person's ID for that mini app (the bridge's), never
+/// Tokuly's, and nothing else of the record goes out. Anything else is
+/// `active: false`, as for a token that does not exist.
+async fn introspect(
+    State(dev): State<Dev>,
+    client: Option<Extension<ClientMeta>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(limited) = limit(&dev, &client, "dev-oauth", REQUESTS_PER_MINUTE).await {
+        return limited;
+    }
+    let form = match read_form(Endpoint::Introspection, &headers, &body) {
+        Ok(form) => form,
+        Err(refused) => return refused,
+    };
+    let response = serve(&dev, Endpoint::Introspection, &headers, &form).await;
+    if !response.status().is_success() {
+        return response;
+    }
+    let (parts, body) = response.into_parts();
+    let Ok(body) = axum::body::to_bytes(body, MAX_FORM_BYTES).await else { return server_error() };
+    let answer = match sign_in_only(&dev, &body) {
+        Ok(answer) => answer,
+        Err(error) => {
+            tracing::error!(error = %error, "introspection could not be answered");
+            return server_error();
+        }
+    };
+    let mut response = Response::from_parts(parts, axum::body::Body::from(answer.to_string()));
+    response.headers_mut().remove(header::CONTENT_LENGTH);
+    no_store(response.headers_mut());
+    response
+}
+
+/// The library's introspection answer as a mini app may read it (see [`introspect`]).
+fn sign_in_only(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Value> {
+    let inactive = serde_json::json!({ "active": false });
+    let document: serde_json::Value = serde_json::from_slice(body)?;
+    let field = |name: &str| document.get(name).and_then(serde_json::Value::as_str);
+    if document.get("active") != Some(&serde_json::Value::Bool(true)) || field("scope") != Some(SIGN_IN_SCOPE) {
+        return Ok(inactive);
+    }
+    let (Some(Ok(app_id)), Some(Ok(user_id))) =
+        (field("client_id").map(Uuid::parse_str), field("sub").map(Uuid::parse_str))
+    else {
+        return Ok(inactive);
+    };
+    let mut answer = serde_json::json!({
+        "active": true,
+        "scope": SIGN_IN_SCOPE,
+        "client_id": app_id.to_string(),
+        "sub": dev.app_user_id(app_id, user_id),
+    });
+    for name in ["token_type", "exp", "iat", "iss"] {
+        if let Some(value) = document.get(name) {
+            answer[name] = value.clone();
+        }
+    }
+    Ok(answer)
 }
 
 async fn device_authorization(

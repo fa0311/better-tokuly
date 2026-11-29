@@ -71,8 +71,6 @@ export type ErrorCode =
   | "NOT_IN_CONVERSATION"
   /** Another call is waiting for the person. */
   | "BUSY"
-  /** This Tokuly server cannot sign people in to mini apps (yet). */
-  | "SIGN_IN_UNAVAILABLE"
   | "UNAVAILABLE";
 
 export interface BridgeError {

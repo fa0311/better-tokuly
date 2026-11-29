@@ -54,7 +54,7 @@ pub const SCOPES: &[(&str, &str, &str)] = &[
 ];
 
 /// The scope whose sign-in the mini app's own server redeems (`StartMiniAppSignIn`).
-const ACCOUNT: &str = "account";
+pub(crate) const ACCOUNT: &str = "account";
 /// Sign-ins one person starts per minute, across mini apps.
 const SIGN_INS_PER_MINUTE: u32 = 20;
 
@@ -301,7 +301,7 @@ impl Dev {
 
     /// The ID `user_id` has for this mini app: a keyed hash, so mini apps
     /// cannot match people across each other or with Tokuly's IDs.
-    fn app_user_id(&self, app_id: Uuid, user_id: Uuid) -> String {
+    pub(crate) fn app_user_id(&self, app_id: Uuid, user_id: Uuid) -> String {
         let mac = self.core.keys.mac("dev.mini-app.person", format!("{app_id}:{user_id}").as_bytes());
         tokuly_core::keys::b64url(&mac[..16])
     }
@@ -472,7 +472,7 @@ impl MiniAppService for Dev {
         request: ServiceRequest<'_, StartMiniAppSignInRequest>,
     ) -> ServiceResult<StartMiniAppSignInResponse> {
         handle(async {
-            let user_id = ctx.require_session()?.user_id;
+            let (user_id, session_id) = ctx.require_session().map(|auth| (auth.user_id, auth.session_id))?;
             ensure!(
                 crate::sign_ins::is_s256_challenge(request.code_challenge),
                 invalid,
@@ -502,14 +502,7 @@ impl MiniAppService for Dev {
                 "MINI_APP_SCOPE_NEEDS_SECRET",
                 "this mini app's application has no client secret"
             );
-            let code = self
-                .sign_in_codes()?
-                .issue(crate::SignInCode {
-                    client_id: approved.app_id,
-                    subject: self.app_user_id(approved.app_id, user_id),
-                    code_challenge: request.code_challenge.to_owned(),
-                })
-                .await?;
+            let code = self.issue_sign_in_code(approved.app_id, user_id, session_id, request.code_challenge).await?;
             ok(StartMiniAppSignInResponse { code, ..Default::default() })
         })
         .await
@@ -623,6 +616,9 @@ impl MiniAppService for Dev {
                     .bind(user_id)
                     .execute(&self.core.db)
                     .await?;
+                // Its server's sign-in ends with it (the store revokes by client and person:
+                // the application's other tokens for this person go too, the safe side).
+                self.revoke_sign_ins(app_id, user_id).await?;
             }
             ok(RevokeMiniAppGrantResponse::default())
         })
