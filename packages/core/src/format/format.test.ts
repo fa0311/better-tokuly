@@ -9,6 +9,7 @@ import {
   minuteClock,
   relativeTime,
 } from "./index";
+import { polylinePoints } from "./polyline";
 
 const i18n = testI18n();
 
@@ -61,5 +62,21 @@ describe("format", () => {
     expect(d).toBeGreaterThan(6200);
     expect(d).toBeLessThan(6600);
     expect(distanceMeters(tokyo, tokyo)).toBe(0);
+  });
+});
+
+describe("polylinePoints", () => {
+  it("decodes Google's reference polyline", () => {
+    expect(polylinePoints("_p~iF~ps|U_ulLnnqC_mqNvxq`@")).toEqual([
+      [38.5, -120.2],
+      [40.7, -120.95],
+      [43.252, -126.453],
+    ]);
+  });
+
+  it("leaves out a point the string was cut off in, and reads nothing from nothing", () => {
+    expect(polylinePoints("_p~iF~ps|U_ulL")).toEqual([[38.5, -120.2]]);
+    expect(polylinePoints("_p~iF")).toEqual([]);
+    expect(polylinePoints("")).toEqual([]);
   });
 });
