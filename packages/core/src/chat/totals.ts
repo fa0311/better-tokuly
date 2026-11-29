@@ -76,12 +76,15 @@ export class UnreadTotals {
    * A message (`seq`) arrived in a conversation being read on screen: until
    * the screen has marked it read, the server's totals are set aside. A screen
    * that goes before it does leaves it unread, as the server says: after
-   * `READ_GRACE_MS` its totals stand again.
+   * `READ_GRACE_MS` its totals stand again. The grace runs from the first
+   * message waiting, not the last: messages that keep coming to a screen
+   * that never marks them read (its mark-read fails) cannot hold the
+   * server's totals off for longer.
    */
   awaitRead(queryClient: QueryClient, conversationId: string, seq: bigint): void {
     if ((this.unmarked.get(conversationId) ?? -1n) < seq) this.unmarked.set(conversationId, seq);
-    clearTimeout(this.grace);
-    this.grace = setTimeout(() => {
+    this.grace ??= setTimeout(() => {
+      this.grace = undefined;
       this.unmarked.clear();
       this.release(queryClient);
     }, READ_GRACE_MS);
@@ -99,6 +102,7 @@ export class UnreadTotals {
   private release(queryClient: QueryClient): void {
     if (this.unmarked.size > 0) return;
     clearTimeout(this.grace);
+    this.grace = undefined;
     if (!this.setAside) return;
     this.setAside = false;
     this.refresh(queryClient);
@@ -108,6 +112,7 @@ export class UnreadTotals {
   dispose(): void {
     clearTimeout(this.settling);
     clearTimeout(this.grace);
+    this.grace = undefined;
     this.unmarked.clear();
     this.setAside = false;
   }

@@ -473,4 +473,23 @@ describe("the server's totals while a conversation is being read", () => {
       vi.useRealTimers();
     }
   });
+
+  it("holds the server's totals off for no longer than the grace, however many messages keep coming", () => {
+    vi.useFakeTimers();
+    try {
+      const queryClient = client([conversation("c1")]);
+      // A screen that never manages to mark them read (its mark-read fails).
+      applyChatEvent(queryClient, created(message(3, "aoi")), reading, sync);
+      sync.totals.apply(queryClient, counting(2), sync.totals.version());
+      expect(unreadOf(queryClient)?.badge).toBe(0);
+      vi.advanceTimersByTime(4_000);
+      applyChatEvent(queryClient, created(message(4, "aoi")), reading, sync);
+      vi.advanceTimersByTime(1_000);
+      expect(invalidated(queryClient)).toBe(true);
+      sync.totals.apply(queryClient, counting(2), sync.totals.version());
+      expect(unreadOf(queryClient)?.badge).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
