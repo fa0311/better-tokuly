@@ -709,8 +709,6 @@ export default {
       last48Hours: "過去48時間の視聴回数",
       last60Minutes: "過去60分の視聴回数",
       now: "いま",
-      hoursAgo: "{{count}}時間前",
-      minutesAgo: "{{count}}分前",
       hour: "時間",
       minute: "時刻",
       noViewsYet: "まだ視聴がありません",

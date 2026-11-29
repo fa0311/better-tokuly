@@ -707,8 +707,6 @@ export default {
       last48Hours: "Views in the last 48 hours",
       last60Minutes: "Views in the last 60 minutes",
       now: "Now",
-      hoursAgo: "{{count}} h ago",
-      minutesAgo: "{{count}} min ago",
       hour: "Hour",
       minute: "Time",
       noViewsYet: "No views yet",
