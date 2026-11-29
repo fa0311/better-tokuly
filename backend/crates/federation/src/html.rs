@@ -556,4 +556,3 @@ mod tests {
         assert_eq!(plain("<p>abcdef</p>", 3), "abc…");
     }
 }
-
