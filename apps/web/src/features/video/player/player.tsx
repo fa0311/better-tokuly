@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import type { media, video } from "@tokuly/api";
 import { chapterAt } from "@tokuly/core/video";
 import {
@@ -32,14 +31,21 @@ import {
 } from "react";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
+import { useHotkeys } from "#/lib/hotkeys";
 import { useTranslation } from "#/lib/use-translation";
 import { formatClock } from "../format";
 import { useMediaEngine } from "./engine";
 import { scriptUrl } from "./media-url";
 import { Scrubber } from "./scrubber";
 import { SettingsMenu } from "./settings-menu";
-import { commandForKey, type PlayerCommand, playerOwnsKey, stepRate } from "./shortcuts";
-import { activeCues, type Cue, parseVtt } from "./vtt";
+import {
+  PLAYER_KEYS,
+  PLAYER_POSITION_KEYS,
+  type PlayerCommand,
+  playerIgnoresKey,
+  stepRate,
+} from "./shortcuts";
+import { cueText, loadTextTrack } from "./text-track";
 
 /** What other code can ask of a mounted player (through its `ref`). */
 export interface PlayerHandle {
@@ -308,27 +314,28 @@ export function VideoPlayer({
     wake();
   };
 
-  // The page's keys belong to the player while it is on screen. `run` reads fresh state through this ref.
-  const runRef = useRef(run);
-  useEffect(() => {
-    runRef.current = run;
-  });
-  useEffect(() => {
-    if (!shortcuts) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        !playerOwnsKey(event.target instanceof Element ? event.target : null, event)
-      )
-        return;
-      const command = commandForKey(event);
-      if (!command) return;
-      event.preventDefault();
-      runRef.current(command);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [shortcuts]);
+  // The page's keys belong to the player while it is on screen.
+  const playerKeys = {
+    enabled: shortcuts,
+    ignoreEventWhen: playerIgnoresKey,
+    preventDefault: true,
+  };
+  useHotkeys(
+    Object.keys(PLAYER_KEYS),
+    (_event, { hotkey }) => {
+      const command = PLAYER_KEYS[hotkey];
+      if (command) run(command);
+    },
+    { ...playerKeys, useKey: true, ignoreModifiers: true },
+  );
+  useHotkeys(
+    Object.keys(PLAYER_POSITION_KEYS),
+    (_event, { hotkey }) => {
+      const command = PLAYER_POSITION_KEYS[hotkey];
+      if (command) run(command);
+    },
+    { ...playerKeys, ignoreModifiers: true },
+  );
 
   const visible = !state.started || state.paused || state.ended || active || scrubbing || menuOpen;
   const zoneOf = (event: { clientX: number }): "left" | "center" | "right" => {
@@ -684,31 +691,35 @@ function CaptionLayer({
   track: video.SubtitleTrack;
   raised: boolean;
 }) {
-  const cues = useQuery({
-    queryKey: ["video", "captions", track.url],
-    queryFn: async (): Promise<Cue[]> => {
-      const response = await fetch(scriptUrl(track.url));
-      if (!response.ok) throw new Error(`subtitles failed (${response.status})`);
-      return parseVtt(await response.text());
-    },
-    staleTime: Number.POSITIVE_INFINITY,
-  });
   const [text, setText] = useState("");
-  const loaded = cues.data;
 
   useEffect(() => {
-    if (!loaded) return;
-    let frame = 0;
-    const tick = () => {
-      const next = activeCues(loaded, media.current?.currentTime ?? 0)
-        .map((cue) => cue.text)
-        .join("\n");
-      setText((current) => (current === next ? current : next));
-      frame = requestAnimationFrame(tick);
+    const video = media.current;
+    if (!video) return;
+    const { loaded, release } = loadTextTrack(video, scriptUrl(track.url));
+    let cues: TextTrack | undefined;
+    const show = () =>
+      setText(
+        Array.from(cues?.activeCues ?? [], cueText)
+          .join("\n")
+          .trim(),
+      );
+    loaded.then(
+      (loadedTrack) => {
+        cues = loadedTrack;
+        cues.addEventListener("cuechange", show);
+        show();
+      },
+      () => {
+        // No captions: the video plays on without them.
+      },
+    );
+    return () => {
+      cues?.removeEventListener("cuechange", show);
+      release();
+      setText("");
     };
-    tick();
-    return () => cancelAnimationFrame(frame);
-  }, [loaded, media]);
+  }, [media, track.url]);
 
   if (!text) return null;
   return (

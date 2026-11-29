@@ -8,6 +8,7 @@
   "sideEffects": false,
   "exports": {
     "./format": "./src/format/index.ts",
+    "./format/bytes": "./src/format/bytes.ts",
     "./errors": "./src/errors/index.ts",
     "./engagement": "./src/engagement/index.ts",
     "./query": "./src/query/index.ts",
@@ -36,6 +37,7 @@
     "./session": "./src/session/index.ts",
     "./shorts": "./src/shorts/index.ts",
     "./shorts/search": "./src/shorts/search.ts",
+    "./links": "./src/links/index.ts",
     "./live": "./src/live/index.ts",
     "./spaces": "./src/spaces/index.ts",
     "./stamps": "./src/stamps/index.ts",
@@ -43,6 +45,7 @@
     "./video": "./src/video/index.ts",
     "./video/search": "./src/video/search.ts",
     "./theme": "./src/theme/index.ts",
+    "./theme/account": "./src/theme/account.ts",
     "./stored": "./src/stored/index.ts",
     "./theme/file": "./src/theme/file.ts",
     "./tokens": "./src/tokens/index.ts",
@@ -57,6 +60,7 @@
   "dependencies": {
     "@bufbuild/protobuf": "catalog:",
     "@connectrpc/connect": "catalog:",
+    "@date-fns/tz": "1.5.0",
     "@date-fns/utc": "2.1.1",
     "@maplibre/maplibre-gl-style-spec": "catalog:",
     "@protomaps/basemaps": "catalog:",
@@ -64,11 +68,15 @@
     "@tokuly/api": "workspace:*",
     "@tokuly/i18n": "workspace:*",
     "@tokuly/miniapp": "workspace:*",
+    "culori": "^4.0.2",
     "date-fns": "4.4.0",
     "i18next": "catalog:",
+    "linkifyjs": "4.4.0",
+    "pretty-bytes": "7.2.0",
     "valibot": "catalog:"
   },
   "devDependencies": {
+    "@types/culori": "^4.0.1",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
