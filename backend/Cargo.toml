@@ -152,6 +152,8 @@ actpub-httpsig = "0.2"
 httpdate = "1"
 # WebFinger (RFC 7033) for federation; MIT OR Apache-2.0.
 webfinger-rs = { version = "0.1", features = ["axum"] }
+# The Public Suffix List, compiled in and regenerated with each release; MIT OR Apache-2.0.
+psl = "2"
 unicode-normalization = "0.1"
 # BCP 47 language tags (ICU4X); already in the tree through url.
 icu_locale_core = { version = "2.4", features = ["alloc"] }

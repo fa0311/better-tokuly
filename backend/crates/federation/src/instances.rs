@@ -18,6 +18,12 @@
 //! Hiding a server is one person's: its posts leave their timeline (they no
 //! longer read its accounts, though they still follow them) and its
 //! interactions are not announced to them.
+//!
+//! Both hold for the server and its subdomains, up to the registrable
+//! domain the Public Suffix List gives (through `psl`): a decision about
+//! `evil.example` holds for `a.evil.example`, one about `b.co.jp` never for
+//! the rest of `co.jp`. A public suffix itself (`co.jp`, `github.io`) is
+//! not a server and cannot be decided about.
 use std::time::Duration;
 
 use tokuly_core::prelude::*;
@@ -141,19 +147,46 @@ fn canonical(url: &url::Url) -> Option<String> {
 }
 
 /// The names whose policy holds for `host`: the server itself and each
-/// domain it is under (`a.evil.example`, `evil.example`) — a decision about a
-/// server is one about its subdomains too, as on Mastodon and Misskey, so a
-/// suspended server cannot come back under another name of its own.
+/// domain it is under up to its registrable domain (`a.evil.example`,
+/// `evil.example`; `a.b.co.jp`, `b.co.jp`, never `co.jp`) — a decision about
+/// a server is one about its subdomains too, as on Mastodon and Misskey, so
+/// a suspended server cannot come back under another name of its own.
 pub fn covering_hosts(host: &str) -> Vec<String> {
     let Ok(url) = url::Url::parse(&format!("https://{host}/")) else { return vec![host.to_ascii_lowercase()] };
     let Some(url::Host::Domain(domain)) = url.host() else { return canonical(&url).into_iter().collect() };
     let mut hosts: Vec<String> = canonical(&url).filter(|_| url.port().is_some()).into_iter().collect();
-    let mut rest = domain.trim_end_matches('.');
-    while rest.contains('.') {
+    let domain = domain.trim_end_matches('.');
+    // A name that is itself a public suffix covers only itself.
+    let registrable = psl::domain_str(domain).unwrap_or(domain);
+    let mut rest = domain;
+    loop {
         hosts.push(rest.to_owned());
-        rest = rest.split_once('.').map_or("", |(_, parent)| parent);
+        match rest.split_once('.') {
+            Some((_, parent)) if rest != registrable => rest = parent,
+            _ => break,
+        }
     }
     hosts
+}
+
+/// Whether `host` is a public suffix (`co.jp`, `github.io`): a name under
+/// which unrelated people register servers of their own.
+pub fn is_public_suffix(host: &str) -> bool {
+    let domain = host.trim_end_matches('.').to_ascii_lowercase();
+    psl::suffix_str(&domain) == Some(domain.as_str())
+}
+
+/// A host a staff decision or a person's hiding may name.
+fn decidable_host(text: &str) -> AppResult<String> {
+    let host =
+        normalize_host(text).ok_or_else(|| AppError::invalid("INVALID_HOST", "a server is named by its host"))?;
+    ensure!(
+        !is_public_suffix(&host),
+        invalid,
+        "PUBLIC_SUFFIX",
+        "that name is shared by unrelated servers (a public suffix); name the server itself"
+    );
+    Ok(host)
 }
 
 impl Federation {
@@ -241,8 +274,7 @@ impl Federation {
         policy: InstancePolicy,
         reason: &str,
     ) -> AppResult<()> {
-        let host =
-            normalize_host(host).ok_or_else(|| AppError::invalid("INVALID_HOST", "a server is named by its host"))?;
+        let host = decidable_host(host)?;
         ensure!(!self.urls.is_host(&host), invalid, "INVALID_HOST", "that is this server");
         let reason = reason.trim();
         ensure!(
@@ -367,11 +399,12 @@ impl Federation {
     }
 
     /// `HideRemoteServer` (`hidden`) and `UnhideRemoteServer`: the posts of
-    /// the server's accounts leave (or come back to) the person's timeline;
-    /// their follows stay.
+    /// the accounts of the server and its subdomains leave (or come back to)
+    /// the person's timeline; their follows stay. Showing a server again
+    /// lifts the hiding of every domain it is under too, and brings back
+    /// only accounts nothing else hidden covers.
     pub(crate) async fn set_hidden(&self, user_id: Uuid, host: &str, hidden: bool) -> AppResult<()> {
-        let host =
-            normalize_host(host).ok_or_else(|| AppError::invalid("INVALID_HOST", "a server is named by its host"))?;
+        let host = decidable_host(host)?;
         self.core
             .cache
             .rate_limit(&format!("federation:hides:{user_id}"), HIDES_PER_HOUR, Duration::from_secs(3600))
@@ -381,15 +414,18 @@ impl Federation {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+        // At most `max_following` of them.
         let followed: Vec<crate::remote::RemoteActor> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {columns} FROM federation_following f JOIN federation_remote_actors a ON a.uri = f.actor_uri
-             WHERE f.user_id = $1 AND f.state = 'accepted' AND a.host = $2",
+             WHERE f.user_id = $1 AND f.state = 'accepted'",
             columns = crate::remote::prefixed_actor_columns("a"),
         )))
         .bind(user_id)
-        .bind(&host)
         .fetch_all(&mut *tx)
         .await?;
+        let covered = |actor: &crate::remote::RemoteActor, hosts: &[String]| {
+            covering_hosts(&actor.host).iter().any(|name| hosts.contains(name))
+        };
         if hidden {
             let count: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_hidden_hosts WHERE user_id = $1")
                 .bind(user_id)
@@ -401,23 +437,38 @@ impl Federation {
                 .bind(&host)
                 .execute(&mut *tx)
                 .await?;
-            for actor in &followed {
+            for actor in followed.iter().filter(|actor| covered(actor, std::slice::from_ref(&host))) {
                 self.timeline().remove_reader(&mut tx, user_id, Some(&actor.uri)).await?;
             }
         } else {
-            let removed = sqlx::query("DELETE FROM federation_hidden_hosts WHERE user_id = $1 AND host = $2")
+            let shown: Vec<String> = sqlx::query_scalar(
+                "DELETE FROM federation_hidden_hosts WHERE user_id = $1 AND host = ANY($2) RETURNING host",
+            )
+            .bind(user_id)
+            .bind(covering_hosts(&host))
+            .fetch_all(&mut *tx)
+            .await?;
+            let still: Vec<String> = sqlx::query_scalar("SELECT host FROM federation_hidden_hosts WHERE user_id = $1")
                 .bind(user_id)
-                .bind(&host)
-                .execute(&mut *tx)
+                .fetch_all(&mut *tx)
                 .await?;
-            if removed.rows_affected() > 0 {
-                for actor in &followed {
-                    self.timeline().add_reader(&mut tx, user_id, &actor.author()).await?;
-                }
+            for actor in followed.iter().filter(|actor| covered(actor, &shown) && !covered(actor, &still)) {
+                self.timeline().add_reader(&mut tx, user_id, &actor.author()).await?;
             }
         }
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Whether the owner of `user_id` hides `host` (or a domain it is under).
+    pub(crate) async fn hides(&self, conn: &mut sqlx::PgConnection, user_id: Uuid, host: &str) -> AppResult<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM federation_hidden_hosts WHERE user_id = $1 AND host = ANY($2))",
+        )
+        .bind(user_id)
+        .bind(covering_hosts(host))
+        .fetch_one(conn)
+        .await?)
     }
 
     /// `ListHiddenRemoteServers`, most recently hidden first.
@@ -462,8 +513,28 @@ mod tests {
         assert_eq!(covering_hosts("A.Evil.Example."), ["a.evil.example", "evil.example"]);
         assert_eq!(covering_hosts("evil.example:8443"), ["evil.example:8443", "evil.example"]);
         assert_eq!(covering_hosts("xn--bcher-kva.example"), ["xn--bcher-kva.example"]);
+        // Up to the registrable domain only (the Public Suffix List).
+        assert_eq!(covering_hosts("a.b.co.jp"), ["a.b.co.jp", "b.co.jp"]);
+        assert_eq!(covering_hosts("alice.github.io"), ["alice.github.io"]);
+        assert_eq!(
+            covering_hosts("m.misskey.example.co.uk"),
+            ["m.misskey.example.co.uk", "misskey.example.co.uk", "example.co.uk"]
+        );
+        assert_eq!(covering_hosts("co.jp"), ["co.jp"]);
         assert_eq!(covering_hosts("127.0.0.1:8080"), ["127.0.0.1:8080"]);
         assert_eq!(covering_hosts("[::1]:8080"), ["[::1]:8080"]);
+    }
+
+    #[test]
+    fn public_suffixes_are_no_servers() {
+        for suffix in ["co.jp", "jp", "github.io", "co.uk", "Co.Jp."] {
+            assert!(is_public_suffix(suffix), "{suffix}");
+            assert!(decidable_host(suffix).is_err(), "{suffix}");
+        }
+        for server in ["mstdn.jp", "misskey.io", "alice.github.io", "evil.example"] {
+            assert!(!is_public_suffix(server), "{server}");
+            assert_eq!(decidable_host(server).unwrap(), server);
+        }
     }
 
     #[test]
