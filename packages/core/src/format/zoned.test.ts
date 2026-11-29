@@ -60,6 +60,10 @@ describe("the account's calendar on a device in another time zone", () => {
     expect(zonedMoment("2026-03-08", 3 * 60, DEVICE_ZONE)).toBe(jump);
     // Santiago skips its midnight (00:00 -04 to 01:00 -03) on 2026-09-06.
     expect(zonedMoment("2026-09-06", 0, "America/Santiago")).toBe(Date.UTC(2026, 8, 6, 4, 0));
+    // Lord Howe Island moves its clocks by half an hour, at 02:00 (15:30 UTC) on 2026-10-04.
+    expect(zonedMoment("2026-10-04", 2 * 60 + 10, "Australia/Lord_Howe")).toBe(
+      Date.UTC(2026, 9, 3, 15, 30),
+    );
     // A time shown twice when the clocks go back is its first showing.
     expect(zonedMoment("2026-11-01", 1 * 60 + 30, DEVICE_ZONE)).toBe(Date.UTC(2026, 10, 1, 8, 30));
   });
