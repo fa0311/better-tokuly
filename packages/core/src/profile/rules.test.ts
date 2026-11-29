@@ -58,7 +58,8 @@ describe("the プロフ帳 rules", () => {
   it("read MBTI in any case, with a variant, and an empty one as none", () => {
     for (const ok of ["", "ENFP", "infj-t", " Istj-A "])
       expect(reason(mbtiRule, ok), ok).toBeUndefined();
-    for (const bad of ["ENF", "ABCD", "ENFP-X", "ENFPT"])
+    // Letters that only Unicode upper-casing makes E, I, S… stay wrong, as on the server.
+    for (const bad of ["ENF", "ABCD", "ENFP-X", "ENFPT", "ınfp", "eſtj"])
       expect(reason(mbtiRule, bad), bad).toBe("MBTI_INVALID");
   });
 

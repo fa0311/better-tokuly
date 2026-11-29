@@ -65,20 +65,20 @@ export const CARD_ANSWER_MAX = 200;
 export const OSHI_NAME_MAX = 40;
 export const TAG_NAME_MAX = 24;
 export const LINK_TITLE_MAX = 40;
-export const MAX_CARDS = 30;
-export const MAX_OSHI = 10;
-export const MAX_TAGS = 30;
-export const MAX_LINKS = 8;
 
 /** A one-line text of at most `max` graphemes after trimming, without control characters (`single_line`). */
 const singleLine = (max: number, reason: string) =>
   v.pipe(v.string(), v.trim(), v.maxGraphemes(max, reason), v.regex(NO_CONTROLS, reason));
 
-/** `ENFP`, `infj-t`; empty clears it. */
+/**
+ * `ENFP`, `infj-t`; empty clears it. Only ASCII letters are upper-cased, as
+ * the server does (`to_ascii_uppercase`): `toUpperCase` would also turn a
+ * dotless `ı` into `I` and a long `ſ` into `S`, which the server refuses.
+ */
 export const mbtiRule = v.pipe(
   v.string(),
   v.trim(),
-  v.toUpperCase(),
+  v.transform((text) => text.replace(/[a-z]/g, (letter) => letter.toUpperCase())),
   v.regex(/^(?:[EI][SN][TF][JP](?:-[AT])?)?$/, "MBTI_INVALID"),
 );
 
