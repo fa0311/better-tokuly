@@ -51,6 +51,16 @@ pub struct FederationConfig {
     )]
     pub max_followers: i64,
 
+    /// Accounts on other servers one account here may follow; follows
+    /// beyond are refused.
+    #[arg(
+        id = "federation_max_following",
+        long = "federation-max-following",
+        env = "TOKULY_FEDERATION_MAX_FOLLOWING",
+        default_value_t = 1_000
+    )]
+    pub max_following: i64,
+
     /// Activities one other server may post to the inboxes per minute.
     #[arg(
         id = "federation_inbox_per_host_per_minute",
@@ -75,6 +85,7 @@ impl Default for FederationConfig {
             max_attempts: 8,
             retry_seconds: 60,
             max_followers: 10_000,
+            max_following: 1_000,
             inbox_per_host_per_minute: 300,
             allow_loopback: false,
         }
@@ -86,7 +97,7 @@ impl FederationConfig {
     /// switch itself and the egress guard are not among them (backend/README.md,
     /// "Declaring a setting").
     pub const CONSOLE_EDITABLE: &'static [&'static str] =
-        &["max_attempts", "retry_seconds", "max_followers", "inbox_per_host_per_minute"];
+        &["max_attempts", "retry_seconds", "max_followers", "max_following", "inbox_per_host_per_minute"];
 
     pub fn validate(&self, production: bool) -> anyhow::Result<()> {
         anyhow::ensure!(
@@ -97,6 +108,7 @@ impl FederationConfig {
         anyhow::ensure!((1..=20).contains(&self.max_attempts), "TOKULY_FEDERATION_MAX_ATTEMPTS must be 1-20");
         anyhow::ensure!(self.retry_seconds >= 1, "TOKULY_FEDERATION_RETRY_SECONDS must be at least 1");
         anyhow::ensure!(self.max_followers >= 1, "TOKULY_FEDERATION_MAX_FOLLOWERS must be at least 1");
+        anyhow::ensure!(self.max_following >= 1, "TOKULY_FEDERATION_MAX_FOLLOWING must be at least 1");
         anyhow::ensure!(
             self.inbox_per_host_per_minute >= 1,
             "TOKULY_FEDERATION_INBOX_PER_HOST_PER_MINUTE must be at least 1"
