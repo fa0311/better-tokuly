@@ -166,7 +166,10 @@ fn embedded_pixels(json: &[u8]) -> Result<(u64, Vec<String>), Refused> {
 /// is the archive's (a relative path without a scheme) or the player's own
 /// (no path). Fonts loaded as a stylesheet or a script (`origin` 1 and 2,
 /// `fOrigin` `g` and `t`) are refused whatever their path, and so is an
-/// absolute path, which a web player resolves against our own origin.
+/// absolute path, which a web player resolves against our own origin. A
+/// font's names are plain names: lottie-web writes `fFamily` and `fPath`
+/// into a stylesheet (`@font-face {font-family: …; src: url('…')}`), where
+/// anything else could add a source of its own.
 fn check_fonts(animation: &Value) -> Result<(), Refused> {
     let fonts = match &animation["fonts"]["list"] {
         Value::Null => return Ok(()),
@@ -182,6 +185,16 @@ fn check_fonts(animation: &Value) -> Result<(), Refused> {
         if !origin_ok || !letter_ok {
             return Err(Refused::NotDotLottie);
         }
+        for name in ["fFamily", "fName"] {
+            let plain = match &font[name] {
+                Value::Null => true,
+                Value::String(name) => name.chars().all(|c| c.is_alphanumeric() || " -_.,".contains(c)),
+                _ => false,
+            };
+            if !plain {
+                return Err(Refused::NotDotLottie);
+            }
+        }
         let path = match &font["fPath"] {
             Value::Null => continue,
             Value::String(path) => path.trim(),
@@ -189,7 +202,7 @@ fn check_fonts(animation: &Value) -> Result<(), Refused> {
             // may still turn it into an address.
             _ => return Err(Refused::NotDotLottie),
         };
-        let elsewhere = path.starts_with('/') || path.contains(':') || path.contains("..") || path.contains('\\');
+        let elsewhere = path.starts_with('/') || path.contains([':', '\\', '\'', '"', '(', ')']) || path.contains("..");
         if elsewhere {
             return Err(Refused::NotDotLottie);
         }
@@ -517,6 +530,24 @@ mod tests {
                 Err(Refused::NotDotLottie),
                 "{font}"
             );
+        }
+        // Names and paths go into a stylesheet: nothing there may add a source of its own.
+        for font in [
+            serde_json::json!({ "fName": "Sans", "fFamily": "X;src:url(https://attacker.example/f.woff)", "origin": 3, "fPath": "f/a.ttf" }),
+            serde_json::json!({ "fName": "Sans", "fFamily": "X}@font-face{font-family:Y", "fOrigin": "p", "fPath": "f/a.ttf" }),
+            serde_json::json!({ "fName": "a'b", "origin": 0 }),
+            serde_json::json!({ "fName": "Sans", "fFamily": ["Sans"], "origin": 0 }),
+            serde_json::json!({ "fName": "Sans", "origin": 3, "fPath": "f/a.ttf');}" }),
+        ] {
+            assert_eq!(
+                animation_with(serde_json::json!({ "list": [font.clone()] })),
+                Err(Refused::NotDotLottie),
+                "{font}"
+            );
+        }
+        for family in ["Noto Sans JP", "M PLUS 1p", "ヒラギノ角ゴ", "Font_Name-2.0", "Arial, Helvetica"] {
+            let font = serde_json::json!({ "fName": family, "fFamily": family, "origin": 3, "fPath": "f/a.ttf" });
+            assert_eq!(animation_with(serde_json::json!({ "list": [font] })), Ok(()), "{family}");
         }
         // The archive's own fonts, and the player's.
         for path in ["", "f/a.ttf", "fonts/a.ttf"] {
