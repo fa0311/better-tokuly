@@ -19,6 +19,9 @@ describe("the room rules", () => {
     expect(reason(spaceTagsRule(), `#${"a".repeat(31)}`)).toBe("INVALID_TAGS");
     // The server keeps a `#` from the middle of a tag and then refuses it.
     expect(reason(spaceTagsRule(), "#c#")).toBe("INVALID_TAGS");
+    // The server lowercases before it drops repeats: `#Abc #abc` is one tag, not two.
+    expect(reason(spaceTagsRule(2), "#Abc #abc #b")).toBeUndefined();
+    expect(reason(spaceTagsRule(2), "#Abc #abc #b #c")).toBe("INVALID_TAGS");
   });
 
   it("plan a room a minute ahead at the earliest, within the days allowed", () => {

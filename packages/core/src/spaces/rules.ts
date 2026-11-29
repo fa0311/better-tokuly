@@ -25,15 +25,22 @@ export function spaceTitleRule(max = SPACE_TITLE_MAX) {
   );
 }
 
-/** One tag as the server takes it (`rules::tag`): 1–30 characters, no `#` left inside. */
+/** One tag as the server stores it (`rules::tag`): lower case. */
+const stored = (tag: string) => tag.toLowerCase();
+
+/** One tag the server takes: 1–30 characters as stored, no `#` left inside. */
 const tagFits = (tag: string) => chars(tag) <= SPACE_TAG_MAX && !/[#＃\p{Cc}]/u.test(tag);
 
-/** The tags as typed (`#a b`): at most `max`, each one the server takes. */
+/**
+ * The tags as typed (`#a b`): each one the server takes, and at most `max`
+ * once tags that differ only in case are one (the server lowercases, then
+ * drops repeats).
+ */
 export function spaceTagsRule(max = SPACE_TAGS_MAX) {
   return v.pipe(
     v.string(),
-    v.transform(parseTags),
-    v.check((tags) => tags.length <= max && tags.every(tagFits), "INVALID_TAGS"),
+    v.transform((typed) => parseTags(typed).map(stored)),
+    v.check((tags) => new Set(tags).size <= max && tags.every(tagFits), "INVALID_TAGS"),
   );
 }
 
