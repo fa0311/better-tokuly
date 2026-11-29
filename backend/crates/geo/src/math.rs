@@ -34,7 +34,15 @@ fn from_geo(point: geo::Point) -> Point {
 /// The point `distance_m` meters from `(lat, lng)` in direction `bearing_deg`
 /// (clockwise from north).
 pub fn destination(lat: f64, lng: f64, bearing_deg: f64, distance_m: f64) -> Point {
-    from_geo(Haversine.destination(geo_point((lat, lng)), bearing_deg, distance_m))
+    let to = |meters: f64| from_geo(Haversine.destination(geo_point((lat, lng)), bearing_deg, meters));
+    let point = to(distance_m);
+    if !point.0.is_nan() {
+        return point;
+    }
+    // `geo` takes the arcsine of the new latitude's sine without clamping it, and right at a pole
+    // rounding can carry that sine past one: the point is the pole, which a metre short of it names.
+    let (short, lng) = to((distance_m - 1.0).max(0.0));
+    (90.0_f64.copysign(short), lng)
 }
 
 /// Initial bearing from `a` to `b`, degrees clockwise from north in `[0, 360)`.
@@ -265,6 +273,33 @@ mod tests {
             (intermediate(SHIBUYA, SHIBUYA, 0.7), intermediate(SHIBUYA, TOKYO_STATION, 2.0)),
             (SHIBUYA, TOKYO_STATION)
         );
+    }
+
+    #[test]
+    fn a_destination_at_a_pole_is_the_pole() {
+        // Right at a pole, rounding can carry the sine of the latitude past one.
+        for (lat, bearing, meters) in [
+            (89.95415694428242, 0.0, 5097.517043791744),
+            (89.93688503510688, 0.0, 7018.070996931431),
+            (89.99298594637142, 0.0, 779.9098065622909),
+        ] {
+            let (lat2, lng2) = destination(lat, 0.0, bearing, meters);
+            assert!(lat2.is_finite() && lng2.is_finite(), "{lat} {bearing} {meters}: {lat2} {lng2}");
+            assert!((lat2 - 90.0).abs() < 1e-6, "{lat2}");
+            let (south, _) = destination(-lat, 0.0, 180.0 - bearing, meters);
+            assert!(south.is_finite() && (south + 90.0).abs() < 1e-6, "{south}");
+        }
+    }
+
+    #[test]
+    fn halfway_to_the_other_side_of_the_earth_is_a_point() {
+        // Antipodal and nearly antipodal: every great circle, or one, goes there; none is NaN.
+        for b in [(-SHIBUYA.0, SHIBUYA.1 - 180.0), (-SHIBUYA.0 + 1e-9, SHIBUYA.1 - 180.0 + 1e-9)] {
+            for fraction in [0.25, 0.5, 0.75] {
+                let (lat, lng) = intermediate(SHIBUYA, b, fraction);
+                assert!(lat.is_finite() && lng.is_finite(), "{b:?} {fraction}: {lat} {lng}");
+            }
+        }
     }
 
     #[test]
