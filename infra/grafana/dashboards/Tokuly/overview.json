@@ -1090,7 +1090,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count{job=~\"$service\",http_response_status_code=~\"5..\"}[$__range])) / sum by (http_route) (rate(http_server_request_duration_seconds_count{job=~\"$service\"}[$__range]))",
+          "expr": "(sum by (http_route) (rate(http_server_request_duration_seconds_count{job=~\"$service\",http_response_status_code=~\"5..\"}[$__range])) or 0 * sum by (http_route) (rate(http_server_request_duration_seconds_count{job=~\"$service\"}[$__range]))) / sum by (http_route) (rate(http_server_request_duration_seconds_count{job=~\"$service\"}[$__range]))",
           "legendFormat": "",
           "refId": "B",
           "range": false,
