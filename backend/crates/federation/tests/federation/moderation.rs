@@ -106,6 +106,37 @@ async fn likes_boosts_replies_and_mentions_reach_our_notes() {
 }
 
 #[tokio::test]
+async fn a_post_made_private_afterwards_stops_counting_and_showing() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let (note, note_url) = published(&ctx, &yui, "どう思う?").await;
+    let send = |name: &'static str, kind: &'static str, object: Value| {
+        let request = remote.signed(name, "/ap/inbox", &remote.activity(name, kind, &object));
+        let ctx = &ctx;
+        async move { ctx.send(request).await.status }
+    };
+    let narrowed = |mut object: Value, name: &str| {
+        object["to"] = json!([format!("{}/followers", remote.actor(name))]);
+        object["cc"] = json!([]);
+        object
+    };
+    // A public reply counts; made followers-only, it does not any more.
+    let answer = reply(&remote, "carol", "いいと思う", Some(&note_url), &[]);
+    send("carol", "Create", answer.clone()).await;
+    assert_eq!(counters(&ctx, &yui, note).await, (0, 0, 1));
+    assert_eq!(send("carol", "Update", narrowed(answer, "carol")).await, 202);
+    assert_eq!(counters(&ctx, &yui, note).await, (0, 0, 0));
+    // A followed account's public post leaves the timeline the same way.
+    ctx.follow_accepted(&yui, &remote, "bob").await;
+    let post = remote.note("bob", "<p>みんなへ</p>");
+    send("bob", "Create", post.clone()).await;
+    assert_eq!(remote_posts(&ctx, &yui).await, 1);
+    send("bob", "Update", narrowed(post, "bob")).await;
+    assert_eq!(remote_posts(&ctx, &yui).await, 0);
+}
+
+#[tokio::test]
 async fn blocks_minors_hidden_servers_and_muted_words_hold() {
     let ctx = start().await;
     let remote = Remote::start().await;
@@ -454,4 +485,40 @@ async fn a_suspension_of_a_service_decided_before_keeps_holding() {
         .unwrap();
     assert_eq!(ctx.fed.policy_of("spam1.fly.dev").await.unwrap(), Policy::Suspend);
     assert_eq!(ctx.fed.policy_of("fly.dev").await.unwrap(), Policy::Suspend);
+}
+
+#[tokio::test]
+async fn a_reply_behind_a_content_warning_is_quoted_by_its_warning() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let (_, note_url) = published(&ctx, &yui, "映画みた!").await;
+    let send = |name: &'static str, object: Value| {
+        let request = remote.signed(name, "/ap/inbox", &remote.activity(name, "Create", &object));
+        let ctx = &ctx;
+        async move { ctx.send(request).await.status }
+    };
+    let mut spoiler = reply(&remote, "carol", "犯人は執事", Some(&note_url), &[]);
+    spoiler["summary"] = json!("ネタバレ");
+    assert_eq!(send("carol", spoiler).await, 202);
+    // `sensitive` without a line, and a mention behind a warning.
+    let mut sensitive = reply(&remote, "dave", "見ないで", Some(&note_url), &[]);
+    sensitive["sensitive"] = json!(true);
+    send("dave", sensitive).await;
+    let mut mention = reply(&remote, "erin", "結末は", None, &[ctx.actor_url(&yui).await]);
+    mention["summary"] = json!("<p>ネタバレ注意</p>");
+    send("erin", mention).await;
+
+    let bodies: Vec<(String, Value)> =
+        notices(&ctx, &yui).await.into_iter().map(|(kind, notice)| (kind, notice["body"].clone())).collect();
+    assert_eq!(bodies.len(), 3);
+    assert_eq!(bodies[0].1["ja"], "⚠️ ネタバレ");
+    assert_eq!(bodies[1].1["ja"], "注意書きのついた投稿");
+    assert_eq!(bodies[1].1["en"], "A post with a content warning");
+    assert_eq!((bodies[2].0.as_str(), &bodies[2].1["ja"]), ("note.remote_mention", &json!("⚠️ ネタバレ注意")));
+    for (_, body) in &bodies {
+        for hidden in ["犯人", "見ないで", "結末"] {
+            assert!(!body.to_string().contains(hidden), "{body} quotes what the warning covers");
+        }
+    }
 }

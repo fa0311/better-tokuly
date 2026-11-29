@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { common, create, identity, media, social } from "@tokuly/api";
+import { common, create, identity, maxItems, media, social } from "@tokuly/api";
 import {
   CARD_ANSWER_MAX,
   CARD_QUESTION_MAX,
@@ -10,10 +10,6 @@ import {
   linkTitleRule,
   linkUrlRule,
   longBioRule,
-  MAX_CARDS,
-  MAX_LINKS,
-  MAX_OSHI,
-  MAX_TAGS,
   mbtiRule,
   OSHI_NAME_MAX,
   oshiEmojiRule,
@@ -50,6 +46,12 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { adoptMe } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
+
+// How many of each the API takes (the requests' rules).
+const MAX_CARDS = maxItems(identity.ProfileQaCardListSchema, "items") ?? Infinity;
+const MAX_OSHI = maxItems(identity.OshiListSchema, "items") ?? Infinity;
+const MAX_TAGS = maxItems(identity.ProfileTagListSchema, "items") ?? Infinity;
+const MAX_LINKS = maxItems(identity.ProfileLinkListSchema, "items") ?? Infinity;
 
 type VisibilityName = "PUBLIC" | "FOLLOWERS" | "FRIENDS" | "CLOSE_FRIENDS" | "PRIVATE";
 /** The audiences of the social graph, widest first (a locked account's "public" is its followers). */
