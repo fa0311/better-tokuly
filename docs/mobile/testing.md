@@ -34,6 +34,7 @@ against a real stack on Android and iOS.
 | `shorts` | posts a short, swipes the feed and likes it |
 | `video` | opens the video feeds and subscribes to a channel |
 | `notes` | reads a friend's note, likes it and replies after agreeing to the rules, posts a note with a poll |
+| `note-channel` | creates a note channel and posts into it |
 | `live` | finds a friend's scheduled stream, asks for its reminder and chats before it starts |
 | `community` | finds a public community, joins it, replies in and likes a thread, starts one and sees the members |
 | `school` | sees today's classes and what is due, cheers a friend who is studying, ticks homework off and adds new homework |

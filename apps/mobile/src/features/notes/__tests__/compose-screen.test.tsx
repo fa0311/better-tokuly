@@ -211,6 +211,23 @@ describe("ComposeScreen", () => {
     });
   });
 
+  it("posts into a channel as a public note", async () => {
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen channel="ch1" />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "ゲームしよう！");
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() =>
+      expect(alice.calls.some((call) => call.method === "createNote")).toBe(true),
+    );
+    expect(alice.calls.find((call) => call.method === "createNote")!.request).toMatchObject({
+      channelId: "ch1",
+      visibility: common.Visibility.PUBLIC,
+      circleId: "",
+      directUserIds: [],
+    });
+  });
+
   it("keeps the time a scheduled draft goes out when it is saved again", async () => {
     const scheduledAt = { seconds: 1_900_000_000n, nanos: 0 };
     const alice = account({

@@ -3,6 +3,7 @@
 import accounts from "./accounts";
 import ask from "./ask";
 import auth from "./auth";
+import channels from "./channels";
 import chat from "./chat";
 import clips from "./clips";
 import common from "./common";
@@ -45,6 +46,7 @@ export default {
   friends,
   follows,
   federation,
+  channels,
   chat,
   notifications,
   stories,

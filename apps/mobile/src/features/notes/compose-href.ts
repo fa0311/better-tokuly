@@ -5,6 +5,8 @@ export interface ComposeParams {
   draft?: string;
   /** Text to start from (a hashtag page offers its `#tag`). */
   text?: string;
+  /** The channel to post into (channel notes are public). */
+  channel?: string;
 }
 
 /** The composer's route (a modal) for `params`. */

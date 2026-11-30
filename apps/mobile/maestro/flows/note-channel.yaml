@@ -1,0 +1,52 @@
+appId: app.tokuly.mobile
+name: Create a note channel and post into it
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/note-channel.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# The notes menu opens the native channel directory.
+- runFlow:
+    file: ../subflows/open-tab.yaml
+    env: { TAB: tab-notes }
+- tapOn: { id: "notes-sources" }
+- tapOn: { id: "sheet-channels" }
+- extendedWaitUntil:
+    visible: { id: "channels-screen" }
+    timeout: 15000
+
+# Create a channel in the app; its page opens.
+- tapOn: { id: "channel-new" }
+- tapOn: { id: "channel-form-name" }
+- inputText: ${output.channel}
+- tapOn: { id: "channel-form-description" }
+- inputText: "放課後のことを話すよ"
+- hideKeyboard
+- tapOn: { id: "channel-color-#4d9dff" }
+- tapOn:
+    id: "channel-form-create"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: { id: "channel-screen" }
+    timeout: 15000
+- assertVisible: ${output.channel}
+
+# Posting from the channel puts the note on its timeline when the composer closes.
+- tapOn: { id: "channel-post" }
+- extendedWaitUntil:
+    visible: { id: "note-text" }
+    timeout: 15000
+- inputText: ${output.post}
+- tapOn:
+    id: "note-post"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: ${output.post}
+    timeout: 20000

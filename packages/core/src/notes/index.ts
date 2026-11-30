@@ -37,6 +37,13 @@ export {
   withToggle,
   withViewer,
 } from "./cache";
+export {
+  CHANNEL_COLORS,
+  CHANNEL_DESCRIPTION_MAX,
+  CHANNEL_NAME_MAX,
+  type ChannelTab,
+  channelKeys,
+} from "./channels";
 export { clipKeys, listKeys, notesKeys, type TimelineSource } from "./keys";
 export {
   applyNotesEvent,

@@ -5,12 +5,16 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
+import {
+  CHANNEL_COLORS,
+  CHANNEL_DESCRIPTION_MAX,
+  CHANNEL_NAME_MAX,
+  type ChannelTab,
+  channelKeys,
+} from "@tokuly/core/notes";
 import { api } from "#/lib/api";
 
-export const channelClient = () => api().service(notes.NoteChannelService);
-
-/** The three lists of the channel directory. */
-export type ChannelTab = "featured" | "followed" | "managed";
+export { CHANNEL_COLORS, CHANNEL_DESCRIPTION_MAX, CHANNEL_NAME_MAX, type ChannelTab, channelKeys };
 
 const FILTERS: Record<ChannelTab, notes.ChannelFilter> = {
   featured: notes.ChannelFilter.FEATURED,
@@ -18,33 +22,7 @@ const FILTERS: Record<ChannelTab, notes.ChannelFilter> = {
   managed: notes.ChannelFilter.MANAGED,
 };
 
-/** Colours a channel can be given; empty is the app's default. Stored as `#rrggbb`. */
-export const CHANNEL_COLORS = [
-  "#ff5c8a",
-  "#ff8a3d",
-  "#ffc83d",
-  "#7bd94a",
-  "#2ec4b6",
-  "#4d9dff",
-  "#8b6cff",
-  "#c86bfa",
-] as const;
-
-export const CHANNEL_NAME_MAX = 50;
-export const CHANNEL_DESCRIPTION_MAX = 500;
-
-/**
- * Query keys of channels. They live under `["notes"]`, so the live updates of
- * notes (counters, deletions) reach the channel timelines too.
- */
-export const channelKeys = {
-  all: ["notes", "channels"] as const,
-  lists: ["notes", "channels", "list"] as const,
-  list: (tab: ChannelTab, query: string) => ["notes", "channels", "list", tab, query] as const,
-  channel: (channelId: string) => ["notes", "channels", "one", channelId] as const,
-  timeline: (channelId: string) => ["notes", "channels", "timeline", channelId] as const,
-  moderators: (channelId: string) => ["notes", "channels", "moderators", channelId] as const,
-};
+export const channelClient = () => api().service(notes.NoteChannelService);
 
 export function useChannels(tab: ChannelTab, query: string, enabled = true) {
   return useInfiniteQuery({

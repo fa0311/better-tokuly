@@ -3,7 +3,16 @@ import { compactAge } from "@tokuly/core/format";
 import { visibilityOption } from "@tokuly/core/notes";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { AtSign, Lock, Pin, Repeat2, Star, UserRoundCheck, UsersRound } from "lucide-react-native";
+import {
+  AtSign,
+  Hash,
+  Lock,
+  Pin,
+  Repeat2,
+  Star,
+  UserRoundCheck,
+  UsersRound,
+} from "lucide-react-native";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -85,6 +94,7 @@ export interface NoteCardProps {
  */
 export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }: NoteCardProps) {
   const { t } = useTranslation("notes");
+  const { t: tc } = useTranslation("channels");
   const { colors } = useTheme();
   useNoteTopic(note.id);
   const author = note.author;
@@ -134,6 +144,20 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
               {note.editedAt ? ` · ${t("card.edited")}` : ""}
             </Text>
           </View>
+          {note.channel?.id && (
+            <Pressable
+              testID={`note-channel-${note.channel.id}`}
+              accessibilityRole="link"
+              accessibilityLabel={tc("chip", { name: note.channel.name })}
+              onPress={() => router.push(`/notes/channels/${note.channel!.id}`)}
+              className="flex-row items-center gap-1 self-start"
+            >
+              <Hash size={13} color={note.channel.color || colors.brand} />
+              <Text numberOfLines={1} className="text-xs font-black text-brand">
+                {note.channel.name}
+              </Text>
+            </Pressable>
+          )}
           {note.replyTo?.author && (
             <Text className="text-xs text-ink-soft" numberOfLines={1}>
               {t("card.replyingTo")}{" "}

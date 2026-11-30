@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Code, ConnectError, type common, type notes } from "@tokuly/api";
+import { Code, ConnectError, common, type notes } from "@tokuly/api";
 import {
   type Audience,
   applyCompletion,
@@ -93,6 +93,7 @@ export function ComposeScreen(params: ComposeParams) {
       quote={quote.data ?? undefined}
       draft={draft.data ?? undefined}
       text={params.text}
+      channelId={params.channel}
     />
   );
 }
@@ -165,11 +166,13 @@ function Composer({
   quote,
   draft,
   text: startText,
+  channelId,
 }: {
   replyTo?: notes.Note;
   quote?: notes.Note;
   draft?: notes.Draft;
   text?: string;
+  channelId?: string;
 }) {
   const { t } = useTranslation("notes");
   const { t: tm } = useTranslation("mobile");
@@ -253,13 +256,16 @@ function Composer({
     text: text.trim(),
     assetIds: photos.assetIds,
     stampId: stampIdOverride,
-    ...audienceFields(chosen),
+    // A channel note is public: the chosen audience does not apply there.
+    ...(channelId
+      ? { visibility: common.Visibility.PUBLIC, circleId: "", directUserIds: [] }
+      : audienceFields(chosen)),
     replyToId: replyTo?.id ?? content?.replyToId ?? "",
     quoteOfId: quote?.id ?? content?.quoteOfId ?? "",
     contentWarning: warning,
     contentWarningText: warning ? warningText : "",
     poll: poll ? pollInput(poll) : undefined,
-    channelId: content?.channelId ?? "",
+    channelId: channelId ?? content?.channelId ?? "",
   });
 
   const leave = () => {
@@ -368,8 +374,10 @@ function Composer({
           <Pressable
             testID="note-audience"
             accessibilityRole="button"
+            disabled={Boolean(channelId)}
             onPress={() => setPicking(true)}
             className="self-start rounded-full bg-surface px-3 py-1.5"
+            style={channelId ? { opacity: 0.6 } : undefined}
           >
             <Text className="text-sm font-black text-brand">
               {shownAudience

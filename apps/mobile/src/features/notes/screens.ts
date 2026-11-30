@@ -9,6 +9,12 @@ export default [
     options: () => ({ title: i18n.t("notes:compose.title.new"), presentation: "modal" }),
   },
   { name: "notes/drafts", options: () => ({ title: i18n.t("notes:drafts.title") }) },
+  { name: "notes/channels/index", options: () => ({ title: i18n.t("channels:title") }) },
+  { name: "notes/channels/[id]", options: () => ({ title: i18n.t("channels:title") }) },
+  {
+    name: "notes/channels/new",
+    options: () => ({ title: i18n.t("channels:form.createTitle"), presentation: "modal" }),
+  },
   { name: "notes/clips/index", options: () => ({ title: i18n.t("clips:mine") }) },
   { name: "notes/clips/[id]", options: () => ({ title: i18n.t("clips:title") }) },
   { name: "notes/tag/[tag]", options: () => ({ title: i18n.t("notes:tag.title") }) },
