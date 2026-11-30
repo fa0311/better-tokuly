@@ -1,22 +1,31 @@
-import { geo, toDate } from "@tokuly/api";
+import { useQuery } from "@tanstack/react-query";
+import { Code, errorReason, geo, isApiError, toDate } from "@tokuly/api";
 import { explorerLevel, formatPercent, regionLevel, regionName } from "@tokuly/core/footprints";
 import { formatDistance } from "@tokuly/core/format";
+import { profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
-import { Map as MapIcon } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
-import { EmptyState, ErrorNote, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useAccountTimeZone } from "#/features/history/data";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
+import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { NS, useFootprintStats, useLeaderboard, useMarkRecapSeen, useRecap } from "./data";
+import {
+  NS,
+  useFootprintCells,
+  useFootprintStats,
+  useLeaderboard,
+  useMarkRecapSeen,
+  useRecap,
+} from "./data";
+import { FootprintMap } from "./footprint-map";
 import { Meter } from "./meter";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -29,15 +38,27 @@ const flagEmoji = (code: string) =>
       )
     : "🌏";
 
+/** Tokyo, when neither the account nor the friend has a region to open on yet. */
+const DEFAULT_CENTER = { lat: 35.6595, lng: 139.7006 };
+const WORLD_VIEW = { box: [-85, -180, 85, 180] as [number, number, number, number], zoom: 1 };
+
+const centerOf = (region: geo.Region | undefined) =>
+  region?.center ? { lat: region.center.lat, lng: region.center.lng } : DEFAULT_CENTER;
+
 /**
- * `/footprints`: the account's own scratch map as a game — how much it has
- * uncovered, its explorer level, the regions and their levels, what is new
- * since it last looked, and the ranking. The map itself is on the web.
+ * `/footprints`: the account's own scratch map as a game — the fog itself,
+ * how much it has uncovered, its explorer level, the regions and their
+ * levels, what is new since it last looked, and the ranking. With `userId`,
+ * a friend's map and numbers as far as they show them.
  */
-export function FootprintsScreen() {
+export function FootprintsScreen({ userId }: { userId?: string }) {
+  return userId ? <FriendFootprints key={userId} userId={userId} /> : <MyFootprints />;
+}
+
+function MyFootprints() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const stats = useFootprintStats();
+  const recap = useRecap();
   if (stats.isPending) return <Spinner />;
   if (stats.isError)
     return (
@@ -47,6 +68,7 @@ export function FootprintsScreen() {
     );
   const total = Number(stats.data.totalCellCount);
   const regions = stats.data.regions;
+  const top = regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? regions[0];
   return (
     <Page testID="footprints">
       {total === 0 ? (
@@ -63,19 +85,108 @@ export function FootprintsScreen() {
       ) : (
         <Hero stats={stats.data} />
       )}
+      <FootprintMap
+        center={centerOf(top?.region)}
+        zoom={top ? 8 : 4}
+        fresh={recap.data?.newCells ?? []}
+      />
       <RecapCard />
-      <Section>
-        <Row
-          testID="footprints-map"
-          icon={<MapIcon size={18} color={colors.ink} />}
-          label={t("mobile:footprints.mapOnWeb")}
-          onPress={() => router.push(webScreenHref("/footprints") as never)}
-        />
-      </Section>
       <RegionList stats={regions} />
       <Leaderboard regions={regions.flatMap((stat) => (stat.region ? [stat.region] : []))} />
       <Text className="text-center text-xs text-ink-faint">{t("privacyNote")}</Text>
       {regions.length > 0 && <GazetteerCredit />}
+    </Page>
+  );
+}
+
+/** A friend's scratch map. Their numbers can be visible while their cells are not; then the card stays and the map does not. */
+function FriendFootprints({ userId }: { userId: string }) {
+  const { t } = useTranslation(NS);
+  const profile = useQuery({
+    queryKey: profileKeys.byId(userId),
+    queryFn: () => profileClient().getProfile({ by: { case: "userId", value: userId } }),
+    retry: false,
+  });
+  const stats = useFootprintStats(userId);
+  // Cells are for friends; whether we may have them is the server's call.
+  const probe = useFootprintCells(userId, WORLD_VIEW);
+  const user = profile.data?.profile?.user;
+  const name = user?.displayName ?? "";
+  const regions = stats.data?.regions ?? [];
+  const total = Number(stats.data?.totalCellCount ?? 0);
+  const top = regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? regions[0];
+  const pending = profile.isPending || stats.isPending || probe.isPending;
+  const notFound = (error: unknown) =>
+    errorReason(error) === "USER_NOT_FOUND" || (isApiError(error) && error.code === Code.NotFound);
+  const refused = (error: unknown) =>
+    errorReason(error) === "FOOTPRINTS_PRIVATE" ||
+    (isApiError(error) && error.code === Code.PermissionDenied);
+  const gone = notFound(profile.error) || notFound(stats.error);
+  const withheld = !gone && refused(stats.error);
+  const failed =
+    !gone &&
+    !withheld &&
+    ((profile.isError && !notFound(profile.error)) ||
+      stats.isError ||
+      (probe.isError && !refused(probe.error) && !notFound(probe.error)));
+  const retry = () => {
+    for (const query of [profile, stats, probe]) if (query.isError) void query.refetch();
+  };
+
+  if (pending) return <Spinner />;
+  return (
+    <Page testID="footprints">
+      {user && (
+        <View className="flex-row items-center gap-3 rounded-card bg-surface p-4">
+          <Avatar user={user} size="lg" outlined />
+          <View className="min-w-0 flex-1">
+            <Text numberOfLines={1} className="text-lg font-black text-ink">
+              {t("friend.title", { name })}
+            </Text>
+            <Text className="text-sm font-bold text-ink-soft">
+              {total > 0 ? t("friend.summary", { count: total }) : t("friend.none", { name })}
+            </Text>
+            {total > 0 && (
+              <Text className="text-xs font-bold text-ink-faint">
+                Lv.{explorerLevel(total).level} {t(`titles.${explorerLevel(total).title}`)}・
+                {t("friend.countries", { count: stats.data?.countryCount ?? 0 })}
+              </Text>
+            )}
+          </View>
+        </View>
+      )}
+      {gone ? (
+        <EmptyState emoji="🧭" title={t("friend.notFound")} />
+      ) : withheld ? (
+        <EmptyState
+          emoji="🤫"
+          title={t("friend.privateTitle", { name })}
+          body={t("friend.privateBody")}
+        />
+      ) : failed ? (
+        <EmptyState
+          emoji="🌀"
+          title={t("friend.failedTitle")}
+          body={t("friend.failedBody")}
+          action={
+            <Button
+              variant="secondary"
+              loading={profile.isFetching || stats.isFetching || probe.isFetching}
+              onPress={retry}
+            >
+              {t("friend.retry")}
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          {probe.isSuccess && (
+            <FootprintMap userId={userId} center={centerOf(top?.region)} zoom={top ? 8 : 4} />
+          )}
+          <RegionList stats={regions} />
+          {regions.length > 0 && <GazetteerCredit />}
+        </>
+      )}
     </Page>
   );
 }

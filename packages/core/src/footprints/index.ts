@@ -1,10 +1,22 @@
 /**
  * Footprint logic every app shares: query keys and options, region names,
  * the game around the scratch map (explorer and region levels, readable
- * percentages, which level-ups are new), and imports of location history.
- * Drawing the fog stays in each app.
+ * percentages, which level-ups are new), imports of location history,
+ * and the cells turned into the fog and hexagons every app's map draws.
  */
 
+export {
+  cellArt,
+  cellPolygons,
+  type FogShapes,
+  type FootprintView,
+  fogShapes,
+  footprintViewAround,
+  type GeoFeature,
+  type GeoFeatures,
+  type GeoRing,
+  snappedFootprintView,
+} from "./hexes";
 export {
   IMPORT_FILE_TYPES,
   importFormatKey,
