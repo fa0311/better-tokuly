@@ -33,8 +33,8 @@ jobs:
           persist-credentials: false
       - name: buf
         run: |
-          curl -sSL "https://github.com/bufbuild/buf/releases/download/v1.75.0/buf-Linux-x86_64" -o /usr/local/bin/buf
-          sudo chmod +x /usr/local/bin/buf 2>/dev/null || chmod +x /usr/local/bin/buf
+          sudo curl -sSL "https://github.com/bufbuild/buf/releases/download/v1.75.0/buf-Linux-x86_64" -o /usr/local/bin/buf
+          sudo chmod +x /usr/local/bin/buf
       - name: Dependencies first (not measured)
         working-directory: backend
         run: |
