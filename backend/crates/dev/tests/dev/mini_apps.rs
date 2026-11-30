@@ -843,7 +843,8 @@ async fn the_device_flow_never_grants_the_sign_in_scope() {
     review(&ctx, &mod_, &app.id, draft.revision, true, "").await.unwrap();
 
     let started = ctx
-        .form("/oauth/device_authorization", app.basic(), &[("client_id", &app.id), ("scope", "miniapp:account")])
+        // A confidential client says who it is once, in the Basic header (RFC 6749 section 2.3).
+        .form("/oauth/device_authorization", app.basic(), &[("scope", "miniapp:account")])
         .await;
     assert_eq!(started.status, 200, "{}", String::from_utf8_lossy(&started.body));
     let device = started.json();
