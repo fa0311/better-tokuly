@@ -32,9 +32,22 @@ export function useBlockedUsers() {
   });
 }
 
-/** Lifts a block and drops the row at once; friendship is not restored. */
-export async function unblockUser(query: QueryClient, userId: string): Promise<void> {
-  await api().service(social.FriendService).unblockUser({ userId });
+/**
+ * Lifts a block and drops the row at once; friendship is not restored. The
+ * write is the account's that is signed in now: once another took over, its
+ * answer (or refusal) is not shown, and that account's cache is not touched
+ * (`false`).
+ */
+export async function unblockUser(query: QueryClient, userId: string): Promise<boolean> {
+  const account = currentAccount();
+  if (!account) return false;
+  try {
+    await account.api.service(social.FriendService).unblockUser({ userId });
+  } catch (error) {
+    if (isActive(account)) throw error;
+    return false;
+  }
+  if (!isActive(account)) return false;
   query.setQueryData<InfiniteData<social.ListBlockedUsersResponse>>(settingsKeys.blocked, (data) =>
     data
       ? {
@@ -47,6 +60,7 @@ export async function unblockUser(query: QueryClient, userId: string): Promise<v
       : data,
   );
   await query.invalidateQueries({ queryKey: ["social"] });
+  return true;
 }
 
 /** The account's privacy and appearance settings. */
