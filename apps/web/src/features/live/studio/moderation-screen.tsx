@@ -281,7 +281,9 @@ function RaidSettings({ channelId }: { channelId: string }) {
       {settings && (
         <SelectField
           label={t("raid.settingsLabel")}
-          value={raidPolicyKey(save.variables ?? settings.acceptFrom)}
+          // The choice being saved while it is; afterwards the stored one (a refused save keeps
+          // the old, though the mutation still holds what was asked).
+          value={raidPolicyKey(save.isPending ? save.variables : settings.acceptFrom)}
           disabled={save.isPending}
           onChange={(key) => {
             const choice = RAID_POLICIES.find((option) => option.key === key);
