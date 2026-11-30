@@ -96,9 +96,14 @@ export async function currentPosition(): Promise<OwnPosition | null> {
 /**
  * A fix for a screen that waits on it: a fresh one if it comes within
  * `withinMs`, else the last one the device knows, else `null`. (A fresh fix
- * can take as long as the device likes to find one.)
+ * can take as long as the device likes to find one.) `lastKnownMaxAgeMs`
+ * puts an age limit on the fallback: an action taken "here" must not use
+ * where the phone was hours ago.
  */
-export async function positionSoon(withinMs = 8_000): Promise<OwnPosition | null> {
+export async function positionSoon(
+  withinMs = 8_000,
+  lastKnownMaxAgeMs?: number,
+): Promise<OwnPosition | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), withinMs);
@@ -107,7 +112,9 @@ export async function positionSoon(withinMs = 8_000): Promise<OwnPosition | null
   clearTimeout(timer);
   if (fresh) return fresh;
   try {
-    const last = await Location.getLastKnownPositionAsync();
+    const last = await Location.getLastKnownPositionAsync(
+      lastKnownMaxAgeMs === undefined ? {} : { maxAge: lastKnownMaxAgeMs },
+    );
     return last ? toOwnPosition(last) : null;
   } catch {
     return null;

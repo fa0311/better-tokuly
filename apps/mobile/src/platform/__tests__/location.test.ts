@@ -20,6 +20,14 @@ describe("positionSoon", () => {
     jest.mocked(Location.getCurrentPositionAsync).mockReturnValue(new Promise(() => {}));
     jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValue(fix(35.2));
     expect((await positionSoon(10))?.lat).toBe(35.2);
+    expect(Location.getLastKnownPositionAsync).toHaveBeenCalledWith({});
+  });
+
+  it("passes the age limit the fallback must stay within", async () => {
+    jest.mocked(Location.getCurrentPositionAsync).mockReturnValue(new Promise(() => {}));
+    jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValue(null);
+    expect(await positionSoon(10, 3 * 60_000)).toBeNull();
+    expect(Location.getLastKnownPositionAsync).toHaveBeenCalledWith({ maxAge: 3 * 60_000 });
   });
 
   it("is null when the device knows nothing", async () => {

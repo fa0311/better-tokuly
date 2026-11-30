@@ -102,19 +102,19 @@ export function useDismissed(userId: string) {
  * permission is asked for if it never was); `null` when the phone cannot
  * or may not tell. Nothing sends it anywhere by itself.
  */
-export async function devicePosition(): Promise<LatLng | null> {
+export async function devicePosition(lastKnownMaxAgeMs?: number): Promise<LatLng | null> {
   let access = await readLocationAccess();
   if (access.foreground === "undetermined") access = await askForegroundAccess();
   if (access.foreground !== "granted" || !access.servicesEnabled) return null;
-  const fix = await positionSoon();
+  const fix = await positionSoon(8_000, lastKnownMaxAgeMs);
   return fix ? { lat: fix.lat, lng: fix.lng } : null;
 }
 
 /** The phone's position, once for a while (`devicePosition`). */
-export function useDevicePosition(enabled = true) {
+export function useDevicePosition(enabled = true, lastKnownMaxAgeMs?: number) {
   return useQuery({
-    queryKey: ["geo", "device-position"],
-    queryFn: devicePosition,
+    queryKey: ["geo", "device-position", lastKnownMaxAgeMs ?? "any"],
+    queryFn: () => devicePosition(lastKnownMaxAgeMs),
     enabled,
     staleTime: 30_000,
     retry: false,

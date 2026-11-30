@@ -20,6 +20,8 @@ import { PlaceBubble } from "./parts";
 
 const MAX_MESSAGE = 200;
 const MAX_TAGGED = maxItems(geo.CheckInRequestSchema, "withUserIds") ?? 20;
+/** How old a fallback fix may be and still count as "here" (Expo cannot always get a fresh one indoors). */
+const HERE_LAST_KNOWN_MAX_AGE_MS = 3 * 60_000;
 
 /**
  * `/places/<id>/check-in` and `/places/check-in`: "I'm here", at a place,
@@ -155,7 +157,7 @@ function TagIcon() {
 /** Where the phone is, what the spot is called, and the places around it. */
 function useHere(enabled: boolean) {
   const { i18n } = useTranslation(NS);
-  const position = useDevicePosition(enabled);
+  const position = useDevicePosition(enabled, HERE_LAST_KNOWN_MAX_AGE_MS);
   const at = position.data ?? null;
   const area = useQuery({
     queryKey: at ? placeKeys.reverse(at, i18n.language) : ["geo", "reverse", "none"],
