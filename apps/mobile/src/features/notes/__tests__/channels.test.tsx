@@ -16,6 +16,11 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
+let mockActive = true;
+jest.mock("#/features/session/account", () => ({
+  currentAccount: () => ({ userId: "me" }),
+  isActive: () => mockActive,
+}));
 
 const games = create(notes.NoteChannelSchema, {
   id: "ch1",
@@ -64,6 +69,7 @@ function show(children: ReactNode) {
 
 beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
 afterEach(() => {
+  mockActive = true;
   jest.clearAllMocks();
   jest.restoreAllMocks();
 });
@@ -104,5 +110,17 @@ describe("note channels", () => {
       ]),
     );
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/notes/channels/ch9"));
+  });
+
+  it("opens nothing for an account that took over while the channel was made", async () => {
+    const written = channelsOf();
+    await show(<NewChannelScreen />);
+    await fireEvent.changeText(screen.getByTestId("channel-name"), "写真部");
+    mockActive = false;
+    await fireEvent.press(screen.getByTestId("channel-create"));
+    await waitFor(() => expect(written).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(Alert.alert).not.toHaveBeenCalled();
   });
 });

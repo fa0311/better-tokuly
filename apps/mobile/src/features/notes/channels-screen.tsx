@@ -21,8 +21,10 @@ import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { usePullRefresh } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { composeHref } from "./compose-href";
+import { asAccount } from "./data";
 import { NoteList } from "./note-list";
 
 const channelClient = () => api().service(notes.NoteChannelService);
@@ -174,13 +176,19 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   const signedIn = Boolean(useMe()?.user);
   const channel = useQuery(channelQueries.channel(channelClient, channelId));
   const timeline = useInfiniteQuery(channelQueries.timeline(channelClient, channelId));
+  const pull = usePullRefresh(() => refreshChannel(queryClient, channelId));
   const follow = useMutation({
-    mutationFn: async (following: boolean) => {
-      if (following) return (await channelClient().followChannel({ channelId })).channel!;
-      await channelClient().unfollowChannel({ channelId });
-      return (await channelClient().getChannel({ channelId })).channel!;
+    mutationFn: (following: boolean) => {
+      // Both requests as the account that tapped (taken before the first await).
+      const client = channelClient();
+      return asAccount(async () => {
+        if (following) return (await client.followChannel({ channelId })).channel!;
+        await client.unfollowChannel({ channelId });
+        return (await client.getChannel({ channelId })).channel!;
+      });
     },
     onSuccess: (updated, following) => {
+      if (!updated) return;
       storeChannel(queryClient, updated);
       Alert.alert(t(following ? "followed" : "unfollowed"));
     },
@@ -206,8 +214,8 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
           title: t("timelineEmpty"),
           body: data.archived ? undefined : t("timelineEmptyBody"),
         }}
-        refreshing={timeline.isRefetching}
-        onRefresh={() => void refreshChannel(queryClient, channelId)}
+        refreshing={pull.refreshing}
+        onRefresh={pull.onRefresh}
         onEndReached={() => {
           if (timeline.hasNextPage && !timeline.isFetchingNextPage) void timeline.fetchNextPage();
         }}
@@ -277,16 +285,20 @@ export function NewChannelScreen() {
   const [description, setDescription] = useState("");
   const [color, setColor] = useState("");
   const create = useMutation({
-    mutationFn: async () =>
-      (
-        await channelClient().createChannel({
-          name: name.trim(),
-          description: description.trim(),
-          color,
-          bannerAssetId: "",
-        })
-      ).channel!,
+    mutationFn: () =>
+      asAccount(
+        async () =>
+          (
+            await channelClient().createChannel({
+              name: name.trim(),
+              description: description.trim(),
+              color,
+              bannerAssetId: "",
+            })
+          ).channel!,
+      ),
     onSuccess: (channel) => {
+      if (!channel) return;
       storeChannel(queryClient, channel);
       router.replace(`/notes/channels/${channel.id}`);
     },
