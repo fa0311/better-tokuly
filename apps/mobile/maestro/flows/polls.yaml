@@ -1,0 +1,75 @@
+appId: app.tokuly.mobile
+name: Make a date poll asking a friend, answer it, decide the day and land on the plan
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/poll-friends.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# 日程調整, from the plans.
+- runFlow:
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: plans }
+- extendedWaitUntil:
+    visible: { id: "plans-screen" }
+    timeout: 15000
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: plans-polls }
+- tapOn: { id: "polls-new" }
+
+# A title, a candidate day from the native picker, the friend.
+- tapOn: { id: "poll-form-title" }
+- inputText: "e2e party"
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { id: "poll-form-title-label" }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- tapOn: { id: "poll-form-add-day" }
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { id: "plan-picker-confirm" }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - tapOn: { text: "OK" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: poll-form-invite }
+- tapOn: { id: "plan-friend-${output.friend}" }
+- tapOn: { id: "plan-friend-confirm" }
+- waitForAnimationToEnd
+- takeScreenshot: 34-poll-new
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: poll-create }
+
+# Answer ○, then decide: the poll becomes a plan.
+- extendedWaitUntil:
+    visible: { id: "poll-screen" }
+    timeout: 15000
+- tapOn: { id: "poll-slot-0-yes" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: poll-send }
+- extendedWaitUntil:
+    visible: { id: "poll-best" }
+    timeout: 15000
+- takeScreenshot: 35-poll
+- tapOn: { id: "poll-finalize" }
+- tapOn: { id: "poll-finalize-confirm" }
+- extendedWaitUntil:
+    visible: { id: "plan-screen" }
+    timeout: 15000
+- assertVisible: ".*e2e party.*"
