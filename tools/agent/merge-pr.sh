@@ -11,11 +11,17 @@ pr=$1; shift; method=squash; reviewed=
 while [ $# -gt 0 ]; do
   case "$1" in
     --merge) method=merge ;;
-    --sha) reviewed=$2; shift ;;
+    --sha) reviewed=${2:-}; [ -n "$reviewed" ] || { echo "--sha needs the head you reviewed" >&2; exit 2; }; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
   shift
 done
+# A commit hash, at least as long as `git log --oneline` prints it: a shorter prefix could match a
+# new head by chance.
+if [ -n "$reviewed" ]; then
+  reviewed=${reviewed,,}
+  [[ $reviewed =~ ^[0-9a-f]{7,40}$ ]] || { echo "--sha: give the head you reviewed (7-40 hex characters)" >&2; exit 2; }
+fi
 repo=fa0311/better-tokuly
 read -r state draft mergeable head branch < <(gh pr view "$pr" --repo "$repo" \
   --json state,isDraft,mergeable,headRefOid,headRefName \
