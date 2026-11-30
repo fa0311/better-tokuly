@@ -56,7 +56,7 @@ function MutedUserRow({ entry }: { entry: notify.MutedUser }) {
   const unmute = () => {
     setBusy(true);
     unmuteUser(queryClient, user.id)
-      .then(() => Alert.alert(t("muted.toast.unmuted", { name: user.displayName })))
+      .then((done) => done && Alert.alert(t("muted.toast.unmuted", { name: user.displayName })))
       .catch((error) => Alert.alert(errorMessage(error, { namespace: "notifications" })))
       .finally(() => setBusy(false));
   };

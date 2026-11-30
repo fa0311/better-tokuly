@@ -27,10 +27,23 @@ export function useMutedUsers() {
   });
 }
 
-/** Lets one person's notifications reach the caller again. */
-export async function unmuteUser(query: QueryClient, userId: string): Promise<void> {
-  await preferencesService(api()).unmuteUser({ userId });
+/**
+ * Lets one person's notifications reach the caller again, as the account
+ * signed in now: once another took over, its answer (or refusal) is not
+ * shown (`false`).
+ */
+export async function unmuteUser(query: QueryClient, userId: string): Promise<boolean> {
+  const account = currentAccount();
+  if (!account) return false;
+  try {
+    await preferencesService(account.api).unmuteUser({ userId });
+  } catch (error) {
+    if (isActive(account)) throw error;
+    return false;
+  }
+  if (!isActive(account)) return false;
   await query.invalidateQueries({ queryKey: notifyKeys.muted });
+  return true;
 }
 
 /** The account's notification preferences: categories, quiet hours, the pause, what pushes show. */
