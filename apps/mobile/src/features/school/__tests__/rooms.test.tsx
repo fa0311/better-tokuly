@@ -34,9 +34,8 @@ jest.mock("expo-router", () => ({
 }));
 
 const host = { id: "host", handle: "host", displayName: "ホスト" };
-const guest = { id: "guest", handle: "guest", displayName: "ゲスト" };
 
-function roomOf(init: Partial<school.StudyRoom> = {}) {
+function roomOf(init: Partial<Omit<school.StudyRoom, "$typeName" | "$unknown">> = {}) {
   return create(school.StudyRoomSchema, {
     id: "r1",
     title: "テスト前もくもく会",
