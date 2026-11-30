@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { live, toMillis } from "@tokuly/api";
-import { liveQueries } from "@tokuly/core/live";
+import { liveQueries, raidTargetGone } from "@tokuly/core/live";
 import {
   BarChart3,
   ChevronLeft,
@@ -504,7 +504,14 @@ function RaidDialog({
       );
       onOpenChange(false);
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
+    onError: (error) => {
+      toast.error(errorMessage(error, { namespace: "live" }));
+      // It went off air since the list was read: not offered again.
+      if (raidTargetGone(error)) {
+        setTarget(null);
+        void queryClient.invalidateQueries({ queryKey: liveKeys.raidTargets(streamId) });
+      }
+    },
   });
   return (
     <Dialog

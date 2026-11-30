@@ -276,3 +276,13 @@ export function storePoll(queryClient: QueryClient, poll: live.Poll | undefined)
   }));
   void queryClient.invalidateQueries({ queryKey: liveKeys.polls(poll.streamId) });
 }
+
+/**
+ * Whether a refused raid means the picked stream can no longer be raided (it
+ * went off air, or out of reach, since the list was read): the picker then
+ * drops it and reads the list again.
+ */
+export function raidTargetGone(error: unknown): boolean {
+  const reason = errorReason(error);
+  return reason === "RAID_TARGET_NOT_LIVE" || reason === "RAID_TARGET_NOT_FOUND";
+}

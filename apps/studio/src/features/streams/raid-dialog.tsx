@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { live } from "@tokuly/api";
-import { liveQueries, storeStream } from "@tokuly/core/live";
+import { liveKeys, liveQueries, raidTargetGone, storeStream } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { Swords } from "lucide-react";
 import { useState } from "react";
@@ -52,7 +52,14 @@ function RaidPicker({ streamId, onDone }: { streamId: string; onDone(): void }) 
       );
       onDone();
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: (error) => {
+      toast.error(errorMessage(error));
+      // It went off air since the list was read: not offered again.
+      if (raidTargetGone(error)) {
+        setTarget(null);
+        void queryClient.invalidateQueries({ queryKey: liveKeys.raidTargets(streamId) });
+      }
+    },
   });
   const list = candidates.data ?? [];
   return (
