@@ -1,3 +1,4 @@
+import { requireNativeModule } from "expo";
 import RNCallKeep from "react-native-callkeep";
 import i18n from "#/lib/i18n";
 
@@ -49,10 +50,29 @@ export async function enableCallScreen(): Promise<boolean> {
   return RNCallKeep.checkPhoneAccountEnabled().catch(() => false);
 }
 
-/** Rings: the system shows the incoming call with answer and decline. */
-export function showIncomingCall(call: { callId: string; caller: string; video: boolean }): void {
+interface Deadlines {
+  endRingingAt(callId: string, atMillis: number): void;
+}
+
+/** `modules/tokuly-call-deadline`: ends a ringing call natively when its time is up. */
+let deadlines: Deadlines | undefined;
+
+/**
+ * Rings: the system shows the incoming call with answer and decline, until
+ * `until` (epoch ms) at the latest. That end is native: the app's
+ * JavaScript stops in the background, and the push that stops the ring may
+ * never come.
+ */
+export function showIncomingCall(call: {
+  callId: string;
+  caller: string;
+  video: boolean;
+  until: number;
+}): void {
   register();
   RNCallKeep.displayIncomingCall(call.callId, call.caller, call.caller, "generic", call.video);
+  deadlines ??= requireNativeModule<Deadlines>("TokulyCallDeadline");
+  deadlines.endRingingAt(call.callId, call.until);
 }
 
 /** Takes a ringing (or answered) call off the system's screen. */

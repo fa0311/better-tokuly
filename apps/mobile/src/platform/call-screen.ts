@@ -11,7 +11,12 @@ export async function enableCallScreen(): Promise<boolean> {
   return false;
 }
 
-export function showIncomingCall(_call: { callId: string; caller: string; video: boolean }): void {}
+export function showIncomingCall(_call: {
+  callId: string;
+  caller: string;
+  video: boolean;
+  until: number;
+}): void {}
 
 export function endIncomingCall(_callId: string): void {}
 

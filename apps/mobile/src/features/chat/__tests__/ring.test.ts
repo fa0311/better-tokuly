@@ -1,3 +1,4 @@
+import { chat, create, fromDate } from "@tokuly/api";
 import { AppState } from "react-native";
 import { api } from "#/lib/api";
 import {
@@ -43,6 +44,27 @@ const push = (call: string) => ({
 });
 const now = SENT * 1000 + 3_000;
 
+/** The call as the server has it, ringing until `until`. */
+function serverCall(state: chat.CallState, mine: chat.CallParticipantState, until: number) {
+  return create(chat.CallSchema, {
+    id: CALL_ID,
+    conversationId: "c1",
+    state,
+    ringExpiresAt: fromDate(new Date(until)),
+    participants: [{ user: { id: "me" }, state: mine }],
+  });
+}
+
+/** The signed-in account's API, whose `getCall` gives `call`. */
+function server(call: chat.Call | null) {
+  const getCall = jest.fn(async () => ({ call }));
+  const session = { state: { status: "signedIn", me: { user: { id: "me" } } }, refresh: jest.fn() };
+  jest.mocked(api).mockReturnValue({ session, service: () => ({ getCall }) } as never);
+  return getCall;
+}
+
+const RINGING_UNTIL = SENT * 1000 + 30_000;
+
 let appState: string;
 let ring: typeof import("../calls/ring");
 
@@ -56,6 +78,7 @@ function registered() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  server(serverCall(chat.CallState.RINGING, chat.CallParticipantState.RINGING, RINGING_UNTIL));
   appState = "background";
   Object.defineProperty(AppState, "currentState", { configurable: true, get: () => appState });
   jest.isolateModules(() => {
@@ -65,14 +88,36 @@ beforeEach(() => {
 });
 
 describe("calls ringing while the app is closed", () => {
-  it("puts a ringing call on the system's call screen", async () => {
+  it("puts a ringing call on the system's call screen until the server's ringing time", async () => {
     await ring.onCallPush(push("ring"), now);
     expect(showIncomingCall).toHaveBeenCalledWith({
       callId: CALL_ID,
       caller: "はなこ",
       video: false,
+      until: RINGING_UNTIL,
     });
     expect(showNotice).not.toHaveBeenCalled();
+  });
+
+  it("does not ring for a call that ended, or was answered, before the push arrived", async () => {
+    server(serverCall(chat.CallState.ENDED, chat.CallParticipantState.MISSED, RINGING_UNTIL));
+    await ring.onCallPush(push("ring"), now);
+    server(serverCall(chat.CallState.ACTIVE, chat.CallParticipantState.JOINED, RINGING_UNTIL));
+    await ring.onCallPush(push("ring"), now);
+    server(null);
+    await ring.onCallPush(push("ring"), now);
+    expect(showIncomingCall).not.toHaveBeenCalled();
+    expect(showNotice).not.toHaveBeenCalled();
+  });
+
+  it("rings until the push's time when the server cannot be asked", async () => {
+    jest.mocked(api).mockImplementation(() => {
+      throw new Error("offline");
+    });
+    await ring.onCallPush(push("ring"), now);
+    expect(showIncomingCall).toHaveBeenCalledWith(
+      expect.objectContaining({ until: SENT * 1000 + 45_000 }),
+    );
   });
 
   it("is the handler of every push that reaches the app's code", async () => {

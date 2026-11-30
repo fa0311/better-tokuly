@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { callPushOf, ringIsFresh } from "@tokuly/core/chat";
+import { chat, toMillis } from "@tokuly/api";
+import { callPushOf, participantState, RING_FRESH_MS, ringIsFresh } from "@tokuly/core/chat";
 import { AppState } from "react-native";
 import { create } from "zustand";
 import { api } from "#/lib/api";
@@ -20,6 +21,11 @@ import { joinCall } from "./session";
  * answered on another device, takes it off again. Where the system's call
  * screen is not switched on, the ring is an ordinary notification. On
  * screen the app rings itself, as the realtime connection hears of the call.
+ *
+ * A push can come late, and the push that stops a ring may never come (iOS
+ * gets none; a phone can lose its connection): before ringing, the server
+ * is asked whether the call still rings for this person, and the system's
+ * screen gives up at the call's ringing time by itself.
  */
 export async function onCallPush(
   data: unknown,
@@ -31,12 +37,20 @@ export async function onCallPush(
   const notice = { title: push.title, body: push.body, path: push.path, channel: push.channelId };
   const noticeId = push.tag || push.callId;
   switch (push.signal) {
-    case "ring":
+    case "ring": {
       if (onScreen || !ringIsFresh(push, now)) return;
-      if (await callScreenReady())
-        showIncomingCall({ callId: push.callId, caller: push.title, video: push.video });
-      else await showNotice(noticeId, notice);
+      const ring = await ringingState(push.callId, push.sentAt + RING_FRESH_MS);
+      if (!ring.rings) return;
+      if (await callScreenReady()) {
+        showIncomingCall({
+          callId: push.callId,
+          caller: push.title,
+          video: push.video,
+          until: ring.until,
+        });
+      } else await showNotice(noticeId, notice);
       return;
+    }
     case "missed":
       endIncomingCall(push.callId);
       if (!onScreen) await showNotice(noticeId, notice);
@@ -45,6 +59,33 @@ export async function onCallPush(
       endIncomingCall(push.callId);
       await cancelReminder(noticeId);
       return;
+  }
+}
+
+/**
+ * Whether the call still rings for the signed-in person, and until when.
+ * Without an answer from the server (offline, signed out) it rings on
+ * until `untilByPush`, the time the push says.
+ */
+async function ringingState(
+  callId: string,
+  untilByPush: number,
+): Promise<{ rings: boolean; until: number }> {
+  const byPush = { rings: true, until: untilByPush };
+  try {
+    const session = api().session;
+    if (session.state.status !== "signedIn") await session.refresh();
+    const state = session.state;
+    if (state.status !== "signedIn") return byPush;
+    const { call } = await callClient().getCall({ callId });
+    if (!call) return { rings: false, until: 0 };
+    const myId = state.me.user?.id ?? "";
+    const rings =
+      call.state !== chat.CallState.ENDED &&
+      participantState(call, myId) === chat.CallParticipantState.RINGING;
+    return { rings, until: toMillis(call.ringExpiresAt) || byPush.until };
+  } catch {
+    return byPush;
   }
 }
 
