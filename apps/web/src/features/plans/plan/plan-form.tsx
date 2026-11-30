@@ -63,6 +63,12 @@ export const PlanFields = withForm({
           state.values.currency,
         ] as const,
     );
+    // A wrong capacity keeps the folded settings open: a field that is not mounted is not checked.
+    const capacityWrong = useStore(
+      form.store,
+      (state) => (state.fieldMeta.capacity?.errors.length ?? 0) > 0,
+    );
+    const open = more || capacityWrong;
     const reminderOptions = REMINDER_MINUTES.includes(
       remindMinutesBefore as (typeof REMINDER_MINUTES)[number],
     )
@@ -271,87 +277,91 @@ export const PlanFields = withForm({
         <div>
           <button
             type="button"
-            aria-expanded={more}
-            onClick={() => setMore(!more)}
+            aria-expanded={open}
+            onClick={() => setMore(!open)}
             className="flex items-center gap-1 px-1 text-sm font-bold text-ink-soft hover:text-ink"
           >
             {t("plan.form.more")}
-            <ChevronDown className={cn("size-4 transition-transform", more && "rotate-180")} />
+            <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
           </button>
-          {more && (
-            <div className="mt-2 flex flex-col gap-2 rounded-card bg-surface-2 p-3">
-              <form.AppField name="remindDayBefore">
-                {(field) => (
-                  <field.Control>
-                    {(checked: boolean, change) => (
-                      <SwitchRow
-                        label={t("plan.form.remindDayBefore")}
-                        checked={checked}
-                        onChange={change}
-                      />
-                    )}
-                  </field.Control>
-                )}
-              </form.AppField>
-              <form.AppField name="remindMinutesBefore">
-                {(field) => (
-                  <SelectField
-                    label={t("plan.form.remindBefore")}
-                    value={String(remindMinutesBefore)}
-                    onChange={(minutes) => field.handleChange(Number(minutes))}
-                    options={reminderOptions.map((minutes) => ({
-                      value: String(minutes),
-                      label:
-                        minutes === 0
-                          ? t("plan.form.remindOff")
-                          : t("plan.form.remindMinutes", { count: minutes }),
-                    }))}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="guestsCanInvite">
-                {(field) => (
-                  <field.Control>
-                    {(checked: boolean, change) => (
-                      <SwitchRow
-                        label={t("plan.form.guestsCanInvite")}
-                        hint={t("plan.form.guestsCanInviteHint")}
-                        checked={checked}
-                        onChange={change}
-                      />
-                    )}
-                  </field.Control>
-                )}
-              </form.AppField>
-              <form.AppField name="capacity" validators={{ onChange: capacityRule }}>
-                {(field) => (
-                  <field.TextField
-                    live
-                    namespace="plans"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    label={t("plan.form.capacity")}
-                    hint={t("plan.form.capacityHint")}
-                    placeholder={t("plan.form.capacityPlaceholder")}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="currency">
-                {(field) => (
-                  <SelectField
-                    label={t("plan.form.currency")}
-                    value={currency}
-                    onChange={field.handleChange}
-                    options={[...new Set([...CURRENCIES, currency])].map((code) => ({
-                      value: code,
-                      label: code,
-                    }))}
-                  />
-                )}
-              </form.AppField>
-            </div>
-          )}
+          {/* Folded, not unmounted: the capacity is still checked when the form is sent. */}
+          <div
+            className={cn(
+              "mt-2 flex-col gap-2 rounded-card bg-surface-2 p-3",
+              open ? "flex" : "hidden",
+            )}
+          >
+            <form.AppField name="remindDayBefore">
+              {(field) => (
+                <field.Control>
+                  {(checked: boolean, change) => (
+                    <SwitchRow
+                      label={t("plan.form.remindDayBefore")}
+                      checked={checked}
+                      onChange={change}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+            <form.AppField name="remindMinutesBefore">
+              {(field) => (
+                <SelectField
+                  label={t("plan.form.remindBefore")}
+                  value={String(remindMinutesBefore)}
+                  onChange={(minutes) => field.handleChange(Number(minutes))}
+                  options={reminderOptions.map((minutes) => ({
+                    value: String(minutes),
+                    label:
+                      minutes === 0
+                        ? t("plan.form.remindOff")
+                        : t("plan.form.remindMinutes", { count: minutes }),
+                  }))}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="guestsCanInvite">
+              {(field) => (
+                <field.Control>
+                  {(checked: boolean, change) => (
+                    <SwitchRow
+                      label={t("plan.form.guestsCanInvite")}
+                      hint={t("plan.form.guestsCanInviteHint")}
+                      checked={checked}
+                      onChange={change}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+            <form.AppField name="capacity" validators={{ onChange: capacityRule }}>
+              {(field) => (
+                <field.TextField
+                  live
+                  namespace="plans"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  label={t("plan.form.capacity")}
+                  hint={t("plan.form.capacityHint")}
+                  placeholder={t("plan.form.capacityPlaceholder")}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="currency">
+              {(field) => (
+                <SelectField
+                  label={t("plan.form.currency")}
+                  value={currency}
+                  onChange={field.handleChange}
+                  options={[...new Set([...CURRENCIES, currency])].map((code) => ({
+                    value: code,
+                    label: code,
+                  }))}
+                />
+              )}
+            </form.AppField>
+          </div>
         </div>
       </div>
     );
