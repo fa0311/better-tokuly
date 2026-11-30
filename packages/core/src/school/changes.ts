@@ -1,4 +1,5 @@
 import { school } from "@tokuly/api";
+import { isYmd } from "./dates";
 
 /**
  * A one-off change to one period of one date (休講, a move, another
@@ -54,11 +55,11 @@ export function newChangeDraft(day: school.TimetableDay, period: number): Change
   };
 }
 
-/** Whether a draft can be saved: 補講 needs a subject, a move another slot. */
+/** Whether a draft can be saved: 補講 needs a subject, a move another slot on a real date. */
 export function changeDraftValid(draft: ChangeDraft, date: string, period: number): boolean {
   if (draft.kind === school.ChangeKind.EXTRA) return draft.subjectId !== "";
   if (draft.kind === school.ChangeKind.MOVED)
-    return draft.toDate !== "" && (draft.toDate !== date || draft.toPeriod !== period);
+    return isYmd(draft.toDate) && (draft.toDate !== date || draft.toPeriod !== period);
   return true;
 }
 

@@ -28,6 +28,8 @@ describe("one-day changes", () => {
     const moved = { ...newChangeDraft(day, 1), kind: school.ChangeKind.MOVED };
     expect(changeDraftValid(moved, day.date, 1)).toBe(false);
     expect(changeDraftValid({ ...moved, toPeriod: 4 }, day.date, 1)).toBe(true);
+    // The mobile form takes the date as typed text.
+    expect(changeDraftValid({ ...moved, toDate: "2026-12-1" }, day.date, 1)).toBe(false);
   });
 
   it("send only the fields of their kind", () => {
