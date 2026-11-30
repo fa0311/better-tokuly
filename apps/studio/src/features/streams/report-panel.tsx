@@ -116,7 +116,7 @@ function Figure({
 
 /** Viewers over the stream as an area, with its peak and the times at its two ends written out. */
 function ViewerChart({ samples, label }: { samples: live.ViewerSample[]; label: string }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation("live");
   const values = samples.map((sample) => Number(sample.viewers));
   const peak = Math.max(1, ...values);
   const width = 600;
@@ -139,7 +139,9 @@ function ViewerChart({ samples, label }: { samples: live.ViewerSample[]; label: 
     <figure data-testid="viewer-chart">
       <figcaption className="mb-1 flex justify-between text-xs font-bold text-ink-faint">
         <span>{label}</span>
-        <span className="tabular-nums">max {peak.toLocaleString(i18n.language)}</span>
+        <span className="tabular-nums">
+          {t("analytics.peakMark", { formatted: peak.toLocaleString(i18n.language) })}
+        </span>
       </figcaption>
       <svg
         viewBox={`0 0 ${width} ${height}`}
