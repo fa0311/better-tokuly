@@ -326,7 +326,6 @@ export default {
   ask: {
     onWeb: "Webでひらくよ",
     settingsOnWeb: "ひとこと・NGワード・ブロックの設定（Web）",
-    prompts: "お題（Web）",
     more: "もっと見る",
     actions: "この質問でできること",
     keepsAttachment: "つけてある画像・スタンプはそのままだよ",

@@ -3,7 +3,6 @@ import * as shared from "@tokuly/core/ask";
 
 /** Limits of the API, for counters and `maxLength` (the question's and the answer's are `@tokuly/core/ask`). */
 export const BOX_PROMPT_MAX = 80;
-export const PROMPT_MAX = 100;
 export const MUTED_WORD_MAX = 30;
 export const MUTED_WORDS_MAX = 100;
 
