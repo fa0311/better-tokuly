@@ -27,7 +27,7 @@ import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { useCoins } from "./data";
+import { asAccount, useCoins } from "./data";
 import { ProgressBar, useRemainingText } from "./parts";
 
 const streakClient = () => api().service(quest.StreakService);
@@ -42,11 +42,11 @@ function useNow(): number {
   return now;
 }
 
-/** Opens the direct conversation with a friend. */
+/** Opens the direct conversation with a friend (not under an account that took over meanwhile). */
 async function chatWith(userId: string) {
   try {
-    const { conversation } = await conversationClient().openDirect({ userId });
-    if (conversation) router.push(`/chat/${conversation.id}`);
+    const answer = await asAccount(() => conversationClient().openDirect({ userId }));
+    if (answer?.conversation) router.push(`/chat/${answer.conversation.id}`);
   } catch (error) {
     Alert.alert(errorMessage(error));
   }
@@ -68,10 +68,14 @@ export function StreaksScreen() {
   const query = useInfiniteQuery(questQueries.streaks(streakClient));
 
   const restore = useMutation({
+    // The coins are the account's that asked; another that took over meanwhile hears nothing of it.
     mutationFn: (streak: quest.Streak) =>
-      streakClient().restoreStreak({ userId: streak.friend?.id ?? "" }),
+      asAccount((account) =>
+        account.api.service(quest.StreakService).restoreStreak({ userId: streak.friend?.id ?? "" }),
+      ),
     onSuccess: (answer, streak) => {
       setRestoring(null);
+      if (!answer) return;
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       void queryClient.invalidateQueries({ queryKey: questKeys.profiles });
       void coins.refetch();

@@ -11,6 +11,15 @@ import { StreaksScreen } from "../streaks-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+// The one account signed in all along.
+jest.mock("#/features/session/account", () => ({
+  currentAccount: () => ({
+    sessionId: "s1",
+    userId: "me",
+    api: jest.requireMock("#/lib/api").api(),
+  }),
+  isActive: () => true,
+}));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ timeZone: "Asia/Tokyo" }) }));
 const mockOpenDirect = jest.fn(async () => ({ conversation: { id: "c1" } }));
 jest.mock("#/features/chat/data", () => ({
