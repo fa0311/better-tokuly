@@ -3,7 +3,6 @@ import { ask } from "@tokuly/api";
 import {
   boxQueries,
   flameQueries,
-  PAGE_SIZE,
   promptQueries,
   refreshPrompt,
   rememberFlame,
@@ -13,10 +12,6 @@ import { api } from "#/lib/api";
 export const boxClient = () => api().service(ask.QuestionBoxService);
 export const promptClient = () => api().service(ask.PromptService);
 export const complimentClient = () => api().service(ask.ComplimentService);
-
-const _cursorOf = (page: { page?: { nextCursor: string; hasMore: boolean } }) =>
-  page.page?.hasMore ? page.page.nextCursor : undefined;
-const _pageRequest = (cursor: string) => ({ cursor, limit: PAGE_SIZE });
 
 // ───────────────────────────── Question box ─────────────────────────────
 

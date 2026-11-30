@@ -9,6 +9,7 @@ import {
   type ResponseTab,
   refreshPrompt,
   responseTabs,
+  signature,
 } from "@tokuly/core/ask";
 import { router, useLocalSearchParams } from "expo-router";
 import { MoreHorizontal } from "lucide-react-native";
@@ -475,7 +476,16 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
   const [wantSigned, setWantSigned] = useState(false);
-  const signed = wantSigned || !prompt.anonymousAvailable;
+  // A prompt that stops hiding its responders while one is writing (read
+  // again after its owner lost a friend) signs nothing by itself: the
+  // responder keeps the choice, and sending waits until they sign.
+  const [beganAnonymous] = useState(prompt.anonymousAvailable);
+  const { choice, signed, allowed } = signature({
+    allowSigned: true,
+    anonymousAvailable: prompt.anonymousAvailable,
+    beganAnonymous,
+    wantSigned,
+  });
   const length = charCount(text.trim());
   const name = prompt.owner?.displayName ?? "";
   const send = useMutation({
@@ -508,24 +518,27 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
       <View className="items-end">
         <Counter text={text.trim()} max={QUESTION_MAX} />
       </View>
-      {prompt.anonymousAvailable ? (
+      {choice && (
         <SwitchRow
           testID="prompt-response-signed"
           label={t("askForm.signed")}
           value={wantSigned}
           onChange={setWantSigned}
         />
-      ) : (
+      )}
+      {!prompt.anonymousAvailable && (
         <Text className="text-xs font-bold text-ink-soft">{t("askForm.signedOnly", { name })}</Text>
       )}
-      <Text className="text-xs text-ink-soft">
-        {signed ? t("askForm.signedNote", { name }) : t("askForm.anonymousNote")}
-      </Text>
+      {(signed || allowed) && (
+        <Text className="text-xs text-ink-soft">
+          {signed ? t("askForm.signedNote", { name }) : t("askForm.anonymousNote")}
+        </Text>
+      )}
       <Button
         testID="prompt-response-send"
         block
         loading={send.isPending}
-        disabled={length === 0 || length > QUESTION_MAX}
+        disabled={!allowed || length === 0 || length > QUESTION_MAX}
         onPress={() => send.mutate()}
       >
         {t("prompts.page.respondSubmit")}

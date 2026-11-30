@@ -26,6 +26,7 @@ export {
   hasEngagement,
   QUESTION_MAX,
   questionSubject,
+  signature,
 } from "./model";
 export {
   complimentQueries,

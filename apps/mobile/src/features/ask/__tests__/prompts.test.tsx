@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { ask, create, fromDate } from "@tokuly/api";
+import { askKeys } from "@tokuly/core/ask";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
@@ -48,7 +49,8 @@ const response = create(ask.PromptResponseSchema, {
   anonymous: true,
 });
 
-/** One account's prompt services; every write is listed. */
+/** One account's prompt services; every write is listed. `theirs` reads as `friendPrompt` says. */
+let friendPrompt = theirs;
 function promptsOf() {
   const written: { name: string; request: unknown }[] = [];
   const write =
@@ -62,7 +64,7 @@ function promptsOf() {
       listFriendPrompts: async () => ({ prompts: [theirs] }),
       listPrompts: async () => ({ prompts: [mine] }),
       getPrompt: async ({ promptId }: { promptId: string }) => ({
-        prompt: promptId === "p1" ? theirs : mine,
+        prompt: promptId === "p1" ? friendPrompt : mine,
       }),
       listPromptResponses: async () => ({ responses: [response] }),
       listPublishedResponses: async () => ({ responses: [] }),
@@ -75,7 +77,7 @@ function promptsOf() {
   return written;
 }
 
-function show(children: ReactNode) {
+function show(children: ReactNode, queryClient = testQueryClient()) {
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -83,7 +85,7 @@ function show(children: ReactNode) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     </SafeAreaProvider>,
   );
 }
@@ -93,6 +95,7 @@ afterEach(() => {
   jest.clearAllMocks();
   jest.restoreAllMocks();
   mockParams = {};
+  friendPrompt = theirs;
 });
 
 describe("prompts", () => {
@@ -149,6 +152,31 @@ describe("prompts", () => {
         {
           name: "respond",
           request: { promptId: "p1", text: "やさしそう!", signed: false, imageAssetId: "" },
+        },
+      ]),
+    );
+  });
+
+  it("never signs by itself a response begun anonymously, when the prompt stops hiding responders", async () => {
+    const written = promptsOf();
+    mockParams = { id: "p1" };
+    const queryClient = testQueryClient();
+    await show(<PromptScreen />, queryClient);
+    await fireEvent.changeText(await screen.findByTestId("prompt-response"), "やさしそう!");
+    // Read again while writing: the owner now has too few friends for anonymity.
+    friendPrompt = create(ask.PromptSchema, { ...theirs, anonymousAvailable: false });
+    await act(() => queryClient.invalidateQueries({ queryKey: askKeys.prompt("p1") }));
+    expect(await screen.findByText(/名前つきでだけ送れるよ/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("prompt-response-send"));
+    expect(written).toEqual([]);
+    // Signing is the responder's own choice.
+    await fireEvent(screen.getByTestId("prompt-response-signed"), "valueChange", true);
+    await fireEvent.press(screen.getByTestId("prompt-response-send"));
+    await waitFor(() =>
+      expect(written).toEqual([
+        {
+          name: "respond",
+          request: { promptId: "p1", text: "やさしそう!", signed: true, imageAssetId: "" },
         },
       ]),
     );
