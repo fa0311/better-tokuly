@@ -71,4 +71,13 @@ export {
   type WhenKind,
   withEndTime,
 } from "./plan";
+export {
+  ANSWER_MARK,
+  buildSlots,
+  slotDay,
+  slotLabel,
+  slotText,
+  type TimeRange,
+  takesAnswers,
+} from "./poll";
 export { type PlanPage, planQueries } from "./queries";
