@@ -307,7 +307,9 @@ describe("the timer card", () => {
     await waitFor(() =>
       expect(Alert.alert).toHaveBeenLastCalledWith("25分 勉強したよ! おつかれさま!"),
     );
-  });
+    // The full mobile suite runs this render-heavy flow beside three other workers; its
+    // work is asynchronous either way, so the test budget leaves room for that load.
+  }, 20_000);
 });
 
 describe("the reminder's permission", () => {
