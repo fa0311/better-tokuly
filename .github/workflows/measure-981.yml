@@ -1,0 +1,50 @@
+# One-off (#981): peak memory and time of the generated API crate under the image's ci profile
+# and the cheap levers, on the GitHub runner the images are built on. Removed with its PR.
+name: Measure 981
+
+on:
+  pull_request:
+    paths: [.github/workflows/measure-981.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: proto ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ci as is, jobs 2
+            config: ""
+            jobs: 2
+          - name: ci + proto opt-level 0, jobs 2
+            config: "--config profile.ci.package.tokuly-proto.opt-level=0"
+            jobs: 2
+          - name: ci + proto opt-level 0, jobs 1
+            config: "--config profile.ci.package.tokuly-proto.opt-level=0"
+            jobs: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: buf
+        run: |
+          curl -sSL "https://github.com/bufbuild/buf/releases/download/v1.75.0/buf-Linux-x86_64" -o /usr/local/bin/buf
+          sudo chmod +x /usr/local/bin/buf 2>/dev/null || chmod +x /usr/local/bin/buf
+      - name: Dependencies first (not measured)
+        working-directory: backend
+        run: |
+          free -m
+          cargo build --profile ci --locked -p tokuly-proto --all-features ${{ matrix.config }} --jobs 4 2>&1 | tail -3 || true
+          touch crates/proto/build.rs
+      - name: The API crate, measured
+        working-directory: backend
+        run: |
+          /usr/bin/time -v cargo build --profile ci --locked -p tokuly-proto --all-features ${{ matrix.config }} --jobs ${{ matrix.jobs }} 2> time.txt || true
+          grep -E "Maximum resident|Elapsed|User time|System time|Exit status" time.txt
+          echo "### ${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "Maximum resident|Elapsed|Exit status" time.txt >> "$GITHUB_STEP_SUMMARY"
