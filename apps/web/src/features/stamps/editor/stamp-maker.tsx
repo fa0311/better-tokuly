@@ -45,6 +45,7 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
   const { t } = useTranslation("stamps");
   const [step, setStep] = useState<Step>("pick");
   const [file, setFile] = useState<File | null>(null);
+  const [initialMeta, setInitialMeta] = useState(EMPTY_META);
   const [cutout, setCutout] = useState<Blob | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const preview = useObjectUrl(cutout);
@@ -56,6 +57,7 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
     if (open) {
       setStep("pick");
       setFile(null);
+      setInitialMeta(EMPTY_META);
       setCutout(null);
       setProgress(null);
     }
@@ -68,12 +70,16 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
       return;
     }
     setFile(picked);
-    form.reset({ ...EMPTY_META, name: nameFromFile(picked.name) });
+    // `reset` rewrites the form options; the next render's `defaultValues` must be
+    // the same values, or TanStack Form puts the empty ones back while untouched.
+    const meta = { ...EMPTY_META, name: nameFromFile(picked.name) };
+    setInitialMeta(meta);
+    form.reset(meta);
     setStep("edit");
   };
 
   const form = useAppForm({
-    defaultValues: EMPTY_META,
+    defaultValues: initialMeta,
     onSubmit: async ({ value }) => {
       if (!cutout) return;
       setProgress(0);
