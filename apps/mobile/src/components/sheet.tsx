@@ -26,9 +26,11 @@ export function Sheet(props: SheetProps) {
   const name = useId();
   const themes = useContext(AccountThemes);
   const stage = useContext(StageTheme);
+  // The host draws every sheet in one list, and keys none of them: this key keeps each sheet
+  // itself (and what is typed in it) when one before it goes, as a row leaving a list does.
   return (
     <Portal name={`sheet${name}`}>
-      <AccountThemes.Provider value={themes}>
+      <AccountThemes.Provider key={name} value={themes}>
         <StageTheme.Provider value={stage}>
           <SheetBody {...props} />
         </StageTheme.Provider>
