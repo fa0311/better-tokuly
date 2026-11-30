@@ -304,6 +304,29 @@ mod tests {
     }
 
     #[test]
+    fn numbers_and_positions_take_only_their_shapes() {
+        // A list or an object where a number or a position goes is refused as it is met, not
+        // buffered whole first (as `#[serde(untagged)]` would).
+        let list = format!(r#"{{"locations": [{{"accuracy": [{}]}}]}}"#, vec!["0"; 10_000].join(","));
+        assert!(matches!(read_all(&list), Err(Error::Invalid(_))));
+        let place = r#"{"semanticSegments": [{"visit": {"topCandidate": {"placeLocation": [1, 2]}}}]}"#;
+        assert!(matches!(read_all(place), Err(Error::Invalid(_))));
+        // Both shapes of a position, and keys besides `latLng`, still read.
+        let segments = r#"{"semanticSegments": [
+            {"startTime": "2024-06-15T09:00:00+09:00", "endTime": "2024-06-15T10:00:00+09:00",
+             "visit": {"topCandidate": {"placeLocation": {"latLng": "35.7°, 139.7°", "other": [1, {"x": 2}]}}}},
+            {"startTime": "2024-06-15T10:00:00+09:00", "endTime": "2024-06-15T11:00:00+09:00",
+             "activity": {"start": "35.7, 139.7", "end": {"latLng": "35.71°, 139.71°"}}}
+        ]}"#;
+        assert!(read_all(segments).unwrap().1 > 0);
+        let numbers = r#"{"locations": [
+            {"latitudeE7": 356812360, "longitudeE7": 1397671250, "accuracy": "15", "timestampMs": 1554076800000},
+            {"latitudeE7": 356812360, "longitudeE7": 1397671250, "accuracy": 15.5, "timestampMs": "1554076860000"}
+        ]}"#;
+        assert_eq!(read_all(numbers).unwrap().1, 2);
+    }
+
+    #[test]
     fn other_json_holds_no_format() {
         assert_eq!(read_all(r#"{"Browser History": [{"title": "x"}], "n": 1}"#).unwrap(), (BTreeSet::new(), 0));
     }

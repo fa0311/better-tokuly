@@ -9,7 +9,12 @@
 //! - A frequent place of the Android Timeline (`HOME`, `WORK`) is a
 //!   [`Spot`].
 use chrono::{DateTime, Duration, Utc};
-use serde::Deserialize;
+use std::fmt;
+
+use serde::{
+    Deserialize, Deserializer,
+    de::{self, IgnoredAny, MapAccess, Visitor},
+};
 
 use super::{
     Fix, Format, Item, Label, PlaceHint, Spot, Stay, Stop,
@@ -18,11 +23,47 @@ use super::{
 use crate::math;
 
 /// A number that some exports write as a string (`"0.785"`, `"49"`).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
+///
+/// Read by a visitor rather than `#[serde(untagged)]`, which buffers the
+/// whole value before it tries a variant: a list or an object here would
+/// sit in memory however long it is. Anything but a number or a string is
+/// refused on sight.
+#[derive(Debug, Clone)]
 pub(super) enum Loose {
     Number(f64),
     Text(String),
+}
+
+impl<'de> Deserialize<'de> for Loose {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct LooseVisitor;
+
+        impl<'de> Visitor<'de> for LooseVisitor {
+            type Value = Loose;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a number, or a number written as a string")
+            }
+
+            fn visit_f64<E: de::Error>(self, value: f64) -> Result<Loose, E> {
+                Ok(Loose::Number(value))
+            }
+
+            fn visit_i64<E: de::Error>(self, value: i64) -> Result<Loose, E> {
+                Ok(Loose::Number(value as f64))
+            }
+
+            fn visit_u64<E: de::Error>(self, value: u64) -> Result<Loose, E> {
+                Ok(Loose::Number(value as f64))
+            }
+
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<Loose, E> {
+                Ok(Loose::Text(value.to_owned()))
+            }
+        }
+
+        deserializer.deserialize_any(LooseVisitor)
+    }
 }
 
 impl Loose {
@@ -298,15 +339,44 @@ impl Element for TimelineObject {
 // ──────────────────────── Timeline (Android, iOS) ────────────────────────
 
 /// `{"latLng": "35.68°, 139.76°"}` on Android, a string on iOS and in
-/// Android's frequent places.
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
+/// Android's frequent places. A visitor, not `#[serde(untagged)]`, for the
+/// reason [`Loose`] gives: the other keys of the object are skipped unread.
+#[derive(Debug)]
 enum Place {
     Text(String),
-    Object {
-        #[serde(rename = "latLng")]
-        lat_lng: String,
-    },
+    Object { lat_lng: String },
+}
+
+impl<'de> Deserialize<'de> for Place {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct PlaceVisitor;
+
+        impl<'de> Visitor<'de> for PlaceVisitor {
+            type Value = Place;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(r#"a position: "35.68°, 139.76°" or {"latLng": …}"#)
+            }
+
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<Place, E> {
+                Ok(Place::Text(value.to_owned()))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Place, A::Error> {
+                let mut lat_lng = None;
+                while let Some(key) = map.next_key::<String>()? {
+                    if key == "latLng" {
+                        lat_lng = Some(map.next_value::<String>()?);
+                    } else {
+                        map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                lat_lng.map(|lat_lng| Place::Object { lat_lng }).ok_or_else(|| de::Error::missing_field("latLng"))
+            }
+        }
+
+        deserializer.deserialize_any(PlaceVisitor)
+    }
 }
 
 impl Place {

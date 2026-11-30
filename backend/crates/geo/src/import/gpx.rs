@@ -13,12 +13,20 @@ use crate::math;
 /// The largest GPX file read: the crate parses a file whole, and a day of
 /// one point a second is about 15 MB.
 pub(super) const MAX_GPX_BYTES: u64 = 64 * 1024 * 1024;
+/// What starts a document type declaration, the only place entities are declared.
+const DOCTYPE: &[u8] = b"<!DOCTYPE";
 
 pub(super) fn read<R: Read>(file: R, sink: &mut Sink<'_>) -> Result<(), Error> {
     let mut bytes = Vec::new();
     file.take(MAX_GPX_BYTES + 1).read_to_end(&mut bytes).map_err(Error::Io)?;
     if bytes.len() as u64 > MAX_GPX_BYTES {
         return Err(Error::TooLarge);
+    }
+    // xml-rs expands the entities a DOCTYPE declares, each up to a megabyte,
+    // into text the crate keeps: a few kilobytes of references would become
+    // gigabytes. GPX has no DTD, so a file that declares one is no GPX.
+    if bytes.windows(DOCTYPE.len()).any(|window| window.eq_ignore_ascii_case(DOCTYPE)) {
+        return Err(Error::Invalid("a GPX file declares no DTD".into()));
     }
     let gpx = ::gpx::read(bytes.as_slice()).map_err(|error| Error::Invalid(error.to_string()))?;
     for point in gpx.tracks.iter().flat_map(|track| &track.segments).flat_map(|segment| &segment.points) {
@@ -80,5 +88,19 @@ mod tests {
         let broken = b"<?xml version=\"1.0\"?><gpx version=\"1.1\"><trk><trkseg><trkpt lat=\"35\"";
         let result = read(&broken[..], &mut |_| Ok(()));
         assert!(matches!(result, Err(Error::Invalid(_))));
+    }
+
+    #[test]
+    fn a_gpx_file_that_declares_entities_is_refused_unread() {
+        let laughs = br#"<?xml version="1.0"?>
+<!doctype gpx [<!ENTITY a "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">]>
+<gpx version="1.1" creator="x"><wpt lat="35" lon="139"><name>&a;&a;&a;&a;</name></wpt></gpx>"#;
+        let mut seen = 0;
+        let result = read(&laughs[..], &mut |_| {
+            seen += 1;
+            Ok(())
+        });
+        assert!(matches!(result, Err(Error::Invalid(_))));
+        assert_eq!(seen, 0);
     }
 }

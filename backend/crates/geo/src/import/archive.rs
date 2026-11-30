@@ -9,7 +9,7 @@
 //! is left of the budget, since the declared sizes are the uploader's word.
 use std::io::{self, Read, Seek};
 
-use zip::ZipArchive;
+use zip::{ZipArchive, read::Config, unstable::read::ZipIterable};
 
 use super::{
     Error, Format, Kind, Sink, gpx,
@@ -38,7 +38,16 @@ const GOOGLE_KEYS: &[&str] = &[
     "\"startTime\"",
 ];
 
-pub(super) fn read<R: Read + Seek>(file: R, size: u64, sink: &mut Sink<'_>) -> Result<Vec<Format>, Error> {
+pub(super) fn read<R: Read + Seek>(mut file: R, size: u64, sink: &mut Sink<'_>) -> Result<Vec<Format>, Error> {
+    // `ZipArchive` reads the whole central directory into memory before its
+    // length can be asked, and a 512 MB upload can declare millions of
+    // entries: the count comes from the end record first, which this reads
+    // without the entries.
+    let entries =
+        ZipIterable::try_new(&mut file, Config::default()).map_err(|error| Error::Invalid(error.to_string()))?.len();
+    if entries > MAX_ENTRIES {
+        return Err(Error::ArchiveTooLarge);
+    }
     let mut archive = ZipArchive::new(file).map_err(|error| Error::Invalid(error.to_string()))?;
     if archive.len() > MAX_ENTRIES {
         return Err(Error::ArchiveTooLarge);
@@ -192,6 +201,13 @@ mod tests {
         let archive = zip(&[("Records.json", &bomb)]);
         assert!(archive.len() < 1024 * 1024);
         assert!(matches!(read_zip(archive), Err(Error::ArchiveTooLarge)));
+    }
+
+    #[test]
+    fn an_archive_of_too_many_entries_is_refused_before_they_are_listed() {
+        let names: Vec<String> = (0..=MAX_ENTRIES).map(|i| format!("f{i}")).collect();
+        let entries: Vec<(&str, &[u8])> = names.iter().map(|name| (name.as_str(), &b""[..])).collect();
+        assert!(matches!(read_zip(zip(&entries)), Err(Error::ArchiveTooLarge)));
     }
 
     #[test]
