@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { chat, create, fromDate } from "@tokuly/api";
 import { AppState } from "react-native";
 import { api } from "#/lib/api";
@@ -105,6 +106,14 @@ describe("calls ringing while the app is closed", () => {
     server(serverCall(chat.CallState.ACTIVE, chat.CallParticipantState.JOINED, RINGING_UNTIL));
     await ring.onCallPush(push("ring"), now);
     server(null);
+    await ring.onCallPush(push("ring"), now);
+    expect(showIncomingCall).not.toHaveBeenCalled();
+    expect(showNotice).not.toHaveBeenCalled();
+  });
+
+  it("does not ring for a call this account does not see", async () => {
+    const getCall = server(null);
+    getCall.mockRejectedValue(new ConnectError("call not found", Code.NotFound));
     await ring.onCallPush(push("ring"), now);
     expect(showIncomingCall).not.toHaveBeenCalled();
     expect(showNotice).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import type { QueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { callPushOf, participantState, RING_FRESH_MS, ringIsFresh } from "@tokuly/core/chat";
@@ -84,7 +85,11 @@ async function ringingState(
       call.state !== chat.CallState.ENDED &&
       participantState(call, myId) === chat.CallParticipantState.RINGING;
     return { rings, until: toMillis(call.ringExpiresAt) || byPush.until };
-  } catch {
+  } catch (error) {
+    // The server answered: this account does not see the call (a push meant for an account
+    // that left the device, or a conversation it was taken out of). Only no answer at all
+    // leaves it to the push.
+    if (ConnectError.from(error).code === Code.NotFound) return { rings: false, until: 0 };
     return byPush;
   }
 }
