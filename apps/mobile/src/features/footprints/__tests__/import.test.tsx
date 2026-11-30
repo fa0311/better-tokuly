@@ -150,7 +150,11 @@ describe("the import screen", () => {
     expect(await screen.findByText("300 地点を読んだ")).toBeTruthy();
     expect(screen.getByLabelText("読みこみの進み具合").props.accessibilityValue.now).toBe(50);
     expect(screen.getByText("いまインポート中だよ。終わるまで待ってね")).toBeTruthy();
+    // Stopped only once confirmed: what was read so far goes with it.
     fireEvent.press(screen.getByTestId("import-cancel"));
+    expect(written.some((entry) => entry.name === "cancel")).toBe(false);
+    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] as AlertButton[];
+    buttons.find((button) => button.style === "destructive")?.onPress?.();
     await waitFor(() =>
       expect(written.at(-1)).toEqual({ name: "cancel", request: { importId: "i2" } }),
     );

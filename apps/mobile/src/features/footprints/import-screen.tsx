@@ -195,6 +195,12 @@ function ImportCard({ item }: { item: geo.Import }) {
     },
     onError: fail,
   });
+  // Stopping drops what was read so far, as the web asks first (#1066): a tap alone does not.
+  const confirmCancel = () =>
+    Alert.alert(t("import.cancelTitle"), t("import.cancelBody"), [
+      { text: t("import.cancelUpload"), style: "cancel" },
+      { text: t("import.cancel"), style: "destructive", onPress: () => cancel.mutate() },
+    ]);
   const confirmUndo = () =>
     Alert.alert(t("import.undoTitle"), t("import.undoBody"), [
       { text: t("import.cancelUpload"), style: "cancel" },
@@ -233,7 +239,7 @@ function ImportCard({ item }: { item: geo.Import }) {
               variant="secondary"
               size="sm"
               loading={cancel.isPending}
-              onPress={() => cancel.mutate()}
+              onPress={confirmCancel}
               testID="import-cancel"
             >
               {t("import.cancel")}
