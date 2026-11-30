@@ -21,6 +21,11 @@ test("a streamer runs a poll and watches the votes come in", async ({ page, requ
   await dialog.getByRole("textbox", { name: "選択肢 1", exact: true }).fill("ゲーム");
   await dialog.getByRole("textbox", { name: "選択肢 2", exact: true }).fill("雑談");
   await dialog.getByRole("button", { name: "選択肢をふやす" }).click();
+  // The same option twice is said before anything is sent, and the poll cannot start.
+  await dialog.getByRole("textbox", { name: "選択肢 3", exact: true }).fill("雑談");
+  await expect(dialog.getByText("同じ選択肢がもうあるよ")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "スタート！" })).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath("poll-duplicate.png") });
   await dialog.getByRole("textbox", { name: "選択肢 3", exact: true }).fill("歌");
   await dialog.getByRole("button", { name: "1分" }).click();
   await dialog.getByRole("button", { name: "スタート！" }).click();

@@ -5,3 +5,8 @@ import i18n from "./i18n";
 export function errorMessage(error: unknown): string {
   return errors.errorMessage(i18n, error, { namespace: "live" });
 }
+
+/** The text for a reason a form found itself (live's wording first); nothing for none. */
+export function reasonText(reason: string | undefined): string | undefined {
+  return reason === undefined ? undefined : errors.reasonText(i18n, reason, { namespace: "live" });
+}

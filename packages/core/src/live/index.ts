@@ -2,7 +2,7 @@
  * Live logic every app shares: query keys and options, the rules of gifts
  * (tiers, typed amounts, one key per attempt), of the chat (merging pushes,
  * highlights, slow mode, who may write, who may moderate a line, mentions),
- * of polls, countdowns and masked stream keys, the kinds and defaults of
+ * of polls (and the input rules of a new one), countdowns and masked stream keys, the kinds and defaults of
  * OBS widgets, and the cache: a stream under both its IDs, its chat with pushes kept
  * across a read, and what every pushed `LiveEvent` changes.
  * Players, the realtime subscription and the studio stay in each app.
@@ -59,3 +59,12 @@ export {
   overlayKindKey,
   overlaySettings,
 } from "./overlays";
+export {
+  checkPollDraft,
+  POLL_OPTION_MAX,
+  POLL_OPTIONS_MAX,
+  POLL_OPTIONS_MIN,
+  POLL_QUESTION_MAX,
+  type PollDraftCheck,
+  pollText,
+} from "./poll-rules";

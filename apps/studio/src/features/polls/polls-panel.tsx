@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live, toMillis } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
-import { liveQueries, pollShares, storePoll } from "@tokuly/core/live";
+import {
+  checkPollDraft,
+  liveQueries,
+  POLL_OPTIONS_MAX,
+  pollShares,
+  storePoll,
+} from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { BarChart3, Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -11,7 +17,7 @@ import { Button, IconButton } from "#/components/button";
 import { Dialog } from "#/components/dialog";
 import { pollClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, reasonText } from "#/lib/errors";
 import { useSecondTicks } from "#/lib/ticks";
 import { TextInput } from "../overlays/fields";
 
@@ -149,15 +155,11 @@ function CreatePollDialog({
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState(["", ""]);
   const [duration, setDuration] = useState<number>(60);
-  const filled = options.map((option) => option.trim()).filter(Boolean);
+  // The server's rules, checked as it counts (graphemes) before anything is sent.
+  const check = checkPollDraft(question, options);
   const create = useMutation({
     mutationFn: () =>
-      pollClient().createPoll({
-        streamId,
-        question: question.trim(),
-        options: filled,
-        durationSeconds: duration,
-      }),
+      pollClient().createPoll({ streamId, ...check.poll, durationSeconds: duration }),
     onSuccess: ({ poll }) => {
       storePoll(queryClient, poll);
       toast.success(t("poll.created"));
@@ -174,11 +176,7 @@ function CreatePollDialog({
       title={t("poll.createTitle")}
       description={t("poll.createLead")}
       footer={
-        <Button
-          loading={create.isPending}
-          disabled={!question.trim() || filled.length < 2}
-          onClick={() => create.mutate()}
-        >
+        <Button loading={create.isPending} disabled={!check.ready} onClick={() => create.mutate()}>
           {t("poll.start")}
         </Button>
       }
@@ -187,16 +185,16 @@ function CreatePollDialog({
         <TextInput
           label={t("poll.question")}
           value={question}
-          maxLength={100}
+          error={reasonText(check.question)}
           onChange={(event) => setQuestion(event.target.value)}
         />
         {options.map((option, index) => (
-          <div key={index} className="flex items-end gap-2">
+          <div key={index} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <TextInput
                 label={t("poll.option", { number: index + 1 })}
                 value={option}
-                maxLength={50}
+                error={reasonText(check.options[index])}
                 onChange={(event) =>
                   setOptions(
                     options.map((value, at) => (at === index ? event.target.value : value)),
@@ -207,7 +205,7 @@ function CreatePollDialog({
             {options.length > 2 && (
               <IconButton
                 label={t("poll.removeOption", { number: index + 1 })}
-                className="mb-1.5"
+                className="mt-8"
                 onClick={() => setOptions(options.filter((_, at) => at !== index))}
               >
                 <X />
@@ -215,7 +213,7 @@ function CreatePollDialog({
             )}
           </div>
         ))}
-        {options.length < 5 && (
+        {options.length < POLL_OPTIONS_MAX && (
           <Button
             variant="ghost"
             size="sm"

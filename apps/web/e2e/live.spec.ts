@@ -566,9 +566,19 @@ test("a poll round trip: the streamer opens it, a viewer votes, the results move
   await page.getByRole("button", { name: "アンケートをはじめる" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("質問").fill("今日のおやつは？");
+  // What the server would refuse is said before anything is sent: an option past 50 characters,
+  // and the same option twice (as stored: blank space around it does not count).
+  const start = dialog.getByRole("button", { name: "スタート！" });
+  await dialog.getByLabel("選択肢 1").fill("た".repeat(51));
+  await expect(dialog.getByText("選択肢は50文字までだよ")).toBeVisible();
   await dialog.getByLabel("選択肢 1").fill("たいやき");
+  await dialog.getByLabel("選択肢 2").fill(" たいやき ");
+  await expect(dialog.getByText("同じ選択肢がもうあるよ")).toBeVisible();
+  await expect(start).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath("poll-duplicate.png") });
   await dialog.getByLabel("選択肢 2").fill("クレープ");
-  await dialog.getByRole("button", { name: "スタート！" }).click();
+  await expect(dialog.getByText("同じ選択肢がもうあるよ")).toHaveCount(0);
+  await start.click();
 
   const card = viewer.getByTestId("poll-card");
   await expect(card).toContainText("今日のおやつは？");
