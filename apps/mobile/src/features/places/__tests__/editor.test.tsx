@@ -189,6 +189,7 @@ describe("checking in", () => {
     await fireEvent.press(screen.getByTestId("check-in-submit"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]?.request).toMatchObject({ where: { case: "position", value: here } });
+    expect(positionSoon).toHaveBeenCalledWith(8_000, 3 * 60_000);
   });
 
   it("says so when the phone cannot tell where it is", async () => {
