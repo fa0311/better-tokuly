@@ -13,6 +13,8 @@ export default [
     name: "school/subject",
     options: () => ({ title: i18n.t("school:subjects.add"), presentation: "modal" }),
   },
+  { name: "school/friends/index", options: () => ({ title: i18n.t("school:friends.title") }) },
+  { name: "school/friends/[userId]", options: () => ({ title: i18n.t("school:friends.title") }) },
   { name: "school/assignments", options: () => ({ title: i18n.t("school:assignments.title") }) },
   {
     name: "school/new-assignment",

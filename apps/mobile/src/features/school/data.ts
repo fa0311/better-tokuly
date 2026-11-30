@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE, zonedTime } from "@tokuly/core/format";
-import { loadedAssignments, schoolQueries } from "@tokuly/core/school";
+import { loadedAssignments, schoolKeys, schoolQueries } from "@tokuly/core/school";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -97,7 +97,6 @@ export function useProgress() {
 export function useStudyingFriends() {
   return useQuery(schoolQueries.studying(studyClient));
 }
-
 /** The caller's terms, the one in use marked. */
 export function useTerms() {
   return useQuery(schoolQueries.terms(timetableClient));
@@ -117,4 +116,44 @@ export function useSubjects() {
 
 export function usePresets() {
   return useQuery(schoolQueries.presets(timetableClient));
+}
+
+export function useFriendTimetables() {
+  return useQuery({
+    queryKey: schoolKeys.friendTimetables,
+    queryFn: async () =>
+      (await timetableClient().listFriendTimetables({ page: { limit: 100 } })).timetables,
+  });
+}
+
+export function useFriendTimetable(userId: string, termId = "") {
+  return useQuery({
+    queryKey: schoolKeys.friendTimetable(userId, termId),
+    queryFn: () => timetableClient().getFriendTimetable({ userId, termId }),
+    enabled: Boolean(userId),
+    retry: false,
+  });
+}
+
+export function useFriendClassNow(userId: string) {
+  return useQuery({
+    ...schoolQueries.now(timetableClient, userId),
+    enabled: Boolean(userId),
+    retry: false,
+  });
+}
+
+export function useFriendDay(date: string, userId: string) {
+  return useQuery({
+    ...schoolQueries.day(timetableClient, date, userId),
+    enabled: Boolean(userId),
+    retry: false,
+  });
+}
+
+export function useCommonFreePeriods(startDate: string, userIds: string[]) {
+  return useQuery({
+    queryKey: schoolKeys.free(startDate, userIds),
+    queryFn: () => timetableClient().findCommonFreePeriods({ startDate, days: 7, userIds }),
+  });
 }

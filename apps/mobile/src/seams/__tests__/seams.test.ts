@@ -134,6 +134,8 @@ describe("the features on the seams", () => {
       "quest/badges/index",
       "quest/index",
       "school/assignments",
+      "school/friends/[userId]",
+      "school/friends/index",
       "school/index",
       "school/new-assignment",
       "school/study",
@@ -207,6 +209,8 @@ describe("the features on the seams", () => {
     expect(screenFor("/quest")).toBe("/quest");
     expect(screenFor("/quest/badges/chatter_gold")).toBe("/quest/badges/chatter_gold");
     expect(screenFor("/quest/streaks")).toBe(`/web?path=${encodeURIComponent("/quest/streaks")}`);
+    expect(screenFor("/school/friends")).toBe("/school/friends");
+    expect(screenFor("/school/timetable/u2")).toBe("/school/friends/u2");
     expect(screenFor("/settings/privacy")).toBe("/settings/privacy");
     expect(screenFor("/notifications/settings")).toBe("/settings/notifications");
     expect(screenFor("/settings/data")).toBe(`/web?path=${encodeURIComponent("/settings/data")}`);
