@@ -364,8 +364,10 @@ async function blockCode(
   learn?: (body: string) => void,
 ): Promise<() => Promise<void>> {
   let failed = 0;
+  let blocking = true;
   const handler = async (route: Route) => {
     const path = new URL(route.request().url()).pathname;
+    if (!blocking) return route.fallback();
     if (blocked(path)) {
       failed += 1;
       return route.abort("internetdisconnected");
@@ -381,7 +383,10 @@ async function blockCode(
   await page.context().route(/\.(js|ts|tsx)(\?|$)/, handler);
   return async () => {
     await expect.poll(() => failed, { message: `the app asks for ${file}` }).toBeGreaterThan(0);
-    await page.context().unroute(/\.(js|ts|tsx)(\?|$)/, handler);
+    // The handler stays and lets everything through. Unrouting it would hand on the scripts it is
+    // still reading (between `fetch` and `fulfill`), and their `fulfill` would fail the test with
+    // "Route is already handled!" (#1016: the phone layout loads more chunks right then).
+    blocking = false;
   };
 }
 
