@@ -33,6 +33,26 @@ export const liveQueries = {
     persister: journal,
   }),
 
+  /**
+   * Where a stream's audience could be raided to: streams on air, the
+   * caller's friends' first, never `streamId` itself.
+   */
+  raidTargets: (client: ClientSource<typeof live.LiveStreamService>, streamId: string) => ({
+    queryKey: liveKeys.raidTargets(streamId),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<live.StreamSummary[]> => {
+      const [friends, everyone] = await Promise.all([
+        client().listFriendStreams({ page: { limit: 20 } }, { signal }),
+        client().listLiveStreams({ page: { limit: 30 } }, { signal }),
+      ]);
+      const seen = new Set<string>([streamId]);
+      return [...friends.streams, ...everyone.streams].filter((candidate) => {
+        if (candidate.status !== live.StreamStatus.LIVE || seen.has(candidate.id)) return false;
+        seen.add(candidate.id);
+        return true;
+      });
+    },
+  }),
+
   /** The gift ladder. It never changes while the app is open. */
   tiers: (client: ClientSource<typeof live.LiveGiftService>) => ({
     queryKey: liveKeys.tiers,
