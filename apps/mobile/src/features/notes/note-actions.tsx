@@ -23,6 +23,7 @@ import {
 } from "./actions";
 import { ClipSheet } from "./clip-sheet";
 import { composeHref } from "./compose-href";
+import { NoteEditSheet, NoteHistorySheet } from "./note-edit-sheet";
 
 /** The reactions offered in one tap; the web's picker has every emoji. */
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "😮", "🥺"];
@@ -46,7 +47,7 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
   const { colors } = useTheme();
   const like = useLike();
   const renote = useRenote();
-  const [sheet, setSheet] = useState<"renote" | "react" | "more" | "clip">();
+  const [sheet, setSheet] = useState<"renote" | "react" | "more" | "clip" | "edit" | "history">();
   const liked = note.viewer?.liked ?? false;
   const renoted = note.viewer?.renoted ?? false;
   const canRenote = note.viewer?.canRenote ?? false;
@@ -141,10 +142,14 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
           note={note}
           renoter={renoter}
           onClip={() => setSheet("clip")}
+          onEdit={() => setSheet("edit")}
+          onHistory={() => setSheet("history")}
           onClose={() => setSheet(undefined)}
         />
       )}
       {sheet === "clip" && <ClipSheet noteId={note.id} onClose={() => setSheet(undefined)} />}
+      {sheet === "edit" && <NoteEditSheet note={note} onClose={() => setSheet(undefined)} />}
+      {sheet === "history" && <NoteHistorySheet note={note} onClose={() => setSheet(undefined)} />}
     </View>
   );
 }
@@ -190,18 +195,22 @@ function ReactionSheet({ noteId, onClose }: { noteId: string; onClose(): void })
 
 /**
  * The note's menu: share, clip, mute the conversation, hide someone's
- * renotes and — on the viewer's own notes — pin and delete. Editing, who
+ * renotes and — on the viewer's own notes — pin, edit and delete. Who
  * may see it, the numbers and reporting are on the web screen of the note.
  */
 function MoreSheet({
   note,
   renoter,
   onClip,
+  onEdit,
+  onHistory,
   onClose,
 }: {
   note: notes.Note;
   renoter?: common.UserSummary;
   onClip(): void;
+  onEdit(): void;
+  onHistory(): void;
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
@@ -230,6 +239,8 @@ function MoreSheet({
       onPress: () => void muteThread(note, !note.viewer?.threadMuted),
     },
   ];
+  if (note.editCount > 0)
+    actions.push({ key: "history", label: t("edit.history"), onPress: onHistory });
   if (renoter && renoter.id !== me?.user?.id)
     actions.push({
       key: "hide-renotes",
@@ -243,7 +254,7 @@ function MoreSheet({
         : { key: "pin", label: t("menu.pin"), onPress: () => void pin(note, true) },
     );
     if (note.viewer?.canEdit)
-      actions.push({ key: "edit", label: t("mobile:notes.editOnWeb"), onPress: onWeb });
+      actions.push({ key: "edit", label: t("edit.title"), onPress: onEdit });
     actions.push({
       key: "delete",
       label: t("menu.delete"),

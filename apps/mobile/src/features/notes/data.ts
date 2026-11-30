@@ -70,6 +70,15 @@ export function useNote(noteId: string | undefined) {
   });
 }
 
+/** The earlier versions of an edited note, newest first. */
+export function useNoteEdits(noteId: string, enabled = true) {
+  return useQuery({
+    queryKey: notesKeys.edits(noteId),
+    queryFn: async () => (await noteClient().listNoteEdits({ noteId })).edits,
+    enabled: enabled && noteId !== "",
+  });
+}
+
 /** The posting rules and whether the viewer agreed to the version in force. */
 export function useNoteRules() {
   return useQuery({
