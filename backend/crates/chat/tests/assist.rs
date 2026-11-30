@@ -913,6 +913,47 @@ async fn a_deleted_account_takes_its_ai_keys_and_settings_along() {
 }
 
 #[tokio::test]
+async fn a_deleted_accounts_consent_is_no_at_once_and_no_settings_come_back() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    consent(&ctx, &hanako, true).await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let hello = ctx.text(&hanako, &direct.id, "明日ひま？").await;
+
+    // Identity has deleted the account; chat has not handled the event yet.
+    sqlx::query("UPDATE users SET deleted_at = now(), birthdate = NULL WHERE id = $1")
+        .bind(hanako.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        ctx.reason("Assist", "TranslateMessage", &taro, &translate(&hello.id, "en")).await,
+        "SENDER_DISALLOWS_AI"
+    );
+    assert_eq!(stub.count(), 0, "nothing of hers left the server");
+
+    // Once the event is handled, asking about her again stores nothing for her.
+    let event = tokuly_core::events::Event {
+        id: Uuid::now_v7(),
+        topic: "identity.user.deleted".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: serde_json::json!({ "user_id": hanako.id }),
+    };
+    ctx.chat.handle_event(&event).await.unwrap();
+    assert_eq!(
+        ctx.reason("Assist", "TranslateMessage", &taro, &translate(&hello.id, "en")).await,
+        "SENDER_DISALLOWS_AI"
+    );
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM chat_ai_user_settings WHERE user_id = $1")
+        .bind(hanako.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0, "no settings row comes back");
+}
+
+#[tokio::test]
 async fn settings_saved_at_once_from_one_account_end_up_as_one_row() {
     let (ctx, _stub) = start_with_stub(|_| {}).await;
     let taro = ctx.app.user("taro").await;

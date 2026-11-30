@@ -601,10 +601,12 @@ impl Chat {
     /// values a lost event left unstored. Today's birthdate stands for the
     /// creation day's: sign-up asks for it, and the accounts from before the
     /// question have the minors' values stored (migrations 0601, 0602).
-    /// Returns what is stored: `(allow_message_use, bot_enabled)`.
+    /// Returns what is stored: `(allow_message_use, bot_enabled)`. A deleted
+    /// account gets nothing stored and is left out: its settings went with it
+    /// (`identity.user.deleted`) and must not come back.
     pub(crate) async fn store_age_defaults(&self, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, (bool, bool)>> {
         let accounts: Vec<(Uuid, Option<chrono::NaiveDate>, DateTime<Utc>)> =
-            sqlx::query_as("SELECT id, birthdate, created_at FROM users WHERE id = ANY($1)")
+            sqlx::query_as("SELECT id, birthdate, created_at FROM users WHERE id = ANY($1) AND deleted_at IS NULL")
                 .bind(user_ids)
                 .fetch_all(&self.core.db)
                 .await?;
@@ -650,11 +652,13 @@ impl Chat {
 
     /// Whether each of `user_ids` lets other people's AI requests use their
     /// messages, as stored (see [`Self::store_age_defaults`]; what is
-    /// not stored yet is stored now). Unknown users are left out.
+    /// not stored yet is stored now). Unknown and deleted users are left out,
+    /// which every caller reads as no: a deleted account's consent ends with
+    /// the deletion, not when this domain hears of it.
     pub(crate) async fn ai_message_use_allowed(&self, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, bool>> {
         let rows: Vec<(Uuid, bool)> = sqlx::query_as(
-            "SELECT user_id, allow_message_use FROM chat_ai_user_settings
-             WHERE user_id = ANY($1) AND allow_message_use IS NOT NULL",
+            "SELECT s.user_id, s.allow_message_use FROM chat_ai_user_settings s JOIN users u ON u.id = s.user_id
+             WHERE s.user_id = ANY($1) AND s.allow_message_use IS NOT NULL AND u.deleted_at IS NULL",
         )
         .bind(user_ids)
         .fetch_all(&self.core.db)
