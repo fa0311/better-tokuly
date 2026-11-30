@@ -1,8 +1,10 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
 import { askKeys, boxQueries } from "@tokuly/core/ask";
-import { type Account, currentAccount, isActive } from "#/features/session/account";
+import { type Account, asAccount, currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+
+export { asAccount };
 
 /**
  * The question box in the query cache. The keys, query options and cache
@@ -27,24 +29,6 @@ export function boxAs(): { account: Account | null; client: ReturnType<typeof bo
 
 export const stillActive = (account: Account | null): boolean =>
   account !== null && isActive(account);
-
-/**
- * One write as the account signed in now (`send` is called at once, before
- * any await, so `api()` in it is that account's). Its answer, or its
- * refusal, belongs to that account: once another took over it is
- * `undefined`, so nothing of it is shown under the next one.
- */
-export async function asAccount<T>(send: () => Promise<T>): Promise<T | undefined> {
-  const account = currentAccount();
-  if (!account) return undefined;
-  try {
-    const answer = await send();
-    return isActive(account) ? answer : undefined;
-  } catch (error) {
-    if (isActive(account)) throw error;
-    return undefined;
-  }
-}
 
 export function useSettings() {
   return useQuery(boxQueries.settings(boxClient));
