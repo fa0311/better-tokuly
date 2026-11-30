@@ -7,6 +7,11 @@ export default [
     name: "plans/new",
     options: () => ({ title: i18n.t("plans:plan.newTitle"), presentation: "modal" }),
   },
+  { name: "plans/free/index", options: () => ({ title: i18n.t("plans:free.title") }) },
+  {
+    name: "plans/free/set",
+    options: () => ({ title: i18n.t("plans:free.sheet.title"), presentation: "modal" }),
+  },
   { name: "plans/[id]/index", options: () => ({ title: "" }) },
   {
     name: "plans/[id]/edit",

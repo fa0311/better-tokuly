@@ -14,10 +14,12 @@ import { Page } from "#/components/page";
 import { useFriends } from "#/features/friends/data";
 import { asViewer, showPlanError } from "./actions";
 import { usePlanZone } from "./data";
+import { takePlanDraft } from "./draft";
 import { PlanForm } from "./plan-form";
 
 /**
- * A new plan, empty or with a friend already invited (`inviteId`, from their
+ * A new plan, empty, from a draft handed over (`setPlanDraft`: answering
+ * "あそぼ!") or with a friend already invited (`inviteId`, from their
  * profile; `inviteHandle` finds them among more friends than one page
  * holds). Sent, it opens in place of the form.
  */
@@ -32,6 +34,7 @@ export function PlanNewScreen({
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   const friends = useFriends(inviteHandle);
+  const [draft] = useState(takePlanDraft);
   const [edited, setEdited] = useState<PlanFormValue | null>(null);
   const [tried, setTried] = useState(false);
 
@@ -40,7 +43,7 @@ export function PlanNewScreen({
     friend.user ? [friend.user] : [],
   );
   const value =
-    edited ?? formFromDraft({ inviteeIds: inviteId ? [inviteId] : [] }, friendUsers, zone);
+    edited ?? formFromDraft(draft ?? { inviteeIds: inviteId ? [inviteId] : [] }, friendUsers, zone);
   const problem = formProblem(value, zone);
 
   const create = useMutation({

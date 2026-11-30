@@ -1,0 +1,60 @@
+appId: app.tokuly.mobile
+name: See a friend who is free and say あそぼ！; say ひま oneself and have the friend see it
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/free-friends.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# ひま, from the plans: the friend is there with their note.
+- runFlow:
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: plans }
+- extendedWaitUntil:
+    visible: { id: "plans-screen" }
+    timeout: 15000
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: plans-free }
+- extendedWaitUntil:
+    visible: { id: "free-friend-${output.friend}" }
+    timeout: 15000
+- assertVisible: ".*${output.note}.*"
+- tapOn: { id: "free-asobo-${output.friend}" }
+- extendedWaitUntil:
+    visible: "送った"
+    timeout: 10000
+- takeScreenshot: 31-free
+
+# One's own: a word, then "今ひま".
+- tapOn: { id: "free-say" }
+- extendedWaitUntil:
+    visible: { id: "free-set" }
+    timeout: 10000
+- tapOn: { id: "free-set-note" }
+- inputText: "${output.note} too"
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- takeScreenshot: 32-free-set
+- tapOn: { id: "free-set-window-now" }
+- extendedWaitUntil:
+    visible: { id: "free-mine" }
+    timeout: 15000
+- assertVisible: ".*${output.note} too.*"
+- takeScreenshot: 33-free-mine
+
+# The friend sees it, and the あそぼ！.
+- runScript:
+    file: ../scripts/free-seen-by-friend.js
+    env:
+      FRIEND_TOKEN: ${output.friendToken}
+      ME: ${output.me}
+      NOTE: ${output.note} too

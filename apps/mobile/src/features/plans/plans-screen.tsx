@@ -22,7 +22,6 @@ const EMPTY_EMOJI: Record<Filter, string> = { upcoming: "🎈", invited: "💌",
 
 /** The rest of "あそぶ", on the web for now. */
 const WEB_TOOLS = [
-  { key: "free", label: "free.title", path: "/plans/free", Icon: CalendarHeart },
   { key: "polls", label: "tabs.polls", path: "/plans?tab=polls", Icon: Vote },
   { key: "moments", label: "tabs.moments", path: "/plans?tab=moments", Icon: Hourglass },
   { key: "calendar", label: "calendar.title", path: "/plans/calendar", Icon: CalendarDays },
@@ -89,6 +88,14 @@ export function PlansScreen() {
           body={t(`plans:plan.emptyBody.${filter}`)}
         />
       )}
+      <Section>
+        <Row
+          testID="plans-free"
+          icon={<CalendarHeart size={20} color={colors.ink} />}
+          label={t("plans:free.title")}
+          onPress={() => router.push("/plans/free")}
+        />
+      </Section>
       <Section title={t("mobile:plans.onWeb")}>
         {WEB_TOOLS.map(({ key, label, path, Icon }) => (
           <Row
