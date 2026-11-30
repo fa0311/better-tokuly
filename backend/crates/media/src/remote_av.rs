@@ -24,7 +24,12 @@
 //! `nosniff` and a sandboxing CSP, so nothing else can be made of it. The
 //! viewer's cookies and headers are not passed on; only a single
 //! `bytes=start-[end]` range is.
-use std::{ops::Bound, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    ops::Bound,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use axum::{
     Extension, Router,
@@ -68,6 +73,15 @@ const REQUESTS_PER_MINUTE_PER_CLIENT: u32 = 600;
 const HOST_REQUESTS_PER_MINUTE: u32 = 1200;
 /// Streams open at once in one API process; beyond them, `503`.
 pub(crate) const STREAM_SLOTS: usize = 64;
+/// Streams one address (per /64) may hold open at once in one process: a
+/// player needs one or two while seeking. Without it a single viewer reading
+/// slowly could hold every slot for [`STREAM_TIMEOUT`].
+const STREAMS_PER_CLIENT: usize = 4;
+/// Streams towards one site at once in one process: a site that answers a
+/// byte at a time keeps its own share busy, not everyone's.
+const STREAMS_PER_HOST: usize = 16;
+/// A stream whose server sends nothing for this long is given up.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 const ACCEPT: &str = "video/*,audio/*;q=0.9,*/*;q=0.1";
 
@@ -145,19 +159,57 @@ pub fn proxy_url(core: &Core, kind: Kind, target: &str) -> String {
     )
 }
 
-/// The streams of one API process: a guarded client and the open slots.
+/// The streams of one API process: a guarded client, the open slots, and
+/// how many of them each client and each site holds.
 pub(crate) struct Streams {
     client: reqwest::Client,
     policy: Policy,
     slots: Arc<tokio::sync::Semaphore>,
+    held: Arc<Mutex<HashMap<String, usize>>>,
 }
 
 impl Streams {
     pub(crate) fn new(policy: Policy) -> anyhow::Result<Self> {
         let client = egress::client_builder(Some(policy), STREAM_TIMEOUT)
+            .read_timeout(READ_TIMEOUT)
             .user_agent(concat!("Tokuly/", env!("CARGO_PKG_VERSION"), " (media)"))
             .build()?;
-        Ok(Self { client, policy, slots: Arc::new(tokio::sync::Semaphore::new(STREAM_SLOTS)) })
+        Ok(Self {
+            client,
+            policy,
+            slots: Arc::new(tokio::sync::Semaphore::new(STREAM_SLOTS)),
+            held: Arc::new(Mutex::new(HashMap::new())),
+        })
+    }
+
+    /// One more stream held under `key` (a client or a site), unless it
+    /// already holds `most`; given back when the hold is dropped.
+    fn hold(&self, key: String, most: usize) -> Option<Hold> {
+        let mut held = self.held.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let count = held.entry(key.clone()).or_insert(0);
+        if *count >= most {
+            return None;
+        }
+        *count += 1;
+        Some(Hold { held: self.held.clone(), key })
+    }
+}
+
+/// A stream counted against a client or a site while it is open.
+struct Hold {
+    held: Arc<Mutex<HashMap<String, usize>>>,
+    key: String,
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let mut held = self.held.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(count) = held.get_mut(&self.key) {
+            *count -= 1;
+            if *count == 0 {
+                held.remove(&self.key);
+            }
+        }
     }
 }
 
@@ -252,16 +304,25 @@ impl Media {
         let limited = |key: String, per_minute: u32| async move {
             core.cache.rate_limit(&key, per_minute, Duration::from_secs(60)).await.is_err()
         };
-        if let Some(client) = client_key(client_ip)
+        let client = client_key(client_ip);
+        if let Some(client) = &client
             && limited(format!("media:remote-av-client:{client}"), REQUESTS_PER_MINUTE_PER_CLIENT).await
         {
             return Err(Refused::Busy);
         }
-        let slot = self.streams.slots.clone().try_acquire_owned().map_err(|_| Refused::Busy)?;
         let server = format!("{}:{}", url.host_str().unwrap_or_default(), url.port_or_known_default().unwrap_or(0));
         if limited(format!("media:remote-av-host:{server}"), HOST_REQUESTS_PER_MINUTE).await {
             return Err(Refused::Busy);
         }
+        // Held while the body streams, given back when it ends or the viewer goes.
+        let held_by_client = match client {
+            Some(client) => {
+                Some(self.streams.hold(format!("client:{client}"), STREAMS_PER_CLIENT).ok_or(Refused::Busy)?)
+            }
+            None => None,
+        };
+        let held_by_host = self.streams.hold(format!("host:{server}"), STREAMS_PER_HOST).ok_or(Refused::Busy)?;
+        let slot = self.streams.slots.clone().try_acquire_owned().map_err(|_| Refused::Busy)?;
 
         let content_type = self.content_type(kind, &url).await?;
         let mut outgoing = self.streams.client.get(url.clone()).header(header::ACCEPT, ACCEPT);
@@ -309,7 +370,7 @@ impl Media {
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
         // The slot is held while the body streams; never more than the file's length.
         let body = remote.bytes_stream().scan(0u64, move |sent, chunk| {
-            let _slot = &slot;
+            let _held = (&slot, &held_by_client, &held_by_host);
             let chunk = match chunk {
                 Ok(chunk) => chunk,
                 Err(error) => return std::future::ready(Some(Err(error))),
@@ -365,6 +426,18 @@ mod tests {
             out.typed_insert(range);
             out[header::RANGE].to_str().unwrap().to_owned()
         })
+    }
+
+    #[test]
+    fn a_client_or_a_site_holds_only_its_share_of_the_streams() {
+        let streams = Streams::new(Policy::default()).unwrap();
+        let held: Vec<Hold> =
+            (0..STREAMS_PER_CLIENT).map(|_| streams.hold("client:a".into(), STREAMS_PER_CLIENT).unwrap()).collect();
+        assert!(streams.hold("client:a".into(), STREAMS_PER_CLIENT).is_none(), "its share is used up");
+        assert!(streams.hold("client:b".into(), STREAMS_PER_CLIENT).is_some(), "not another's");
+        drop(held);
+        assert!(streams.hold("client:a".into(), STREAMS_PER_CLIENT).is_some(), "given back when they end");
+        assert!(streams.held.lock().unwrap().get("client:b").is_none(), "nothing is left counted");
     }
 
     #[test]
