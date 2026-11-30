@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
 import { uniqueById, walletQueries } from "@tokuly/core/wallet";
-import { asAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
 export { asAccount };

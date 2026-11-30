@@ -1,5 +1,6 @@
 import { api } from "#/lib/api";
-import { type Account, asAccount } from "../account";
+import type { Account } from "../account";
+import { asAccount } from "../as-account";
 import { useSessionStore } from "../store";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn() }));

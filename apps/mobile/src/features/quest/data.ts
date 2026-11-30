@@ -3,7 +3,7 @@ import { type common, quest, wallet } from "@tokuly/api";
 import { localized, questQueries } from "@tokuly/core/quest";
 import { walletQueries } from "@tokuly/core/wallet";
 import { useTranslation } from "react-i18next";
-import { asAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
 export { asAccount };

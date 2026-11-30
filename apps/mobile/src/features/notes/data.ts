@@ -18,7 +18,7 @@ import {
   timelineQuery,
 } from "@tokuly/core/notes";
 import { nextCursor } from "@tokuly/core/query";
-import { asAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
 export { asAccount };

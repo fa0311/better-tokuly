@@ -4,7 +4,7 @@ import { DEFAULT_TIME_ZONE, zonedTime } from "@tokuly/core/format";
 import { loadedAssignments, schoolQueries } from "@tokuly/core/school";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import { asAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { syncClock } from "./clock";

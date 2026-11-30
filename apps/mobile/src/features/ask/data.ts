@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
 import { askKeys, boxQueries } from "@tokuly/core/ask";
-import { type Account, asAccount, currentAccount, isActive } from "#/features/session/account";
+import { type Account, currentAccount, isActive } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
 export { asAccount };

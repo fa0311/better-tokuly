@@ -6,7 +6,7 @@ import {
   type ThreadListOptions,
   uniqueById,
 } from "@tokuly/core/community";
-import { asAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
 export { asAccount };

@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { geo } from "@tokuly/api";
 import { historyQueries } from "@tokuly/core/history";
 import { type LatLng, placeKeys, placeQueries, withDismissed } from "@tokuly/core/places";
-import { asAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import {
   askForegroundAccess,
