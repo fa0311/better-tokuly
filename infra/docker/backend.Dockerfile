@@ -53,10 +53,12 @@ FROM toolchain AS build
 # `release` for the published images, `ci` for the ones CI tests against
 # (see backend/Cargo.toml).
 ARG PROFILE=release
-# Parallel Rust jobs for regular builds. The generated API compile gets a tighter cap below, since
-# its release-mode LTO can exceed the 16 GiB CI runner's memory.
+# Parallel Rust jobs for regular builds. The generated API compile gets a tighter cap below: in
+# the release profile it peaked at 14.5 GiB on the 16 GiB GitHub runner with 2 jobs and 13.8 GiB
+# with 1, and the builder needs the rest (#981). The ci profile, which leaves that crate
+# unoptimised (12.7 GiB), may pass 2.
 ARG CARGO_BUILD_JOBS=default
-ARG CARGO_BUILD_JOBS_API=2
+ARG CARGO_BUILD_JOBS_API=1
 COPY --from=planner /recipe.json /recipe.json
 RUN cargo chef cook --profile "$PROFILE" --locked -p tokuly-server --recipe-path /recipe.json
 

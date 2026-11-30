@@ -263,3 +263,9 @@ debug = false
 
 [profile.ci.package."*"]
 opt-level = 3
+
+# The generated API crate unoptimised: on the 16 GB GitHub runner its compile peaked at 14.4 GiB
+# at opt-level 1 (10:18), enough with the builder around it to run out of memory (#981); at
+# opt-level 0, 12.7 GiB and 4:00. What the tests run through it is wire encoding, not hot loops.
+[profile.ci.package.tokuly-proto]
+opt-level = 0

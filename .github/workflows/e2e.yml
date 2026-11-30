@@ -177,6 +177,7 @@ jobs:
           build-args: |
             PROFILE=ci
             CARGO_BUILD_JOBS=4
+            CARGO_BUILD_JOBS_API=2
           tags: ${{ env.REGISTRY }}/ci-backend:${{ env.TAG }}
           outputs: ${{ format(steps.plan.outputs.output, 'backend') }}
           provenance: false

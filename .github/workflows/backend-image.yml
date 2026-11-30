@@ -86,6 +86,7 @@ jobs:
           build-args: |
             PROFILE=ci
             CARGO_BUILD_JOBS=4
+            CARGO_BUILD_JOBS_API=2
           tags: ${{ steps.existing.outputs.tags }}
           push: true
           # One manifest, no attestation beside it: ci-cleanup removes untagged versions.
