@@ -474,8 +474,14 @@ export default {
   USER_BLOCKED: "ブロック中の人はフォローできないよ",
   // footprints
   FOOTPRINTS_PRIVATE: "このあしあとは公開されていません",
+  IMPORT_FINISHED: "このインポートはもう終わっているよ。取り消すなら「元に戻す」をえらんでね",
+  IMPORT_RUNNING: "いまインポート中だよ。終わるまで待ってね",
+  IMPORT_TOO_LARGE: "いちどに読み込めるデータの量をこえています。期間をわけて書き出してみてね",
   INVALID_BOUNDS: "マップの範囲が正しくありません",
   REGION_NOT_FOUND: "このエリアは見つかりませんでした",
+  SUGGESTION_NOT_FOUND: "この候補はもう見つからないよ",
+  UNSUPPORTED_IMPORT_FORMAT:
+    "位置情報の履歴が見つからなかったよ。Google のタイムラインか GPX のファイルをえらんでね",
   // history
   HISTORY_UNAVAILABLE:
     "いまは履歴を操作できないみたい。何も消えていないので、少し待ってからためしてね",
@@ -530,6 +536,9 @@ export default {
   OVERLAY_SETTINGS_INVALID: "ウィジェットの設定に使えない値があります",
   POLL_ALREADY_OPEN: "いまのアンケートが終わってから、次をはじめてね",
   POLL_OPTION_INVALID: "その選択肢はえらべません",
+  RAID_LIMIT_REACHED: "この配信は1時間に受けられるレイドの上限に達しました。少し待ってね",
+  RAID_POLICY_INVALID: "レイドを受けつける相手をえらんでね",
+  RAID_REFUSED: "この配信はいま、あなたからのレイドを受けつけていません",
   RAID_SELF: "じぶんの配信にはレイドできません",
   RAID_TARGET_NOT_FOUND: "レイド先の配信が見つかりません",
   RAID_TARGET_NOT_LIVE: "レイド先はもう配信を終えています",

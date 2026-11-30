@@ -71,7 +71,8 @@ mod workers;
 pub use config::FederationConfig;
 pub use delivery::DELIVER_JOB;
 pub use notes::{
-    PublicNote, PublicNotes, RemoteAuthor, RemoteImage, RemoteMedia, RemoteMediaKind, RemotePost, RemoteTimeline,
+    PublicNote, PublicNotes, RemoteAuthor, RemoteEmoji, RemoteImage, RemoteMedia, RemoteMediaKind, RemotePost,
+    RemoteTimeline,
 };
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).

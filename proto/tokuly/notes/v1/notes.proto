@@ -283,6 +283,9 @@ message RemoteOrigin {
   // Its videos and recordings, streamed by this server (never loaded from
   // the other one). With `images`, at most 4 attachments in the post's order.
   repeated RemoteMedia media = 6;
+  // The custom emoji of the author's display name (`Note.author`): drawn
+  // where `:name:` appears in it. In the text they are `TextEmoji` already.
+  repeated TextEmoji author_emojis = 7;
 }
 
 // A picture of a post from another server.

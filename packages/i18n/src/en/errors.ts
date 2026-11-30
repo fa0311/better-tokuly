@@ -475,8 +475,13 @@ export default {
   USER_BLOCKED: "You can't follow someone you blocked",
   // footprints
   FOOTPRINTS_PRIVATE: "These footprints are not shown",
+  IMPORT_FINISHED: "This import has already ended. To take it back, choose Undo",
+  IMPORT_RUNNING: "An import is still running. Wait until it finishes",
+  IMPORT_TOO_LARGE: "That is more data than one import takes. Try exporting a shorter period",
   INVALID_BOUNDS: "The map area is not valid",
   REGION_NOT_FOUND: "That area was not found",
+  SUGGESTION_NOT_FOUND: "That suggestion isn't here any more",
+  UNSUPPORTED_IMPORT_FORMAT: "No location history was found. Choose a Google Timeline or GPX file",
   // history
   HISTORY_UNAVAILABLE:
     "History cannot be changed right now. Nothing was deleted; try again in a little while",
@@ -531,6 +536,9 @@ export default {
   OVERLAY_SETTINGS_INVALID: "A widget setting has a value that can't be used",
   POLL_ALREADY_OPEN: "Wait for the open poll to end before starting the next",
   POLL_OPTION_INVALID: "That option can't be chosen",
+  RAID_LIMIT_REACHED: "This stream has taken as many raids as it can this hour. Try again later",
+  RAID_POLICY_INVALID: "Choose who may raid your streams",
+  RAID_REFUSED: "This stream isn't taking raids from you right now",
   RAID_SELF: "You can't raid your own stream",
   RAID_TARGET_NOT_FOUND: "The stream to raid can't be found",
   RAID_TARGET_NOT_LIVE: "The stream to raid is no longer on air",

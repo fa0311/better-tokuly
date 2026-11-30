@@ -39,6 +39,10 @@ const FILES: Record<string, [string, Buffer]> = {
     readFileSync(new URL("./fixtures/remote-photo.jpg", import.meta.url)),
   ],
   "/clip.mp4": ["video/mp4", readFileSync(new URL("./fixtures/remote-clip.mp4", import.meta.url))],
+  "/emoji.png": [
+    "image/png",
+    readFileSync(new URL("./fixtures/remote-emoji.png", import.meta.url)),
+  ],
 };
 
 export async function startFediverse(apiUrl: string, appHost: string): Promise<Fediverse> {
@@ -83,11 +87,23 @@ export async function startFediverse(apiUrl: string, appHost: string): Promise<F
           id: actor(name[1]),
           type: "Person",
           preferredUsername: name[1],
-          name: `${name[1]} 🌏`,
+          name: `${name[1]} :sunset: 🌏`,
           summary: "<p>ほかのサーバーから<script>alert(1)</script>こんにちは</p>",
           inbox: `${actor(name[1])}/inbox`,
           url: `${base}/@${name[1]}`,
           icon: { type: "Image", mediaType: "image/jpeg", url: `${base}/avatar.jpg` },
+          image: { type: "Image", mediaType: "image/jpeg", url: `${base}/photo.jpg` },
+          attachment: [
+            { type: "PropertyValue", name: "好きなもの", value: "夕焼け :sunset:" },
+            {
+              type: "PropertyValue",
+              name: "Web",
+              value: '<a href="https://example.org/">example.org</a>',
+            },
+          ],
+          tag: [
+            { type: "Emoji", name: ":sunset:", icon: { type: "Image", url: `${base}/emoji.png` } },
+          ],
           publicKey: {
             id: `${actor(name[1])}#main-key`,
             owner: actor(name[1]),

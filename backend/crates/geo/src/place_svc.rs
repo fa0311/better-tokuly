@@ -23,6 +23,7 @@ use crate::{
     Geo,
     fanout::VisitNews,
     geocode::Gazetteer,
+    imports,
     math::{self, Point},
     places::{self, FRIENDS, LABEL_CUSTOM, MAX_PLACES, PLACE_COLUMNS, PRIVATE, PUBLIC, PlaceRow, photo_holder},
     suggest,
@@ -97,7 +98,7 @@ fn parse_photon(body: &serde_json::Value) -> Vec<PhotonHit> {
         .collect()
 }
 
-fn suggestion_name(label: PlaceLabel, locality: &str, ja: bool) -> String {
+pub(crate) fn suggestion_name(label: PlaceLabel, locality: &str, ja: bool) -> String {
     match (label, ja) {
         (PlaceLabel::PLACE_LABEL_HOME, true) => "自宅".to_owned(),
         (PlaceLabel::PLACE_LABEL_HOME, false) => "Home".to_owned(),
@@ -286,6 +287,10 @@ impl PlaceService for Geo {
             };
             if let Some((asset_id, _)) = &photo {
                 assets::attach(&mut *tx, *asset_id, &photo_holder(place.id)).await?;
+            }
+            // The import suggestion this place confirms goes with it, or the place is not made.
+            if let Some(suggestion_id) = parse_opt_id(&req.suggestion_id)? {
+                imports::retire_suggestion(&mut tx, owner, suggestion_id, imports::SUGGESTION_CONFIRMED).await?;
             }
             self.adopt_visits(&mut tx, &place).await?;
             self.index_place(&mut tx, &place, false).await?;
@@ -560,6 +565,24 @@ impl PlaceService for Geo {
         .await
     }
 
+    // Import suggestions arrive with the import itself (#952, PR 3); until
+    // then there is none to dismiss, the caller's or anyone else's.
+    async fn dismiss_place_suggestion(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, DismissPlaceSuggestionRequest>,
+    ) -> ServiceResult<DismissPlaceSuggestionResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let suggestion_id = parse_id(request.suggestion_id)?;
+            let mut tx = self.core.db.begin().await?;
+            imports::retire_suggestion(&mut tx, user_id, suggestion_id, imports::SUGGESTION_DISMISSED).await?;
+            tx.commit().await?;
+            ok(DismissPlaceSuggestionResponse::default())
+        })
+        .await
+    }
+
     async fn list_place_suggestions(
         &self,
         ctx: RequestContext,
@@ -584,9 +607,11 @@ impl PlaceService for Geo {
                         suggested_label: suggestion.label.into(),
                         visit_count: suggestion.cluster.visit_count as i32,
                         total_seconds: suggestion.cluster.total_seconds,
+                        source: PlaceSuggestionSource::PLACE_SUGGESTION_SOURCE_STAYS.into(),
                         ..Default::default()
                     }
                 })
+                .chain(self.import_suggestions(user_id, ja).await?)
                 .collect();
             ok(ListPlaceSuggestionsResponse { suggestions, ..Default::default() })
         })

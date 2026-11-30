@@ -19,6 +19,14 @@ grep -q 'REAL=' "$HOME/.cargo/bin/sccache" 2>/dev/null && ok "~/.cargo/bin/sccac
 max=$("$HOME/.cargo/bin/sccache" --show-stats 2>/dev/null | awk '/Max cache size/{print $4,$5}')
 case "$max" in "30 GiB") ok "sccache cache limit $max";; *) bad "sccache cache limit '${max:-unknown}', expected 30 GiB";; esac
 
+# Android builds: one at a time (a Gradle lock) and at most 6 native compilers each (ninja wrapped).
+# A CMake version Gradle or sdkmanager installs later comes with an unwrapped ninja.
+cmp -s "$HOME/.gradle/init.d/one-android-build.gradle" "$(dirname "$(readlink -f "$0")")/one-android-build.gradle" && ok "Gradle builds take the machine-wide lock" || bad "~/.gradle/init.d/one-android-build.gradle missing or not the repository's: run setup-android.sh"
+for n in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"/android/cmake/*/bin/ninja; do
+  [ -f "$n" ] || continue
+  grep -q NINJA_JOBS "$n" 2>/dev/null && [ -x "$n.real" ] && ok "ninja capped: $n" || bad "ninja not capped: $n (run setup-android.sh)"
+done
+
 # Is it used? Every real compilation (`rustc --crate-name ...`) must run under sccache: its
 # parent is the sccache server (or the gate's flock). Probes from build scripts (`rustc -vV`,
 # autocfg) have no --crate-name of a workspace crate and are ignored.
@@ -44,7 +52,8 @@ pkg-config --exists webkit2gtk-4.1 libsoup-3.0 dbus-1 && ok "Tauri build deps in
 pgrep -f 'memguard.sh' >/dev/null && ok "memguard running" || bad "memguard not running (see docs/agents/machine.md)"
 pgrep -f 'diskguard.sh' >/dev/null && ok "diskguard running" || bad "diskguard not running"
 
-# The prepaid API key (claude-api wrapper): private file, spending under the cap, never in the repo.
+# The prepaid API key file: no longer used (no Fable, rules.md 11/30), but while it is on disk it stays
+# private and out of the repo.
 key="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/secrets/anthropic-api-key"
 if [ -f "$key" ]; then
   [ "$(stat -c %a "$key")" = 600 ] && ok "API key file is private (600)" || bad "API key file mode is $(stat -c %a "$key"), expected 600"
@@ -62,6 +71,11 @@ else bad "/dev/kvm missing or not writable: check the agent container's compose 
 [ -x "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/emulator/emulator" ] && [ -x "$HOME/.maestro/bin/maestro" ] \
   && ok "Android SDK, emulator and Maestro installed (tools/agent/android.sh)" \
   || bad "Android tooling missing ($TOKULY_DEV_HOME/android, ~/.maestro)"
+# One emulator for every agent: adb and maestro wait for its lock (machine/emulator-lock).
+for program in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/platform-tools/adb" "$HOME/.maestro/bin/maestro"; do
+  cmp -s "$program" "$(dirname "$(readlink -f "$0")")/emulator-lock" && [ -x "$program.real" ] \
+    && ok "${program##*/} takes the emulator's lock" || bad "${program##*/} is not wrapped by emulator-lock: run setup-android.sh"
+done
 note "emulator: $("${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/android.sh" status 2>/dev/null | head -1)"
 note "virtualisation: $(systemd-detect-virt 2>/dev/null || echo unknown)"
 exit $fail
