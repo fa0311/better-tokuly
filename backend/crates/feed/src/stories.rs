@@ -132,8 +132,8 @@ impl Feed {
     async fn reels_to_proto(&self, reader: &Reader, reels: &[Reel]) -> AppResult<Vec<MapStoryReel>> {
         let rows: Vec<&ActivityRow> = reels.iter().flat_map(|reel| reel.items.iter().map(|(row, _)| row)).collect();
         let people = self.people_of(&rows).await?;
-        let precise = self.precise_geo_companions(reader, &rows).await?;
-        Ok(reels.iter().map(|reel| reel_to_proto(reel, reader, &people, &precise)).collect())
+        let visible = self.visible_geo_companions(&rows).await?;
+        Ok(reels.iter().map(|reel| reel_to_proto(reel, reader, &people, &visible)).collect())
     }
 }
 
@@ -141,7 +141,7 @@ fn reel_to_proto(
     reel: &Reel,
     reader: &Reader,
     people: &HashMap<Uuid, UserSummary>,
-    precise: &HashSet<Uuid>,
+    visible: &HashSet<Uuid>,
 ) -> MapStoryReel {
     let latest = reel.latest();
     MapStoryReel {
@@ -150,7 +150,7 @@ fn reel_to_proto(
             .items
             .iter()
             .map(|(row, seen)| MapStoryItem {
-                activity: to_activity(row, reader, people, None, Some(precise)).into(),
+                activity: to_activity(row, reader, people, None, Some(visible)).into(),
                 seen: *seen,
                 ..Default::default()
             })

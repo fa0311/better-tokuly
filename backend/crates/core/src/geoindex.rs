@@ -95,23 +95,28 @@ pub async fn sees_precisely(cache: &Cache, owner: Uuid, viewer: Uuid) -> AppResu
     Ok(seen_precisely(cache, &[owner], viewer).await?.contains(&owner))
 }
 
-/// The owners among `owners` whose rules let `viewer` see their precise
-/// location right now, whether or not a live position exists. Use this for
-/// facts derived from a position (who was tagged as being somewhere);
-/// [`seen_precisely`] is for the live position itself.
-pub async fn seen_precisely_by_rules(cache: &Cache, owners: &[Uuid], viewer: Uuid) -> AppResult<HashSet<Uuid>> {
+/// The owners among `owners` who are not hiding their precise location
+/// from anyone right now, whether or not a live position exists. Use this
+/// for facts derived from a position that are stored once for every viewer
+/// (who was tagged as being somewhere); [`seen_precisely`] is for the live
+/// position itself.
+pub async fn visible_to_everyone_by_rules(cache: &Cache, owners: &[Uuid]) -> AppResult<HashSet<Uuid>> {
     if owners.is_empty() {
         return Ok(HashSet::new());
     }
     let keys: Vec<String> = owners.iter().map(|owner| sight_key(*owner)).collect();
     let rules: Vec<Option<Vec<u8>>> = redis::cmd("MGET").arg(&keys).query_async(&mut cache.conn()).await?;
     let now_ms = Utc::now().timestamp_millis();
+    let hidden = |sight: &Sight| {
+        sight.everyone.is_some_and(|rule| rule.active(now_ms) && !rule.precise)
+            || sight.overrides.values().any(|rule| rule.active(now_ms) && !rule.precise)
+    };
     Ok(owners
         .iter()
         .zip(&rules)
         .filter(|(_, rule)| {
             let sight = rule.as_deref().and_then(|bytes| serde_json::from_slice::<Sight>(bytes).ok());
-            sight.is_none_or(|sight| sight.precise_for(viewer, now_ms))
+            sight.is_none_or(|sight| !hidden(&sight))
         })
         .map(|(owner, _)| *owner)
         .collect())

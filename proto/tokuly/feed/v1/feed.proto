@@ -94,7 +94,8 @@ message Activity {
   tokuly.common.v1.SubjectRef subject = 6;
   // Other people involved (e.g. the friend who was bumped). People hidden
   // from the caller by a block are left out. In a location entry, someone
-  // whose precise location the caller may not see is left out too.
+  // hiding their precise location is left out for everyone but the actor
+  // and that person.
   repeated tokuly.common.v1.UserSummary with_users = 7;
   // One-line description in the caller's language, shown as-is by clients
   // that have no template of their own for `kind`.

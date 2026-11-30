@@ -684,7 +684,7 @@ async fn only_so_many_kinds_can_be_hidden() {
 }
 
 #[tokio::test]
-async fn a_geo_companion_is_shown_only_to_friends_who_see_them_precisely() {
+async fn a_geo_companion_in_ghost_mode_is_shown_only_to_the_tagger_and_the_tagged() {
     use tokuly_core::geoindex::{self, Sight, SightRule};
 
     let ctx = start().await;
@@ -712,7 +712,10 @@ async fn a_geo_companion_is_shown_only_to_friends_who_see_them_precisely() {
 
     let feed = ctx.friends_feed(&dave).await;
     let shown = feed.iter().find(|card| head_of(card) == visit.to_string()).expect("the visit itself remains");
-    assert_eq!(shown.activity.as_option().unwrap().with_users[0].id, bob.id.to_string(), "others still see the tag");
+    assert!(
+        shown.activity.as_option().unwrap().with_users.is_empty(),
+        "the tag is left out for other friends too while anyone is hidden"
+    );
 
     let own =
         ctx.my_log(&alice).await.into_iter().find(|activity| activity.id == visit.to_string()).expect("own entry");
@@ -723,5 +726,14 @@ async fn a_geo_companion_is_shown_only_to_friends_who_see_them_precisely() {
         shown.activity.as_option().unwrap().with_users[0].id,
         bob.id.to_string(),
         "the tagged person sees their own tag"
+    );
+
+    geoindex::set_sight(&ctx.app.core.cache, bob.id, &Sight::default()).await.unwrap();
+    let feed = ctx.friends_feed(&dave).await;
+    let shown = feed.iter().find(|card| head_of(card) == visit.to_string()).expect("the visit itself remains");
+    assert_eq!(
+        shown.activity.as_option().unwrap().with_users[0].id,
+        bob.id.to_string(),
+        "the tag returns when ghost mode ends"
     );
 }

@@ -12,7 +12,7 @@
 //!   person it is about or as one of the people it names) is left out
 //!   ([`push_not_involving`]), because its summary carries that person's name;
 //! - location sharing: a geo entry keeps the people it names, except that a
-//!   companion whose precise location the reader may not see is left out for
+//!   companion hiding their precise location from anyone is left out for
 //!   everyone but the actor and that companion.
 //!
 //! Nothing is fanned out, so friendships, blocks and preferences that change
@@ -406,14 +406,10 @@ impl Feed {
         tokuly_identity::summaries(&self.core, &ids).await
     }
 
-    /// The companions of geo entries whose rules let the reader see their
-    /// precise location right now. The actor and the tagged person are
+    /// The companions of geo entries who are not hiding their precise
+    /// location from anyone right now. The actor and the tagged person are
     /// exceptions in [`to_activity`].
-    pub(crate) async fn precise_geo_companions(
-        &self,
-        reader: &Reader,
-        rows: &[&ActivityRow],
-    ) -> AppResult<HashSet<Uuid>> {
+    pub(crate) async fn visible_geo_companions(&self, rows: &[&ActivityRow]) -> AppResult<HashSet<Uuid>> {
         let mut ids: Vec<Uuid> = rows
             .iter()
             .filter(|row| is_geo_kind(&row.kind))
@@ -421,7 +417,7 @@ impl Feed {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        geoindex::seen_precisely_by_rules(&self.core.cache, &ids, reader.viewer.unwrap_or_default()).await
+        geoindex::visible_to_everyone_by_rules(&self.core.cache, &ids).await
     }
 
     /// Entries as API messages, in the reader's language. `own_hidden_kinds`
@@ -435,8 +431,8 @@ impl Feed {
     ) -> AppResult<Vec<Activity>> {
         let refs: Vec<&ActivityRow> = rows.iter().collect();
         let people = self.people_of(&refs).await?;
-        let precise = self.precise_geo_companions(reader, &refs).await?;
-        Ok(rows.iter().map(|row| to_activity(row, reader, &people, own_hidden_kinds, Some(&precise))).collect())
+        let visible = self.visible_geo_companions(&refs).await?;
+        Ok(rows.iter().map(|row| to_activity(row, reader, &people, own_hidden_kinds, Some(&visible))).collect())
     }
 }
 
@@ -450,7 +446,7 @@ pub(crate) fn to_activity(
     reader: &Reader,
     people: &HashMap<Uuid, UserSummary>,
     own_hidden_kinds: Option<&[String]>,
-    precise_companions: Option<&HashSet<Uuid>>,
+    visible_companions: Option<&HashSet<Uuid>>,
 ) -> Activity {
     let subject = match (row.subject_type, row.subject_id) {
         (Some(subject_type), Some(id)) => {
@@ -470,7 +466,7 @@ pub(crate) fn to_activity(
             !is_geo_kind(&row.kind)
                 || reader.viewer == Some(row.user_id)
                 || reader.viewer == Some(**id)
-                || precise_companions.is_none_or(|precise| precise.contains(*id))
+                || visible_companions.is_none_or(|visible| visible.contains(*id))
         })
         .filter_map(|id| people.get(id).cloned())
         .collect();
