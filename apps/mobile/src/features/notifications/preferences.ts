@@ -1,4 +1,9 @@
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { type Api, create, notify } from "@tokuly/api";
 import { notifyKeys } from "@tokuly/core/notifications";
 import { Alert } from "react-native";
@@ -7,6 +12,26 @@ import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
 const preferencesService = (from: Api) => from.service(notify.PreferencesService);
+
+/** People whose notifications never arrive, most recently muted first. */
+export function useMutedUsers() {
+  return useInfiniteQuery({
+    queryKey: notifyKeys.muted,
+    queryFn: ({ pageParam, signal }) =>
+      preferencesService(api()).listMutedUsers(
+        { page: { cursor: pageParam, limit: 30 } },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.page?.nextCursor || undefined,
+  });
+}
+
+/** Lets one person's notifications reach the caller again. */
+export async function unmuteUser(query: QueryClient, userId: string): Promise<void> {
+  await preferencesService(api()).unmuteUser({ userId });
+  await query.invalidateQueries({ queryKey: notifyKeys.muted });
+}
 
 /** The account's notification preferences: categories, quiet hours, the pause, what pushes show. */
 export function usePreferences() {

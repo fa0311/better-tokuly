@@ -1,0 +1,50 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { api } from "#/lib/api";
+import { testQueryClient } from "#/testing/query";
+import { MutedUsersScreen } from "../muted-users-screen";
+
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+
+const user = (id: string) => ({ id, handle: id, displayName: id.toUpperCase(), deleted: false });
+
+function service() {
+  const calls: { method: string; request: unknown }[] = [];
+  let users = [
+    { user: user("aoi"), mutedAt: { seconds: 1n, nanos: 0 } },
+    { user: user("ren"), mutedAt: { seconds: 2n, nanos: 0 } },
+  ];
+  const object = {
+    service: () => ({
+      listMutedUsers: async () => ({ users, page: {} }),
+      unmuteUser: async (request: { userId: string }) => {
+        calls.push({ method: "unmuteUser", request });
+        users = users.filter((entry) => entry.user?.id !== request.userId);
+        return {};
+      },
+    }),
+  };
+  jest.mocked(api).mockReturnValue(object as never);
+  return calls;
+}
+
+describe("muted users settings", () => {
+  it("lists muted users and lets their notifications through again", async () => {
+    const calls = service();
+    await render(
+      <QueryClientProvider client={testQueryClient()}>
+        <MutedUsersScreen />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("AOI")).toBeOnTheScreen();
+    expect(screen.getByText("REN")).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("unmute-aoi"));
+
+    await waitFor(() =>
+      expect(calls).toEqual([{ method: "unmuteUser", request: { userId: "aoi" } }]),
+    );
+    await waitFor(() => expect(screen.queryByText("AOI")).toBeNull());
+    expect(screen.getByText("REN")).toBeOnTheScreen();
+  });
+});
