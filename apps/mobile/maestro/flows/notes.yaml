@@ -90,3 +90,23 @@ env:
     visible: ${output.mine}
     timeout: 15000
 - assertVisible: { id: "note-poll" }
+
+# My own note can be edited in the app; the first words stay in its history.
+- tapOn: ${output.mine}
+- extendedWaitUntil:
+    visible: { id: "note-screen" }
+    timeout: 15000
+- tapOn: { id: "note-more" }
+- tapOn: { id: "sheet-edit" }
+- tapOn: { id: "note-edit-text" }
+- inputText: ${output.edited}
+- tapOn: { id: "note-edit-save" }
+- extendedWaitUntil:
+    visible: ${output.edited}
+    timeout: 15000
+- tapOn: { id: "note-more" }
+- tapOn: { id: "sheet-history" }
+- extendedWaitUntil:
+    visible: { id: "note-history-1" }
+    timeout: 15000
+- assertVisible: ${output.mine}

@@ -50,3 +50,4 @@ output.me = me.handle;
 output.friendNote = text;
 output.reply = `行く行く！ ${me.handle.slice(-4)}`;
 output.mine = `今日の帰り道 ${me.handle.slice(-4)}`;
+output.edited = `今日の帰り道、最高だった ${me.handle.slice(-4)}`;
