@@ -95,6 +95,28 @@ pub async fn sees_precisely(cache: &Cache, owner: Uuid, viewer: Uuid) -> AppResu
     Ok(seen_precisely(cache, &[owner], viewer).await?.contains(&owner))
 }
 
+/// The owners among `owners` whose rules let `viewer` see their precise
+/// location right now, whether or not a live position exists. Use this for
+/// facts derived from a position (who was tagged as being somewhere);
+/// [`seen_precisely`] is for the live position itself.
+pub async fn seen_precisely_by_rules(cache: &Cache, owners: &[Uuid], viewer: Uuid) -> AppResult<HashSet<Uuid>> {
+    if owners.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let keys: Vec<String> = owners.iter().map(|owner| sight_key(*owner)).collect();
+    let rules: Vec<Option<Vec<u8>>> = redis::cmd("MGET").arg(&keys).query_async(&mut cache.conn()).await?;
+    let now_ms = Utc::now().timestamp_millis();
+    Ok(owners
+        .iter()
+        .zip(&rules)
+        .filter(|(_, rule)| {
+            let sight = rule.as_deref().and_then(|bytes| serde_json::from_slice::<Sight>(bytes).ok());
+            sight.is_none_or(|sight| sight.precise_for(viewer, now_ms))
+        })
+        .map(|(owner, _)| *owner)
+        .collect())
+}
+
 /// The owners among `owners` whose precise location `viewer` sees right now
 /// ([`sees_precisely`] for each), in one round trip.
 pub async fn seen_precisely(cache: &Cache, owners: &[Uuid], viewer: Uuid) -> AppResult<HashSet<Uuid>> {

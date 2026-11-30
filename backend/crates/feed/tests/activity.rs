@@ -682,3 +682,46 @@ async fn only_so_many_kinds_can_be_hidden() {
             .unwrap();
     assert_eq!(stored, vec!["custom", "one.more"]);
 }
+
+#[tokio::test]
+async fn a_geo_companion_is_shown_only_to_friends_who_see_them_precisely() {
+    use tokuly_core::geoindex::{self, Sight, SightRule};
+
+    let ctx = start().await;
+    let (alice, bob, carol, dave) = (
+        ctx.app.user("alice").await,
+        ctx.app.user("bob").await,
+        ctx.app.user("carol").await,
+        ctx.app.user("dave").await,
+    );
+    for friend in [&bob, &carol, &dave] {
+        ctx.befriend(&alice, friend).await;
+    }
+    let visit =
+        ctx.record(entry(&alice, "geo.visit", ActivityAudience::Friends).with([bob.id]).at(35.66, 139.70), 3).await;
+    let feed = ctx.friends_feed(&carol).await;
+    assert_eq!(feed[0].activity.as_option().unwrap().with_users.len(), 1, "precise by default");
+
+    let mut hidden_from_carol = Sight::default();
+    hidden_from_carol.overrides.insert(carol.id, SightRule { precise: false, until_ms: None });
+    geoindex::set_sight(&ctx.app.core.cache, bob.id, &hidden_from_carol).await.unwrap();
+
+    let feed = ctx.friends_feed(&carol).await;
+    let shown = feed.iter().find(|card| head_of(card) == visit.to_string()).expect("the visit itself remains");
+    assert!(shown.activity.as_option().unwrap().with_users.is_empty(), "the ghost's tag is left out");
+
+    let feed = ctx.friends_feed(&dave).await;
+    let shown = feed.iter().find(|card| head_of(card) == visit.to_string()).expect("the visit itself remains");
+    assert_eq!(shown.activity.as_option().unwrap().with_users[0].id, bob.id.to_string(), "others still see the tag");
+
+    let own =
+        ctx.my_log(&alice).await.into_iter().find(|activity| activity.id == visit.to_string()).expect("own entry");
+    assert_eq!(own.with_users[0].id, bob.id.to_string(), "the tagger keeps their own log complete");
+    let tagged_feed = ctx.friends_feed(&bob).await;
+    let shown = tagged_feed.iter().find(|card| head_of(card) == visit.to_string()).expect("shown to the tagged friend");
+    assert_eq!(
+        shown.activity.as_option().unwrap().with_users[0].id,
+        bob.id.to_string(),
+        "the tagged person sees their own tag"
+    );
+}

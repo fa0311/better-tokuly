@@ -187,13 +187,20 @@ impl Feed {
             .flat_map(|burst| std::iter::once(&burst.head).chain(burst.older.iter().take(CARD_MORE)))
             .collect();
         let people = self.people_of(&shown).await?;
+        let precise = self.precise_geo_companions(reader, &shown).await?;
+        let precise = Some(&precise);
         Ok(bursts
             .iter()
             .map(|burst| ActivityCard {
                 r#type: kinds::card_type(&burst.head.kind, burst.head.subject_type).into(),
-                activity: to_activity(&burst.head, reader, &people, None).into(),
+                activity: to_activity(&burst.head, reader, &people, None, precise).into(),
                 count: 1 + burst.older.len() as i32,
-                more: burst.older.iter().take(CARD_MORE).map(|row| to_activity(row, reader, &people, None)).collect(),
+                more: burst
+                    .older
+                    .iter()
+                    .take(CARD_MORE)
+                    .map(|row| to_activity(row, reader, &people, None, precise))
+                    .collect(),
                 ..Default::default()
             })
             .collect())

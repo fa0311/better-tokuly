@@ -5,7 +5,10 @@
 //! hours that the reader may see). The only state is which items a viewer has
 //! watched (`map_story_views`), and that is private to the viewer: no event,
 //! notification or counter tells the author.
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, QueryBuilder};
@@ -129,11 +132,17 @@ impl Feed {
     async fn reels_to_proto(&self, reader: &Reader, reels: &[Reel]) -> AppResult<Vec<MapStoryReel>> {
         let rows: Vec<&ActivityRow> = reels.iter().flat_map(|reel| reel.items.iter().map(|(row, _)| row)).collect();
         let people = self.people_of(&rows).await?;
-        Ok(reels.iter().map(|reel| reel_to_proto(reel, reader, &people)).collect())
+        let precise = self.precise_geo_companions(reader, &rows).await?;
+        Ok(reels.iter().map(|reel| reel_to_proto(reel, reader, &people, &precise)).collect())
     }
 }
 
-fn reel_to_proto(reel: &Reel, reader: &Reader, people: &HashMap<Uuid, UserSummary>) -> MapStoryReel {
+fn reel_to_proto(
+    reel: &Reel,
+    reader: &Reader,
+    people: &HashMap<Uuid, UserSummary>,
+    precise: &HashSet<Uuid>,
+) -> MapStoryReel {
     let latest = reel.latest();
     MapStoryReel {
         user: tokuly_identity::users::pick(people, reel.user_id).into(),
@@ -141,7 +150,7 @@ fn reel_to_proto(reel: &Reel, reader: &Reader, people: &HashMap<Uuid, UserSummar
             .items
             .iter()
             .map(|(row, seen)| MapStoryItem {
-                activity: to_activity(row, reader, people, None).into(),
+                activity: to_activity(row, reader, people, None, Some(precise)).into(),
                 seen: *seen,
                 ..Default::default()
             })
