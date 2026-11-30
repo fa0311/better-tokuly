@@ -4,7 +4,7 @@ import { playlistTitle, videoKeys } from "@tokuly/core/video";
 import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { create } from "zustand";
 import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -71,31 +71,34 @@ function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone():
   return (
     <View className="flex-shrink gap-1">
       <Text className="px-4 pb-2 text-lg font-black text-ink">{t("save.title")}</Text>
-      {playlists.isPending ? (
-        <Spinner />
-      ) : (
-        playlists.data
-          ?.filter((playlist) => playlist.kind !== video.PlaylistKind.LIKED)
-          .map((playlist) => (
-            <Pressable
-              key={playlist.id}
-              testID={`save-to-${playlist.shortId || playlist.id}`}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: playlist.containsVideo }}
-              onPress={() => void toggle(playlist)}
-              className="flex-row items-center gap-3 rounded-2xl px-4 py-3 active:bg-surface-2"
-            >
-              <View
-                className={`size-6 items-center justify-center rounded-md border-2 border-ink ${playlist.containsVideo ? "bg-brand" : ""}`}
+      {/* The rows scroll, so the new playlist's field stays in view when the keyboard leaves less room. */}
+      <ScrollView contentContainerClassName="gap-1" keyboardShouldPersistTaps="handled">
+        {playlists.isPending ? (
+          <Spinner />
+        ) : (
+          playlists.data
+            ?.filter((playlist) => playlist.kind !== video.PlaylistKind.LIKED)
+            .map((playlist) => (
+              <Pressable
+                key={playlist.id}
+                testID={`save-to-${playlist.shortId || playlist.id}`}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: playlist.containsVideo }}
+                onPress={() => void toggle(playlist)}
+                className="flex-row items-center gap-3 rounded-2xl px-4 py-3 active:bg-surface-2"
               >
-                {playlist.containsVideo ? <Check color={colors["on-brand"]} size={16} /> : null}
-              </View>
-              <Text numberOfLines={1} className="flex-1 text-base font-bold text-ink">
-                {playlistTitle(playlist, t)}
-              </Text>
-            </Pressable>
-          ))
-      )}
+                <View
+                  className={`size-6 items-center justify-center rounded-md border-2 border-ink ${playlist.containsVideo ? "bg-brand" : ""}`}
+                >
+                  {playlist.containsVideo ? <Check color={colors["on-brand"]} size={16} /> : null}
+                </View>
+                <Text numberOfLines={1} className="flex-1 text-base font-bold text-ink">
+                  {playlistTitle(playlist, t)}
+                </Text>
+              </Pressable>
+            ))
+        )}
+      </ScrollView>
       <View className="flex-row items-center gap-2 border-line border-t px-3 pt-3">
         <TextInput
           testID="save-new-title"
