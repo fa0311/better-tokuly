@@ -75,12 +75,17 @@ function reroll(missionId, token) {
     body: JSON.stringify({ missionId }),
   });
   if (response.ok) return json(response.body).mission;
-  if (response.status === 400 && json(response.body).code === "failed_precondition") return null;
+  if (response.status === 400 && json(response.body).code === "failed_precondition") {
+    refused = response.body;
+    return null;
+  }
   throw new Error(`RerollMission: ${response.status} ${response.body}`);
 }
 
 let me;
 let mission;
+// The last refusal, for the failure below should no player draw a mission.
+let refused = "";
 const drawUntil = Date.now() + 60000;
 while (!mission && Date.now() < drawUntil) {
   me = signUp("me");
@@ -93,7 +98,8 @@ while (!mission && Date.now() < drawUntil) {
   // Maestro's scripts have no timers: a short pause before the next player.
   if (!mission) for (const until = Date.now() + 1000; Date.now() < until; );
 }
-if (!mission) throw new Error("no new player drew a mission this script can finish");
+if (!mission)
+  throw new Error(`no new player drew a mission this script can finish (last refusal: ${refused})`);
 RECIPES[mission.key](me);
 
 // Progress is counted from the events the recipe caused, a moment later (later still on a
