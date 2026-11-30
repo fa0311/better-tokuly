@@ -10,6 +10,11 @@ import { EditNoteSheet, HistorySheet } from "../edit-sheet";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+let mockActive = true;
+jest.mock("#/features/session/account", () => ({
+  currentAccount: () => ({ userId: "me" }),
+  isActive: () => mockActive,
+}));
 
 const note = create(notes.NoteSchema, {
   id: "n1",
@@ -51,6 +56,7 @@ function show(children: ReactNode) {
 
 beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
 afterEach(() => {
+  mockActive = true;
   jest.clearAllMocks();
   jest.restoreAllMocks();
 });
@@ -70,6 +76,19 @@ describe("editing a note", () => {
       attachmentDetails: [{ assetId: "a1", altText: "ねこ", sensitive: false }],
     });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("shows nothing of a save under an account that took over meanwhile", async () => {
+    const sent = notesOf();
+    const onClose = jest.fn();
+    await show(<EditNoteSheet note={note} onClose={onClose} />);
+    await fireEvent.changeText(screen.getByTestId("note-edit-text"), "おはよう!");
+    mockActive = false;
+    await fireEvent.press(screen.getByTestId("note-edit-save"));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("shows the earlier versions", async () => {

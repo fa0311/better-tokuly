@@ -17,7 +17,7 @@ import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { noteClient } from "./data";
+import { asAccount, noteClient } from "./data";
 import { NoteRichText } from "./rich-text";
 
 /**
@@ -32,8 +32,9 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
   const [text, setText] = useState(note.text);
   const [warning, setWarning] = useState(note.contentWarningText);
   const save = useMutation({
-    mutationFn: () => noteClient().editNote(editRequest(note, text, warning)),
+    mutationFn: () => asAccount(() => noteClient().editNote(editRequest(note, text, warning))),
     onSuccess: (answer) => {
+      if (!answer) return;
       const updated = answer.note;
       if (updated)
         patchNote(queryClient, note.id, (current) => ({ ...updated, counters: current.counters }));
