@@ -1,0 +1,83 @@
+import RNCallKeep from "react-native-callkeep";
+import i18n from "#/lib/i18n";
+
+/**
+ * The system's call screen (Android's ConnectionService, through CallKeep
+ * in managed mode): Android rings and shows the incoming call itself, on
+ * the lock screen too. It needs the app's calling account switched on in
+ * the system settings, once.
+ */
+function options() {
+  return {
+    ios: { appName: "Tokuly" },
+    android: {
+      alertTitle: i18n.t("mobile:callScreen.alertTitle"),
+      alertDescription: i18n.t("mobile:callScreen.alertBody"),
+      cancelButton: i18n.t("common:actions.cancel"),
+      okButton: i18n.t("mobile:callScreen.alertOk"),
+      additionalPermissions: [],
+    },
+  };
+}
+
+/** Calls the app ended itself: their end event is not someone declining. */
+const endedHere = new Set<string>();
+let registered = false;
+
+/** Registers the calling account and CallKeep's events; asks nothing (a task in the background may call it). */
+function register(): void {
+  if (registered) return;
+  registered = true;
+  RNCallKeep.registerPhoneAccount(options());
+  RNCallKeep.registerAndroidEvents();
+}
+
+/** Whether calls can ring on the system's screen. */
+export async function callScreenReady(): Promise<boolean> {
+  register();
+  return RNCallKeep.checkPhoneAccountEnabled().catch(() => false);
+}
+
+/**
+ * Switches the system's call screen on: the phone permissions it needs, then
+ * (after a word on why) the system's calling accounts, where the person
+ * enables the app. Resolves to whether it is on now.
+ */
+export async function enableCallScreen(): Promise<boolean> {
+  registered = true;
+  await RNCallKeep.setup(options()).catch(() => false);
+  return RNCallKeep.checkPhoneAccountEnabled().catch(() => false);
+}
+
+/** Rings: the system shows the incoming call with answer and decline. */
+export function showIncomingCall(call: { callId: string; caller: string; video: boolean }): void {
+  register();
+  RNCallKeep.displayIncomingCall(call.callId, call.caller, call.caller, "generic", call.video);
+}
+
+/** Takes a ringing (or answered) call off the system's screen. */
+export function endIncomingCall(callId: string): void {
+  endedHere.add(callId);
+  RNCallKeep.endCall(callId);
+}
+
+/** Opens the app over the system's call screen. */
+export function bringAppForward(): void {
+  RNCallKeep.backToForeground();
+}
+
+/**
+ * Follows what the person does on the system's call screen: answering, and
+ * declining (or the call ending there in some other way the app did not ask for).
+ */
+export function onCallScreen(handlers: {
+  answer(callId: string): void;
+  decline(callId: string): void;
+}): void {
+  register();
+  RNCallKeep.addEventListener("answerCall", ({ callUUID }) => handlers.answer(callUUID));
+  RNCallKeep.addEventListener("endCall", ({ callUUID }) => {
+    if (endedHere.delete(callUUID)) return;
+    handlers.decline(callUUID);
+  });
+}
