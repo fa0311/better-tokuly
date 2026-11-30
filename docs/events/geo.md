@@ -329,7 +329,7 @@ that wants none of it runs the location pipeline in one worker process.
 
 ## Background work
 
-One job-queue job, `geo.import` (`Geo::run_import`, one at a time per worker, 3 attempts): reads an import (see "Imported history"). `Geo::spawn_workers` also starts:
+One job-queue job, `geo.import` (`Geo::run_import`, `TOKULY_GEO_IMPORT_CONCURRENCY` at a time per worker process, 3 attempts): reads an import (see "Imported history"). `Geo::spawn_workers` also starts:
 
 | Worker | Schedule | What it does |
 |---|---|---|
@@ -381,6 +381,7 @@ deletion 20/h.
 | `TOKULY_GEO_SOS_MAX_HOURS` | `24` | An unresolved SOS ends by itself after this long. |
 | `TOKULY_GEO_MAX_CELLS` | `20000` | Cells per `GetCells` response. |
 | `TOKULY_GEO_PIPELINE_LANES` | `16` | Parallel lanes of the location consumer per worker process. |
+| `TOKULY_GEO_IMPORT_CONCURRENCY` | `1` | Imports one worker process reads at once. One import takes up to a few hundred MB of memory (a GPX file is parsed whole: at most 16 MB of file, under 300 MB). |
 
 Infrastructure assumptions: PostGIS (already created by `0001_core.sql`) for
 regions and place search; ClickHouse for raw history with lightweight

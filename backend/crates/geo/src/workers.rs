@@ -55,8 +55,9 @@ impl Geo {
         let geo = self.clone();
         tokio::spawn(async move {
             let handler = geo.clone();
-            // One export at a time per worker: reading one is memory and CPU work.
-            let options = JobOptions { concurrency: 1, lease: Duration::from_secs(120), max_deliver: 3 };
+            // Reading an export is memory and CPU work: few at a time per worker process.
+            let options =
+                JobOptions { concurrency: geo.cfg.import_concurrency, lease: Duration::from_secs(120), max_deliver: 3 };
             geo.core
                 .jobs
                 .run(imports::JOB_IMPORT, options, geo.core.shutdown.clone(), move |job: imports::ImportJob| {
