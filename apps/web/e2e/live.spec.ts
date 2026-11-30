@@ -45,6 +45,8 @@ interface Stream {
   id: string;
   shortId: string;
   status: string;
+  title?: string;
+  scheduledAt?: string;
 }
 
 interface StreamPage {
@@ -198,6 +200,26 @@ test("a stream scheduled in the studio shows under scheduled with a countdown fo
   await viewer.getByRole("button", { name: "通知を受け取る" }).click();
   await expect(viewer.getByRole("button", { name: "通知オン" })).toBeVisible();
   await viewer.context().close();
+});
+
+test("editing only the title leaves a planned start as it was, seconds included", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  // A start with seconds, as an API client may set it: the form's fields show minutes only.
+  const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 2 * 3_600_000 + 30_000);
+  const stream = await createStream(request, me, { scheduledAt: at.toISOString() });
+
+  await page.goto(`/studio/live/${stream.shortId}/edit`);
+  await page.getByLabel("タイトル", { exact: true }).fill("ちょっと遅れます！");
+  await page.getByRole("button", { name: "保存する" }).click();
+  await expect(page.getByText("配信を保存しました")).toBeVisible();
+
+  const read = await getStream(request, stream.id, me);
+  baseExpect(read.summary.title).toBe("ちょっと遅れます！");
+  baseExpect(read.summary.scheduledAt).toBe(at.toISOString().replace(".000Z", "Z"));
 });
 
 // ───────────────────────────── Going live ─────────────────────────────
@@ -526,6 +548,41 @@ test("a pin moved or deleted while the stream is read again stays as pushed", as
 });
 
 // ───────────────────────────── Polls ─────────────────────────────
+
+test("a poll that opened and closed while the room was subscribing is listed once it is in place", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  const gate = await holdSubscription(page, `live:${stream.id}`);
+
+  await page.goto(`/studio/live/${stream.shortId}`);
+  await page.getByRole("tab", { name: "アンケート" }).click();
+  // The polls were read (none yet); the page asked for the topic, which the gateway has not heard yet.
+  await expect(page.getByText("アンケートはまだないよ")).toBeVisible();
+  await expect.poll(gate.asked).toBe(true);
+  const { poll } = await rpc<{ poll: { id: string } }>(
+    request,
+    `${POLLS}/CreatePoll`,
+    {
+      streamId: stream.id,
+      question: "すきまのアンケート",
+      options: ["はい", "いいえ"],
+      durationSeconds: 60,
+    },
+    me,
+  );
+  await rpc(request, `${POLLS}/EndPoll`, { pollId: poll.id }, me);
+
+  // The gateway answers once the subscription is in place; the room reads the polls again then.
+  gate.release();
+  await expect(
+    page.getByTestId("poll-card").filter({ hasText: "すきまのアンケート" }),
+  ).toBeVisible();
+  await expect(page.getByText("これまでのアンケート")).toBeVisible();
+});
 
 test("a poll says what is wrong before it is sent, counting characters as the server does", async ({
   page,
