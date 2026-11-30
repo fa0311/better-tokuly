@@ -1006,6 +1006,42 @@ other: 転送された秘密
 }
 
 #[tokio::test]
+async fn a_forward_of_a_forward_whose_author_is_unknown_stays_unknown() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let jiro = ctx.app.user("jiro").await;
+    ctx.befriend(&taro, &jiro).await;
+    let source = ctx.direct(&taro, &hanako).await;
+    let direct = ctx.direct(&taro, &jiro).await;
+    let original = ctx.text(&hanako, &source.id, "出どころ不明").await;
+    let forward = |message_id: String, to: String| ForwardMessagesRequest {
+        message_ids: vec![message_id],
+        conversation_ids: vec![to],
+        client_id: client_id(),
+        ..Default::default()
+    };
+    let first: ForwardMessagesResponse =
+        ctx.call("Message", "ForwardMessages", &taro, &forward(original.id, source.id.clone())).await.unwrap();
+    let first = first.messages.into_iter().next().expect("copy");
+    // A copy made before original authors were recorded.
+    sqlx::query("UPDATE chat_messages SET forwarded_sender_id = NULL WHERE id = $1")
+        .bind(first.id.parse::<Uuid>().unwrap())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let second: ForwardMessagesResponse =
+        ctx.call("Message", "ForwardMessages", &taro, &forward(first.id, direct.id.clone())).await.unwrap();
+    let second = second.messages.into_iter().next().expect("copy");
+
+    assert_eq!(
+        ctx.reason("Assist", "TranslateMessage", &jiro, &translate(&second.id, "en")).await,
+        "SENDER_DISALLOWS_AI",
+        "the forwarder does not become the author of an unknown copy"
+    );
+    assert_eq!(stub.count(), 0);
+}
+
+#[tokio::test]
 async fn the_consent_default_is_fixed_when_the_account_is_created_and_never_moves_with_a_birthday() {
     let (ctx, stub) = start_with_stub(|_| {}).await;
 
