@@ -717,6 +717,7 @@ impl Chat {
                 client_id: Some(format!("fwd:{client_id}:{index}")),
                 text: original.text.clone(),
                 forwarded: true,
+                forwarded_sender_id: original.forwarded_sender_id.or(original.sender_id),
                 link_url: original.link_url.clone(),
                 link_preview: original.link_preview.clone(),
                 location: original.location.clone().and_then(|value| serde_json::from_value(value).ok()),

@@ -394,20 +394,22 @@ impl Chat {
         .bind(SUGGESTION_CONTEXT_MESSAGES)
         .fetch_all(&self.core.db)
         .await?;
-        // The others' messages go only with their authors' consent.
-        let mut others: Vec<Uuid> = recent.iter().filter_map(|row| row.sender_id).filter(|id| *id != user_id).collect();
+        // The others' messages go only with their authors' consent. A forward
+        // belongs to the original author here, not to whoever copied it.
+        let mut others: Vec<Uuid> =
+            recent.iter().filter_map(|row| row.consent_author()).filter(|id| *id != user_id).collect();
         others.sort_unstable();
         others.dedup();
         let allowed = self.ai_message_use_allowed(&others).await?;
         let before = recent.len();
-        recent.retain(|row| match row.sender_id {
-            Some(sender) if sender == user_id => true,
-            Some(sender) => allowed.get(&sender).copied().unwrap_or(false),
+        recent.retain(|row| match row.consent_author() {
+            Some(author) if author == user_id => true,
+            Some(author) => allowed.get(&author).copied().unwrap_or(false),
             None => false,
         });
         let skipped = i32::try_from(before - recent.len()).unwrap_or(i32::MAX);
         // Without anything somebody else said there is nothing to reply to.
-        if !recent.iter().any(|row| row.sender_id != Some(user_id)) {
+        if !recent.iter().any(|row| row.consent_author() != Some(user_id)) {
             return Ok((Vec::new(), skipped));
         }
         recent.reverse();
@@ -415,7 +417,7 @@ impl Chat {
         let lines: Vec<String> = recent
             .iter()
             .map(|row| {
-                let speaker = if row.sender_id == Some(user_id) { "me" } else { "other" };
+                let speaker = if row.consent_author() == Some(user_id) { "me" } else { "other" };
                 format!("{speaker}: {}", content::snippet(&row.text, SUGGESTION_CONTEXT_CHARS))
             })
             .collect();
@@ -444,14 +446,22 @@ impl Chat {
             "NOTHING_TO_TRANSLATE",
             "this message has no text"
         );
-        if let Some(sender) = row.sender_id.filter(|sender| *sender != user_id) {
-            let allowed = self.ai_message_use_allowed(&[sender]).await?;
+        if let Some(author) = row.consent_author().filter(|author| *author != user_id) {
+            let allowed = self.ai_message_use_allowed(&[author]).await?;
             ensure!(
-                allowed.get(&sender).copied().unwrap_or(false),
+                allowed.get(&author).copied().unwrap_or(false),
                 precondition,
                 "SENDER_DISALLOWS_AI",
                 "the author of this message does not allow AI use of their messages"
             );
+        }
+        if row.consent_author().is_none() {
+            // System text cannot be translated anyway, and a forward whose author
+            // was not recorded may not be sent either.
+            return Err(AppError::precondition(
+                "SENDER_DISALLOWS_AI",
+                "the author of this message does not allow AI use of their messages",
+            ));
         }
         let target = if target_language.trim().is_empty() {
             // The language of the caller's account.

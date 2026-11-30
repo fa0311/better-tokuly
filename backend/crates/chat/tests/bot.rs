@@ -154,6 +154,13 @@ async fn set_bot_enabled(ctx: &Ctx, user: &TestUser, enabled: bool) -> AssistSet
     response.settings.into_option().unwrap()
 }
 
+async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) {
+    let _: SetAiMessageConsentResponse = ctx
+        .call("Assist", "SetAiMessageConsent", user, &SetAiMessageConsentRequest { allow, ..Default::default() })
+        .await
+        .unwrap();
+}
+
 async fn make_minor(ctx: &Ctx, user: &TestUser) {
     let today = chrono::Utc::now().date_naive();
     sqlx::query("UPDATE users SET birthdate = $2::date WHERE id = $1")
@@ -362,6 +369,39 @@ async fn in_a_group_the_bot_answers_mentions_with_the_messages_of_people_who_all
     let prompt = stub.last_prompt();
     assert!(!prompt.contains("秘密"), "{prompt}");
     assert_eq!(prompt.matches("\ntokuly_bot: ").count(), 2, "the answers to the owner and the adult only: {prompt}");
+}
+
+#[tokio::test]
+async fn a_bot_answer_keeps_the_consent_and_blocks_of_everyone_it_read() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (group, owner, members) = ctx.group_of("秘密の相談", 2).await;
+    let (friend, author) = (&members[0], &members[1]);
+    let bot = bot_id(&ctx, &owner).await;
+    add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
+
+    // The answer to `friend` was written with `author`'s words in its prompt.
+    ctx.text(author, &group.id, "ふたりだけの秘密").await;
+    ask(&ctx, friend, &group.id, "@tokuly_bot きいて").await;
+    assert_eq!(answers(&ctx, &owner, &group.id, bot).await.len(), 1);
+
+    // Once `author` stops allowing AI use, that answer no longer goes into
+    // anyone else's prompt either: it may repeat their words second hand.
+    consent(&ctx, author, false).await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot もう一度").await;
+    let prompt = stub.last_prompt();
+    assert!(prompt.contains("member1: @tokuly_bot きいて"), "friend's own question stays: {prompt}");
+    assert!(!prompt.contains("tokuly_bot:"), "the answer that read the author stays out: {prompt}");
+
+    // Consent again: the answer is part of the context again.
+    consent(&ctx, author, true).await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot どうかな").await;
+    assert!(stub.last_prompt().contains("tokuly_bot:"), "{}", stub.last_prompt());
+
+    // A block with the next asker hides it the same way.
+    ctx.block(&owner, author).await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot おさらい").await;
+    let prompt = stub.last_prompt();
+    assert!(!prompt.contains("tokuly_bot:"), "a block reaches the answer too: {prompt}");
 }
 
 #[tokio::test]
