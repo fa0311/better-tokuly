@@ -1,4 +1,5 @@
 import { community, toMillis } from "@tokuly/api";
+import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { useMe } from "#/features/session/store";
@@ -34,7 +35,7 @@ export function MyAnswerChip({ event }: { event: community.CalendarEvent }) {
 /** When an event is, on the account's clock: "12月1日(月) 18:00 – 20:00". */
 export function useEventTime(): (event: community.CalendarEvent) => string {
   const { i18n } = useTranslation(NS);
-  const zone = useMe()?.timeZone || "Asia/Tokyo";
+  const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
   const format = (ms: number, options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: zone }).format(new Date(ms));
   return (event) => {

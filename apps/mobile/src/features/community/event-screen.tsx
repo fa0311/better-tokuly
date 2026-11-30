@@ -18,7 +18,7 @@ import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { eventClient, itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
+import { asAccount, eventClient, itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
 import { MyAnswerChip, useEventTime } from "./event-parts";
 
 const A = community.AttendanceStatus;
@@ -148,8 +148,11 @@ function RsvpBar({ event, c }: { event: community.CalendarEvent; c: community.Co
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const rsvp = useMutation({
-    mutationFn: (answer: community.RsvpAnswer) => eventClient().rsvp({ eventId: event.id, answer }),
-    onSuccess: ({ event: next }) => {
+    // The answer is the member's who gave it: another account that took over meanwhile hears nothing.
+    mutationFn: (answer: community.RsvpAnswer) =>
+      asAccount(() => eventClient().rsvp({ eventId: event.id, answer })),
+    onSuccess: (answer) => {
+      const next = answer?.event;
       if (!next) return;
       queryClient.setQueryData(communityKeys.event(event.id), next);
       void queryClient.invalidateQueries({ queryKey: communityKeys.attendeeLists(event.id) });

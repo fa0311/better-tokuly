@@ -6,6 +6,7 @@ import {
   eventFields,
   newEventDraft,
 } from "@tokuly/core/community";
+import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,7 @@ export function NewEventScreen({ handle }: { handle: string }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const c = useCommunity(handle).data;
-  const zone = useMe()?.timeZone || "Asia/Tokyo";
+  const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
   const [draft, setDraft] = useState<EventDraft>(() => newEventDraft(Date.now(), zone));
   const update = (patch: Partial<EventDraft>) => setDraft({ ...draft, ...patch });
   const save = useMutation({

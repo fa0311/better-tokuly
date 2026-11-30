@@ -1,6 +1,6 @@
 import { community, toMillis } from "@tokuly/api";
 import { can, placesLeft } from "@tokuly/core/community";
-import { zonedTime } from "@tokuly/core/format";
+import { DEFAULT_TIME_ZONE, zonedTime } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { CalendarPlus } from "lucide-react-native";
 import { useState } from "react";
@@ -101,7 +101,7 @@ export function EventsScreen({ handle }: { handle: string }) {
 function EventCard({ event, handle }: { event: community.CalendarEvent; handle: string }) {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
-  const zone = useMe()?.timeZone || "Asia/Tokyo";
+  const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
   const start = event.startsAt ? toMillis(event.startsAt) : 0;
   const [, , day = ""] = zonedTime(start, zone).date.split("-");
   const part = (options: Intl.DateTimeFormatOptions) =>
