@@ -141,6 +141,7 @@ describe("the features on the seams", () => {
       "settings/federation",
       "settings/import",
       "settings/index",
+      "settings/muted-users",
       "settings/notifications",
       "settings/privacy",
       "settings/profile",
