@@ -101,7 +101,8 @@ function arrange(me) {
       { sourceId: source.id, page: { limit: 20 } },
       me.token,
     );
-    if ((listed.articles || []).length === 3) return { source, tag: `e2e${id}`, articles: listed.articles };
+    if ((listed.articles || []).length === 3)
+      return { source, tag: `e2e${id}`, articles: listed.articles };
     wait(1000);
   }
   throw new Error("the feed's articles never arrived");
