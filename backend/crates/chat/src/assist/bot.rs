@@ -226,16 +226,22 @@ impl Chat {
                 return Ok(());
             }
         };
+        // Provenance is stored before the answer can be read as context by a
+        // later question; a failed post leaves it on an unanswered row, harmlessly.
+        sqlx::query("UPDATE chat_bot_replies SET source_user_ids = $2 WHERE message_id = $1")
+            .bind(message_id)
+            .bind(&sources)
+            .execute(&self.core.db)
+            .await?;
         let text = match answer {
             Answer::Text(text) => text,
             Answer::Fixed(fixed) => fixed.text().pick(&self.locale_of(asker).await?).to_owned(),
         };
         match self.post_as_bot(bot, &question, &text).await {
             Ok(reply_id) => {
-                sqlx::query("UPDATE chat_bot_replies SET reply_message_id = $2, source_user_ids = $3 WHERE message_id = $1")
+                sqlx::query("UPDATE chat_bot_replies SET reply_message_id = $2 WHERE message_id = $1")
                     .bind(message_id)
                     .bind(reply_id)
-                    .bind(&sources)
                     .execute(&self.core.db)
                     .await?;
             }
@@ -245,7 +251,12 @@ impl Chat {
     }
 
     /// What the bot says to `question`, or `None` to stay silent.
-    async fn bot_answer(&self, bot: Uuid, asker: Uuid, question: &MessageRow) -> AppResult<Option<(Answer, Vec<Uuid>)>> {
+    async fn bot_answer(
+        &self,
+        bot: Uuid,
+        asker: Uuid,
+        question: &MessageRow,
+    ) -> AppResult<Option<(Answer, Vec<Uuid>)>> {
         let core = &self.core;
         let conversation_id = question.conversation_id;
         let instance = self.ai_instance().await?;
@@ -296,13 +307,12 @@ impl Chat {
         // A forwarded question is the original author's text too. Without their
         // consent, or when the asker is in a block with them, the bot stays silent.
         if question.forwarded {
-            let Some(author) = question.consent_author() else { return Ok(None) };
-            if author != asker {
-                let allowed = self.ai_message_use_allowed(&[author]).await?;
-                let blocked = graph::blocked_ids_either(core, asker).await?;
-                if !allowed.get(&author).copied().unwrap_or(false) || blocked.contains(&author) {
-                    return Ok(None);
-                }
+            let Some(authors) = question.ai_consent_authors() else { return Ok(None) };
+            let others: Vec<Uuid> = authors.into_iter().filter(|author| *author != asker).collect();
+            let allowed = self.ai_message_use_allowed(&others).await?;
+            let blocked = graph::blocked_ids_either(core, asker).await?;
+            if others.iter().any(|author| !allowed.get(author).copied().unwrap_or(false) || blocked.contains(author)) {
+                return Ok(None);
             }
         }
         let BotPrompt { text: prompt, sources } = self.bot_prompt(bot, asker, question, from_seq).await?;
@@ -355,7 +365,8 @@ impl Chat {
         // A bot answer can repeat whatever was in its own prompt. Newer rows
         // carry those authors; older rows (NULL) are left out rather than
         // guessing who they may repeat. A fixed answer carries an empty list.
-        let bot_message_ids: Vec<Uuid> = recent.iter().filter(|row| row.sender_id == Some(bot)).map(|row| row.id).collect();
+        let bot_message_ids: Vec<Uuid> =
+            recent.iter().filter(|row| row.sender_id == Some(bot)).map(|row| row.id).collect();
         let bot_sources: HashMap<Uuid, Option<Vec<Uuid>>> = sqlx::query_as(
             "SELECT reply_message_id, source_user_ids FROM chat_bot_replies WHERE reply_message_id = ANY($1)",
         )
@@ -369,18 +380,13 @@ impl Chat {
             if sender == bot {
                 return bot_sources.get(&row.id)?.clone();
             }
-            row.consent_author().map(|author| vec![author])
+            row.ai_consent_authors()
         };
 
         // The others' words go only with their consent, and never from
         // someone in a block with the asker. A row with several sources (a
         // bot answer that read several people) needs every one of them.
-        let mut others: Vec<Uuid> = recent
-            .iter()
-            .filter_map(&source)
-            .flatten()
-            .filter(|id| *id != asker)
-            .collect();
+        let mut others: Vec<Uuid> = recent.iter().filter_map(&source).flatten().filter(|id| *id != asker).collect();
         others.sort_unstable();
         others.dedup();
         let allowed = self.ai_message_use_allowed(&others).await?;
@@ -392,7 +398,7 @@ impl Chat {
             None => false,
         });
 
-        let mut sources = vec![question.consent_author().unwrap_or(asker)];
+        let mut sources = question.ai_consent_authors().unwrap_or_else(|| vec![asker]);
         for people in recent.iter().filter_map(&source) {
             sources.extend(people);
         }

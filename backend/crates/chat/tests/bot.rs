@@ -368,7 +368,11 @@ async fn in_a_group_the_bot_answers_mentions_with_the_messages_of_people_who_all
     ask(&ctx, &owner, &group.id, "@tokuly_bot もう一回教えて").await;
     let prompt = stub.last_prompt();
     assert!(!prompt.contains("秘密"), "{prompt}");
-    assert_eq!(prompt.matches("\ntokuly_bot: ").count(), 2, "the answers to the owner and the adult only: {prompt}");
+    assert_eq!(
+        prompt.matches("\ntokuly_bot: ").count(),
+        1,
+        "the answer to the adult read someone the owner blocked, so only the owner's own answer remains: {prompt}"
+    );
 }
 
 #[tokio::test]
@@ -401,7 +405,53 @@ async fn a_bot_answer_keeps_the_consent_and_blocks_of_everyone_it_read() {
     ctx.block(&owner, author).await;
     ask(&ctx, &owner, &group.id, "@tokuly_bot おさらい").await;
     let prompt = stub.last_prompt();
-    assert!(!prompt.contains("tokuly_bot:"), "a block reaches the answer too: {prompt}");
+    assert_eq!(
+        prompt.matches("\ntokuly_bot: ").count(),
+        1,
+        "the answer written without the author stays, the one that read them does not: {prompt}"
+    );
+}
+
+#[tokio::test]
+async fn a_forwarded_message_follows_its_original_author_in_the_bots_context() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (group, owner, members) = ctx.group_of("転送の相談", 2).await;
+    let (forwarder, author) = (&members[0], &members[1]);
+    let bot = bot_id(&ctx, &owner).await;
+    add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
+    ctx.befriend(forwarder, author).await;
+    let source = ctx.direct(forwarder, author).await;
+
+    // Only the copy is in the group: what the bot may read of it follows the
+    // original author, not the forwarder alone.
+    let original = ctx.text(author, &source.id, "転送だけの秘密").await;
+    let forwarded: ForwardMessagesResponse = ctx
+        .call(
+            "Message",
+            "ForwardMessages",
+            forwarder,
+            &ForwardMessagesRequest {
+                message_ids: vec![original.id],
+                conversation_ids: vec![group.id.clone()],
+                client_id: client_id(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(forwarded.messages.len(), 1);
+
+    ask(&ctx, &owner, &group.id, "@tokuly_bot 読めた？").await;
+    assert!(stub.last_prompt().contains("転送だけの秘密"), "{}", stub.last_prompt());
+
+    consent(&ctx, author, false).await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot もう一度").await;
+    assert!(!stub.last_prompt().contains("転送だけの秘密"), "{}", stub.last_prompt());
+
+    consent(&ctx, author, true).await;
+    ctx.block(&owner, author).await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot おさらい").await;
+    assert!(!stub.last_prompt().contains("転送だけの秘密"), "a block reaches the copy too: {}", stub.last_prompt());
 }
 
 #[tokio::test]

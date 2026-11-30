@@ -994,9 +994,12 @@ async fn a_forwarded_message_follows_the_original_authors_consent() {
     let suggested: SuggestRepliesResponse =
         ctx.call("Assist", "SuggestReplies", &jiro, &suggest(&direct.id)).await.unwrap();
     assert_eq!(suggested.skipped_messages, 0);
-    assert_eq!(stub.last().prompt(), "<conversation>
+    assert_eq!(
+        stub.last().prompt(),
+        "<conversation>
 other: 転送された秘密
-</conversation>");
+</conversation>"
+    );
     let translated: TranslateMessageResponse =
         ctx.call("Assist", "TranslateMessage", &jiro, &translate(&copy.id, "en")).await.unwrap();
     assert_eq!(translated.text, "Good morning!");
