@@ -24,9 +24,6 @@ import {
 import { SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/profile/rules";
 import { Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-
-const V = community.CommunityVisibility;
-
 import { toast } from "sonner";
 import { type HandleCheck, HandleField, useHandleValidators } from "#/components/handle-field";
 import { Button } from "#/components/ui/button";
@@ -38,6 +35,8 @@ import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS } from "./api";
 import { SectionTitle } from "./parts";
+
+const V = community.CommunityVisibility;
 
 /** Whether a community handle is free (its own namespace): the reason it is not. */
 const communityHandle: HandleCheck = async (handle, signal) => {
