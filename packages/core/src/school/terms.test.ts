@@ -36,6 +36,13 @@ describe("terms", () => {
     expect(termDraftValid(draft, [])).toBe(false);
     expect(termDraftValid(draft, draftPeriods(draft, presets))).toBe(true);
     expect(termDraftValid({ ...draft, name: " " }, draftPeriods(draft, presets))).toBe(false);
+    // A time that does not read keeps the form from saving rather than dropping the period.
+    expect(
+      termDraftValid(draft, [
+        { start: "08:40", end: "09:30" },
+        { start: "9:4", end: "10:30" },
+      ]),
+    ).toBe(false);
   });
 
   it("become the request's fields, periods with unreadable times left out", () => {
