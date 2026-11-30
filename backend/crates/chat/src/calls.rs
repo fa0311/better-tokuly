@@ -143,8 +143,6 @@ async fn participants_in_tx(tx: &mut Transaction<'_, Postgres>, call_id: Uuid) -
         .await?)
 }
 
-/// Marks a connected participant as having left, adding the time they were
-/// connected. Returns whether they were connected.
 /// Whether the call is ringing for `user_id` right now.
 async fn rung_now(tx: &mut Transaction<'_, Postgres>, call_id: Uuid, user_id: Uuid) -> AppResult<bool> {
     let state: Option<i16> =
@@ -156,6 +154,8 @@ async fn rung_now(tx: &mut Transaction<'_, Postgres>, call_id: Uuid, user_id: Uu
     Ok(state == Some(party::RINGING))
 }
 
+/// Marks a connected participant as having left, adding the time they were
+/// connected. Returns whether they were connected.
 async fn mark_left(tx: &mut Transaction<'_, Postgres>, call_id: Uuid, user_id: Uuid) -> AppResult<bool> {
     let left = sqlx::query(
         "UPDATE chat_call_participants SET
