@@ -75,6 +75,17 @@ export function slotText(
   return label.time ? `${label.day} ${label.time}` : label.day;
 }
 
+/** When a poll stops taking answers: "12月24日(火) 18:00". */
+export function deadlineText(
+  deadline: Date,
+  language: string,
+  zone: string,
+  now: Date = new Date(),
+): string {
+  const day = formatDay(ymd(deadline, zone), language, todayYmd(zone, now));
+  return `${day} ${formatTime(deadline, language, zone)}`;
+}
+
 export const ANSWER_MARK: Record<number, string> = {
   [plans.PollAnswer.YES]: "○",
   [plans.PollAnswer.MAYBE]: "△",

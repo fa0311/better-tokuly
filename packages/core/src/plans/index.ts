@@ -74,10 +74,11 @@ export {
 export {
   ANSWER_MARK,
   buildSlots,
+  deadlineText,
   slotDay,
   slotLabel,
   slotText,
   type TimeRange,
   takesAnswers,
 } from "./poll";
-export { type PlanPage, planQueries } from "./queries";
+export { type PlanPage, type PollPage, planQueries } from "./queries";
