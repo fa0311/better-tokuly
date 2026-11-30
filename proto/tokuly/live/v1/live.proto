@@ -318,7 +318,8 @@ message Stream {
   ArchiveStatus archive_status = 12;
   // Short ID of the archive video once it exists.
   string archive_video_id = 13;
-  // The stream this one raided at its end.
+  // The stream this one raided at its end. Empty for a viewer in a block
+  // with the target's streamer (either way).
   string raid_target_stream_id = 14;
   StreamViewerState viewer = 15;
   StreamStudioInfo studio = 16;

@@ -769,13 +769,18 @@ async fn a_raid_keeps_its_notices_from_the_people_in_a_block_with_whom_they_name
     let bob = ctx.app.user("bob").await;
     let carol = ctx.app.user("carol").await;
     let dave = ctx.app.user("dave").await;
+    let erin = ctx.app.user("erin").await;
+    let frank = ctx.app.user("frank").await;
     let fan = ctx.app.user("fan").await;
     let source = ctx.on_air(&alice, &ctx.channel(&alice, "レイド元").await, "おわりの配信").await;
     let target = ctx.on_air(&bob, &ctx.channel(&bob, "レイド先").await, "これからの配信").await;
-    // Carol (watching Alice) is in a block with Bob, whom the raid notice names;
-    // Dave (watching Bob) is in a block with Alice, whom the chat notice names.
+    // Carol and Erin (watching Alice) are in a block with Bob, whom the raid notice names: Carol
+    // blocked him, he blocked Erin. Dave and Frank (watching Bob) are in a block with Alice, whom
+    // the chat notice names: she blocked Dave, Frank blocked her. Both directions, on every path.
     ctx.block(&carol, &bob).await;
+    ctx.block(&bob, &erin).await;
     ctx.block(&alice, &dave).await;
+    ctx.block(&frank, &alice).await;
     let mut bus = ctx.app.core.bus.subscribe("rt.>").await.unwrap();
 
     let raid = RaidStreamRequest {
@@ -811,17 +816,31 @@ async fn a_raid_keeps_its_notices_from_the_people_in_a_block_with_whom_they_name
         }
     }
     // Neither told where the audience goes, nor taken along.
-    assert!(raid_left_out.expect("the raid was pushed").contains(&carol.id));
+    let raid_left_out = raid_left_out.expect("the raid was pushed");
+    assert!(raid_left_out.contains(&carol.id) && raid_left_out.contains(&erin.id), "{raid_left_out:?}");
+    assert!(!raid_left_out.contains(&fan.id));
     let notice_left_out = notice_left_out.expect("the target's chat notice was pushed");
-    assert!(notice_left_out.contains(&dave.id) && !notice_left_out.contains(&fan.id));
+    assert!(notice_left_out.contains(&dave.id) && notice_left_out.contains(&frank.id), "{notice_left_out:?}");
+    assert!(!notice_left_out.contains(&fan.id));
 
     // Nor does the notice come back with the chat: Dave reads it without, the others with it.
     let notices = |messages: Vec<ChatMessage>| {
         messages.into_iter().filter(|m| m.kind == ChatMessageKind::CHAT_MESSAGE_KIND_NOTICE).count()
     };
     assert_eq!(notices(ctx.chat(Some(&dave), &target).await), 0);
+    assert_eq!(notices(ctx.chat(Some(&frank), &target).await), 0);
     assert_eq!(notices(ctx.chat(Some(&fan), &target).await), 1);
     assert_eq!(notices(ctx.chat(None, &target).await), 1);
+
+    // Nor does the raiding stream's page say where it went (#1008), either way of the block.
+    let raided_to = |stream: Stream| stream.raid_target_stream_id;
+    for hidden in [&carol, &erin] {
+        assert_eq!(raided_to(ctx.get_stream(Some(hidden), &card(&source).id).await.unwrap()), "", "{}", hidden.id);
+    }
+    let target_id = card(&target).id.clone();
+    assert_eq!(raided_to(ctx.get_stream(Some(&fan), &card(&source).id).await.unwrap()), target_id);
+    assert_eq!(raided_to(ctx.get_stream(None, &card(&source).id).await.unwrap()), target_id);
+    assert_eq!(raided_to(ctx.get_stream(Some(&alice), &card(&source).id).await.unwrap()), target_id);
 }
 
 /// `count` fresh accounts, made straight in the database (a crowd of throw-away accounts).

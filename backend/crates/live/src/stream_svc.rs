@@ -136,7 +136,7 @@ impl Live {
             active_poll: poll.into(),
             archive_status: row.archive_status.into(),
             archive_video_id: archive_video.unwrap_or_default(),
-            raid_target_stream_id: row.raid_target_id.map(|id| id.to_string()).unwrap_or_default(),
+            raid_target_stream_id: self.raid_target_for(viewer, row).await?,
             viewer: viewer_state.into(),
             studio: studio.into(),
             realtime_topic: row.topic(),
@@ -146,6 +146,23 @@ impl Live {
     }
 
     /// The page of a stream of `owner_id`, as they see it.
+    /// The stream `row` raided at its end, as `viewer` may know it: left out
+    /// for someone in a block with the target's streamer (#1008), who must
+    /// not learn where the audience went any more than they were told.
+    async fn raid_target_for(&self, viewer: &Viewer, row: &StreamRow) -> AppResult<String> {
+        let Some(target_id) = row.raid_target_id else { return Ok(String::new()) };
+        if !viewer.blocked.is_empty() {
+            let target_owner: Option<Uuid> = sqlx::query_scalar("SELECT owner_id FROM live_streams WHERE id = $1")
+                .bind(target_id)
+                .fetch_optional(&self.core.db)
+                .await?;
+            if target_owner.is_some_and(|owner| viewer.hides(owner)) {
+                return Ok(String::new());
+            }
+        }
+        Ok(target_id.to_string())
+    }
+
     async fn own_stream_proto(&self, owner: &AuthContext, row: &StreamRow) -> AppResult<Stream> {
         let viewer = Viewer { user_id: Some(owner.user_id), ..Default::default() };
         self.stream_proto(&viewer, row, owner.is_session()).await
