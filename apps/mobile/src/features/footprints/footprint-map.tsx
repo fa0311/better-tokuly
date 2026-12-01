@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useMapStyle } from "#/lib/map-style";
 import { sticker, useTheme } from "#/lib/theme";
-import { NS, useFootprintCells } from "./data";
+import { footprintsWithheld, NS, personGone, useFootprintCells } from "./data";
 
 /** Colours of the fog on the map canvas, repeated from the web because the map cannot read the app's theme tokens. */
 const FOG = {
@@ -24,7 +24,8 @@ const NO_CELLS: string[] = [];
 /**
  * The scratch map itself: fog everywhere except where `userId` (empty = the
  * signed-in account) has been. The cells of the area on screen are asked for
- * again once the map has moved far enough (`snappedFootprintView`).
+ * again once the map has moved far enough (`snappedFootprintView`). Nothing
+ * is drawn when the server keeps someone's cells from this viewer.
  */
 export function FootprintMap({
   userId = "",
@@ -59,6 +60,8 @@ export function FootprintMap({
     );
   };
 
+  // Someone's numbers can be shown while their cells are not: the map then stays away.
+  if (cells.isError && (footprintsWithheld(cells.error) || personGone(cells.error))) return null;
   return (
     <View
       testID="footprint-map"

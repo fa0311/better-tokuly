@@ -1,6 +1,6 @@
+import type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "@tokuly/core/map";
 import type { LayerSpecification, LngLatBoundsLike, MapMouseEvent } from "maplibre-gl";
 import { Marker } from "maplibre-gl";
-import type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "@tokuly/core/map";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { dopamineFactor } from "#/lib/appearance";

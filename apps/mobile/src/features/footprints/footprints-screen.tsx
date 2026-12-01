@@ -1,6 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
-import { Code, errorReason, geo, isApiError, toDate } from "@tokuly/api";
-import { explorerLevel, formatPercent, regionLevel, regionName } from "@tokuly/core/footprints";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { geo, toDate } from "@tokuly/api";
+import {
+  explorerLevel,
+  footprintKeys,
+  formatPercent,
+  regionLevel,
+  regionName,
+} from "@tokuly/core/footprints";
 import { formatDistance } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
@@ -18,8 +24,9 @@ import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import {
+  footprintsWithheld,
   NS,
-  useFootprintCells,
+  personGone,
   useFootprintStats,
   useLeaderboard,
   useMarkRecapSeen,
@@ -40,7 +47,6 @@ const flagEmoji = (code: string) =>
 
 /** Tokyo, when neither the account nor the friend has a region to open on yet. */
 const DEFAULT_CENTER = { lat: 35.6595, lng: 139.7006 };
-const WORLD_VIEW = { box: [-85, -180, 85, 180] as [number, number, number, number], zoom: 1 };
 
 const centerOf = (region: geo.Region | undefined) =>
   region?.center ? { lat: region.center.lat, lng: region.center.lng } : DEFAULT_CENTER;
@@ -55,14 +61,21 @@ export function FootprintsScreen({ userId }: { userId?: string }) {
   return userId ? <FriendFootprints key={userId} userId={userId} /> : <MyFootprints />;
 }
 
+/** Reads every footprint query again: the numbers, the cells on the map, the recap and the rankings. */
+function useRefreshFootprints() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: footprintKeys.all });
+}
+
 function MyFootprints() {
   const { t } = useTranslation(NS);
+  const refresh = useRefreshFootprints();
   const stats = useFootprintStats();
   const recap = useRecap();
   if (stats.isPending) return <Spinner />;
   if (stats.isError)
     return (
-      <Page testID="footprints">
+      <Page testID="footprints" refresh={refresh}>
         <ErrorNote>{errorMessage(stats.error, { namespace: NS })}</ErrorNote>
       </Page>
     );
@@ -70,7 +83,7 @@ function MyFootprints() {
   const regions = stats.data.regions;
   const top = regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? regions[0];
   return (
-    <Page testID="footprints">
+    <Page testID="footprints" refresh={refresh}>
       {total === 0 ? (
         <EmptyState
           emoji="👣"
@@ -108,34 +121,24 @@ function FriendFootprints({ userId }: { userId: string }) {
     retry: false,
   });
   const stats = useFootprintStats(userId);
-  // Cells are for friends; whether we may have them is the server's call.
-  const probe = useFootprintCells(userId, WORLD_VIEW);
+  const refreshFootprints = useRefreshFootprints();
+  const refresh = () => Promise.all([profile.refetch(), refreshFootprints()]);
   const user = profile.data?.profile?.user;
   const name = user?.displayName ?? "";
   const regions = stats.data?.regions ?? [];
   const total = Number(stats.data?.totalCellCount ?? 0);
   const top = regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? regions[0];
-  const pending = profile.isPending || stats.isPending || probe.isPending;
-  const notFound = (error: unknown) =>
-    errorReason(error) === "USER_NOT_FOUND" || (isApiError(error) && error.code === Code.NotFound);
-  const refused = (error: unknown) =>
-    errorReason(error) === "FOOTPRINTS_PRIVATE" ||
-    (isApiError(error) && error.code === Code.PermissionDenied);
-  const gone = notFound(profile.error) || notFound(stats.error);
-  const withheld = !gone && refused(stats.error);
-  const failed =
-    !gone &&
-    !withheld &&
-    ((profile.isError && !notFound(profile.error)) ||
-      stats.isError ||
-      (probe.isError && !refused(probe.error) && !notFound(probe.error)));
+  const pending = profile.isPending || stats.isPending;
+  const gone = personGone(profile.error) || personGone(stats.error);
+  const withheld = !gone && footprintsWithheld(stats.error);
+  const failed = !gone && !withheld && (profile.isError || stats.isError);
   const retry = () => {
-    for (const query of [profile, stats, probe]) if (query.isError) void query.refetch();
+    for (const query of [profile, stats]) if (query.isError) void query.refetch();
   };
 
   if (pending) return <Spinner />;
   return (
-    <Page testID="footprints">
+    <Page testID="footprints" refresh={refresh}>
       {user && (
         <View className="flex-row items-center gap-3 rounded-card bg-surface p-4">
           <Avatar user={user} size="lg" outlined />
@@ -171,7 +174,7 @@ function FriendFootprints({ userId }: { userId: string }) {
           action={
             <Button
               variant="secondary"
-              loading={profile.isFetching || stats.isFetching || probe.isFetching}
+              loading={profile.isFetching || stats.isFetching}
               onPress={retry}
             >
               {t("friend.retry")}
@@ -180,9 +183,7 @@ function FriendFootprints({ userId }: { userId: string }) {
         />
       ) : (
         <>
-          {probe.isSuccess && (
-            <FootprintMap userId={userId} center={centerOf(top?.region)} zoom={top ? 8 : 4} />
-          )}
+          <FootprintMap userId={userId} center={centerOf(top?.region)} zoom={top ? 8 : 4} />
           <RegionList stats={regions} />
           {regions.length > 0 && <GazetteerCredit />}
         </>

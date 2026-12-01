@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { geo } from "@tokuly/api";
+import { Code, errorReason, geo, isApiError } from "@tokuly/api";
 import {
   type FootprintView,
   footprintKeys,
@@ -84,3 +84,12 @@ export function useImports() {
     refetchInterval: (query) => (query.state.data?.some(importRunning) ? IMPORT_POLL_MS : false),
   });
 }
+
+/** The server would not show someone's footprints to this viewer (their sharing, a block…). */
+export const footprintsWithheld = (error: unknown) =>
+  errorReason(error) === "FOOTPRINTS_PRIVATE" ||
+  (isApiError(error) && error.code === Code.PermissionDenied);
+
+/** The person is not there (any more), or not for this viewer. */
+export const personGone = (error: unknown) =>
+  errorReason(error) === "USER_NOT_FOUND" || (isApiError(error) && error.code === Code.NotFound);
