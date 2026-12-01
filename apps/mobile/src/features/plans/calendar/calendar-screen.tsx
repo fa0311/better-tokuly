@@ -11,7 +11,7 @@ import {
   todayYmd,
 } from "@tokuly/core/plans";
 import { localized } from "@tokuly/core/quest";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { CalendarPlus, ChevronRight, Hourglass } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -71,6 +71,25 @@ export function CalendarScreen() {
 
   return (
     <Page testID="calendar-screen">
+      {/* Back to today, as on the web, in the header: next to the day it would read as its label. */}
+      <Stack.Screen
+        options={{
+          headerRight: () =>
+            day !== today ? (
+              <Button
+                testID="calendar-today"
+                variant="secondary"
+                size="sm"
+                onPress={() => {
+                  setDay(today);
+                  setMonth(monthOf(today));
+                }}
+              >
+                {t("calendar.today")}
+              </Button>
+            ) : null,
+        }}
+      />
       <View className="overflow-hidden rounded-card bg-surface p-2" style={sticker(colors)}>
         <Calendar
           testID="calendar-month"
@@ -123,19 +142,6 @@ export function CalendarScreen() {
           <Text className="text-lg font-black text-ink">
             {formatDay(day, i18n.language, today)}
           </Text>
-          {day !== today && (
-            <Button
-              testID="calendar-today"
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                setDay(today);
-                setMonth(monthOf(today));
-              }}
-            >
-              {t("calendar.today")}
-            </Button>
-          )}
         </View>
         {calendar.isPending ? (
           <Spinner />

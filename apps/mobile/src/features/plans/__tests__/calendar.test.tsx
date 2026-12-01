@@ -13,6 +13,10 @@ import { PlanNewScreen } from "../plan-new-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
+  Stack: {
+    Screen: ({ options }: { options?: { headerRight?: () => import("react").ReactNode } }) =>
+      options?.headerRight?.() ?? null,
+  },
 }));
 jest.mock("@react-native-community/datetimepicker", () =>
   require("../../../components/datetimepicker.mock"),
@@ -110,6 +114,7 @@ describe("the calendar", () => {
     expect(items[1]).toHaveTextContent(/あおいの誕生日.*誕生日.*終日/);
 
     await act(() => fireEvent.press(screen.getByTestId("calendar-month.day_2026-12-05")));
+    expect(screen.getByTestId("calendar-today")).toBeOnTheScreen();
     expect(screen.getByTestId("calendar-entry")).toHaveTextContent(/カラオケ.*予定.*18:00/);
     await act(() => fireEvent.press(screen.getByTestId("calendar-entry")));
     expect(router.push).toHaveBeenCalledWith("/plans/p1");
