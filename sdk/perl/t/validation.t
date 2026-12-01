@@ -12,6 +12,13 @@ use lib "$FindBin::Bin/../lib";
 use Test::More;
 use JSON::PP ();
 
+BEGIN {
+    my $gen = "$FindBin::Bin/../lib/Tokuly/Schema.pm";
+    unless ( -f $gen ) {
+        die "generated $gen not found: run 'perl script/generate.pl' in sdk/perl first\n";
+    }
+}
+
 use Tokuly::Validation;
 
 my $SIGNIN = 'tokuly.identity.v1.SignInRequest';

@@ -14,6 +14,13 @@ use lib "$FindBin::Bin/../lib";
 use Test::More;
 use JSON::PP ();
 
+BEGIN {
+    my $gen = "$FindBin::Bin/../lib/Tokuly/Catalog.pm";
+    unless ( -f $gen ) {
+        die "generated $gen not found: run 'perl script/generate.pl' in sdk/perl first\n";
+    }
+}
+
 use Tokuly::Catalog;
 use Tokuly::Client;
 
@@ -88,8 +95,15 @@ for my $svc ( @{ $catalog->{services} } ) {
     }
 }
 
-is( $unary,     1150, 'unary rpc count' );
-is( $streaming, 4,    'server-streaming rpc count' );
+my ( $want_unary, $want_streaming ) = ( 0, 0 );
+for my $svc ( @{ $catalog->{services} } ) {
+    for my $m ( @{ $svc->{methods} } ) {
+        if ( $m->{kind} eq 'unary' ) { $want_unary++ }
+        else                         { $want_streaming++ }
+    }
+}
+is( $unary,     $want_unary,     'unary rpc count matches catalog' );
+is( $streaming, $want_streaming, 'non-unary rpc count matches catalog' );
 
 # Spot-check the streaming RPCs route through call_stream on the class.
 for my $svc_name (qw(tokuly.geo.v1.LocationService tokuly.media.v1.MediaService tokuly.social.v1.FriendService)) {

@@ -240,6 +240,7 @@ write_file( "$OUT/Tokuly/Schema.pm", $schema_pm );
 # One small client class per service with one snake_case method per RPC.
 
 my $service_count = 0;
+my %wrote;
 for my $svc (@services) {
     my $class = service_class( $svc->{name} );
     my @parts = split /::/, $class;
@@ -292,6 +293,25 @@ METHOD
     $code .= "1;\n";
     write_file( $file, $code );
     $service_count++;
+    $wrote{$file} = 1;
+}
+
+# Prune service classes left over from an older catalog (renamed or removed
+# services), so the generated tree is exactly a function of the current input.
+use File::Find ();
+my @stale;
+File::Find::find(
+    {
+        wanted => sub {
+            return unless /\.pm$/;
+            push @stale, $File::Find::name unless $wrote{$File::Find::name};
+        },
+        no_chdir => 1,
+    },
+    "$OUT/Tokuly/Services",
+);
+for my $stale (@stale) {
+    unlink $stale or die "cannot remove stale $stale: $!";
 }
 
 print "wrote lib/Tokuly/Catalog.pm, lib/Tokuly/Schema.pm, $service_count service classes\n";
