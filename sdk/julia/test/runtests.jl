@@ -24,15 +24,15 @@ try
 
 @testset "Tokuly Julia SDK" begin
 
-@testset "catalog coverage: 123 services / 1154 RPCs" begin
+@testset "catalog coverage: 123 services / 1156 RPCs" begin
     @test length(Tokuly.SERVICES) == 123
-    @test Tokuly.RPC_COUNT[] == 1154
+    @test Tokuly.RPC_COUNT[] == 1156
     @test Tokuly.STREAMING_RPC_COUNT[] == 4
     @test length(Tokuly.RPC_INDEX) == 123
     catalog = JSON3.read(read(joinpath(@__DIR__, "..", "..", "catalog", "rpcs.json"), String))
     @test catalog["descriptorSha256"] == Tokuly.DESCRIPTOR_SHA
     @test catalog["serviceCount"] == 123
-    @test catalog["methodCount"] == 1154
+    @test catalog["methodCount"] == 1156
     # Every RPC is reachable through the generic path and has a generated wrapper.
     @test Tokuly.rpc_meta("tokuly.identity.v1.AuthService", "SignIn")["path"] ==
         "/tokuly.identity.v1.AuthService/SignIn"

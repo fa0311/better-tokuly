@@ -64,7 +64,7 @@ function main()
             println("  - ", msg["location"]["userId"])
         end
 
-        # 5. Same call through the generic escape hatch (any of the 1154 RPCs).
+        # 5. Same call through the generic escape hatch (any of the 1156 RPCs).
         generic = call(client, "tokuly.identity.v1.AuthService",
                        "GetAuthCapabilities", Dict{String,Any}())
         println("generic call ok: ", generic["capabilities"]["passkeysAvailable"])

@@ -1,5 +1,5 @@
 # GENERATED from sdk/catalog/rpcs.json + sdk/ir/api.json — DO NOT EDIT.
-# descriptorSha256 = fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289
+# descriptorSha256 = 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d
 # Regenerate with:  python3 gen/generate.py
 
 module Services
@@ -6580,6 +6580,7 @@ const METHODS = Dict{String,Dict{String,Any}}(
     "RequestAccountDeletion" => Dict{String,Any}("method"=>"RequestAccountDeletion", "camelName"=>"requestAccountDeletion", "path"=>"/tokuly.identity.v1.AccountService/RequestAccountDeletion", "kind"=>"unary", "requestType"=>"tokuly.identity.v1.RequestAccountDeletionRequest", "responseType"=>"tokuly.identity.v1.RequestAccountDeletionResponse"),
     "CancelAccountDeletion" => Dict{String,Any}("method"=>"CancelAccountDeletion", "camelName"=>"cancelAccountDeletion", "path"=>"/tokuly.identity.v1.AccountService/CancelAccountDeletion", "kind"=>"unary", "requestType"=>"tokuly.identity.v1.CancelAccountDeletionRequest", "responseType"=>"tokuly.identity.v1.CancelAccountDeletionResponse"),
     "RequestDataExport" => Dict{String,Any}("method"=>"RequestDataExport", "camelName"=>"requestDataExport", "path"=>"/tokuly.identity.v1.AccountService/RequestDataExport", "kind"=>"unary", "requestType"=>"tokuly.identity.v1.RequestDataExportRequest", "responseType"=>"tokuly.identity.v1.RequestDataExportResponse"),
+    "ListDataExports" => Dict{String,Any}("method"=>"ListDataExports", "camelName"=>"listDataExports", "path"=>"/tokuly.identity.v1.AccountService/ListDataExports", "kind"=>"unary", "requestType"=>"tokuly.identity.v1.ListDataExportsRequest", "responseType"=>"tokuly.identity.v1.ListDataExportsResponse"),
     "ListConnections" => Dict{String,Any}("method"=>"ListConnections", "camelName"=>"listConnections", "path"=>"/tokuly.identity.v1.AccountService/ListConnections", "kind"=>"unary", "requestType"=>"tokuly.identity.v1.ListConnectionsRequest", "responseType"=>"tokuly.identity.v1.ListConnectionsResponse"),
     "BeginConnection" => Dict{String,Any}("method"=>"BeginConnection", "camelName"=>"beginConnection", "path"=>"/tokuly.identity.v1.AccountService/BeginConnection", "kind"=>"unary", "requestType"=>"tokuly.identity.v1.BeginConnectionRequest", "responseType"=>"tokuly.identity.v1.BeginConnectionResponse"),
     "FinishConnection" => Dict{String,Any}("method"=>"FinishConnection", "camelName"=>"finishConnection", "path"=>"/tokuly.identity.v1.AccountService/FinishConnection", "kind"=>"unary", "requestType"=>"tokuly.identity.v1.FinishConnectionRequest", "responseType"=>"tokuly.identity.v1.FinishConnectionResponse"),
@@ -6815,6 +6816,18 @@ Server-streaming RPCs return a `TokulyStream` (iterate or `collect` it).
 """
 function request_data_export(client::TokulyClient, body::AbstractDict=Dict{String,Any}(); kwargs...)
     return unary_call(client, SERVICE_NAME, "RequestDataExport", body; kwargs...)
+end
+
+"""
+    list_data_exports(client, body=Dict{String,Any}(); kwargs...)
+
+Call `tokuly.identity.v1.AccountService/ListDataExports` (unary).
+Request type: `tokuly.identity.v1.ListDataExportsRequest`. Response type: `tokuly.identity.v1.ListDataExportsResponse`.
+Body is a protoJSON `AbstractDict` with lowerCamelCase keys.
+Server-streaming RPCs return a `TokulyStream` (iterate or `collect` it).
+"""
+function list_data_exports(client::TokulyClient, body::AbstractDict=Dict{String,Any}(); kwargs...)
+    return unary_call(client, SERVICE_NAME, "ListDataExports", body; kwargs...)
 end
 
 """
@@ -14475,6 +14488,7 @@ const METHODS = Dict{String,Dict{String,Any}}(
     "ApprovePack" => Dict{String,Any}("method"=>"ApprovePack", "camelName"=>"approvePack", "path"=>"/tokuly.stamp.v1.StampReviewService/ApprovePack", "kind"=>"unary", "requestType"=>"tokuly.stamp.v1.ApprovePackRequest", "responseType"=>"tokuly.stamp.v1.ApprovePackResponse"),
     "RejectPack" => Dict{String,Any}("method"=>"RejectPack", "camelName"=>"rejectPack", "path"=>"/tokuly.stamp.v1.StampReviewService/RejectPack", "kind"=>"unary", "requestType"=>"tokuly.stamp.v1.RejectPackRequest", "responseType"=>"tokuly.stamp.v1.RejectPackResponse"),
     "SetCreatorTrusted" => Dict{String,Any}("method"=>"SetCreatorTrusted", "camelName"=>"setCreatorTrusted", "path"=>"/tokuly.stamp.v1.StampReviewService/SetCreatorTrusted", "kind"=>"unary", "requestType"=>"tokuly.stamp.v1.SetCreatorTrustedRequest", "responseType"=>"tokuly.stamp.v1.SetCreatorTrustedResponse"),
+    "GetCreatorTrusted" => Dict{String,Any}("method"=>"GetCreatorTrusted", "camelName"=>"getCreatorTrusted", "path"=>"/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted", "kind"=>"unary", "requestType"=>"tokuly.stamp.v1.GetCreatorTrustedRequest", "responseType"=>"tokuly.stamp.v1.GetCreatorTrustedResponse"),
     "SetPackFeatured" => Dict{String,Any}("method"=>"SetPackFeatured", "camelName"=>"setPackFeatured", "path"=>"/tokuly.stamp.v1.StampReviewService/SetPackFeatured", "kind"=>"unary", "requestType"=>"tokuly.stamp.v1.SetPackFeaturedRequest", "responseType"=>"tokuly.stamp.v1.SetPackFeaturedResponse"),
 )
 
@@ -14524,6 +14538,18 @@ Server-streaming RPCs return a `TokulyStream` (iterate or `collect` it).
 """
 function set_creator_trusted(client::TokulyClient, body::AbstractDict=Dict{String,Any}(); kwargs...)
     return unary_call(client, SERVICE_NAME, "SetCreatorTrusted", body; kwargs...)
+end
+
+"""
+    get_creator_trusted(client, body=Dict{String,Any}(); kwargs...)
+
+Call `tokuly.stamp.v1.StampReviewService/GetCreatorTrusted` (unary).
+Request type: `tokuly.stamp.v1.GetCreatorTrustedRequest`. Response type: `tokuly.stamp.v1.GetCreatorTrustedResponse`.
+Body is a protoJSON `AbstractDict` with lowerCamelCase keys.
+Server-streaming RPCs return a `TokulyStream` (iterate or `collect` it).
+"""
+function get_creator_trusted(client::TokulyClient, body::AbstractDict=Dict{String,Any}(); kwargs...)
+    return unary_call(client, SERVICE_NAME, "GetCreatorTrusted", body; kwargs...)
 end
 
 """

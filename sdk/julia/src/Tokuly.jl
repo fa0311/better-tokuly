@@ -1,7 +1,7 @@
 """Tokuly SDK for Julia (Tier 2: generated dynamic SDK).
 
 Idiomatic Connect-JSON client covering the full Tokuly API surface
-(123 services / 1154 RPCs, descriptor `fe531241…`). Bodies are protoJSON
+(123 services / 1156 RPCs, descriptor `42e2621c…`). Bodies are protoJSON
 `Dict`s with lowerCamelCase keys, validated against a descriptor-derived
 index (`src/ir_compact.json`, generated from `sdk/ir/api.json`).
 
