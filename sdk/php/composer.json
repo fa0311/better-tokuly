@@ -1,6 +1,6 @@
 {
   "name": "tokuly/sdk-php",
-  "description": "Small PHP client for the Tokuly Connect RPC API (unary JSON)",
+  "description": "PHP client for the full Tokuly Connect RPC API",
   "type": "library",
   "license": "MIT",
   "require": {

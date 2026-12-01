@@ -31,4 +31,13 @@ final class MockTransport implements Transport
         }
         return array_shift($this->responses);
     }
+
+    public function sendStreaming(string $url, array $headers, string $body, callable $onChunk): HttpResponse
+    {
+        $response = $this->send($url, $headers, $body);
+        if ($response->body !== '') {
+            $onChunk($response->body);
+        }
+        return $response;
+    }
 }

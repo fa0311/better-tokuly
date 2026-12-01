@@ -7,7 +7,7 @@ namespace Tokuly\Sdk;
 use InvalidArgumentException;
 use JsonException;
 
-/** Minimal Tokuly client: Connect RPC unary calls over HTTP POST with JSON. */
+/** Tokuly client: Connect RPC unary calls and server-streaming calls over HTTP POST. */
 final class Client
 {
     private readonly string $baseUrl;
@@ -124,6 +124,101 @@ final class Client
             );
         }
         return $json;
+    }
+
+
+    /**
+     * Starts a server-streaming RPC and invokes $onMessage for each decoded protoJSON frame.
+     *
+     * @param array<string, mixed>|object|null $request
+     * @param callable(array<string, mixed>): void $onMessage
+     */
+    public function callStream(string $service, string $method, array|object|null $request, callable $onMessage): void
+    {
+        self::assertIdentifier($service, 'service');
+        self::assertIdentifier($method, 'method', true);
+        $json = json_encode(
+            is_array($request) ? (object) $request : ($request ?? new \stdClass()),
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        );
+        $frame = "\0" . pack('N', strlen($json)) . $json;
+        $headers = [
+            'Content-Type' => 'application/connect+json',
+            'Accept' => 'application/connect+json',
+            'Connect-Protocol-Version' => '1',
+        ];
+        $token = $this->token();
+        if ($token !== null && $token !== '') {
+            $headers['Authorization'] = 'Bearer ' . $token;
+        }
+        if ($this->clientName !== null) {
+            $headers['x-tokuly-client'] = $this->clientName;
+        }
+
+        $buffer = '';
+        $finished = false;
+        $protocolError = null;
+        $response = $this->transport->sendStreaming(
+            $this->baseUrl . '/' . $service . '/' . $method,
+            $headers,
+            $frame,
+            static function (string $chunk) use (&$buffer, &$finished, &$protocolError, $onMessage): void {
+                $buffer .= $chunk;
+                while (!$finished && strlen($buffer) >= 5) {
+                    $flags = ord($buffer[0]);
+                    $length = unpack('N', substr($buffer, 1, 4))[1];
+                    if (strlen($buffer) < 5 + $length) {
+                        return;
+                    }
+                    $payload = substr($buffer, 5, $length);
+                    $buffer = substr($buffer, 5 + $length);
+                    if (($flags & 1) !== 0) {
+                        $protocolError = 'compressed Connect stream frames are not supported';
+                        return;
+                    }
+                    $decoded = json_decode($payload === '' ? '{}' : $payload, true);
+                    if (!is_array($decoded)) {
+                        $protocolError = 'invalid JSON in Connect stream frame';
+                        return;
+                    }
+                    if (($flags & 2) !== 0) {
+                        $finished = true;
+                        if (isset($decoded['error']) && is_array($decoded['error'])) {
+                            $protocolError = is_string($decoded['error']['message'] ?? null)
+                                ? $decoded['error']['message']
+                                : 'Connect stream failed';
+                        }
+                        return;
+                    }
+                    $onMessage($decoded);
+                }
+            },
+        );
+
+        if ($response->status < 200 || $response->status >= 300) {
+            $decoded = json_decode($response->body, true);
+            $error = is_array($decoded) ? $decoded : [];
+            throw new ApiException(
+                $response->status,
+                is_string($error['code'] ?? null) ? $error['code'] : null,
+                is_string($error['message'] ?? null) ? $error['message'] : 'Connect stream failed',
+                is_array($error['details'] ?? null) ? $error['details'] : [],
+                self::reason($response->headers),
+                $response->headers,
+            );
+        }
+        if ($protocolError !== null) {
+            throw new ApiException($response->status, ConnectCode::INTERNAL, $protocolError, [], null, $response->headers);
+        }
+        if (!$finished) {
+            throw new ApiException($response->status, ConnectCode::INTERNAL, 'Connect stream ended without an end-of-stream frame', [], null, $response->headers);
+        }
+    }
+
+    /** Generated dynamic wrappers for every service in proto/tokuly. */
+    public function generated(): GeneratedServices
+    {
+        return new GeneratedServices($this);
     }
 
     /** `tokuly.identity.v1.AuthService/GetAuthCapabilities` — works anonymously. */

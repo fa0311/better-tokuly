@@ -12,4 +12,12 @@ interface Transport
      * @throws ApiException when the server cannot be reached
      */
     public function send(string $url, array $headers, string $body): HttpResponse;
+
+    /**
+     * Sends a request and passes each response chunk to $onChunk as it arrives.
+     *
+     * @param array<string, string> $headers
+     * @param callable(string): void $onChunk
+     */
+    public function sendStreaming(string $url, array $headers, string $body, callable $onChunk): HttpResponse;
 }

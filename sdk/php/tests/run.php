@@ -204,6 +204,57 @@ function testValidation(): void
     }
 }
 
+
+function connectFrame(string $payload, bool $end = false): string
+{
+    return chr($end ? 2 : 0) . pack('N', strlen($payload)) . $payload;
+}
+
+function testGeneratedUnaryWrapper(): void
+{
+    $mock = new MockTransport([
+        new HttpResponse(200, [], '{"available":true,"normalized":"alice"}'),
+    ]);
+    $client = new Client(['baseUrl' => 'http://localhost:8081', 'transport' => $mock]);
+
+    $result = $client->generated()->identity->v1->authService->checkHandle(['handle' => 'Alice']);
+    same(true, $result['available'] ?? null, 'generated unary result');
+    same(
+        'http://localhost:8081/tokuly.identity.v1.AuthService/CheckHandle',
+        $mock->requests[0]['url'],
+        'generated unary path',
+    );
+    same('{"handle":"Alice"}', $mock->requests[0]['body'], 'generated unary body');
+}
+
+function testGeneratedServerStreamingWrapper(): void
+{
+    $body = connectFrame('{"n":1}') . connectFrame('{"n":2}') . connectFrame('{}', true);
+    $mock = new MockTransport([
+        new HttpResponse(200, ['content-type' => 'application/connect+json'], $body),
+    ]);
+    $client = new Client([
+        'baseUrl' => 'http://localhost:8081',
+        'accessToken' => 'stream-token',
+        'transport' => $mock,
+    ]);
+
+    $frames = [];
+    $client->generated()->geo->v1->locationService->watchFriendLocations([], static function (array $frame) use (&$frames): void {
+        $frames[] = $frame;
+    });
+    same([['n' => 1], ['n' => 2]], $frames, 'streaming frames decoded');
+    $request = $mock->requests[0];
+    same(
+        'http://localhost:8081/tokuly.geo.v1.LocationService/WatchFriendLocations',
+        $request['url'],
+        'streaming path',
+    );
+    same('application/connect+json', headerValue($request['headers'], 'Content-Type'), 'streaming content type');
+    same('Bearer stream-token', headerValue($request['headers'], 'Authorization'), 'streaming bearer token');
+    same('{}', substr($request['body'], 5), 'streaming framed request payload');
+}
+
 testSuccessAndRequestHeaders();
 testLowLevelCallAndTokenProvider();
 testAnonymousCall();
@@ -212,6 +263,8 @@ testErrorPreservation();
 testNonConnectErrorBody();
 testInvalidJsonSuccess();
 testValidation();
+testGeneratedUnaryWrapper();
+testGeneratedServerStreamingWrapper();
 
 printf("%d passed, %d failed\n", $passed, $failed);
 exit($failed === 0 ? 0 : 1);
