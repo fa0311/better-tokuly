@@ -128,7 +128,7 @@ TOKULY_TEST(generated_catalog_counts) {
   using tokuly::generated::kMethodCount;
   using tokuly::generated::kServiceCount;
   CHECK_EQ(kServiceCount, static_cast<size_t>(123));
-  CHECK_EQ(kMethodCount, static_cast<size_t>(1154));
+  CHECK_EQ(kMethodCount, static_cast<size_t>(1156));
   size_t streaming = 0;
   for (size_t i = 0; i < kMethodCount; ++i) {
     if (tokuly::generated::kRpcs[i].server_streaming) ++streaming;
@@ -136,7 +136,7 @@ TOKULY_TEST(generated_catalog_counts) {
   CHECK_EQ(streaming, static_cast<size_t>(4));
   // Matches sdk/catalog/rpcs.json (asserted again at generation time).
   CHECK_EQ(std::string(tokuly::generated::kDescriptorSha256),
-           std::string("fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289"));
+           std::string("42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d"));
   const tokuly::RpcInfo* rpc = tokuly::generated::find_rpc("tokuly.geo.v1.LocationService",
                                                           "WatchFriendLocations");
   CHECK(rpc != nullptr);

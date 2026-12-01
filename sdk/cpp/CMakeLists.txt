@@ -16,6 +16,25 @@ option(TOKULY_USE_CURL "Build the libcurl transport (https support)" OFF)
 option(TOKULY_BUILD_TESTS "Build unit/contract tests" ON)
 option(TOKULY_BUILD_EXAMPLES "Build examples" ON)
 
+# The typed API (include/tokuly/generated/) is NOT committed: it is produced
+# from sdk/ir/api.json + sdk/catalog/rpcs.json by tools/generate.py during
+# the build, so a fresh checkout always matches the current protobuf surface.
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+set(TOKULY_GENERATED_STAMP "${CMAKE_CURRENT_BINARY_DIR}/tokuly-generated.stamp")
+add_custom_command(
+  OUTPUT "${TOKULY_GENERATED_STAMP}"
+  COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate.py"
+  COMMAND "${CMAKE_COMMAND}" -E touch "${TOKULY_GENERATED_STAMP}"
+  DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../ir/api.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../catalog/rpcs.json"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  COMMENT "Generating Tokuly C++ SDK headers from sdk/ir + sdk/catalog"
+  VERBATIM
+)
+add_custom_target(tokuly_generate DEPENDS "${TOKULY_GENERATED_STAMP}")
+
 add_library(tokuly STATIC
   src/json.cpp
   src/error.cpp
@@ -25,6 +44,7 @@ add_library(tokuly STATIC
   src/client.cpp
 )
 target_include_directories(tokuly PUBLIC include)
+add_dependencies(tokuly tokuly_generate)
 if (TOKULY_USE_CURL)
   find_package(CURL REQUIRED)
   target_sources(tokuly PRIVATE src/http_curl.cpp)

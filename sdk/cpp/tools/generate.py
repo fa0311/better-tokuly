@@ -3,18 +3,20 @@
 
 Reads the compiler-validated intermediate representation produced from the
 protobuf FileDescriptorSet — sdk/ir/api.json (messages, enums, services) and
-sdk/catalog/rpcs.json (RPC index) — and emits typed C++ headers:
+sdk/catalog/rpcs.json (RPC index) — and emits typed C++ headers under
+include/tokuly/generated/:
 
   include/tokuly/generated/types_<proto>.hpp     one per .proto file
   include/tokuly/generated/services_<proto>.hpp  one per .proto file
   include/tokuly/generated/types.hpp             umbrella of all types_*.hpp
   include/tokuly/generated/services.hpp          umbrella of all services_*.hpp
   include/tokuly/generated/catalog.hpp           service/method descriptor table
-  include/tokuly/tokuly.hpp                      top-level umbrella
 
 Nothing is parsed from .proto text: descriptors.bin -> api.json is the only
-source of truth. Generated files are committed; rerun this script after proto
-changes and inspect the diff (descriptor SHA-256 is embedded in catalog.hpp).
+source of truth. Generated files are NOT committed: the Makefile and
+CMakeLists.txt run this script as part of the build, so a fresh checkout
+always reflects the current sdk/ir + sdk/catalog. (include/tokuly/tokuly.hpp
+is a hand-written static umbrella and is left untouched.)
 
 Usage: python3 tools/generate.py   (run from sdk/cpp/)
 """
@@ -671,15 +673,6 @@ def main():
         f.write('#include "tokuly/client.hpp"\n')
         for h in service_headers:
             f.write('#include "tokuly/generated/%s"\n' % h)
-    with open(os.path.join(CPP_ROOT, "include", "tokuly", "tokuly.hpp"), "w", encoding="utf-8") as f:
-        f.write("// Tokuly C++ SDK umbrella header.\n#pragma once\n\n")
-        f.write('#include "tokuly/version.hpp"\n#include "tokuly/json.hpp"\n')
-        f.write('#include "tokuly/base64.hpp"\n#include "tokuly/error.hpp"\n')
-        f.write('#include "tokuly/types.hpp"\n#include "tokuly/http.hpp"\n')
-        f.write('#include "tokuly/client.hpp"\n#include "tokuly/rpc.hpp"\n')
-        f.write('#include "tokuly/generated/catalog.hpp"\n')
-        f.write('#include "tokuly/generated/types.hpp"\n')
-        f.write('#include "tokuly/generated/services.hpp"\n')
 
     n_types = len(messages) + len(enums)
     n_services = len(services)
