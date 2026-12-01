@@ -25,14 +25,15 @@ test_that("the generated registry covers the whole API surface", {
 })
 
 test_that("every RPC is callable through service objects", {
+  catalog <- tokuly_test_catalog()
   client <- tokuly_client(
     base_url = "https://api.tokuly.example",
     access_token = function() "token-123",
     http = tokuly_empty_mock()
   )
   services <- tokuly_services()
-  expect_equal(nrow(services), 123L)
-  expect_equal(sum(services$rpcs), 1154L)
+  expect_equal(nrow(services), catalog$serviceCount)
+  expect_equal(sum(services$rpcs), catalog$methodCount)
 
   checked <- 0L
   for (name in names(.tokuly_registry)) {
@@ -60,15 +61,16 @@ test_that("every RPC is callable through service objects", {
       checked <- checked + 1L
     }
   }
-  expect_equal(checked, 1154L)
+  expect_equal(checked, catalog$methodCount)
 })
 
 test_that("generated per-service constructors resolve every service", {
+  catalog <- tokuly_test_catalog()
   client <- tokuly_client(
     base_url = "https://api.tokuly.example", http = tokuly_empty_mock())
   expected <- vapply(.tokuly_registry,
     function(e) e$ctor, character(1L))
-  expect_equal(length(expected), 123L)
+  expect_equal(length(expected), catalog$serviceCount)
   ns <- asNamespace("tokuly")
   for (ctor in expected) {
     fn <- get(ctor, envir = ns)

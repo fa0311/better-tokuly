@@ -3,9 +3,9 @@
 # (both derived from the protobuf FileDescriptorSet).
 # Regenerate with: python3 tools/generate.py
 
-TOKULY_DESCRIPTOR_SHA <- "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289"
+TOKULY_DESCRIPTOR_SHA <- "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52"
 TOKULY_SERVICE_COUNT <- 123L
-TOKULY_RPC_COUNT <- 1154L
+TOKULY_RPC_COUNT <- 1155L
 
 #' Full Tokuly service/method registry (generated).
 #'
@@ -6913,6 +6913,12 @@ TOKULY_RPC_COUNT <- 1154L
         kind = "unary",
         request = "tokuly.stamp.v1.SetCreatorTrustedRequest",
         response = "tokuly.stamp.v1.SetCreatorTrustedResponse"),
+      "GetCreatorTrusted" = list(
+        r_name = "get_creator_trusted",
+        path = "/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted",
+        kind = "unary",
+        request = "tokuly.stamp.v1.GetCreatorTrustedRequest",
+        response = "tokuly.stamp.v1.GetCreatorTrustedResponse"),
       "SetPackFeatured" = list(
         r_name = "set_pack_featured",
         path = "/tokuly.stamp.v1.StampReviewService/SetPackFeatured",

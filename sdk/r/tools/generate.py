@@ -5,8 +5,8 @@ Reads the compiler-validated intermediate representation produced by
 ``sdk/ir/generate.py`` (``sdk/ir/api.json``) and the RPC catalog
 (``sdk/catalog/rpcs.json``) and emits:
 
-- ``R/generated_services.R`` -- full service/method registry (123 services /
-  1154 RPCs) plus one ``<domain>_<service>()`` client constructor per service.
+- ``R/generated_services.R`` -- full service/method registry plus one
+  ``<domain>_<service>()`` client constructor per service.
 - ``inst/tokuly/ir.json`` -- compact message/enum metadata used for
   descriptor-driven protoJSON validation/serialization at runtime.
 
@@ -301,12 +301,20 @@ def main() -> None:
             fh.write(f"export({ctor})\n")
 
     # --- man pages for the generated constructors --------------------------------
+    # Stale pages (services removed or renamed upstream) are deleted so the
+    # committed tree always matches the current catalog exactly.
     MAN_PATH.mkdir(parents=True, exist_ok=True)
+    expected_man = set()
     for service in services:
         ctor = ctor_names[service["name"]]
         short = service["name"].split(".")[-1]
         with open(MAN_PATH / f"{ctor}.Rd", "w", encoding="utf-8") as fh:
             fh.write(man_page(ctor, service["name"], short))
+        expected_man.add(f"{ctor}.Rd")
+    for stale in sorted(MAN_PATH.glob("*_service.Rd")):
+        if stale.name not in expected_man and stale.name != "tokuly_service.Rd":
+            stale.unlink()
+            print(f"removed stale man page {stale.name}")
     print(f"wrote {len(ctor_list)} man pages")
 
     import os
