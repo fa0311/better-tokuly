@@ -5,8 +5,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { EmptyState, Spinner } from "#/components/page";
 import { DarkStage } from "#/components/stage";
+import { useShort } from "./data";
 import { ShortsFeed } from "./feed";
 
 const TABS = ["forYou", "following", "friends"] as const;
@@ -57,7 +60,7 @@ export function ShortsTabScreen() {
   );
 }
 
-/** A short opened from a grid (a hashtag, a sound, a profile) or by its link, in the list it came from. */
+/** A short opened from a grid, in the list it came from. */
 export function WatchScreen({ search }: { search: Record<string, string | undefined> }) {
   const context: FeedContext = contextOfSearch(validateShortSearch(search));
   return (
@@ -65,4 +68,33 @@ export function WatchScreen({ search }: { search: Record<string, string | undefi
       <ShortsFeed context={context} startId={search.start} />
     </DarkStage>
   );
+}
+
+/** A shared post goes first, whether or not it is in the for-you feed. */
+export function SharedShortScreen({ id, via }: { id: string; via?: string }) {
+  const { t } = useTranslation("shorts");
+  const query = useShort(id);
+  const context = contextOfSearch(validateShortSearch({ via }));
+  const short = query.data;
+  let content = <Spinner />;
+  if (!query.isPending) {
+    content =
+      short && !short.viewer?.notInterested ? (
+        <ShortsFeed context={context} pinned={short} />
+      ) : (
+        <View className="flex-1 justify-center">
+          <EmptyState
+            emoji="🫥"
+            title={t("feed.gone")}
+            body={t("feed.goneBody")}
+            action={
+              query.isError ? (
+                <Button onPress={() => void query.refetch()}>{t("feed.retry")}</Button>
+              ) : undefined
+            }
+          />
+        </View>
+      );
+  }
+  return <DarkStage>{content}</DarkStage>;
 }

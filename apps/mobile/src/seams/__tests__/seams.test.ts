@@ -192,6 +192,7 @@ describe("the features on the seams", () => {
       "settings/totp",
       "shorts/mine",
       "shorts/new",
+      "shorts/shared/[id]",
       "shorts/sound/[id]",
       "shorts/tag/[tag]",
       "shorts/watch",
@@ -238,6 +239,9 @@ describe("the features on the seams", () => {
     expect(screenFor("/notifications")).toBe("/inbox");
     expect(screenFor("/notes/n1")).toBe("/notes/n1");
     expect(screenFor("/notes/tags/ramen")).toBe("/notes/tag/ramen");
+    expect(screenFor("/shorts/s567?via=notification")).toBe("/shorts/shared/s567?via=notification");
+    expect(screenFor("/shorts/new")).toBeNull();
+    expect(screenFor("/shorts/studio")).toBeNull();
     expect(screenFor("/live")).toBe("/live");
     expect(screenFor("/live/abc123")).toBe("/live/abc123");
     expect(screenFor("/live/gifts")).toBe(`/web?path=${encodeURIComponent("/live/gifts")}`);
