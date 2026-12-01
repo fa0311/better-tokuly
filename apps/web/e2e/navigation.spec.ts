@@ -92,7 +92,7 @@ test("every page below a top-level one leads back; the top-level ones do not", a
   me,
 }) => {
   // A link where the page names its parent, a button where it returns to the page before.
-  const back = page.locator('main [aria-label="back"]');
+  const back = page.locator('main [aria-label="もどる"]');
   for (const path of ["/me", "/notes", "/chat"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -102,7 +102,7 @@ test("every page below a top-level one leads back; the top-level ones do not", a
   // A page opened directly, with no history to return to, goes to the page above it.
   const direct = await page.context().newPage();
   await direct.goto("/stamps");
-  await direct.locator('main [aria-label="back"]').click();
+  await direct.locator('main [aria-label="もどる"]').click();
   await expect(direct).toHaveURL(/\/me$/);
 
   // A page with no header of its own, a profile, has the way back over its banner.

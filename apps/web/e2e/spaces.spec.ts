@@ -373,7 +373,7 @@ test("the mini player keeps the room going while moving around the app", async (
   await expect(pill).toHaveAttribute("data-phase", "connected");
 
   // Further away, on other features' pages, the room is still on.
-  await page.getByRole("link", { name: "back" }).click();
+  await page.getByRole("link", { name: "もどる" }).click();
   await expect(page).toHaveURL(/\/me$/);
   await expect(pill).toBeVisible();
   await page.getByRole("link", { name: "ともだち", exact: true }).first().click();
@@ -722,7 +722,7 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
 
   await theirs.getByTestId("leave-hangout").click();
   await expect(page.getByTestId("hangout-inside-count")).toHaveText("今1人いるよ");
-  await theirs.getByRole("link", { name: "back" }).click();
+  await theirs.getByRole("link", { name: "もどる" }).click();
   await expect(theirs.getByTestId("friends-in-rooms")).toContainText("いつメン");
 
   // The address the server uses for a hangout leads to the same page.
