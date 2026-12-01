@@ -1,8 +1,9 @@
-# buf generation config for the Dart SDK's committed protobuf sources.
-# Regenerate with (run from the repository root):
+# buf generation config for the Dart SDK's protobuf sources.
 #
-#   export PATH="$PATH:$HOME/.pub-cache/bin"
-#   buf generate --template sdk/dart/buf.gen.yaml
+# These outputs are build artefacts (git-ignored); run
+# `sdk/dart/tool/generate.sh` from the repository root to reproduce them.
+# Requires `protoc-gen-dart` on PATH
+# (`dart pub global activate protoc_plugin`).
 #
 # Inputs are the compiler-validated protos under proto/ (never regex-parsed).
 version: v2

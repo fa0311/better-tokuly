@@ -93,8 +93,8 @@ class TokulyClient {
     }
   }
 
-  /// Every service descriptor in the Tokuly API (123 services / 1154 RPCs at
-  /// generation time). Generated from the protobuf descriptors.
+  /// Every service descriptor in the Tokuly API, generated from the
+  /// compiler-validated descriptors (see `sdk/ir` + `sdk/catalog`).
   List<TokulyServiceDescriptor> get services => tokulyServiceDescriptors;
 
   /// Releases the underlying HTTP client when the SDK created it.

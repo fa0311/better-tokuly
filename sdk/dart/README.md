@@ -1,20 +1,24 @@
-# Tokuly Dart SDK（日本語）
+# Tokuly Dart SDK
 
-Tokuly API を Dart / Flutter から使うためのクライアント SDK です。Connect プロトコル
-（unary + server streaming、binary / JSON）で、123 サービス・1154 RPC の全体を
-型付き protobuf メッセージで呼び出せます。
+A typed Dart/Flutter client for the Tokuly API over the Connect protocol
+(unary + server streaming, binary and JSON framings). Every service is
+callable with generated protobuf message types and per-service typed
+clients. The protobuf descriptors are the source of truth: nothing is
+hand-written over `dynamic`, and `.proto` text is never parsed.
 
-This package also ships an [English README](#english) below.
+日本語のドキュメントは [README.ja.md](README.ja.md) にあります。
 
-## 要件
+## Requirements
 
-- Dart SDK `^3.0.0`（開発確認: 3.14.2）
-- 依存: `http`, `protobuf`, `fixnum`, `meta`（`dart pub get` で解決）
-- Tokuly の認証情報は不要です。テストは同梱のインメモリ mock サーバで完結します。
+- Dart SDK `^3.0.0`
+- Dependencies, resolved with `dart pub get`: `http`, `protobuf`,
+  `fixnum`, `meta`
+- No Tokuly credentials needed for tests: they run against the bundled
+  in-memory mock server.
 
-## インストール
+## Install
 
-`pubspec.yaml` に追加します（ローカルパス参照の例）。
+Add the package to your `pubspec.yaml` (local path shown):
 
 ```yaml
 dependencies:
@@ -22,14 +26,15 @@ dependencies:
     path: sdk/dart
 ```
 
-取得:
+Then generate the code and fetch dependencies:
 
 ```bash
+sdk/dart/tool/generate.sh
 cd sdk/dart
 dart pub get
 ```
 
-## 使い方
+## Usage
 
 ```dart
 import 'package:tokuly/src/proto/tokuly/identity/v1/identity.pb.dart' as identity_pb;
@@ -38,7 +43,7 @@ import 'package:tokuly/tokuly.dart';
 Future<void> main() async {
   final client = TokulyClient(
     baseUrl: 'https://api.tokuly.com',
-    accessToken: 'tok_...', // または accessTokenProvider: () async => token
+    accessToken: 'tok_...', // or accessTokenProvider: () async => token
     clientPlatform: 'my-app/1.0.0',
   );
   try {
@@ -54,7 +59,7 @@ Future<void> main() async {
     }
   } on TokulyApiException catch (e) {
     // HTTP status / Connect code / message / details / metadata /
-    // x-tokuly-error を保持します。
+    // x-tokuly-error.
     print('code=${e.codeName} reason=${e.reason} message=${e.message}');
   } finally {
     client.close();
@@ -62,104 +67,93 @@ Future<void> main() async {
 }
 ```
 
-サービスの一覧は `client.services`（descriptor のレジストリ）、型付きクライアントは
-`client.<service>` getter（例: `client.authService`、`client.liveClipService`）で
-取得します。全 123 サービスが `lib/src/generated/*.g.dart` に生成済みです。
+Service listing comes from the `client.services` descriptor registry; typed
+clients are exposed as `client.<service>` getters (for example
+`client.authService`, `client.liveClipService`). All services are generated
+at build time (see below); current counts live in `sdk/catalog/rpcs.json`.
 
-主なオプション（`TokulyClientOptions`）:
+Main options (`TokulyClientOptions`):
 
-| 項目 | 内容 |
+| Option | Description |
 | --- | --- |
-| `baseUrl` | API のベース URL（必須） |
-| `accessToken` / `accessTokenProvider` | 固定トークンまたはリクエスト毎の provider。`Authorization: Bearer` で送信 |
-| `timeout` | 既定の per-call タイムアウト（既定 30 秒） |
-| `clientPlatform` | `x-tokuly-client` ヘッダ |
-| `headers` | 毎回付与する追加ヘッダ |
-| `useBinaryFormat` | `true`（既定）で Connect binary、`false` で Connect JSON（protoJSON） |
+| `baseUrl` | API base URL (required) |
+| `accessToken` / `accessTokenProvider` | Fixed token or per-request provider, sent as `Authorization: Bearer` |
+| `timeout` | Default per-call timeout (30 seconds) |
+| `clientPlatform` | `x-tokuly-client` header |
+| `headers` | Extra headers attached to every call |
+| `useBinaryFormat` | `true` (default) for Connect binary, `false` for Connect JSON (protoJSON) |
 
-ストリーミングは `Stream` を incremental に decode します。購読の cancel で
-消費を止められます。`Stream.timeout()` で deadline を付けてください。
+Streaming decodes `Stream`s incrementally. Cancel the subscription to stop
+consuming. Apply call deadlines with `Stream.timeout()`.
 
-## 生成コードと再現性
+## Generated code and reproducibility
 
-protobuf メッセージ型（`lib/src/proto/**.pb.dart`）は `buf generate` で、
-サービスラッパー（`lib/src/generated/*.g.dart`）は `tool/generate_services.py` で
-生成し、どちらも commit しています。`.proto` テキストの regex 解析はしていません。
+No generated file is committed. Protobuf message types
+(`lib/src/proto/**.pb.dart`, from `buf generate`) and typed service
+wrappers (`lib/src/generated/*.g.dart`, from
+`tool/generate_services.py`) are produced at build time from the
+compiler-validated descriptors in `sdk/ir` + `sdk/catalog` and are
+git-ignored. The generator fails if the catalog and IR descriptor SHAs
+disagree, so the SDK can never silently drift from `proto/`.
+
+Regenerate (run from the repository root):
 
 ```bash
-# リポジトリルートから実行
-export PATH="$PATH:$HOME/.pub-cache/bin"   # protoc-gen-dart
-buf generate --template sdk/dart/buf.gen.yaml
-python3 sdk/dart/tool/generate_services.py
-git diff --stat   # descriptor 更新時のみ差分が出るはず
+sdk/dart/tool/generate.sh
+git status --short -- sdk/dart   # only hand-written sources may differ
 ```
 
-`tool/generate_services.py` は `sdk/catalog/rpcs.json` と `sdk/ir/api.json` の
-descriptor SHA が一致しないと失敗します。
+`tool/generate.sh` runs `buf generate --template sdk/dart/buf.gen.yaml`
+(requires `protoc-gen-dart` on PATH via
+`dart pub global activate protoc_plugin`) followed by
+`python3 sdk/dart/tool/generate_services.py` (Python standard library
+only). Release flow: run the same script before `dart pub publish`, so the
+published package is always built from the current descriptors.
 
-## ビルド / テスト / 例
+## Build / test / example
 
 ```bash
+sdk/dart/tool/generate.sh   # once per fresh checkout (or after proto changes)
 cd sdk/dart
 dart pub get
 dart analyze lib test tool example
 dart test
-dart run example/main.dart                      # オフライン表示のみ
-dart run example/main.dart --base-url <url> --token <token>  # 実送信
+dart run example/main.dart                      # offline preview only
+dart run example/main.dart --base-url <url> --token <token>  # live calls
 ```
 
-テストは `sdk/contract/cases.json` の 10 ベクターを Dart 製 mock サーバで再現し、
-binary / JSON の両モードで実行します（認証情報不要）。カバレッジテストは生成
-レジストリと `sdk/catalog/rpcs.json` の完全一致（123 サービス / 1154 RPC /
-server streaming 4 件）と、全サービスの factory 構築を検証します。
+Tests replay the 10 vectors from `sdk/contract/cases.json` through a Dart
+mock server in both binary and JSON modes (no credentials needed). The
+coverage test asserts the generated registry matches `sdk/catalog/rpcs.json`
+exactly, and that every service has a constructible typed client.
 
-参考実装（connect-node 製 mock）との相互運用は、Node 22 が使える環境で次で
-確認できます（コミット済みテストには含めません）。
+Cross-checking against the reference (connect-node) mock is not part of the
+committed suite; with Node available it can be done via:
 
 ```bash
-# 別ターミナル: cd sdk/contract && tsx -e "...startContractServer({port: 28399})..."
+# separate terminal: start the reference mock from sdk/contract
 dart run tool/verify_against_reference.dart --base-url http://127.0.0.1:28399 --mode json
 ```
 
-## サポート tier と制約
+## Support tier and constraints
 
-- **Tier 1（typed protobuf SDK）**: 生成 protobuf 型、型付きサービスクライアント、
-  unary + server streaming、Connect binary/JSON の完全対応です。
-- Connect エラーは `TokulyApiException` に集約します。`details` は decode 済み
-  JSON（`{type, value, debug}`）のまま保持します。`google.protobuf.Any` の型
-  レジストリ解決（全 3006 message の動的 decode）は行いません。
-- client/bidi streaming は現行 API に存在しないため未対応です（IR の `kind` が
-  拡張されたら transport に追加します）。
-- `package:protobuf` の旧来 `writeToJson`/`fromJson`（タグ番号キー）はワイヤに
-  出しません。JSON モードは必ず proto3 JSON（lowerCamelCase）です。
-- `timeout` は unary のみ適用されます。stream の deadline は利用側で
-  `Stream.timeout()` を使ってください。
+- **Tier 1 (typed protobuf SDK)**: generated protobuf types, typed service
+  clients, unary + server streaming, full Connect binary/JSON support.
+- Connect errors surface as `TokulyApiException`. `details` stay as decoded
+  JSON (`{type, value, debug}`). `google.protobuf.Any` payloads are not
+  resolved through a type registry.
+- Client/bidi streaming does not exist in the current API; if the IR ever
+  gains that `kind`, the transport will be extended.
+- The legacy `package:protobuf` `writeToJson`/`fromJson` (tag-number keys)
+  is never put on the wire. JSON mode is always proto3 JSON (lowerCamelCase).
+- `timeout` applies to unary calls only. Stream deadlines belong to the
+  caller via `Stream.timeout()`.
 
-## English
+## Third-party code
 
-A typed Dart/Flutter client for the Tokuly API over the Connect protocol
-(unary + server streaming, binary and JSON framings). It covers the whole API
-surface — 123 services / 1154 RPCs at generation time — with generated
-protobuf message types and per-service typed clients.
-
-Requirements: Dart SDK `^3.0.0` (verified with 3.14.2); dependencies
-`http`, `protobuf`, `fixnum`, `meta`, resolved with `dart pub get`.
-
-Install by adding the package to your `pubspec.yaml` (local path shown
-above), then `dart pub get`. Construct `TokulyClient(baseUrl: ...,
-accessToken: ...)` and use `client.<service>.<method>(typedRequest)`.
-Failures throw `TokulyApiException`, which preserves the HTTP status, Connect
-`code`/`message`/`details`, response metadata, `x-tokuly-error` (`reason`),
-and raw non-JSON bodies (`rawBody`).
-
-Generated protobuf sources live under `lib/src/proto/` (via `buf generate`)
-and typed service clients under `lib/src/generated/` (via
-`tool/generate_services.py`); both are committed and reproducible from the
-compiler-validated descriptors — `.proto` text is never parsed with regexes.
-Run `dart analyze lib test tool example` and `dart test` (no credentials or
-network needed: contract vectors from `sdk/contract/cases.json` run against
-an in-process mock in both binary and JSON modes). See the Japanese section
-for the full option table and tier notes: this is a Tier 1 typed SDK; error
-`details` are kept as decoded JSON without `Any` registry resolution;
-client/bidi streaming is not present in the current API and therefore not
-implemented.
+No third-party source file is vendored in `sdk/dart`. All dependencies are
+declared in `pubspec.yaml` and fetched from pub.dev at build time
+(runtime: `http`, `protobuf`, `fixnum`, `meta`; dev: `test`, `lints` — all
+under BSD-style licences, see their pub.dev pages). The only other inputs
+are the Tokuly protobuf descriptors and the IR/catalog derived from them.
+The repository itself is under the root [LICENSE](../../LICENSE).

@@ -1,6 +1,7 @@
 // Coverage tests: the generated registry must match the compiler-derived
-// catalog exactly (123 services / 1154 RPCs, 4 server-streaming), and every
-// service must be constructible through [tokulyServiceClientFactories].
+// catalog exactly (service/method counts are read from the catalog itself,
+// never hard-coded), and every service must be constructible through
+// [tokulyServiceClientFactories].
 library;
 
 import 'dart:convert';
@@ -27,16 +28,14 @@ void main() {
           .toList();
     });
 
-    test('catalog matches the known API size', () {
-      expect(catalog['serviceCount'], 123);
-      expect(catalog['methodCount'], 1154);
-      expect(services, hasLength(123));
+    test('catalog is internally consistent', () {
+      expect(catalog['serviceCount'], services.length);
       final methods = services.expand((s) => (s['methods'] as List)
           .map((m) => Map<String, dynamic>.from(m as Map)));
-      expect(methods, hasLength(1154));
+      expect(catalog['methodCount'], methods.length);
+      expect(methods.length, greaterThan(0));
       final streaming =
           methods.where((m) => m['kind'] == 'server_streaming').toList();
-      expect(streaming, hasLength(4));
       for (final m in streaming) {
         expect(m['serverStreaming'], isTrue);
       }
@@ -88,9 +87,9 @@ void main() {
     });
 
     test('every service has a typed client factory', () {
-      expect(tokulyServiceClientFactories, hasLength(123));
-      expect(tokulyServiceClientGetters, hasLength(123));
-      expect(tokulyServiceClientTypes, hasLength(123));
+      expect(tokulyServiceClientFactories, hasLength(services.length));
+      expect(tokulyServiceClientGetters, hasLength(services.length));
+      expect(tokulyServiceClientTypes, hasLength(services.length));
       final client = TokulyClient(baseUrl: 'https://api.tokuly.invalid');
       try {
         for (final service in services) {
