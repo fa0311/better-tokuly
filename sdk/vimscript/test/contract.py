@@ -115,6 +115,7 @@ def main() -> int:
             for method in service["methods"]
             if method["kind"] == "server_streaming"
         )
+        generated_streaming = generated.count("'server_streaming'")
         checks = {
             "serviceCount matches services": catalog["serviceCount"]
             == len(services),
@@ -127,7 +128,8 @@ def main() -> int:
                 and f"let g:tokuly_method_count = {catalog['methodCount']}"
                 in generated
             ),
-            "streaming count==4": streaming_total == 4,
+            "streaming matches generated": streaming_total
+            == generated_streaming,
         }
         for name, ok in checks.items():
             print(f"catalog {name}: {'ok' if ok else 'FAIL'}")

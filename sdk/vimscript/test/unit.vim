@@ -67,15 +67,28 @@ call s:ok('new_trims_slash', s:client.base_url ==# 'https://api.example.test')
 call s:ok('new_keeps_token', s:client.token ==# 'abc')
 
 " --- catalog coverage (generated, full API surface) -----------------------
+" Expected counts come from sdk/catalog/rpcs.json (the source of truth),
+" so the next proto change does not require editing the SDK tests.
+let s:catalog_doc = json_decode(join(readfile(s:root . '/../catalog/rpcs.json'), "\n"))
+let s:expect_services = s:catalog_doc.serviceCount
+let s:expect_methods = s:catalog_doc.methodCount
+let s:expect_streaming = 0
+for s:svc_entry in s:catalog_doc.services
+  for s:method_entry in s:svc_entry.methods
+    if s:method_entry.kind ==# 'server_streaming'
+      let s:expect_streaming += 1
+    endif
+  endfor
+endfor
 call tokuly#ensure_catalog()
-call s:ok('catalog_services_count', g:tokuly_service_count == 123)
-call s:ok('catalog_methods_count', g:tokuly_method_count == 1155)
-call s:ok('catalog_self_check', tokuly#catalog#self_check() == 1155)
+call s:ok('catalog_services_count', g:tokuly_service_count == s:expect_services)
+call s:ok('catalog_methods_count', g:tokuly_method_count == s:expect_methods)
+call s:ok('catalog_self_check', tokuly#catalog#self_check() == s:expect_methods)
 let s:summary = tokuly#catalog#summary()
-call s:ok('catalog_streaming_count', len(s:summary.streaming) == 4)
+call s:ok('catalog_streaming_count', len(s:summary.streaming) == s:expect_streaming)
 call s:ok('catalog_streaming_geo', index(s:summary.streaming,
       \ 'tokuly.geo.v1.LocationService/WatchFriendLocations') >= 0)
-call s:ok('services_sorted_nonempty', len(tokuly#services()) == 123)
+call s:ok('services_sorted_nonempty', len(tokuly#services()) == s:expect_services)
 
 " --- describe / path / kind ----------------------------------------------
 call s:ok('path_for', tokuly#path_for('tokuly.identity.v1.AuthService',

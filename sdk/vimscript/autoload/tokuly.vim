@@ -61,7 +61,7 @@ function! s:resolve_token(client) abort
 endfunction
 
 " ---------------------------------------------------------------------------
-" Catalog (generated from sdk/catalog/rpcs.json -- full 123x1155 coverage)
+" Catalog (generated from sdk/catalog/rpcs.json -- full API coverage)
 " ---------------------------------------------------------------------------
 
 function! tokuly#ensure_catalog() abort
@@ -128,7 +128,7 @@ function! tokuly#kind_for(service, method) abort
   return tokuly#describe(a:service, a:method).kind
 endfunction
 
-" True when the RPC is server-streaming (one of the 4 streaming RPCs).
+" True when the RPC is server-streaming.
 function! tokuly#is_streaming(service, method) abort
   return tokuly#kind_for(a:service, a:method) ==# 'server_streaming'
 endfunction

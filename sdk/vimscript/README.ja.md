@@ -1,6 +1,6 @@
 # Tokuly Vim script SDK（Tier 3 トランスポートクライアント）
 
-Vim script から Tokuly API（123 service / 1155 RPC）を呼ぶための Connect+protoJSON クライアントです。Vim に protobuf ランタイムが存在しないため、Tier 3（transport/bindings）として実装しています。型付きメッセージではなく、protoJSON Dictionary をそのまま送受信する request builder / CLI スタイルの SDK です。
+Vim script から Tokuly API（123 service / 1156 RPC）を呼ぶための Connect+protoJSON クライアントです。Vim に protobuf ランタイムが存在しないため、Tier 3（transport/bindings）として実装しています。型付きメッセージではなく、protoJSON Dictionary をそのまま送受信する request builder / CLI スタイルの SDK です。
 
 英語のドキュメントは [README.md](README.md) が正本です。このファイルは日本語訳です。
 

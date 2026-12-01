@@ -1,6 +1,6 @@
 # Tokuly Vim script SDK (Tier 3 transport client)
 
-A client for calling the Tokuly API (123 services / 1155 RPCs) from Vim script,
+A client for calling the Tokuly API (123 services / 1156 RPCs) from Vim script,
 over Connect + protoJSON. Vim has no maintained protobuf runtime, so this SDK is
 implemented as a Tier 3 (transport/bindings) client: a request-builder / CLI-style
 SDK that passes protoJSON Dictionaries through instead of typed messages.

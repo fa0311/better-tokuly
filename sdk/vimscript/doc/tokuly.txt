@@ -14,7 +14,7 @@ CONTENTS                                        *tokuly-contents*
 
 1. OVERVIEW                                          *tokuly-overview*
 
-The Tokuly Vim script SDK calls every Tokuly RPC (123 services / 1155
+The Tokuly Vim script SDK calls every Tokuly RPC (123 services / 1156
 RPCs at generation time) over the Connect JSON protocol. Request and
 response bodies are protoJSON Dictionaries with lowerCamelCase field
 names; the catalog in |generated/catalog.vim| (built from
