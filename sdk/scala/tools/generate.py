@@ -15,7 +15,8 @@ Writes (all committed, do not edit by hand):
 
 Only the Python standard library is used. Run from the repository root:
 
-    python3 sdk/scala/tools/generate.py
+    python3 sdk/scala/tools/generate.py           # regenerate
+    python3 sdk/scala/tools/generate.py --check   # fail if committed output is stale
 """
 
 import json
@@ -168,7 +169,7 @@ def main() -> int:
     lines.append("  val streamingMethods: Vector[ServiceMethodInfo] =")
     lines.append("    services.values.toVector.flatMap(_.methods).filter(_.streaming)")
     lines.append("}")
-    (GEN_DIR / "ServiceCatalog.scala").write_text("\n".join(lines) + "\n")
+    catalog_text = "\n".join(lines) + "\n"
 
     # --- ServiceClients.scala ---
     lines = [HEADER, "package tokuly.sdk.generated", ""]
@@ -217,7 +218,7 @@ def main() -> int:
                 lines.append(f'    peer.callAsync("{m["name"]}", requestJson)')
         lines.append("}")
         lines.append("")
-    (GEN_DIR / "ServiceClients.scala").write_text("\n".join(lines) + "\n")
+    clients_text = "\n".join(lines) + "\n"
 
     # --- TokulyServiceAccessors.scala ---
     lines = [HEADER, "package tokuly.sdk.generated", ""]
@@ -233,21 +234,53 @@ def main() -> int:
         lines.append(f"  /** Client for `{s['name']}`. */")
         lines.append(f"  def {acc}: {cls} = new {cls}(new ServiceClient(peer, \"{s['name']}\"))")
     lines.append("}")
-    (GEN_DIR / "TokulyServiceAccessors.scala").write_text("\n".join(lines) + "\n")
+    accessors_text = "\n".join(lines) + "\n"
 
     # --- resource copies ---
     res_target = SCALA / "src" / "main" / "resources" / "tokuly" / "descriptors.bin"
     res_target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(DESCRIPTORS, res_target)
     cases_target = SCALA / "src" / "test" / "resources" / "contract" / "cases.json"
     cases_target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(REPO / "sdk" / "contract" / "cases.json", cases_target)
+    cases_source = REPO / "sdk" / "contract" / "cases.json"
+
+    if "--check" in sys.argv[1:]:
+        drifted = []
+        for target, fresh in (
+            (GEN_DIR / "ServiceCatalog.scala", catalog_text),
+            (GEN_DIR / "ServiceClients.scala", clients_text),
+            (GEN_DIR / "TokulyServiceAccessors.scala", accessors_text),
+        ):
+            if not target.is_file() or target.read_text() != fresh:
+                drifted.append(str(target.relative_to(REPO)))
+        for target, source in (
+            (res_target, DESCRIPTORS),
+            (cases_target, cases_source),
+        ):
+            if not target.is_file() or target.read_bytes() != source.read_bytes():
+                drifted.append(str(target.relative_to(REPO)))
+        if drifted:
+            print("stale generated output (run `python3 sdk/scala/tools/generate.py`):", file=sys.stderr)
+            for path in drifted:
+                print(f"  {path}", file=sys.stderr)
+            return 1
+        print(f"services={len(services)} methods={total_methods} streaming={streaming_total}")
+        print(f"sha={catalog['descriptorSha256']}")
+        print("generated output is current")
+        return 0
+
+    (GEN_DIR / "ServiceCatalog.scala").write_text(catalog_text)
+    (GEN_DIR / "ServiceClients.scala").write_text(clients_text)
+    (GEN_DIR / "TokulyServiceAccessors.scala").write_text(accessors_text)
+    shutil.copyfile(DESCRIPTORS, res_target)
+    shutil.copyfile(cases_source, cases_target)
 
     print(f"services={len(services)} methods={total_methods} streaming={streaming_total}")
     print(f"sha={catalog['descriptorSha256']}")
     print(f"wrote {GEN_DIR / 'ServiceCatalog.scala'}")
     print(f"wrote {GEN_DIR / 'ServiceClients.scala'}")
     print(f"wrote {GEN_DIR / 'TokulyServiceAccessors.scala'}")
+    print(f"wrote {res_target}")
+    print(f"wrote {cases_target}")
     return 0
 
 

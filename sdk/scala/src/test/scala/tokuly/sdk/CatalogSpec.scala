@@ -11,18 +11,18 @@ import tokuly.sdk.generated.ServiceCatalog
   * and update the pinned counts/SHA below to the generator's printed values.
   */
 class CatalogSpec extends FunSuite {
-  test("catalog covers the full API surface (123 services / 1154 RPCs)") {
+  test("catalog covers the full API surface (123 services / 1156 RPCs)") {
     assertEquals(ServiceCatalog.serviceCount, 123)
-    assertEquals(ServiceCatalog.methodCount, 1154)
+    assertEquals(ServiceCatalog.methodCount, 1156)
     assertEquals(ServiceCatalog.services.size, 123)
-    assertEquals(ServiceCatalog.services.values.map(_.methods.size).sum, 1154)
+    assertEquals(ServiceCatalog.services.values.map(_.methods.size).sum, 1156)
     assertEquals(ServiceCatalog.streamingMethods.size, 4)
   }
 
   test("generated catalog matches the committed descriptor revision") {
     assertEquals(
       ServiceCatalog.descriptorSha256,
-      "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289"
+      "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d"
     )
     assertEquals(TokulyDescriptors.descriptorSha256, ServiceCatalog.descriptorSha256)
   }
@@ -60,7 +60,7 @@ class CatalogSpec extends FunSuite {
           checked += 1
         }
     }
-    assertEquals(checked, 1154)
+    assertEquals(checked, 1156)
   }
 
   test("every service has a generated client accessor on TokulyClient") {

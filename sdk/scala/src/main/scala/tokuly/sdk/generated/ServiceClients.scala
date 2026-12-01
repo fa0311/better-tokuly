@@ -6019,7 +6019,7 @@ final class TripServiceClient(val peer: ServiceClient) {
     peer.callAsync("GetDirections", requestJson)
 }
 
-/** Typed client for `tokuly.identity.v1.AccountService` (26 RPCs).
+/** Typed client for `tokuly.identity.v1.AccountService` (27 RPCs).
   *
   * Obtain via `client.service(...)` or the `TokulyClient` accessor;
   * unary RPCs return [[DynamicMessage]] (or protoJSON strings),
@@ -6254,6 +6254,18 @@ final class AccountServiceClient(val peer: ServiceClient) {
   /** `RequestDataExport` (unary). Request `tokuly.identity.v1.RequestDataExportRequest`, response `tokuly.identity.v1.RequestDataExportResponse`. Connect path `/tokuly.identity.v1.AccountService/RequestDataExport`. */
   def requestDataExportJsonAsync(requestJson: String)(implicit ec: ExecutionContext): Future[String] =
     peer.callAsync("RequestDataExport", requestJson)
+  /** `ListDataExports` (unary). Request `tokuly.identity.v1.ListDataExportsRequest`, response `tokuly.identity.v1.ListDataExportsResponse`. Connect path `/tokuly.identity.v1.AccountService/ListDataExports`. */
+  def listDataExports(request: DynamicMessage): DynamicMessage =
+    peer.callMessage("ListDataExports", request)
+  /** `ListDataExports` (unary). Request `tokuly.identity.v1.ListDataExportsRequest`, response `tokuly.identity.v1.ListDataExportsResponse`. Connect path `/tokuly.identity.v1.AccountService/ListDataExports`. */
+  def listDataExportsAsync(request: DynamicMessage)(implicit ec: ExecutionContext): Future[DynamicMessage] =
+    peer.callMessageAsync("ListDataExports", request)
+  /** `ListDataExports` (unary). Request `tokuly.identity.v1.ListDataExportsRequest`, response `tokuly.identity.v1.ListDataExportsResponse`. Connect path `/tokuly.identity.v1.AccountService/ListDataExports`. */
+  def listDataExportsJson(requestJson: String): String =
+    peer.call("ListDataExports", requestJson)
+  /** `ListDataExports` (unary). Request `tokuly.identity.v1.ListDataExportsRequest`, response `tokuly.identity.v1.ListDataExportsResponse`. Connect path `/tokuly.identity.v1.AccountService/ListDataExports`. */
+  def listDataExportsJsonAsync(requestJson: String)(implicit ec: ExecutionContext): Future[String] =
+    peer.callAsync("ListDataExports", requestJson)
   /** `ListConnections` (unary). Request `tokuly.identity.v1.ListConnectionsRequest`, response `tokuly.identity.v1.ListConnectionsResponse`. Connect path `/tokuly.identity.v1.AccountService/ListConnections`. */
   def listConnections(request: DynamicMessage): DynamicMessage =
     peer.callMessage("ListConnections", request)
@@ -13405,7 +13417,7 @@ final class StampLibraryServiceClient(val peer: ServiceClient) {
     peer.callAsync("ListUsageLog", requestJson)
 }
 
-/** Typed client for `tokuly.stamp.v1.StampReviewService` (5 RPCs).
+/** Typed client for `tokuly.stamp.v1.StampReviewService` (6 RPCs).
   *
   * Obtain via `client.service(...)` or the `TokulyClient` accessor;
   * unary RPCs return [[DynamicMessage]] (or protoJSON strings),
@@ -13460,6 +13472,18 @@ final class StampReviewServiceClient(val peer: ServiceClient) {
   /** `SetCreatorTrusted` (unary). Request `tokuly.stamp.v1.SetCreatorTrustedRequest`, response `tokuly.stamp.v1.SetCreatorTrustedResponse`. Connect path `/tokuly.stamp.v1.StampReviewService/SetCreatorTrusted`. */
   def setCreatorTrustedJsonAsync(requestJson: String)(implicit ec: ExecutionContext): Future[String] =
     peer.callAsync("SetCreatorTrusted", requestJson)
+  /** `GetCreatorTrusted` (unary). Request `tokuly.stamp.v1.GetCreatorTrustedRequest`, response `tokuly.stamp.v1.GetCreatorTrustedResponse`. Connect path `/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted`. */
+  def getCreatorTrusted(request: DynamicMessage): DynamicMessage =
+    peer.callMessage("GetCreatorTrusted", request)
+  /** `GetCreatorTrusted` (unary). Request `tokuly.stamp.v1.GetCreatorTrustedRequest`, response `tokuly.stamp.v1.GetCreatorTrustedResponse`. Connect path `/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted`. */
+  def getCreatorTrustedAsync(request: DynamicMessage)(implicit ec: ExecutionContext): Future[DynamicMessage] =
+    peer.callMessageAsync("GetCreatorTrusted", request)
+  /** `GetCreatorTrusted` (unary). Request `tokuly.stamp.v1.GetCreatorTrustedRequest`, response `tokuly.stamp.v1.GetCreatorTrustedResponse`. Connect path `/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted`. */
+  def getCreatorTrustedJson(requestJson: String): String =
+    peer.call("GetCreatorTrusted", requestJson)
+  /** `GetCreatorTrusted` (unary). Request `tokuly.stamp.v1.GetCreatorTrustedRequest`, response `tokuly.stamp.v1.GetCreatorTrustedResponse`. Connect path `/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted`. */
+  def getCreatorTrustedJsonAsync(requestJson: String)(implicit ec: ExecutionContext): Future[String] =
+    peer.callAsync("GetCreatorTrusted", requestJson)
   /** `SetPackFeatured` (unary). Request `tokuly.stamp.v1.SetPackFeaturedRequest`, response `tokuly.stamp.v1.SetPackFeaturedResponse`. Connect path `/tokuly.stamp.v1.StampReviewService/SetPackFeatured`. */
   def setPackFeatured(request: DynamicMessage): DynamicMessage =
     peer.callMessage("SetPackFeatured", request)

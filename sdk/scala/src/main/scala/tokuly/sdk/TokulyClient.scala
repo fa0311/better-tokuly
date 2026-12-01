@@ -12,7 +12,7 @@ import scala.concurrent.{ExecutionContext, Future}
   * {{{
   * val client = TokulyClient(TokulyConfig(baseUrl = "https://api.tokuly.example", token = sys.env("TOKULY_ACCESS_TOKEN")))
   *
-  * // Generated per-service client (all 123 services, all 1154 RPCs):
+  * // Generated per-service client (all 123 services, all 1156 RPCs):
   * val caps = client.auth.getAuthCapabilitiesJson("{}")
   *
   * // Generic low-level client for any service by name:

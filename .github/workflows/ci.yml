@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-scala: ${{ steps.filter.outputs.sdk-scala }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -143,6 +144,13 @@ jobs:
               - '.github/**'
             sdk:
               - 'sdk/**'
+              - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-scala:
+              - 'sdk/scala/**'
+              - 'sdk/contract/**'
+              - 'sdk/catalog/**'
+              - 'sdk/ir/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -649,6 +657,43 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-scala:
+    name: "SDK: Scala client"
+    needs: changes
+    if: needs.changes.outputs.sdk-scala == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: sbt
+      # No sbt on the runner image: unpack the 1.10.x launcher matching
+      # sdk/scala/project/build.properties (it then resolves the pinned version).
+      - name: Install sbt
+        run: |
+          curl -fsSL -o /tmp/sbt.tgz https://github.com/sbt/sbt/releases/download/v1.10.7/sbt-1.10.7.tgz
+          mkdir -p "$HOME/.local/sbt"
+          tar xzf /tmp/sbt.tgz -C "$HOME/.local/sbt" --strip-components=1
+          echo "$HOME/.local/sbt/bin" >> "$GITHUB_PATH"
+      # The generated wrappers and the descriptor/cases copies are committed
+      # (like the TypeScript SDK's gen output): prove they match the catalog.
+      - name: Regenerate and fail on drift
+        run: |
+          python3 sdk/scala/tools/generate.py --check
+          git diff --exit-code -- sdk/scala/src/main/scala/tokuly/sdk/generated sdk/scala/src/main/resources/tokuly/descriptors.bin sdk/scala/src/test/resources/contract/cases.json
+      # Contract vectors from sdk/contract plus the catalog surface pins.
+      - name: Contract and catalog tests
+        working-directory: sdk/scala
+        run: sbt test
+      - name: Example smoke test
+        working-directory: sdk/scala
+        run: sbt "examples/run"
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

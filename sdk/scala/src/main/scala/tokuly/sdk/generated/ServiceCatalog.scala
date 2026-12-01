@@ -5,13 +5,13 @@ package tokuly.sdk.generated
 
 /** Complete Tokuly RPC catalog, generated from the compiler-validated IR.
   *
-  * Covers 123 services / 1154 RPCs.
-  * Descriptor SHA-256: fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289.
+  * Covers 123 services / 1156 RPCs.
+  * Descriptor SHA-256: 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d.
   */
 object ServiceCatalog {
-  val descriptorSha256: String = "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289"
+  val descriptorSha256: String = "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d"
   val serviceCount: Int = 123
-  val methodCount: Int = 1154
+  val methodCount: Int = 1156
 
   final case class ServiceMethodInfo(
       service: String,
@@ -778,6 +778,7 @@ object ServiceCatalog {
         ServiceMethodInfo("tokuly.identity.v1.AccountService", "RequestAccountDeletion", "/tokuly.identity.v1.AccountService/RequestAccountDeletion", false, "tokuly.identity.v1.RequestAccountDeletionRequest", "tokuly.identity.v1.RequestAccountDeletionResponse"),
         ServiceMethodInfo("tokuly.identity.v1.AccountService", "CancelAccountDeletion", "/tokuly.identity.v1.AccountService/CancelAccountDeletion", false, "tokuly.identity.v1.CancelAccountDeletionRequest", "tokuly.identity.v1.CancelAccountDeletionResponse"),
         ServiceMethodInfo("tokuly.identity.v1.AccountService", "RequestDataExport", "/tokuly.identity.v1.AccountService/RequestDataExport", false, "tokuly.identity.v1.RequestDataExportRequest", "tokuly.identity.v1.RequestDataExportResponse"),
+        ServiceMethodInfo("tokuly.identity.v1.AccountService", "ListDataExports", "/tokuly.identity.v1.AccountService/ListDataExports", false, "tokuly.identity.v1.ListDataExportsRequest", "tokuly.identity.v1.ListDataExportsResponse"),
         ServiceMethodInfo("tokuly.identity.v1.AccountService", "ListConnections", "/tokuly.identity.v1.AccountService/ListConnections", false, "tokuly.identity.v1.ListConnectionsRequest", "tokuly.identity.v1.ListConnectionsResponse"),
         ServiceMethodInfo("tokuly.identity.v1.AccountService", "BeginConnection", "/tokuly.identity.v1.AccountService/BeginConnection", false, "tokuly.identity.v1.BeginConnectionRequest", "tokuly.identity.v1.BeginConnectionResponse"),
         ServiceMethodInfo("tokuly.identity.v1.AccountService", "FinishConnection", "/tokuly.identity.v1.AccountService/FinishConnection", false, "tokuly.identity.v1.FinishConnectionRequest", "tokuly.identity.v1.FinishConnectionResponse"),
@@ -1617,6 +1618,7 @@ object ServiceCatalog {
         ServiceMethodInfo("tokuly.stamp.v1.StampReviewService", "ApprovePack", "/tokuly.stamp.v1.StampReviewService/ApprovePack", false, "tokuly.stamp.v1.ApprovePackRequest", "tokuly.stamp.v1.ApprovePackResponse"),
         ServiceMethodInfo("tokuly.stamp.v1.StampReviewService", "RejectPack", "/tokuly.stamp.v1.StampReviewService/RejectPack", false, "tokuly.stamp.v1.RejectPackRequest", "tokuly.stamp.v1.RejectPackResponse"),
         ServiceMethodInfo("tokuly.stamp.v1.StampReviewService", "SetCreatorTrusted", "/tokuly.stamp.v1.StampReviewService/SetCreatorTrusted", false, "tokuly.stamp.v1.SetCreatorTrustedRequest", "tokuly.stamp.v1.SetCreatorTrustedResponse"),
+        ServiceMethodInfo("tokuly.stamp.v1.StampReviewService", "GetCreatorTrusted", "/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted", false, "tokuly.stamp.v1.GetCreatorTrustedRequest", "tokuly.stamp.v1.GetCreatorTrustedResponse"),
         ServiceMethodInfo("tokuly.stamp.v1.StampReviewService", "SetPackFeatured", "/tokuly.stamp.v1.StampReviewService/SetPackFeatured", false, "tokuly.stamp.v1.SetPackFeaturedRequest", "tokuly.stamp.v1.SetPackFeaturedResponse"),
       )
     ),
