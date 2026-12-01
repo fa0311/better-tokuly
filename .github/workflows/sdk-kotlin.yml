@@ -5,12 +5,18 @@ on:
   pull_request:
     paths:
       - 'sdk/kotlin/**'
+      - 'sdk/contract/**'
+      - 'sdk/catalog/**'
+      - 'sdk/ir/**'
       - 'proto/**'
       - '.github/workflows/sdk-kotlin.yml'
   push:
     branches: [main]
     paths:
       - 'sdk/kotlin/**'
+      - 'sdk/contract/**'
+      - 'sdk/catalog/**'
+      - 'sdk/ir/**'
       - 'proto/**'
       - '.github/workflows/sdk-kotlin.yml'
 
