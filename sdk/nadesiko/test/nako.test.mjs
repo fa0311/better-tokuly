@@ -58,11 +58,16 @@ test('stream.nako3: 一括受信と逐次受信が通る', async () => {
   }
 });
 
-test('generated services.nako3: 全1154方式の関数が読み込める', async () => {
+test('generated services.nako3: one function per RPC in sdk/catalog/rpcs.json', async () => {
   const { readFileSync } = await import('node:fs');
+  const expected = JSON.parse(
+    readFileSync(path.join(sdkRoot, '..', 'catalog', 'rpcs.json'), 'utf8'),
+  );
+  const expectedMethods = expected.methodCount
+    ?? expected.services.reduce((n, s) => n + s.methods.length, 0);
   const generated = readFileSync(path.join(sdkRoot, 'nako', 'generated', 'services.nako3'), 'utf8');
   const functions = generated.match(/^●\(CとREQで\)[A-Za-z0-9_]+とは$/gm) ?? [];
-  assert.equal(functions.length, 1154);
+  assert.equal(functions.length, expectedMethods);
   assert.ok(functions.includes('●(CとREQで)identity_AuthService_SignInとは'));
   assert.ok(functions.includes('●(CとREQで)geo_LocationService_WatchFriendLocationsとは'));
   // ClipService の重複 (live/notes) が分野接頭辞で一意になること

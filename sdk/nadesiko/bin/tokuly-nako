@@ -2,8 +2,8 @@
 /**
  * tokuly-nako — Tier 3 CLI for the Tokuly API (Connect JSON / protoJSON).
  *
- * Calls any of the 1154 RPCs without credentials-free? No — this CLI talks
- * to a real Tokuly endpoint (or the local contract mock for smoke tests):
+ * Calls any RPC in the generated catalog without hand-written per-method code.
+ * It talks to a real Tokuly endpoint (or the local contract mock for smoke tests):
  *
  *   tokuly-nako --service tokuly.identity.v1.AuthService \
  *               --method GetAuthCapabilities \

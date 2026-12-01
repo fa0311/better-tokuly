@@ -11,6 +11,9 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   TokulyClient,
   TokulyError,
@@ -20,6 +23,13 @@ import {
 } from '../src/client.mjs';
 import { METHODS, SERVICES, SERVICE_COUNT, METHOD_COUNT, DESCRIPTOR_SHA256 } from '../src/catalog.mjs';
 import { startMockServer, holdSecondFrame, holdGates } from './mock.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const RPCS_PATH = path.resolve(here, '..', '..', 'catalog', 'rpcs.json');
+
+function loadExpectedCatalog() {
+  return JSON.parse(readFileSync(RPCS_PATH, 'utf8'));
+}
 
 function clientFor(url, extra = {}) {
   return new TokulyClient({ baseUrl: url, ...extra });
@@ -34,11 +44,16 @@ async function resetRequests(url) {
   await fetch(`${url}/__contract/reset`, { method: 'POST' });
 }
 
-test('catalog covers the whole API surface (123 services / 1154 RPCs)', () => {
-  assert.equal(SERVICE_COUNT, 123);
-  assert.equal(METHOD_COUNT, 1154);
-  assert.equal(Object.keys(METHODS).length, 1154);
-  assert.equal(SERVICES.length, 123);
+test('catalog covers the whole API surface described by sdk/catalog/rpcs.json', () => {
+  const expected = loadExpectedCatalog();
+  const expectedServices = expected.serviceCount ?? expected.services.length;
+  const expectedMethods = expected.methodCount
+    ?? expected.services.reduce((n, s) => n + s.methods.length, 0);
+  assert.equal(SERVICE_COUNT, expectedServices);
+  assert.equal(METHOD_COUNT, expectedMethods);
+  assert.equal(Object.keys(METHODS).length, expectedMethods);
+  assert.equal(SERVICES.length, expectedServices);
+  assert.equal(DESCRIPTOR_SHA256, expected.descriptorSha256);
   assert.match(DESCRIPTOR_SHA256, /^[0-9a-f]{64}$/);
   const kinds = { unary: 0, server_streaming: 0 };
   for (const entry of Object.values(METHODS)) {
@@ -46,8 +61,12 @@ test('catalog covers the whole API surface (123 services / 1154 RPCs)', () => {
     assert.equal(entry.path, `/${entry.service}/${entry.name}`);
     kinds[entry.kind] += 1;
   }
-  assert.equal(kinds.unary, 1150);
-  assert.equal(kinds.server_streaming, 4);
+  const expectedKinds = { unary: 0, server_streaming: 0 };
+  for (const service of expected.services) {
+    for (const m of service.methods) expectedKinds[m.kind] += 1;
+  }
+  assert.equal(kinds.unary, expectedKinds.unary);
+  assert.equal(kinds.server_streaming, expectedKinds.server_streaming);
 });
 
 test('unary: empty request, bearer token, Connect headers, lowerCamelCase response', async () => {
