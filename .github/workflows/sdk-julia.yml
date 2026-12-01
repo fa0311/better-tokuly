@@ -42,6 +42,8 @@ jobs:
       - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
         with:
           version: '1.10'
+      - name: Install the locked dependencies
+        run: julia --project=sdk/julia -e 'using Pkg; Pkg.instantiate()'
       - name: Contract-equivalent tests (against sdk/contract vectors)
         run: julia --project=sdk/julia sdk/julia/test/runtests.jl
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
