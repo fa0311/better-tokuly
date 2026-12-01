@@ -3,9 +3,8 @@
 
 What it verifies (all offline, all against a local mock HTTP server):
 
-1. **Coverage**: every service and RPC in ``sdk/catalog/rpcs.json``
-   (currently 123 services / 1156 RPCs) has a generated Swift client
-   method with the correct Connect path, streaming kind, and service
+1. **Coverage**: every service and RPC in ``sdk/catalog/rpcs.json`` has a
+   generated Swift client method with the correct Connect path, streaming kind, and service
    property; the descriptor SHA-256 embedded in ``ServiceCatalog.swift``
    matches the catalog. Expected counts are derived from the catalog
    itself (plus its ``methodCount`` field), so the check stays current
@@ -60,7 +59,7 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 def test_coverage() -> None:
     services = CATALOG["services"]
-    expected_services = CATALOG.get("serviceCount", 123)
+    expected_services = CATALOG.get("serviceCount", len(services))
     expected_methods = CATALOG.get("methodCount", sum(len(s["methods"]) for s in services))
     expected_unary = sum(1 for s in services for m in s["methods"] if m["kind"] == "unary")
     expected_streaming = sum(1 for s in services for m in s["methods"] if m["kind"] != "unary")

@@ -12,7 +12,7 @@ import FoundationNetworking
 ///     clientPlatform: "my-swift-app/1.0"
 /// )
 ///
-/// // Per-service typed client (generated for all 123 services):
+/// // Per-service typed client (generated for every catalog service):
 /// let caps = try await client.authService.getAuthCapabilities().value
 ///
 /// // Any service, escaped through the generic client:

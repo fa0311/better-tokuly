@@ -135,7 +135,7 @@ TOKULY_BASE_URL=https://api.tokuly.example TOKULY_ACCESS_TOKEN=... swift run Hel
   バイト同一）
 - CI での鮮度保証: `sdk-swift` ジョブが再生成し
   `git diff --exit-code -- sdk/swift` で差分があれば失敗します
-  （`.github/workflows/ci.yml` 参照）
+  （`.github/workflows/sdk-swift.yml` 参照）
 
 `Scripts/generate-protos.sh` は Tier-1 化（`buf` + `protoc-gen-swift` による
 静的メッセージモデル）の手順書で、CI では実行せず、出力もコミットしません。

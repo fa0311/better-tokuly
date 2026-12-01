@@ -10,9 +10,10 @@ writes:
   request/response message names), plus the descriptor SHA-256 for drift
   detection.
 - ``Sources/Tokuly/Generated/Services/*.swift`` — one idiomatic async client
-  struct per service (123 files), each exposing every RPC as a typed method.
+  struct per service (one file per catalog service), each exposing every RPC
+  as a typed method.
 - ``Sources/Tokuly/Generated/ClientServices.swift`` — ``TokulyClient``
-  convenience properties for all 123 services.
+  convenience properties for every service.
 
 Regenerate with::
 

@@ -140,7 +140,7 @@ committed `src/gen`). It is never hand-edited: every file carries a
 - Regenerate with: `python3 Scripts/generate_services.py` (stdlib only,
   deterministic, byte-identical).
 - CI proves it is current: the `sdk-swift` job regenerates and fails on
-  `git diff --exit-code -- sdk/swift` (see `.github/workflows/ci.yml`).
+  `git diff --exit-code -- sdk/swift` (see `.github/workflows/sdk-swift.yml`).
 
 `Scripts/generate-protos.sh` documents the optional Tier-1 upgrade path
 (static `swift-protobuf` message types via `buf` + `protoc-gen-swift`);

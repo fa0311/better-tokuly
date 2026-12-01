@@ -269,29 +269,69 @@ final class TokulyTests: XCTestCase {
 
     // MARK: Coverage
 
+    /// Loads `sdk/catalog/rpcs.json` from the checkout (relative to this
+    /// file), or returns nil when the package is consumed standalone without
+    /// the repo catalog. Counts are always derived from the catalog — never
+    /// hard-coded — so this test stays current when the proto surface grows.
+    static func loadRepoCatalog() -> (services: [[String: Any]], descriptorSHA256: String)? {
+        let thisFile = URL(fileURLWithPath: #file)
+        let catalogURL = thisFile
+            .deletingLastPathComponent() // TokulyTests.swift -> TokulyTests/
+            .deletingLastPathComponent() // -> Tests/
+            .deletingLastPathComponent() // -> sdk/swift/
+            .deletingLastPathComponent() // -> sdk/
+            .appendingPathComponent("catalog/rpcs.json")
+        guard let data = try? Data(contentsOf: catalogURL),
+              let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let services = doc["services"] as? [[String: Any]],
+              let sha = doc["descriptorSha256"] as? String
+        else { return nil }
+        return (services, sha)
+    }
+
     func testCatalogCoversWholeAPISurface() {
-        XCTAssertEqual(TokulyCatalog.serviceCount, 123)
-        XCTAssertEqual(TokulyCatalog.services.count, 123)
         let methods = TokulyCatalog.services.flatMap(\.methods)
-        XCTAssertEqual(methods.count, 1156)
-        XCTAssertEqual(TokulyCatalog.methodCount, 1156)
-        let streaming = methods.filter { $0.kind == .serverStreaming }
-        XCTAssertEqual(streaming.count, 4)
-        XCTAssertEqual(
-            Set(streaming.map(\.path)).sorted(),
-            [
-                "/tokuly.geo.v1.LocationService/WatchFriendLocations",
-                "/tokuly.geo.v1.LocationService/WatchLiveShare",
-                "/tokuly.media.v1.MediaService/WatchAsset",
-                "/tokuly.social.v1.FriendService/DiscoverNearby",
-            ]
-        )
+        // Internal consistency first (holds with or without the repo catalog).
+        XCTAssertEqual(TokulyCatalog.services.count, TokulyCatalog.serviceCount)
+        XCTAssertEqual(methods.count, TokulyCatalog.methodCount)
         // Every descriptor path matches its service/name pair.
         for service in TokulyCatalog.services {
             for method in service.methods {
                 XCTAssertEqual(method.path, "/\(service.name)/\(method.name)")
             }
         }
+
+        // Full expectations come from the catalog itself when available.
+        guard let catalog = Self.loadRepoCatalog() else {
+            // Standalone checkout: at least pin the known streaming surface
+            // by kind and spot-check one well-known path.
+            XCTAssertFalse(methods.filter { $0.kind == .serverStreaming }.isEmpty)
+            XCTAssertTrue(methods.contains {
+                $0.path == "/tokuly.identity.v1.AuthService/GetAuthCapabilities"
+            })
+            return
+        }
+        let catalogServices = catalog.services
+        XCTAssertEqual(TokulyCatalog.serviceCount, catalogServices.count)
+        let expectedPaths = catalogServices.flatMap { service -> [String] in
+            let name = service["name"] as! String
+            let rpcs = service["methods"] as! [[String: Any]]
+            return rpcs.map { "/\(name)/\($0["name"] as! String)" }
+        }
+        XCTAssertEqual(Set(methods.map(\.path)), Set(expectedPaths))
+        XCTAssertEqual(TokulyCatalog.methodCount, expectedPaths.count)
+        XCTAssertEqual(TokulyCatalog.descriptorSHA256, catalog.descriptorSHA256)
+        // Streaming surface matches the catalog's non-unary entries.
+        let expectedStreaming = Set(catalogServices.flatMap { service -> [String] in
+            let name = service["name"] as! String
+            let rpcs = service["methods"] as! [[String: Any]]
+            return rpcs.filter { ($0["kind"] as! String) != "unary" }
+                .map { "/\(name)/\($0["name"] as! String)" }
+        })
+        XCTAssertEqual(
+            Set(methods.filter { $0.kind == .serverStreaming }.map(\.path)),
+            expectedStreaming
+        )
     }
 
     func testGenericEscapeHatchReachesAnyRPC() async throws {
