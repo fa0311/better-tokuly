@@ -1,121 +1,70 @@
-# @tokuly/sdk (TypeScript)
+# Tokuly TypeScript SDK
 
-Tokuly API 向けの TypeScript SDK です。Connect RPC を `fetch` で呼び出し、`proto/tokuly` に定義された全 service / 全 RPC の generated wrapper を提供します。
+Tokuly API を TypeScript から型付きで呼ぶ SDK です。`proto/tokuly` から protobuf-es で生成した message / service type と、Connect RPC client を使います。`any` / `Record` ベースの手書き wrapper ではなく、protobuf schema が一次情報源です。
 
 ## 対応範囲
 
-- unary RPC: 全件対応（1150件以上）
-- server streaming RPC: Connect JSON frame を decode する async iterable として対応
-- client/bidi streaming RPC: 現在の proto にはありません。追加された場合は explicit error にします
-- ランタイム依存: 必須の外部 runtime dependency はありません（`fetch` / `TextEncoder` / `TextDecoder` を使用）
-
-型は generated protobuf schema ではなく protoJSON object ベースです。service・method の網羅性は生成コードで保証し、request/response フィールドの厳密な静的型は今後の generated protobuf type 連携で強化できます。
-
-## テスト / 型チェック
-
-この SDK は現時点では monorepo の pnpm workspace に組み込まず、`sdk/typescript` 単体で扱います。
-
-```bash
-cd sdk/typescript
-node --test --experimental-strip-types "test/**/*.test.ts"
-pnpm test
-pnpm typecheck
-```
-
-現環境では `node --test --experimental-strip-types test/client.test.ts` が 7 passed、`tsc --noEmit` が成功することを確認しました。
+- `proto/tokuly` の generated protobuf type を同梱
+- unary RPC: 全 service / 全 RPC を generated service descriptor 経由で型付きに呼び出し可能
+- server streaming RPC: Connect client の async iterable として利用可能
+- wire format: Connect JSON（schema から serialize/deserialize）
 
 ## 使い方
 
 ```ts
-import { TokulyClient } from "@tokuly/sdk";
+import { TokulyClient, identity, geo } from "@tokuly/sdk";
 
 const client = new TokulyClient({
   baseUrl: "https://api.tokuly.com",
   accessToken: process.env.TOKULY_ACCESS_TOKEN,
-  clientPlatform: "web",
-  timeoutMs: 10_000,
+  clientPlatform: "my-ts-app",
 });
 
-// 全 service/RPC の generated wrapper
-const capabilities = await client.tokuly.identity.v1.AuthService.getAuthCapabilities({});
-const handle = await client.tokuly.identity.v1.AuthService.checkHandle({ handle: "alice" });
+// convenience client
+const caps = await client.auth.getAuthCapabilities({});
 
-// 既存の Auth helper も使えます
-const caps = await client.auth.getAuthCapabilities();
-
-console.log(capabilities, handle, caps);
+// generated service descriptor + typed request/response
+const auth = client.service(identity.AuthService);
+const handle = await auth.checkHandle({ handle: "alice" });
 ```
 
-wrapper の形は proto package に合わせています。
+`client.service(T)` は generated service descriptor から typed client を返します。RPC 名、request type、response type は protobuf-es の生成型でチェックされます。
 
 ```ts
-client.tokuly.<domain>.v1.<ServiceName>.<rpcName>(request, options?)
+const search = client.service(searchApi.SearchService);
+const result = await search.search({ query: "tokuly", pageRequest: { pageSize: 20 } });
 ```
 
-例:
+server streaming RPC も Connect client が処理します。
 
 ```ts
-await client.tokuly.notes.v1.NoteService.createNote({
-  title: "メモ",
-  body: "hello",
-});
-```
-
-server streaming RPC は async iterable です。
-
-```ts
-for await (const frame of client.tokuly.geo.v1.LocationService.watchFriendLocations({})) {
+const locations = client.service(geo.LocationService);
+for await (const frame of locations.watchFriendLocations({})) {
   console.log(frame);
 }
 ```
 
-低レベル API も残しています。
+## protoJSON / protobuf
 
-```ts
-await client.call("tokuly.identity.v1.AuthService", "GetAuthCapabilities", {});
-```
-
-トークンプロバイダも使えます。
-
-```ts
-const client = new TokulyClient({
-  baseUrl: "https://api.tokuly.com",
-  accessToken: async () => getCurrentAccessToken(),
-});
-```
-
-## protoJSON の lowerCamelCase
-
-Connect RPC の JSON は protoJSON を使います。proto3 のフィールド名 `snake_case` は JSON では `lowerCamelCase` になります。
-
-- proto: `passkeys_available` -> JSON: `passkeysAvailable`
-- proto: `refresh_token` -> JSON: `refreshToken`
-- proto: `user_code` -> JSON: `userCode`
-
-この SDK は request body をそのまま JSON として送信し、response JSON もそのまま返します。そのため、リクエスト/レスポンスのフィールド名は protoJSON の `lowerCamelCase` で扱ってください。
+アプリ側では TypeScript の generated type を使います。フィールド名は generated type の lowerCamelCase です。wire 上の JSON 変換、default、oneof、well-known type は protobuf-es の schema に従います。
 
 ## エラー
 
-API エラーは `TokulyApiError` として throw されます。次の情報を保持します。
+Connect error は `@connectrpc/connect` の `ConnectError` として返り、code/message/details/metadata を保持します。`x-tokuly-error` などの response metadata も ConnectError から確認できます。
 
-- `status`: HTTP ステータス
-- `code`: Connect エラーコード
-- `message`: Connect エラーメッセージ
-- `details`: Connect error details
-- `tokulyError`: `x-tokuly-error` レスポンスヘッダ
-- `raw`: パースした生レスポンス
-
-## generated wrapper の再生成
+## テスト
 
 ```bash
-python3 sdk/typescript/scripts/generate-services.py
+cd sdk/typescript
+pnpm install
+pnpm test
+pnpm typecheck
 ```
 
-`proto/tokuly` から `src/generated/services.ts` を生成します。生成物は service/RPC の抜け漏れを防ぐためにコミットします。
+現環境では typecheck と 3件の mock test が成功することを確認しました。
 
 ## 制限事項
 
-- request/response のフィールド型は protoJSON object ベースです。protobuf schema からの厳密な型生成は含みません
-- server streaming は未圧縮の Connect JSON frame に対応します。圧縮 frame は explicit error です
-- refresh token rotation は SDK 側では行いません。`accessToken` provider で最新 token を返してください
-- `fetch` が利用可能なモダンなランタイムを想定しています
+- access token の自動 refresh rotation は SDK 側では行いません。`accessToken` provider で最新 token を返してください
+- timeout/cancellation は Connect/fetch の AbortSignal に従います
+- 現時点では wire format は Connect JSON です

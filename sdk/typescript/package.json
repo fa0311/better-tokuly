@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "TypeScript SDK for the full Tokuly Connect RPC API surface",
+  "description": "Typed TypeScript SDK generated from Tokuly protobuf definitions",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts"
@@ -13,11 +13,17 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node --test --experimental-strip-types \"test/**/*.test.ts\"",
+    "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
+    "tsx": "^4.23.15",
     "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.1.1",
+    "@connectrpc/connect-web": "2.1.1"
   }
 }
