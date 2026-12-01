@@ -38,4 +38,6 @@
 // sdk/catalog/rpcs.json by gen/generate.py. descriptors.bin is copied from
 // sdk/ir/descriptors.bin by the same script and verified by SHA-256. Do not
 // edit generated files by hand; re-run the generator after proto changes.
+//
+//go:generate python3 gen/generate.py
 package tokuly
