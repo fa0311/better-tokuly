@@ -413,3 +413,89 @@ func TestWithUserAgent(t *testing.T) {
 		t.Fatalf("GetAuthCapabilities: %v", err)
 	}
 }
+
+func TestGeneratedUnaryWrapper(t *testing.T) {
+	server := startServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Path; got != "/tokuly.identity.v1.AuthService/CheckHandle" {
+			t.Errorf("path = %q", got)
+		}
+		body, _ := io.ReadAll(r.Body)
+		if got := string(body); got != `{"handle":"Alice"}` {
+			t.Errorf("body = %q", got)
+		}
+		writeJSON(w, `{"available":true,"normalized":"alice"}`)
+	})
+	client, err := tokuly.New(server.URL)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	raw, err := client.IdentityV1().AuthService().CheckHandle(context.Background(), map[string]any{"handle": "Alice"})
+	if err != nil {
+		t.Fatalf("generated CheckHandle: %v", err)
+	}
+	var answer map[string]any
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if answer["available"] != true {
+		t.Fatalf("answer = %+v", answer)
+	}
+}
+
+func connectFrame(t *testing.T, value string, end bool) []byte {
+	t.Helper()
+	frame := make([]byte, 5+len(value))
+	if end {
+		frame[0] = 2
+	}
+	frame[1] = byte(len(value) >> 24)
+	frame[2] = byte(len(value) >> 16)
+	frame[3] = byte(len(value) >> 8)
+	frame[4] = byte(len(value))
+	copy(frame[5:], value)
+	return frame
+}
+
+func TestGeneratedServerStreamingWrapper(t *testing.T) {
+	server := startServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Path; got != "/tokuly.geo.v1.LocationService/WatchFriendLocations" {
+			t.Errorf("path = %q", got)
+		}
+		if got := r.Header.Get("Content-Type"); got != "application/connect+json" {
+			t.Errorf("Content-Type = %q", got)
+		}
+		body, _ := io.ReadAll(r.Body)
+		if len(body) != 7 || string(body[5:]) != `{}` {
+			t.Errorf("framed body = %v", body)
+		}
+		w.Header().Set("Content-Type", "application/connect+json")
+		_, _ = w.Write(connectFrame(t, `{"n":1}`, false))
+		_, _ = w.Write(connectFrame(t, `{"n":2}`, false))
+		_, _ = w.Write(connectFrame(t, `{}`, true))
+	})
+	client, err := tokuly.New(server.URL, tokuly.WithTimeout(0))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	stream, err := client.GeoV1().LocationService().WatchFriendLocations(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("WatchFriendLocations: %v", err)
+	}
+	defer stream.Close()
+	var frames []string
+	for {
+		raw, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("Recv: %v", err)
+		}
+		frames = append(frames, string(raw))
+	}
+	if got := strings.Join(frames, ","); got != `{"n":1},{"n":2}` {
+		t.Fatalf("frames = %q", got)
+	}
+}

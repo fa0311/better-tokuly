@@ -18,6 +18,7 @@ package tokuly
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -259,6 +260,192 @@ func (c *Client) Call(ctx context.Context, service, method string, request any) 
 		return nil, nil
 	}
 	return json.RawMessage(raw), nil
+}
+
+// Stream is a server-streaming Connect JSON response. Recv reads one message
+// at a time and returns io.EOF after the end-of-stream frame. Close must be
+// called when the caller stops early.
+type Stream struct {
+	body      io.ReadCloser
+	cancel    context.CancelFunc
+	procedure string
+	status    int
+	finished  bool
+}
+
+// Close releases the response body and the stream context.
+func (s *Stream) Close() error {
+	if s.cancel != nil {
+		s.cancel()
+	}
+	return s.body.Close()
+}
+
+// Recv reads the next server message as raw protoJSON. It returns io.EOF when
+// the stream finishes normally.
+func (s *Stream) Recv() (json.RawMessage, error) {
+	if s.finished {
+		return nil, io.EOF
+	}
+	header := make([]byte, 5)
+	if _, err := io.ReadFull(s.body, header); err != nil {
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			s.finished = true
+			return nil, &Error{
+				Procedure:  s.procedure,
+				HTTPStatus: s.status,
+				Code:       "data_loss",
+				Message:    "Connect stream ended without an end-of-stream frame",
+				Cause:      err,
+			}
+		}
+		return nil, err
+	}
+	flags := header[0]
+	length := binary.BigEndian.Uint32(header[1:5])
+	if length > maxResponseBytes {
+		return nil, &Error{
+			Procedure:  s.procedure,
+			HTTPStatus: s.status,
+			Code:       "resource_exhausted",
+			Message:    fmt.Sprintf("stream frame exceeds %d bytes", maxResponseBytes),
+		}
+	}
+	payload := make([]byte, length)
+	if _, err := io.ReadFull(s.body, payload); err != nil {
+		return nil, &Error{
+			Procedure:  s.procedure,
+			HTTPStatus: s.status,
+			Code:       "data_loss",
+			Message:    "truncated Connect stream frame",
+			Cause:      err,
+		}
+	}
+	if flags&0x01 != 0 {
+		return nil, &Error{
+			Procedure:  s.procedure,
+			HTTPStatus: s.status,
+			Code:       "unimplemented",
+			Message:    "compressed Connect stream frames are not supported",
+		}
+	}
+	if len(bytes.TrimSpace(payload)) != 0 && !json.Valid(payload) {
+		return nil, &Error{
+			Procedure:  s.procedure,
+			HTTPStatus: s.status,
+			Code:       "data_loss",
+			Message:    "invalid JSON in Connect stream frame",
+			RawBody:    payload,
+		}
+	}
+
+	if flags&0x02 != 0 {
+		s.finished = true
+		var end struct {
+			Error *struct {
+				Code    string            `json:"code"`
+				Message string            `json:"message"`
+				Details []json.RawMessage `json:"details"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(payload, &end); err == nil && end.Error != nil {
+			return nil, &Error{
+				Procedure:  s.procedure,
+				HTTPStatus: s.status,
+				Code:       end.Error.Code,
+				Message:    end.Error.Message,
+				Details:    end.Error.Details,
+				RawBody:    payload,
+			}
+		}
+		return nil, io.EOF
+	}
+	return json.RawMessage(payload), nil
+}
+
+// CallStream starts a server-streaming RPC using Connect JSON frames.
+func (c *Client) CallStream(ctx context.Context, service, method string, request any) (*Stream, error) {
+	if ctx == nil {
+		return nil, errors.New("tokuly: nil context")
+	}
+	endpoint, err := c.endpoint(service, method)
+	if err != nil {
+		return nil, err
+	}
+	body, err := encodeRequest(request)
+	if err != nil {
+		return nil, fmt.Errorf("tokuly: %s/%s: %w", service, method, err)
+	}
+
+	streamCtx := ctx
+	var cancel context.CancelFunc
+	if c.timeout > 0 {
+		streamCtx, cancel = context.WithTimeout(ctx, c.timeout)
+	}
+	closeOnError := func() {
+		if cancel != nil {
+			cancel()
+		}
+	}
+
+	token := c.accessToken
+	if c.token != nil {
+		token, err = c.token(streamCtx)
+		if err != nil {
+			closeOnError()
+			return nil, fmt.Errorf("tokuly: %s/%s: access token: %w", service, method, err)
+		}
+		token = strings.TrimSpace(token)
+	}
+
+	frame := make([]byte, 5+len(body))
+	binary.BigEndian.PutUint32(frame[1:5], uint32(len(body)))
+	copy(frame[5:], body)
+	req, err := http.NewRequestWithContext(streamCtx, http.MethodPost, endpoint, bytes.NewReader(frame))
+	if err != nil {
+		closeOnError()
+		return nil, fmt.Errorf("tokuly: %s/%s: %w", service, method, err)
+	}
+	req.Header.Set("Content-Type", "application/connect+json")
+	req.Header.Set("Accept", "application/connect+json")
+	req.Header.Set("Connect-Protocol-Version", connectProtocolVersion)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if c.clientHeader != "" {
+		req.Header.Set("X-Tokuly-Client", c.clientHeader)
+	}
+	if c.userAgent != "" {
+		req.Header.Set("User-Agent", c.userAgent)
+	}
+
+	procedure := service + "/" + method
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		closeOnError()
+		return nil, &Error{
+			Procedure: procedure,
+			Code:      "unavailable",
+			Reason:    "UNREACHABLE",
+			Message:   err.Error(),
+			Cause:     err,
+		}
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		defer resp.Body.Close()
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+		closeOnError()
+		if readErr != nil {
+			return nil, readErr
+		}
+		return nil, newError(procedure, resp.StatusCode, resp.Header, raw)
+	}
+	return &Stream{
+		body:      resp.Body,
+		cancel:    cancel,
+		procedure: procedure,
+		status:    resp.StatusCode,
+	}, nil
 }
 
 // CallInto performs Call and decodes the JSON response into out. out may be
