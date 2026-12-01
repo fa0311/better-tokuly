@@ -1,21 +1,20 @@
 # Tokuly TypeScript SDK
 
-Tokuly API を TypeScript から型付きで呼ぶ SDK です。`proto/tokuly` から protobuf-es で生成した message / service type と、Connect RPC client を使います。`any` / `Record` ベースの手書き wrapper ではなく、protobuf schema が一次情報源です。
+A typed client for the Tokuly API: the message and service types are generated from `proto/tokuly` by
+protobuf-es and called through a Connect RPC client. The protobuf schema is the source of truth; there is no
+hand-written wrapper over `any` or `Record`.
 
-## 対応範囲
+- Every RPC of every service is callable, typed from the generated service descriptors.
+- Unary RPCs return a promise; server-streaming RPCs return an async iterable.
+- Wire format: Connect binary protobuf by default, Connect JSON as a debugging fallback.
 
-- `proto/tokuly` の generated protobuf type を同梱
-- unary RPC: 全 service / 全 RPC を generated service descriptor 経由で型付きに呼び出し可能
-- server streaming RPC: Connect client の async iterable として利用可能
-- wire format: Connect binary protobuf（既定）/ Connect JSON（debug fallback）
-
-## 使い方
+## Use
 
 ```ts
 import { TokulyClient, identity, geo, search as searchApi } from "@tokuly/sdk";
 
 const client = new TokulyClient({
-  baseUrl: "https://api.tokuly.com",
+  baseUrl: "https://tokuly.example",
   accessToken: process.env.TOKULY_ACCESS_TOKEN,
   clientPlatform: "my-ts-app",
 });
@@ -23,48 +22,38 @@ const client = new TokulyClient({
 // convenience client
 const caps = await client.auth.getAuthCapabilities({});
 
-// generated service descriptor + typed request/response
+// any generated service descriptor gives a typed client
 const auth = client.service(identity.AuthService);
 const handle = await auth.checkHandle({ handle: "alice" });
-```
 
-`client.service(T)` は generated service descriptor から typed client を返します。RPC 名、request type、response type は protobuf-es の生成型でチェックされます。
-
-```ts
 const search = client.service(searchApi.SearchService);
 const result = await search.search({ query: "tokuly", pageRequest: { pageSize: 20 } });
-```
 
-server streaming RPC も Connect client が処理します。
-
-```ts
+// server streaming
 const locations = client.service(geo.LocationService);
-for await (const frame of locations.watchFriendLocations({})) {
-  console.log(frame);
-}
+for await (const frame of locations.watchFriendLocations({})) console.log(frame);
 ```
 
-## protoJSON / protobuf
+RPC names, request types and response types are checked by the generated types; field names are the
+generated lowerCamelCase ones. JSON conversion, defaults, `oneof` and well-known types follow the protobuf-es
+schema.
 
-アプリ側では TypeScript の generated type を使います。フィールド名は generated type の lowerCamelCase です。wire 上の JSON 変換、default、oneof、well-known type は protobuf-es の schema に従います。
+Errors arrive as `ConnectError` from `@connectrpc/connect`, with code, message, details and metadata; response
+metadata such as `x-tokuly-error` is on it.
 
-## エラー
+## Generated code
 
-Connect error は `@connectrpc/connect` の `ConnectError` として返り、code/message/details/metadata を保持します。`x-tokuly-error` などの response metadata も ConnectError から確認できます。
-
-## 生成
-
-generated code は commit されています。proto 更新後は次で再生成できます。
+`src/gen` is committed and must not be edited by hand. After a change under `proto/`:
 
 ```bash
 cd sdk/typescript
 pnpm install
-pnpm generate
+pnpm generate   # buf generate over the repository's proto tree
 ```
 
-`buf generate` は repository root の proto tree を入力にし、compiler-validated な protobuf-es TypeScript を `src/gen` に出力します。generated file を手編集しないでください。
+CI regenerates it and fails on a difference.
 
-## テスト
+## Test
 
 ```bash
 cd sdk/typescript
@@ -73,49 +62,8 @@ pnpm test
 pnpm typecheck
 ```
 
-## 制限事項
+## Limits
 
-- access token の自動 refresh rotation は SDK 側では行いません。`accessToken` provider で最新 token を返してください
-- `timeoutMs` は Connect transport の default timeout に使われます。cancellation は呼び出し側の AbortSignal に従います
-- server streaming 4件に対応しています。client/bidi streaming RPC は現行 proto にはありません
-
-## English
-
-Typed TypeScript SDK for the Tokuly API. It uses protobuf-es generated message/service types and Connect RPC typed clients; protobuf schemas, not hand-written untyped wrappers, are the source of truth.
-
-The SDK exposes generated types for the complete `proto/tokuly` surface. Unary RPCs are available through typed service clients, and server-streaming RPCs are async iterables. Connect binary protobuf is the default wire format; Connect JSON remains available as an explicit debugging fallback.
-
-```ts
-import { TokulyClient, identity, geo, search as searchApi } from "@tokuly/sdk";
-
-const client = new TokulyClient({
-  baseUrl: "https://api.tokuly.com",
-  accessToken: process.env.TOKULY_ACCESS_TOKEN,
-  clientPlatform: "my-ts-app",
-});
-
-const auth = client.service(identity.AuthService);
-const handle = await auth.checkHandle({ handle: "alice" });
-
-const locations = client.service(geo.LocationService);
-for await (const frame of locations.watchFriendLocations({})) {
-  console.log(frame);
-}
-```
-
-Connect errors are surfaced as `ConnectError` and preserve code, message, details, and metadata such as `x-tokuly-error`. Access-token refresh rotation is outside the SDK core; pass a token provider that returns the current token. `timeoutMs` configures the Connect transport default timeout, while cancellation follows the caller's `AbortSignal`.
-
-Generated code is committed. Regenerate it after proto changes with:
-
-```bash
-cd sdk/typescript
-pnpm install --frozen-lockfile
-pnpm generate
-```
-
-Run verification with:
-
-```bash
-pnpm typecheck
-pnpm test
-```
+- The SDK does not refresh or rotate access tokens: the `accessToken` provider returns the current one.
+- `timeoutMs` sets the Connect transport's default timeout; cancellation follows the caller's `AbortSignal`.
+- Server streaming is supported; the protos have no client or bidirectional streaming.
