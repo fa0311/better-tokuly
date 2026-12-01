@@ -1,7 +1,6 @@
 packages:
   - apps/*
   - packages/*
-  - sdk/*
 
 # Packages allowed to run install scripts.
 allowBuilds:

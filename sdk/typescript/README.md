@@ -11,7 +11,7 @@ Tokuly API 向けの最小 TypeScript SDK です。Connect RPC の unary JSON ov
 
 ## インストール / ビルド / テスト
 
-このリポジトリは pnpm workspace を使っています。SDK 単体のテストは Node.js の組み込み TypeScript 実行で動かせます。
+この SDK は現時点では monorepo の pnpm workspace に組み込まず、`sdk/typescript` 単体で扱います。テストは Node.js の組み込み TypeScript 実行で動かせます。
 
 ```bash
 # sdk/typescript ディレクトリで実行
@@ -21,13 +21,14 @@ node --test --experimental-strip-types "test/**/*.test.ts"
 package.json script:
 
 ```bash
-pnpm --filter @tokuly/sdk test
+cd sdk/typescript
+pnpm test
 ```
 
 型チェック（TypeScript がインストールされている環境）:
 
 ```bash
-pnpm --filter @tokuly/sdk typecheck
+cd sdk/typescript && pnpm typecheck
 ```
 
 > 注: この作業環境では `node --test --experimental-strip-types` によるテストを実行し、成功を確認しました。モノレポ全体の install は実行していません。
