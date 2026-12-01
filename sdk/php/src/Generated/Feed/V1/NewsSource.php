@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tokuly\Sdk\Generated\Feed\V1;
+
+// Generated from Tokuly protobuf descriptors (sha256: fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289, generator v1.0.0). DO NOT EDIT.
+// Regenerate with: php tools/generate.php
+
+use Tokuly\Sdk\Message;
+
+/**
+ * Generated value object for `tokuly.feed.v1.NewsSource`.
+ *
+ * Properties use proto (snake_case) names; {@see toArray()} emits
+ * canonical protoJSON with lowerCamelCase keys.
+ */
+final class NewsSource extends Message
+{
+    public const FULL_NAME = 'tokuly.feed.v1.NewsSource';
+
+    public ?string $id = null;
+    public ?string $name = null;
+    public ?string $site_url = null;
+    public ?string $favicon_url = null;
+    public ?string $language = null;
+
+    /** @return list<array{0:string,1:string,2:int,3:string,4:string,5:mixed}> */
+    protected static function fieldDefs(): array
+    {
+        return [
+        ['id', 'id', 1, 'string', 'optional', null],
+        ['name', 'name', 2, 'string', 'optional', null],
+        ['site_url', 'siteUrl', 3, 'string', 'optional', null],
+        ['favicon_url', 'faviconUrl', 4, 'string', 'optional', null],
+        ['language', 'language', 5, 'string', 'optional', null],
+        ];
+    }
+}
