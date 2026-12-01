@@ -12,7 +12,7 @@ syntax = "proto3";
 // - Reasons other domains return when they attach an asset the caller
 //   uploaded: ASSET_NOT_FOUND (not the caller's, or unknown),
 //   ASSET_WRONG_PURPOSE, ASSET_NOT_READY (still uploading or processing),
-//   ASSET_FAILED, ASSET_NOT_IMAGE (for a place that needs a picture).
+//   ASSET_FAILED, ASSET_NOT_IMAGE (where a picture is required).
 // - Reasons every RPC may return besides its own: INVALID_ID.
 package tokuly.media.v1;
 

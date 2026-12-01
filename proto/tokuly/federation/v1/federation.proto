@@ -87,7 +87,7 @@ service FederationService {
   // following timeline (they still follow them) and what its accounts do to
   // the caller's notes is not announced to them. Hiding it again is not an
   // error.
-  // Errors: INVALID_HOST, HIDDEN_LIMIT_REACHED (1000 servers), RATE_LIMITED.
+  // Errors: INVALID_HOST, HIDDEN_LIMIT_REACHED, RATE_LIMITED.
   rpc HideRemoteServer(HideRemoteServerRequest) returns (HideRemoteServerResponse);
   // Shows a hidden server again.
   // Errors: INVALID_HOST, RATE_LIMITED.
