@@ -24,15 +24,21 @@ try
 
 @testset "Tokuly Julia SDK" begin
 
-@testset "catalog coverage: 123 services / 1156 RPCs" begin
-    @test length(Tokuly.SERVICES) == 123
-    @test Tokuly.RPC_COUNT[] == 1156
-    @test Tokuly.STREAMING_RPC_COUNT[] == 4
-    @test length(Tokuly.RPC_INDEX) == 123
+@testset "catalog coverage matches sdk/catalog/rpcs.json" begin
     catalog = JSON3.read(read(joinpath(@__DIR__, "..", "..", "catalog", "rpcs.json"), String))
+    want_services = Int(catalog["serviceCount"])
+    want_methods = Int(catalog["methodCount"])
+    @test length(catalog["services"]) == want_services
+    catalog_total = sum(length(s["methods"]) for s in catalog["services"])
+    @test catalog_total == want_methods
+    want_streaming = sum(count(m -> m["kind"] != "unary", s["methods"]) for s in catalog["services"])
+    @test length(Tokuly.SERVICES) == want_services
+    @test Tokuly.RPC_COUNT[] == want_methods
+    @test Tokuly.STREAMING_RPC_COUNT[] == want_streaming
+    @test length(Tokuly.RPC_INDEX) == want_services
     @test catalog["descriptorSha256"] == Tokuly.DESCRIPTOR_SHA
-    @test catalog["serviceCount"] == 123
-    @test catalog["methodCount"] == 1156
+    @test catalog["serviceCount"] == want_services
+    @test catalog["methodCount"] == want_methods
     # Every RPC is reachable through the generic path and has a generated wrapper.
     @test Tokuly.rpc_meta("tokuly.identity.v1.AuthService", "SignIn")["path"] ==
         "/tokuly.identity.v1.AuthService/SignIn"

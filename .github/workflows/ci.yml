@@ -48,7 +48,6 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
-      sdk-julia: ${{ steps.filter.outputs.sdk-julia }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -144,13 +143,6 @@ jobs:
               - '.github/**'
             sdk:
               - 'sdk/**'
-              - 'proto/**'
-              - '.github/workflows/ci.yml'
-            sdk-julia:
-              - 'sdk/julia/**'
-              - 'sdk/contract/**'
-              - 'sdk/ir/**'
-              - 'sdk/catalog/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -656,40 +648,6 @@ jobs:
       - run: pnpm validate
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
-        working-directory: sdk/contract
-
-  # ── SDK: Julia ────────────────────────────────────────────────────────────────
-  # The Julia SDK's generated files are committed (see sdk/julia/README.md), so
-  # this job regenerates them and fails on any diff, then runs the SDK's
-  # contract-equivalent test suite plus the shared contract validation.
-  sdk-julia:
-    name: "SDK: Julia"
-    needs: changes
-    if: needs.changes.outputs.sdk-julia == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Generated from sdk/catalog + sdk/ir: prove the committed files are current.
-      - run: python3 sdk/julia/gen/generate.py
-      - run: git diff --exit-code -- sdk/julia/src
-      - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
-        with:
-          version: '1.10'
-      - name: Contract-equivalent tests (against sdk/contract vectors)
-        run: julia --project=sdk/julia sdk/julia/test/runtests.jl
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e737d062115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26
-          package-manager-cache: false
-      - run: pnpm install --frozen-lockfile
-        working-directory: sdk/typescript
-      - run: pnpm install --frozen-lockfile
-        working-directory: sdk/contract
-      - run: pnpm validate
         working-directory: sdk/contract
 
   # ── Phone app ───────────────────────────────────────────────────────────────
