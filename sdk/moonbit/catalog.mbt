@@ -21,8 +21,9 @@ pub(all) struct RpcInfo {
 /// Returns `None` for names outside the generated catalog (the client still
 /// sends such calls as an escape hatch; only validation is skipped).
 pub fn find_rpc(service : String, method_name : String) -> RpcInfo? {
-  // The catalog is small (1154 entries); a linear scan keeps the generated
-  // code simple and avoids start-up map construction costs.
+  // The catalog holds the full RPC set (a few thousand entries at most);
+  // a linear scan keeps the generated code simple and avoids
+  // start-up map construction costs.
   for info in all_rpcs() {
     if info.service == service && info.method_name == method_name {
       return Some(info)

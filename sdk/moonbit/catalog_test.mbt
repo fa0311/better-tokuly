@@ -4,14 +4,14 @@
 ///|
 test "catalog covers all services and rpcs" {
   assert_eq(@tokulysdk.generated_service_count, 123)
-  assert_eq(@tokulysdk.generated_rpc_count, 1154)
+  assert_eq(@tokulysdk.generated_rpc_count, 1156)
   assert_eq(
     @tokulysdk.generated_unary_count + @tokulysdk.generated_streaming_count,
-    1154,
+    1156,
   )
   assert_eq(@tokulysdk.generated_streaming_count, 4)
   assert_eq(@tokulysdk.service_names().length(), 123)
-  assert_eq(@tokulysdk.all_rpcs().length(), 1154)
+  assert_eq(@tokulysdk.all_rpcs().length(), 1156)
   assert_eq(@tokulysdk.descriptor_sha256.length(), 64)
 }
 

@@ -11,9 +11,9 @@
 /// Against the real API, set `TOKULY_BASE_URL` and `TOKULY_ACCESS_TOKEN`.
 ///
 /// The generated `identity_v1_auth_service_get_auth_capabilities` wrapper is
-/// one of 1154 generated per-RPC functions; any other RPC works the same way
+/// one of the generated per-RPC functions; any other RPC works the same way
 /// through `Client::call` / `Client::call_stream`, or through its own
-/// generated wrapper (see `gen_services_*.mbt`).
+/// generated wrapper (see `gen_services_*.mbt`, produced at build time).
 
 ///|
 async fn main {

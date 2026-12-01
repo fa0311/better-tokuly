@@ -8,12 +8,12 @@ Reads (read-only):
 Both files are produced by `python3 sdk/ir/generate.py` from the protobuf
 `FileDescriptorSet`; this script never parses `.proto` text.
 
-Writes (inside sdk/moonbit/ only):
+Writes (inside sdk/moonbit/ only, at build time — not committed):
   gen_index.mbt           descriptor hash, counts, all_rpcs(),
                           service_names(), message_info()/enum_info()
                           dispatchers
   gen_services_<domain>.mbt  per-domain service constants + one async
-                          wrapper per RPC (1154 total)
+                          wrapper per RPC (one per catalog method)
   gen_messages_<i>.mbt    message field tables (~500 messages each)
   gen_enums.mbt           enum value tables
 
@@ -64,8 +64,14 @@ def check_inputs(catalog, ir):
         % (catalog["descriptorSha256"], ir["descriptorSha256"])
     )
     methods = sum(len(service["methods"]) for service in catalog["services"])
-    assert methods == catalog["methodCount"] == len(ir["rpcs"]) == 1154, methods
-    assert catalog["serviceCount"] == len(catalog["services"]) == 123
+    assert methods == catalog["methodCount"] == len(ir["rpcs"]), (
+        "catalog method count %d != ir rpc count %d"
+        % (methods, len(ir["rpcs"]))
+    )
+    assert catalog["serviceCount"] == len(catalog["services"]) == len(ir["services"]), (
+        "catalog service count %d != ir service count %d"
+        % (catalog["serviceCount"], len(ir["services"]))
+    )
 
 
 def fn_name(domain, version, short_service, method):
@@ -145,7 +151,9 @@ def write_services(catalog):
                         handle.write("}\n")
             # Per-domain RPC table fragment.
             handle.write("///|\n")
-            handle.write("/// `RpcInfo` entries for the %s domain.\n" % domain)
+            handle.write(
+                "/// `RpcInfo` entries for the %s domain.\n" % domain
+            )
             handle.write(
                 "pub fn domain_rpcs_%s() -> Array[RpcInfo] {\n" % domain
             )
@@ -240,7 +248,10 @@ def write_index(catalog, domains, message_parts, enum_count):
         handle.write("  ]\n")
         handle.write("}\n")
         handle.write("///|\n")
-        handle.write("/// `RpcInfo` for all 1154 RPCs, concatenated per domain.\n")
+        handle.write(
+            "/// `RpcInfo` for all %d RPCs, concatenated per domain.\n"
+            % catalog["methodCount"]
+        )
         handle.write("pub fn all_rpcs() -> Array[RpcInfo] {\n")
         handle.write("  let out : Array[RpcInfo] = []\n")
         for domain in domains:

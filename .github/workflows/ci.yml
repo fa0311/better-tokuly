@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-moonbit: ${{ steps.filter.outputs.sdk-moonbit }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -143,6 +144,10 @@ jobs:
               - '.github/**'
             sdk:
               - 'sdk/**'
+              - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-moonbit:
+              - 'sdk/moonbit/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -649,6 +654,35 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-moonbit:
+    name: "SDK: MoonBit"
+    needs: changes
+    if: needs.changes.outputs.sdk-moonbit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Generate MoonBit sources (build-time output, not committed)
+        run: python3 tools/gen_moonbit.py
+        working-directory: sdk/moonbit
+      - name: Committed sources are current (generated output is ignored)
+        run: git diff --exit-code -- sdk/moonbit
+      - name: Type-check
+        run: moon check
+        working-directory: sdk/moonbit
+      - name: Unit tests
+        run: moon test
+        working-directory: sdk/moonbit
+      - name: Contract tests against sdk/contract
+        run: python3 tests/contract_runner.py
+        working-directory: sdk/moonbit
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

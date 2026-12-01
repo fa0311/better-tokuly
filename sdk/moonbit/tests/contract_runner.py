@@ -7,15 +7,20 @@ asserts Connect wire behavior: paths, headers, bearer tokens, protoJSON
 bodies, success decoding, error preservation (code/message/details/reason),
 raw gateway bodies, and server-streaming data/end/error frames.
 
-Also checks catalog coverage (123 services / 1154 RPCs), descriptor hash
+Also checks catalog coverage (123 services / 1156 RPCs), descriptor hash
 agreement, client-side validation, and generator reproducibility.
 
 Only the Python standard library is used. Exits 0 when everything passes.
+
+Generated `gen_*.mbt` files are build-time output and are not committed:
+this runner regenerates them first via `tools/gen_moonbit.py` so a fresh
+checkout (generator + hand-written sources only) still verifies end to end.
 """
 
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -29,7 +34,7 @@ sys.path.insert(0, os.path.join(SDK_DIR, "tests"))
 
 import mock_server  # noqa: E402
 
-MOON = os.path.expanduser("~/.moon/bin/moon")
+MOON = shutil.which("moon") or os.path.expanduser("~/.moon/bin/moon")
 TIMEOUT = 30
 
 
@@ -39,6 +44,11 @@ def run(argv, **kwargs):
 
 
 def exe_path():
+    regen = run(
+        [sys.executable, "tools/gen_moonbit.py"], cwd=SDK_DIR)
+    if regen.returncode != 0:
+        raise SystemExit("moonbit generate failed:\n%s\n%s"
+                         % (regen.stdout, regen.stderr))
     build = run(
         [MOON, "build", "--target", "native", "cmd/tokuly"], cwd=SDK_DIR)
     if build.returncode != 0:
@@ -165,9 +175,9 @@ def main():
     try:
         payload = json.loads(cli("list").stdout)
         assert payload["serviceCount"] == catalog["serviceCount"] == 123
-        assert payload["rpcCount"] == catalog["methodCount"] == 1154
+        assert payload["rpcCount"] == catalog["methodCount"] == 1156
         assert payload["descriptorSha256"] == catalog["descriptorSha256"]
-        passed.append("coverage: 123 services / 1154 RPCs, hash %s"
+        passed.append("coverage: 123 services / 1156 RPCs, hash %s"
                       % catalog["descriptorSha256"][:12])
     except Exception as exc:
         failures.append("coverage: %s" % exc)

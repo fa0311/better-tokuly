@@ -1,76 +1,69 @@
 # Tokuly MoonBit SDK
 
-Tokuly API の MoonBit SDK です。`proto/tokuly` に対する Connect RPC クライアントとして実装されています。
-`sdk/ir/api.json` と `sdk/catalog/rpcs.json`（どちらも protobuf コンパイラが出力した `FileDescriptorSet`
-由来）から生成した descriptor 駆動の dynamic クライアントであり、MoonBit に実用的な protobuf
-ランタイムが存在しないため **Tier 2 (generated dynamic SDK)** として位置付けています。
+This is the Tokuly API SDK for MoonBit: a Connect RPC client for `proto/tokuly`
+generated from the compiler-validated IR (`sdk/ir/api.json`,
+`sdk/catalog/rpcs.json`). MoonBit has no maintained protobuf runtime, so this
+is a **Tier 2 (generated dynamic SDK)**: requests/responses are protoJSON
+`@json.Json` documents validated against descriptor-derived field tables, not
+generated protobuf structs.
 
-This is the Tokuly API SDK for MoonBit: a Connect RPC client generated from the compiler-validated
-IR (`sdk/ir/api.json`, `sdk/catalog/rpcs.json`). MoonBit has no maintained protobuf runtime, so this
-is a **Tier 2 (generated dynamic SDK)**: requests/responses are protoJSON `@json.Json` documents
-validated against descriptor-derived field tables, not generated protobuf structs.
+Japanese documentation is available in [README.ja.md](README.ja.md).
 
-## 対応範囲 / Coverage
+## Coverage
 
-- 全 **123 services / 1154 RPCs** をカバーします（unary 1150 件 + server-streaming 4 件）。
-  `tools/gen_moonbit.py` が 1154 件すべての非同期ラッパー関数を生成します。
-- リクエスト/レスポンスは protoJSON の lowerCamelCase ドキュメントです。送信前に descriptor
-  由来のテーブルで検証します（unknown field の拒否、scalar/enum/int64-string/bytes-base64/
-  Timestamp/oneof 相互排他の検査）。
-- Unary は `Client::call`、server-streaming は `Client::call_stream` → `StreamReader::next_message`
-  で、Connect envelope を増分デコードします（完了までバッファリングしません）。
-- エラーは `SdkError::Api(TokulyError)` として送出され、HTTP status・Connect `code`/`message`/
-  `details`・response metadata・`x-tokuly-error` の reason・非 JSON body の raw text をすべて保持します。
-- Covers all **123 services / 1154 RPCs** (1150 unary + 4 server-streaming) with generated async
-  wrappers, protoJSON lowerCamelCase bodies, descriptor-driven request validation, incremental
-  server-streaming decode, and full Connect error preservation (`code`/`message`/`details`,
-  metadata, `x-tokuly-error`, raw bodies). Unknown services/methods still send through the generic
-  `call`/`call_stream` escape hatch (validation is skipped for names outside the catalog).
+- Covers all **123 services / 1156 RPCs** (1152 unary + 4 server-streaming)
+  with generated async wrappers, protoJSON lowerCamelCase bodies,
+  descriptor-driven request validation, incremental server-streaming decode,
+  and full Connect error preservation (`code`/`message`/`details`, metadata,
+  `x-tokuly-error`, raw bodies). Unknown services/methods still send through
+  the generic `call`/`call_stream` escape hatch (validation is skipped for
+  names outside the catalog).
+- `tools/gen_moonbit.py` generates one async wrapper per catalog RPC from the
+  IR/catalog only (it never reads `.proto` text directly).
 
-## 必要条件 / Requirements
+## Requirements
 
-- MoonBit toolchain (`moon`) — 動作確認は `moon 0.1.20261126` です。
-  インストール: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`
-- Contract runner と mock server には Python 3（標準ライブラリのみ）を使います。
-- Requires the MoonBit toolchain (`moon`; verified with `moon 0.1.20261126`) and Python 3
-  (stdlib only) for the contract runner / mock server.
+- MoonBit toolchain (`moon`; verified with `moon 0.1.20261126`).
+  Install: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`
+- Python 3 (stdlib only) for the generator, contract runner, and mock server.
 
-## インストール / Install
+No external MoonBit package dependencies: only the standard `core` library.
+
+## Install
 
 ```sh
 cd sdk/moonbit
-moon check        # 依存解決と型検査（ネットワーク不要、初回は core の取得のみ）
+python3 tools/gen_moonbit.py   # generate gen_*.mbt from IR/catalog (build-time output)
+moon check                     # resolve deps and type-check (offline after first core fetch)
 ```
 
-外部パッケージ依存はありません（MoonBit 標準の `core` のみ）。
-
-## 使い方 / Usage
+## Usage
 
 ```moonbit
 let client = @tokulysdk.Client::new(@tokulysdk.ClientOptions::{
   base_url: "https://api.tokuly.example",
   access_token: Some("tokuly-access-token"),
-  token_provider: None,           // または動的に取るクロージャ
+  token_provider: None,           // or a closure that returns a token dynamically
   client_platform: Some("my-moon-app"),
-  timeout_ms: None,               // connect-timeout-ms ヘッダとして送出
+  timeout_ms: None,               // sent as connect-timeout-ms header
   extra_headers: Map([]),
   validate_requests: true,
 })
 
-// 生成ラッパー（1154 件のひとつ）
+// Generated wrapper (one of the generated per-RPC functions)
 let caps = @tokulysdk.identity_v1_auth_service_get_auth_capabilities(
   client,
   @json.Json::object(Map([])),
 )
 
-// 任意の RPC（escape hatch）
+// Any RPC (escape hatch)
 let resp = client.call(
   "tokuly.search.v1.SearchService",
   "Search",
   must_parse("{\"query\":\"tokuly\"}"),
 )
 
-// server-streaming（増分デコード）
+// Server-streaming (incremental decode)
 let reader = client.call_stream(
   "tokuly.geo.v1.LocationService",
   "WatchFriendLocations",
@@ -81,7 +74,7 @@ while reader.next_message() is Some(msg) {
 }
 ```
 
-エラー処理:
+Error handling:
 
 ```moonbit
 try {
@@ -98,72 +91,100 @@ try {
 }
 ```
 
-最小例は `examples/basic/main.mbt` を参照してください（mock に対して実行できます）。
+See `examples/basic/main.mbt` for a minimal runnable example (runs against the mock).
 
-## ビルド・テスト / Build & test
+## Build & test
 
 ```sh
 cd sdk/moonbit
+python3 tools/gen_moonbit.py   # required before moon commands (gen_*.mbt are not committed)
 
-moon check                      # 型検査（警告ゼロを維持）
-moon test                       # MoonBit ユニットテスト 24 件（wasm）
-moon test --target native       # 同上（native）
+moon check                      # type-check (zero warnings)
+moon test                       # MoonBit unit tests, 24 tests (wasm)
+moon test --target native       # same tests (native)
 moon build --target native cmd/tokuly examples/basic
 
-python3 tests/mock_server.py 18098 &   # contract 用 mock（stdlib のみ）
+python3 tests/mock_server.py 18098 &   # contract mock (stdlib only)
 TOKULY_BASE_URL=http://127.0.0.1:18098 moon run examples/basic
 
-python3 tests/contract_runner.py  # E2E: CLI 実バイナリ駆動で 10 vector + coverage + 再現性
+python3 tests/contract_runner.py  # E2E: real CLI binary over 10 vectors + coverage + reproducibility
 ```
 
-`tests/contract_runner.py` は `sdk/contract/cases.json` の 10 vector すべて（unary 成功・
-bearer・nested・enum・repeated・int64・bytes・Timestamp・oneof・Connect エラー・非 JSON
-ゲートウェイエラー・streaming 成功・streaming エラー）を、実際にビルドした MoonBit
-バイナリで検証します。外部の Tokuly 認証情報は不要です。
+`tests/contract_runner.py` regenerates the sources, builds the real MoonBit
+CLI binary, and verifies all 10 vectors in `sdk/contract/cases.json` (unary
+success, bearer auth, nested messages, enums, repeated fields, int64, bytes,
+Timestamp, oneof, Connect errors, non-JSON gateway errors, streaming success,
+streaming errors). No Tokuly credentials are needed. It also checks catalog
+coverage (123 services / 1156 RPCs), descriptor-hash agreement with
+`sdk/catalog/rpcs.json`, client-side validation, and generator reproducibility
+(hash comparison before/after regen).
 
-再生成（proto 更新時）:
+Regeneration after proto changes:
 
 ```sh
-python3 ../../ir/generate.py   # IR/catalog を descriptor から再生成
-python3 tools/gen_moonbit.py   # sdk/moonbit/gen_*.mbt を再生成（末尾で moon fmt を実行）
+python3 ../../ir/generate.py   # regenerate IR/catalog from the FileDescriptorSet
+python3 tools/gen_moonbit.py   # regenerate sdk/moonbit/gen_*.mbt (runs moon fmt at the end)
 ```
 
-生成の再現性は contract runner が自動検査します（regen 前後の全ファイルハッシュ比較）。
+## Generated-output policy
 
-## サポート範囲と制限 / Support tier & limitations
+- `gen_*.mbt` files are **build-time output and are not committed**. They are
+  produced by `python3 tools/gen_moonbit.py` from the compiler-validated
+  `sdk/ir/api.json` + `sdk/catalog/rpcs.json`. Only the generator, the
+  hand-written sources (`client.mbt`, `connect.mbt`, `validate.mbt`,
+  `error.mbt`, `catalog.mbt`, `json_util.mbt`, `cmd/`, `examples/`,
+  `*_test.mbt`), and the small stdlib-only test harness (`tests/`) are
+  committed.
+- `.gitignore` covers `_build/`, `pkg.generated.mbti` (MoonBit toolchain
+  interface output), and `gen_*.mbt`.
+- Generation is reproducible: the generator asserts IR/catalog hash agreement
+  and RPC/service counts, checks for duplicate wrapper names and unresolved
+  type references, and runs `moon fmt` so single-step regeneration is
+  byte-identical. `tests/contract_runner.py` fails if a second regeneration
+  changes any file hash.
+- `moon.mod`/`moon.pkg` are hand-written module definitions.
 
-- **Tier 2** です。Typed な protobuf struct は提供しません（MoonBit に保守された protobuf
-  generator/runtime が存在しないため）。全 RPC を descriptor ベースの動的ラッパーで提供する
-  Tier 2 としては完全なカバレッジです。
-- Well-known 型は `google.protobuf.Timestamp` のみ使用されており（IR 全体で 472 参照）、
-  RFC 3339 文字列として検証します。`Struct`/`Any`/`FieldMask` 等は Tokuly API に存在しません。
-- Client-streaming / bidi-streaming RPC は現状存在しません（将来 IR の `kind` 拡張で対応）。
-- `timeout_ms` は `connect-timeout-ms` ヘッダとして送出します（サーバ側強制）。クライアント側の
-  打ち切りは MoonBit の構造化並行処理（`@async.with_timeout` 等）でラップしてください。
-- Token refresh rotation は行いません（固定 token または `token_provider`）。
-- `Int` はツールチェーンの canonicalize により生成コード・整形後コードでは `Int32` と表記
-  されます（このツールチェーンでは同一型です）。
-- This is a **Tier 2** SDK: no typed protobuf structs (no maintained MoonBit protobuf
-  generator/runtime exists); complete coverage via descriptor-driven dynamic wrappers instead.
-  The only well-known type in use is `google.protobuf.Timestamp` (RFC 3339). No
-  client/bidi streaming RPCs exist yet. `timeout_ms` is sent as `connect-timeout-ms`
-  (server-enforced); wrap calls with `@async.with_timeout` for client-side cancellation.
-  No token refresh rotation (fixed token or `token_provider`).
+## Support tier & limitations
 
-## 構成 / Layout
+- **Tier 2**: no typed protobuf structs (no maintained MoonBit protobuf
+  generator/runtime exists); complete coverage via descriptor-driven dynamic
+  wrappers instead. This is complete Tier 2 coverage, not a subset.
+- The only well-known type in use is `google.protobuf.Timestamp` (RFC 3339).
+  `Struct`/`Any`/`FieldMask` do not appear in the Tokuly API.
+- No client/bidi streaming RPCs exist yet (future IR `kind` extensions apply).
+- `timeout_ms` is sent as `connect-timeout-ms` (server-enforced); wrap calls
+  with `@async.with_timeout` for client-side cancellation.
+- No token refresh rotation (fixed token or `token_provider`).
+- `Int` is canonicalized to `Int32` by `moon fmt` (same type on this toolchain).
+
+## Layout
 
 ```text
 sdk/moonbit/
-  moon.mod moon.pkg        モジュール定義（tokuly/tokulysdk, MIT, 0.1.0）
-  client.mbt              Client/ClientOptions/StreamReader（unary + streaming）
-  connect.mbt             Connect ヘッダ/envelope/end-frame/エラー変換
-  catalog.mbt             RpcInfo/RpcKind + 検索・命名ユーティリティ
-  validate.mbt            descriptor 駆動バリデータ
+  moon.mod moon.pkg        module definition (tokuly/tokulysdk, MIT, 0.1.0)
+  client.mbt              Client/ClientOptions/StreamReader (unary + streaming)
+  connect.mbt             Connect headers/envelope/end-frame/error conversion
+  catalog.mbt             RpcInfo/RpcKind + lookup/naming utilities
+  validate.mbt            descriptor-driven validator
   error.mbt               TokulyError/SdkError/ConnectCode
-  json_util.mbt           Json アクセサ（非推奨 as_* の代替）
-  gen_*.mbt               生成コード（123 services / 1154 wrappers / 全 message・enum 表）
-  cmd/tokuly/             CLI（contract runner が駆動する実バイナリ）
-  examples/basic/         最小実行例
-  tests/                  mock_server.py + contract_runner.py（stdlib のみ）
-  tools/gen_moonbit.py    生成器（入力は IR/catalog のみ、.proto 直読なし）
+  json_util.mbt           Json accessors
+  tools/gen_moonbit.py    generator (inputs are IR/catalog only, never .proto text)
+  gen_*.mbt               BUILD-TIME OUTPUT (ignored; see above: 123 services /
+                          1156 wrappers + all message/enum tables)
+  cmd/tokuly/             CLI (real binary driven by the contract runner)
+  examples/basic/         minimal runnable example
+  tests/                  mock_server.py + contract_runner.py (stdlib only)
+  README.md               this file (English-first)
+  README.ja.md            Japanese documentation
 ```
+
+## Licences
+
+- This SDK is MIT licensed (see `moon.mod` and the repository `LICENSE`).
+- No vendored third-party code. The only runtime dependency is the MoonBit
+  standard `core` library (builtin/string/json/async-io/async-http/
+  encoding-base64/encoding-utf8/env), which ships with the toolchain and
+  requires no additional licence attribution in this repo.
+- `sdk/ir/api.json` and `sdk/catalog/rpcs.json` are generated from
+  `proto/tokuly` via `sdk/ir/generate.py` (compiler-validated
+  `FileDescriptorSet`); they are the sole inputs to the MoonBit generator.
