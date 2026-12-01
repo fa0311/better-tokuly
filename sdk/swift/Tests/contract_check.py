@@ -3,10 +3,13 @@
 
 What it verifies (all offline, all against a local mock HTTP server):
 
-1. **Coverage**: every service (123) and RPC (1154) in
-   ``sdk/catalog/rpcs.json`` has a generated Swift client method with the
-   correct Connect path, streaming kind, and service property; the descriptor
-   SHA-256 embedded in ``ServiceCatalog.swift`` matches the catalog.
+1. **Coverage**: every service and RPC in ``sdk/catalog/rpcs.json``
+   (currently 123 services / 1156 RPCs) has a generated Swift client
+   method with the correct Connect path, streaming kind, and service
+   property; the descriptor SHA-256 embedded in ``ServiceCatalog.swift``
+   matches the catalog. Expected counts are derived from the catalog
+   itself (plus its ``methodCount`` field), so the check stays current
+   when the proto surface grows.
 2. **Reproducibility**: running ``Scripts/generate_services.py`` is
    byte-identical (no drift).
 3. **Wire behavior**: a mock server implementing ``sdk/contract/cases.json``
@@ -57,13 +60,20 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 def test_coverage() -> None:
     services = CATALOG["services"]
-    check("catalog has 123 services", len(services) == 123, f"got {len(services)}")
+    expected_services = CATALOG.get("serviceCount", 123)
+    expected_methods = CATALOG.get("methodCount", sum(len(s["methods"]) for s in services))
+    expected_unary = sum(1 for s in services for m in s["methods"] if m["kind"] == "unary")
+    expected_streaming = sum(1 for s in services for m in s["methods"] if m["kind"] != "unary")
+    check("catalog serviceCount field matches services",
+          len(services) == expected_services, f"got {len(services)}")
     total = sum(len(s["methods"]) for s in services)
-    check("catalog has 1154 methods", total == 1154, f"got {total}")
+    check("catalog methodCount field matches methods",
+          total == expected_methods, f"got {total}")
 
     gen_dir = SWIFT_DIR / "Sources" / "Tokuly" / "Generated" / "Services"
     files = list(gen_dir.glob("*.swift"))
-    check("123 generated service files", len(files) == 123, f"got {len(files)}")
+    check(f"{expected_services} generated service files",
+          len(files) == expected_services, f"got {len(files)}")
 
     shorts = [s["name"].split(".")[-1] for s in services]
     from collections import Counter
@@ -96,19 +106,21 @@ def test_coverage() -> None:
                     bad_kind.append(m["camelName"])
     check("every service file present with serviceName", not missing, str(missing[:5]))
     check("every RPC method present with Connect path", not bad_path, str(bad_path[:5]))
-    check("unary=1150 streaming=4 method split", unary == 1150 and streaming == 4,
+    check(f"unary={expected_unary} streaming={expected_streaming} method split",
+          unary == expected_unary and streaming == expected_streaming,
           f"unary={unary} streaming={streaming}")
     check("no bad method signatures", not bad_kind, str(bad_kind[:5]))
 
     props = (SWIFT_DIR / "Sources" / "Tokuly" / "Generated" / "ClientServices.swift").read_text()
-    check("123 TokulyClient service properties", props.count("public var ") == 123,
+    check(f"{expected_services} TokulyClient service properties",
+          props.count("public var ") == expected_services,
           f"got {props.count('public var ')}")
 
     catalog_swift = (SWIFT_DIR / "Sources" / "Tokuly" / "Generated" / "ServiceCatalog.swift").read_text()
     check("descriptor SHA-256 embedded and current",
           CATALOG["descriptorSha256"] in catalog_swift)
-    check("catalog method entries = 1154",
-          catalog_swift.count("TokulyMethodDescriptor(") == 1154,
+    check(f"catalog method entries = {expected_methods}",
+          catalog_swift.count("TokulyMethodDescriptor(") == expected_methods,
           f"got {catalog_swift.count('TokulyMethodDescriptor(')}")
 
     # Reproducibility: regenerate into memory-equivalent state and compare.
@@ -333,9 +345,23 @@ def test_wire() -> None:
     server.shutdown()
 
 
+def test_contract_cases_covered() -> None:
+    """Every case in sdk/contract/cases.json is exercised by the mock above."""
+    import inspect
+    handled = set(re.findall(r'"/tokuly\.[^"]+"', inspect.getsource(MockHandler.do_POST)))
+    handled = {h.strip('"') for h in handled}
+    missing = []
+    for case in CASES.get("cases", []):
+        path = case["request"]["path"]
+        if path not in handled:
+            missing.append(f'{case["id"]}: {path}')
+    check("mock covers all sdk/contract cases.json paths", not missing, str(missing[:5]))
+
+
 def main() -> int:
     test_coverage()
     test_static_sources()
+    test_contract_cases_covered()
     test_wire()
     print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
     if FAIL:

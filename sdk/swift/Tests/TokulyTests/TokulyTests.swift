@@ -273,8 +273,8 @@ final class TokulyTests: XCTestCase {
         XCTAssertEqual(TokulyCatalog.serviceCount, 123)
         XCTAssertEqual(TokulyCatalog.services.count, 123)
         let methods = TokulyCatalog.services.flatMap(\.methods)
-        XCTAssertEqual(methods.count, 1154)
-        XCTAssertEqual(TokulyCatalog.methodCount, 1154)
+        XCTAssertEqual(methods.count, 1156)
+        XCTAssertEqual(TokulyCatalog.methodCount, 1156)
         let streaming = methods.filter { $0.kind == .serverStreaming }
         XCTAssertEqual(streaming.count, 4)
         XCTAssertEqual(
