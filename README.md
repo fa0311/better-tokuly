@@ -31,7 +31,7 @@ every one of its features. Alpha: it changes daily. Who it is for and the rules 
 | Backend | `backend/` | Rust workspace, one crate per domain, one binary (`api`, `realtime`, `worker`, `migrate`) |
 | API contract | `proto/` | Protobuf, served as Connect RPC / gRPC; the source of truth for every client |
 | Web app | `apps/web` | TanStack Start PWA: every feature, the deck, admin and developer pages |
-| Mobile app | `apps/mobile` | Expo, iOS and Android: the web's features made native; a few screens are the web inside the app |
+| Mobile / Desktop app | `apps/mobile` | Exact (`iOS` / `Android` / `macOS` / `Web`): contract UI and native Web / Apple / Android modules |
 | Studio | `apps/studio` | Tauri desktop app for streamers: stream, chat moderation, overlays, polls, raids |
 | Shared code | `packages/` | API client, platform-neutral logic, strings, realtime and WebRTC clients |
 | Self-hosting | `compose.yaml`, `infra/` | Docker Compose stack; optional profiles `demo`, `monitoring`, `observability` |
