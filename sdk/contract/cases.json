@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "description": "Language-neutral Connect unary JSON cases for Tokuly MVP SDKs.",
+  "cases": [
+    {
+      "id": "auth-capabilities-success",
+      "description": "GetAuthCapabilities succeeds with protoJSON lowerCamelCase fields.",
+      "request": {
+        "service": "tokuly.identity.v1.AuthService",
+        "method": "GetAuthCapabilities",
+        "path": "/tokuly.identity.v1.AuthService/GetAuthCapabilities",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "capabilities": {
+            "passkeysAvailable": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "success",
+        "requiredRequestHeaders": {
+          "content-type": "application/json",
+          "connect-protocol-version": "1",
+          "authorization": "Bearer contract-token"
+        }
+      }
+    },
+    {
+      "id": "check-handle-success",
+      "description": "CheckHandle preserves a machine-readable reason in a successful response.",
+      "request": {
+        "service": "tokuly.identity.v1.AuthService",
+        "method": "CheckHandle",
+        "path": "/tokuly.identity.v1.AuthService/CheckHandle",
+        "body": {
+          "handle": "Shotaro"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "available": false,
+          "normalized": "shotaro",
+          "reason": "TAKEN"
+        }
+      },
+      "expect": {
+        "kind": "success"
+      }
+    },
+    {
+      "id": "connect-error",
+      "description": "A Connect JSON error keeps code, message, details, and x-tokuly-error.",
+      "request": {
+        "service": "tokuly.identity.v1.AuthService",
+        "method": "CheckHandle",
+        "path": "/tokuly.identity.v1.AuthService/CheckHandle",
+        "body": {
+          "handle": "rate-limited"
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/json",
+          "x-tokuly-error": "RATE_LIMITED"
+        },
+        "body": {
+          "code": "resource_exhausted",
+          "message": "too many handle checks",
+          "details": [
+            {
+              "type": "tokuly.common.v1.ErrorReason",
+              "value": "RATE_LIMITED"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "status": 429,
+        "code": "resource_exhausted",
+        "message": "too many handle checks",
+        "reason": "RATE_LIMITED"
+      }
+    },
+    {
+      "id": "non-json-error",
+      "description": "A non-JSON error keeps the HTTP status and raw body.",
+      "request": {
+        "service": "tokuly.identity.v1.AuthService",
+        "method": "GetAuthCapabilities",
+        "path": "/tokuly.identity.v1.AuthService/GetAuthCapabilities",
+        "body": {
+          "trigger": "plainError"
+        }
+      },
+      "response": {
+        "status": 502,
+        "headers": {
+          "content-type": "text/plain"
+        },
+        "bodyText": "bad gateway"
+      },
+      "expect": {
+        "kind": "error",
+        "status": 502,
+        "rawBody": "bad gateway"
+      }
+    }
+  ]
+}
