@@ -4,8 +4,8 @@ DO NOT EDIT. Regenerate with:
 
     python3 tools/generate.py
 
-Source: sdk/catalog/rpcs.json (descriptor sha256 fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289).
-Covers 123 services / 1154 RPCs.
+Source: sdk/catalog/rpcs.json (descriptor sha256 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d).
+Covers 123 services / 1156 RPCs.
 """
 
 from __future__ import annotations
@@ -2377,6 +2377,10 @@ class AccountService:
     def request_data_export(self, body: dict | None = None) -> dict:
         """Unary RPC ``/tokuly.identity.v1.AccountService/RequestDataExport``."""
         return self._client.call(self.SERVICE, "RequestDataExport", body or {})
+
+    def list_data_exports(self, body: dict | None = None) -> dict:
+        """Unary RPC ``/tokuly.identity.v1.AccountService/ListDataExports``."""
+        return self._client.call(self.SERVICE, "ListDataExports", body or {})
 
     def list_connections(self, body: dict | None = None) -> dict:
         """Unary RPC ``/tokuly.identity.v1.AccountService/ListConnections``."""
@@ -5062,6 +5066,10 @@ class StampReviewService:
         """Unary RPC ``/tokuly.stamp.v1.StampReviewService/SetCreatorTrusted``."""
         return self._client.call(self.SERVICE, "SetCreatorTrusted", body or {})
 
+    def get_creator_trusted(self, body: dict | None = None) -> dict:
+        """Unary RPC ``/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted``."""
+        return self._client.call(self.SERVICE, "GetCreatorTrusted", body or {})
+
     def set_pack_featured(self, body: dict | None = None) -> dict:
         """Unary RPC ``/tokuly.stamp.v1.StampReviewService/SetPackFeatured``."""
         return self._client.call(self.SERVICE, "SetPackFeatured", body or {})
@@ -5744,4 +5752,4 @@ SERVICES = {
     "tokuly.wallet.v1.WalletService": WalletService,
 }
 
-METHOD_COUNT = 1154
+METHOD_COUNT = 1156

@@ -3,6 +3,7 @@
 import inspect
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -28,12 +29,14 @@ class CoverageTest(unittest.TestCase):
 
     def test_counts_match_catalog(self):
         catalog = self.__class__.catalog
-        self.assertEqual(catalog["serviceCount"], 123)
-        self.assertEqual(catalog["methodCount"], 1154)
-        self.assertEqual(self.manifest["service_count"], 123)
-        self.assertEqual(self.manifest["method_count"], 1154)
+        manifest = self.__class__.manifest
+        # The manifest must mirror the catalog it was generated from; the
+        # expected size is whatever the current descriptor catalog says, so
+        # this test never hard-codes a service/RPC count.
+        self.assertEqual(manifest["service_count"], catalog["serviceCount"])
+        self.assertEqual(manifest["method_count"], catalog["methodCount"])
         self.assertEqual(
-            self.manifest["descriptor_sha256"], catalog["descriptorSha256"]
+            manifest["descriptor_sha256"], catalog["descriptorSha256"]
         )
 
     def test_every_service_has_client_class(self):
@@ -45,8 +48,6 @@ class CoverageTest(unittest.TestCase):
             self.assertEqual(cls.SERVICE, service["name"])
 
     def test_every_rpc_has_method(self):
-        import re
-
         catalog = self.__class__.catalog
         missing = []
         for service in catalog["services"]:
@@ -69,7 +70,9 @@ class CoverageTest(unittest.TestCase):
             )
             for cls in gen.SERVICES.values()
         )
-        self.assertEqual(total, 1154)
+        expected = sum(len(service["methods"]) for service in catalog["services"])
+        self.assertEqual(total, expected)
+        self.assertEqual(total, catalog["methodCount"])
 
     def test_streaming_kinds_match(self):
         catalog = self.__class__.catalog
@@ -79,8 +82,26 @@ class CoverageTest(unittest.TestCase):
             for m in s["methods"]
             if m["kind"] == "server_streaming"
         )
-        self.assertEqual(len(streaming), 4)
+        # The manifest must list exactly the catalog's server-streaming RPCs;
+        # the count itself is whatever the current API surface says.
         self.assertEqual(sorted(self.manifest["streaming"]["server_streaming"]), streaming)
+        self.assertGreaterEqual(len(streaming), 1)
+        # Every server-streaming RPC must be exposed as an incremental
+        # iterator (``stream``), not a unary ``call``.
+        for entry in streaming:
+            service_name, _, rpc = entry.partition("/")
+            cls = gen.SERVICES[service_name]
+            for service in catalog["services"]:
+                if service["name"] != service_name:
+                    continue
+                for method in service["methods"]:
+                    if method["name"] != rpc:
+                        continue
+                    py_name = re.sub(r"(?<!^)(?=[A-Z])", "_", method["camelName"]).lower()
+                    source = inspect.getsource(getattr(cls, py_name))
+                    self.assertIn(".stream(", source)
+        geo_source = inspect.getsource(gen.SERVICES["tokuly.geo.v1.LocationService"])
+        self.assertIn("Iterator[dict]", geo_source)
         geo = gen.SERVICES["tokuly.geo.v1.LocationService"]
         source = inspect.getsource(geo.watch_friend_locations)
         self.assertIn(".stream(", source)

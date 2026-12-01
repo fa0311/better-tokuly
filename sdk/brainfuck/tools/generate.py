@@ -32,8 +32,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SDK_ROOT = os.path.dirname(HERE)
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SDK_ROOT + "/x")[: -2])) \
-    if False else os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+REPO_ROOT = os.path.dirname(os.path.dirname(SDK_ROOT))
 CATALOG_PATH = os.path.join(REPO_ROOT, "sdk", "catalog", "rpcs.json")
 VERSION = "0.1.0"
 

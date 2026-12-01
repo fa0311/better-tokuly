@@ -65,11 +65,23 @@ class InterpreterTest(unittest.TestCase):
                 self.assertEqual(run(handle.read()), expected, relative)
 
     def test_services_catalog_runs_and_reports(self):
+        import json
+
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "generated", "services.b"), encoding="utf-8") as handle:
             output = run(handle.read())
+        with open(
+            os.path.join(root, "generated", "manifest.json"), encoding="utf-8"
+        ) as handle:
+            manifest = json.load(handle)
+        # The summary line reports whatever the current catalog says; it must
+        # never hard-code a service/RPC count.
+        expected = (
+            f"services={manifest['service_count']} "
+            f"methods={manifest['method_count']}"
+        ).encode()
         self.assertTrue(output.startswith(b"tokuly brainfuck sdk catalog "), output[:80])
-        self.assertIn(b"services=123 methods=1154", output)
+        self.assertIn(expected, output)
 
 
 if __name__ == "__main__":

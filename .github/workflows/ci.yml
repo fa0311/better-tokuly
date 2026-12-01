@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-brainfuck: ${{ steps.filter.outputs.sdk-brainfuck }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -143,6 +144,10 @@ jobs:
               - '.github/**'
             sdk:
               - 'sdk/**'
+              - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-brainfuck:
+              - 'sdk/brainfuck/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -649,6 +654,26 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-brainfuck:
+    name: "SDK: Brainfuck"
+    needs: changes
+    if: needs.changes.outputs.sdk-brainfuck == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The committed `generated/` output must match the descriptor catalog.
+      - run: python3 sdk/brainfuck/tools/generate.py --check
+      # Contract tests against the shared vectors in sdk/contract
+      # (tests/mock_server.py loads sdk/contract/cases.json by default).
+      - run: python3 sdk/brainfuck/run_tests.py
+      - run: python3 examples/hello.py
+        working-directory: sdk/brainfuck
+      - run: python3 examples/streaming.py
+        working-directory: sdk/brainfuck
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:
