@@ -57,6 +57,9 @@ jobs:
         working-directory: sdk/typescript-effect
       - run: pnpm test
         working-directory: sdk/typescript-effect
+      # sdk/contract's validator imports the reference client in sdk/typescript.
+      - run: pnpm install --frozen-lockfile
+        working-directory: sdk/typescript
       - run: pnpm install --frozen-lockfile
         working-directory: sdk/contract
       - run: pnpm validate
