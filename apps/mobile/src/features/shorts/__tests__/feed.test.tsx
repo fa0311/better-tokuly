@@ -5,7 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { ShortsFeed } from "../feed";
-import { SharedShortScreen } from "../feed-screen";
+import { SharedShortScreen } from "../shared-short-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useFocusEffect: () => {} }));
