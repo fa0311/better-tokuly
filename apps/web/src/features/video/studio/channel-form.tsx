@@ -178,12 +178,15 @@ function ChannelForm({
           });
           toast.success(t("studio.channel.created"));
           const created = response.channel;
-          if (created?.summary) {
-            selectStudioChannel(created.summary.id);
+          const createdId = created?.summary?.id;
+          if (created && createdId) {
+            selectStudioChannel(createdId);
             queryClient.setQueryData<video.ListMyChannelsResponse>(
               videoKeys.myChannels,
               (cached) =>
-                cached ? { ...cached, channels: [...cached.channels, created] } : cached,
+                cached && !cached.channels.some((entry) => entry.summary?.id === createdId)
+                  ? { ...cached, channels: [...cached.channels, created] }
+                  : cached,
             );
           }
         }
