@@ -48,7 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
-      sdk-cobol: ${{ steps.filter.outputs.sdk-cobol }}
+      sdk-go: ${{ steps.filter.outputs.sdk-go }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -146,8 +146,11 @@ jobs:
               - 'sdk/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
-            sdk-cobol:
-              - 'sdk/cobol/**'
+            sdk-go:
+              - 'sdk/go/**'
+              - 'sdk/contract/**'
+              - 'sdk/catalog/**'
+              - 'sdk/ir/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -655,26 +658,27 @@ jobs:
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
 
-  sdk-cobol:
-    name: "SDK: COBOL"
+  sdk-go:
+    name: "SDK: Go client"
     needs: changes
-    if: needs.changes.outputs.sdk-cobol == 'true'
+    if: needs.changes.outputs.sdk-go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The committed generated files must match what the generator produces
-      # from the current sdk/catalog + sdk/ir (same drift check as
-      # sdk-typescript's generate + diff step).
-      - run: python3 sdk/cobol/tools/generate_cobol.py
-      - run: git diff --exit-code -- sdk/cobol/generated
-      - name: Install GnuCOBOL (COBOL compile check)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gnucobol
-      # Contract + coverage tests against sdk/contract/cases.json (no credentials).
-      - run: make test
-        working-directory: sdk/cobol
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: sdk/go/go.sum
+      - run: go vet ./...
+        working-directory: sdk/go
+      - run: go test -count=1 ./...
+        working-directory: sdk/go
+      - run: python3 gen/generate.py
+        working-directory: sdk/go
+      - run: git diff --exit-code -- sdk/go
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:
