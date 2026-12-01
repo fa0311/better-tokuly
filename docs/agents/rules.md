@@ -67,3 +67,5 @@ Binding for every agent. Newer lines win over older ones. Dates are 2026.
 - Outside pull requests get the same bar as ours, said plainly: messy code, needless churn or a change
   that doesn't fit is 要修正 with the reasons, without softening. Where the author allows edits by
   maintainers, push the fixes onto their branch instead of a long back-and-forth (11/30).
+- Images and visual design (app icons, splash screens, illustrations) go to the Mac agent as an
+  `agent:mac` issue; other lanes wire finished assets in but don't draw them (12/01).
