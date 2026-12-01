@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-php: ${{ steps.filter.outputs.sdk-php }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -144,6 +145,15 @@ jobs:
             sdk:
               - 'sdk/**'
               - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-php:
+              - 'sdk/php/**'
+              - 'sdk/contract/**'
+              - 'sdk/ir/**'
+              - 'sdk/catalog/**'
+              - 'proto/**'
+              - 'buf.yaml'
+              - 'buf.lock'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
             # the Dockerfiles and their contexts, the toolchain, the lock files, what only an image copies.
@@ -649,6 +659,42 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-php:
+    name: "SDK: PHP"
+    needs: changes
+    if: needs.changes.outputs.sdk-php == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PHP version
+        run: php --version
+      # Generated code is not committed (sdk/php/.gitignore): build it from
+      # the current descriptors before testing. Deterministic output keeps
+      # the package reproducible without checking in thousands of files.
+      - name: Generate from sdk/ir and sdk/catalog
+        run: php tools/generate.php
+        working-directory: sdk/php
+      # No generated output may be committed: the generator runs at build
+      # time. Only the hand-written base class lives under src/Client.
+      - name: No committed generated output
+        run: |
+          tracked_generated="$(git ls-files 'sdk/php/src/Generated/**' 'sdk/php/src/Client/*/*/**')"
+          if [ -n "$tracked_generated" ]; then
+            echo "Generated PHP output must not be committed (regenerate with: php tools/generate.php):"
+            echo "$tracked_generated"
+            exit 1
+          fi
+          test -f sdk/php/src/Generated/DescriptorInfo.php
+      - name: Full test suite (includes sdk/contract vectors)
+        run: php tests/run.php
+        working-directory: sdk/php
+      - name: Contract vectors against sdk/contract
+        run: php tests/run.php --filter ContractVectors
+        working-directory: sdk/php
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

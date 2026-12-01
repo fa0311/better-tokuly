@@ -14,6 +14,14 @@ require __DIR__ . '/bootstrap.php';
 use Tokuly\Sdk\Tests\Support\AssertionFailed;
 use Tokuly\Sdk\Tests\Support\SkippedTest;
 
+// Generated code is not committed (see README.md): it must be built from
+// sdk/ir + sdk/catalog first. Fail fast with the fix instead of a confusing
+// "class not found".
+if (!is_file(__DIR__ . '/../src/Generated/DescriptorInfo.php')) {
+    fwrite(STDERR, "Generated code is missing. Run: php tools/generate.php   (from sdk/php/)\n");
+    exit(2);
+}
+
 $testDir = __DIR__;
 $filter = null;
 foreach ($argv as $i => $arg) {

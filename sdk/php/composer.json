@@ -20,10 +20,15 @@
     },
     "scripts": {
         "generate": "php tools/generate.php",
-        "test": "php tests/run.php"
+        "test": [
+            "@generate",
+            "php tests/run.php"
+        ]
     },
     "extra": {
-        "tokuly-descriptor-sha256": "fe531241b33992d7b24b5c53ea4b3b1adcb92f34"
+        "tokuly-sdk-generator": "php tools/generate.php",
+        "tokuly-sdk-ir": "../ir/api.json",
+        "tokuly-sdk-catalog": "../catalog/rpcs.json"
     },
     "minimum-stability": "stable"
 }

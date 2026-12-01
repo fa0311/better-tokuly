@@ -1,65 +1,92 @@
 # Tokuly PHP SDK (`tokuly/php-sdk`)
 
-Tokuly API 用の型付き PHP SDK です。Connect JSON トランスポート上で、123 サービス / 1154 RPC のすべてを生成済みの型付きメッセージクラスとサービス別クライアントから呼び出せます。生成コードは compiler-validated な protobuf descriptor（`sdk/ir/api.json` / `sdk/catalog/rpcs.json`）から作られ、`.proto` テキストの正規表現パースは行いません。
+Typed PHP SDK for the Tokuly API. All 123 services / 1156 RPCs are callable
+through generated, typed message classes and per-service clients over a
+Connect JSON transport. Code is generated from the compiler-validated
+protobuf descriptors (`sdk/ir/api.json` / `sdk/catalog/rpcs.json`); no regex
+parsing of `.proto` text is performed.
 
-Typed PHP SDK for the Tokuly API. All 123 services / 1154 RPCs are callable through generated, typed message classes and per-service clients over a Connect JSON transport. Code is generated from the compiler-validated protobuf descriptors (`sdk/ir/api.json` / `sdk/catalog/rpcs.json`); no regex parsing of `.proto` text.
+日本語のドキュメントは [README.ja.md](README.ja.md) を参照してください。
 
-- 対応 descriptor: `fe531241…db270cd7289`（`src/Generated/DescriptorInfo.php` を参照）
-- 要求 PHP: `>= 8.1`（`ext-json`、`ext-curl`）。実行時依存パッケージはゼロです。
+- Source descriptor: `42e2621c…f63f5d` (see `DescriptorInfo::DESCRIPTOR_SHA256`
+  after generation).
+- Requires PHP `>= 8.1` with `ext-json` and `ext-curl`. Zero runtime
+  dependencies.
 
-## インストール / Installation
+## Installation
 
 ```bash
 composer require tokuly/php-sdk
 ```
 
-開発用チェックアウトでは:
+For a development checkout:
 
 ```bash
 cd sdk/php
-composer install   # 依存ゼロのため autoload 生成のみ
-php tools/generate.php   # 生成コードの再生成（通常は不要）
+composer install   # zero dependencies; generates the autoloader only
+php tools/generate.php   # build the generated API surface (required before use)
+composer test            # runs generate, then the full suite
 ```
 
-## 使い方 / Quickstart
+## Generated code policy
+
+The generated API surface (`src/Generated/**`, `src/Client/*/*/`) is **not
+committed**. It is produced at build time from `sdk/ir/api.json` and
+`sdk/catalog/rpcs.json` by the checked-in, deterministic generator:
+
+```bash
+php tools/generate.php
+```
+
+Run it after `sdk/ir/generate.py` updates the descriptors. Output embeds the
+descriptor SHA it was generated from and is byte-for-byte reproducible, so
+CI regenerates before testing and any drift between the descriptors and the
+generator fails the build instead of shipping stale clients. Hand-written
+files (`src/*.php`, `src/Client/ServiceClient.php`, `src/Http/*`) are kept
+separate from generated files; never hand-edit generated output.
+
+## Quickstart
 
 ```php
 use Tokuly\Sdk\TokulyClient;
 
 $tokuly = new TokulyClient([
     'baseUrl' => 'https://api.tokuly.com',
-    'accessToken' => getenv('TOKULY_ACCESS_TOKEN'), // 文字列 or fn(): ?string
-    'clientPlatform' => 'my-app/1.0',              // x-tokuly-client ヘッダ
+    'accessToken' => getenv('TOKULY_ACCESS_TOKEN'), // string or fn(): ?string
+    'clientPlatform' => 'my-app/1.0',              // x-tokuly-client header
     'timeoutMs' => 10000,
 ]);
 
-// Unary RPC（型付きリクエスト/レスポンス）
+// Unary RPC with typed request/response.
 $response = $tokuly->authService()->checkHandle(['handle' => 'alice']);
 var_dump($response->available, $response->normalized);
 
-// リクエストは連想配列でも生成メッセージでも可
+// Requests accept arrays or generated messages.
 use Tokuly\Sdk\Generated\Identity\V1\CheckHandleRequest;
 $request = new CheckHandleRequest(['handle' => 'alice']);
 $response = $tokuly->authService()->checkHandle($request);
 
-// Server-streaming RPC（到着順に yield され、全件バッファしません）
+// Server-streaming RPCs yield incrementally; nothing is buffered.
 foreach ($tokuly->locationService()->watchFriendLocations([]) as $event) {
     echo $event->location?->user_id, PHP_EOL;
 }
 
-// 低レベル escape hatch（素の protoJSON 配列で任意の RPC を呼ぶ）
+// Low-level escape hatch (plain protoJSON arrays for any RPC).
 $data = $tokuly->call('tokuly.identity.v1.AuthService', 'CheckHandle', ['handle' => 'alice']);
 foreach ($tokuly->stream('tokuly.geo.v1.LocationService', 'WatchFriendLocations', []) as $message) {
     // $message['data'], $message['headers']
 }
 
-// 任意サービス名からの型付きクライアント解決
+// Resolve a typed client from any service name.
 $client = $tokuly->service('tokuly.identity.v1.AuthService');
 ```
 
-## エラー / Errors
+## Errors
 
-Connect エラーは通常の戻り値ではなく `Tokuly\Sdk\Errors\ConnectException` として送出されます。HTTP ステータス、Connect の `code`/`message`/`details`、レスポンスメタデータ、`x-tokuly-error` の機械可読 reason、非 JSON ゲートウェイエラーの raw body を保持します。
+Connect errors are thrown as `Tokuly\Sdk\Errors\ConnectException` (never
+returned as values), preserving the HTTP status, Connect `code`/`message`/
+`details`, response metadata, the `x-tokuly-error` reason, and raw bodies for
+non-JSON gateway errors.
 
 ```php
 use Tokuly\Sdk\Errors\ConnectException;
@@ -71,67 +98,98 @@ try {
     $e->getConnectCode();  // 'resource_exhausted'
     $e->getErrorMessage(); // 'too many handle checks'
     $e->getDetails();      // [['type' => 'google.protobuf.StringValue', ...]]
-    $e->getReason();       // 'RATE_LIMITED'（x-tokuly-error）
-    $e->getHeaders();      // lower-case 化したレスポンスヘッダ
-    $e->getRawBody();      // 非 JSON 時のみ本文
+    $e->getReason();       // 'RATE_LIMITED' (x-tokuly-error)
+    $e->getHeaders();      // lower-cased response headers
+    $e->getRawBody();      // only for non-JSON bodies
 }
 ```
 
-Connect errors are thrown as `Tokuly\Sdk\Errors\ConnectException` (never returned as values), preserving HTTP status, Connect `code`/`message`/`details`, response metadata, the `x-tokuly-error` reason, and raw bodies for non-JSON gateway errors.
+## Field conventions
 
-## フィールド規約 / Field conventions
+- PHP properties use proto (snake_case) names; `toArray()`/`toJson()` emit
+  protoJSON (lowerCamelCase). Both forms are accepted on input.
+- `int64`/`uint64` use the protoJSON string form (`'3600'`) as canonical;
+  PHP accepts `int|string`.
+- `bytes` are raw strings in memory, base64 on the wire.
+- `google.protobuf.Timestamp` maps to `\DateTimeImmutable` (microsecond
+  precision, RFC 3339 `Z` form).
+- Enums accept the name string (protoJSON form) or the number. Unknown
+  numbers pass through untouched.
+- Unknown fields are ignored (forward-compatible with server additions).
+  `null` and empty lists/maps are omitted when sending (oneofs send only the
+  member that is set).
+- `map` fields are PHP associative arrays.
 
-- PHP プロパティは proto（snake_case）名、`toArray()`/`toJson()` は protoJSON（lowerCamelCase）です。入力は両方受け付けます。
-- `int64`/`uint64` は protoJSON 文字列表現（`'3600'`）を正規形とし、PHP では `int|string` を受け付けます。
-- `bytes` はメモリ上は raw 文字列、送受信時は base64 です。
-- `google.protobuf.Timestamp` は `\DateTimeImmutable`（マイクロ秒精度、RFC 3339 `Z` 形式）です。
-- enum は名前文字列（protoJSON 形式）または数値です。不明な数値はそのまま保持されます。
-- 未知フィールドは無視されます（サーバ側の追加に強い）。`null` と空リスト/空マップは送信時に省略されます（oneof は設定したメンバのみ送られます）。
-- `map` フィールドは PHP の連想配列です。
+## Tests
 
-## テスト / Tests
-
-実認証情報・外部ネットワークなしで実行できます（依存パッケージも不要）。
+No real credentials or external network required (and no dependencies to
+install).
 
 ```bash
 cd sdk/php
-php tests/run.php            # 全テスト（44 件）
+php tools/generate.php   # required first: generated code is not committed
+php tests/run.php            # full suite (44 tests)
 php tests/run.php --filter ContractVectors
 ```
 
-内容:
+Coverage:
 
-- `CoverageTest` — 123 サービス / 1154 RPC / 2997 メッセージ / 244 enum の生成漏れ検査、descriptor SHA の一致検査
-- `MessagesTest` — nested・enum・repeated・int64・bytes・Timestamp・oneof・map の codec 検査
-- `EnvelopeTest` — Connect フレーミングと増分パーサ検査
-- `ContractVectorsTest` — `sdk/contract/cases.json` 全 10 ベクタの wire 検査（in-process モック）
-- `CurlHandlerTest` — localhost 実 HTTP での unary/streaming/error 検査（`php -S` を自動起動）
+- `CoverageTest` — 123 services / 1156 RPCs / 3002 messages / 245 enums:
+  no missing generated classes, descriptor SHA agreement.
+- `MessagesTest` — codec for nesting, enums, repeated fields, int64, bytes,
+  Timestamps, oneofs, maps.
+- `EnvelopeTest` — Connect framing and the incremental parser.
+- `ContractVectorsTest` — all 10 vectors from `sdk/contract/cases.json`
+  replayed against an in-process mock.
+- `CurlHandlerTest` — real localhost HTTP (`php -S` started automatically)
+  for unary, streaming, and error paths.
 
-## 例 / Example
+## Example
 
 ```bash
-php examples/basic.php                                              # オフラインデモ
+php examples/basic.php                                              # offline demo
 TOKULY_BASE_URL=https://api.tokuly.com TOKULY_ACCESS_TOKEN=... php examples/basic.php
 ```
 
-## 再生成 / Regeneration
+## Regeneration
 
 ```bash
 php tools/generate.php
 ```
 
-`sdk/ir/generate.py` で descriptor を更新した後に実行します。出力は descriptor SHA を埋め込み済みで決定的（reproducible）です。手書きファイル（`src/*.php`、`src/Client/ServiceClient.php`、`src/Http/*`）と生成ファイル（`src/Generated/*`、`src/Client/*/*Client.php`）は分離されており、生成物への手修正は行いません。
+Run after `sdk/ir/generate.py` updates the descriptors. Output embeds the
+descriptor SHA and is deterministic (reproducible). Hand-written files
+(`src/*.php`, `src/Client/ServiceClient.php`, `src/Http/*`) are separate
+from generated files (`src/Generated/*`, `src/Client/*/*Client.php`); never
+hand-edit generated files.
 
-## サポート範囲と既知の制限 / Support tier & limitations
+## Support tier and known limitations
 
-- Tier 1 相当の型付き SDK（生成メッセージ型、サービス別型付きクライアント、unary + server-streaming）を目指しています。
-- **トランスポートは Connect JSON のみ**（unary: `application/json`、streaming: `application/connect+json`）です。Connect binary（`application/proto` / `application/connect+proto`）は未実装です。Connect サーバは JSON を正規に受け付けるため、全 1154 RPC が利用可能です。
-- 生成に `protoc`/`protoc-gen-php`（`google/protobuf` ランタイム）ではなく IR 駆動の自前ジェネレータを用いています。理由: 3006 メッセージ規模の生成物をこの環境で再現可能に作るため。メッセージ型は descriptor 由来のメタデータで検証・変換されます。
-- Timestamp はマイクロ秒精度です（ナノ秒の 3 桁は丸め）。
-- `double` の NaN/±Infinity は protoJSON 文字列として扱います。
-- `client/bidi streaming` RPC は現行 API に存在せず（server-streaming 4 件のみ対応）、IR の `kind` 拡張で対応可能な設計です。
-- アクセストークンは固定文字列または同期 callable です。refresh-token ローテーションは SDK 側で行いません。
+- Aims at Tier 1: typed generated message types, typed per-service clients,
+  unary + server-streaming.
+- **Transport is Connect JSON only** (unary: `application/json`, streaming:
+  `application/connect+json`). Connect binary (`application/proto` /
+  `application/connect+proto`) is not implemented. Connect servers accept
+  JSON as canonical, so all 1156 RPCs are usable.
+- Generation uses a purpose-built IR-driven generator rather than
+  `protoc`/`protoc-gen-php` (the `google/protobuf` runtime), so ~3000 message
+  types can be built reproducibly in this environment. Message types are
+  validated/converted from descriptor metadata.
+- Timestamps are microsecond precision (nanosecond digits are rounded).
+- `double` NaN/±Infinity use the protoJSON string form.
+- `client`/`bidi` streaming RPCs do not exist in the current API (only the
+  4 server-streaming RPCs are covered); the design extends via the IR `kind`.
+- Access tokens are fixed strings or synchronous callables. Refresh-token
+  rotation is not handled by the SDK.
 
-## バージョニング / Versioning
+## Versioning
 
-`0.x`（API・対応 descriptor 改訂・最小 PHP バージョンは本 README に明記）。wire 互換（パス、ヘッダ、エラー保持、全 RPC カバレッジ）は `sdk/README.md` の共通仕様に従います。
+`0.x` (API, supported descriptor revision, and minimum PHP version changes
+are noted in this README). Wire compatibility (paths, headers, error
+preservation, full RPC coverage) follows the shared spec in `sdk/README.md`.
+
+## Third-party code
+
+No third-party code is vendored. The runtime requires only PHP itself with
+`ext-json` and `ext-curl`; tests and the generator use only the PHP standard
+library. Development installs use Composer solely for PSR-4 autoloading.

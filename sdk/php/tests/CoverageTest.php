@@ -11,7 +11,7 @@ use Tokuly\Sdk\Message;
 use Tokuly\Sdk\Tests\Support\Assert;
 
 /**
- * The SDK must expose the complete API surface (123 services / 1154 RPCs):
+ * The SDK must expose the complete API surface (123 services / 1156 RPCs):
  * every service has a client, every RPC has a typed method and descriptor
  * metadata, and every request/response type has a generated message class.
  */
@@ -48,7 +48,7 @@ final class CoverageTest
     public function test_counts_match_source_of_truth(): void
     {
         Assert::same(123, DescriptorInfo::SERVICE_COUNT);
-        Assert::same(1154, DescriptorInfo::METHOD_COUNT);
+        Assert::same(1156, DescriptorInfo::METHOD_COUNT);
         Assert::same(count($this->api['messages']), DescriptorInfo::MESSAGE_COUNT);
         Assert::same(count($this->api['enums']), DescriptorInfo::ENUM_COUNT);
         Assert::same((int) $this->catalog['serviceCount'], DescriptorInfo::SERVICE_COUNT);
@@ -90,7 +90,7 @@ final class CoverageTest
                 }
             }
         }
-        Assert::same(1154, $checked);
+        Assert::same(1156, $checked);
         Assert::same(4, $streaming);
     }
 
@@ -115,7 +115,7 @@ final class CoverageTest
                 Assert::same($value['number'], constant("{$class}::{$value['name']}"));
             }
         }
-        Assert::same(2997, $messageClasses);
+        Assert::same(3002, $messageClasses);
     }
 
     public function test_streaming_methods_return_iterables(): void
