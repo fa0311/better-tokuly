@@ -93,7 +93,7 @@ last_request_field() {
 
 # --- 1. generated catalog coverage -------------------------------------------
 assert_eq "catalog service count" "123" "$TOKULY_SERVICE_COUNT"
-assert_eq "catalog method count" "1154" "$TOKULY_METHOD_COUNT"
+assert_eq "catalog method count" "1156" "$TOKULY_METHOD_COUNT"
 assert_eq "service list length" "123" "$(tokuly_list_services | wc -l | tr -d ' ')"
 _TOTAL=0
 tokuly_list_services | while IFS= read -r _s; do
@@ -103,7 +103,7 @@ done
 rm -f "$HERE/.counts"
 # Portable sum without the subshell trap: recount in-process.
 _TOTAL=$(tokuly_list_services | while IFS= read -r _s; do tokuly__rpc_count_for "$_s"; done | awk '{s+=$1} END {print s}')
-assert_eq "catalog covers every RPC" "1154" "$_TOTAL"
+assert_eq "catalog covers every RPC" "1156" "$_TOTAL"
 assert_eq "rpc path lookup" "/tokuly.identity.v1.AuthService/CheckHandle" \
   "$(tokuly__rpc_path tokuly.identity.v1.AuthService CheckHandle)"
 assert_eq "streaming kind" "server_streaming" \

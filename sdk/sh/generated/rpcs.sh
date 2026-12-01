@@ -1,14 +1,14 @@
 #!/bin/sh
 # GENERATED FILE — do not edit by hand.
-# Source: sdk/catalog/rpcs.json (descriptorSha256=fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289)
+# Source: sdk/catalog/rpcs.json (descriptorSha256=42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d)
 # Generator: sdk/sh/tools/generate.sh (python3 stdlib only).
 # Regenerate: sh tools/generate.sh  (from sdk/sh)
-# Covers 123 services / 1154 RPCs.
+# Covers 123 services / 1156 RPCs.
 
 TOKULY_RPC_CATALOG_VERSION=2
-TOKULY_DESCRIPTOR_SHA256="fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289"
+TOKULY_DESCRIPTOR_SHA256="42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d"
 TOKULY_SERVICE_COUNT=123
-TOKULY_METHOD_COUNT=1154
+TOKULY_METHOD_COUNT=1156
 
 tokuly__service_list() {
   cat <<'TOKULY_SERVICES_EOF'
@@ -858,6 +858,7 @@ tokuly__method_list() {
       printf '%s\n' "RequestAccountDeletion"
       printf '%s\n' "CancelAccountDeletion"
       printf '%s\n' "RequestDataExport"
+      printf '%s\n' "ListDataExports"
       printf '%s\n' "ListConnections"
       printf '%s\n' "BeginConnection"
       printf '%s\n' "FinishConnection"
@@ -1529,6 +1530,7 @@ tokuly__method_list() {
       printf '%s\n' "ApprovePack"
       printf '%s\n' "RejectPack"
       printf '%s\n' "SetCreatorTrusted"
+      printf '%s\n' "GetCreatorTrusted"
       printf '%s\n' "SetPackFeatured"
       ;;
     tokuly.stamp.v1.StampStoreService)
@@ -2155,6 +2157,7 @@ tokuly__rpc_path() {
     tokuly.identity.v1.AccountService/RequestAccountDeletion) printf '%s\n' "/tokuly.identity.v1.AccountService/RequestAccountDeletion" ;;
     tokuly.identity.v1.AccountService/CancelAccountDeletion) printf '%s\n' "/tokuly.identity.v1.AccountService/CancelAccountDeletion" ;;
     tokuly.identity.v1.AccountService/RequestDataExport) printf '%s\n' "/tokuly.identity.v1.AccountService/RequestDataExport" ;;
+    tokuly.identity.v1.AccountService/ListDataExports) printf '%s\n' "/tokuly.identity.v1.AccountService/ListDataExports" ;;
     tokuly.identity.v1.AccountService/ListConnections) printf '%s\n' "/tokuly.identity.v1.AccountService/ListConnections" ;;
     tokuly.identity.v1.AccountService/BeginConnection) printf '%s\n' "/tokuly.identity.v1.AccountService/BeginConnection" ;;
     tokuly.identity.v1.AccountService/FinishConnection) printf '%s\n' "/tokuly.identity.v1.AccountService/FinishConnection" ;;
@@ -2714,6 +2717,7 @@ tokuly__rpc_path() {
     tokuly.stamp.v1.StampReviewService/ApprovePack) printf '%s\n' "/tokuly.stamp.v1.StampReviewService/ApprovePack" ;;
     tokuly.stamp.v1.StampReviewService/RejectPack) printf '%s\n' "/tokuly.stamp.v1.StampReviewService/RejectPack" ;;
     tokuly.stamp.v1.StampReviewService/SetCreatorTrusted) printf '%s\n' "/tokuly.stamp.v1.StampReviewService/SetCreatorTrusted" ;;
+    tokuly.stamp.v1.StampReviewService/GetCreatorTrusted) printf '%s\n' "/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted" ;;
     tokuly.stamp.v1.StampReviewService/SetPackFeatured) printf '%s\n' "/tokuly.stamp.v1.StampReviewService/SetPackFeatured" ;;
     tokuly.stamp.v1.StampStoreService/GetStoreHome) printf '%s\n' "/tokuly.stamp.v1.StampStoreService/GetStoreHome" ;;
     tokuly.stamp.v1.StampStoreService/ListStorePacks) printf '%s\n' "/tokuly.stamp.v1.StampStoreService/ListStorePacks" ;;
@@ -3315,6 +3319,7 @@ tokuly__rpc_kind() {
     tokuly.identity.v1.AccountService/RequestAccountDeletion) printf '%s\n' "unary" ;;
     tokuly.identity.v1.AccountService/CancelAccountDeletion) printf '%s\n' "unary" ;;
     tokuly.identity.v1.AccountService/RequestDataExport) printf '%s\n' "unary" ;;
+    tokuly.identity.v1.AccountService/ListDataExports) printf '%s\n' "unary" ;;
     tokuly.identity.v1.AccountService/ListConnections) printf '%s\n' "unary" ;;
     tokuly.identity.v1.AccountService/BeginConnection) printf '%s\n' "unary" ;;
     tokuly.identity.v1.AccountService/FinishConnection) printf '%s\n' "unary" ;;
@@ -3874,6 +3879,7 @@ tokuly__rpc_kind() {
     tokuly.stamp.v1.StampReviewService/ApprovePack) printf '%s\n' "unary" ;;
     tokuly.stamp.v1.StampReviewService/RejectPack) printf '%s\n' "unary" ;;
     tokuly.stamp.v1.StampReviewService/SetCreatorTrusted) printf '%s\n' "unary" ;;
+    tokuly.stamp.v1.StampReviewService/GetCreatorTrusted) printf '%s\n' "unary" ;;
     tokuly.stamp.v1.StampReviewService/SetPackFeatured) printf '%s\n' "unary" ;;
     tokuly.stamp.v1.StampStoreService/GetStoreHome) printf '%s\n' "unary" ;;
     tokuly.stamp.v1.StampStoreService/ListStorePacks) printf '%s\n' "unary" ;;
@@ -4475,6 +4481,7 @@ tokuly__rpc_request_type() {
     tokuly.identity.v1.AccountService/RequestAccountDeletion) printf '%s\n' "tokuly.identity.v1.RequestAccountDeletionRequest" ;;
     tokuly.identity.v1.AccountService/CancelAccountDeletion) printf '%s\n' "tokuly.identity.v1.CancelAccountDeletionRequest" ;;
     tokuly.identity.v1.AccountService/RequestDataExport) printf '%s\n' "tokuly.identity.v1.RequestDataExportRequest" ;;
+    tokuly.identity.v1.AccountService/ListDataExports) printf '%s\n' "tokuly.identity.v1.ListDataExportsRequest" ;;
     tokuly.identity.v1.AccountService/ListConnections) printf '%s\n' "tokuly.identity.v1.ListConnectionsRequest" ;;
     tokuly.identity.v1.AccountService/BeginConnection) printf '%s\n' "tokuly.identity.v1.BeginConnectionRequest" ;;
     tokuly.identity.v1.AccountService/FinishConnection) printf '%s\n' "tokuly.identity.v1.FinishConnectionRequest" ;;
@@ -5034,6 +5041,7 @@ tokuly__rpc_request_type() {
     tokuly.stamp.v1.StampReviewService/ApprovePack) printf '%s\n' "tokuly.stamp.v1.ApprovePackRequest" ;;
     tokuly.stamp.v1.StampReviewService/RejectPack) printf '%s\n' "tokuly.stamp.v1.RejectPackRequest" ;;
     tokuly.stamp.v1.StampReviewService/SetCreatorTrusted) printf '%s\n' "tokuly.stamp.v1.SetCreatorTrustedRequest" ;;
+    tokuly.stamp.v1.StampReviewService/GetCreatorTrusted) printf '%s\n' "tokuly.stamp.v1.GetCreatorTrustedRequest" ;;
     tokuly.stamp.v1.StampReviewService/SetPackFeatured) printf '%s\n' "tokuly.stamp.v1.SetPackFeaturedRequest" ;;
     tokuly.stamp.v1.StampStoreService/GetStoreHome) printf '%s\n' "tokuly.stamp.v1.GetStoreHomeRequest" ;;
     tokuly.stamp.v1.StampStoreService/ListStorePacks) printf '%s\n' "tokuly.stamp.v1.ListStorePacksRequest" ;;
@@ -5635,6 +5643,7 @@ tokuly__rpc_response_type() {
     tokuly.identity.v1.AccountService/RequestAccountDeletion) printf '%s\n' "tokuly.identity.v1.RequestAccountDeletionResponse" ;;
     tokuly.identity.v1.AccountService/CancelAccountDeletion) printf '%s\n' "tokuly.identity.v1.CancelAccountDeletionResponse" ;;
     tokuly.identity.v1.AccountService/RequestDataExport) printf '%s\n' "tokuly.identity.v1.RequestDataExportResponse" ;;
+    tokuly.identity.v1.AccountService/ListDataExports) printf '%s\n' "tokuly.identity.v1.ListDataExportsResponse" ;;
     tokuly.identity.v1.AccountService/ListConnections) printf '%s\n' "tokuly.identity.v1.ListConnectionsResponse" ;;
     tokuly.identity.v1.AccountService/BeginConnection) printf '%s\n' "tokuly.identity.v1.BeginConnectionResponse" ;;
     tokuly.identity.v1.AccountService/FinishConnection) printf '%s\n' "tokuly.identity.v1.FinishConnectionResponse" ;;
@@ -6194,6 +6203,7 @@ tokuly__rpc_response_type() {
     tokuly.stamp.v1.StampReviewService/ApprovePack) printf '%s\n' "tokuly.stamp.v1.ApprovePackResponse" ;;
     tokuly.stamp.v1.StampReviewService/RejectPack) printf '%s\n' "tokuly.stamp.v1.RejectPackResponse" ;;
     tokuly.stamp.v1.StampReviewService/SetCreatorTrusted) printf '%s\n' "tokuly.stamp.v1.SetCreatorTrustedResponse" ;;
+    tokuly.stamp.v1.StampReviewService/GetCreatorTrusted) printf '%s\n' "tokuly.stamp.v1.GetCreatorTrustedResponse" ;;
     tokuly.stamp.v1.StampReviewService/SetPackFeatured) printf '%s\n' "tokuly.stamp.v1.SetPackFeaturedResponse" ;;
     tokuly.stamp.v1.StampStoreService/GetStoreHome) printf '%s\n' "tokuly.stamp.v1.GetStoreHomeResponse" ;;
     tokuly.stamp.v1.StampStoreService/ListStorePacks) printf '%s\n' "tokuly.stamp.v1.ListStorePacksResponse" ;;
@@ -6374,7 +6384,7 @@ tokuly__rpc_count_for() {
     tokuly.geo.v1.PlaceService) printf '%d\n' 13 ;;
     tokuly.geo.v1.SafetyService) printf '%d\n' 7 ;;
     tokuly.geo.v1.TripService) printf '%d\n' 5 ;;
-    tokuly.identity.v1.AccountService) printf '%d\n' 26 ;;
+    tokuly.identity.v1.AccountService) printf '%d\n' 27 ;;
     tokuly.identity.v1.AuthService) printf '%d\n' 22 ;;
     tokuly.identity.v1.ProfileService) printf '%d\n' 7 ;;
     tokuly.live.v1.ClipService) printf '%d\n' 5 ;;
@@ -6430,7 +6440,7 @@ tokuly__rpc_count_for() {
     tokuly.spaces.v1.HangoutService) printf '%d\n' 13 ;;
     tokuly.spaces.v1.SpaceService) printf '%d\n' 32 ;;
     tokuly.stamp.v1.StampLibraryService) printf '%d\n' 21 ;;
-    tokuly.stamp.v1.StampReviewService) printf '%d\n' 5 ;;
+    tokuly.stamp.v1.StampReviewService) printf '%d\n' 6 ;;
     tokuly.stamp.v1.StampStoreService) printf '%d\n' 7 ;;
     tokuly.stamp.v1.StampStudioService) printf '%d\n' 12 ;;
     tokuly.video.v1.ChannelService) printf '%d\n' 14 ;;

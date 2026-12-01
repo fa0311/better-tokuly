@@ -1,68 +1,71 @@
 # Tokuly sh SDK
 
-POSIXシェル（`sh` / `dash` / `bash`）向けのTokuly APIクライアントです。
-依存するのは `curl`・`jq` のみで、server-streamingの受信にだけ `python3` を使います。
+A Tokuly API client for POSIX shell (`sh` / `dash` / `bash`) that depends only on
+`curl` and `jq` (`python3` is used solely for server-streaming envelope decoding).
 
-> **サポートTier: Tier 3（transport/bindings）**
-> シェルに実用的なprotobuf生成器・ランタイムは存在しないため、本SDKは
-> **型付きSDKではありません**。リクエスト/レスポンスはprotoJSONオブジェクト
-> （lowerCamelCase、[`sdk/ir/api.json`](../ir/api.json)の命名に従う）をそのまま
-> 送受信します。Tier 1のような生成型・typed service clientは提供しません。
-> 全service/RPCのカバレッジとwire互換性はTier 1と同等であることを目指します。
+> **Support tier: Tier 3 (transport/bindings).**
+> No mature protobuf generator or runtime exists for shell, so this SDK is
+> **not a typed SDK**. Requests/responses are plain protoJSON objects
+> (lowerCamelCase per [`sdk/ir/api.json`](../ir/api.json)), passed through
+> untouched. There are no generated message types or typed service clients.
+> Wire compatibility and full service/RPC coverage are held to the same bar
+> as Tier 1.
 
-- 対象: `sdk/catalog/rpcs.json` の **123 service / 1154 RPC** をすべて呼び出せます
-  （生成テーブル `generated/rpcs.sh` が機械的にカバー）。
-- transport: Connect **JSON**（unary: `application/json` / streaming:
-  `application/connect+json`）。Connect binary（proto）はシェルでは扱いません。
-- unaryとserver-streaming（4件）に対応。client/bidi streamingは現行protoに
-  存在しません（将来増えた場合はIRの`kind`拡張に追従します）。
-- エラーは例外ではなく**JSONエラーメッセージ＋非ゼロexit**で返します。
-  HTTP status・Connect `code`/`message`/`details`・response metadata・
-  `x-tokuly-error`・非JSON bodyのraw textをすべて保持します。
+- Covers **all 123 services / 1156 RPCs** from `sdk/catalog/rpcs.json` via the
+  generated dispatch table `generated/rpcs.sh`.
+- Transport: Connect **JSON** (unary `application/json`, streaming
+  `application/connect+json`). Connect binary protobuf is out of scope for shell.
+- Unary plus the 4 server-streaming RPCs. No client/bidi streaming exists in
+  the current protos (future `kind` extensions in the IR will be followed).
+- Errors are JSON envelopes on stderr with a non-zero exit — never thrown
+  exceptions. HTTP status, Connect `code`/`message`/`details`, response
+  metadata, `x-tokuly-error`, and raw text of non-JSON bodies are preserved.
 
-## 必要条件 / Requirements
+日本語の説明は [README.ja.md](README.ja.md) にあります。
 
-- POSIX `sh`（`dash`・`bash`で動作確認）、`curl`、`jq`
-- `python3`（server-streamingのエンベロープ復号のみに使用。unaryのみなら不要）
-- ビルド不要。`protoc`/`buf`/Node.js不要。
+## Requirements
 
-## インストール / Install
+- POSIX `sh` (verified with `dash` and `bash`), `curl`, `jq`
+- `python3` (only for server-streaming envelope decoding; unary-only use needs no Python)
+- Nothing to build. No `protoc` / `buf` / Node.js needed to use the SDK.
+
+## Install
 
 ```sh
-# このディレクトリをそのまま使う（コピーでも可）
+# Use this directory in place (copying it elsewhere works too)
 export PATH="$PWD/sdk/sh/bin:$PATH"
 chmod +x sdk/sh/bin/tokuly
 ```
 
-## 設定 / Configuration
+## Configuration
 
 ```sh
-export TOKULY_BASE_URL="https://api.tokuly.example"  # 必須
-export TOKULY_TOKEN="..."                            # Bearer token（または TOKULY_ACCESS_TOKEN）
-export TOKULY_TIMEOUT="30"                           # 秒（curl --max-time）
-export TOKULY_CLIENT_PLATFORM="my-cli/1.0"           # X-Tokuly-Client（省略時は sh-sdk/0.1.0）
-export TOKULY_EXTRA_HEADERS="X-Foo: bar"             # 改行区切りで追加ヘッダ
+export TOKULY_BASE_URL="https://api.tokuly.example"  # required
+export TOKULY_TOKEN="..."                            # Bearer token (or TOKULY_ACCESS_TOKEN)
+export TOKULY_TIMEOUT="30"                           # seconds (curl --max-time)
+export TOKULY_CLIENT_PLATFORM="my-cli/1.0"           # X-Tokuly-Client (defaults to sh-sdk/0.1.0)
+export TOKULY_EXTRA_HEADERS="X-Foo: bar"             # extra headers, newline-separated
 ```
 
-## 使い方 / Usage
+## Usage
 
 ```sh
-# サービス・メソッドの列挙（生成カタログから）
+# List services and methods (from the generated catalog)
 tokuly list-services
 tokuly list-methods tokuly.identity.v1.AuthService
 tokuly describe tokuly.identity.v1.AuthService/CheckHandle
 
-# unary 呼び出し（bodyはJSONリテラル / @file / -（stdin））
+# Unary calls (body is a JSON literal, @file, or - for stdin)
 tokuly call tokuly.identity.v1.AuthService GetAuthCapabilities
 tokuly call tokuly.identity.v1.AuthService CheckHandle '{"handle":"alice"}'
 tokuly call tokuly.identity.v1.AuthService CheckHandle --field handle=alice --pretty
 echo '{"handle":"alice"}' | tokuly call tokuly.identity.v1.AuthService CheckHandle -
 
-# server-streaming（各メッセージをJSON 1行ずつ、到着順に逐次出力）
+# Server-streaming (each message as one JSON line, emitted incrementally)
 tokuly stream tokuly.geo.v1.LocationService WatchFriendLocations '{}'
 ```
 
-ライブラリとして自スクリプトから使う場合：
+To use it as a library from your own scripts:
 
 ```sh
 TOKULY_LIB_DIR=/path/to/sdk/sh/lib
@@ -74,25 +77,25 @@ tokuly_stream tokuly.geo.v1.LocationService WatchFriendLocations '{}' |
   while IFS= read -r line; do printf '%s\n' "$line"; done
 ```
 
-## protoJSONの約束 / protoJSON conventions
+## protoJSON conventions
 
-フィールド名はprotoのsnake_caseではなく**lowerCamelCase**で送受信します
-（例: `deviceName`、`passkeysAvailable`）。SDKは名前変換や検証をせず、
-オブジェクトを透過的に送ります。主要な型の表現は共通仕様どおりです：
+Field names are **lowerCamelCase**, not proto snake_case (e.g. `deviceName`,
+`passkeysAvailable`). The SDK does not convert or validate names; objects are
+passed through untouched. The main type mappings follow the shared convention:
 
-| 型 | 表現 |
+| Type | Representation |
 | --- | --- |
-| `int64`/`uint64` | JSON文字列（例: `"3600"`） |
-| `bytes` | base64文字列（例: `"AQID"`） |
-| `Timestamp` | RFC 3339文字列（例: `"2026-12-01T10:00:00Z"`） |
-| `enum` | シンボル名文字列（例: `"PLATFORM_ANDROID"`） |
-| `repeated` | JSON配列、`map`はJSONオブジェクト |
-| `oneof` | 設定したメンバだけを含む（契約テストでは`questionId`など） |
+| `int64`/`uint64` | JSON string (e.g. `"3600"`) |
+| `bytes` | base64 string (e.g. `"AQID"`) |
+| `Timestamp` | RFC 3339 string (e.g. `"2026-12-01T10:00:00Z"`) |
+| `enum` | symbol-name string (e.g. `"PLATFORM_ANDROID"`) |
+| `repeated` | JSON array, `map` is a JSON object |
+| `oneof` | only the set member is present (e.g. `questionId`) |
 
-## エラー / Errors
+## Errors
 
-失敗時はexit 1（使い方・設定ミスはexit 2）で、stderrに次のエンベロープを
-1行で出します。`reason`は`x-tokuly-error`ヘッダーの値です。
+Failures exit 1 (usage/config errors exit 2) and print one line to stderr.
+`reason` is the value of the `x-tokuly-error` header.
 
 ```json
 {"httpStatus":429,"code":"resource_exhausted","message":"too many handle checks",
@@ -101,117 +104,83 @@ tokuly_stream tokuly.geo.v1.LocationService WatchFriendLocations '{}' |
  "rawBody":"{\"code\": ...}"}
 ```
 
-- Connectエラー（非2xxのJSON body）: `code`/`message`/`details`を保持。
-- ゲートウェイ異常（非JSON body）: `code`/`message`はnull、`rawBody`に原文。
-- streaming終端エラー: end frameの`error`を同じ形でstderrに出しexit 1。
-- transport異常（接続失敗・壊れたframe）: `code`はnull、`message`に理由、exitは
-  1（curl失敗）または2（frame異常）。
+- Connect errors (non-2xx JSON body): `code`/`message`/`details` preserved.
+- Gateway failures (non-JSON body): `code`/`message` are null, `rawBody` keeps the text.
+- Streaming end-frame errors: the end frame's `error` in the same shape on stderr, exit 1.
+- Transport failures (connection errors, broken frames): `code` is null,
+  `message` explains, exit 1 (curl failure) or 2 (framing error).
 
-## テスト / Tests
+## Tests
 
-実クレデンシャル不要。`sdk/contract/cases.json`の10ベクターをPython標準
-ライブラリ製モックで再現し、46項目を検証します。
+No real credentials needed. `tests/mock_server.py` (Python standard library only)
+serves the vectors from `sdk/contract/cases.json` with real Connect envelope
+framing, and `tests/test.sh` verifies 46 checks against it.
 
 ```sh
-sh sdk/sh/tests/test.sh        # または bash / dash
+sh sdk/sh/tests/test.sh        # also passes under bash and dash
 ```
 
-検証内容：カタログ完全性（123/1154・全RPC種別）、空unary・bearer・
-Connectヘッダ・lowerCamelCase、nested・enum・repeated・int64・bytes・
-Timestamp・oneof、Connectエラー（code/message/details/`x-tokuly-error`）、
-非JSONゲートウェイエラー、streaming成功（2件・incremental性の実証含む）と
-終端エラー、未知service/method・不正JSONのexit 2、CLIの`--field`/
-`--body-file`/`--pretty`。
+Coverage: catalog completeness (123 services / 1156 RPCs, every RPC kind),
+empty unary, bearer token, Connect headers, lowerCamelCase, nested messages,
+enums, repeated fields, int64-as-string, bytes-as-base64, Timestamps, oneof,
+Connect errors (code/message/details/`x-tokuly-error`), non-JSON gateway
+errors, streaming success (2 messages, incrementality proven) and end-frame
+errors, unknown service/method and bad-JSON exits, CLI `--field`/
+`--body-file`/`--pretty`.
 
-## 例 / Examples
+## Examples
 
 ```sh
-sh sdk/sh/examples/example.sh   # unary（内蔵モックで自走、クレデンシャル不要）
+sh sdk/sh/examples/example.sh   # unary (self-contained mock, no credentials)
 sh sdk/sh/examples/stream.sh    # server-streaming
 ```
 
-## 再生成 / Regeneration
+## Regeneration
 
-`generated/rpcs.sh`は`sdk/catalog/rpcs.json`からのみ生成します
-（`.proto`の正規表現読みは禁止、という共通規則どおり）。
+`generated/rpcs.sh` is committed so the SDK works from a plain checkout with no
+build step (shell has no install phase that could run a generator). It is
+produced solely from `sdk/catalog/rpcs.json` — never by parsing `.proto` text —
+by a generator that needs only the Python 3 standard library:
 
 ```sh
 cd sdk/sh && sh tools/generate.sh
 ```
 
-`sdk/ir/generate.py`でproto更新後にcatalogが変わったら再実行してください。
-生成物の先頭にdescriptor SHAが記録されます。
+Re-run the SDK generator after `sdk/ir/generate.py` changes the catalog for a
+proto update. The output is byte-identical across re-runs and records the
+source descriptor SHA. CI (`sdk-sh` in `.github/workflows/ci.yml`) regenerates
+it and fails on any difference, so the committed file can never drift from the
+catalog.
 
-## 制約・Tier注記 / Limitations (Tier 3)
+## Third-party code
 
-- 型付きメッセージ・typed clientなし。フィールドの検証・デフォルト・
-  `oneof`排他などは行いません（サーバがConnectエラーで応答します）。
-- Connect binary（`application/proto`）非対応。JSON transportのみです。
-- streamingは`application/connect+json`のdata/end frameを復号します。
-  圧縮frame（flag 0x01）は未対応でtransportエラーになります。
-- トークンリフレッシュ回転はSDK外（呼び出し側で`TOKULY_TOKEN`を更新）。
-- キャンセルは`TOKULY_TIMEOUT`（秒）。`--max-time`未満の個別キャンセルAPIなし。
+This SDK vendors no third-party code: `tokuly.sh`, `decode_stream.py`,
+`generate.sh`, `mock_server.py`, `test.sh` and the examples are handwritten for
+this repository, and the only runtime needs are the system tools `curl`, `jq`
+(and `python3` for streaming). There is therefore no vendored licence to list.
+The committed `generated/rpcs.sh` is machine output of `tools/generate.sh`
+from `sdk/catalog/rpcs.json`, not third-party source.
 
-## ディレクトリ構成 / Layout
+## Limitations (Tier 3)
+
+- No typed messages or typed clients. No field validation, defaults, or
+  `oneof` exclusivity (the server reports Connect errors instead).
+- Connect binary (`application/proto`) is not supported. JSON transport only.
+- Streaming decodes `application/connect+json` data/end frames. Compressed
+  frames (flag 0x01) are rejected as transport errors.
+- No token-refresh rotation: callers refresh `TOKULY_TOKEN` themselves.
+- Cancellation is `TOKULY_TIMEOUT` (seconds). No per-call cancel API below `--max-time`.
+
+## Layout
 
 ```text
 sdk/sh/
-  bin/tokuly            CLI（POSIX sh）
-  lib/tokuly.sh         ライブラリ本体（sourceして使う）
-  lib/decode_stream.py  Connect streamingエンベロープ復号（逐次出力）
-  generated/rpcs.sh     生成カタログ（123 service / 1154 RPC）
-  tools/generate.sh     再生成スクリプト（python3標準ライブラリのみ）
-  examples/             最小例（内蔵モックで自走）
-  tests/test.sh         smoke/contractテスト（46項目）
-  tests/mock_server.py  契約モック（Python標準ライブラリのみ）
+  bin/tokuly            CLI (POSIX sh)
+  lib/tokuly.sh         sourceable library
+  lib/decode_stream.py  Connect streaming envelope decoder (incremental output)
+  generated/rpcs.sh     generated catalog (123 services / 1156 RPCs)
+  tools/generate.sh     regeneration script (python3 standard library only)
+  examples/             minimal examples (bundled mock, self-contained)
+  tests/test.sh         smoke/contract tests (46 checks)
+  tests/mock_server.py  contract mock (Python standard library only)
 ```
-
----
-
-## English
-
-A Tokuly API client for POSIX shell (`sh` / `dash` / `bash`) depending only on
-`curl` and `jq` (`python3` is used solely for server-streaming envelope
-decoding).
-
-> **Support tier: Tier 3 (transport/bindings).**
-> No mature protobuf generator/runtime exists for shell, so this SDK is
-> **not a typed SDK**. Requests/responses are plain protoJSON objects
-> (lowerCamelCase per [`sdk/ir/api.json`](../ir/api.json)), passed through
-> untouched. There are no generated message types or typed service clients.
-> Wire compatibility and full service/RPC coverage are held to the same bar
-> as Tier 1.
-
-- Covers **all 123 services / 1154 RPCs** from `sdk/catalog/rpcs.json` via the
-  generated dispatch table `generated/rpcs.sh`.
-- Transport: Connect **JSON** (unary `application/json`, streaming
-  `application/connect+json`). Connect binary is out of scope for shell.
-- Unary plus the 4 server-streaming RPCs. No client/bidi streaming exists in
-  the current protos (future `kind` extensions in the IR will be followed).
-- Errors are JSON envelopes on stderr with non-zero exit — never thrown
-  exceptions. HTTP status, Connect `code`/`message`/`details`, response
-  metadata, `x-tokuly-error`, and raw text of non-JSON bodies are preserved.
-
-### Setup
-
-```sh
-export PATH="$PWD/sdk/sh/bin:$PATH"
-export TOKULY_BASE_URL="https://api.tokuly.example"  # required
-export TOKULY_TOKEN="..."                            # or TOKULY_ACCESS_TOKEN
-export TOKULY_TIMEOUT="30"                           # seconds
-```
-
-### Usage
-
-```sh
-tokuly list-services
-tokuly list-methods tokuly.identity.v1.AuthService
-tokuly call tokuly.identity.v1.AuthService CheckHandle '{"handle":"alice"}'
-tokuly stream tokuly.geo.v1.LocationService WatchFriendLocations '{}'
-```
-
-See the Japanese section above for protoJSON conventions, the error envelope
-shape, regeneration (`sh tools/generate.sh`), tests (`sh tests/test.sh`,
-no credentials needed), and the Tier 3 limitations (no generated types or
-validation, JSON transport only, no compressed frames, no token-refresh
-rotation, per-call timeout only).
