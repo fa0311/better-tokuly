@@ -555,7 +555,7 @@ test("the inbox leads to the settings and back", async ({ page, me: _me }) => {
   await page.getByRole("link", { name: "通知設定" }).click();
   await expect(page).toHaveURL(/\/notifications\/settings$/);
   await expect(page.getByRole("heading", { name: "通知設定" })).toBeVisible();
-  await page.getByRole("link", { name: "back" }).click();
+  await page.getByRole("link", { name: "もどる" }).click();
   await expect(page).toHaveURL(/\/notifications$/);
 });
 

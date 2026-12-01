@@ -376,7 +376,7 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
     theirs.getByRole("region", { name: "かざってるバッジ" }).getByRole("link"),
   ).toHaveText([/ようこそ!/, /はじめての友達/]);
   // Back returns to where the person page was opened from.
-  await theirs.getByRole("button", { name: "back" }).click();
+  await theirs.getByRole("button", { name: "もどる" }).click();
   await expect(theirs).toHaveURL(new RegExp(`/u/${me.handle}$`));
   await viewer.close();
 });

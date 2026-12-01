@@ -37,7 +37,7 @@ const toast = (page: Page, message: string) =>
 
 /** The card with the signed-in person: in the side pane on wide screens, on the settings home on phones. */
 async function identityCard(page: Page) {
-  if (!isWide(page)) await page.getByRole("link", { name: "back" }).click();
+  if (!isWide(page)) await page.getByRole("link", { name: "もどる" }).click();
   return page.getByRole("link", { name: /プロフィールを見る/ });
 }
 
@@ -134,7 +134,7 @@ test("the settings home lists every section and opens each of them", async ({ pa
     if (isWide(page)) {
       await expect(sections.locator('[aria-current="page"]')).toHaveAttribute("href", path);
     } else {
-      await page.getByRole("link", { name: "back" }).click();
+      await page.getByRole("link", { name: "もどる" }).click();
     }
   }
 });
@@ -767,7 +767,7 @@ test("the next person to sign in on the same browser gets their own settings, no
   // Sign out and in again without ever reloading the page, as someone handing over a shared computer would.
   await (isWide(page)
     ? page.getByRole("link", { name: /^あなたのデータ/ })
-    : page.getByRole("link", { name: "back" })
+    : page.getByRole("link", { name: "もどる" })
   ).click();
   if (!isWide(page)) await page.getByRole("link", { name: /^あなたのデータ/ }).click();
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();

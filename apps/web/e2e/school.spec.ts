@@ -509,7 +509,7 @@ test("an exam counts down, an assignment gets reminders, and both are in the lis
   await expect(page.getByRole("heading", { name: "中間テスト" })).toBeVisible();
   await expect(page.getByText("あと10日")).toBeVisible();
 
-  await page.getByRole("link", { name: "back" }).click();
+  await page.getByRole("link", { name: "もどる" }).click();
   await page.getByRole("button", { name: "課題を追加" }).click();
   const assignmentDialog = page.getByRole("dialog");
   await assignmentDialog.getByLabel("やること").fill("英語のプリント");

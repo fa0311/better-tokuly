@@ -683,7 +683,7 @@ test("the settings lead to the app page, which says how the app stands on this d
   await page.getByRole("button", { name: "確認する" }).click();
   await expect(toast(page, "最新バージョンだよ！")).toBeVisible();
 
-  await expect(page.getByRole("link", { name: "back" })).toHaveAttribute("href", "/settings");
+  await expect(page.getByRole("link", { name: "もどる" })).toHaveAttribute("href", "/settings");
 });
 
 test("offline data can be cleared, and the offline page is ready again right away", async ({
