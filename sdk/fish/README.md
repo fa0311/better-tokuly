@@ -1,70 +1,70 @@
 # Tokuly fish SDK (`sdk/fish`)
 
-fish 向け Tokuly API クライアント。Tier 3 transport SDK です。Connect JSON を `curl` で送り、応答を `python3`（標準ライブラリのみ）で処理します。fish 自体に protobuf ランタイムが存在しないため、型付きメッセージクラスは提供せず、protoJSON を透過的に送受信する方式を取ります。
+The Tokuly API client for fish. It is a Tier 3 transport SDK: it sends Connect JSON via `curl` and processes responses with `python3` (standard library only). Because fish has no protobuf runtime, it does not ship typed message classes; protoJSON is passed through opaquely instead.
 
-This is the Tokuly API client for fish. It is a Tier 3 transport SDK: it sends Connect JSON via `curl` and processes responses with `python3` (standard library only). Because fish has no protobuf runtime, it does not ship typed message classes; protoJSON is passed through opaquely instead.
+Japanese documentation: [README.ja.md](README.ja.md).
 
-- 対応範囲 / Coverage: **123 services / 1154 RPCs**（unary 1150 件 + server-streaming 4 件）。全 RPC に生成済みラッパーがあります。
-- 対応情報源 / Source of truth: `sdk/catalog/rpcs.json`（`FileDescriptorSet` 由来）。`.proto` テキストの正規表現パースは行いません。
-- 対応 tier / Support tier: **Tier 3（transport/bindings）**。型付き SDK ではありません。詳細は「制約」を参照。
+- Coverage: **123 services / 1155 RPCs** (unary 1151 + server-streaming 4). Every RPC has a generated wrapper.
+- Source of truth: `sdk/catalog/rpcs.json` (derived from the `FileDescriptorSet`). No `.proto` text is parsed with regular expressions.
+- Support tier: **Tier 3 (transport/bindings)**. This is not a typed SDK; see "Limitations".
 
-## 必要条件 / Requirements
+## Requirements
 
-- fish >= 3.0（3.3.1 で検証）
+- fish >= 3.0 (verified on 3.3.1)
 - `curl`
-- `python3`（標準ライブラリのみ使用）
+- `python3` (standard library only)
 
-## インストール / Install
+## Install
 
-リポジトリを clone して `init.fish` を読み込むだけです。パッケージ登録は不要です。
+Clone the repository and source `init.fish`. No package registration is needed.
 
 ```fish
 source /path/to/sdk/fish/init.fish
 ```
 
-## 設定 / Setup
+## Setup
 
 ```fish
 tokuly-setup --base-url https://api.example.com --token $TOKULY_TOKEN
-tokuly-setup --show   # 現在の設定を表示 / show current settings
+tokuly-setup --show   # show current settings
 ```
 
-| 設定 / setting | 変数 / variable | 既定値 / default |
+| Setting | Variable | Default |
 | --- | --- | --- |
-| ベース URL / base URL | `tokuly_base_url` | （必須 / required） |
-| アクセストークン / access token | `tokuly_token` | 未設定 / unset |
-| タイムアウト秒 / timeout (s) | `tokuly_timeout` | 30 |
-| クライアント名 / platform | `tokuly_client_platform` | `fish` |
+| Base URL | `tokuly_base_url` | (required) |
+| Access token | `tokuly_token` | unset |
+| Timeout (s) | `tokuly_timeout` | 30 |
+| Client name / platform | `tokuly_client_platform` | `fish` |
 
-個別呼び出しの `--base-url` / `--token` / `--timeout` / `--platform` が優先されます。トークンが設定されると `Authorization: Bearer <token>` を送信します。
+Per-call `--base-url` / `--token` / `--timeout` / `--platform` flags take precedence. When a token is set, `Authorization: Bearer <token>` is sent.
 
-## 使い方 / Usage
+## Usage
 
 ```fish
-# 生成済みラッパー（サービス名・メソッド名の手書き不要 / no hand-written names）
+# Generated wrappers (no hand-written service/method names needed)
 tokuly-identity-v1-auth-service-get-auth-capabilities --body '{}'
 
-# 汎用呼び出し / generic call
+# Generic call
 tokuly-rpc tokuly.identity.v1.AuthService SignIn --body '{"identifier":"alice"}'
 
-# 標準入力からボディを読む / body from stdin
+# Body from stdin
 echo '{"handle":"alice"}' | tokuly-rpc tokuly.identity.v1.AuthService CheckHandle
 
-# サーバーストリーミング：1 行 1 メッセージの JSON Lines を逐次出力
+# Server streaming: one JSON message per line, printed incrementally
 tokuly-geo-v1-location-service-watch-friend-locations --body '{}' | while read -l msg
     echo "got: $msg"
 end
 
-# サービス・メソッドの一覧 / catalog helpers
+# Service/method catalog helpers
 tokuly-list-services
 tokuly-list-methods tokuly.identity.v1.AuthService
 ```
 
-リクエストは `POST {baseUrl}/{service}/{method}` で、`Content-Type: application/json`（ストリーミングは `application/connect+json`）、`Connect-Protocol-Version: 1`、`Accept`、`User-Agent: tokuly-fish/0.1.0` を送ります。protoJSON のフィールド名は変換せず透過させるため、**lowerCamelCase** で記述してください（例: `deviceName`、`muteSeconds: "3600"`、`image: "AQID"`）。
+Requests are `POST {baseUrl}/{service}/{method}` with `Content-Type: application/json` (streaming uses `application/connect+json`), `Connect-Protocol-Version: 1`, `Accept`, and `User-Agent: tokuly-fish/0.1.0`. protoJSON field names are passed through untouched, so write them in **lowerCamelCase** (for example `deviceName`, `muteSeconds: "3600"`, `image: "AQID"`).
 
-## エラー / Errors
+## Errors
 
-失敗時は終了ステータス 1 と、標準エラーへの 1 行を返します。
+On failure the call exits with status 1 and prints one line to stderr.
 
 ```fish
 tokuly-rpc ...; or switch $tokuly_last_code
@@ -75,39 +75,45 @@ tokuly-rpc ...; or switch $tokuly_last_code
 end
 ```
 
-保持される情報 / preserved info: HTTP status（`tokuly_last_status`）、Connect `code` / `message` / `details`（`tokuly_last_code` / `tokuly_last_message`）、`x-tokuly-error`（`tokuly_last_reason`）、非 JSON ゲートウェイエラー本文（`tokuly_last_raw`）。ストリーミング終端フレームのエラーも `code` / `message` として保持します。
+Preserved information: HTTP status (`tokuly_last_status`), Connect `code` / `message` / `details` (`tokuly_last_code` / `tokuly_last_message`), `x-tokuly-error` (`tokuly_last_reason`), non-JSON gateway error bodies (`tokuly_last_raw`). Errors in a streaming end frame are also preserved as `code` / `message`.
 
-## ビルド・生成 / Build & regeneration
+## Build & regeneration
 
-生成コードは commit 済みです。再生成（決定的・ソート済み出力）:
+`generated/` is committed to the repository. The generator is deterministic (sorted output, no timestamps) and the header of each generated file records the descriptor hash and counts, so CI can prove the output is current (see `generated/manifest.json`). Rationale for committing the output: the files are small (~380 KB total), and `init.fish` sources them directly at shell startup, so generating at install time would add a `python3` step to every shell setup. The `sdk-fish` CI job regenerates and fails on any diff.
 
-```fish
-python3 tools/generate.py            # generated/services.fish + methods.fish + manifest.json
-python3 tools/generate.py --check   # ドリフト検査 / drift check
-```
-
-`generated/manifest.json` に descriptor SHA-256 と件数を記録しています。
-
-## テスト / Tests
-
-実クレデンシャル不要 / no real credentials needed:
+Regenerate deterministically (from the repository root or from `sdk/fish`):
 
 ```sh
-sh test/run-tests.sh     # smoke（オフライン）+ contract（ローカル mock）
-fish test/smoke.fish     # カバレッジ・envelope・再現性の検査
-fish test/contract.fish  # cases.json の 10 ベクター相当をローカル mock で検証
+python3 sdk/fish/tools/generate.py            # generated/services.fish + methods.fish + manifest.json
+python3 sdk/fish/tools/generate.py --check   # drift check: exits non-zero if stale
 ```
 
-`lib/mock.py` は `sdk/contract/cases.json` を再生する標準ライブラリのみの mock サーバです（unary/エラー/非 JSON/ストリーミング成功・終端エラー、リクエスト記録つき）。
+`generated/manifest.json` records the descriptor SHA-256 and the service/method counts.
 
-## 例 / Examples
+## Tests
 
-- `examples/hello.fish` — 空リクエストの unary 呼び出し
-- `examples/streaming.fish` — ストリーミング受信ループ
+No real credentials needed:
 
-## 制約（Tier 3 の明示事項）/ Limitations
+```sh
+sh sdk/fish/test/run-tests.sh     # smoke (offline) + contract (local mock)
+fish sdk/fish/test/smoke.fish     # coverage, envelope, and reproducibility checks
+fish sdk/fish/test/contract.fish  # validates against sdk/contract/cases.json via a local mock
+```
 
-- **型なし**: request/response は protoJSON テキストです。int64 は文字列（`"3600"`）、bytes は base64、Timestamp は RFC 3339、enum は `FOO_BAR` 文字列、oneof は 1 メンバーのみ、という protoJSON 規則の遵守は呼び出し側の責任です。ランタイムのバリデーションはありません。
-- **Connect JSON のみ**: Connect binary（proto）は送受信しません。ペイロードサイズと速度は Tier 1 SDK に劣ります。
-- **逐次デコード**: ストリーミングは `curl` で受信後に `lib/envelope.py` でフレーム分割します（真の incremental socket デコードではありません）が、メッセージは 1 行ずつ出力され、完了まで buffer する実装ではありません。
-- **リトライ・再接続なし**: タイムアウトは `curl --max-time` のみ。refresh token rotation は行いません（初版では必須外の仕様通り）。
+`lib/mock.py` is a standard-library-only mock server that replays `sdk/contract/cases.json` (unary, errors, non-JSON errors, streaming success and end-frame errors, with request recording).
+
+## Examples
+
+- `examples/hello.fish` — unary call with an empty request
+- `examples/streaming.fish` — streaming receive loop
+
+## Limitations (Tier 3)
+
+- **Untyped**: requests/responses are protoJSON text. The caller is responsible for protoJSON rules — int64 as string (`"3600"`), bytes as base64, Timestamp as RFC 3339, enums as `FOO_BAR` strings, oneof with a single member set. There is no runtime validation.
+- **Connect JSON only**: Connect binary (proto) is not sent or received. Payload size and speed are worse than Tier 1 SDKs.
+- **Sequential decode**: streaming splits frames with `lib/envelope.py` after `curl` receives them (not true incremental socket decoding), but messages are printed one line at a time without buffering until completion.
+- **No retries/reconnects**: the timeout is `curl --max-time` only. Refresh token rotation is not performed.
+
+## Third-party code
+
+This SDK vendors no third-party code. `functions/`, `lib/`, `tools/`, `test/`, and `examples/` are written for this repository and use only fish builtins, `curl`, and the Python standard library. `generated/` is produced from `sdk/catalog/rpcs.json` by `tools/generate.py` (see above).

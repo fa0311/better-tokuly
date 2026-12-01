@@ -1,6 +1,6 @@
 # GENERATED — do not edit by hand.
-# Source: sdk/catalog/rpcs.json (descriptor sha256 fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289).
-# Regenerate: python3 tools/generate.py (services=123 methods=1154).
+# Source: sdk/catalog/rpcs.json (descriptor sha256 cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52).
+# Regenerate: python3 tools/generate.py (services=123 methods=1155).
 
 # Service Connect paths. Usage: echo $TOKULY_SVC_<...> (see manifest for names).
 function __tokuly_service_path --argument-names service
@@ -2330,6 +2330,8 @@ function __tokuly_method_kind --argument-names service method
             echo unary
         case "tokuly.stamp.v1.StampReviewService/ApprovePack"
             echo unary
+        case "tokuly.stamp.v1.StampReviewService/GetCreatorTrusted"
+            echo unary
         case "tokuly.stamp.v1.StampReviewService/ListReviewQueue"
             echo unary
         case "tokuly.stamp.v1.StampReviewService/RejectPack"
@@ -2573,7 +2575,7 @@ end
 
 # Number of known RPCs (unary + server-streaming).
 function tokuly-service-count
-    echo 1154
+    echo 1155
 end
 
 function tokuly-list-services
@@ -2925,7 +2927,7 @@ function tokuly-list-methods --argument-names service
         case tokuly.stamp.v1.StampLibraryService
             for m in ClearRecentStamps CreatePersonalStamp CutOutSubject DeletePersonalStamp FavoriteStamp GetLibrary InstallPack ListFavoriteStamps ListInstalledPacks ListPersonalStamps ListPurchasedPacks ListRecentStamps ListUsageLog PurchasePack ReorderInstalledPacks ReorderPersonalStamps SaveStamp SearchLibraryStamps UnfavoriteStamp UninstallPack UpdatePersonalStamp; echo $m; end
         case tokuly.stamp.v1.StampReviewService
-            for m in ApprovePack ListReviewQueue RejectPack SetCreatorTrusted SetPackFeatured; echo $m; end
+            for m in ApprovePack GetCreatorTrusted ListReviewQueue RejectPack SetCreatorTrusted SetPackFeatured; echo $m; end
         case tokuly.stamp.v1.StampStoreService
             for m in GetPack GetStamp GetStoreHome ListCreatorPacks ListPopularTags ListStorePacks SearchPacks; echo $m; end
         case tokuly.stamp.v1.StampStudioService

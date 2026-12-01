@@ -10,7 +10,7 @@ Usage:
 
 Outputs:
     generated/services.fish  service path constants + lookup tables
-    generated/methods.fish   one thin wrapper per RPC (1154)
+    generated/methods.fish   one thin wrapper per RPC
     generated/manifest.json  descriptor hash + counts
 """
 import json

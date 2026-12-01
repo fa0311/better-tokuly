@@ -20,7 +20,7 @@ end
 
 # 1. Coverage matches the catalog.
 set -l n (tokuly-service-count)
-test "$n" = 1154; and __check "rpc count is 1154 (got $n)" 1; or __check "rpc count is 1154 (got $n)" 0
+test "$n" = 1155; and __check "rpc count is 1155 (got $n)" 1; or __check "rpc count is 1155 (got $n)" 0
 set -l nsvc (tokuly-list-services | count)
 test "$nsvc" = 123; and __check "service count is 123 (got $nsvc)" 1; or __check "service count is 123 (got $nsvc)" 0
 
@@ -36,7 +36,7 @@ end
 
 # 3. Every catalog RPC has a wrapper: compare counts.
 set -l nwrap (grep -c '^function tokuly-' $root/generated/methods.fish)
-test "$nwrap" = 1154; and __check "1154 wrappers in methods.fish" 1; or __check "1154 wrappers in methods.fish (got $nwrap)" 0
+test "$nwrap" = 1155; and __check "1155 wrappers in methods.fish" 1; or __check "1155 wrappers in methods.fish (got $nwrap)" 0
 
 # 4. Kind table knows the 4 server-streaming RPCs.
 for pair in 'tokuly.geo.v1.LocationService WatchFriendLocations' 'tokuly.social.v1.FriendService DiscoverNearby'

@@ -1,6 +1,6 @@
 # GENERATED — do not edit by hand.
-# Source: sdk/catalog/rpcs.json (descriptor sha256 fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289).
-# Regenerate: python3 tools/generate.py (services=123 methods=1154).
+# Source: sdk/catalog/rpcs.json (descriptor sha256 cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52).
+# Regenerate: python3 tools/generate.py (services=123 methods=1155).
 
 # Thin wrappers: tokuly-<service-kebab>-<method-kebab> [--body JSON] [flags...].
 # Unary wrappers call tokuly-rpc; server-streaming wrappers call tokuly-rpc-stream.
@@ -3112,6 +3112,9 @@ function tokuly-stamp-v1-stamp-library-service-update-personal-stamp --descripti
 end
 function tokuly-stamp-v1-stamp-review-service-approve-pack --description 'tokuly.stamp.v1.StampReviewService/ApprovePack (unary)'
     tokuly-rpc tokuly.stamp.v1.StampReviewService ApprovePack $argv
+end
+function tokuly-stamp-v1-stamp-review-service-get-creator-trusted --description 'tokuly.stamp.v1.StampReviewService/GetCreatorTrusted (unary)'
+    tokuly-rpc tokuly.stamp.v1.StampReviewService GetCreatorTrusted $argv
 end
 function tokuly-stamp-v1-stamp-review-service-list-review-queue --description 'tokuly.stamp.v1.StampReviewService/ListReviewQueue (unary)'
     tokuly-rpc tokuly.stamp.v1.StampReviewService ListReviewQueue $argv
