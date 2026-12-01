@@ -9,7 +9,7 @@
   FileDescriptorSet via sdk/ir/generate.py). This script never parses
   .proto text. Outputs:
     Generated/TokulyCatalog.ps1 : $Script:TokulyCatalog hashtable (all services/RPCs)
-    Generated/TokulyMethods.ps1  : one thin Invoke-Tokuly* wrapper per RPC (1154)
+    Generated/TokulyMethods.ps1  : one thin Invoke-Tokuly* wrapper per RPC (one per catalog entry)
 #>
 [CmdletBinding()]
 param(

@@ -3,7 +3,7 @@
   ModuleVersion     = '0.1.0'
   GUID              = 'b3f2c1a4-7e5d-4a8b-9c0d-1e2f3a4b5c6d'
   Author            = 'Tokuly'
-  Description       = 'Tokuly API client for PowerShell (Connect JSON transport, 123 services / 1154 RPCs).'
+  Description       = 'Tokuly API client for PowerShell (Connect JSON transport, 123 services / 1156 RPCs).'
   PowerShellVersion = '7.0'
   FunctionsToExport = @(
     'New-TokulyClient',

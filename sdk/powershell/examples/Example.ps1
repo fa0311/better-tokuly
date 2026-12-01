@@ -29,7 +29,7 @@ $client = New-TokulyClient -BaseUrl $BaseUrl -AccessToken $AccessToken `
 $caps = Invoke-TokulyIdentityAuthGetAuthCapabilities -Client $client
 Write-Host ("Passkeys available: " + $caps.capabilities.passkeysAvailable)
 
-# 3. The same call via the generic escape hatch (covers all 1154 RPCs).
+# 3. The same call via the generic escape hatch (covers all 1156 RPCs).
 $caps2 = Invoke-TokulyRpc -Client $client `
   -Service 'tokuly.identity.v1.AuthService' -Method 'GetAuthCapabilities'
 Write-Host ("Via generic Invoke-TokulyRpc: " + ($caps2 | ConvertTo-Json -Compress))

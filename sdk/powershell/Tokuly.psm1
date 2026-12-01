@@ -395,7 +395,7 @@ function Invoke-TokulyRpc {
   .SYNOPSIS
     Calls any Tokuly RPC by fully-qualified service and method name.
   .DESCRIPTION
-    Low-level escape hatch covering all 1154 RPCs. Unary RPCs return the
+    Low-level escape hatch covering all 1156 RPCs. Unary RPCs return the
     decoded protoJSON response; server-streaming RPCs emit one object per
     message incrementally as frames arrive.
   #>

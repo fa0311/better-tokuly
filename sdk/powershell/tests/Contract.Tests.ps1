@@ -259,7 +259,7 @@ try {
   # ---- T12: catalog coverage ----
   Write-Host 'T12 coverage'
   Assert-Equal (Get-TokulyService | Measure-Object).Count 123 'T12 123 services'
-  Assert-Equal (Get-TokulyRpc | Measure-Object).Count 1154 'T12 1154 RPCs'
+  Assert-Equal (Get-TokulyRpc | Measure-Object).Count 1156 'T12 1156 RPCs'
   Assert-Equal (Get-TokulyRpc | Where-Object Kind -eq 'server_streaming' | Measure-Object).Count 4 'T12 4 server-streaming RPCs'
 
   # ---- T13: generated per-RPC wrapper ----
