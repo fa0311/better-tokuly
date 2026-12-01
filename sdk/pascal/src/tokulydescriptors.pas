@@ -29,6 +29,11 @@ type
     FEnums: TJSONObject;
     FSha256: string;
     FOwned: Boolean;
+    FServiceCount: Integer;
+    FRpcCount: Integer;
+    FStreamingCount: Integer;
+    FDeclaredMessageCount: Integer;
+    FDeclaredEnumCount: Integer;
     function FindMessage(const AFullName: string): TJSONObject;
     function FindEnum(const AFullName: string): TJSONObject;
     procedure CheckValue(const AField: TTokulyFieldInfo; AData: TJSONData;
@@ -37,7 +42,9 @@ type
       AStrict: Boolean; ADepth: Integer);
   public
     constructor Create(AMessages, AEnums: TJSONObject; const ASha256: string;
-      AOwned: Boolean = False);
+      AOwned: Boolean = False; AServiceCount: Integer = -1;
+      ARpcCount: Integer = -1; AStreamingCount: Integer = -1;
+      ADeclaredMessageCount: Integer = -1; ADeclaredEnumCount: Integer = -1);
     destructor Destroy; override;
     class function LoadFromFile(const APath: string): TTokulyDescriptorIndex;
     class function LoadFromJson(const AText: string): TTokulyDescriptorIndex;
@@ -47,6 +54,14 @@ type
     procedure Validate(const AFullName: string; AJson: TJSONObject;
       AStrict: Boolean);
     property Sha256: string read FSha256;
+    { Declared API-surface counts from the descriptors.json header, written by
+      tools/gen_pascal.py from sdk/catalog/rpcs.json and sdk/ir/api.json.
+      -1 when the document has no header (hand-built index). }
+    property ServiceCount: Integer read FServiceCount;
+    property RpcCount: Integer read FRpcCount;
+    property StreamingCount: Integer read FStreamingCount;
+    property DeclaredMessageCount: Integer read FDeclaredMessageCount;
+    property DeclaredEnumCount: Integer read FDeclaredEnumCount;
     function MessageCount: Integer;
     function EnumCount: Integer;
   end;
@@ -61,13 +76,20 @@ begin
 end;
 
 constructor TTokulyDescriptorIndex.Create(AMessages, AEnums: TJSONObject;
-  const ASha256: string; AOwned: Boolean);
+  const ASha256: string; AOwned: Boolean; AServiceCount: Integer;
+  ARpcCount: Integer; AStreamingCount: Integer; ADeclaredMessageCount: Integer;
+  ADeclaredEnumCount: Integer);
 begin
   inherited Create;
   FMessages := AMessages;
   FEnums := AEnums;
   FSha256 := ASha256;
   FOwned := AOwned;
+  FServiceCount := AServiceCount;
+  FRpcCount := ARpcCount;
+  FStreamingCount := AStreamingCount;
+  FDeclaredMessageCount := ADeclaredMessageCount;
+  FDeclaredEnumCount := ADeclaredEnumCount;
 end;
 
 destructor TTokulyDescriptorIndex.Destroy;
@@ -112,7 +134,12 @@ begin
     if (Messages = nil) or (Enums = nil) then
       raise ETokulyValidationError.Create('descriptor file misses messages/enums');
     Result := TTokulyDescriptorIndex.Create(
-      TJSONObject(Messages.Clone), TJSONObject(Enums.Clone), Sha, True);
+      TJSONObject(Messages.Clone), TJSONObject(Enums.Clone), Sha, True,
+      TokulyJsonInt(TJSONObject(Root), 'serviceCount', -1),
+      TokulyJsonInt(TJSONObject(Root), 'rpcCount', -1),
+      TokulyJsonInt(TJSONObject(Root), 'streamingCount', -1),
+      TokulyJsonInt(TJSONObject(Root), 'messageCount', -1),
+      TokulyJsonInt(TJSONObject(Root), 'enumCount', -1));
   finally
     Root.Free;
   end;

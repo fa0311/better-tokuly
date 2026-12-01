@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Orchestrator for the Pascal SDK test suite.
 
-1. Regenerates derived files (tools/gen_pascal.py) and verifies full API
-   coverage (123 services / 1154 RPCs / 4 server-streaming) against
-   sdk/catalog/rpcs.json and sdk/ir/api.json.
+1. Regenerates derived files (tools/gen_pascal.py) from the current
+   sdk/catalog/rpcs.json and sdk/ir/api.json, and verifies full API
+   coverage (every service/RPC/message/enum the catalog and IR describe)
+   against the regenerated units.
 2. Compiles the FPC contract test program (skipped with a warning if fpc
    is unavailable; coverage checks still run).
 3. Runs the mock-transport suite (no network) and the live suite against

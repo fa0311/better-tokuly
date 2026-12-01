@@ -559,11 +559,21 @@ var
   Obj: TJSONObject;
 begin
   WriteLn('# static checks');
-  Check(TokulyServiceCount = 123, 'catalog service count = 123');
-  Check(TokulyRpcCount = 1154, 'catalog rpc count = 1154');
-  Check(TokulyServerStreamingCount = 4, 'catalog streaming count = 4');
-  Check(Length(TokulyServiceNames) = 123, 'service name table size');
-  Check(Length(TokulyMethods) = 1154, 'method table size');
+  { Generated units must agree with each other and with the descriptors.json
+    header (which tools/gen_pascal.py derives from sdk/catalog/rpcs.json and
+    sdk/ir/api.json). No absolute service/RPC counts are hardcoded here, so
+    the suite stays green as the API surface grows. }
+  Check(AIndex.ServiceCount > 0, 'descriptors header carries serviceCount');
+  Check(AIndex.RpcCount > 0, 'descriptors header carries rpcCount');
+  Check(AIndex.StreamingCount >= 0, 'descriptors header carries streamingCount');
+  Check(TokulyServiceCount = AIndex.ServiceCount, Format(
+    'catalog service count = %d', [AIndex.ServiceCount]));
+  Check(TokulyRpcCount = AIndex.RpcCount, Format(
+    'catalog rpc count = %d', [AIndex.RpcCount]));
+  Check(TokulyServerStreamingCount = AIndex.StreamingCount, Format(
+    'catalog streaming count = %d', [AIndex.StreamingCount]));
+  Check(Length(TokulyServiceNames) = AIndex.ServiceCount, 'service name table size');
+  Check(Length(TokulyMethods) = AIndex.RpcCount, 'method table size');
   Check(TokulyFindMethod('tokuly.identity.v1.AuthService', 'SignIn', Info),
     'find AuthService/SignIn');
   Check(Info.Path = '/tokuly.identity.v1.AuthService/SignIn', 'SignIn path');
@@ -577,8 +587,12 @@ begin
   Check(not TokulyIsServerStreaming('tokuly.identity.v1.AuthService', 'SignIn'),
     'SignIn is unary');
   Check(AIndex.Sha256 = TokulyDescriptorSha256, 'descriptor sha matches catalog');
-  Check(AIndex.MessageCount = 3006, 'descriptor message count = 3006');
-  Check(AIndex.EnumCount = 244, 'descriptor enum count = 244');
+  Check(AIndex.DeclaredMessageCount > 0, 'descriptors header carries messageCount');
+  Check(AIndex.DeclaredEnumCount > 0, 'descriptors header carries enumCount');
+  Check(AIndex.MessageCount = AIndex.DeclaredMessageCount, Format(
+    'descriptor message count = %d', [AIndex.DeclaredMessageCount]));
+  Check(AIndex.EnumCount = AIndex.DeclaredEnumCount, Format(
+    'descriptor enum count = %d', [AIndex.DeclaredEnumCount]));
 
   { descriptor-driven validation }
   Obj := TokulyParseObject('{"questionId":"question-1"}');
