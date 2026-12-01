@@ -116,6 +116,30 @@ test("the ranking lists a friend, and leads to their footprints", async ({ page,
   await expect(page.getByTestId("footprint-cells")).toBeVisible({ timeout: MAP_TIMEOUT });
 });
 
+test("the English footprint summary and map fit a narrow phone", async ({
+  page,
+  request,
+  me,
+  baseURL,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.context().addCookies([{ name: "tokuly_lang", value: "en", url: baseURL ?? "" }]);
+  await report(request, me, walk(somewhereInTokyo(), 600, 1));
+  await page.goto("/footprints");
+  await expect(page.getByTestId("footprint-headline")).toContainText("You explored");
+  await expect(page.getByTestId("footprint-cells")).toBeVisible({ timeout: MAP_TIMEOUT });
+
+  const summary = page.getByRole("region", { name: "Your exploring so far" });
+  const canvas = page.locator("canvas.maplibregl-canvas");
+  for (const element of [summary, canvas]) {
+    const box = await element.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(16);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320 - 16);
+  }
+});
+
 test("the recap shows what is new and starts over once it was seen", async ({
   page,
   request,

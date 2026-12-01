@@ -123,7 +123,7 @@ function MyFootprints() {
       }
     >
       {/* Phones read top to bottom: the numbers, the map, then the rest. Wide screens keep the map beside it all. */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
         <div className="lg:col-start-2">
           {stats.isPending ? (
             <Skeleton className="h-44" />
@@ -339,7 +339,7 @@ function FriendFootprints({ userId }: { userId: string }) {
           }
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
           {probe.isSuccess && (
             <div className="order-2 lg:sticky lg:top-20 lg:order-1">
               <FootprintMap
