@@ -23,7 +23,12 @@ SDK は一部の代表的な RPC だけでなく、`proto/tokuly` に定義さ�
 
 ## 型の方針
 
-言語の protobuf エコシステムが十分なら generated protobuf type を使います。そうでない言語でも、protoJSON object を受け取る generated method wrapper で全 RPC surface を先に覆います。どちらの場合も、ユーザーが service 名や method 名を手書きしなくても済むようにします。
+SDK は proto 定義を一次情報源にした generated protobuf type を使います。`any` / `map` / untyped object の wrapper だけで全RPCを呼べる状態は wire coverage の下書きとしては使えますが、公開SDKの完成形ではありません。
+
+- 言語の標準的な protobuf generator（または maintained wrapper）を使い、request/response message を型付きで公開します。
+- service 単位の client API は generated service descriptor/type から作り、service名・method名の手書き文字列をユーザーに求めません。
+- protobuf generator が事実上存在しない言語だけ、例外として protoJSON object API を許可します。その場合も README に「型付きではない例外」と明記します。
+- wire format は Connect JSON から始めてよいですが、message の validation/default/oneof/field名変換は generated protobuf schema の情報に従います。
 
 ## エラーの共通ルール
 
