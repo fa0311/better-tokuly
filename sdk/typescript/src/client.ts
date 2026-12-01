@@ -1,4 +1,5 @@
 import { TokulyApiError, type ConnectErrorDetail } from "./errors.ts";
+import { createTokulyServices, type TokulyServices } from "./generated/services.ts";
 import type {
   AccessTokenProvider,
   CallOptions,
@@ -212,6 +213,7 @@ export class TokulyClient {
   readonly timeoutMs: number | undefined;
   readonly clientPlatform: string | undefined;
   readonly auth: AuthServiceClient;
+  readonly tokuly: TokulyServices;
 
   private readonly accessToken: TokulyClientOptions["accessToken"];
   private readonly fetchImpl: typeof fetch;
@@ -232,6 +234,7 @@ export class TokulyClient {
     }
     this.fetchImpl = fetchImpl.bind(globalThis);
     this.auth = new AuthServiceClient(this);
+    this.tokuly = createTokulyServices(this);
   }
 
   async call<TResponse = unknown>(
@@ -286,6 +289,131 @@ export class TokulyClient {
     }
 
     return body as TResponse;
+  }
+
+
+  async *callStream<TResponse = unknown>(
+    service: string,
+    method: string,
+    request: unknown = {},
+    options: CallOptions = {},
+  ): AsyncIterable<TResponse> {
+    const url = `${this.baseUrl}/${normalizeService(service)}/${normalizeMethod(method)}`;
+    const headers = mergeHeaders(this.defaultHeaders, options.headers, {
+      "content-type": "application/connect+json",
+      "connect-protocol-version": "1",
+      accept: "application/connect+json",
+    });
+
+    if (this.clientPlatform) {
+      headers.set("x-tokuly-client", this.clientPlatform);
+    }
+
+    const accessToken = await resolveAccessToken(this.accessToken);
+    if (accessToken) {
+      headers.set("authorization", `Bearer ${accessToken}`);
+    }
+
+    const timeoutMs = options.timeoutMs ?? this.timeoutMs;
+    const { signal, cleanup } = combineSignals(timeoutMs, options.signal);
+
+    const requestText = JSON.stringify(request ?? {});
+    const requestBytes = new TextEncoder().encode(requestText);
+    const frame = new Uint8Array(5 + requestBytes.length);
+    new DataView(frame.buffer).setUint32(1, requestBytes.length, false);
+    frame.set(requestBytes, 5);
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(url, {
+        method: "POST",
+        headers,
+        body: frame,
+        signal,
+      });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Network request failed";
+      throw new TokulyApiError({
+        status: 0,
+        code: "network_error",
+        message,
+        cause,
+        raw: cause,
+      });
+    } finally {
+      cleanup();
+    }
+
+    if (!response.ok) {
+      throw buildApiError(response, await readJsonBody(response));
+    }
+    if (!response.body) {
+      throw new TokulyApiError({
+        status: response.status,
+        code: "unavailable",
+        message: "streaming response body is unavailable in this runtime",
+      });
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffered = new Uint8Array(0);
+    let sawEnd = false;
+
+    const append = (chunk: Uint8Array) => {
+      const next = new Uint8Array(buffered.length + chunk.length);
+      next.set(buffered, 0);
+      next.set(chunk, buffered.length);
+      buffered = next;
+    };
+
+    while (!sawEnd) {
+      while (buffered.length >= 5) {
+        const flags = buffered[0]!;
+        const length = new DataView(buffered.buffer, buffered.byteOffset, buffered.byteLength).getUint32(1, false);
+        if (buffered.length < 5 + length) break;
+        const payload = buffered.slice(5, 5 + length);
+        buffered = buffered.slice(5 + length);
+        const text = decoder.decode(payload);
+        const value = text.length === 0 ? {} : JSON.parse(text);
+        if ((flags & 0x02) !== 0) {
+          sawEnd = true;
+          if (isRecord(value) && isRecord(value.error)) {
+            const error = value.error;
+            throw new TokulyApiError({
+              status: response.status,
+              code: typeof error.code === "string" ? error.code : undefined,
+              message: typeof error.message === "string" ? error.message : "Connect stream failed",
+              details: parseConnectErrorDetails(error.details),
+              raw: error,
+            });
+          }
+          break;
+        }
+        if ((flags & 0x01) !== 0) {
+          throw new TokulyApiError({
+            status: response.status,
+            code: "unimplemented",
+            message: "compressed Connect stream frames are not supported",
+            raw: value,
+          });
+        }
+        yield value as TResponse;
+      }
+      if (sawEnd) break;
+      const { done, value } = await reader.read();
+      if (done) {
+        if (!sawEnd) {
+          throw new TokulyApiError({
+            status: response.status,
+            code: "data_loss",
+            message: "Connect stream ended without an end-of-stream frame",
+          });
+        }
+        break;
+      }
+      if (value) append(value);
+    }
   }
 
   request<TResponse = unknown>(

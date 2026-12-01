@@ -225,3 +225,63 @@ test("preserves HTTP error when body is not Connect JSON", async () => {
     },
   );
 });
+
+test("generated unary service wrapper covers the full RPC surface", async () => {
+  await withMockServer(
+    (_req, res) => {
+      sendJson(res, { body: { available: true, normalized: "alice", reason: "" } });
+    },
+    async (baseUrl, requests) => {
+      const client = new TokulyClient({ baseUrl });
+      const response = await client.tokuly.identity.v1.AuthService.checkHandle({ handle: "Alice" });
+
+      assert.equal(response.available, true);
+      assert.equal(requests[0]!.url, "/tokuly.identity.v1.AuthService/CheckHandle");
+      assert.deepEqual(requests[0]!.body, { handle: "Alice" });
+
+      const countMethods = (value: unknown): number => {
+        if (typeof value === "function") return 1;
+        if (typeof value !== "object" || value === null) return 0;
+        return Object.values(value).reduce<number>((count, item) => count + countMethods(item), 0);
+      };
+      assert.equal(countMethods(client.tokuly), 1154);
+    },
+  );
+});
+
+function connectFrame(value: unknown, end = false): Buffer {
+  const payload = Buffer.from(JSON.stringify(value), "utf8");
+  const header = Buffer.alloc(5);
+  header[0] = end ? 2 : 0;
+  header.writeUInt32BE(payload.length, 1);
+  return Buffer.concat([header, payload]);
+}
+
+test("server streaming wrapper decodes Connect JSON frames", async () => {
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, { "content-type": "application/connect+json" });
+      res.end(Buffer.concat([
+        connectFrame({ location: { latitude: 35.0 } }),
+        connectFrame({ location: { latitude: 36.0 } }),
+        connectFrame({}, true),
+      ]));
+    },
+    async (baseUrl, requests) => {
+      const client = new TokulyClient({ baseUrl, accessToken: "stream-token" });
+      const frames: unknown[] = [];
+      for await (const frame of client.tokuly.geo.v1.LocationService.watchFriendLocations({})) {
+        frames.push(frame);
+      }
+
+      assert.deepEqual(frames, [
+        { location: { latitude: 35.0 } },
+        { location: { latitude: 36.0 } },
+      ]);
+      assert.equal(requests[0]!.url, "/tokuly.geo.v1.LocationService/WatchFriendLocations");
+      assert.equal(requests[0]!.headers["content-type"], "application/connect+json");
+      assert.equal(requests[0]!.headers.authorization, "Bearer stream-token");
+      assert.ok(String(requests[0]!.body).includes("{}"));
+    },
+  );
+});

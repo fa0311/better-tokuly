@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Minimal TypeScript SDK for Tokuly Connect RPC APIs",
+  "description": "TypeScript SDK for the full Tokuly Connect RPC API surface",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts"
