@@ -1,0 +1,9 @@
+# .NET build outputs (regenerable via `dotnet build`)
+bin/
+obj/
+# NuGet fallback folders / local feeds (packages restore from nuget.org)
+*.nupkg
+# Rider / VS Code workspace state
+.idea/
+.vscode/
+.vs/
