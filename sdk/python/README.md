@@ -101,9 +101,9 @@ The `*_pb2.py` protobuf modules, `src/tokuly/services.py`, and
 them**. They are committed (rather than produced at `pip install` time)
 because rendering them needs `protoc` plus the pinned third-party proto
 dependency, which do not belong in the install path; at ~4 MB they match the
-checked-in size of the TypeScript SDK's `src/gen`. CI regenerates everything
-and fails on any difference, so the committed tree can never drift from the
-protos.
+checked-in size of the TypeScript SDK's `src/gen`. `.github/workflows/sdk-python.yml`
+regenerates everything and fails on any difference, so the committed tree can
+never drift from the protos.
 
 After a change under `proto/`:
 

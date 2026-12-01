@@ -99,8 +99,8 @@ res = client.call("tokuly.identity.v1.AuthService", "GetAuthCapabilities",
 生成物であり、手で修正してはいけません。`pip install` 時に生成するのではなく
 commit しているのは、生成に `protoc` と pin 済み third-party proto が必要で、
 install 経路に含めるべきではないためです。サイズ（約 4 MB）は TypeScript SDK
-の `src/gen` と同程度であり、CI が再生成して差分を検出するため、proto との
-乖離は起こりません。詳細な方針・再生成手順・third-party ライセンスは英語版
+の `src/gen` と同程度であり、`.github/workflows/sdk-python.yml` が再生成して
+差分を検出するため、proto との乖離は起こりません。詳細な方針・再生成手順・third-party ライセンスは英語版
 [README.md](README.md) を参照してください。
 
 proto 更新後:
