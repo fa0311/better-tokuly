@@ -18,7 +18,6 @@ import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-na
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { webScreenHref } from "#/features/web/handoff";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { alertError, feedClient, useFeed, videoClient } from "./data";
@@ -31,7 +30,7 @@ const { VideoCategory } = video;
  * and what is trending, with genre chips over them. Holding a card in the
  * home feed turns a video, or a whole channel, away (undone in place).
  */
-export function FeedsScreen() {
+export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
@@ -67,23 +66,28 @@ export function FeedsScreen() {
     setDismissed(({ [summary.id]: _restored, ...rest }) => rest);
   };
 
+  const library = (
+    <Pressable
+      testID="video-library"
+      accessibilityRole="button"
+      accessibilityLabel={t("app.library")}
+      onPress={() => router.push("/watch/library")}
+      className={
+        inWatchTab ? "flex-row items-center gap-2 rounded-full bg-surface px-3 py-2" : "p-1"
+      }
+    >
+      <Library color={colors.ink} size={inWatchTab ? 18 : 24} />
+      {inWatchTab && <Text className="text-sm font-bold text-ink">{t("app.library")}</Text>}
+    </Pressable>
+  );
+
   return (
     <View className="flex-1 bg-bg" testID="video-feeds">
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Pressable
-              testID="video-library"
-              accessibilityRole="button"
-              accessibilityLabel={t("app.library")}
-              onPress={() => router.push("/watch/library")}
-              className="p-1"
-            >
-              <Library color={colors.ink} size={24} />
-            </Pressable>
-          ),
-        }}
-      />
+      {inWatchTab ? (
+        <View className="items-end px-4">{library}</View>
+      ) : (
+        <Stack.Screen options={{ headerRight: () => library }} />
+      )}
       <FlashList
         data={videos}
         keyExtractor={(summary) => summary.id}
@@ -217,7 +221,7 @@ function FeedEmpty({ feed, filtered }: { feed: Feed; filtered: boolean }) {
   return <HomeEmpty />;
 }
 
-/** "Upload your first" only to someone who has none: anyone else's are in the studio (on the web). */
+/** "Upload your first" only to someone who has none: anyone else's are in the studio. */
 function HomeEmpty() {
   const { t } = useTranslation("video");
   const uploaded = useQuery(hasUploadsQuery(videoClient)).data ?? false;
@@ -230,7 +234,7 @@ function HomeEmpty() {
         <Button
           testID="video-home-studio"
           variant="secondary"
-          onPress={() => router.push(webScreenHref("/studio") as never)}
+          onPress={() => router.push("/studio")}
         >
           {t("feeds.goStudio")}
         </Button>

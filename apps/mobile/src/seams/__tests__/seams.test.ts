@@ -26,7 +26,7 @@ describe("the features on the seams", () => {
       "マップ",
       "チャット",
       "ノート",
-      "ショート",
+      "みる",
       "お知らせ",
       "じぶん",
     ]);
@@ -192,6 +192,7 @@ describe("the features on the seams", () => {
       "settings/totp",
       "shorts/mine",
       "shorts/new",
+      "shorts/saved",
       "shorts/shared/[id]",
       "shorts/sound/[id]",
       "shorts/tag/[tag]",
