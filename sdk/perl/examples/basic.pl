@@ -27,7 +27,11 @@ if ( !$base_url ) {
     print "no TOKULY_BASE_URL set; using local contract mock at $base_url\n";
 }
 END {
-    if ( defined $mock ) { kill 'TERM', $mock->{pid}; waitpid( $mock->{pid}, 0 ); }
+    if ( $mock && !$mock->{stopped} ) {
+        $mock->{stopped} = 1;
+        kill 'TERM', $mock->{pid};
+        waitpid( $mock->{pid}, 0 );
+    }
 }
 
 my $client = Tokuly::Client->new(
@@ -60,5 +64,5 @@ if ( my $err = $@ ) {
       ' (reason: ', ( $err->reason // '-' ), ")\n";
 }
 
-ContractMock::stop($mock) if $mock;
+if ($mock) { $mock->{stopped} = 1; ContractMock::stop($mock); }
 print "done\n";

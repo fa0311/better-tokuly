@@ -10,9 +10,9 @@ text here is canonical.
 
 ## Coverage
 
-- **Every service and RPC in `sdk/catalog/rpcs.json`** — currently 123
-  services / 1155 RPCs (1151 unary + 4 server-streaming). No hand-picked
-  subset of representative RPCs.
+- **Every service and RPC in `sdk/catalog/rpcs.json`** — no hand-picked
+  subset of representative RPCs. Totals track the current API surface
+  (run `perl script/generate.pl` to print the service/method counts).
 - One generated client class per service
   (`Tokuly::Services::<Domain>::<V1>::<Service>`) with one `snake_case`
   method per RPC (for example `$auth->sign_in({...})`).

@@ -10,9 +10,9 @@ protobuf compiler が検証した成果物（`sdk/ir/api.json`、
 
 ## 対応範囲
 
-- **`sdk/catalog/rpcs.json` の全サービス / 全 RPC**（現在 123 サービス /
-  1155 RPC: unary 1151 件 + server-streaming 4 件）をカバーします。代表的
-  な RPC だけの手書きラッパーではありません。
+- **`sdk/catalog/rpcs.json` の全サービス / 全 RPC**をカバーします。代表的
+  な RPC だけの手書きラッパーではありません。件数は API の現状に追従
+  します（`perl script/generate.pl` がサービス数 / メソッド数を表示）。
 - サービスごとに生成クラス
   （`Tokuly::Services::<Domain>::<V1>::<Service>`）があり、RPC ごとに
   `snake_case` メソッドが生えます（例: `$auth->sign_in({...})`）。
