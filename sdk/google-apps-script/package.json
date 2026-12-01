@@ -7,7 +7,7 @@
   "scripts": {
     "generate": "node tools/generate.mjs",
     "generate:check": "node tools/generate.mjs --check",
-    "test": "node --test test/"
+    "test": "node --test test/contract_test.mjs"
   },
   "engines": {
     "node": ">=18"

@@ -4,15 +4,15 @@
  * Source: sdk/catalog/rpcs.json (compiler-validated descriptors, do not
  * parse .proto text). Regenerate with: node tools/generate.mjs
  *
- * descriptorSha256: fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289
- * services: 123, methods: 1154
+ * descriptorSha256: 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d
+ * services: 123, methods: 1156
  *
  * Method tuple layout: [name, camelName, kind, requestType, responseType].
  * kind is "unary" or "server_streaming".
  */
 
 var TOKULY_SERVICE_CATALOG = {
-  sha256: 'fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289',
+  sha256: '42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d',
   services: [
     { name: 'tokuly.admin.v1.AnnouncementService', shortName: 'AnnouncementService', methods: [
       ['ListAnnouncements', 'listAnnouncements', 'unary', 'tokuly.admin.v1.ListAnnouncementsRequest', 'tokuly.admin.v1.ListAnnouncementsResponse'],
@@ -603,6 +603,7 @@ var TOKULY_SERVICE_CATALOG = {
       ['RequestAccountDeletion', 'requestAccountDeletion', 'unary', 'tokuly.identity.v1.RequestAccountDeletionRequest', 'tokuly.identity.v1.RequestAccountDeletionResponse'],
       ['CancelAccountDeletion', 'cancelAccountDeletion', 'unary', 'tokuly.identity.v1.CancelAccountDeletionRequest', 'tokuly.identity.v1.CancelAccountDeletionResponse'],
       ['RequestDataExport', 'requestDataExport', 'unary', 'tokuly.identity.v1.RequestDataExportRequest', 'tokuly.identity.v1.RequestDataExportResponse'],
+      ['ListDataExports', 'listDataExports', 'unary', 'tokuly.identity.v1.ListDataExportsRequest', 'tokuly.identity.v1.ListDataExportsResponse'],
       ['ListConnections', 'listConnections', 'unary', 'tokuly.identity.v1.ListConnectionsRequest', 'tokuly.identity.v1.ListConnectionsResponse'],
       ['BeginConnection', 'beginConnection', 'unary', 'tokuly.identity.v1.BeginConnectionRequest', 'tokuly.identity.v1.BeginConnectionResponse'],
       ['FinishConnection', 'finishConnection', 'unary', 'tokuly.identity.v1.FinishConnectionRequest', 'tokuly.identity.v1.FinishConnectionResponse'],
@@ -1274,6 +1275,7 @@ var TOKULY_SERVICE_CATALOG = {
       ['ApprovePack', 'approvePack', 'unary', 'tokuly.stamp.v1.ApprovePackRequest', 'tokuly.stamp.v1.ApprovePackResponse'],
       ['RejectPack', 'rejectPack', 'unary', 'tokuly.stamp.v1.RejectPackRequest', 'tokuly.stamp.v1.RejectPackResponse'],
       ['SetCreatorTrusted', 'setCreatorTrusted', 'unary', 'tokuly.stamp.v1.SetCreatorTrustedRequest', 'tokuly.stamp.v1.SetCreatorTrustedResponse'],
+      ['GetCreatorTrusted', 'getCreatorTrusted', 'unary', 'tokuly.stamp.v1.GetCreatorTrustedRequest', 'tokuly.stamp.v1.GetCreatorTrustedResponse'],
       ['SetPackFeatured', 'setPackFeatured', 'unary', 'tokuly.stamp.v1.SetPackFeaturedRequest', 'tokuly.stamp.v1.SetPackFeaturedResponse'],
     ] },
     { name: 'tokuly.stamp.v1.StampStoreService', shortName: 'StampStoreService', methods: [

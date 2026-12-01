@@ -7,8 +7,7 @@
  * only re-shapes that machine-readable catalog into a GAS-friendly registry:
  * one compact tuple per RPC, `[name, camelName, kind, requestType,
  * responseType]`, grouped by service. No method is hand-picked, so coverage
- * always equals the catalog (123 services / 1154 RPCs at the time of
- * writing).
+ * always equals the catalog.
  *
  * Usage:
  *   node tools/generate.mjs [--check]

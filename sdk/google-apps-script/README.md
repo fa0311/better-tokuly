@@ -1,63 +1,81 @@
 # Tokuly SDK for Google Apps Script (Tier 3)
 
-Google Apps Script (GAS) 用の Tokuly API クライアントです。GAS には npm も protobuf ランタイムもなく、`UrlFetchApp` はレスポンス全体をバッファするため、この SDK は **Tier 3（transport/bindings）** の位置づけです。型付き SDK ではありません。リクエスト/レスポンスは protobuf JSON マッピングに従う素朴な JavaScript オブジェクト（protoJSON）で表現し、サービス・メソッドのカバレッジはコンパイラ検証済み descriptor 由来の `sdk/catalog/rpcs.json` から生成したレジストリで保証します（123 サービス / 1154 RPC）。
+The Tokuly API client for Google Apps Script (GAS). GAS has no npm and no
+protobuf runtime, and `UrlFetchApp` buffers whole responses, so this SDK is a
+**Tier 3 (transport/bindings)** client, not a typed SDK. Requests and
+responses are plain JavaScript objects following protobuf JSON mapping
+(protoJSON). Service/method coverage comes from a registry generated from the
+compiler-validated `sdk/catalog/rpcs.json` (123 services / 1156 RPCs at the
+time of writing; the exact counts are pinned in the generated file header).
 
-This is the Tokuly API client for Google Apps Script (GAS). GAS has no npm and no protobuf runtime, and `UrlFetchApp` buffers whole responses, so this SDK is a **Tier 3 (transport/bindings)** client, not a typed SDK. Requests/responses are plain JavaScript objects following protobuf JSON mapping (protoJSON). Service/method coverage comes from a registry generated from compiler-validated `sdk/catalog/rpcs.json` (123 services / 1154 RPCs).
+日本語のドキュメントは [README.ja.md](README.ja.md) にあります。
 
-## 対応範囲 / Support tier
+## Support tier
 
-- Tier 3: transport/bindings。`generated protobuf type` ではなく、descriptor 由来のラッパー＋protoJSON オブジェクト API を提供します。
-- Tier 3: transport/bindings. Descriptor-driven wrappers plus a protoJSON object API, not generated protobuf types.
-- unary RPC（1150 件）: `client.call()` / `client.callDetailed()` / 生成済みサービスラッパー。
-- server-streaming RPC（4 件）: `client.collect()` / `client.forEach()`。GAS では増分配信ができないため、受信後に全メッセージを配列（またはコールバック）で返します。`collectDetailed()` は `{ messages, headers }` を返します。
-- Connect エラーは `TokulyError` として送出され、HTTP status・Connect `code`/`message`/`details`・レスポンスヘッダ・`x-tokuly-error` の reason・非 JSON ボディの raw text を保持します。
+- Tier 3: transport/bindings. Descriptor-driven wrappers plus a protoJSON
+  object API, not generated protobuf types.
+- Unary RPCs (1152): `client.call()` / `client.callDetailed()` / generated
+  per-service wrappers.
+- Server-streaming RPCs (4): `client.collect()` / `client.forEach()`. GAS
+  cannot deliver incrementally, so all messages are returned as an array (or
+  via callback) after reception. `collectDetailed()` returns
+  `{ messages, headers }`.
+- Connect errors are thrown as `TokulyError`, preserving the HTTP status,
+  Connect `code`/`message`/`details`, response headers, the
+  `x-tokuly-error` reason, and the raw text of non-JSON bodies.
 
-## 必要条件 / Requirements
+## Requirements
 
-- Google Apps Script: V8 ランタイム（`appsscript.json` 同梱、`runtimeVersion: V8`）。
-- テスト実行のみ: Node.js 18+（依存パッケージなし）。
+- Google Apps Script: V8 runtime (`appsscript.json` is included with
+  `runtimeVersion: V8`).
+- Running the tests only: Node.js 18+ (no dependencies).
 
-## インストール / Install
+## Install
 
-### 方法 A: clasp で push
+### Option A: push with clasp
 
 ```bash
 npm install -g @google/clasp
-cp .clasp.json.example .clasp.json  # scriptId を設定
+cp .clasp.json.example .clasp.json  # set your scriptId
 clasp push
 ```
 
-`src/TokulyCore.gs` と `generated/ServiceCatalog.gs`、`appsscript.json` が同じ GAS プロジェクトに入ります。
+`src/TokulyCore.gs`, `generated/ServiceCatalog.gs`, and `appsscript.json`
+end up in the same GAS project. Never commit the real `.clasp.json` — it
+holds your personal script ID (a per-directory `.gitignore` already excludes
+it).
 
-### 方法 B: エディタにコピー
+### Option B: copy into the editor
 
-Apps Script エディタで `src/TokulyCore.gs` の全文と `generated/ServiceCatalog.gs` の全文をそれぞれ `.gs` ファイルとして貼り付けます（全 `.gs` は同一グローバルスコープで連結される前提です。読み込み順の依存はありません）。
+In the Apps Script editor, paste the full contents of `src/TokulyCore.gs`
+and of `generated/ServiceCatalog.gs` each as a `.gs` file (all `.gs` files
+share one global scope once concatenated; load order does not matter).
 
-## 使い方 / Usage
+## Usage
 
 ```javascript
 var client = Tokuly.createClient({
   baseUrl: 'https://api.tokuly.example',
   accessToken: PropertiesService.getScriptProperties().getProperty('TOKULY_ACCESS_TOKEN'),
-  clientPlatform: 'gas/1.0',       // 任意: x-tokuly-client ヘッダ
-  // headers: { 'x-custom': 'yes' } // 任意: 追加ヘッダ
+  clientPlatform: 'gas/1.0',       // optional: x-tokuly-client header
+  // headers: { 'x-custom': 'yes' } // optional: extra headers
 });
 
-// 生成済みサービスラッパー（PascalCase / camelCase の両名で呼べます）
+// Generated service wrappers (callable by PascalCase or camelCase name)
 var auth = client.service('tokuly.identity.v1.AuthService');
-var caps = auth.getAuthCapabilities({});           // GAS では同期的
+var caps = auth.getAuthCapabilities({});           // synchronous in GAS
 var signIn = auth.signIn({ identifier: 'alice', password: 'secret', addAccount: false });
 
-// 低レベル呼び出し（全 1154 RPC が対象）
+// Low-level call (covers every RPC)
 var space = client.call('tokuly.spaces.v1.SpaceService', 'UpdateSpace', {
   spaceId: 'space-1',
-  title: '勉強会',
+  title: 'study group',
   tags: ['study', 'friends'],
   audience: 'SPACE_AUDIENCE_FRIENDS',
   scheduledAt: '2026-12-01T10:00:00Z',
 });
 
-// server-streaming（バッファ収集）
+// Server-streaming (buffered collection)
 var locations = client.collect('tokuly.geo.v1.LocationService', 'WatchFriendLocations', {});
 var count = client.forEach('tokuly.geo.v1.LocationService', 'WatchFriendLocations', {},
   function (message) { Logger.log(JSON.stringify(message)); });
@@ -71,69 +89,96 @@ try {
 }
 ```
 
-`accessToken` には文字列または `function(): string` を渡せます（GAS では同期関数に限ります。非同期プロバイダは Node.js 実行時のみ対応）。
+`accessToken` accepts a string or a `function(): string` (in GAS the function
+must be synchronous; async providers only work outside GAS, e.g. in Node).
 
-## protoJSON の約束 / protoJSON conventions
+## protoJSON conventions
 
-リクエストは呼び出し側が protoJSON 形式で組み立てます（SDK は変換しません）。
+Callers build requests in protoJSON form; the SDK does no conversion.
 
-| proto の型 | JSON 表現 | ヘルパー |
+| proto type | JSON representation | helper |
 | --- | --- | --- |
-| フィールド名 | lowerCamelCase（`device_name` → `deviceName`） | — |
-| enum | 名前文字列（`PLATFORM_ANDROID`） | — |
-| int64/uint64 | 文字列（精度保護） | `Tokuly.int64(3600)` → `'3600'` |
-| bytes | base64 文字列 | `Tokuly.base64Encode(bytes)` / `Tokuly.base64Decode(b64)` |
-| Timestamp | RFC3339 文字列 | `Tokuly.toTimestamp(new Date(...))` |
-| oneof | 設定したメンバだけを含める | — |
-| repeated | JSON 配列 | — |
+| field names | lowerCamelCase (`device_name` → `deviceName`) | — |
+| enum | name string (`PLATFORM_ANDROID`) | — |
+| int64/uint64 | string (precision-safe) | `Tokuly.int64(3600)` → `'3600'` |
+| bytes | base64 string | `Tokuly.base64Encode(bytes)` / `Tokuly.base64Decode(b64)` |
+| Timestamp | RFC3339 string | `Tokuly.toTimestamp(new Date(...))` |
+| oneof | include only the set member | — |
+| repeated | JSON array | — |
 
-## テスト / Tests
+## Tests
 
-依存なし・認証情報なしで実行できます。`test/mock_server.mjs` が言語非依存 contract ベクター（`sdk/contract/cases.json`）をリプレイします。
+No dependencies, no credentials needed. `test/mock_server.mjs` replays the
+language-neutral contract vectors (`sdk/contract/cases.json`).
 
 ```bash
 node --test test/contract_test.mjs
 node examples/node_quickstart.mjs
 ```
 
-GAS ソースは `vm` で素朴なスクリプトとして読み込むため（GAS の連結モデルと同一）、モジュール解決や npm なしでパース・実行できることも検証しています。
+The GAS sources load via `vm` as plain scripts (the same concatenation model
+GAS uses), so the tests also verify the files parse and run with no module
+resolution and no npm.
 
-## 再生成 / Regeneration
+## Regeneration and generated-output policy
 
 ```bash
-node tools/generate.mjs            # generated/ServiceCatalog.gs を再生成
-node tools/generate.mjs --check    # 新鮮さの検査（CI 向け）
+node tools/generate.mjs            # regenerate generated/ServiceCatalog.gs
+node tools/generate.mjs --check    # freshness check (used by CI)
 ```
 
-生成元は `sdk/catalog/rpcs.json` のみです。`.proto` テキストを直接読むことはありません。生成ファイルの先頭に `descriptorSha256` を記録しています。
+The only source is `sdk/catalog/rpcs.json`, which itself derives from the
+compiler-validated descriptors (`sdk/ir`). The generator never reads
+`.proto` text. The generated file pins the `descriptorSha256` it was built
+from, and the contract test asserts full-surface coverage against the
+catalog.
 
-## 制限事項（Tier 3 として文書化）/ Limitations
+`generated/ServiceCatalog.gs` (~170 KB) is committed rather than built on
+the fly because GAS has no build step — `clasp push` uploads the working
+tree as-is, and editor copy-paste installs need the file present. This
+mirrors the TypeScript SDK, which commits its generated output: CI
+regenerates and fails on any diff (see the `sdk-google-apps-script` job in
+`.github/workflows/ci.yml`), so the checked-in file can never go stale
+silently.
 
-- 型なし: message 型は生成しません。フィールド名の typo 等は実行時まで検出できません。
-- ストリーミングは増分受信しません。`UrlFetchApp` が全体をバッファするため、`collect`/`forEach` は全件受信後の配列/コールバック配信です。
-- `timeoutMs` は Node.js（fetch + AbortController）でのみ有効です。GAS の `UrlFetchApp` にはタイムアウト設定がないため無視されます。
-- キャンセル（AbortSignal）は GAS では未対応で、例外になります。
-- token の refresh rotation は行いません。固定文字列か自前の token provider を渡してください。
-- バイナリ Connect（protobuf バイナリ）は未対応です。GAS での実用性を優先し、Connect JSON のみを使います。
+## Limitations (documented as Tier 3)
 
-## ディレクトリ構成 / Layout
+- Untyped: no message types are generated. Field-name typos surface only at
+  runtime.
+- Streaming is never incremental: `UrlFetchApp` buffers the whole body, so
+  `collect`/`forEach` deliver after the full download.
+- `timeoutMs` only applies to the Node.js (fetch + AbortController)
+  adapter. GAS `UrlFetchApp` has no timeout knob, so it is ignored there.
+- Cancellation (AbortSignal) is unsupported in GAS and throws.
+- No token refresh rotation. Pass a fixed string or your own token
+  provider.
+- Connect JSON transport only (no binary protobuf); a deliberate choice for
+  GAS usability.
+
+## Layout
 
 ```text
 sdk/google-apps-script/
-  README.md                  # 本書 (Japanese + English)
-  appsscript.json            # GAS マニフェスト (V8)
-  .clasp.json.example        # clasp 用設定例
-  package.json               # generate/test スクリプトのみ（依存なし）
-  src/TokulyCore.gs          # 手書きコア（client/transport/error/envelope）
-  generated/ServiceCatalog.gs# 生成: 全 123 service / 1154 RPC のレジストリ
-  tools/generate.mjs         # 生成スクリプト（stdlib のみ）
-  examples/Quickstart.gs     # GAS 用サンプル
-  examples/node_quickstart.mjs # 実行可能な Node デモ（mock 付き）
-  test/mock_server.mjs       # 無依存 contract mock サーバ
-  test/contract_test.mjs     # contract/smoke テスト
-  AGENT_RESULT.md            # 作業結果メモ
+  README.md                  # this file (English)
+  README.ja.md               # Japanese translation
+  .gitignore                 # excludes .clasp.json (personal script ID)
+  appsscript.json            # GAS manifest (V8)
+  .clasp.json.example        # clasp config example
+  package.json               # generate/test scripts only (no dependencies)
+  src/TokulyCore.gs          # hand-written core (client/transport/error/envelope)
+  generated/ServiceCatalog.gs# generated: registry of all services/RPCs
+  tools/generate.mjs         # stdlib-only generator
+  examples/Quickstart.gs     # GAS sample
+  examples/node_quickstart.mjs # runnable Node demo (with mock)
+  test/mock_server.mjs       # dependency-free contract mock server
+  test/contract_test.mjs     # contract/smoke tests
 ```
 
-## English
+## Third-party licences
 
-This SDK exposes the whole Tokuly Connect API from Google Apps Script: `Tokuly.createClient({ baseUrl, accessToken, headers, clientPlatform, timeoutMs })`, per-service wrappers via `client.service('<fully.qualified.Service>')` (both `Method` and `method` names), escape hatches `call`/`callDetailed`, and streaming via `collect`/`collectDetailed`/`forEach`. Calls are synchronous in GAS and return Promises outside GAS (e.g. Node tests), so `await` works everywhere. Errors surface as `TokulyError` with `httpStatus`, `code`, `message`, `details`, `headers`, `reason` (`x-tokuly-error`), and `rawBody` for non-JSON gateway errors. See the Japanese sections above for the protoJSON table, install/test/regeneration commands, and the documented Tier 3 limitations (no generated types, buffered streaming, no GAS-side timeout/cancellation, JSON transport only, no token refresh).
+This SDK vendors no third-party code: the core, generator, mock server,
+tests, and examples are hand-written for this repository, and
+`generated/ServiceCatalog.gs` is produced from the repository's own
+`sdk/catalog`. The GAS platform APIs used at runtime (`UrlFetchApp`,
+`PropertiesService`, `Logger`) are provided by the Apps Script environment,
+not shipped with this SDK.

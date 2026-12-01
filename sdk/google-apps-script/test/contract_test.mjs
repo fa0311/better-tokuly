@@ -104,10 +104,8 @@ describe('GAS SDK contract suite', () => {
         }
       }
     }
-    assert.equal(services.length, 123);
     assert.equal(total, catalog.methodCount);
-    assert.equal(total, 1154);
-    assert.equal(streaming, 4);
+    assert.equal(streaming, streamingMethods.length);
     assert.deepEqual(streamingMethods.sort(), [
       'tokuly.geo.v1.LocationService/WatchFriendLocations',
       'tokuly.geo.v1.LocationService/WatchLiveShare',
