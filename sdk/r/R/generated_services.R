@@ -3,9 +3,9 @@
 # (both derived from the protobuf FileDescriptorSet).
 # Regenerate with: python3 tools/generate.py
 
-TOKULY_DESCRIPTOR_SHA <- "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52"
+TOKULY_DESCRIPTOR_SHA <- "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d"
 TOKULY_SERVICE_COUNT <- 123L
-TOKULY_RPC_COUNT <- 1155L
+TOKULY_RPC_COUNT <- 1156L
 
 #' Full Tokuly service/method registry (generated).
 #'
@@ -3223,6 +3223,12 @@ TOKULY_RPC_COUNT <- 1155L
         kind = "unary",
         request = "tokuly.identity.v1.RequestDataExportRequest",
         response = "tokuly.identity.v1.RequestDataExportResponse"),
+      "ListDataExports" = list(
+        r_name = "list_data_exports",
+        path = "/tokuly.identity.v1.AccountService/ListDataExports",
+        kind = "unary",
+        request = "tokuly.identity.v1.ListDataExportsRequest",
+        response = "tokuly.identity.v1.ListDataExportsResponse"),
       "ListConnections" = list(
         r_name = "list_connections",
         path = "/tokuly.identity.v1.AccountService/ListConnections",
