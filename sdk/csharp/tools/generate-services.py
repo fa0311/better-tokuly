@@ -4,11 +4,13 @@
 Reads the compiler-validated catalog (sdk/catalog/rpcs.json) and the
 descriptor hash (sdk/ir/api.json). Never parses .proto text.
 
-Regenerate with:
+The output is generated at build time and must not be committed (see
+sdk/csharp/.gitignore and README.md "Generated code"). Regenerate with:
 
-    python3 sdk/csharp/tools/generate-services.py
+    bash sdk/csharp/tools/generate.sh        # services + protobuf messages
+    python3 sdk/csharp/tools/generate-services.py   # service clients only
 
-Outputs (all committed, never hand-edited):
+Outputs (generated, never hand-edited):
 
     src/Tokuly.Sdk/Generated/Services/<Domain>.g.cs
     src/Tokuly.Sdk/Generated/ServiceDescriptors.g.cs

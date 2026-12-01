@@ -23,4 +23,15 @@
     <PackageReference Include="Google.Protobuf" Version="3.36.2" />
   </ItemGroup>
 
+  <!-- Generated sources (Services + protobuf Messages) are produced at build
+       time by tools/generate.sh and are not committed. Fail fast with
+       instructions instead of hundreds of missing-type errors. -->
+  <Target Name="CheckGeneratedSources" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <GeneratedSources Include="Generated/**/*.g.cs" />
+    </ItemGroup>
+    <Error Condition="@(GeneratedSources->Count()) == 0"
+           Text="Generated sources are missing: run `bash tools/generate.sh` from sdk/csharp first (see README.md &quot;Generated code&quot;)." />
+  </Target>
+
 </Project>

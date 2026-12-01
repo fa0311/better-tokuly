@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Regenerate the committed protobuf message types for the Tokuly .NET SDK.
+# Generate the protobuf message types for the Tokuly .NET SDK.
+#
+# The output (src/Tokuly.Sdk/Generated/Messages/) is produced at build time
+# and must not be committed (see sdk/csharp/.gitignore). Run via
+# sdk/csharp/tools/generate.sh so messages and service clients stay in sync.
 #
 # Uses the protobuf compiler's built-in C# generator (protoc --csharp_out);
 # no .proto text is parsed by hand. Requires protoc >= 3.21 on PATH
 # (any recent 3.x/4.x/5.x/6.x release works; the runtime package version in
 # src/Tokuly.Sdk/Tokuly.Sdk.csproj should match the compiler's major line).
+# CI installs a pinned protoc (see .github/workflows/ci.yml, job sdk-csharp).
 #
 # Usage:
 #   bash sdk/csharp/tools/generate-messages.sh

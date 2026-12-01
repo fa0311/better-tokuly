@@ -21,7 +21,7 @@ public sealed class ServiceCoverageTests
     {
         var catalog = Contract.Catalog.RootElement;
         Assert.Equal(123, catalog.GetProperty("serviceCount").GetInt32());
-        Assert.Equal(1154, catalog.GetProperty("methodCount").GetInt32());
+        Assert.Equal(1156, catalog.GetProperty("methodCount").GetInt32());
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class ServiceCoverageTests
         }
 
         Assert.Empty(missing);
-        Assert.Equal(1154, total);
+        Assert.Equal(1156, total);
         Assert.Equal(4, streaming);
     }
 
@@ -131,6 +131,6 @@ public sealed class ServiceCoverageTests
             }
         }
 
-        Assert.Equal(1154, total);
+        Assert.Equal(1156, total);
     }
 }
