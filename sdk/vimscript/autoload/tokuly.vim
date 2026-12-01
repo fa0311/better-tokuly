@@ -61,7 +61,7 @@ function! s:resolve_token(client) abort
 endfunction
 
 " ---------------------------------------------------------------------------
-" Catalog (generated from sdk/catalog/rpcs.json -- full 123x1154 coverage)
+" Catalog (generated from sdk/catalog/rpcs.json -- full 123x1155 coverage)
 " ---------------------------------------------------------------------------
 
 function! tokuly#ensure_catalog() abort

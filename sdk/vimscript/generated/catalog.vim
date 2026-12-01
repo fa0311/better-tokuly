@@ -1,13 +1,13 @@
 " GENERATED FILE - do not edit by hand.
 " Source: sdk/catalog/rpcs.json (from protobuf FileDescriptorSet).
 " Regenerate with: python3 tools/generate.py (run inside sdk/vimscript/).
-" descriptor-sha256: fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289
-" services: 123, methods: 1154
+" descriptor-sha256: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
+" services: 123, methods: 1155
 let g:tokuly_catalog = {}
 let g:tokuly_catalog_version = 2
-let g:tokuly_descriptor_sha256 = 'fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289'
+let g:tokuly_descriptor_sha256 = 'cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52'
 let g:tokuly_service_count = 123
-let g:tokuly_method_count = 1154
+let g:tokuly_method_count = 1155
 let g:tokuly_catalog['tokuly.admin.v1.AnnouncementService'] = {}
 let g:tokuly_catalog['tokuly.admin.v1.AnnouncementService']['ListAnnouncements'] = {'path': '/tokuly.admin.v1.AnnouncementService/ListAnnouncements', 'kind': 'unary', 'request': 'tokuly.admin.v1.ListAnnouncementsRequest', 'response': 'tokuly.admin.v1.ListAnnouncementsResponse'}
 let g:tokuly_catalog['tokuly.admin.v1.AnnouncementService']['GetAnnouncement'] = {'path': '/tokuly.admin.v1.AnnouncementService/GetAnnouncement', 'kind': 'unary', 'request': 'tokuly.admin.v1.GetAnnouncementRequest', 'response': 'tokuly.admin.v1.GetAnnouncementResponse'}
@@ -1158,6 +1158,7 @@ let g:tokuly_catalog['tokuly.stamp.v1.StampReviewService']['ListReviewQueue'] = 
 let g:tokuly_catalog['tokuly.stamp.v1.StampReviewService']['ApprovePack'] = {'path': '/tokuly.stamp.v1.StampReviewService/ApprovePack', 'kind': 'unary', 'request': 'tokuly.stamp.v1.ApprovePackRequest', 'response': 'tokuly.stamp.v1.ApprovePackResponse'}
 let g:tokuly_catalog['tokuly.stamp.v1.StampReviewService']['RejectPack'] = {'path': '/tokuly.stamp.v1.StampReviewService/RejectPack', 'kind': 'unary', 'request': 'tokuly.stamp.v1.RejectPackRequest', 'response': 'tokuly.stamp.v1.RejectPackResponse'}
 let g:tokuly_catalog['tokuly.stamp.v1.StampReviewService']['SetCreatorTrusted'] = {'path': '/tokuly.stamp.v1.StampReviewService/SetCreatorTrusted', 'kind': 'unary', 'request': 'tokuly.stamp.v1.SetCreatorTrustedRequest', 'response': 'tokuly.stamp.v1.SetCreatorTrustedResponse'}
+let g:tokuly_catalog['tokuly.stamp.v1.StampReviewService']['GetCreatorTrusted'] = {'path': '/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted', 'kind': 'unary', 'request': 'tokuly.stamp.v1.GetCreatorTrustedRequest', 'response': 'tokuly.stamp.v1.GetCreatorTrustedResponse'}
 let g:tokuly_catalog['tokuly.stamp.v1.StampReviewService']['SetPackFeatured'] = {'path': '/tokuly.stamp.v1.StampReviewService/SetPackFeatured', 'kind': 'unary', 'request': 'tokuly.stamp.v1.SetPackFeaturedRequest', 'response': 'tokuly.stamp.v1.SetPackFeaturedResponse'}
 let g:tokuly_catalog['tokuly.stamp.v1.StampStoreService'] = {}
 let g:tokuly_catalog['tokuly.stamp.v1.StampStoreService']['GetStoreHome'] = {'path': '/tokuly.stamp.v1.StampStoreService/GetStoreHome', 'kind': 'unary', 'request': 'tokuly.stamp.v1.GetStoreHomeRequest', 'response': 'tokuly.stamp.v1.GetStoreHomeResponse'}

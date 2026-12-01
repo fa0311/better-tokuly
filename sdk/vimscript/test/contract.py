@@ -9,6 +9,7 @@ then checks generated-catalog coverage against sdk/catalog/rpcs.json.
 Usage:
     python3 test/contract.py
 """
+import importlib.util
 import json
 import os
 import re
@@ -102,10 +103,23 @@ def main() -> int:
             failures.append("e2e")
 
         catalog = json.loads(RPCS_JSON.read_text())
+        contract_cases = json.loads(
+            (SDK_DIR / "contract" / "cases.json").read_text()
+        )
         generated = (ROOT / "generated" / "catalog.vim").read_text()
+        services = catalog["services"]
+        method_total = sum(len(service["methods"]) for service in services)
+        streaming_total = sum(
+            1
+            for service in services
+            for method in service["methods"]
+            if method["kind"] == "server_streaming"
+        )
         checks = {
-            "serviceCount==123": catalog["serviceCount"] == 123,
-            "methodCount==1154": catalog["methodCount"] == 1154,
+            "serviceCount matches services": catalog["serviceCount"]
+            == len(services),
+            "methodCount matches methods": catalog["methodCount"]
+            == method_total,
             "sha matches generated": catalog["descriptorSha256"] in generated,
             "counts match generated": (
                 f"let g:tokuly_service_count = {catalog['serviceCount']}"
@@ -113,11 +127,28 @@ def main() -> int:
                 and f"let g:tokuly_method_count = {catalog['methodCount']}"
                 in generated
             ),
+            "streaming count==4": streaming_total == 4,
         }
         for name, ok in checks.items():
             print(f"catalog {name}: {'ok' if ok else 'FAIL'}")
             if not ok:
                 failures.append(f"catalog:{name}")
+
+        # The e2e mock restates sdk/contract/cases.json without a Node
+        # dependency; every shared contract case id must stay covered.
+        mock_spec = importlib.util.spec_from_file_location(
+            "tokuly_vim_mock", ROOT / "test" / "mock.py"
+        )
+        mock_module = importlib.util.module_from_spec(mock_spec)
+        mock_spec.loader.exec_module(mock_module)
+        mock_ids = sorted(case["id"] for case in mock_module.CASES)
+        contract_ids = sorted(case["id"] for case in contract_cases["cases"])
+        parity_ok = mock_ids == contract_ids
+        print(f"contract cases parity: {'ok' if parity_ok else 'FAIL'}")
+        if not parity_ok:
+            print(f"  mock-only: {sorted(set(mock_ids) - set(contract_ids))}")
+            print(f"  missing: {sorted(set(contract_ids) - set(mock_ids))}")
+            failures.append("contract:mock-parity")
 
         regen = subprocess.run(
             [sys.executable, "tools/generate.py", "--check"],

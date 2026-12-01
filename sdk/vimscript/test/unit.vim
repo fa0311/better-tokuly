@@ -69,8 +69,8 @@ call s:ok('new_keeps_token', s:client.token ==# 'abc')
 " --- catalog coverage (generated, full API surface) -----------------------
 call tokuly#ensure_catalog()
 call s:ok('catalog_services_count', g:tokuly_service_count == 123)
-call s:ok('catalog_methods_count', g:tokuly_method_count == 1154)
-call s:ok('catalog_self_check', tokuly#catalog#self_check() == 1154)
+call s:ok('catalog_methods_count', g:tokuly_method_count == 1155)
+call s:ok('catalog_self_check', tokuly#catalog#self_check() == 1155)
 let s:summary = tokuly#catalog#summary()
 call s:ok('catalog_streaming_count', len(s:summary.streaming) == 4)
 call s:ok('catalog_streaming_geo', index(s:summary.streaming,
