@@ -147,8 +147,14 @@ test("Connect errors keep code, message and response metadata", async () => {
 });
 
 test("server streaming decodes Connect binary frames incrementally", async () => {
-  const first = toBinary(geo.WatchFriendLocationsResponseSchema, create(geo.WatchFriendLocationsResponseSchema, {}));
-  const second = toBinary(geo.WatchFriendLocationsResponseSchema, create(geo.WatchFriendLocationsResponseSchema, {}));
+  const firstMessage = create(geo.WatchFriendLocationsResponseSchema, {
+    update: { case: "location", value: { userId: "user-1" } },
+  });
+  const secondMessage = create(geo.WatchFriendLocationsResponseSchema, {
+    update: { case: "location", value: { userId: "user-2" } },
+  });
+  const first = toBinary(geo.WatchFriendLocationsResponseSchema, firstMessage);
+  const second = toBinary(geo.WatchFriendLocationsResponseSchema, secondMessage);
   const endPayload = new TextEncoder().encode("{}");
   const stream = new Uint8Array(frame(first).length + frame(second).length + frame(endPayload, true).length);
   stream.set(frame(first), 0);
@@ -161,13 +167,12 @@ test("server streaming decodes Connect binary frames incrementally", async () =>
   const client = new TokulyClient({ baseUrl: "https://api.example.test", fetch: fetchImpl });
   const locations = client.service(geo.LocationService);
 
-  let count = 0;
+  const userIds: string[] = [];
   for await (const message of locations.watchFriendLocations({})) {
-    assert.ok(message);
-    count += 1;
+    if (message.update.case === "location") userIds.push(message.update.value.userId);
   }
 
-  assert.equal(count, 2);
+  assert.deepEqual(userIds, ["user-1", "user-2"]);
   const request = requests[0]!;
   assert.equal(request.headers.get("content-type"), "application/connect+proto");
   assert.equal(request.body[0], 0);
