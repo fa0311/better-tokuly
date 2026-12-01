@@ -162,7 +162,7 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
               ? t("control.onAirLead")
               : connected
                 ? t(autoStart ? "control.startingLead" : "control.previewLead")
-                : t("control.readyLead")
+                : t("control.readyLeadPhone")
         }
       >
         <View className="gap-3 p-4">

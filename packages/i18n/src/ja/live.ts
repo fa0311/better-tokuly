@@ -517,6 +517,7 @@ export default {
     },
     readyTitle: "配信の準備",
     readyLead: "下の「配信方法」から映像を送ると、配信がはじまります。",
+    readyLeadPhone: "下のカメラから映像を送ると、配信がはじまります。",
     startingLead: "映像が届きました。まもなく配信がはじまります…",
     previewLead: "映像が届いています。プレビューを確認して「配信スタート」を押してね。",
     onAirTitle: "配信中！",

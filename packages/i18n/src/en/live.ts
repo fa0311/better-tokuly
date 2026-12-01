@@ -518,6 +518,7 @@ export default {
     },
     readyTitle: "Get ready",
     readyLead: "Send your picture with one of the ways below and the stream begins.",
+    readyLeadPhone: "Send your picture from the camera below and the stream begins.",
     startingLead: "Your picture is arriving. Going on air any moment…",
     previewLead: "Your picture is arriving. Check the preview, then press “Go live”.",
     onAirTitle: "You're live!",
