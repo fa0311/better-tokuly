@@ -21,6 +21,7 @@ import {
 } from "@tokuly/core/shorts";
 import { videoKeys } from "@tokuly/core/video";
 import { Share } from "react-native";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
 /**
@@ -66,9 +67,14 @@ export function useSaveShort(short: shorts.Short) {
       },
     );
     try {
-      const response = await (save
-        ? shortClient().saveShort({ shortId: short.id })
-        : shortClient().unsaveShort({ shortId: short.id }));
+      const response = await asAccount(async (account) => {
+        const client = account.api.service(shorts.ShortService);
+        return save
+          ? await client.saveShort({ shortId: short.id })
+          : await client.unsaveShort({ shortId: short.id });
+      });
+      // Another account took over: its caches are its own, and this answer is not theirs.
+      if (!response) return;
       patchViewer(queryClient, short.id, { saved: save }, { saveCount: response.saveCount });
       await queryClient.invalidateQueries({ queryKey: ["shorts", "list", "saved"] });
     } catch (error) {
