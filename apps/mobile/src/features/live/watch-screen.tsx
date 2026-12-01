@@ -370,7 +370,9 @@ function ChatReplay({ stream }: { stream: live.Stream }) {
           await load(Number(last.offsetMs) + 1);
       };
       const request = load(window * REPLAY_WINDOW_MS)
-        .then(() => fetched.current.add(window))
+        .then(() => {
+          fetched.current.add(window);
+        })
         .catch(() => undefined)
         .finally(() => requests.current.delete(window));
       requests.current.set(window, request);
