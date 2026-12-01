@@ -9,7 +9,7 @@
 # no .proto text is parsed by hand. Requires protoc >= 3.21 on PATH
 # (any recent 3.x/4.x/5.x/6.x release works; the runtime package version in
 # src/Tokuly.Sdk/Tokuly.Sdk.csproj should match the compiler's major line).
-# CI installs a pinned protoc (see .github/workflows/ci.yml, job sdk-csharp).
+# CI installs a pinned protoc (see .github/workflows/sdk-csharp.yml, job sdk-csharp).
 #
 # Usage:
 #   bash sdk/csharp/tools/generate-messages.sh

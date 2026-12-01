@@ -48,7 +48,6 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
-      sdk-csharp: ${{ steps.filter.outputs.sdk-csharp }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -145,13 +144,6 @@ jobs:
             sdk:
               - 'sdk/**'
               - 'proto/**'
-              - '.github/workflows/ci.yml'
-            sdk-csharp:
-              - 'sdk/csharp/**'
-              - 'proto/**'
-              - 'sdk/contract/**'
-              - 'sdk/catalog/**'
-              - 'sdk/ir/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
             # the Dockerfiles and their contexts, the toolchain, the lock files, what only an image copies.
@@ -657,55 +649,6 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
-
-  sdk-csharp:
-    name: "SDK: C# (.NET)"
-    needs: changes
-    if: needs.changes.outputs.sdk-csharp == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The runner's preinstalled .NET 8 SDK (pinned by sdk/csharp/global.json).
-      - name: .NET SDK
-        run: dotnet --info
-      # Pinned protoc for the message types (must match the Google.Protobuf
-      # major line in src/Tokuly.Sdk/Tokuly.Sdk.csproj). No third-party action:
-      # the official release archive is unpacked into the runner temp dir.
-      - name: Install protoc
-        env:
-          PROTOC_VERSION: 36.2
-        run: |
-          curl -sSL -o "$RUNNER_TEMP/protoc.zip" "https://github.com/protocolbuffers/protobuf/releases/download/v${PROTOC_VERSION}/protoc-${PROTOC_VERSION}-linux-x86_64.zip"
-          unzip -q -o "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
-          echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/protoc/bin/protoc" --version
-      # Generated sources are not committed (sdk/csharp/.gitignore): produce
-      # them from sdk/ir + sdk/catalog + proto before building.
-      - name: Generate C# sources
-        run: bash sdk/csharp/tools/generate.sh
-      # If anything generated is committed, the policy regressed: fail.
-      - name: Generated output stays out of git
-        run: |
-          tracked="$(git ls-files 'sdk/csharp/src/Tokuly.Sdk/Generated/')"
-          if [ -n "$tracked" ]; then
-            echo "Generated C# sources must not be committed (see sdk/csharp/README.md)." >&2
-            echo "$tracked" >&2
-            exit 1
-          fi
-      - name: Build
-        working-directory: sdk/csharp
-        run: dotnet build TokulySdk.sln --nologo
-      # Offline: in-process mocks plus the embedded sdk/contract/cases.json and
-      # sdk/catalog/rpcs.json vectors (contract + 123 services / 1156 RPCs).
-      - name: Test (contract and coverage)
-        working-directory: sdk/csharp
-        run: dotnet test TokulySdk.sln --no-build --nologo
-      - name: Quickstart example (offline smoke test)
-        working-directory: sdk/csharp
-        run: dotnet run --no-build --project examples/Quickstart
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

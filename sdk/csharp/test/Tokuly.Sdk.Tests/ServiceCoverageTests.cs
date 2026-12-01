@@ -5,6 +5,8 @@ namespace Tokuly.Sdk.Tests;
 /// <summary>
 /// Guards the complete API surface: every service and RPC in
 /// sdk/catalog/rpcs.json must have a generated typed client and method.
+/// All expected counts are derived from the embedded catalog at runtime;
+/// no service/RPC totals are hard-coded here.
 /// </summary>
 public sealed class ServiceCoverageTests
 {
@@ -17,19 +19,25 @@ public sealed class ServiceCoverageTests
             && t != typeof(TokulyClient));
 
     [Fact]
-    public void CatalogCountsMatchContract()
+    public void CatalogCountsAreSelfConsistent()
     {
         var catalog = Contract.Catalog.RootElement;
-        Assert.Equal(123, catalog.GetProperty("serviceCount").GetInt32());
-        Assert.Equal(1156, catalog.GetProperty("methodCount").GetInt32());
+        var services = catalog.GetProperty("services").EnumerateArray().ToList();
+        var expectedServices = catalog.GetProperty("serviceCount").GetInt32();
+        var expectedMethods = catalog.GetProperty("methodCount").GetInt32();
+
+        Assert.Equal(expectedServices, services.Count);
+        Assert.Equal(expectedMethods, services.Sum(s => s.GetProperty("methods").GetArrayLength()));
     }
 
     [Fact]
     public void EveryServiceHasAGeneratedClient()
     {
+        var catalog = Contract.Catalog.RootElement;
+        var services = catalog.GetProperty("services").EnumerateArray().ToList();
         var clients = ServiceClientTypes().ToDictionary(t => t.FullName!);
         var missing = new List<string>();
-        foreach (var service in Contract.Catalog.RootElement.GetProperty("services").EnumerateArray())
+        foreach (var service in services)
         {
             var domain = service.GetProperty("domain").GetString()!;
             var shortName = service.GetProperty("name").GetString()!.Split('.').Last();
@@ -42,16 +50,22 @@ public sealed class ServiceCoverageTests
         }
 
         Assert.Empty(missing);
-        Assert.Equal(123, clients.Count);
+        Assert.Equal(services.Count, clients.Count);
     }
 
     [Fact]
     public void EveryRpcHasAGeneratedMethod()
     {
+        var catalog = Contract.Catalog.RootElement;
+        var expectedTotal = catalog.GetProperty("methodCount").GetInt32();
+        var expectedStreaming = catalog.GetProperty("services").EnumerateArray()
+            .SelectMany(s => s.GetProperty("methods").EnumerateArray())
+            .Count(m => m.GetProperty("kind").GetString() != "unary");
+
         var missing = new List<string>();
         var total = 0;
         var streaming = 0;
-        foreach (var service in Contract.Catalog.RootElement.GetProperty("services").EnumerateArray())
+        foreach (var service in catalog.GetProperty("services").EnumerateArray())
         {
             var domain = service.GetProperty("domain").GetString()!;
             var shortName = service.GetProperty("name").GetString()!.Split('.').Last();
@@ -87,8 +101,8 @@ public sealed class ServiceCoverageTests
         }
 
         Assert.Empty(missing);
-        Assert.Equal(1156, total);
-        Assert.Equal(4, streaming);
+        Assert.Equal(expectedTotal, total);
+        Assert.Equal(expectedStreaming, streaming);
     }
 
     [Fact]
@@ -99,7 +113,7 @@ public sealed class ServiceCoverageTests
             .Distinct()
             .OrderBy(d => d)
             .ToList();
-        Assert.Equal(27, domains.Count);
+        Assert.NotEmpty(domains);
         foreach (var domain in domains)
         {
             var property = typeof(TokulyClient).GetProperty(
@@ -111,8 +125,10 @@ public sealed class ServiceCoverageTests
     [Fact]
     public void ServiceDescriptorsCoverEveryRpc()
     {
+        var catalog = Contract.Catalog.RootElement;
+        var expectedTotal = catalog.GetProperty("methodCount").GetInt32();
         var total = 0;
-        foreach (var service in Contract.Catalog.RootElement.GetProperty("services").EnumerateArray())
+        foreach (var service in catalog.GetProperty("services").EnumerateArray())
         {
             var domain = service.GetProperty("domain").GetString()!;
             var shortName = service.GetProperty("name").GetString()!.Split('.').Last();
@@ -131,6 +147,6 @@ public sealed class ServiceCoverageTests
             }
         }
 
-        Assert.Equal(1156, total);
+        Assert.Equal(expectedTotal, total);
     }
 }

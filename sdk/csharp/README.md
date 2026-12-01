@@ -142,7 +142,7 @@ inconsistent, or if a request/response type is missing from the IR. `dotnet
 build` fails with instructions when `Generated/` is absent, so a missing
 generation step cannot surface as hundreds of missing-type errors.
 
-CI (`sdk-csharp` in `.github/workflows/ci.yml`) installs a pinned protoc,
+CI (`.github/workflows/sdk-csharp.yml`) installs a pinned protoc,
 runs `tools/generate.sh`, verifies no generated file is tracked by git,
 then builds, tests, and runs the offline example.
 

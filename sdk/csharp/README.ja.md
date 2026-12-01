@@ -141,7 +141,7 @@ bash sdk/csharp/tools/generate-messages.sh      # protobuf メッセージ (prot
 `Generated/` が無い状態で `dotnet build` すると手順付きのエラーで失敗する
 ため、生成忘れが大量の型不足エラーとして現れることはありません。
 
-CI (`.github/workflows/ci.yml` の `sdk-csharp`) は固定バージョンの protoc
+CI (`.github/workflows/sdk-csharp.yml`) は固定バージョンの protoc
 を入れ、`tools/generate.sh` 実行後に生成ファイルが git 管理されていない
 ことを確認してからビルド・テスト・オフライン example を実行します。
 
