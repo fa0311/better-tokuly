@@ -1,13 +1,16 @@
 # Tokuly SDK 共通方針
 
-このディレクトリには、Tokuly API を外部アプリケーションから使うための言語別 SDK を置きます。各 SDK はアプリ本体 (`apps/*`) や generated protobuf コードへ依存せず、Connect RPC の公開 API に対する小さなクライアントとして実装します。
+このディレクトリには、Tokuly API を外部アプリケーションから使うための言語別 SDK を置きます。各 SDK はアプリ本体 (`apps/*`) には依存せず、Connect RPC の公開 API に対するクライアントとして実装します。
 
-## MVP の範囲
+## API coverage
 
-- Connect RPC の unary JSON API を対象にします。
-- streaming RPC、protobuf binary encoding、自動コード生成、OAuth クライアント、リトライ/再送の高度なポリシーは MVP の対象外です。
-- 全 SDK が少なくとも `tokuly.identity.v1.AuthService/GetAuthCapabilities` を呼べることを共通の動作確認にします。
-- それ以外の convenience method は、proto のスキーマを大きく写しすぎない範囲で言語ごとに追加します。
+SDK は一部の代表的な RPC だけでなく、`proto/tokuly` に定義された API surface 全体を対象にします。
+
+- `sdk/catalog/rpcs.json` を proto から生成し、全 service / 全 RPC の唯一のカタログとして使います。
+- 各 SDK はカタログにあるすべての unary RPC を、低レベル API の escape hatch だけでなく、言語らしい service/method API から呼べるようにします。
+- method wrapper はカタログから生成します。1150件以上ある RPCを手書きで拾いません。
+- server streaming RPC もカタログで抜け漏れなく管理します。言語の stream API でサポートするのが理想ですが、未対応の場合は呼び出し時に明示的な unsupported error を返し、存在自体を隠しません。
+- protobuf binary encoding、自動 refresh token rotation、複雑な retry policy は共通必須ではありません。
 
 ## API 呼び出しの共通ルール
 
@@ -17,6 +20,10 @@
 - access token が設定されているときは `Authorization: Bearer <token>` を送ります。
 - token は固定文字列または token provider で渡せるようにします。MVP では SDK 自身が refresh token rotation を行わず、必要なら provider 側で更新します。
 - base URL、timeout、client/platform 名を設定できるようにします。
+
+## 型の方針
+
+言語の protobuf エコシステムが十分なら generated protobuf type を使います。そうでない言語でも、protoJSON object を受け取る generated method wrapper で全 RPC surface を先に覆います。どちらの場合も、ユーザーが service 名や method 名を手書きしなくても済むようにします。
 
 ## エラーの共通ルール
 
@@ -36,8 +43,9 @@ Connect error response は通常のレスポンスとして返さず、その言
 ```text
 sdk/<language>/
   README.md        # 日本語。install/build/test、最小例、制約を書く
-  examples/        # 最小の呼び出し例
-  src/ or lib/     # SDK本体。generated protobuf は置かない
+  examples/        # 呼び出し例
+  src/ or lib/     # SDK本体
+  generated/       # カタログや protobuf から生成したコード（必要な場合）
   test(s)/         # 実ネットワークを使わない mock-server/unit test
 ```
 
@@ -45,11 +53,11 @@ sdk/<language>/
 
 ## 参照実装
 
-最初の参照実装は TypeScript SDK (`sdk/typescript`) とします。`@tokuly/api` はアプリ内部向けの generated protobuf 依存が強いため、そのまま外部 SDK としては再利用しません。一方で、service 名・method 名・protoJSON の語彙は `@tokuly/api` と同じになるようにします。
+最初の参照実装は TypeScript SDK (`sdk/typescript`) とします。TypeScript では generated protobuf 情報を使った型付けを優先し、他言語では各言語の protobuf エコシステムに合わせます。transport・error の意味論は言語間で揃えます。
 
 ## バージョニング
 
-各言語 SDK は `0.x` から始めます。`0.x` の間は言語ごとの API を必要に応じて変更してよいものの、wire protocol とエラー保持ルールはこの文書に合わせます。安定版にするときは公開 API・対応する Tokuly proto revision・minimum language runtime を README に明記します。
+各言語 SDK は `0.x` から始めます。`0.x` の間は言語ごとの API を必要に応じて変更してよいものの、wire protocol、全RPC coverage、エラー保持ルールはこの文書に合わせます。安定版にするときは公開 API・対応する Tokuly proto revision・minimum language runtime を README に明記します。
 
 ## contract test
 
@@ -60,3 +68,4 @@ sdk/<language>/
 - protoJSON lowerCamelCase を保持する
 - success body を decode できる
 - error の status/code/message/details/reason を保持する
+- generated wrapper が catalog の全 unary RPC をカバーする
