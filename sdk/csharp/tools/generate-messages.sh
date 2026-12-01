@@ -38,6 +38,8 @@ VALIDATE_INCLUDE="sdk/csharp/tools/third_party"
 
 PROTOS="$(cd "$REPO_ROOT" && find proto -name '*.proto' | sort)"
 cd "$REPO_ROOT"
+# protoc does not create its output directory.
+mkdir -p "$OUT"
 # shellcheck disable=SC2086
 protoc \
   -I proto \
