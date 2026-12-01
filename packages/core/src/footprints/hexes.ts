@@ -5,20 +5,7 @@ import {
   getResolution,
   isValidCell,
 } from "h3-js";
-/**
- * The little of GeoJSON the fog needs, defined here so every app can pass it
- * to its own map view without sharing the web app's types.
- */
-export type GeoRing = [number, number][];
-export interface GeoFeature<G> {
-  type: "Feature";
-  properties: Record<string, unknown>;
-  geometry: G;
-}
-export interface GeoFeatures<G> {
-  type: "FeatureCollection";
-  features: GeoFeature<G>[];
-}
+import type { GeoFeature, GeoFeatures, GeoRing } from "../map/geojson";
 
 export interface FootprintView {
   /** south, west, north, east of the area to ask for (wider than the screen). */

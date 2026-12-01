@@ -1,5 +1,6 @@
 import type { LayerSpecification, LngLatBoundsLike, MapMouseEvent } from "maplibre-gl";
 import { Marker } from "maplibre-gl";
+import type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "@tokuly/core/map";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { dopamineFactor } from "#/lib/appearance";
@@ -39,25 +40,7 @@ export function MapFrame({
   );
 }
 
-/** A ring of `[lng, lat]` positions. */
-export type GeoRing = [number, number][];
-
-/** The few GeoJSON shapes the app draws, spelled out (the full GeoJSON typings are not a dependency). */
-export type GeoGeometry =
-  | { type: "Polygon"; coordinates: GeoRing[] }
-  | { type: "MultiPolygon"; coordinates: GeoRing[][] }
-  | { type: "LineString"; coordinates: GeoRing };
-
-export interface GeoFeature<G extends GeoGeometry = GeoGeometry> {
-  type: "Feature";
-  properties: Record<string, unknown>;
-  geometry: G;
-}
-
-export interface GeoFeatures<G extends GeoGeometry = GeoGeometry> {
-  type: "FeatureCollection";
-  features: GeoFeature<G>[];
-}
+export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing };
 
 /** What a `<GeoLayer>` draws. */
 export type GeoData = GeoFeature | GeoFeatures;

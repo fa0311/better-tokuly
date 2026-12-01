@@ -12,9 +12,6 @@ export {
   type FootprintView,
   fogShapes,
   footprintViewAround,
-  type GeoFeature,
-  type GeoFeatures,
-  type GeoRing,
   snappedFootprintView,
 } from "./hexes";
 export {
