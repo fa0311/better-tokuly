@@ -35,6 +35,8 @@ public final class TokulyClientTest {
     run("invalid success JSON becomes an IOException", TokulyClientTest::invalidSuccessJson);
     run("the token provider is asked on every call", TokulyClientTest::tokenProviderPerCall);
     run("a blank token sends no Authorization header", TokulyClientTest::blankToken);
+    run("generated unary wrapper calls the full RPC path", TokulyClientTest::generatedUnary);
+    run("generated server streaming wrapper decodes Connect JSON frames", TokulyClientTest::generatedStreaming);
 
     System.out.println();
     System.out.println(passed + " passed, " + failed + " failed");
@@ -205,7 +207,58 @@ public final class TokulyClientTest {
     }
   }
 
+
+  private static void generatedUnary() throws Exception {
+    try (MockServer server = new MockServer()) {
+      server.respond(200, Map.of("content-type", "application/json"),
+          "{\"available\":true,\"normalized\":\"alice\"}");
+      TokulyClient client = TokulyClient.builder(server.baseUrl()).build();
+
+      Map<String, Object> result = client.generated().identityV1().authService()
+          .checkHandle(mapOf("handle", "Alice"));
+
+      eq(true, result.get("available"), "available");
+      eq("/tokuly.identity.v1.AuthService/CheckHandle", server.lastRequest().path, "path");
+      eq(mapOf("handle", "Alice"), Json.parseObject(server.lastRequest().body), "body");
+    }
+  }
+
+  private static void generatedStreaming() throws Exception {
+    try (MockServer server = new MockServer()) {
+      String body = frame("{\"n\":1}", false) + frame("{\"n\":2}", false) + frame("{}", true);
+      server.respond(200, Map.of("content-type", "application/connect+json"), body);
+      TokulyClient client = TokulyClient.builder(server.baseUrl()).build();
+
+      try (ConnectStream stream = client.generated().geoV1().locationService()
+          .watchFriendLocations(mapOf())) {
+        eq(1L, stream.next().get("n"), "first frame");
+        eq(2L, stream.next().get("n"), "second frame");
+        eq(null, stream.next(), "end of stream");
+      }
+
+      Captured request = server.lastRequest();
+      eq("/tokuly.geo.v1.LocationService/WatchFriendLocations", request.path, "path");
+      startsWith("application/connect+json", request.header("content-type"), "content-type");
+      eq("{}", request.body.substring(5), "framed request payload");
+    }
+  }
+
+  private static String frame(String payload, boolean end) {
+    int length = payload.length();
+    return new String(new char[] {
+        (char) (end ? 2 : 0),
+        (char) ((length >>> 24) & 0xff),
+        (char) ((length >>> 16) & 0xff),
+        (char) ((length >>> 8) & 0xff),
+        (char) (length & 0xff)
+    }) + payload;
+  }
+
   // ───────────────────────── helpers ─────────────────────────
+
+  private static Map<String, Object> mapOf() {
+    return new LinkedHashMap<>();
+  }
 
   private static Map<String, Object> mapOf(String key, Object value) {
     Map<String, Object> map = new LinkedHashMap<>();

@@ -1,27 +1,13 @@
-package dev.tokuly.sdk.examples;
-
-import dev.tokuly.sdk.AuthCapabilities;
-import dev.tokuly.sdk.CheckHandleResult;
 import dev.tokuly.sdk.TokulyClient;
+import java.util.Map;
 
-/** Asks an unauthenticated server what it supports, then checks a handle. */
 public final class GetAuthCapabilities {
-  private GetAuthCapabilities() {}
-
   public static void main(String[] args) throws Exception {
-    String baseUrl =
-        System.getenv().getOrDefault("TOKULY_BASE_URL", "http://localhost:8080");
-    String token = System.getenv("TOKULY_ACCESS_TOKEN");
-
-    TokulyClient client = TokulyClient.builder(baseUrl).accessToken(token).build();
-
-    AuthCapabilities capabilities = client.getAuthCapabilities();
-    System.out.println("passkeys available: " + capabilities.passkeysAvailable());
-
-    CheckHandleResult handle = client.checkHandle("tokuly");
-    System.out.println(
-        "handle tokuly: available=" + handle.available()
-            + " normalized=" + handle.normalized()
-            + " reason=" + handle.reason());
+    String baseUrl = System.getenv().getOrDefault("TOKULY_BASE_URL", "http://127.0.0.1:8080");
+    TokulyClient client = TokulyClient.builder(baseUrl)
+        .accessToken(System.getenv("TOKULY_ACCESS_TOKEN"))
+        .client("java-example")
+        .build();
+    System.out.println(client.generated().identityV1().authService().getAuthCapabilities(Map.of()));
   }
 }

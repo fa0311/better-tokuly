@@ -1,6 +1,8 @@
 package dev.tokuly.sdk;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -124,6 +126,65 @@ public final class TokulyClient {
       throw new IOException(
           "Tokuly answered " + service + "/" + method + " with invalid JSON: " + e.getMessage(), e);
     }
+  }
+
+
+  /**
+   * Starts a server-streaming RPC using Connect JSON frames. The request is one
+   * framed JSON message, as Connect requires.
+   */
+  public ConnectStream callStream(String service, String method, Object request)
+      throws IOException, InterruptedException {
+    if (service == null || !SERVICE.matcher(service).matches()) {
+      throw new IllegalArgumentException("Invalid proto service name: " + service);
+    }
+    if (method == null || !METHOD.matcher(method).matches()) {
+      throw new IllegalArgumentException("Invalid proto method name: " + method);
+    }
+    byte[] json = (request == null ? "{}" : Json.write(request)).getBytes(StandardCharsets.UTF_8);
+    ByteArrayOutputStream frame = new ByteArrayOutputStream(5 + json.length);
+    frame.write(0);
+    frame.write((json.length >>> 24) & 0xff);
+    frame.write((json.length >>> 16) & 0xff);
+    frame.write((json.length >>> 8) & 0xff);
+    frame.write(json.length & 0xff);
+    frame.write(json, 0, json.length);
+
+    HttpRequest.Builder httpRequest =
+        HttpRequest.newBuilder(URI.create(baseUrl + "/" + service + "/" + method))
+            .timeout(timeout)
+            .header("content-type", "application/connect+json")
+            .header("accept", "application/connect+json")
+            .header("connect-protocol-version", "1")
+            .POST(HttpRequest.BodyPublishers.ofByteArray(frame.toByteArray()));
+    if (clientHeader != null && !clientHeader.isBlank()) {
+      httpRequest.header("x-tokuly-client", clientHeader);
+    }
+    for (Map.Entry<String, String> header : extraHeaders.entrySet()) {
+      httpRequest.setHeader(header.getKey(), header.getValue());
+    }
+    String token = tokenProvider == null ? null : tokenProvider.getAccessToken();
+    if (token != null && !token.isBlank()) {
+      httpRequest.header("authorization", "Bearer " + token);
+    }
+
+    HttpResponse<InputStream> response =
+        http.send(httpRequest.build(), HttpResponse.BodyHandlers.ofInputStream());
+    int status = response.statusCode();
+    if (status < 200 || status >= 300) {
+      String responseBody;
+      try (InputStream body = response.body()) {
+        responseBody = new String(body.readAllBytes(), StandardCharsets.UTF_8);
+      }
+      throw TokulyApiException.fromResponse(status, response.headers().map(), responseBody);
+    }
+    return new ConnectStream(response.body());
+  }
+
+
+  /** Returns generated wrappers for every service in `proto/tokuly`. */
+  public GeneratedServices generated() {
+    return new GeneratedServices(this);
   }
 
   /**
