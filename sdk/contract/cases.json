@@ -13,8 +13,14 @@
       },
       "response": {
         "status": 200,
-        "headers": { "content-type": "application/json" },
-        "body": { "capabilities": { "passkeysAvailable": true } }
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "capabilities": {
+            "passkeysAvailable": true
+          }
+        }
       },
       "expect": {
         "kind": "success",
@@ -48,7 +54,9 @@
       },
       "response": {
         "status": 200,
-        "headers": { "content-type": "application/json" },
+        "headers": {
+          "content-type": "application/json"
+        },
         "body": {
           "accessToken": "access-token",
           "refreshToken": "refresh-token",
@@ -56,7 +64,9 @@
           "sessionId": "session-1"
         }
       },
-      "expect": { "kind": "success" }
+      "expect": {
+        "kind": "success"
+      }
     },
     {
       "id": "update-space-well-known-types",
@@ -68,7 +78,10 @@
         "body": {
           "spaceId": "space-1",
           "title": "勉強会",
-          "tags": ["study", "friends"],
+          "tags": [
+            "study",
+            "friends"
+          ],
           "setTags": true,
           "audience": "SPACE_AUDIENCE_FRIENDS",
           "scheduledAt": "2026-12-01T10:00:00Z"
@@ -76,10 +89,14 @@
       },
       "response": {
         "status": 200,
-        "headers": { "content-type": "application/json" },
+        "headers": {
+          "content-type": "application/json"
+        },
         "body": {}
       },
-      "expect": { "kind": "success" }
+      "expect": {
+        "kind": "success"
+      }
     },
     {
       "id": "follow-prefs-int64",
@@ -97,10 +114,14 @@
       },
       "response": {
         "status": 200,
-        "headers": { "content-type": "application/json" },
+        "headers": {
+          "content-type": "application/json"
+        },
         "body": {}
       },
-      "expect": { "kind": "success" }
+      "expect": {
+        "kind": "success"
+      }
     },
     {
       "id": "cut-out-subject-bytes",
@@ -109,14 +130,20 @@
         "service": "tokuly.stamp.v1.StampLibraryService",
         "method": "CutOutSubject",
         "path": "/tokuly.stamp.v1.StampLibraryService/CutOutSubject",
-        "body": { "image": "AQID" }
+        "body": {
+          "image": "AQID"
+        }
       },
       "response": {
         "status": 200,
-        "headers": { "content-type": "application/json" },
+        "headers": {
+          "content-type": "application/json"
+        },
         "body": {}
       },
-      "expect": { "kind": "success" }
+      "expect": {
+        "kind": "success"
+      }
     },
     {
       "id": "block-sender-oneof",
@@ -125,14 +152,20 @@
         "service": "tokuly.ask.v1.QuestionBoxService",
         "method": "BlockSender",
         "path": "/tokuly.ask.v1.QuestionBoxService/BlockSender",
-        "body": { "questionId": "question-1" }
+        "body": {
+          "questionId": "question-1"
+        }
       },
       "response": {
         "status": 200,
-        "headers": { "content-type": "application/json" },
+        "headers": {
+          "content-type": "application/json"
+        },
         "body": {}
       },
-      "expect": { "kind": "success" }
+      "expect": {
+        "kind": "success"
+      }
     },
     {
       "id": "connect-error",
@@ -141,7 +174,9 @@
         "service": "tokuly.identity.v1.AuthService",
         "method": "CheckHandle",
         "path": "/tokuly.identity.v1.AuthService/CheckHandle",
-        "body": { "handle": "rate-limited" }
+        "body": {
+          "handle": "rate-limited"
+        }
       },
       "response": {
         "status": 429,
@@ -153,7 +188,10 @@
           "code": "resource_exhausted",
           "message": "too many handle checks",
           "details": [
-            { "type": "tokuly.common.v1.ErrorReason", "value": "RATE_LIMITED" }
+            {
+              "type": "google.protobuf.StringValue",
+              "value": "RATE_LIMITED"
+            }
           ]
         }
       },
@@ -170,16 +208,24 @@
       "description": "A non-JSON gateway error keeps the HTTP status and raw body.",
       "request": {
         "service": "tokuly.identity.v1.AuthService",
-        "method": "CheckHandle",
-        "path": "/tokuly.identity.v1.AuthService/CheckHandle",
-        "body": { "handle": "gateway-error" }
+        "method": "VerifyEmail",
+        "path": "/tokuly.identity.v1.AuthService/VerifyEmail",
+        "body": {
+          "token": "gateway-error"
+        }
       },
       "response": {
         "status": 502,
-        "headers": { "content-type": "text/plain" },
+        "headers": {
+          "content-type": "text/plain"
+        },
         "bodyText": "bad gateway"
       },
-      "expect": { "kind": "error", "status": 502, "rawBody": "bad gateway" }
+      "expect": {
+        "kind": "error",
+        "status": 502,
+        "rawBody": "bad gateway"
+      }
     },
     {
       "id": "watch-friend-locations-stream",
@@ -193,11 +239,21 @@
       },
       "response": {
         "status": 200,
-        "headers": { "content-type": "application/connect+json" },
+        "headers": {
+          "content-type": "application/connect+json"
+        },
         "stream": {
           "messages": [
-            { "friendLocation": { "user": { "id": "user-1" } } },
-            { "friendLocation": { "user": { "id": "user-2" } } }
+            {
+              "location": {
+                "userId": "user-1"
+              }
+            },
+            {
+              "location": {
+                "userId": "user-2"
+              }
+            }
           ],
           "end": {}
         }
@@ -218,12 +274,16 @@
         "service": "tokuly.geo.v1.LocationService",
         "method": "WatchLiveShare",
         "path": "/tokuly.geo.v1.LocationService/WatchLiveShare",
-        "body": { "token": "expired-token" },
+        "body": {
+          "token": "expired-token"
+        },
         "contentType": "application/connect+json"
       },
       "response": {
         "status": 200,
-        "headers": { "content-type": "application/connect+json" },
+        "headers": {
+          "content-type": "application/connect+json"
+        },
         "stream": {
           "messages": [],
           "end": {

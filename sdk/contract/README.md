@@ -5,7 +5,7 @@
 ## files
 
 - `cases.json` — unary / error / server streaming の test vector
-- `mock-server.mjs` — Node.js の reference mock server
+- `mock-server.mjs` — `@connectrpc/connect-node` と generated protobuf schema を使う reference mock server
 - `validate.mjs` — cases が `sdk/ir/api.json` と矛盾しないか検査
 - `contract.test.mjs` — mock server の self test
 
@@ -31,6 +31,25 @@ cases は少なくとも次をカバーします。
 ## validate / test
 
 ```bash
-node sdk/contract/validate.mjs
-node --test sdk/contract/contract.test.mjs sdk/catalog/catalog.test.mjs sdk/ir/ir.test.mjs
+cd sdk/typescript && pnpm install --frozen-lockfile
+cd ../contract && pnpm install --frozen-lockfile
+pnpm validate
+node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
+```
+
+## English
+
+This directory contains language-neutral contract vectors and a reference mock server for SDK wire-behavior tests.
+
+The mock server uses `@connectrpc/connect-node` and protobuf-es generated schemas. It does not implement Connect framing or serialization by hand. The only deliberate bypass is the non-compliant gateway case, which simulates a proxy returning a plain non-JSON error before Connect traffic reaches the server.
+
+The vectors cover unary success, authentication and Connect headers, protoJSON lowerCamelCase names, nested messages, enums, repeated fields, int64, bytes, timestamps, oneof, Connect errors, non-JSON gateway errors, server-streaming success, and server-streaming end errors.
+
+Validate and test with:
+
+```bash
+cd sdk/typescript && pnpm install --frozen-lockfile
+cd ../contract && pnpm install --frozen-lockfile
+pnpm validate
+node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
 ```

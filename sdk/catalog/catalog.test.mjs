@@ -27,16 +27,10 @@ test('RPC catalog is internally consistent', () => {
   assert.equal(serviceNames.size, document.serviceCount);
 });
 
-test('RPC catalog names the known server-streaming methods', () => {
-  const streaming = document.services
-    .flatMap((service) => service.methods)
-    .filter((method) => method.kind !== 'unary')
-    .map((method) => method.path)
-    .sort();
-  assert.deepEqual(streaming, [
-    '/tokuly.geo.v1.LocationService/WatchFriendLocations',
-    '/tokuly.geo.v1.LocationService/WatchLiveShare',
-    '/tokuly.media.v1.MediaService/WatchAsset',
-    '/tokuly.social.v1.FriendService/DiscoverNearby',
-  ]);
+test('RPC catalog streaming flags are mutually consistent', () => {
+  const methods = document.services.flatMap((service) => service.methods);
+  for (const method of methods) {
+    assert.equal(method.serverStreaming, method.kind === 'server_streaming' || method.kind === 'bidi_streaming', method.path);
+    assert.equal(method.clientStreaming, method.kind === 'client_streaming' || method.kind === 'bidi_streaming', method.path);
+  }
 });

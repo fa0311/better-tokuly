@@ -1,137 +1,193 @@
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { equals, fromJson, toJson } from '@bufbuild/protobuf';
+import { StringValueSchema } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { connectNodeAdapter } from '@connectrpc/connect-node';
+import * as sdk from '../typescript/src/index.ts';
 
 export async function loadCases(path = new URL('./cases.json', import.meta.url)) {
   return JSON.parse(await readFile(path, 'utf8'));
 }
 
-function sameJson(a, b) {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== typeof b || a === null || b === null) return false;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) &&
-      a.length === b.length && a.every((value, index) => sameJson(value, b[index]));
+function serviceDescriptors() {
+  const services = new Map();
+  for (const domain of Object.values(sdk)) {
+    if (typeof domain !== 'object' || domain === null) continue;
+    for (const value of Object.values(domain)) {
+      if (typeof value === 'object' && value !== null && value.kind === 'service') {
+        services.set(value.typeName, value);
+      }
+    }
   }
-  if (typeof a === 'object') {
-    const aKeys = Object.keys(a);
-    const bKeys = Object.keys(b);
-    return aKeys.length === bKeys.length &&
-      aKeys.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
+  return services;
+}
+
+function findMethod(services, serviceName, methodName) {
+  const service = services.get(serviceName);
+  if (!service) throw new Error(`unknown service ${serviceName}`);
+  const method = Object.values(service.method).find((candidate) => candidate.name === methodName);
+  if (!method) throw new Error(`unknown method ${serviceName}/${methodName}`);
+  return method;
+}
+
+function headersObject(headers) {
+  return Object.fromEntries(headers.entries());
+}
+
+function pathOf(url) {
+  return new URL(url, 'http://contract.invalid').pathname;
+}
+
+function connectCode(name) {
+  for (const [key, value] of Object.entries(Code)) {
+    if (typeof value !== 'number') continue;
+    const snake = key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`).replace(/^_/, '');
+    if (snake === name) return value;
   }
-  return false;
+  throw new Error(`unknown Connect error code ${name}`);
+}
+
+function outgoingDetails(details = []) {
+  return details.map((detail) => {
+    if (detail.type === 'google.protobuf.StringValue') {
+      return { desc: StringValueSchema, value: { value: detail.value } };
+    }
+    throw new Error(`unsupported contract detail type ${detail.type}`);
+  });
+}
+
+function contractError(body, headers = {}) {
+  return new ConnectError(
+    body.message ?? '',
+    connectCode(body.code ?? 'unknown'),
+    headers,
+    outgoingDetails(body.details),
+  );
 }
 
 async function readBody(request) {
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
-  const bytes = Buffer.concat(chunks);
-  const contentType = request.headers['content-type'] ?? '';
-  if (contentType.includes('application/connect+json')) {
-    if (bytes.length < 5) return { text: bytes.toString('base64'), json: undefined, framed: true };
-    const flags = bytes[0];
-    const length = bytes.readUInt32BE(1);
-    const payload = bytes.subarray(5, 5 + length);
-    try {
-      return {
-        text: bytes.toString('base64'),
-        json: JSON.parse(payload.length ? payload.toString('utf8') : '{}'),
-        framed: true,
-        flags,
-      };
-    } catch {
-      return { text: bytes.toString('base64'), json: undefined, framed: true, flags };
-    }
-  }
-  const text = bytes.toString('utf8');
-  if (!text) return { text, json: null, framed: false };
-  try {
-    return { text, json: JSON.parse(text), framed: false };
-  } catch {
-    return { text, json: undefined, framed: false };
-  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
-function writeJson(response, status, body, headers = {}) {
-  response.writeHead(status, {
-    'content-type': 'application/json',
-    ...headers,
+function recordUnary(requests, method, request, context) {
+  requests.push({
+    method: context.requestMethod,
+    path: pathOf(context.url),
+    headers: headersObject(context.requestHeader),
+    body: toJson(method.input, request),
+    streaming: method.methodKind !== 'unary',
   });
-  response.end(JSON.stringify(body));
-}
-
-function frame(value, end = false) {
-  const payload = Buffer.from(JSON.stringify(value), 'utf8');
-  const header = Buffer.alloc(5);
-  header[0] = end ? 2 : 0;
-  header.writeUInt32BE(payload.length, 1);
-  return Buffer.concat([header, payload]);
-}
-
-function writeStream(response, status, stream, headers = {}) {
-  response.writeHead(status, {
-    'content-type': 'application/connect+json',
-    ...headers,
-  });
-  for (const message of stream.messages ?? []) {
-    response.write(frame(message));
-  }
-  response.end(frame(stream.end ?? {}, true));
 }
 
 export function createContractServer(document) {
   const requests = [];
   const cases = document.cases ?? [];
+  const services = serviceDescriptors();
+  const methods = new Map();
+
+  for (const item of cases) {
+    const key = `${item.request.service}/${item.request.method}`;
+    if (!methods.has(key)) {
+      methods.set(key, {
+        desc: findMethod(services, item.request.service, item.request.method),
+        cases: [],
+      });
+    }
+    methods.get(key).cases.push(item);
+  }
+
+  function selectCase(entry, request) {
+    return entry.cases.find((item) =>
+      equals(entry.desc.input, request, fromJson(entry.desc.input, item.request.body ?? {}))
+    );
+  }
+
+  function routes(router) {
+    for (const entry of methods.values()) {
+      if (entry.desc.methodKind === 'unary') {
+        router.rpc(entry.desc, (request, context) => {
+          recordUnary(requests, entry.desc, request, context);
+          const found = selectCase(entry, request);
+          if (!found) {
+            throw new ConnectError(
+              `no contract case for ${entry.desc.parent.typeName}/${entry.desc.name}`,
+              Code.NotFound,
+            );
+          }
+          if (found.response.body?.code) {
+            throw contractError(found.response.body, found.response.headers ?? {});
+          }
+          return fromJson(entry.desc.output, found.response.body ?? {});
+        });
+      } else if (entry.desc.methodKind === 'server_streaming') {
+        router.rpc(entry.desc, (request, context) => {
+          recordUnary(requests, entry.desc, request, context);
+          const found = selectCase(entry, request);
+          if (!found) {
+            throw new ConnectError(
+              `no contract case for ${entry.desc.parent.typeName}/${entry.desc.name}`,
+              Code.NotFound,
+            );
+          }
+          const stream = found.response.stream;
+          if (!stream) {
+            throw new ConnectError('contract case is not streaming', Code.Internal);
+          }
+          return (async function* () {
+            for (const message of stream.messages ?? []) {
+              yield fromJson(entry.desc.output, message);
+            }
+            if (stream.end?.error) {
+              throw contractError(stream.end.error, found.response.headers ?? {});
+            }
+          })();
+        });
+      }
+    }
+  }
+
+  const adapter = connectNodeAdapter({ routes });
+  const nonJsonCases = cases.filter((item) => Object.hasOwn(item.response, 'bodyText'));
 
   return http.createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://contract.invalid');
-    const body = await readBody(request);
 
     if (url.pathname === '/__contract/requests' && request.method === 'GET') {
-      writeJson(response, 200, { requests });
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ requests }));
       return;
     }
     if (url.pathname === '/__contract/reset' && request.method === 'POST') {
       requests.length = 0;
-      writeJson(response, 200, {});
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{}');
       return;
     }
 
-    requests.push({
-      method: request.method,
-      path: url.pathname,
-      headers: request.headers,
-      body: body.json,
-      rawBody: body.text,
-      framed: body.framed,
-      frameFlags: body.flags,
-    });
-
-    const found = cases.find((item) =>
-      item.request.path === url.pathname && sameJson(item.request.body ?? {}, body.json ?? {})
-    );
-
-    if (!found) {
-      writeJson(response, 404, {
-        code: 'not_found',
-        message: `no contract case for ${request.method} ${url.pathname}`,
+    // A gateway/proxy can violate the Connect protocol. This intentionally small
+    // bypass is not a Connect implementation; compliant RPC traffic is handled by
+    // connect-node below.
+    const nonJson = nonJsonCases.find((item) => item.request.path === url.pathname);
+    if (nonJson) {
+      const rawBody = await readBody(request);
+      requests.push({
+        method: request.method,
+        path: url.pathname,
+        headers: request.headers,
+        body: rawBody ? JSON.parse(rawBody) : {},
+        rawBody,
+        nonCompliantResponse: true,
       });
+      response.writeHead(nonJson.response.status, nonJson.response.headers ?? {});
+      response.end(nonJson.response.bodyText);
       return;
     }
 
-    const headers = Object.fromEntries(
-      Object.entries(found.response.headers ?? {}).map(([key, value]) => [key.toLowerCase(), value])
-    );
-    if (found.response.stream) {
-      writeStream(response, found.response.status, found.response.stream, headers);
-      return;
-    }
-    response.writeHead(found.response.status, headers);
-    if (Object.hasOwn(found.response, 'bodyText')) {
-      response.end(found.response.bodyText);
-    } else {
-      response.end(JSON.stringify(found.response.body ?? {}));
-    }
+    adapter(request, response);
   });
 }
 

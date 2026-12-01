@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """Generate the language-neutral SDK IR from buf's FileDescriptorSet.
 
-This script intentionally does not parse .proto source text. The descriptor set
-is the compiler-validated protobuf representation and is the single input.
+This script intentionally does not parse .proto source text or depend on a
+Python protobuf runtime. `buf` emits both the binary descriptor set and its
+protoJSON rendering; the protoJSON is transformed with only the standard
+library.
 """
 from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
-
-from google.protobuf import descriptor_pb2
 
 ROOT = Path(__file__).resolve().parents[2]
 IR_DIR = ROOT / "sdk" / "ir"
@@ -21,98 +22,130 @@ DESCRIPTOR = IR_DIR / "descriptors.bin"
 API_JSON = IR_DIR / "api.json"
 RPCS_JSON = CATALOG_DIR / "rpcs.json"
 
-FIELD_TYPES = {
-    descriptor_pb2.FieldDescriptorProto.TYPE_DOUBLE: "double",
-    descriptor_pb2.FieldDescriptorProto.TYPE_FLOAT: "float",
-    descriptor_pb2.FieldDescriptorProto.TYPE_INT64: "int64",
-    descriptor_pb2.FieldDescriptorProto.TYPE_UINT64: "uint64",
-    descriptor_pb2.FieldDescriptorProto.TYPE_INT32: "int32",
-    descriptor_pb2.FieldDescriptorProto.TYPE_FIXED64: "fixed64",
-    descriptor_pb2.FieldDescriptorProto.TYPE_FIXED32: "fixed32",
-    descriptor_pb2.FieldDescriptorProto.TYPE_BOOL: "bool",
-    descriptor_pb2.FieldDescriptorProto.TYPE_STRING: "string",
-    descriptor_pb2.FieldDescriptorProto.TYPE_GROUP: "group",
-    descriptor_pb2.FieldDescriptorProto.TYPE_MESSAGE: "message",
-    descriptor_pb2.FieldDescriptorProto.TYPE_BYTES: "bytes",
-    descriptor_pb2.FieldDescriptorProto.TYPE_UINT32: "uint32",
-    descriptor_pb2.FieldDescriptorProto.TYPE_ENUM: "enum",
-    descriptor_pb2.FieldDescriptorProto.TYPE_SFIXED32: "sfixed32",
-    descriptor_pb2.FieldDescriptorProto.TYPE_SFIXED64: "sfixed64",
-    descriptor_pb2.FieldDescriptorProto.TYPE_SINT32: "sint32",
-    descriptor_pb2.FieldDescriptorProto.TYPE_SINT64: "sint64",
-}
-
-LABELS = {
-    descriptor_pb2.FieldDescriptorProto.LABEL_OPTIONAL: "optional",
-    descriptor_pb2.FieldDescriptorProto.LABEL_REQUIRED: "required",
-    descriptor_pb2.FieldDescriptorProto.LABEL_REPEATED: "repeated",
-}
-
 
 def lower_camel(name: str) -> str:
     head, *tail = name.split("_")
     return head + "".join(part[:1].upper() + part[1:] for part in tail)
 
 
-def rebuild_descriptors() -> bytes:
+def buf() -> str:
+    return shutil.which("buf") or "buf"
+
+
+def rebuild_descriptors() -> tuple[dict, bytes]:
     IR_DIR.mkdir(parents=True, exist_ok=True)
     subprocess.run(
-        [shutil.which("buf") or "buf", "build", "--as-file-descriptor-set", "-o", str(DESCRIPTOR), "."],
+        [
+            buf(),
+            "build",
+            "--as-file-descriptor-set",
+            "--exclude-source-info",
+            "-o",
+            str(DESCRIPTOR),
+            ".",
+        ],
         cwd=ROOT,
         check=True,
     )
-    return DESCRIPTOR.read_bytes()
+    with tempfile.NamedTemporaryFile(suffix=".json") as output:
+        subprocess.run(
+            [
+                buf(),
+                "build",
+                "--as-file-descriptor-set",
+                "--exclude-source-info",
+                "-o",
+                f"{output.name}#format=json",
+                ".",
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+        return json.loads(output.read().decode()), DESCRIPTOR.read_bytes()
 
 
-def load_descriptors() -> tuple[descriptor_pb2.FileDescriptorSet, bytes]:
-    raw = DESCRIPTOR.read_bytes() if DESCRIPTOR.exists() else rebuild_descriptors()
-    document = descriptor_pb2.FileDescriptorSet()
-    document.ParseFromString(raw)
-    return document, raw
+def load_descriptors() -> tuple[dict, bytes]:
+    # Always rebuild: proto, IR and catalog must never drift silently.
+    return rebuild_descriptors()
 
 
-def field_json(field: descriptor_pb2.FieldDescriptorProto, nested_messages: set[str]) -> dict:
-    type_name = field.type_name.lstrip(".") if field.type_name else None
+def scalar_suffix(value: str, prefix: str) -> str:
+    return value.removeprefix(prefix).lower()
+
+
+def field_json(field: dict, map_entries: set[str]) -> dict:
+    type_name = field.get("typeName", "").lstrip(".") or None
     entry = {
-        "name": field.name,
-        "jsonName": field.json_name or lower_camel(field.name),
-        "number": field.number,
-        "cardinality": LABELS[field.label],
-        "kind": FIELD_TYPES[field.type],
-        "proto3Optional": bool(field.proto3_optional),
+        "name": field["name"],
+        "jsonName": field.get("jsonName") or lower_camel(field["name"]),
+        "number": field["number"],
+        "cardinality": scalar_suffix(field["label"], "LABEL_"),
+        "kind": scalar_suffix(field["type"], "TYPE_"),
+        "proto3Optional": bool(field.get("proto3Optional", False)),
     }
     if type_name:
         entry["typeName"] = type_name
-        entry["mapEntry"] = type_name in nested_messages and type_name.endswith("Entry")
-    if field.HasField("oneof_index"):
-        entry["oneofIndex"] = field.oneof_index
-    if field.default_value:
-        entry["defaultValue"] = field.default_value
+        entry["mapEntry"] = type_name in map_entries
+    if "oneofIndex" in field:
+        entry["oneofIndex"] = field["oneofIndex"]
+    if field.get("defaultValue"):
+        entry["defaultValue"] = field["defaultValue"]
     return entry
 
 
-def walk_message(message, prefix: str, file_name: str, messages: dict, nested_messages: set[str]):
-    full_name = f"{prefix}.{message.name}" if prefix else message.name
-    nested_names = []
-    for nested in message.nested_type:
-        nested_full = f"{full_name}.{nested.name}"
-        nested_messages.add(nested_full)
-        nested_names.append(nested_full)
-    messages[full_name] = {
-        "name": message.name,
+def enum_json(enum: dict, full_name: str, file_name: str) -> dict:
+    return {
+        "name": enum["name"],
         "fullName": full_name,
         "file": file_name,
-        "fields": [field_json(field, nested_messages) for field in message.field],
-        "oneofs": [oneof.name for oneof in message.oneof_decl],
-        "nestedTypes": nested_names,
-        "mapEntry": bool(message.options.map_entry),
+        "values": [
+            {"name": value["name"], "number": value["number"]}
+            for value in enum.get("value", [])
+        ],
     }
-    for nested in message.nested_type:
-        walk_message(nested, full_name, file_name, messages, nested_messages)
+
+
+def walk_message(message: dict, prefix: str, file_name: str, messages: dict, enums: dict, map_entries: set[str]):
+    full_name = f"{prefix}.{message['name']}" if prefix else message["name"]
+    nested_names = []
+    nested_enum_names = []
+    for nested in message.get("nestedType", []):
+        nested_full = f"{full_name}.{nested['name']}"
+        nested_names.append(nested_full)
+    for enum in message.get("enumType", []):
+        enum_full = f"{full_name}.{enum['name']}"
+        nested_enum_names.append(enum_full)
+    messages[full_name] = {
+        "name": message["name"],
+        "fullName": full_name,
+        "file": file_name,
+        "fields": [field_json(field, map_entries) for field in message.get("field", [])],
+        "oneofs": [oneof["name"] for oneof in message.get("oneofDecl", [])],
+        "nestedTypes": nested_names,
+        "nestedEnums": nested_enum_names,
+        "mapEntry": bool(message.get("options", {}).get("mapEntry", False)),
+    }
+    for enum in message.get("enumType", []):
+        enum_full = f"{full_name}.{enum['name']}"
+        enums[enum_full] = enum_json(enum, enum_full, file_name)
+    for nested in message.get("nestedType", []):
+        walk_message(nested, full_name, file_name, messages, enums, map_entries)
 
 
 def camel_rpc(name: str) -> str:
     return name[:1].lower() + name[1:]
+
+
+def tokuly_files(document: dict) -> list[dict]:
+    return [file for file in document.get("file", []) if file.get("name", "").startswith("tokuly/")]
+
+
+def mark_nested(message: dict, full: str, map_entries: set[str]) -> None:
+    for nested in message.get("nestedType", []):
+        nested_full = f"{full}.{nested['name']}"
+        if nested.get("options", {}).get("mapEntry", False):
+            map_entries.add(nested_full)
+        mark_nested(nested, nested_full, map_entries)
 
 
 def main() -> None:
@@ -122,69 +155,56 @@ def main() -> None:
     enums = {}
     services = {}
     rpcs = []
-    nested_messages: set[str] = set()
+    map_entries: set[str] = set()
+    source_files = tokuly_files(document)
 
-    # First pass indexes nested message names so fields can mark map entries.
-    for file in document.file:
-        if not file.name.startswith("tokuly/"):
-            continue
-        def mark_nested(message, prefix):
-            full = f"{file.package}.{message.name}" if prefix == "" else f"{prefix}.{message.name}"
-            for nested in message.nested_type:
-                nested_messages.add(f"{full}.{nested.name}")
-                mark_nested(nested, full)
-        for message in file.message_type:
-            mark_nested(message, "")
+    # First pass indexes real map-entry types so fields can be marked accurately.
+    for file in source_files:
+        for message in file.get("messageType", []):
+            full = f"{file['package']}.{message['name']}"
+            mark_nested(message, full, map_entries)
 
-    for file in document.file:
-        if not file.name.startswith("tokuly/"):
-            continue
-        files[file.name] = {
-            "name": file.name,
-            "package": file.package,
-            "dependencies": list(file.dependency),
-            "messageCount": len(file.message_type),
-            "serviceCount": len(file.service),
+    for file in source_files:
+        files[file["name"]] = {
+            "name": file["name"],
+            "package": file.get("package", ""),
+            "dependencies": list(file.get("dependency", [])),
+            "messageCount": len(file.get("messageType", [])),
+            "serviceCount": len(file.get("service", [])),
         }
-        for enum in file.enum_type:
-            full_name = f"{file.package}.{enum.name}"
-            enums[full_name] = {
-                "name": enum.name,
-                "fullName": full_name,
-                "file": file.name,
-                "values": [
-                    {"name": value.name, "number": value.number}
-                    for value in enum.value
-                ],
-            }
-        for message in file.message_type:
-            walk_message(message, file.package, file.name, messages, nested_messages)
-        for service in file.service:
-            service_name = f"{file.package}.{service.name}"
-            parts = file.package.split(".")
+        for enum in file.get("enumType", []):
+            full_name = f"{file['package']}.{enum['name']}"
+            enums[full_name] = enum_json(enum, full_name, file["name"])
+        for message in file.get("messageType", []):
+            walk_message(message, file["package"], file["name"], messages, enums, map_entries)
+        for service in file.get("service", []):
+            service_name = f"{file['package']}.{service['name']}"
+            parts = file.get("package", "").split(".")
             domain = parts[1] if len(parts) > 1 else ""
             version = parts[2] if len(parts) > 2 else ""
             method_entries = []
-            for method in service.method:
-                if method.client_streaming and method.server_streaming:
+            for method in service.get("method", []):
+                client_streaming = bool(method.get("clientStreaming", False))
+                server_streaming = bool(method.get("serverStreaming", False))
+                if client_streaming and server_streaming:
                     kind = "bidi_streaming"
-                elif method.client_streaming:
+                elif client_streaming:
                     kind = "client_streaming"
-                elif method.server_streaming:
+                elif server_streaming:
                     kind = "server_streaming"
                 else:
                     kind = "unary"
                 entry = {
-                    "name": method.name,
-                    "camelName": camel_rpc(method.name),
-                    "fullName": f"{service_name}/{method.name}",
-                    "path": f"/{service_name}/{method.name}",
+                    "name": method["name"],
+                    "camelName": camel_rpc(method["name"]),
+                    "fullName": f"{service_name}/{method['name']}",
+                    "path": f"/{service_name}/{method['name']}",
                     "kind": kind,
-                    "clientStreaming": bool(method.client_streaming),
-                    "serverStreaming": bool(method.server_streaming),
-                    "requestType": method.input_type.lstrip("."),
-                    "responseType": method.output_type.lstrip("."),
-                    "deprecated": bool(method.options.deprecated),
+                    "clientStreaming": client_streaming,
+                    "serverStreaming": server_streaming,
+                    "requestType": method["inputType"].lstrip("."),
+                    "responseType": method["outputType"].lstrip("."),
+                    "deprecated": bool(method.get("options", {}).get("deprecated", False)),
                 }
                 method_entries.append(entry)
                 rpcs.append({
@@ -194,13 +214,13 @@ def main() -> None:
                     "version": version,
                 })
             services[service_name] = {
-                "name": service.name,
+                "name": service["name"],
                 "fullName": service_name,
-                "file": file.name,
-                "package": file.package,
+                "file": file["name"],
+                "package": file.get("package", ""),
                 "domain": domain,
                 "version": version,
-                "deprecated": bool(service.options.deprecated),
+                "deprecated": bool(service.get("options", {}).get("deprecated", False)),
                 "methods": method_entries,
             }
 

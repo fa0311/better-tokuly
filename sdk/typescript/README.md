@@ -78,3 +78,44 @@ pnpm typecheck
 - access token の自動 refresh rotation は SDK 側では行いません。`accessToken` provider で最新 token を返してください
 - `timeoutMs` は Connect transport の default timeout に使われます。cancellation は呼び出し側の AbortSignal に従います
 - server streaming 4件に対応しています。client/bidi streaming RPC は現行 proto にはありません
+
+## English
+
+Typed TypeScript SDK for the Tokuly API. It uses protobuf-es generated message/service types and Connect RPC typed clients; protobuf schemas, not hand-written untyped wrappers, are the source of truth.
+
+The SDK exposes generated types for the complete `proto/tokuly` surface. Unary RPCs are available through typed service clients, and server-streaming RPCs are async iterables. Connect binary protobuf is the default wire format; Connect JSON remains available as an explicit debugging fallback.
+
+```ts
+import { TokulyClient, identity, geo, search as searchApi } from "@tokuly/sdk";
+
+const client = new TokulyClient({
+  baseUrl: "https://api.tokuly.com",
+  accessToken: process.env.TOKULY_ACCESS_TOKEN,
+  clientPlatform: "my-ts-app",
+});
+
+const auth = client.service(identity.AuthService);
+const handle = await auth.checkHandle({ handle: "alice" });
+
+const locations = client.service(geo.LocationService);
+for await (const frame of locations.watchFriendLocations({})) {
+  console.log(frame);
+}
+```
+
+Connect errors are surfaced as `ConnectError` and preserve code, message, details, and metadata such as `x-tokuly-error`. Access-token refresh rotation is outside the SDK core; pass a token provider that returns the current token. `timeoutMs` configures the Connect transport default timeout, while cancellation follows the caller's `AbortSignal`.
+
+Generated code is committed. Regenerate it after proto changes with:
+
+```bash
+cd sdk/typescript
+pnpm install --frozen-lockfile
+pnpm generate
+```
+
+Run verification with:
+
+```bash
+pnpm typecheck
+pnpm test
+```

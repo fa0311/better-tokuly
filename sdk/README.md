@@ -108,3 +108,21 @@ sdk/
 ## バージョニング
 
 各言語 SDK は `0.x` から始めます。`0.x` の間は言語ごとの API を必要に応じて変更してよいものの、wire protocol、全RPC coverage、エラー保持ルールはこの文書に合わせます。安定版にするときは公開 API・対応する Tokuly proto revision・minimum language runtime を README に明記します。
+
+## English
+
+This directory contains language-specific SDKs for the public Tokuly API. SDKs are clients of `proto/tokuly` and must not depend on the application implementations in `apps/*`.
+
+The shared rule is: **share the protobuf-derived specification and verification, not implementation code across languages**. Buf/protoc produce the compiler-validated intermediate representation in `sdk/ir`, the RPC catalog in `sdk/catalog`, and language-neutral contract vectors in `sdk/contract`. Language SDKs must not parse `.proto` text with regular expressions or ad-hoc parsers.
+
+SDKs must cover the whole API surface, not a small hand-picked subset. Unary RPCs should be exposed through idiomatic typed service clients; server-streaming RPCs should use the language's stream abstraction. Generated protobuf types are required where a maintained protobuf generator exists. Untyped object wrappers may be temporary wire-coverage drafts, but they are not the completed public SDK form.
+
+Languages are grouped into tiers:
+
+- **Tier 1, typed protobuf SDKs**: generated message types, typed service clients, unary and streaming support, Connect binary/JSON.
+- **Tier 2, generated dynamic SDKs**: complete generated RPC coverage with descriptor-driven validation where a full static protobuf runtime is unavailable.
+- **Tier 3, transport/bindings**: shell-like or constrained environments. These must not claim to be typed SDKs and must document their reduced contract.
+
+Every SDK should preserve HTTP status, Connect code/message/details, response metadata, `x-tokuly-error`, and non-JSON error bodies. Base URL, bearer token or token provider, timeout/cancellation, and client platform metadata are configuration concerns shared across languages.
+
+Generated code is committed and regenerated reproducibly. After proto changes, run `python3 sdk/ir/generate.py`; CI also regenerates the IR/catalog and fails on drift. The TypeScript SDK in `sdk/typescript` is the Tier 1 reference implementation.

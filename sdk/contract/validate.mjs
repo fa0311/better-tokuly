@@ -84,6 +84,11 @@ export function validateContract(document) {
     if (!item.response.stream && item.expect?.kind === 'success') {
       validateMessageKeys(errors, label, rpc.responseType, item.response?.body ?? {}, 'response');
     }
+    if (item.response.stream) {
+      for (const [messageIndex, message] of (item.response.stream.messages ?? []).entries()) {
+        validateMessageKeys(errors, `${label} stream message ${messageIndex}`, rpc.responseType, message, 'response');
+      }
+    }
 
     for (const key of keys(request.body).concat(keys(item.response?.body))) {
       if (key.includes('_')) fail(errors, `${label}: JSON key ${key} is not protoJSON lowerCamelCase`);
