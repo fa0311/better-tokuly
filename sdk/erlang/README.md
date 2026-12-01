@@ -1,58 +1,67 @@
-# Tokuly Erlang SDK (Tier 2 動的 SDK)
+# Tokuly Erlang SDK
 
-Tokuly 公開 API のための Erlang/OTP クライアントです。`proto/tokuly` に対する
-Connect-JSON クライアントとして実装されています(`apps/*` には依存しません)。
-123 サービス / 1154 RPC の全 API surface を、descriptor 由来の生成モジュールで
-カバーします(unary + server-streaming)。
+The Erlang/OTP client for the public Tokuly API. It is a Connect-JSON
+client over the `proto/tokuly` surface (it does not depend on `apps/*`):
+it speaks Connect-JSON (`POST {baseUrl}/{Service}/{Method}` with protoJSON
+bodies) and covers the whole API surface — 123 services / 1156 RPCs —
+through descriptor-generated wrapper modules (unary + server-streaming).
 
-This is the Erlang/OTP client for the public Tokuly API. It speaks
-Connect-JSON (`POST {baseUrl}/{Service}/{Method}` with protoJSON bodies) and
-covers the whole API surface — 123 services / 1154 RPCs — through
-descriptor-generated wrapper modules (unary + server-streaming).
+> 日本語の説明は [README.ja.md](README.ja.md) にあります。
 
-- サポート tier: **Tier 2 (generated dynamic SDK)** —
-  リクエスト/レスポンスはバイナリキー map の protoJSON として扱い、
-  `sdk/ir/api.json` 由来の descriptor table で検証・正規化します。
-  静的型付き message レコード (gpb 等) は使っていません。
-  Support tier: **Tier 2 (generated dynamic SDK)** — requests/responses are
+- Support tier: **Tier 2 (generated dynamic SDK)** — requests/responses are
   protoJSON maps with binary keys, validated and normalized against
   descriptor tables derived from `sdk/ir/api.json`. No statically typed
-  message records.
+  message records (no gpb or similar) are used.
 - Transport: Connect-JSON (`application/json` for unary,
   `application/connect+json` framing for server-streaming) over OTP `httpc`.
-  Connect binary (`application/proto`) には未対応です。
-- 依存ゼロ: Hex 依存なし。OTP 24+ の `inets`/`ssl`/`crypto` のみ使います。
-  Zero dependencies: no Hex packages, only OTP `inets`/`ssl`/`crypto`.
-- 対応 OTP: 24 以上 (動作確認: OTP 24.2)。
+  Connect binary (`application/proto`) is not supported.
+- Zero dependencies: no Hex packages, only OTP `inets`/`ssl`/`crypto`.
+- Supported OTP: 24 and later (verified on OTP 27 in CI).
 
-## Install / Build
+## Install / build
 
 ```bash
 cd sdk/erlang
-# rebar3 (推奨 / recommended)
+# rebar3 (recommended)
 rebar3 compile
 rebar3 eunit
 
-# rebar3 が無い環境では make (erlc 直呼び) / without rebar3:
+# without rebar3, plain erlc via make:
 make test
 ```
 
-生成モジュールの再生成 (descriptor 更新時 / regenerate after proto changes):
+## Regenerating the API modules
+
+`src/tokuly_catalog.erl`, `src/tokuly_types.erl` and the 123
+per-service wrappers (`src/tokuly_*_service.erl`) are generated from
+`sdk/ir/api.json` + `sdk/catalog/rpcs.json` — never by parsing `.proto`
+text:
 
 ```bash
 python3 tools/generate_erlang.py
-python3 tools/generate_erlang.py --check   # drift 検査 / CI check
+python3 tools/generate_erlang.py --check   # fail on drift (what CI runs)
+# or via make:
+make generate
+make check
 ```
 
-入力は `sdk/ir/api.json` + `sdk/catalog/rpcs.json` のみ
-(`.proto` テキストの正規表現 parse はしません)。
+Generation policy: the generated modules are committed so the SDK builds
+offline with only OTP (rebar3 or plain `erlc`), following the same
+drift-check pattern as the TypeScript SDK. CI regenerates and fails on any
+diff, so the committed code always matches the current
+`sdk/ir`/`sdk/catalog` surface. The hand-written runtime
+(`tokuly_client`, `tokuly_connect`, `tokuly_json`, `tokuly_proto`,
+`tokuly_error`, `tokuly`) is never touched by the generator.
+
+Current descriptor SHA:
+`42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d`.
 
 ## Quick example
 
 ```erlang
 Client = tokuly:new(#{base_url => <<"https://api.tokuly.example">>,
                        token => <<"ACCESS_TOKEN">>,
-                       client_platform => <<"my-app/1.0">>}),
+                       client_platform => <<"my-app/1.0">>),
 
 %% Generic entrypoint (service/method binaries):
 {ok, Resp, Meta} = tokuly:call(Client,
@@ -86,87 +95,77 @@ receive
 end.
 ```
 
-`examples/` も参照 (`make compile` 後に `escript` で実行):
+See also `examples/` (run after `make compile` via `escript`):
 
 ```bash
 TOKULY_BASE_URL=http://127.0.0.1:8080 escript examples/basic.erl
 TOKULY_BASE_URL=http://127.0.0.1:8080 escript examples/streaming.erl
 ```
 
-## API リファレンス / Reference
+## API reference
 
-| Module | 内容 |
+| Module | Contents |
 | --- | --- |
-| `tokuly` | facade: `new/1`, `call/4,5`, `stream/4,5`, `stream_each/6`, `stream_async/5`, `services/0`, `version/0`, `descriptor_sha256/0` |
-| `tokuly_client` | transport 本体。token は binary または `fun(() -> binary() \| undefined)`。`timeout` (ms, default 30000)、`client_platform`、`headers`、`validate` を map で指定 |
-| `tokuly_identity_v1_auth_service` 等 123 modules | 生成 service wrapper。unary は `name/2,3`、streaming は `name/2,3` (collect) + `name_each/3,4` (callback) |
-| `tokuly_catalog` | 生成 index: `services/0`, `rpcs/1`, `path/2`, `kind/2`, `request_type/2`, `service_count/0` (=123), `rpc_count/0` (=1154) |
-| `tokuly_types` | 生成 descriptor table: message field/enum。`tokuly_proto` が利用 |
-| `tokuly_proto` | descriptor 検証・正規化: snake_case→lowerCamelCase 受理、int64 整数→文字列化、null 削除、unknown field / oneof 競合 / 型不一致を送信前に検出 |
-| `tokuly_connect` | URL/header 構築、unary/streaming レスポンス解析、Connect envelope の incremental parser (`stream_new/feed/finish`) |
-| `tokuly_error` | `{error, ErrMap}` の accessor: `kind/code/message/reason/status/details/headers/raw_body/format` |
-| `tokuly_json` | 依存ゼロ JSON codec (object↔map, int64 精度保持、`\u` + surrogate pair) |
+| `tokuly` | Facade: `new/1`, `call/4,5`, `stream/4,5`, `stream_each/6`, `stream_async/5`, `services/0`, `rpcs/1`, `version/0`, `descriptor_sha256/0` |
+| `tokuly_client` | Transport body. Token is a binary or `fun(() -> binary() \| undefined)`. `timeout` (ms, default 30000), `client_platform`, `headers` and `validate` go in the `tokuly:new/1` map |
+| `tokuly_identity_v1_auth_service` and 122 siblings | Generated service wrappers. Unary RPCs are `name/2,3`; streaming RPCs are `name/2,3` (collect) plus `name_each/3,4` (callback) |
+| `tokuly_catalog` | Generated index: `services/0`, `rpcs/1`, `path/2`, `kind/2`, `request_type/2`, `service_count/0` (=123), `rpc_count/0` (=1156) |
+| `tokuly_types` | Generated descriptor tables: message fields, enums. Used by `tokuly_proto` |
+| `tokuly_proto` | Descriptor validation/normalization: accepts snake_case as well as lowerCamelCase, stringifies int64 integers, drops nulls, and rejects unknown fields, oneof conflicts and mistyped values before sending |
+| `tokuly_connect` | URL/header construction, unary/streaming response parsing, and the incremental Connect-envelope parser (`stream_new/feed/finish`) |
+| `tokuly_error` | Accessors for the error map: `kind/code/message/reason/status/details/headers/raw_body/format` |
+| `tokuly_json` | Dependency-free JSON codec (objects↔maps, int64 precision, `\u` escapes and surrogate pairs) |
 
-エラー形式:
+Error shape:
 
 ```erlang
 {error, #{kind := connect_error | gateway_error | transport_error
                 | validation_error | stream_error,
-          status := 429 | ...,                 %% HTTP status (ある場合)
+          status := 429 | ...,                 %% HTTP status, when present
           code := <<"resource_exhausted">>,    %% Connect code
           message := <<"too many handle checks">>,
-          details := [...],                    %% Connect details (素通し)
+          details := [...],                    %% Connect details, passed through
           reason := <<"RATE_LIMITED">> | undefined,  %% x-tokuly-error
           headers := #{...},
-          raw_body := <<"bad gateway">>        %% 非 JSON 時のみ
+          raw_body := <<"bad gateway">>        %% non-JSON bodies only
          }}
 ```
 
-## Test
+## Tests
 
 ```bash
-rebar3 eunit   # または make test (erlc 直呼び)
+rebar3 eunit   # or: make test (plain erlc)
 ```
 
-`test/tokuly_mock.erl` は `sdk/contract/cases.json` の 10 ベクターを再現する
-in-process HTTP mock です(外部認証情報不要)。カバー内容:
+`test/tokuly_mock.erl` is an in-process HTTP mock reproducing the 10
+vectors of `sdk/contract/cases.json` (no real credentials needed). Coverage:
 
-- request path `{Service}/{Method}`、Connect header + bearer token
-- protoJSON lowerCamelCase、nested message、enum、repeated、int64 文字列、
-  bytes base64、Timestamp、oneof
-- Connect error の code/message/details + `x-tokuly-error` 保持
-- 非 JSON gateway error の status + raw body 保持
-- server-streaming の data frame/end frame/error end frame
-  (1 byte ずつ feed する incremental decode test を含む)
-- catalog 件数 (123/1154) と全 service wrapper module の存在
+- request path `{Service}/{Method}`, Connect headers, bearer token
+- protoJSON lowerCamelCase, nested messages, enums, repeated fields,
+  int64-as-string, bytes-as-base64, Timestamp, oneof
+- Connect error code/message/details plus `x-tokuly-error` preservation
+- non-JSON gateway error status plus raw-body preservation
+- server-streaming data frame / end frame / error end frame (including an
+  incremental decode test feeding one byte at a time)
+- catalog counts (123/1156) and the presence of every service wrapper module
 
-## 制約・Tier 注記 / Limitations
+## Limitations
 
-- **Tier 2 dynamic**: 型付き record ではなく protoJSON map を使います。
-  未知フィールドの受信は素通し、enum 新値は文字列のまま通します
-  (forward compatible)。
-- Connect-JSON のみ。Connect binary (`application/proto`) と gRPC/gRPC-Web
-  には未対応です。
-- HTTP 層は OTP `httpc` の buffered response を使い、envelope の decode と
-  Fun 配送は incremental です(独自 socket transport を使う場合は
-  `tokuly_connect:stream_new/feed/finish` を直接使えます)。
-  The HTTP layer buffers via OTP `httpc`; envelope decoding and per-message
-  delivery are incremental (`tokuly_connect:stream_new/feed/finish` is public
-  for custom transports)。
-- Token refresh rotation は未実装です(固定 token または自前の provider fun
-  を渡してください)。
-- Base URL・timeout・platform・追加 header は `tokuly:new/1` の map で設定
-  します。
+- **Tier 2 dynamic**: requests use protoJSON maps instead of typed records.
+  Unknown response fields pass through and new enum values stay strings
+  (forward compatible).
+- Connect-JSON only. Connect binary (`application/proto`) and gRPC/gRPC-Web
+  are not supported.
+- The HTTP layer buffers via OTP `httpc`; envelope decoding and per-message
+  delivery to the callback are incremental (custom socket transports can use
+  `tokuly_connect:stream_new/feed/finish` directly).
+- No token refresh rotation: pass a fixed token or your own provider fun.
+- Base URL, timeout, platform and extra headers are set in the
+  `tokuly:new/1` map.
 
-## English (summary)
+## Third-party licences
 
-Zero-dependency Erlang/OTP SDK for the Tokuly public API (Tier 2 dynamic):
-generated wrappers for all 123 services / 1154 RPCs, descriptor-driven
-request validation, Connect-JSON unary + server-streaming transport on OTP
-`httpc`, and error preservation (HTTP status, Connect code/message/details,
-response metadata, `x-tokuly-error`, raw non-JSON bodies). Build with
-`rebar3 compile`, test with `rebar3 eunit` (or `make test` with plain
-`erlc`). Regenerate with `python3 tools/generate_erlang.py` after proto
-changes; `--check` fails on drift. Current descriptor SHA:
-`fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289`,
-OTP 24+ supported.
+No third-party code is vendored and there are no Hex (or other) package
+dependencies: the SDK uses only OTP standard applications
+(`inets`/`ssl`/`crypto`). The SDK source itself is MIT-licensed (see the
+repository `LICENSE`).

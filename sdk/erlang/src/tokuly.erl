@@ -3,7 +3,8 @@
 %% Requests and responses are protoJSON maps with binary keys, validated
 %% against descriptor tables generated from the protobuf FileDescriptorSet
 %% (see tokuly_types / tokuly_catalog). For typed per-service clients use
-%% the generated tokuly_svc_* modules, e.g. tokuly_svc_identity_v1_auth_service.
+%% the generated tokuly_identity_v1_auth_service style modules, e.g.
+%% tokuly_identity_v1_auth_service:sign_in/2,3.
 -module(tokuly).
 -export([new/1, call/4, call/5,
          stream/4, stream/5, stream_each/6, stream_async/5,

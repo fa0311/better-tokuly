@@ -1,17 +1,17 @@
 %% Coverage tests: the generated catalog must expose the whole API
-%% surface (123 services / 1154 RPCs at generation time) without gaps.
+%% surface (123 services / 1156 RPCs at generation time) without gaps.
 -module(tokuly_catalog_tests).
 -include_lib("eunit/include/eunit.hrl").
 
 counts_test() ->
     ?assertEqual(123, tokuly_catalog:service_count()),
-    ?assertEqual(1154, tokuly_catalog:rpc_count()),
+    ?assertEqual(1156, tokuly_catalog:rpc_count()),
     ?assertEqual(123, length(tokuly_catalog:services())),
     Total = lists:sum([length(tokuly_catalog:rpcs(S)) || S <- tokuly_catalog:services()]),
-    ?assertEqual(1154, Total).
+    ?assertEqual(1156, Total).
 
 descriptor_sha_test() ->
-    ?assertEqual(<<"fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289">>,
+    ?assertEqual(<<"42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d">>,
                  tokuly_catalog:descriptor_sha256()),
     ?assertEqual(tokuly_catalog:descriptor_sha256(), tokuly_types:descriptor_sha256()).
 
