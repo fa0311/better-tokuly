@@ -48,7 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
-      sdk-zsh: ${{ steps.filter.outputs.sdk-zsh }}
+      sdk-go: ${{ steps.filter.outputs.sdk-go }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -146,8 +146,11 @@ jobs:
               - 'sdk/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
-            sdk-zsh:
-              - 'sdk/zsh/**'
+            sdk-go:
+              - 'sdk/go/**'
+              - 'sdk/contract/**'
+              - 'sdk/catalog/**'
+              - 'sdk/ir/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -655,30 +658,27 @@ jobs:
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
 
-  sdk-zsh:
-    name: "SDK: zsh"
+  sdk-go:
+    name: "SDK: Go client"
     needs: changes
-    if: needs.changes.outputs.sdk-zsh == 'true'
+    if: needs.changes.outputs.sdk-go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install zsh and jq
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zsh jq
-      # The generated wrappers are committed (like the TypeScript SDK's gen output):
-      # regenerate and fail on any drift.
-      - name: Regenerate and fail on drift
-        run: |
-          python3 sdk/zsh/tools/generate.py
-          git diff --exit-code -- sdk/zsh/generated
-      - name: Smoke tests
-        working-directory: sdk/zsh
-        run: zsh tests/smoke_test.zsh
-      - name: Contract tests against sdk/contract
-        working-directory: sdk/zsh
-        run: zsh tests/contract_test.zsh
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: sdk/go/go.sum
+      - run: go vet ./...
+        working-directory: sdk/go
+      - run: go test -count=1 ./...
+        working-directory: sdk/go
+      - run: python3 gen/generate.py
+        working-directory: sdk/go
+      - run: git diff --exit-code -- sdk/go
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:
