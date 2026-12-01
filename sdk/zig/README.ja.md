@@ -1,13 +1,13 @@
 # Tokuly Zig SDK（日本語）
 
-Tokuly API 全体（123 サービス / 1155 RPC）を Zig から呼ぶための SDK です。英語版は [README.md](README.md) が正本です。
+Tokuly API 全体（123 サービス / 1156 RPC）を Zig から呼ぶための SDK です。英語版は [README.md](README.md) が正本です。
 
 ## サポート tier と位置づけ
 
 **Tier 2: generated dynamic SDK（型付きではない旨を明記）** です。
 
 - Zig には、メンテナンスされている実用的な protobuf generator / runtime が存在しません（`protobuf-es` や `prost` に相当するものがない）。そのため、メッセージ型を Zig の struct として静的生成せず、**protoJSON ドキュメント（`[]const u8` ⇄ パース済み JSON）** でリクエスト/レスポンスを運びます。
-- ただし「型なしラッパーで全 RPC を呼べるだけ」の下書きではありません。`sdk/catalog/rpcs.json`（protobuf `FileDescriptorSet` 由来の compiler-validated なカタログ）から **全 1155 RPC の service/method ラッパー** を生成しており、手書きのサービス名・メソッド名文字列をユーザーが書く必要はありません。service 名・メソッド名・パス・unary/streaming 種別・request/response 型名はすべて生成物として固定されています。
+- ただし「型なしラッパーで全 RPC を呼べるだけ」の下書きではありません。`sdk/catalog/rpcs.json`（protobuf `FileDescriptorSet` 由来の compiler-validated なカタログ）から **全 1156 RPC の service/method ラッパー** を生成しており、手書きのサービス名・メソッド名文字列をユーザーが書く必要はありません。service 名・メソッド名・パス・unary/streaming 種別・request/response 型名はすべて生成物として固定されています。
 - 将来 Zig 向けの成熟した protobuf 実装が現れた場合は、この SDK の transport/error/stream 層を残したまま、生成メッセージ型に置き換える設計です。
 
 ## 必要条件
@@ -91,8 +91,8 @@ while (try stream.next()) |*message| {
 - 一次情報は `sdk/catalog/rpcs.json`（`sdk/ir/api.json` 経由）で、protobuf `FileDescriptorSet` から `sdk/ir/generate.py` で作られます。`.proto` テキストを直接 parse しません。
 - 生成器は `tools/generate.py`（stdlib のみ）で、出力は決定的（catalog 順を保持）なため再生成は byte-identical です。
 - `src/generated/` 以下は手書き修正禁止です。必ず `python3 tools/generate.py` で再生成します。
-- 鮮度は `python3 tests/smoke.py`（Zig 不要。件数・descriptor SHA・ラッパー有無・再生成の再現性を検査）と CI（再生成して差分があれば失敗。`.github/workflows/ci.yml` の `sdk-zig` ジョブ）で保証します。
-- 現時点のサイズは合計約 900 KB（123 サービス / 1155 RPC）で、TypeScript SDK の生成物（約 4.2 MB）より小さく、Python を実行せずにビルドできるようコミットしています。
+- 鮮度は `python3 tests/smoke.py`（Zig 不要。件数・descriptor SHA・ラッパー有無・再生成の再現性を検査）と CI（再生成して差分があれば失敗。`.github/workflows/sdk-zig.yml`）で保証します。
+- 現時点のサイズは合計約 900 KB（123 サービス / 1156 RPC）で、TypeScript SDK の生成物（約 4.2 MB）より小さく、Python を実行せずにビルドできるようコミットしています。
 
 現行の descriptor SHA は `src/generated/catalog.zig` の `descriptor_sha256` に記録され、`src/contract_tests.zig` と `tests/smoke.py` で検証されます。
 
@@ -115,7 +115,7 @@ sdk/zig/
   src/connect.zig              Connect 定数・error 解析・envelope framing
   src/protojson.zig            protoJSON 規約 helper（int64/bytes/enum/Timestamp）
   src/client.zig               std.http.Client ベース transport + Stream
-  src/generated/catalog.zig    生成: 123 service / 1155 RPC descriptor
+  src/generated/catalog.zig    生成: 123 service / 1156 RPC descriptor
   src/generated/services.zig   生成: 全 RPC ラッパー（nested namespace）
   src/test_server.zig          テスト専用 HTTP/1.1 mock（test 時のみ）
   src/contract_tests.zig       contract test + 全件 sweep

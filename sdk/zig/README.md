@@ -1,6 +1,6 @@
 # Tokuly Zig SDK
 
-A Zig client for the whole Tokuly API (123 services / 1155 RPCs).
+A Zig client for the whole Tokuly API (123 services / 1156 RPCs).
 
 Japanese documentation is in [README.ja.md](README.ja.md).
 
@@ -9,7 +9,7 @@ Japanese documentation is in [README.ja.md](README.ja.md).
 **Tier 2: generated dynamic SDK (explicitly not a typed SDK).**
 
 - Zig has no maintained, production-grade protobuf generator/runtime (nothing comparable to `protobuf-es` or `prost`), so message types are not generated as Zig structs. Requests and responses travel as **protoJSON documents** (`[]const u8` in, parsed JSON out).
-- This is not a typeless draft: **wrappers for all 1155 RPCs** are generated from `sdk/catalog/rpcs.json` (the compiler-validated catalog derived from the protobuf `FileDescriptorSet`, never from `.proto` text). Callers never hand-write service or method name strings; names, paths, streaming kinds, and request/response type names are all fixed in generated code.
+- This is not a typeless draft: **wrappers for all 1156 RPCs** are generated from `sdk/catalog/rpcs.json` (the compiler-validated catalog derived from the protobuf `FileDescriptorSet`, never from `.proto` text). Callers never hand-write service or method name strings; names, paths, streaming kinds, and request/response type names are all fixed in generated code.
 - If a mature Zig protobuf implementation appears, the plan is to swap in generated message types while keeping this transport/error/streaming layer.
 
 ## Requirements
@@ -92,8 +92,8 @@ The vectors in `sdk/contract/cases.json` are replayed against a local mock in `s
 - Source of truth: `sdk/catalog/rpcs.json` (via `sdk/ir/api.json`), themselves generated from the protobuf `FileDescriptorSet` by `sdk/ir/generate.py`. The generator never parses `.proto` text.
 - Generator: `tools/generate.py` (stdlib only). Output is deterministic — services and methods keep catalog order — so regeneration is byte-identical.
 - Never hand-edit files under `src/generated/`. Regenerate with `python3 tools/generate.py` instead.
-- Freshness is enforced two ways: `python3 tests/smoke.py` (no Zig needed; checks counts, descriptor SHA, wrapper presence, and regeneration reproducibility) and CI, which regenerates and fails on any diff (see `.github/workflows/ci.yml`, job `sdk-zig`).
-- Size at the time of writing: ~900 KB total (`catalog.zig` ~364 KB, `services.zig` ~529 KB) for 123 services / 1155 RPCs. This is smaller than the TypeScript SDK's committed `src/gen` (~4.2 MB) and is kept committed so the package builds without running Python first.
+- Freshness is enforced two ways: `python3 tests/smoke.py` (no Zig needed; checks counts, descriptor SHA, wrapper presence, and regeneration reproducibility) and CI, which regenerates and fails on any diff (see `.github/workflows/sdk-zig.yml`).
+- Size at the time of writing: ~900 KB total (`catalog.zig` ~364 KB, `services.zig` ~529 KB) for 123 services / 1156 RPCs. This is smaller than the TypeScript SDK's committed `src/gen` (~4.2 MB) and is kept committed so the package builds without running Python first.
 
 The current descriptor SHA is recorded in `src/generated/catalog.zig` as `descriptor_sha256` and asserted in `src/contract_tests.zig` and `tests/smoke.py`.
 
@@ -116,7 +116,7 @@ sdk/zig/
   src/connect.zig              Connect constants, error parsing, envelope framing
   src/protojson.zig            protoJSON convention helpers
   src/client.zig               std.http.Client transport + Stream iterator
-  src/generated/catalog.zig    generated: 123 services / 1155 RPC descriptors
+  src/generated/catalog.zig    generated: 123 services / 1156 RPC descriptors
   src/generated/services.zig   generated: wrapper for every RPC
   src/test_server.zig          test-only HTTP/1.1 mock
   src/contract_tests.zig       contract tests + full-coverage sweep

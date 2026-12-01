@@ -3,8 +3,8 @@
 
 Verifies, without a Zig toolchain or network access, that:
   * tools/generate.py output is fresh (regeneration is reproducible),
-  * the catalog snapshot matches sdk/catalog/rpcs.json (123 services /
-    1155 methods / 4 server-streaming RPCs, descriptor SHA-256),
+  * the generated constants match sdk/catalog/rpcs.json (service/method
+    counts and descriptor SHA-256 are read from the catalog, never hard-coded),
   * every RPC has a corresponding wrapper in services.zig,
   * every service exposes an init() binder.
 
@@ -53,14 +53,28 @@ def main():
         if not condition:
             failures.append(message)
 
-    check(len(services) == 123, "catalog has 123 services (got %d)" % len(services))
-    check(len(methods) == 1155, "catalog has 1155 methods (got %d)" % len(methods))
-    check(len(streaming) == 4, "catalog has 4 server-streaming RPCs (got %d)" % len(streaming))
+    # Expected counts come from the catalog itself (same pattern as the
+    # TypeScript SDK in #1414): the next proto change must not break the SDKs.
+    expected_services = int(catalog.get("serviceCount", len(services)))
+    expected_methods = int(catalog.get("methodCount", len(methods)))
+    expected_streaming = len(streaming)
+    expected_sha = catalog.get("descriptorSha256", "")
+
+    check(len(services) == expected_services, "catalog has %d services (got %d)" % (expected_services, len(services)))
+    check(len(methods) == expected_methods, "catalog has %d methods (got %d)" % (expected_methods, len(methods)))
+    check(
+        len(streaming) == expected_streaming,
+        "catalog has %d server-streaming RPCs (got %d)" % (expected_streaming, len(streaming)),
+    )
 
     catalog_src = read(os.path.join(ZIG_DIR, "src", "generated", "catalog.zig"))
-    check(catalog["descriptorSha256"] in catalog_src, "descriptor SHA-256 embedded in catalog.zig")
-    check("pub const service_count: usize = 123;" in catalog_src, "service_count constant")
-    check("pub const method_count: usize = 1155;" in catalog_src, "method_count constant")
+    check(expected_sha != "" and expected_sha in catalog_src, "descriptor SHA-256 embedded in catalog.zig")
+    check("pub const service_count: usize = %d;" % expected_services in catalog_src, "service_count constant")
+    check("pub const method_count: usize = %d;" % expected_methods in catalog_src, "method_count constant")
+    check(
+        "pub const streaming_method_count: usize = %d;" % expected_streaming in catalog_src,
+        "streaming_method_count constant",
+    )
 
     services_src = read(os.path.join(ZIG_DIR, "src", "generated", "services.zig"))
     missing = []

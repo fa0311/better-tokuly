@@ -5,12 +5,18 @@ on:
   pull_request:
     paths:
       - 'sdk/zig/**'
+      - 'sdk/catalog/**'
+      - 'sdk/ir/**'
+      - 'sdk/contract/**'
       - 'proto/**'
       - '.github/workflows/sdk-zig.yml'
   push:
     branches: [main]
     paths:
       - 'sdk/zig/**'
+      - 'sdk/catalog/**'
+      - 'sdk/ir/**'
+      - 'sdk/contract/**'
       - 'proto/**'
       - '.github/workflows/sdk-zig.yml'
 
@@ -39,7 +45,7 @@ jobs:
       - run: zig version
       # The committed generated output must match what the generator produces
       # from the current sdk/ir + sdk/catalog (same drift-check pattern as
-      # the TypeScript SDK job above).
+      # the TypeScript SDK job).
       - run: python3 tools/generate.py
         working-directory: sdk/zig
       - run: git diff --exit-code -- sdk/zig/src/generated

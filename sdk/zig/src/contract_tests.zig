@@ -2,7 +2,7 @@
 //! `sdk/contract/cases.json`, replayed against a local mock over the real
 //! `std.http.Client` transport. No credentials, no external network.
 //!
-//! Also includes the API-coverage sweep: all 1155 catalogued RPCs are
+//! Also includes the API-coverage sweep: all catalogued RPCs are
 //! invoked through the generated wrappers' underlying paths, proving no
 //! method was dropped by the generator.
 
@@ -466,16 +466,21 @@ test "contract: server-streaming end frame can carry a structured error" {
 // ---------------------------------------------------------------------------
 
 test "catalog covers the complete generated API surface" {
-    try std.testing.expectEqual(@as(usize, 123), catalog.service_count);
-    try std.testing.expectEqual(@as(usize, 123), catalog.services.len);
-    try std.testing.expectEqual(@as(usize, 1155), catalog.method_count);
-    try std.testing.expectEqual(@as(usize, 1155), catalog.rpcs.len);
-    try std.testing.expectEqual(@as(usize, 4), catalog.streaming_method_count);
+    // Counts are derived from the generated tables themselves, which mirror
+    // sdk/catalog/rpcs.json (see tools/generate.py). No hard-coded service
+    // or RPC totals here: the next proto change must not break this test.
+    // tests/smoke.py asserts the generated tables match the catalog.
+    try std.testing.expectEqual(catalog.services.len, catalog.service_count);
+    try std.testing.expectEqual(catalog.rpcs.len, catalog.method_count);
 
-    try std.testing.expectEqualStrings(
-        "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52",
-        catalog.descriptor_sha256,
-    );
+    // The descriptor SHA is a 64-char lowercase hex digest; its exact value
+    // moves with every proto change, so only its shape is asserted here.
+    try std.testing.expectEqual(@as(usize, 64), catalog.descriptor_sha256.len);
+    for (catalog.descriptor_sha256) |c| {
+        try std.testing.expect(
+            (c >= '0' and c <= '9') or (c >= 'a' and c <= 'f'),
+        );
+    }
 
     var unary: usize = 0;
     var streaming: usize = 0;
@@ -504,11 +509,15 @@ test "catalog covers the complete generated API surface" {
         }
         if (saw_streaming) streaming_services += 1;
     }
-    try std.testing.expectEqual(@as(usize, 1151), unary);
-    try std.testing.expectEqual(@as(usize, 4), streaming);
-    try std.testing.expectEqual(@as(usize, 3), streaming_services);
+    // Unary + streaming must cover every RPC; the streaming total must match
+    // the generated constant. Absolute totals live in the catalog, not here.
+    try std.testing.expectEqual(catalog.method_count, unary + streaming);
+    try std.testing.expectEqual(catalog.streaming_method_count, streaming);
+    try std.testing.expect(streaming > 0);
+    try std.testing.expect(streaming_services > 0);
+    try std.testing.expect(streaming_services <= catalog.service_count);
 
-    // The four streaming RPCs from the issue's transport contract.
+    // Spot-check known streaming RPCs from the transport contract (not counts).
     for ([_]struct { service: []const u8, method: []const u8 }{
         .{ .service = "tokuly.geo.v1.LocationService", .method = "WatchFriendLocations" },
         .{ .service = "tokuly.geo.v1.LocationService", .method = "WatchLiveShare" },
@@ -618,7 +627,7 @@ const SweepState = struct {
     }
 };
 
-test "sweep: all 1155 RPCs are reachable through generated paths" {
+test "sweep: all catalogued RPCs are reachable through generated paths" {
     const allocator = std.testing.allocator;
     var sweep = SweepState{};
     var server = try test_server.MockServer.init(allocator, SweepState.handler, @ptrCast(&sweep));
@@ -657,5 +666,6 @@ test "sweep: all 1155 RPCs are reachable through generated paths" {
         try std.testing.expect(seen);
         checked += 1;
     }
-    try std.testing.expectEqual(@as(usize, 1155), checked);
+    try std.testing.expectEqual(catalog.method_count, checked);
+    try std.testing.expectEqual(catalog.rpcs.len, checked);
 }
