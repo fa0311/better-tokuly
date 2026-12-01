@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-bash: ${{ steps.filter.outputs.sdk-bash }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -144,6 +145,15 @@ jobs:
             sdk:
               - 'sdk/**'
               - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-bash:
+              - 'sdk/bash/**'
+              - 'sdk/contract/**'
+              - 'sdk/catalog/**'
+              - 'sdk/ir/**'
+              - 'proto/**'
+              - 'buf.yaml'
+              - 'buf.lock'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
             # the Dockerfiles and their contexts, the toolchain, the lock files, what only an image copies.
@@ -649,6 +659,33 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-bash:
+    name: "SDK: Bash client"
+    needs: changes
+    if: needs.changes.outputs.sdk-bash == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The committed catalog is generated: reproducing it here keeps a stale
+      # services.sh from landing (the same drift-check pattern as sdk-typescript).
+      - run: python3 sdk/bash/tools/generate.py
+      - run: git diff --exit-code -- sdk/bash/generated
+      - name: Syntax check the scripts
+        run: |
+          bash -n sdk/bash/lib/tokuly.sh
+          bash -n sdk/bash/generated/services.sh
+          bash -n sdk/bash/bin/tokuly
+          bash -n sdk/bash/tests/contract-test.sh
+          bash -n sdk/bash/examples/minimal.sh
+          bash -n sdk/bash/examples/streaming.sh
+          python3 -m py_compile sdk/bash/lib/tokuly-stream-decode.py sdk/bash/tests/mock-server.py sdk/bash/tools/generate.py
+      # The contract suite runs against sdk/contract: tests/mock-server.py serves
+      # the vectors in sdk/contract/cases.json with no real credentials.
+      - run: bash sdk/bash/tests/contract-test.sh
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

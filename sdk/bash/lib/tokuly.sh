@@ -59,7 +59,7 @@ _tokuly_lib_dir() {
   ( cd "$(dirname "$src")" && pwd )
 }
 
-# Load the generated service catalog (123 services / 1154 RPCs).
+# Load the generated service catalog (123 services / 1155 RPCs).
 if [[ -z "${TOKULY_METHOD_PATH[*]:-}" ]]; then
   # shellcheck source=../generated/services.sh
   source "$(_tokuly_lib_dir)/../generated/services.sh"

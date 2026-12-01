@@ -157,8 +157,8 @@ set -e
 assert_eq "catalog: unknown method rejected client-side" "2" "$UNKNOWN_STATUS"
 
 assert_eq "catalog: service count" "123" "$TOKULY_SDK_BASH_SERVICE_COUNT"
-assert_eq "catalog: method count" "1154" "$TOKULY_SDK_BASH_METHOD_COUNT"
-assert_eq "catalog: unary count" "1150" "$TOKULY_SDK_BASH_UNARY_COUNT"
+assert_eq "catalog: method count" "1155" "$TOKULY_SDK_BASH_METHOD_COUNT"
+assert_eq "catalog: unary count" "1151" "$TOKULY_SDK_BASH_UNARY_COUNT"
 assert_eq "catalog: streaming count" "4" "$TOKULY_SDK_BASH_STREAMING_COUNT"
 assert_eq "catalog: method path" "/tokuly.identity.v1.AuthService/SignIn" \
   "$(tokuly_method_path "tokuly.identity.v1.AuthService" "SignIn")"

@@ -3,12 +3,12 @@
 # Source: sdk/catalog/rpcs.json
 # (itself generated from the protobuf FileDescriptorSet; see sdk/ir/generate.py).
 # Regenerate with: python3 sdk/bash/tools/generate.py
-# Descriptor SHA-256: fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289
+# Descriptor SHA-256: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
 
-TOKULY_DESCRIPTOR_SHA256='fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289'
+TOKULY_DESCRIPTOR_SHA256='cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52'
 TOKULY_SDK_BASH_SERVICE_COUNT=123
-TOKULY_SDK_BASH_METHOD_COUNT=1154
-TOKULY_SDK_BASH_UNARY_COUNT=1150
+TOKULY_SDK_BASH_METHOD_COUNT=1155
+TOKULY_SDK_BASH_UNARY_COUNT=1151
 TOKULY_SDK_BASH_STREAMING_COUNT=4
 
 TOKULY_SERVICES=(
@@ -4286,6 +4286,10 @@ TOKULY_METHOD_PATH['tokuly.stamp.v1.StampReviewService/ApprovePack']='/tokuly.st
 TOKULY_METHOD_KIND['tokuly.stamp.v1.StampReviewService/ApprovePack']='unary'
 TOKULY_METHOD_REQUEST['tokuly.stamp.v1.StampReviewService/ApprovePack']='tokuly.stamp.v1.ApprovePackRequest'
 TOKULY_METHOD_RESPONSE['tokuly.stamp.v1.StampReviewService/ApprovePack']='tokuly.stamp.v1.ApprovePackResponse'
+TOKULY_METHOD_PATH['tokuly.stamp.v1.StampReviewService/GetCreatorTrusted']='/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted'
+TOKULY_METHOD_KIND['tokuly.stamp.v1.StampReviewService/GetCreatorTrusted']='unary'
+TOKULY_METHOD_REQUEST['tokuly.stamp.v1.StampReviewService/GetCreatorTrusted']='tokuly.stamp.v1.GetCreatorTrustedRequest'
+TOKULY_METHOD_RESPONSE['tokuly.stamp.v1.StampReviewService/GetCreatorTrusted']='tokuly.stamp.v1.GetCreatorTrustedResponse'
 TOKULY_METHOD_PATH['tokuly.stamp.v1.StampReviewService/ListReviewQueue']='/tokuly.stamp.v1.StampReviewService/ListReviewQueue'
 TOKULY_METHOD_KIND['tokuly.stamp.v1.StampReviewService/ListReviewQueue']='unary'
 TOKULY_METHOD_REQUEST['tokuly.stamp.v1.StampReviewService/ListReviewQueue']='tokuly.stamp.v1.ListReviewQueueRequest'
@@ -4869,7 +4873,7 @@ TOKULY_SERVICE_METHODS['tokuly.social.v1.InteractionService']='AckMapReactions B
 TOKULY_SERVICE_METHODS['tokuly.spaces.v1.HangoutService']='CreateHangout DeleteHangout GetHangout InviteToHangout JoinHangout LeaveHangout ListHangouts QuitHangout RemoveHangoutMember RespondToHangoutInvite SetHangoutMuted TransferHangout UpdateHangout'
 TOKULY_SERVICE_METHODS['tokuly.spaces.v1.SpaceService']='CancelSpace CreateSpace DeleteSpace EndSpace GetSpace GetSpacesConfig InviteToSpace InviteToStage JoinSpace LeaveSpace ListBans ListFriendsInRooms ListLiveSpaces ListMySpaces ListParticipants ListPopularTags ListSpaceInvites ListUpcomingSpaces MoveToAudience MuteSpeaker RemoveParticipant RespondToStageInvite RevokeSpaceInvite SendReaction SetCohost SetHandRaised SetPin SetReminder StartSpace TransferHost UnbanUser UpdateSpace'
 TOKULY_SERVICE_METHODS['tokuly.stamp.v1.StampLibraryService']='ClearRecentStamps CreatePersonalStamp CutOutSubject DeletePersonalStamp FavoriteStamp GetLibrary InstallPack ListFavoriteStamps ListInstalledPacks ListPersonalStamps ListPurchasedPacks ListRecentStamps ListUsageLog PurchasePack ReorderInstalledPacks ReorderPersonalStamps SaveStamp SearchLibraryStamps UnfavoriteStamp UninstallPack UpdatePersonalStamp'
-TOKULY_SERVICE_METHODS['tokuly.stamp.v1.StampReviewService']='ApprovePack ListReviewQueue RejectPack SetCreatorTrusted SetPackFeatured'
+TOKULY_SERVICE_METHODS['tokuly.stamp.v1.StampReviewService']='ApprovePack GetCreatorTrusted ListReviewQueue RejectPack SetCreatorTrusted SetPackFeatured'
 TOKULY_SERVICE_METHODS['tokuly.stamp.v1.StampStoreService']='GetPack GetStamp GetStoreHome ListCreatorPacks ListPopularTags ListStorePacks SearchPacks'
 TOKULY_SERVICE_METHODS['tokuly.stamp.v1.StampStudioService']='AddStamps CreatePack DeletePack GetCreatorProfile GetPackStats ListMyPacks RemoveStamp ReorderStamps SubmitPack UnpublishPack UpdatePack UpdateStamp'
 TOKULY_SERVICE_METHODS['tokuly.video.v1.ChannelService']='CheckChannelHandle CreateChannel DeleteChannel GetChannel GetChannelPage ListChannelVideos ListMyChannels ListRecommendedChannels ListSubscribers ListSubscriptions SetDefaultChannel Subscribe Unsubscribe UpdateChannel'
