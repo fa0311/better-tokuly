@@ -7,12 +7,14 @@ against sdk/ir/api.json and sdk/catalog/rpcs.json (same descriptor hash).
 
 Outputs (all under sdk/rust/src/gen, committed):
   tokuly/<domain>/v1.rs  prost message/enum definitions, one file per package
-  services.rs             typed per-service clients (all 123 services / 1156 RPCs)
+  services.rs             typed per-service clients (one method per catalog RPC)
   catalog.rs              service/method metadata constants
   descriptors.bin         copy of the FileDescriptorSet for runtime protoJSON mapping
   mod files              module wiring
 
 Reproducible: rerun `python3 codegen/generate.py` from sdk/rust.
+Counts are derived from `sdk/catalog/rpcs.json` at generation time; no
+service/RPC totals are hard-coded here.
 
 Requires: pip package `protobuf` (pinned in codegen/requirements.txt).
 """
@@ -34,9 +36,6 @@ FDS_PATH = SDK_DIR / "ir" / "descriptors.bin"
 API_PATH = SDK_DIR / "ir" / "api.json"
 CATALOG_PATH = SDK_DIR / "catalog" / "rpcs.json"
 OUT_DIR = RUST_DIR / "src" / "gen"
-
-EXPECTED_SERVICES = 123
-EXPECTED_METHODS = 1156
 
 SKIP_PREFIXES = ("google/protobuf/", "buf/validate/")
 
@@ -629,8 +628,11 @@ def write_services(symbols: dict[str, Symbol], catalog, sha: str) -> None:
     lines.append("}")
 
     (OUT_DIR / "services.rs").write_text("\n".join(lines))
-    assert total == EXPECTED_METHODS, f"method count {total}"
-    assert len(catalog["services"]) == EXPECTED_SERVICES
+    # Counts come from the catalog itself: the generated clients must cover
+    # every catalog entry, and the catalog's own totals must be consistent.
+    assert total == catalog["methodCount"], f"method count {total}"
+    assert total == sum(len(s["methods"]) for s in catalog["services"])
+    assert len(catalog["services"]) == catalog["serviceCount"]
 
 
 def write_catalog(catalog, sha: str) -> None:

@@ -679,12 +679,30 @@ async fn streaming_end_frame_error_surfaces_after_messages() {
 
 #[tokio::test]
 async fn catalog_pool_and_ir_agree_on_coverage() {
-    assert_eq!(catalog::SERVICE_COUNT, 123);
-    assert_eq!(catalog::METHOD_COUNT, 1156);
-    assert_eq!(catalog::SERVICES.len(), 123);
-    assert_eq!(catalog::RPCS.len(), 1156);
-    assert_eq!(json::service_count(), 123);
-    assert_eq!(json::method_count(), 1156);
+    // Counts are derived from the catalog itself, never hard-coded: the test
+    // fails on drift between generated code, the descriptor pool and
+    // `sdk/catalog/rpcs.json` without freezing today's totals in source.
+    let catalog_doc: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../catalog/rpcs.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    let want_services = catalog_doc["serviceCount"].as_u64().unwrap() as usize;
+    let want_methods = catalog_doc["methodCount"].as_u64().unwrap() as usize;
+    let want_streaming = catalog_doc["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|service| service["methods"].as_array().unwrap())
+        .filter(|method| method["kind"] == "server_streaming")
+        .count();
+
+    assert_eq!(catalog::SERVICE_COUNT, want_services);
+    assert_eq!(catalog::METHOD_COUNT, want_methods);
+    assert_eq!(catalog::SERVICES.len(), want_services);
+    assert_eq!(catalog::RPCS.len(), want_methods);
+    assert_eq!(json::service_count(), want_services);
+    assert_eq!(json::method_count(), want_methods);
 
     let api: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../ir/api.json")).unwrap(),
@@ -693,6 +711,10 @@ async fn catalog_pool_and_ir_agree_on_coverage() {
     assert_eq!(
         catalog::DESCRIPTOR_SHA256,
         api["descriptorSha256"].as_str().unwrap()
+    );
+    assert_eq!(
+        catalog::DESCRIPTOR_SHA256,
+        catalog_doc["descriptorSha256"].as_str().unwrap()
     );
 
     let mut streaming = 0;
@@ -707,5 +729,5 @@ async fn catalog_pool_and_ir_agree_on_coverage() {
             streaming += 1;
         }
     }
-    assert_eq!(streaming, 4);
+    assert_eq!(streaming, want_streaming);
 }

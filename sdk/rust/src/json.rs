@@ -151,7 +151,14 @@ mod tests {
     fn pool_matches_catalog() {
         assert_eq!(service_count(), crate::gen::catalog::SERVICE_COUNT);
         assert_eq!(method_count(), crate::gen::catalog::METHOD_COUNT);
-        assert!(message_count() >= 2900);
+        // The descriptor pool must at least cover every message in the IR
+        // summary; the bound is derived from `sdk/ir/api.json`, not frozen.
+        let api_text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../ir/api.json"))
+                .expect("api.json must exist");
+        let api: serde_json::Value = serde_json::from_str(&api_text).expect("api.json must parse");
+        let want_messages = api["summary"]["messageCount"].as_u64().unwrap() as usize;
+        assert!(message_count() >= want_messages);
     }
 
     #[test]

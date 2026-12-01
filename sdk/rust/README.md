@@ -131,9 +131,10 @@ python3 codegen/generate.py   # needs the `protobuf` pip package
 cargo fmt                      # generation emits unformatted code; format it
 ```
 
-The generator asserts 123 services / 1156 RPCs and the descriptor hash, so
-drift fails loudly. CI regenerates and fails on any diff (see the `sdk-rust`
-job in `.github/workflows/ci.yml`).
+The generator cross-checks the descriptor hash and the catalog's own
+service/RPC totals (derived from `sdk/catalog/rpcs.json` at generation
+time, never hard-coded), so drift fails loudly. CI regenerates and fails on
+any diff (see `.github/workflows/sdk-rust.yml`).
 
 ## Third-party code and licences
 

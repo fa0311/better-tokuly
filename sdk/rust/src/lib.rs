@@ -26,10 +26,10 @@
 //!
 //! # Coverage
 //!
-//! All 123 services / 1156 RPCs in `sdk/catalog/rpcs.json` have generated
-//! typed clients (see [`gen::services`]); server-streaming RPCs return a
-//! [`ResponseStream`]. Request/response types are generated `prost` message
-//! structs in [`gen::tokuly`], produced from the compiler-validated
+//! Every service/RPC in `sdk/catalog/rpcs.json` has a generated typed client
+//! (see [`gen::services`]); server-streaming RPCs return a [`ResponseStream`].
+//! Request/response types are generated `prost` message structs in
+//! [`gen::tokuly`], produced from the compiler-validated
 //! `sdk/ir/descriptors.bin` by `codegen/generate.py`.
 //!
 //! # Errors

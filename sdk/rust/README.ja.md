@@ -130,9 +130,10 @@ python3 codegen/generate.py   # `protobuf` pip パッケージが必要
 cargo fmt                      # 生成直後は未整形のためフォーマットする
 ```
 
-生成器は 123 services / 1156 RPCs と hash 一致を assert するため、
-ドリフトは大きな失敗として検出されます。CI (`sdk-rust` ジョブ、
-`.github/workflows/ci.yml`) は再生成して差分があれば失敗します。
+生成器は descriptor hash とカタログ自体の service/RPC 合計
+(`sdk/catalog/rpcs.json` から生成時に導出、ハードコードなし) を突合するため、
+ドリフトは大きな失敗として検出されます。CI
+(`.github/workflows/sdk-rust.yml`) は再生成して差分があれば失敗します。
 
 ## サードパーティのコードとライセンス
 
