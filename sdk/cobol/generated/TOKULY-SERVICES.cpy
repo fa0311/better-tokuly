@@ -4,17 +4,17 @@
       *> Generated from compiler-validated descriptors via
       *>   sdk/catalog/rpcs.json (NOT from .proto text).
       *> Generator : sdk/cobol/tools/generate_cobol.py
-      *> Descriptor: fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289
+      *> Descriptor: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
       *> Services  : 123
-      *> RPCs      : 1154 (unary 1150, server-streaming 4)
+      *> RPCs      : 1155 (unary 1151, server-streaming 4)
       *>
       *> Full API coverage: every RPC of every service has
       *> one table row. Use TOKULY-LOOKUP to resolve a
       *> (service, method) pair to its Connect path/kind.
       *> ****************************************************
        01 TOKULY-SERVICE-COUNT    PIC 9(4) VALUE 123.
-       01 TOKULY-RPC-COUNT        PIC 9(4) VALUE 1154.
-       01 TOKULY-UNARY-COUNT      PIC 9(4) VALUE 1150.
+       01 TOKULY-RPC-COUNT        PIC 9(4) VALUE 1155.
+       01 TOKULY-UNARY-COUNT      PIC 9(4) VALUE 1151.
        01 TOKULY-STREAM-COUNT     PIC 9(4) VALUE 4.
       *> Service name constants (numbered: COBOL words stay
       *> short and portable across compilers).
@@ -1305,6 +1305,7 @@
           05 FILLER PIC X(161) VALUE "tokuly.stamp.v1.StampReviewService            |ApprovePack              |/tokuly.stamp.v1.StampReviewService/ApprovePack                        |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.stamp.v1.StampReviewService            |RejectPack               |/tokuly.stamp.v1.StampReviewService/RejectPack                         |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.stamp.v1.StampReviewService            |SetCreatorTrusted        |/tokuly.stamp.v1.StampReviewService/SetCreatorTrusted                  |unary           ".
+          05 FILLER PIC X(161) VALUE "tokuly.stamp.v1.StampReviewService            |GetCreatorTrusted        |/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted                  |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.stamp.v1.StampReviewService            |SetPackFeatured          |/tokuly.stamp.v1.StampReviewService/SetPackFeatured                    |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.stamp.v1.StampStoreService             |GetStoreHome             |/tokuly.stamp.v1.StampStoreService/GetStoreHome                        |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.stamp.v1.StampStoreService             |ListStorePacks           |/tokuly.stamp.v1.StampStoreService/ListStorePacks                      |unary           ".
@@ -1421,7 +1422,7 @@
           05 FILLER PIC X(161) VALUE "tokuly.wallet.v1.WalletService                |GetSpendingLimit         |/tokuly.wallet.v1.WalletService/GetSpendingLimit                       |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.wallet.v1.WalletService                |SetSpendingLimit         |/tokuly.wallet.v1.WalletService/SetSpendingLimit                       |unary           ".
        01 TOKULY-RPC-TABLE REDEFINES TOKULY-RPC-RAW.
-          05 TOKULY-RPC-ENTRY OCCURS 1154 TIMES
+          05 TOKULY-RPC-ENTRY OCCURS 1155 TIMES
              INDEXED BY TOKULY-RPC-IDX.
              10 TOKULY-ROW-SERVICE  PIC X(46).
              10 FILLER              PIC X(1).

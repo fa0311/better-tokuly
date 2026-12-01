@@ -260,12 +260,12 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(embedded["descriptorSha256"],
                          catalog["descriptorSha256"])
         self.assertEqual(catalog["serviceCount"], 123)
-        self.assertEqual(catalog["methodCount"], 1154)
+        self.assertEqual(catalog["methodCount"], 1155)
         self.assertEqual(embedded["serviceCount"], 123)
-        self.assertEqual(embedded["methodCount"], 1154)
+        self.assertEqual(embedded["methodCount"], 1155)
         kinds = [m["kind"] for s in catalog["services"]
                  for m in s["methods"]]
-        self.assertEqual(kinds.count("unary"), 1150)
+        self.assertEqual(kinds.count("unary"), 1151)
         self.assertEqual(kinds.count("server_streaming"), 4)
 
     def test_generated_copybook_covers_every_rpc(self):
@@ -292,7 +292,7 @@ class ContractTest(unittest.TestCase):
         listed = json.loads(stdout)
         self.assertEqual(len(listed["services"]), 123)
         self.assertEqual(sum(len(s["methods"])
-                             for s in listed["services"]), 1154)
+                             for s in listed["services"]), 1155)
         for name in ("tokuly.identity.v1.AuthService",
                      "tokuly.geo.v1.LocationService",
                      "tokuly.social.v1.FollowService"):

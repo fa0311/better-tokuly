@@ -1,8 +1,8 @@
 {
  "generatedBy": "sdk/cobol/tools/generate_cobol.py",
- "descriptorSha256": "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289",
+ "descriptorSha256": "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52",
  "serviceCount": 123,
- "methodCount": 1154,
+ "methodCount": 1155,
  "services": [
   {
    "name": "tokuly.admin.v1.AnnouncementService",
@@ -7829,6 +7829,13 @@
      "kind": "unary",
      "requestType": "tokuly.stamp.v1.SetCreatorTrustedRequest",
      "responseType": "tokuly.stamp.v1.SetCreatorTrustedResponse"
+    },
+    {
+     "name": "GetCreatorTrusted",
+     "path": "/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted",
+     "kind": "unary",
+     "requestType": "tokuly.stamp.v1.GetCreatorTrustedRequest",
+     "responseType": "tokuly.stamp.v1.GetCreatorTrustedResponse"
     },
     {
      "name": "SetPackFeatured",
