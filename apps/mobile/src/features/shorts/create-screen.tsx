@@ -75,8 +75,10 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const myChannels = channels.data?.channels ?? [];
   const channel = myChannels.find((entry) => entry.summary?.id === channelId) ?? myChannels[0];
 
-  // Leaving gives up the video and what was typed, so it asks first.
-  usePreventRemove(video !== null && !posted.current, ({ data }) =>
+  // Leaving gives up the video and what was typed, so it asks first (not once it is posted:
+  // the screen has not re-rendered by the time `post` leaves it).
+  usePreventRemove(video !== null, ({ data }) => {
+    if (posted.current) return navigation.dispatch(data.action);
     Alert.alert(t("create.leaveTitle"), t("create.leaveBody"), [
       { text: t("create.keepEditing"), style: "cancel" },
       {
@@ -84,8 +86,8 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
         style: "destructive",
         onPress: () => navigation.dispatch(data.action),
       },
-    ]),
-  );
+    ]);
+  });
 
   /** A video longer than the server takes is cut down first (or not taken). */
   const take = async (picked: LocalMedia) => {
