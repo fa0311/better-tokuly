@@ -48,7 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
-      sdk-lua: ${{ steps.filter.outputs.sdk-lua }}
+      sdk-go: ${{ steps.filter.outputs.sdk-go }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -146,14 +146,12 @@ jobs:
               - 'sdk/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
-            sdk-lua:
-              - 'sdk/lua/**'
-              - 'sdk/ir/**'
-              - 'sdk/catalog/**'
+            sdk-go:
+              - 'sdk/go/**'
               - 'sdk/contract/**'
+              - 'sdk/catalog/**'
+              - 'sdk/ir/**'
               - 'proto/**'
-              - 'buf.yaml'
-              - 'buf.lock'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
             # the Dockerfiles and their contexts, the toolchain, the lock files, what only an image copies.
@@ -660,28 +658,27 @@ jobs:
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
 
-  sdk-lua:
-    name: "SDK: Lua"
+  sdk-go:
+    name: "SDK: Go client"
     needs: changes
-    if: needs.changes.outputs.sdk-lua == 'true'
+    if: needs.changes.outputs.sdk-go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Lua
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.4
-      # The generated catalog/schema are committed (the rock installs with Lua
-      # alone), so CI proves they match sdk/ir + sdk/catalog instead of
-      # regenerating silently, like the TypeScript drift check above.
-      - name: Generated files are current
-        run: python3 sdk/lua/tools/generate.py --check
-      # The in-process contract suite replays every vector in
-      # sdk/contract/cases.json against the Lua client.
-      - name: Unit and contract tests
-        working-directory: sdk/lua
-        run: lua5.4 spec/run.lua
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: sdk/go/go.sum
+      - run: go vet ./...
+        working-directory: sdk/go
+      - run: go test -count=1 ./...
+        working-directory: sdk/go
+      - run: python3 gen/generate.py
+        working-directory: sdk/go
+      - run: git diff --exit-code -- sdk/go
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:
