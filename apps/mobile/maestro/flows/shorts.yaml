@@ -28,7 +28,8 @@ env:
 - hideKeyboard
 - runFlow:
     file: ../subflows/tap-in-view.yaml
-    env: { ID: short-visibility-public }
+    env: { ID: short-visibility }
+- tapOn: { id: "short-visibility-public" }
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: short-post }

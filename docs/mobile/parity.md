@@ -134,7 +134,7 @@ web (or its "more" web screen). Web-only by decision are listed as such.
 |---|---|---|---|
 | `/shorts` (the three feeds) | `(tabs)/shorts` | 機能が足りない | swiping, likes, comments, sharing and sound are native; saving, the more menu (not interested, remix, duet, the remixes of a short, report, an own short's edit and numbers), copying the link and sharing to a chat are missing |
 | `/shorts/$shortId` | `shorts/watch` | 揃ってる | the feed opened on a short, in the list it came from |
-| `/shorts/new` | `shorts/new` | 機能が足りない | recording or picking, trimming, caption with hashtags, audience and comments are native; the channel to post to, the cover, the sound, remix and duet permissions, notifying subscribers, and starting from a sound, a remix, a clip or a tag are missing |
+| `/shorts/new` | `shorts/new` | 機能が足りない | recording or picking, trimming, caption with hashtags, the channel (or making one on the web), the sound, every audience, comments, remix and duet permissions, notifying subscribers, a link starting it from a sound, a remix or a tag, and asking before leaving are native; the cover (a frame or a picture) and starting from a clip are missing |
 | `/shorts/saved` | — | ない | saved and liked shorts |
 | `/shorts/studio` | `shorts/mine` | 劣る | a plain grid with the failed ones listed; the channel and status filters, pinning, deleting, editing and the numbers of each short are missing |
 | `/shorts/studio/$shortId` | — | ない | edit a short: caption, sound, cover, audience, delete |
