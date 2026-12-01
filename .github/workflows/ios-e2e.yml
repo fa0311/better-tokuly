@@ -283,11 +283,16 @@ jobs:
         with:
           pattern: maestro-ios-*
           path: ${{ runner.temp }}/shards
-      # Every flow of every shard in the run's summary, the failed ones first.
+      # Every flow of every shard in the run's summary, the failed ones first. Every shard is
+      # named, so one that left no results (its flows timed out, or it never got to them) is
+      # listed as such instead of dropping out of the count.
       - name: Combine the shards' results
         run: |
-          for shard in "$RUNNER_TEMP"/shards/maestro-ios-*; do
-            found="$(find "$shard" -name maestro.xml | head -n 1)"
+          results=()
+          for n in $(seq "$MAESTRO_SHARDS"); do
+            shard="$RUNNER_TEMP/shards/maestro-ios-$n"
+            found="$(find "$shard" -name maestro.xml 2>/dev/null | head -n 1)"
             if [ -n "$found" ] && [ "$found" != "$shard/maestro.xml" ]; then mv "$found" "$shard/maestro.xml"; fi
+            results+=("$shard/maestro.xml")
           done
-          tools/ci/maestro-shards.py report "$RUNNER_TEMP"/shards/maestro-ios-*/maestro.xml >> "$GITHUB_STEP_SUMMARY"
+          tools/ci/maestro-shards.py report "${results[@]}" >> "$GITHUB_STEP_SUMMARY"
