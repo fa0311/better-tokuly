@@ -4,7 +4,7 @@
 > authoritative document; if they disagree, the English version wins.
 
 Lua 向け Tokuly API クライアント（Connect JSON / Tier 2 generated dynamic SDK）。
-`proto/tokuly` の公開 API 全体（123 services / 1155 RPCs: unary 1151 件、server streaming 4 件）をカバーします。
+`proto/tokuly` の公開 API 全体（123 services / 1156 RPCs: unary 1152 件、server streaming 4 件）をカバーします。
 
 > **Tier 2: generated dynamic SDK** — Lua には保守された protobuf ランタイムが存在しないため、
 > 静的生成メッセージ型ではなく、コンパイラ検証済み descriptor（`sdk/ir/api.json`）由来の
@@ -141,8 +141,8 @@ sdk/lua/
   tools/e2e.sh         実 HTTP の E2E（参照 mock server を起動して検証）
   src/tokuly/
     init.lua           クライアント（unary + streaming、service dispatch）
-    catalog.lua        生成: 123 services / 1155 RPCs
-    schema.lua         生成: 3008 messages / 244 enums（検証用）
+    catalog.lua        生成: 123 services / 1156 RPCs
+    schema.lua         生成: 3011 messages / 245 enums（検証用）
     protojson.lua      schema 駆動の encode/検証 + 素直な decode
     envelope.lua       Connect envelope の encode/増分 decode/end-stream 解析
     errors.lua         TokulyError（code/message/details/reason/headers/raw_body）

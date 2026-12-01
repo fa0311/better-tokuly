@@ -1,8 +1,8 @@
 --- Tokuly Lua SDK: Connect-JSON client for the whole Tokuly API surface.
 --
 -- Tier 2 generated dynamic SDK: every service/method comes from the
--- generated catalog (sdk/ir + sdk/catalog derived, 123 services /
--- 1155 RPCs) - no hand-written method names. Request shapes are validated
+-- generated catalog (sdk/ir + sdk/catalog derived, counts match
+-- sdk/catalog/rpcs.json) - no hand-written method names. Request shapes are validated
 -- against the generated descriptor schema (protojson); responses are
 -- protoJSON tables.
 --
@@ -45,7 +45,7 @@ for _, service in ipairs(catalog.services) do
   methods_by_service[service.name] = by_name
 end
 
---- Lists all fully-qualified service names (123 at generation time).
+--- Lists all fully-qualified service names (count matches the generated catalog).
 function tokuly.services()
   local names = {}
   for _, service in ipairs(catalog.services) do

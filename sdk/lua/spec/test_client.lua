@@ -273,15 +273,55 @@ do
   check_equal(calls, 0, "no HTTP on validation failure")
 end
 
--- Service proxy exposes generated methods; services list is complete.
+-- Service proxy exposes generated methods; services list matches sdk/catalog/rpcs.json.
 do
+  local function open_rpcs()
+    for _, path in ipairs({ "../catalog/rpcs.json", "sdk/catalog/rpcs.json" }) do
+      local handle = io.open(path, "r")
+      if handle then
+        return handle
+      end
+    end
+    error("rpcs.json not found (run from sdk/lua or the repo root)", 0)
+  end
+  local fh = open_rpcs()
+  local expected = json.decode(fh:read("*a"))
+  fh:close()
+  local want_services = expected.serviceCount
+  local want_methods = expected.methodCount
+  local want_streaming_services = 0
+  local want_geo_streams = nil
+  for _, service in ipairs(expected.services) do
+    local streams = 0
+    for _, method in ipairs(service.methods) do
+      if method.kind ~= "unary" then
+        streams = streams + 1
+      end
+    end
+    if streams > 0 then
+      want_streaming_services = want_streaming_services + 1
+    end
+    if service.name == "tokuly.geo.v1.LocationService" then
+      want_geo_streams = streams
+    end
+  end
   local names = tokuly.services()
-  check_equal(#names, 123, "123 services")
+  check_equal(#names, want_services, "service count matches catalog")
+  check_equal(tokuly.catalog.service_count, want_services, "catalog service_count matches rpcs.json")
   local total_methods = 0
+  local got_streaming_services = 0
   for _, entry in ipairs(tokuly.catalog.services) do
     total_methods = total_methods + #entry.methods
+    for _, method in ipairs(entry.methods) do
+      if method.kind ~= "unary" then
+        got_streaming_services = got_streaming_services + 1
+        break
+      end
+    end
   end
-  check_equal(total_methods, 1155, "1155 RPCs")
+  check_equal(total_methods, want_methods, "RPC count matches catalog")
+  check_equal(tokuly.catalog.method_count, want_methods, "catalog method_count matches rpcs.json")
+  check_equal(got_streaming_services, want_streaming_services, "streaming service count matches catalog")
   local kinds = require("tokuly.services").kinds("tokuly.geo.v1.LocationService")
-  check_equal(kinds.server_streaming, 2, "geo has 2 streams")
+  check_equal(kinds.server_streaming, want_geo_streams, "geo stream count matches catalog")
 end

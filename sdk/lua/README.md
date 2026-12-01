@@ -1,8 +1,8 @@
 # Tokuly Lua SDK
 
 Tokuly API client for Lua (Connect JSON / Tier 2 generated dynamic SDK),
-covering the whole public API surface (123 services / 1155 RPCs:
-1151 unary, 4 server-streaming).
+covering the whole public API surface (123 services / 1156 RPCs:
+1152 unary, 4 server-streaming).
 
 > **Tier 2: generated dynamic SDK** — Lua has no maintained protobuf runtime,
 > so instead of statically generated message types this SDK validates and
@@ -141,8 +141,8 @@ sdk/lua/
   tools/e2e.sh         live E2E over real HTTP against the reference mock server
   src/tokuly/
     init.lua           client (unary + streaming, service dispatch)
-    catalog.lua        generated: 123 services / 1155 RPCs
-    schema.lua         generated: 3008 messages / 244 enums (validation)
+    catalog.lua        generated: 123 services / 1156 RPCs
+    schema.lua         generated: 3011 messages / 245 enums (validation)
     protojson.lua      schema-driven encode/validate + straightforward decode
     envelope.lua       Connect envelope encode / incremental decode / end-stream parsing
     errors.lua         TokulyError (code/message/details/reason/headers/raw_body)
