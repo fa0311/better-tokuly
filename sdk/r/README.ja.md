@@ -83,7 +83,7 @@ testthat スイートは注入した mock transport により実ネットワー�
 - `NAMESPACE` — 手書き export + service コンストラクタの生成 `export()`
 - `man/<domain>_<service>.Rd` — 生成コンストラクタごとのリファレンスページ
 
-これらは意図的にコミットしています。R はソースツリーからパッケージをインストールするため、`R CMD INSTALL` 時点で `R/` と `NAMESPACE` に生成済みの service 表面が含まれている必要があり、インストール時のコード生成はあえて行いません。ジェネレータは決定的で、clean なツリーで `python3 tools/generate.py` を実行しても差分は出ません。CI は再生成して差分があれば失敗します（`.github/workflows/ci.yml` の `sdk-r` ジョブ）。
+これらは意図的にコミットしています。R はソースツリーからパッケージをインストールするため、`R CMD INSTALL` 時点で `R/` と `NAMESPACE` に生成済みの service 表面が含まれている必要があり、インストール時のコード生成はあえて行いません。ジェネレータは決定的で、clean なツリーで `python3 tools/generate.py` を実行しても差分は出ません。CI は再生成して差分があれば失敗します（`.github/workflows/sdk-r.yml`）。
 
 ## サードパーティコードとライセンス
 

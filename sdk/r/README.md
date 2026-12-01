@@ -85,7 +85,7 @@ The following are generator output and must not be hand-edited:
 - `NAMESPACE` — hand-written exports plus one generated `export()` per service constructor
 - `man/<domain>_<service>.Rd` — one reference page per generated constructor
 
-They are committed on purpose: R installs a package from its source tree, so `R CMD INSTALL` needs `R/` and `NAMESPACE` to already contain the generated service surface; there is deliberately no install-time code generation. The generator is deterministic — running `python3 tools/generate.py` on a clean tree produces no diff — and CI regenerates and fails on any drift (see `.github/workflows/ci.yml`, job `sdk-r`).
+They are committed on purpose: R installs a package from its source tree, so `R CMD INSTALL` needs `R/` and `NAMESPACE` to already contain the generated service surface; there is deliberately no install-time code generation. The generator is deterministic — running `python3 tools/generate.py` on a clean tree produces no diff — and CI regenerates and fails on any drift (see `.github/workflows/sdk-r.yml`).
 
 ## Third-party code and licences
 
