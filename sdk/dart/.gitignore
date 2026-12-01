@@ -1,0 +1,8 @@
+# Dart build / pub artefacts (generated protobuf sources under lib/ ARE committed).
+.dart_tool/
+.build/
+pubspec.lock
+doc/api/
+coverage/
+*.log
+.DS_Store

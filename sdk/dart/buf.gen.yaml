@@ -1,0 +1,13 @@
+# buf generation config for the Dart SDK's committed protobuf sources.
+# Regenerate with (run from the repository root):
+#
+#   export PATH="$PATH:$HOME/.pub-cache/bin"
+#   buf generate --template sdk/dart/buf.gen.yaml
+#
+# Inputs are the compiler-validated protos under proto/ (never regex-parsed).
+version: v2
+plugins:
+  - local: protoc-gen-dart
+    out: sdk/dart/lib/src/proto
+inputs:
+  - directory: proto
