@@ -19,7 +19,6 @@ import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { CreateMediaMenu } from "#/features/watch/create-media-menu";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -37,9 +36,11 @@ const { VideoCategory } = video;
 export function FeedsScreen({
   search,
   onSearchChange,
+  createAction,
 }: {
   search: FeedSearch;
   onSearchChange(search: FeedSearch): void;
+  createAction: ReactNode;
 }) {
   const { t } = useTranslation("video");
   const feed = search.feed ?? "home";
@@ -108,9 +109,7 @@ export function FeedsScreen({
       title={t("feeds.title")}
       actions={
         <nav className="flex items-center gap-0.5" aria-label={t("feeds.shortcuts")}>
-          <div className="mr-1">
-            <CreateMediaMenu />
-          </div>
+          <div className="mr-1">{createAction}</div>
           <HeaderLink
             to="/watch/history"
             label={t("history.title")}
