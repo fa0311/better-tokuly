@@ -1,15 +1,15 @@
 // Code generated from sdk/catalog/rpcs.json. DO NOT EDIT.
 // Regenerate with: node scripts/generate-registry.mjs
-// Descriptor SHA-256: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
+// Descriptor SHA-256: 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d
 
 /** Descriptor revision this registry was generated from. */
-export const DESCRIPTOR_SHA256 = "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52";
+export const DESCRIPTOR_SHA256 = "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d";
 
 /** Number of services in the catalog. */
 export const SERVICE_COUNT = 123;
 
 /** Number of RPCs in the catalog. */
-export const METHOD_COUNT = 1155;
+export const METHOD_COUNT = 1156;
 
 export type RpcKind = "unary" | "server_streaming";
 
@@ -896,6 +896,7 @@ export const SERVICES: readonly RegistryService[] = [
     { service: "tokuly.identity.v1.AccountService", name: "RequestAccountDeletion", localName: "requestAccountDeletion", path: "/tokuly.identity.v1.AccountService/RequestAccountDeletion", kind: "unary", requestType: "tokuly.identity.v1.RequestAccountDeletionRequest", responseType: "tokuly.identity.v1.RequestAccountDeletionResponse" },
     { service: "tokuly.identity.v1.AccountService", name: "CancelAccountDeletion", localName: "cancelAccountDeletion", path: "/tokuly.identity.v1.AccountService/CancelAccountDeletion", kind: "unary", requestType: "tokuly.identity.v1.CancelAccountDeletionRequest", responseType: "tokuly.identity.v1.CancelAccountDeletionResponse" },
     { service: "tokuly.identity.v1.AccountService", name: "RequestDataExport", localName: "requestDataExport", path: "/tokuly.identity.v1.AccountService/RequestDataExport", kind: "unary", requestType: "tokuly.identity.v1.RequestDataExportRequest", responseType: "tokuly.identity.v1.RequestDataExportResponse" },
+    { service: "tokuly.identity.v1.AccountService", name: "ListDataExports", localName: "listDataExports", path: "/tokuly.identity.v1.AccountService/ListDataExports", kind: "unary", requestType: "tokuly.identity.v1.ListDataExportsRequest", responseType: "tokuly.identity.v1.ListDataExportsResponse" },
     { service: "tokuly.identity.v1.AccountService", name: "ListConnections", localName: "listConnections", path: "/tokuly.identity.v1.AccountService/ListConnections", kind: "unary", requestType: "tokuly.identity.v1.ListConnectionsRequest", responseType: "tokuly.identity.v1.ListConnectionsResponse" },
     { service: "tokuly.identity.v1.AccountService", name: "BeginConnection", localName: "beginConnection", path: "/tokuly.identity.v1.AccountService/BeginConnection", kind: "unary", requestType: "tokuly.identity.v1.BeginConnectionRequest", responseType: "tokuly.identity.v1.BeginConnectionResponse" },
     { service: "tokuly.identity.v1.AccountService", name: "FinishConnection", localName: "finishConnection", path: "/tokuly.identity.v1.AccountService/FinishConnection", kind: "unary", requestType: "tokuly.identity.v1.FinishConnectionRequest", responseType: "tokuly.identity.v1.FinishConnectionResponse" },
