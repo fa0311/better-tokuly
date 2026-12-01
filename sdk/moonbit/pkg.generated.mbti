@@ -1,0 +1,2822 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "tokuly/tokulysdk"
+
+import {
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub let admin_v1_announcement_service : String
+
+pub async fn admin_v1_announcement_service_create_announcement(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_announcement_service_delete_announcement(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_announcement_service_get_announcement(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_announcement_service_get_managed_announcement(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_announcement_service_list_announcements(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_announcement_service_list_managed_announcements(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_announcement_service_publish_announcement(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_announcement_service_unpublish_announcement(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_announcement_service_update_announcement(Client, @json.Json) -> @json.Json
+
+pub let admin_v1_feature_flag_service : String
+
+pub async fn admin_v1_feature_flag_service_create_flag(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_feature_flag_service_delete_flag(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_feature_flag_service_evaluate_flags(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_feature_flag_service_list_flags(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_feature_flag_service_update_flag(Client, @json.Json) -> @json.Json
+
+pub let admin_v1_moderation_service : String
+
+pub async fn admin_v1_moderation_service_add_case_note(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_moderation_service_assign_case(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_moderation_service_get_case(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_moderation_service_get_reported_profile(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_moderation_service_list_case_reports(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_moderation_service_list_cases(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_moderation_service_list_moderation_actions(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_moderation_service_reopen_case(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_moderation_service_resolve_case(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_moderation_service_takedown_content(Client, @json.Json) -> @json.Json
+
+pub let admin_v1_server_settings_service : String
+
+pub async fn admin_v1_server_settings_service_export_server_settings(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_server_settings_service_list_server_setting_changes(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_server_settings_service_list_server_settings(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_server_settings_service_update_server_setting(Client, @json.Json) -> @json.Json
+
+pub let admin_v1_system_service : String
+
+pub async fn admin_v1_system_service_get_server_stats(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_system_service_list_audit_log(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_system_service_list_dead_letters(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_system_service_redrive_dead_letters(Client, @json.Json) -> @json.Json
+
+pub let admin_v1_user_admin_service : String
+
+pub async fn admin_v1_user_admin_service_get_user(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_user_admin_service_revoke_user_sessions(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_user_admin_service_search_users(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_user_admin_service_set_user_roles(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_user_admin_service_set_user_verified(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_user_admin_service_suspend_user(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_user_admin_service_unsuspend_user(Client, @json.Json) -> @json.Json
+
+pub async fn admin_v1_user_admin_service_warn_user(Client, @json.Json) -> @json.Json
+
+pub fn all_rpcs() -> Array[RpcInfo]
+
+pub fn ascii_lowercase(String) -> String
+
+pub let ask_v1_ask_moderation_service : String
+
+pub async fn ask_v1_ask_moderation_service_add_poll_question(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_ask_moderation_service_inspect_flame(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_ask_moderation_service_inspect_prompt_response(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_ask_moderation_service_inspect_question(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_ask_moderation_service_list_poll_questions(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_ask_moderation_service_set_poll_question_enabled(Client, @json.Json) -> @json.Json
+
+pub let ask_v1_compliment_service : String
+
+pub async fn ask_v1_compliment_service_buy_hint(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_compliment_service_get_flame_summary(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_compliment_service_get_round(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_compliment_service_get_top_flames(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_compliment_service_list_flames(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_compliment_service_mark_flames_seen(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_compliment_service_shuffle_poll(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_compliment_service_skip_poll(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_compliment_service_vote(Client, @json.Json) -> @json.Json
+
+pub let ask_v1_prompt_service : String
+
+pub async fn ask_v1_prompt_service_close_prompt(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_create_prompt(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_delete_prompt(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_delete_response(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_get_prompt(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_list_friend_prompts(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_list_prompt_responses(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_list_prompts(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_list_published_responses(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_release_response(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_respond_to_prompt(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_prompt_service_set_response_published(Client, @json.Json) -> @json.Json
+
+pub let ask_v1_question_box_service : String
+
+pub async fn ask_v1_question_box_service_answer_question(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_ask_question(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_block_sender(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_delete_answer(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_delete_question(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_get_box(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_get_inbox_counts(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_get_question(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_get_settings(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_list_answers(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_list_asked_questions(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_list_inbox(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_list_sender_blocks(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_mark_questions_read(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_move_question(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_unblock_sender(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_update_answer(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_update_settings(Client, @json.Json) -> @json.Json
+
+pub async fn ask_v1_question_box_service_withdraw_question(Client, @json.Json) -> @json.Json
+
+pub let chat_v1_assist_admin_service : String
+
+pub async fn chat_v1_assist_admin_service_get_assist_instance(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_admin_service_set_default_assist_provider(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_admin_service_update_assist_provider(Client, @json.Json) -> @json.Json
+
+pub let chat_v1_assist_service : String
+
+pub async fn chat_v1_assist_service_choose_assist_provider(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_get_assist_settings(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_open_bot_conversation(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_remove_own_api_key(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_rewrite_draft(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_set_ai_message_consent(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_set_bot_enabled(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_set_bot_tool_allowed(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_set_own_api_key(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_suggest_replies(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_assist_service_translate_message(Client, @json.Json) -> @json.Json
+
+pub let chat_v1_call_service : String
+
+pub async fn chat_v1_call_service_decline_call(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_call_service_get_call(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_call_service_join_call(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_call_service_leave_call(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_call_service_list_calls(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_call_service_start_call(Client, @json.Json) -> @json.Json
+
+pub let chat_v1_conversation_service : String
+
+pub async fn chat_v1_conversation_service_add_members(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_create_group(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_get_capabilities(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_get_conversation(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_get_unread_counts(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_hide_conversation(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_leave_conversation(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_list_conversations(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_list_members(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_mark_read(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_open_direct(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_remove_member(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_respond_to_request(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_set_member_role(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_update_group(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_conversation_service_update_preferences(Client, @json.Json) -> @json.Json
+
+pub let chat_v1_message_service : String
+
+pub async fn chat_v1_message_service_add_reaction(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_delete_message(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_edit_message(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_forward_messages(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_get_message(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_list_messages(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_list_pinned_messages(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_list_reactions(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_list_read_receipts(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_list_shared_media(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_pin_message(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_remove_reaction(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_search_messages(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_send_hello(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_send_message(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_message_service_unpin_message(Client, @json.Json) -> @json.Json
+
+pub let chat_v1_pov_service : String
+
+pub async fn chat_v1_pov_service_answer_pov(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_pov_service_cancel_pov(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_pov_service_decline_pov(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_pov_service_request_pov(Client, @json.Json) -> @json.Json
+
+pub async fn chat_v1_pov_service_save_pov(Client, @json.Json) -> @json.Json
+
+pub let community_v1_community_board_service : String
+
+pub async fn community_v1_community_board_service_close_poll(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_create_channel(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_create_reply(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_create_thread(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_delete_channel(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_delete_reply(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_delete_thread(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_get_reply(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_get_thread(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_list_announcements(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_list_channels(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_list_followed_threads(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_list_replies(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_list_threads(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_lock_thread(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_mark_read(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_pin_thread(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_reorder_channels(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_set_announcement(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_set_thread_follow(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_update_channel(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_update_reply(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_update_thread(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_board_service_vote_poll(Client, @json.Json) -> @json.Json
+
+pub let community_v1_community_discovery_service : String
+
+pub async fn community_v1_community_discovery_service_list_directory(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_discovery_service_list_friends_communities(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_discovery_service_list_popular_tags(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_discovery_service_list_school_communities(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_discovery_service_list_trending(Client, @json.Json) -> @json.Json
+
+pub let community_v1_community_event_service : String
+
+pub async fn community_v1_community_event_service_cancel_event(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_check_in(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_check_in_attendee(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_create_event(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_delete_event(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_get_check_in_code(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_get_event(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_list_attendees(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_list_events(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_list_my_events(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_rsvp(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_event_service_update_event(Client, @json.Json) -> @json.Json
+
+pub let community_v1_community_moderation_service : String
+
+pub async fn community_v1_community_moderation_service_ban_member(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_clear_timeout(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_get_content_history(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_get_safety_settings(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_list_bans(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_list_moderation_log(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_list_review_queue(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_remove_member(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_reveal_author(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_review_post(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_set_slow_mode(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_timeout_member(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_unban_member(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_moderation_service_update_safety_settings(Client, @json.Json) -> @json.Json
+
+pub let community_v1_community_service : String
+
+pub async fn community_v1_community_service_cancel_join_request(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_check_handle(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_create_community(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_create_invite(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_delete_community(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_get_community(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_get_member(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_join_community(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_leave_community(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_list_invites(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_list_join_requests(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_list_members(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_list_my_communities(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_list_user_communities(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_preview_invite(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_respond_join_request(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_revoke_invite(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_set_member_role(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_transfer_ownership(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_update_community(Client, @json.Json) -> @json.Json
+
+pub async fn community_v1_community_service_update_membership(Client, @json.Json) -> @json.Json
+
+pub let connect_protocol_version : String
+
+pub let content_type_connect_json : String
+
+pub let content_type_json : String
+
+pub fn decode_envelope_header(ArrayView[Byte], Int32) -> (Int32, Int32, Int32)?
+
+pub fn default_options(String) -> ClientOptions
+
+pub fn describe_sdk_error(SdkError) -> String
+
+pub let descriptor_sha256 : String
+
+pub let dev_v1_app_service : String
+
+pub async fn dev_v1_app_service_create_app(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_app_service_delete_app(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_app_service_get_app(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_app_service_list_app_users(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_app_service_list_apps(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_app_service_rotate_client_secret(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_app_service_update_app(Client, @json.Json) -> @json.Json
+
+pub let dev_v1_authorization_service : String
+
+pub async fn dev_v1_authorization_service_approve_authorization(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_authorization_service_approve_device(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_authorization_service_deny_authorization(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_authorization_service_deny_device(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_authorization_service_get_consent(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_authorization_service_get_device_consent(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_authorization_service_get_public_app(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_authorization_service_list_authorized_apps(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_authorization_service_revoke_authorized_app(Client, @json.Json) -> @json.Json
+
+pub let dev_v1_bot_service : String
+
+pub async fn dev_v1_bot_service_accept_bot_transfer(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_cancel_bot_transfer(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_create_bot(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_create_bot_token(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_delete_bot(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_get_bot(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_list_bot_tokens(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_list_bot_transfers(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_list_bots(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_offer_bot_transfer(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_revoke_bot_token(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_set_bot_disabled(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_bot_service_update_bot(Client, @json.Json) -> @json.Json
+
+pub let dev_v1_mini_app_review_service : String
+
+pub async fn dev_v1_mini_app_review_service_list_mini_app_reviews(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_review_service_review_mini_app(Client, @json.Json) -> @json.Json
+
+pub let dev_v1_mini_app_service : String
+
+pub async fn dev_v1_mini_app_service_check_mini_app_friends(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_delete_mini_app(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_get_mini_app(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_get_mini_app_people(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_get_mini_app_review(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_grant_mini_app(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_list_mini_app_scopes(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_list_mini_apps(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_revoke_mini_app_grant(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_set_mini_app_manifest(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_start_mini_app_sign_in(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_mini_app_service_submit_mini_app(Client, @json.Json) -> @json.Json
+
+pub let dev_v1_reference_service : String
+
+pub async fn dev_v1_reference_service_get_method(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_reference_service_list_services(Client, @json.Json) -> @json.Json
+
+pub let dev_v1_token_service : String
+
+pub async fn dev_v1_token_service_create_token(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_token_service_get_current_token(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_token_service_list_scopes(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_token_service_list_tokens(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_token_service_revoke_token(Client, @json.Json) -> @json.Json
+
+pub let dev_v1_usage_service : String
+
+pub async fn dev_v1_usage_service_get_usage(Client, @json.Json) -> @json.Json
+
+pub let dev_v1_webhook_service : String
+
+pub async fn dev_v1_webhook_service_create_webhook(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_delete_webhook(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_get_delivery(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_get_webhook(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_list_deliveries(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_list_event_types(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_list_webhooks(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_ping_webhook(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_replay_delivery(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_rotate_webhook_secret(Client, @json.Json) -> @json.Json
+
+pub async fn dev_v1_webhook_service_update_webhook(Client, @json.Json) -> @json.Json
+
+pub fn domain_rpcs_admin() -> Array[RpcInfo]
+
+pub fn domain_rpcs_ask() -> Array[RpcInfo]
+
+pub fn domain_rpcs_chat() -> Array[RpcInfo]
+
+pub fn domain_rpcs_community() -> Array[RpcInfo]
+
+pub fn domain_rpcs_dev() -> Array[RpcInfo]
+
+pub fn domain_rpcs_emoji() -> Array[RpcInfo]
+
+pub fn domain_rpcs_engagement() -> Array[RpcInfo]
+
+pub fn domain_rpcs_federation() -> Array[RpcInfo]
+
+pub fn domain_rpcs_feed() -> Array[RpcInfo]
+
+pub fn domain_rpcs_geo() -> Array[RpcInfo]
+
+pub fn domain_rpcs_identity() -> Array[RpcInfo]
+
+pub fn domain_rpcs_live() -> Array[RpcInfo]
+
+pub fn domain_rpcs_media() -> Array[RpcInfo]
+
+pub fn domain_rpcs_moments() -> Array[RpcInfo]
+
+pub fn domain_rpcs_notes() -> Array[RpcInfo]
+
+pub fn domain_rpcs_notify() -> Array[RpcInfo]
+
+pub fn domain_rpcs_plans() -> Array[RpcInfo]
+
+pub fn domain_rpcs_quest() -> Array[RpcInfo]
+
+pub fn domain_rpcs_realtime() -> Array[RpcInfo]
+
+pub fn domain_rpcs_school() -> Array[RpcInfo]
+
+pub fn domain_rpcs_search() -> Array[RpcInfo]
+
+pub fn domain_rpcs_shorts() -> Array[RpcInfo]
+
+pub fn domain_rpcs_social() -> Array[RpcInfo]
+
+pub fn domain_rpcs_spaces() -> Array[RpcInfo]
+
+pub fn domain_rpcs_stamp() -> Array[RpcInfo]
+
+pub fn domain_rpcs_video() -> Array[RpcInfo]
+
+pub fn domain_rpcs_wallet() -> Array[RpcInfo]
+
+pub let emoji_v1_emoji_admin_service : String
+
+pub async fn emoji_v1_emoji_admin_service_add_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_approve_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_bulk_delete_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_bulk_update_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_create_category(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_delete_category(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_delete_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_disable_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_enable_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_get_export(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_get_import(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_list_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_list_exports(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_list_imports(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_list_review_queue(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_list_trusted_submitters(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_reject_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_rename_category(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_reorder_categories(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_set_submitter_trusted(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_start_export(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_start_import(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_admin_service_update_emoji(Client, @json.Json) -> @json.Json
+
+pub let emoji_v1_emoji_service : String
+
+pub async fn emoji_v1_emoji_service_clear_recent_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_get_catalog(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_get_catalog_changes(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_get_deck(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_get_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_list_author_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_list_categories(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_list_newest_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_list_popular_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_list_recent_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_record_use(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_reset_deck(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_search_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_service_set_deck(Client, @json.Json) -> @json.Json
+
+pub let emoji_v1_emoji_submission_service : String
+
+pub async fn emoji_v1_emoji_submission_service_check_name(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_submission_service_get_submitter_profile(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_submission_service_list_my_submissions(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_submission_service_submit_emoji(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_submission_service_update_submission(Client, @json.Json) -> @json.Json
+
+pub async fn emoji_v1_emoji_submission_service_withdraw_submission(Client, @json.Json) -> @json.Json
+
+pub fn encode_envelope(Bytes, Bool) -> Bytes
+
+pub fn encode_stream_request(String) -> Bytes
+
+pub let engagement_v1_bookmark_service : String
+
+pub async fn engagement_v1_bookmark_service_add_bookmark(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_bookmark_service_create_collection(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_bookmark_service_delete_collection(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_bookmark_service_list_bookmarks(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_bookmark_service_list_collections(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_bookmark_service_remove_bookmark(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_bookmark_service_update_collection(Client, @json.Json) -> @json.Json
+
+pub let engagement_v1_comment_moderation_service : String
+
+pub async fn engagement_v1_comment_moderation_service_approve_comment(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_moderation_service_block_commenter(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_moderation_service_get_moderation_settings(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_moderation_service_hide_comment(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_moderation_service_list_blocked_commenters(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_moderation_service_list_received_comments(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_moderation_service_unblock_commenter(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_moderation_service_update_moderation_settings(Client, @json.Json) -> @json.Json
+
+pub let engagement_v1_comment_service : String
+
+pub async fn engagement_v1_comment_service_create_comment(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_service_delete_comment(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_service_get_comment(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_service_list_comments(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_service_list_my_comments(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_service_list_replies(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_service_pin_comment(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_service_set_comment_heart(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_service_unpin_comment(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_comment_service_update_comment(Client, @json.Json) -> @json.Json
+
+pub let engagement_v1_engagement_service : String
+
+pub async fn engagement_v1_engagement_service_batch_get_engagement(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_engagement_service_get_engagement(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_engagement_service_get_share_stats(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_engagement_service_record_share(Client, @json.Json) -> @json.Json
+
+pub let engagement_v1_reaction_service : String
+
+pub async fn engagement_v1_reaction_service_get_reaction_settings(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_reaction_service_list_my_reactions(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_reaction_service_list_reactions(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_reaction_service_remove_reaction(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_reaction_service_set_reaction(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_reaction_service_update_reaction_settings(Client, @json.Json) -> @json.Json
+
+pub let engagement_v1_report_service : String
+
+pub async fn engagement_v1_report_service_create_report(Client, @json.Json) -> @json.Json
+
+pub async fn engagement_v1_report_service_list_my_reports(Client, @json.Json) -> @json.Json
+
+pub fn enum_info(String) -> EnumInfo?
+
+pub fn error_from_response(Int32, Map[String, String], String) -> TokulyError
+
+pub let federation_v1_federation_admin_service : String
+
+pub async fn federation_v1_federation_admin_service_list_instance_actions(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_admin_service_list_instances(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_admin_service_set_instance_policy(Client, @json.Json) -> @json.Json
+
+pub let federation_v1_federation_service : String
+
+pub async fn federation_v1_federation_service_block_remote_account(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_follow_remote_account(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_get_federation_settings(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_hide_remote_server(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_list_hidden_remote_servers(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_list_remote_followers(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_list_remote_following(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_look_up_remote_account(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_remove_remote_follower(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_rotate_federation_key(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_unblock_remote_account(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_unfollow_remote_account(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_unhide_remote_server(Client, @json.Json) -> @json.Json
+
+pub async fn federation_v1_federation_service_update_federation_settings(Client, @json.Json) -> @json.Json
+
+pub let feed_v1_activity_service : String
+
+pub async fn feed_v1_activity_service_clear_activity(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_activity_service_delete_activity(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_activity_service_get_activity_preferences(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_activity_service_list_friends_activity(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_activity_service_list_my_activity(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_activity_service_list_user_activity(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_activity_service_set_activity_kind_visibility(Client, @json.Json) -> @json.Json
+
+pub let feed_v1_home_feed_service : String
+
+pub async fn feed_v1_home_feed_service_list_home_feed(Client, @json.Json) -> @json.Json
+
+pub let feed_v1_map_story_service : String
+
+pub async fn feed_v1_map_story_service_get_map_story_tray(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_map_story_service_list_map_stories(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_map_story_service_mark_map_story_seen(Client, @json.Json) -> @json.Json
+
+pub let feed_v1_news_admin_service : String
+
+pub async fn feed_v1_news_admin_service_create_news_source(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_admin_service_delete_news_source(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_admin_service_list_managed_news_sources(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_admin_service_refresh_news_sources(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_admin_service_remove_news_article(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_admin_service_update_news_source(Client, @json.Json) -> @json.Json
+
+pub let feed_v1_news_service : String
+
+pub async fn feed_v1_news_service_get_news_article(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_service_get_news_training_consent(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_service_list_news(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_service_list_news_sources(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_service_list_news_tags(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_service_record_news_click(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_service_reset_news_interests(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_service_send_news_feedback(Client, @json.Json) -> @json.Json
+
+pub async fn feed_v1_news_service_set_news_training_consent(Client, @json.Json) -> @json.Json
+
+pub let feed_v1_recap_service : String
+
+pub async fn feed_v1_recap_service_get_recap(Client, @json.Json) -> @json.Json
+
+pub fn find_rpc(String, String) -> RpcInfo?
+
+pub let generated_rpc_count : Int32
+
+pub let generated_service_count : Int32
+
+pub let generated_streaming_count : Int32
+
+pub let generated_unary_count : Int32
+
+pub let geo_v1_footprint_service : String
+
+pub async fn geo_v1_footprint_service_get_cells(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_footprint_service_get_leaderboard(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_footprint_service_get_recap(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_footprint_service_get_stats(Client, @json.Json) -> @json.Json
+
+pub let geo_v1_history_service : String
+
+pub async fn geo_v1_history_service_delete_history(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_history_service_get_day(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_history_service_get_route(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_history_service_get_stats(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_history_service_list_active_days(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_history_service_list_nights(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_history_service_list_visits(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_history_service_set_day_memo(Client, @json.Json) -> @json.Json
+
+pub let geo_v1_import_service : String
+
+pub async fn geo_v1_import_service_cancel_import(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_import_service_get_import(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_import_service_list_imports(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_import_service_set_import_shared(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_import_service_start_import(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_import_service_undo_import(Client, @json.Json) -> @json.Json
+
+pub let geo_v1_location_service : String
+
+pub async fn geo_v1_location_service_create_live_share(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_get_ghost_settings(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_get_live_share(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_get_my_location(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_list_friend_locations(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_list_gatherings(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_list_live_shares(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_report_locations(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_revoke_live_share(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_set_ghost_mode(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_stop_sharing(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_location_service_watch_friend_locations(Client, @json.Json) -> StreamReader
+
+pub async fn geo_v1_location_service_watch_live_share(Client, @json.Json) -> StreamReader
+
+pub let geo_v1_place_service : String
+
+pub async fn geo_v1_place_service_check_in(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_create_place(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_delete_place(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_dismiss_place_suggestion(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_get_place(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_list_my_places(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_list_place_suggestions(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_list_saved_places(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_reverse_geocode(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_save_place(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_search_places(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_unsave_place(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_place_service_update_place(Client, @json.Json) -> @json.Json
+
+pub let geo_v1_safety_service : String
+
+pub async fn geo_v1_safety_service_create_place_alert(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_safety_service_delete_place_alert(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_safety_service_get_active_sos(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_safety_service_list_place_alerts(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_safety_service_resolve_sos(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_safety_service_respond_place_alert(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_safety_service_trigger_sos(Client, @json.Json) -> @json.Json
+
+pub let geo_v1_trip_service : String
+
+pub async fn geo_v1_trip_service_end_trip(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_trip_service_get_directions(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_trip_service_get_trip(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_trip_service_list_active_trips(Client, @json.Json) -> @json.Json
+
+pub async fn geo_v1_trip_service_start_trip(Client, @json.Json) -> @json.Json
+
+pub fn headers_to_map(Map[@http.CaseInsensitiveString, String]) -> Map[String, String]
+
+pub let identity_v1_account_service : String
+
+pub async fn identity_v1_account_service_begin_connection(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_begin_totp_setup(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_cancel_account_deletion(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_change_email(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_change_password(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_delete_connection(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_delete_passkey(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_disable_totp(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_enable_totp(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_finish_connection(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_get_me(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_get_settings(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_list_connections(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_list_passkeys(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_list_security_events(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_list_sessions(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_pin_song(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_recheck_profile_links(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_request_account_deletion(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_request_data_export(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_revoke_session(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_set_birthdate(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_set_status(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_update_profile(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_update_profile_extras(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_account_service_update_settings(Client, @json.Json) -> @json.Json
+
+pub let identity_v1_auth_service : String
+
+pub async fn identity_v1_auth_service_approve_device_login(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_begin_passkey_registration(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_begin_passkey_sign_in(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_check_handle(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_create_web_handoff(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_finish_passkey_registration(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_finish_passkey_sign_in(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_get_auth_capabilities(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_get_device_login(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_list_device_accounts(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_poll_device_login(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_refresh_token(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_remove_device_account(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_request_email_verification(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_request_password_reset(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_reset_password(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_sign_in(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_sign_out(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_sign_up(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_start_device_login(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_switch_account(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_auth_service_verify_email(Client, @json.Json) -> @json.Json
+
+pub let identity_v1_profile_service : String
+
+pub async fn identity_v1_profile_service_batch_get_users(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_profile_service_get_profile(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_profile_service_get_profile_views(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_profile_service_list_profile_prompts(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_profile_service_record_profile_view(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_profile_service_search_users(Client, @json.Json) -> @json.Json
+
+pub async fn identity_v1_profile_service_suggest_profile_tags(Client, @json.Json) -> @json.Json
+
+pub fn json_array(@json.Json) -> Array[@json.Json]?
+
+pub fn json_bool(@json.Json) -> Bool?
+
+pub fn json_field(@json.Json, String) -> @json.Json?
+
+pub fn json_number(@json.Json) -> Double?
+
+pub fn json_object(@json.Json) -> Map[String, @json.Json]?
+
+pub fn json_string(@json.Json) -> String?
+
+pub let live_v1_clip_service : String
+
+pub async fn live_v1_clip_service_create_clip(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_clip_service_delete_clip(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_clip_service_get_clip(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_clip_service_list_clips(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_clip_service_update_clip(Client, @json.Json) -> @json.Json
+
+pub let live_v1_live_analytics_service : String
+
+pub async fn live_v1_live_analytics_service_get_realtime_stats(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_analytics_service_get_stream_analytics(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_analytics_service_list_stream_reports(Client, @json.Json) -> @json.Json
+
+pub let live_v1_live_chat_service : String
+
+pub async fn live_v1_live_chat_service_add_moderator(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_delete_chat_message(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_get_banned_words(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_list_chat_messages(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_list_chat_replay(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_list_chat_restrictions(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_list_moderators(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_pin_chat_message(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_remove_moderator(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_restrict_chat_user(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_send_chat_message(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_set_banned_words(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_unpin_chat_message(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_unrestrict_chat_user(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_chat_service_update_chat_settings(Client, @json.Json) -> @json.Json
+
+pub let live_v1_live_gift_service : String
+
+pub async fn live_v1_live_gift_service_get_gift_tiers(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_gift_service_list_received_gifts(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_gift_service_list_sent_gifts(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_gift_service_list_top_supporters(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_gift_service_send_gift(Client, @json.Json) -> @json.Json
+
+pub let live_v1_live_poll_service : String
+
+pub async fn live_v1_live_poll_service_create_poll(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_poll_service_end_poll(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_poll_service_list_polls(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_poll_service_vote_poll(Client, @json.Json) -> @json.Json
+
+pub let live_v1_live_stream_service : String
+
+pub async fn live_v1_live_stream_service_create_stream(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_delete_stream(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_end_stream(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_get_ingest_info(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_get_raid_settings(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_get_stream(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_list_channel_streams(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_list_friend_streams(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_list_live_streams(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_list_subscribed_streams(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_list_upcoming_streams(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_list_viewers(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_raid_stream(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_report_watching(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_rotate_stream_key(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_set_raid_settings(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_set_reminder(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_start_stream(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_live_stream_service_update_stream(Client, @json.Json) -> @json.Json
+
+pub let live_v1_overlay_service : String
+
+pub async fn live_v1_overlay_service_create_overlay(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_overlay_service_delete_overlay(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_overlay_service_get_overlay(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_overlay_service_list_overlay_presets(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_overlay_service_list_overlays(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_overlay_service_rotate_overlay_token(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_overlay_service_send_test_alert(Client, @json.Json) -> @json.Json
+
+pub async fn live_v1_overlay_service_update_overlay(Client, @json.Json) -> @json.Json
+
+pub let media_v1_media_service : String
+
+pub async fn media_v1_media_service_abort_upload(Client, @json.Json) -> @json.Json
+
+pub async fn media_v1_media_service_batch_get_assets(Client, @json.Json) -> @json.Json
+
+pub async fn media_v1_media_service_complete_upload(Client, @json.Json) -> @json.Json
+
+pub async fn media_v1_media_service_create_upload(Client, @json.Json) -> @json.Json
+
+pub async fn media_v1_media_service_delete_asset(Client, @json.Json) -> @json.Json
+
+pub async fn media_v1_media_service_get_asset(Client, @json.Json) -> @json.Json
+
+pub async fn media_v1_media_service_get_link_preview(Client, @json.Json) -> @json.Json
+
+pub async fn media_v1_media_service_get_upload_parts(Client, @json.Json) -> @json.Json
+
+pub async fn media_v1_media_service_watch_asset(Client, @json.Json) -> StreamReader
+
+pub fn message_info(String) -> MessageInfo?
+
+pub let moments_v1_moment_admin_service : String
+
+pub async fn moments_v1_moment_admin_service_list_prompt_regions(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_admin_service_send_prompt_now(Client, @json.Json) -> @json.Json
+
+pub let moments_v1_moment_reaction_service : String
+
+pub async fn moments_v1_moment_reaction_service_delete_realmoji(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_reaction_service_list_reactions(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_reaction_service_list_realmojis(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_reaction_service_react(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_reaction_service_remove_reaction(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_reaction_service_set_realmoji(Client, @json.Json) -> @json.Json
+
+pub let moments_v1_moment_service : String
+
+pub async fn moments_v1_moment_service_delete_moment(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_service_get_calendar(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_service_get_moment(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_service_get_moment_settings(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_service_get_today(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_service_list_friend_moments(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_service_list_map_moments(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_service_post_moment(Client, @json.Json) -> @json.Json
+
+pub async fn moments_v1_moment_service_update_moment_settings(Client, @json.Json) -> @json.Json
+
+pub let notes_v1_antenna_service : String
+
+pub async fn notes_v1_antenna_service_create_antenna(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_antenna_service_delete_antenna(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_antenna_service_get_antenna(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_antenna_service_get_antenna_timeline(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_antenna_service_list_antennas(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_antenna_service_update_antenna(Client, @json.Json) -> @json.Json
+
+pub let notes_v1_clip_service : String
+
+pub async fn notes_v1_clip_service_add_note_to_clip(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_clip_service_create_clip(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_clip_service_delete_clip(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_clip_service_get_clip(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_clip_service_get_clip_notes(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_clip_service_list_clips(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_clip_service_list_note_clips(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_clip_service_remove_note_from_clip(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_clip_service_update_clip(Client, @json.Json) -> @json.Json
+
+pub let notes_v1_note_channel_service : String
+
+pub async fn notes_v1_note_channel_service_add_channel_moderator(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_archive_channel(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_create_channel(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_follow_channel(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_get_channel(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_get_channel_timeline(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_list_channel_moderators(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_list_channels(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_pin_channel_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_remove_channel_moderator(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_remove_channel_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_unfollow_channel(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_unpin_channel_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_channel_service_update_channel(Client, @json.Json) -> @json.Json
+
+pub let notes_v1_note_draft_service : String
+
+pub async fn notes_v1_note_draft_service_delete_draft(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_draft_service_get_draft(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_draft_service_list_drafts(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_draft_service_publish_draft(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_draft_service_save_draft(Client, @json.Json) -> @json.Json
+
+pub let notes_v1_note_list_service : String
+
+pub async fn notes_v1_note_list_service_add_list_members(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_create_list(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_delete_list(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_follow_list(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_get_list(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_get_list_timeline(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_leave_list(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_list_followed_lists(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_list_list_members(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_list_lists(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_list_lists_containing_me(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_remove_list_members(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_unfollow_list(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_list_service_update_list(Client, @json.Json) -> @json.Json
+
+pub let notes_v1_note_mute_service : String
+
+pub async fn notes_v1_note_mute_service_get_mute_settings(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_mute_service_hide_renotes_from(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_mute_service_mute_thread(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_mute_service_show_renotes_from(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_mute_service_unmute_thread(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_mute_service_update_muted_words(Client, @json.Json) -> @json.Json
+
+pub let notes_v1_note_service : String
+
+pub async fn notes_v1_note_service_agree_to_note_rules(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_batch_get_notes(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_create_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_delete_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_edit_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_following_timeline(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_global_timeline(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_hashtag_timeline(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_home_timeline(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_mentions_timeline(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_note_analytics(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_note_rules(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_note_thread(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_get_user_timeline(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_like_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_list_note_edits(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_list_note_likers(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_list_note_quotes(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_list_note_renoters(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_list_trending_hashtags(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_list_trending_notes(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_pin_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_record_note_views(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_redraft_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_renote_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_search_hashtags(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_set_note_visibility(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_undo_renote(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_unlike_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_unpin_note(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_note_service_vote_poll(Client, @json.Json) -> @json.Json
+
+pub let notes_v1_story_service : String
+
+pub async fn notes_v1_story_service_create_highlight(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_create_story(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_delete_highlight(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_delete_story(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_get_highlight(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_get_story(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_get_story_calendar(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_get_story_tray(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_list_archived_stories(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_list_highlights(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_list_story_viewers(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_list_user_stories(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_mark_story_viewed(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_react_to_story(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_remove_story_reaction(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_reorder_highlights(Client, @json.Json) -> @json.Json
+
+pub async fn notes_v1_story_service_update_highlight(Client, @json.Json) -> @json.Json
+
+pub let notify_v1_inbox_service : String
+
+pub async fn notify_v1_inbox_service_clear_notifications(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_inbox_service_delete_notifications(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_inbox_service_get_unread_count(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_inbox_service_list_notifications(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_inbox_service_mark_read(Client, @json.Json) -> @json.Json
+
+pub let notify_v1_preferences_service : String
+
+pub async fn notify_v1_preferences_service_get_preferences(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_preferences_service_list_muted_users(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_preferences_service_mute_user(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_preferences_service_pause_push(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_preferences_service_resume_push(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_preferences_service_unmute_user(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_preferences_service_update_preferences(Client, @json.Json) -> @json.Json
+
+pub let notify_v1_push_service : String
+
+pub async fn notify_v1_push_service_get_push_config(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_push_service_list_devices(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_push_service_register_device(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_push_service_send_test_push(Client, @json.Json) -> @json.Json
+
+pub async fn notify_v1_push_service_unregister_device(Client, @json.Json) -> @json.Json
+
+pub fn parse_end_frame(String, Int32, Map[String, String]) -> StreamEnd raise
+
+pub fn parse_error_body(@json.Json) -> (String, String, Array[@json.Json])
+
+pub fn parse_json_opt(String) -> @json.Json?
+
+pub let plans_v1_anniversary_service : String
+
+pub async fn plans_v1_anniversary_service_create_countdown(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_delete_countdown(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_end_anniversary(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_get_countdown(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_get_plans_settings(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_invite_couple(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_list_anniversaries(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_list_birthdays(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_list_countdowns(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_respond_couple_invite(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_start_friendship_counter(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_update_anniversary(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_update_countdown(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_anniversary_service_update_plans_settings(Client, @json.Json) -> @json.Json
+
+pub let plans_v1_calendar_service : String
+
+pub async fn plans_v1_calendar_service_get_calendar(Client, @json.Json) -> @json.Json
+
+pub let plans_v1_free_service : String
+
+pub async fn plans_v1_free_service_answer_free_status(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_free_service_clear_free_status(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_free_service_get_free_status(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_free_service_list_free_alerts(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_free_service_list_free_answers(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_free_service_list_free_friends(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_free_service_set_free_alert(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_free_service_set_free_status(Client, @json.Json) -> @json.Json
+
+pub let plans_v1_plan_service : String
+
+pub async fn plans_v1_plan_service_add_checklist_item(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_add_expense(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_cancel_plan(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_create_plan(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_get_plan(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_get_split(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_invite_to_plan(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_leave_plan(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_list_expenses(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_list_plans(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_remove_checklist_item(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_remove_expense(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_remove_plan_participant(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_remove_settlement(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_respond_to_plan(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_set_plan_role(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_settle_transfer(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_update_checklist_item(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_update_expense(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_plan_service_update_plan(Client, @json.Json) -> @json.Json
+
+pub let plans_v1_poll_service : String
+
+pub async fn plans_v1_poll_service_answer_poll(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_close_poll(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_create_poll(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_delete_poll(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_finalize_poll(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_get_poll(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_invite_to_poll(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_leave_poll(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_list_polls(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_remind_poll_participants(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_remove_poll_participant(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_reopen_poll(Client, @json.Json) -> @json.Json
+
+pub async fn plans_v1_poll_service_update_poll(Client, @json.Json) -> @json.Json
+
+pub let quest_v1_badge_service : String
+
+pub async fn quest_v1_badge_service_get_badge(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_badge_service_list_badge_catalog(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_badge_service_list_user_badges(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_badge_service_set_showcase(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_badge_service_set_title(Client, @json.Json) -> @json.Json
+
+pub let quest_v1_leaderboard_service : String
+
+pub async fn quest_v1_leaderboard_service_get_leaderboard(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_leaderboard_service_get_season(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_leaderboard_service_list_leaderboards(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_leaderboard_service_list_season_results(Client, @json.Json) -> @json.Json
+
+pub let quest_v1_mission_service : String
+
+pub async fn quest_v1_mission_service_claim_mission(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_mission_service_list_missions(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_mission_service_reroll_mission(Client, @json.Json) -> @json.Json
+
+pub let quest_v1_quest_admin_service : String
+
+pub async fn quest_v1_quest_admin_service_award_badge(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_quest_admin_service_list_badge_actions(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_quest_admin_service_revoke_badge(Client, @json.Json) -> @json.Json
+
+pub let quest_v1_quest_service : String
+
+pub async fn quest_v1_quest_service_get_preferences(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_quest_service_get_profile(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_quest_service_get_progress(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_quest_service_list_earning_rules(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_quest_service_list_xp_history(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_quest_service_update_preferences(Client, @json.Json) -> @json.Json
+
+pub let quest_v1_streak_service : String
+
+pub async fn quest_v1_streak_service_get_streak(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_streak_service_list_streaks(Client, @json.Json) -> @json.Json
+
+pub async fn quest_v1_streak_service_restore_streak(Client, @json.Json) -> @json.Json
+
+pub let realtime_v1_realtime_service : String
+
+pub async fn realtime_v1_realtime_service_get_endpoints(Client, @json.Json) -> @json.Json
+
+pub fn rpc_path(String, String) -> String
+
+pub fn rpc_url(String, String, String) -> String
+
+pub let school_v1_assignment_service : String
+
+pub async fn school_v1_assignment_service_create_assignment(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_assignment_service_delete_assignment(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_assignment_service_list_assignments(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_assignment_service_update_assignment(Client, @json.Json) -> @json.Json
+
+pub let school_v1_exam_service : String
+
+pub async fn school_v1_exam_service_create_exam(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_exam_service_delete_exam(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_exam_service_delete_exam_subject(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_exam_service_get_exam(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_exam_service_list_exams(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_exam_service_put_exam_subject(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_exam_service_set_exam_result(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_exam_service_update_exam(Client, @json.Json) -> @json.Json
+
+pub let school_v1_school_service : String
+
+pub async fn school_v1_school_service_get_school_settings(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_school_service_update_school_settings(Client, @json.Json) -> @json.Json
+
+pub let school_v1_study_room_service : String
+
+pub async fn school_v1_study_room_service_close_study_room(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_control_study_room_timer(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_create_study_room(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_get_study_room(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_invite_to_study_room(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_join_study_room(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_leave_study_room(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_list_study_rooms(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_remove_study_room_member(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_send_study_room_reaction(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_set_study_room_subject(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_uninvite_from_study_room(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_room_service_update_study_room(Client, @json.Json) -> @json.Json
+
+pub let school_v1_study_service : String
+
+pub async fn school_v1_study_service_cheer_study(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_delete_study_session(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_get_current_study_session(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_get_study_heatmap(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_get_study_progress(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_get_study_ranking(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_get_study_summary(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_heartbeat_study_session(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_list_study_cheers(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_list_study_sessions(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_list_studying_friends(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_log_study_session(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_pause_study_session(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_resume_study_session(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_skip_study_phase(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_start_study_session(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_stop_study_session(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_study_service_update_study_session(Client, @json.Json) -> @json.Json
+
+pub let school_v1_timetable_service : String
+
+pub async fn school_v1_timetable_service_copy_friend_timetable(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_create_day_override(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_create_subject(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_create_term(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_create_timetable_change(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_delete_day_override(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_delete_subject(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_delete_term(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_delete_timetable_change(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_delete_timetable_entries(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_find_common_free_periods(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_get_day(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_get_friend_timetable(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_get_now(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_get_term(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_list_days(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_list_friend_timetables(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_list_layout_presets(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_list_subjects(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_list_terms(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_put_timetable_entries(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_update_subject(Client, @json.Json) -> @json.Json
+
+pub async fn school_v1_timetable_service_update_term(Client, @json.Json) -> @json.Json
+
+pub let search_v1_search_admin_service : String
+
+pub async fn search_v1_search_admin_service_add_blocked_term(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_admin_service_delete_document(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_admin_service_delete_synonym_group(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_admin_service_get_index_stats(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_admin_service_list_blocked_terms(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_admin_service_list_synonym_groups(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_admin_service_reindex(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_admin_service_remove_blocked_term(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_admin_service_save_synonym_group(Client, @json.Json) -> @json.Json
+
+pub let search_v1_search_service : String
+
+pub async fn search_v1_search_service_clear_recent_searches(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_service_delete_recent_search(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_service_get_trending(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_service_list_recent_searches(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_service_search(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_service_set_history_paused(Client, @json.Json) -> @json.Json
+
+pub async fn search_v1_search_service_suggest(Client, @json.Json) -> @json.Json
+
+pub fn service_names() -> Array[String]
+
+pub let shorts_v1_short_analytics_service : String
+
+pub async fn shorts_v1_short_analytics_service_get_channel_shorts_analytics(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_analytics_service_get_short_analytics(Client, @json.Json) -> @json.Json
+
+pub let shorts_v1_short_discovery_service : String
+
+pub async fn shorts_v1_short_discovery_service_get_hashtag(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_discovery_service_get_sound(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_discovery_service_list_channel_shorts(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_discovery_service_list_hashtag_shorts(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_discovery_service_list_sound_shorts(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_discovery_service_list_trending_hashtags(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_discovery_service_list_user_shorts(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_discovery_service_suggest_hashtags(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_discovery_service_suggest_sounds(Client, @json.Json) -> @json.Json
+
+pub let shorts_v1_short_feed_service : String
+
+pub async fn shorts_v1_short_feed_service_get_following_feed(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_feed_service_get_for_you_feed(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_feed_service_get_friends_feed(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_feed_service_mark_not_interested(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_feed_service_report_playback(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_feed_service_undo_not_interested(Client, @json.Json) -> @json.Json
+
+pub let shorts_v1_short_service : String
+
+pub async fn shorts_v1_short_service_batch_get_shorts(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_create_short(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_delete_short(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_get_short(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_list_liked_shorts(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_list_my_shorts(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_list_remixes(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_list_saved_shorts(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_pin_short(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_save_short(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_share_short(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_unpin_short(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_unsave_short(Client, @json.Json) -> @json.Json
+
+pub async fn shorts_v1_short_service_update_short(Client, @json.Json) -> @json.Json
+
+pub let social_v1_circle_service : String
+
+pub async fn social_v1_circle_service_add_circle_members(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_circle_service_create_circle(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_circle_service_delete_circle(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_circle_service_get_circle(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_circle_service_list_circle_candidates(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_circle_service_list_circle_members(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_circle_service_list_circles(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_circle_service_remove_circle_members(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_circle_service_reorder_circles(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_circle_service_update_circle(Client, @json.Json) -> @json.Json
+
+pub let social_v1_follow_service : String
+
+pub async fn social_v1_follow_service_cancel_follow_request(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_dismiss_follow_suggestion(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_follow(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_get_follow_settings(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_get_follow_summary(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_list_follow_requests(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_list_follow_suggestions(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_list_follows(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_remove_follower(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_respond_follow_request(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_unfollow(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_update_follow_prefs(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_follow_service_update_follow_settings(Client, @json.Json) -> @json.Json
+
+pub let social_v1_friend_service : String
+
+pub async fn social_v1_friend_service_block_user(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_cancel_friend_request(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_discover_nearby(Client, @json.Json) -> StreamReader
+
+pub async fn social_v1_friend_service_dismiss_suggestion(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_get_friendship(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_get_my_invite(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_list_best_friends(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_list_blocked_users(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_list_friend_requests(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_list_friends(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_list_intros(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_list_suggestions(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_match_contacts(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_remove_friend(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_reset_my_invite(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_resolve_invite(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_respond_friend_request(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_send_friend_request(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_unblock_user(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_friend_service_update_friend_prefs(Client, @json.Json) -> @json.Json
+
+pub let social_v1_interaction_service : String
+
+pub async fn social_v1_interaction_service_ack_map_reactions(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_interaction_service_bump(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_interaction_service_buzz(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_interaction_service_get_map_views(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_interaction_service_knock(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_interaction_service_list_bumps(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_interaction_service_list_pending_map_reactions(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_interaction_service_record_map_view(Client, @json.Json) -> @json.Json
+
+pub async fn social_v1_interaction_service_send_map_reaction(Client, @json.Json) -> @json.Json
+
+pub let spaces_v1_hangout_service : String
+
+pub async fn spaces_v1_hangout_service_create_hangout(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_delete_hangout(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_get_hangout(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_invite_to_hangout(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_join_hangout(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_leave_hangout(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_list_hangouts(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_quit_hangout(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_remove_hangout_member(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_respond_to_hangout_invite(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_set_hangout_muted(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_transfer_hangout(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_hangout_service_update_hangout(Client, @json.Json) -> @json.Json
+
+pub let spaces_v1_space_service : String
+
+pub async fn spaces_v1_space_service_cancel_space(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_create_space(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_delete_space(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_end_space(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_get_space(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_get_spaces_config(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_invite_to_space(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_invite_to_stage(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_join_space(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_leave_space(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_list_bans(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_list_friends_in_rooms(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_list_live_spaces(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_list_my_spaces(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_list_participants(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_list_popular_tags(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_list_space_invites(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_list_upcoming_spaces(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_move_to_audience(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_mute_speaker(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_remove_participant(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_respond_to_stage_invite(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_revoke_space_invite(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_send_reaction(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_set_cohost(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_set_hand_raised(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_set_pin(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_set_reminder(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_start_space(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_transfer_host(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_unban_user(Client, @json.Json) -> @json.Json
+
+pub async fn spaces_v1_space_service_update_space(Client, @json.Json) -> @json.Json
+
+pub fn split_stream_frames(Bytes) -> (Array[Bytes], Bytes)?
+
+pub let stamp_v1_stamp_library_service : String
+
+pub async fn stamp_v1_stamp_library_service_clear_recent_stamps(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_create_personal_stamp(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_cut_out_subject(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_delete_personal_stamp(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_favorite_stamp(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_get_library(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_install_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_list_favorite_stamps(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_list_installed_packs(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_list_personal_stamps(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_list_purchased_packs(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_list_recent_stamps(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_list_usage_log(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_purchase_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_reorder_installed_packs(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_reorder_personal_stamps(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_save_stamp(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_search_library_stamps(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_unfavorite_stamp(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_uninstall_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_library_service_update_personal_stamp(Client, @json.Json) -> @json.Json
+
+pub let stamp_v1_stamp_review_service : String
+
+pub async fn stamp_v1_stamp_review_service_approve_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_review_service_list_review_queue(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_review_service_reject_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_review_service_set_creator_trusted(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_review_service_set_pack_featured(Client, @json.Json) -> @json.Json
+
+pub let stamp_v1_stamp_store_service : String
+
+pub async fn stamp_v1_stamp_store_service_get_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_store_service_get_stamp(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_store_service_get_store_home(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_store_service_list_creator_packs(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_store_service_list_popular_tags(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_store_service_list_store_packs(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_store_service_search_packs(Client, @json.Json) -> @json.Json
+
+pub let stamp_v1_stamp_studio_service : String
+
+pub async fn stamp_v1_stamp_studio_service_add_stamps(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_create_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_delete_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_get_creator_profile(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_get_pack_stats(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_list_my_packs(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_remove_stamp(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_reorder_stamps(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_submit_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_unpublish_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_update_pack(Client, @json.Json) -> @json.Json
+
+pub async fn stamp_v1_stamp_studio_service_update_stamp(Client, @json.Json) -> @json.Json
+
+pub fn stream_headers(String?, String?, Int32?) -> Map[@http.CaseInsensitiveString, String]
+
+pub fn to_snake(String) -> String
+
+pub let tokuly_client_header : String
+
+pub let tokuly_error_header : String
+
+pub fn trim_trailing_slash(String) -> String
+
+pub fn unary_headers(String?, String?, Int32?) -> Map[@http.CaseInsensitiveString, String]
+
+pub fn utf8_bytes(String) -> Bytes
+
+pub fn utf8_text(Bytes) -> String raise
+
+pub fn validate_rpc_body(RpcInfo, @json.Json) -> Unit raise
+
+pub let video_v1_channel_service : String
+
+pub async fn video_v1_channel_service_check_channel_handle(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_create_channel(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_delete_channel(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_get_channel(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_get_channel_page(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_list_channel_videos(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_list_my_channels(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_list_recommended_channels(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_list_subscribers(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_list_subscriptions(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_set_default_channel(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_subscribe(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_unsubscribe(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_channel_service_update_channel(Client, @json.Json) -> @json.Json
+
+pub let video_v1_playback_service : String
+
+pub async fn video_v1_playback_service_clear_watch_history(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playback_service_get_watch_history_settings(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playback_service_list_watch_history(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playback_service_remove_watch_history_item(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playback_service_report_playback(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playback_service_set_watch_history_paused(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playback_service_start_playback(Client, @json.Json) -> @json.Json
+
+pub let video_v1_playlist_service : String
+
+pub async fn video_v1_playlist_service_add_playlist_item(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playlist_service_create_playlist(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playlist_service_delete_playlist(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playlist_service_get_playlist(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playlist_service_list_channel_playlists(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playlist_service_list_my_playlists(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playlist_service_list_playlist_items(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playlist_service_move_playlist_item(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playlist_service_remove_playlist_item(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_playlist_service_update_playlist(Client, @json.Json) -> @json.Json
+
+pub let video_v1_studio_analytics_service : String
+
+pub async fn video_v1_studio_analytics_service_get_channel_analytics(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_studio_analytics_service_get_realtime_analytics(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_studio_analytics_service_get_video_analytics(Client, @json.Json) -> @json.Json
+
+pub let video_v1_video_feed_service : String
+
+pub async fn video_v1_video_feed_service_get_home_feed(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_feed_service_get_subscriptions_feed(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_feed_service_list_related_videos(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_feed_service_list_trending(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_feed_service_mark_not_interested(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_feed_service_undo_not_interested(Client, @json.Json) -> @json.Json
+
+pub let video_v1_video_service : String
+
+pub async fn video_v1_video_service_add_subtitle(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_batch_get_videos(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_create_video(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_delete_subtitle(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_delete_video(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_get_video(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_list_studio_videos(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_list_subtitles(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_publish_video(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_rate_video(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_suggest_games(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_unpublish_video(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_update_subtitle(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_video_service_update_video(Client, @json.Json) -> @json.Json
+
+pub let video_v1_watch_party_service : String
+
+pub async fn video_v1_watch_party_service_create_party(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_end_party(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_get_party(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_heartbeat_party(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_invite_to_party(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_join_party(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_leave_party(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_preview_party(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_remove_party_member(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_send_party_message(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_set_party_member_role(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_set_party_playback(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_set_party_video(Client, @json.Json) -> @json.Json
+
+pub async fn video_v1_watch_party_service_update_party(Client, @json.Json) -> @json.Json
+
+pub let wallet_v1_earnings_service : String
+
+pub async fn wallet_v1_earnings_service_cancel_payout_request(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_earnings_service_get_earnings_summary(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_earnings_service_list_payout_requests(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_earnings_service_request_payout(Client, @json.Json) -> @json.Json
+
+pub let wallet_v1_wallet_admin_service : String
+
+pub async fn wallet_v1_wallet_admin_service_adjust_balance(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_approve_payout(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_get_payout_request(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_get_user_wallet(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_list_adjustments(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_list_all_coin_packages(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_list_payout_queue(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_list_user_ledger_entries(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_mark_payout_paid(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_reject_payout(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_admin_service_save_coin_package(Client, @json.Json) -> @json.Json
+
+pub let wallet_v1_wallet_service : String
+
+pub async fn wallet_v1_wallet_service_cancel_purchase(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_claim_daily_bonus(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_confirm_purchase(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_get_balance(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_get_daily_bonus(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_get_purchase(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_get_spending_limit(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_list_coin_packages(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_list_ledger_entries(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_list_purchases(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_set_spending_limit(Client, @json.Json) -> @json.Json
+
+pub async fn wallet_v1_wallet_service_start_purchase(Client, @json.Json) -> @json.Json
+
+// Errors
+pub suberror SdkError {
+  Api(TokulyError)
+  Transport(String)
+  Validation(String)
+}
+
+// Types and methods
+pub struct Client {
+  options : ClientOptions
+  http : @http.Client
+}
+pub async fn Client::call(Self, String, String, @json.Json) -> @json.Json
+pub async fn Client::call_stream(Self, String, String, @json.Json) -> StreamReader
+pub fn Client::new(ClientOptions) -> Self
+pub fn Client::resolve_token(Self) -> String?
+
+pub(all) struct ClientOptions {
+  base_url : String
+  access_token : String?
+  token_provider : (() -> String?)?
+  client_platform : String?
+  timeout_ms : Int32?
+  extra_headers : Map[String, String]
+  validate_requests : Bool
+}
+
+pub enum ConnectCode {
+  Cancelled
+  Unknown
+  InvalidArgument
+  DeadlineExceeded
+  NotFound
+  AlreadyExists
+  PermissionDenied
+  ResourceExhausted
+  FailedPrecondition
+  Aborted
+  OutOfRange
+  Unimplemented
+  Internal
+  Unavailable
+  DataLoss
+  Unauthenticated
+  Other(String)
+}
+pub fn ConnectCode::from_string(String) -> Self
+pub fn ConnectCode::http_status(Self) -> Int32
+pub fn ConnectCode::to_string(Self) -> String
+
+pub(all) struct EnumInfo {
+  full_name : String
+  values : Array[String]
+  numbers : Array[Int32]
+}
+
+pub(all) struct FieldInfo {
+  name : String
+  json_name : String
+  kind : String
+  repeated : Bool
+  map_entry : Bool
+  type_name : String
+  oneof_index : Int32
+}
+
+pub(all) struct MessageInfo {
+  full_name : String
+  fields : Array[FieldInfo]
+  oneofs : Array[String]
+}
+
+pub(all) struct RpcInfo {
+  service : String
+  method_name : String
+  path : String
+  kind : RpcKind
+  request_type : String
+  response_type : String
+}
+
+pub enum RpcKind {
+  Unary
+  ServerStreaming
+}
+
+pub enum StreamEnd {
+  Ok(Map[String, String])
+  Err(TokulyError)
+}
+
+pub struct StreamReader {
+  mut conn : @http.ClientConnection?
+  mut buf : Array[Byte]
+  mut ended : Bool
+  http_status : Int32
+  headers : Map[String, String]
+}
+pub fn StreamReader::close(Self) -> Unit
+pub async fn StreamReader::collect(Self) -> Array[@json.Json]
+pub fn StreamReader::headers(Self) -> Map[String, String]
+pub fn StreamReader::http_status(Self) -> Int32
+pub fn StreamReader::is_ended(Self) -> Bool
+pub async fn StreamReader::next_message(Self) -> @json.Json?
+
+pub(all) struct TokulyError {
+  http_status : Int32
+  code : String
+  message : String
+  details : Array[@json.Json]
+  reason : String
+  raw_body : String
+  headers : Map[String, String]
+}
+pub fn TokulyError::connect(Int32, String, String, Array[@json.Json], String, Map[String, String]) -> Self
+pub fn TokulyError::describe(Self) -> String
+pub fn TokulyError::raw(Int32, String, String, Map[String, String]) -> Self
+
+// Type aliases
+
+// Traits
