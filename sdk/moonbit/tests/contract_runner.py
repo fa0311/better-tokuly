@@ -7,8 +7,9 @@ asserts Connect wire behavior: paths, headers, bearer tokens, protoJSON
 bodies, success decoding, error preservation (code/message/details/reason),
 raw gateway bodies, and server-streaming data/end/error frames.
 
-Also checks catalog coverage (123 services / 1156 RPCs), descriptor hash
-agreement, client-side validation, and generator reproducibility.
+Also checks catalog coverage against sdk/catalog/rpcs.json (counts derived
+dynamically, never hard-coded), descriptor hash agreement, client-side
+validation, and generator reproducibility.
 
 Only the Python standard library is used. Exits 0 when everything passes.
 
@@ -172,13 +173,15 @@ def main():
         return run([binary, "--base-url", base, *args])
 
     # 0. offline coverage: counts and descriptor hash from the CLI itself
+    # Counts are derived dynamically from sdk/catalog/rpcs.json.
     try:
         payload = json.loads(cli("list").stdout)
-        assert payload["serviceCount"] == catalog["serviceCount"] == 123
-        assert payload["rpcCount"] == catalog["methodCount"] == 1156
+        assert payload["serviceCount"] == catalog["serviceCount"]
+        assert payload["rpcCount"] == catalog["methodCount"]
         assert payload["descriptorSha256"] == catalog["descriptorSha256"]
-        passed.append("coverage: 123 services / 1156 RPCs, hash %s"
-                      % catalog["descriptorSha256"][:12])
+        passed.append("coverage: %d services / %d RPCs, hash %s"
+                      % (catalog["serviceCount"], catalog["methodCount"],
+                         catalog["descriptorSha256"][:12]))
     except Exception as exc:
         failures.append("coverage: %s" % exc)
 

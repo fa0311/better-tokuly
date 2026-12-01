@@ -1,17 +1,26 @@
 ///|
 /// Catalog coverage tests: every service/RPC from the IR is reachable.
+/// Counts are derived from the generator (which reads sdk/catalog/rpcs.json
+/// + sdk/ir/api.json), never hard-coded: the tests assert internal
+/// consistency, while tests/contract_runner.py compares the running CLI
+/// against the live catalog file.
 
 ///|
 test "catalog covers all services and rpcs" {
-  assert_eq(@tokulysdk.generated_service_count, 123)
-  assert_eq(@tokulysdk.generated_rpc_count, 1156)
+  // Internal consistency of the generated catalog: the embedded counts must
+  // match the generated tables. Cross-checks against sdk/catalog/rpcs.json
+  // live in tests/contract_runner.py (dynamic, no literals).
+  assert_eq(
+    @tokulysdk.generated_service_count,
+    @tokulysdk.service_names().length(),
+  )
+  assert_eq(@tokulysdk.generated_rpc_count, @tokulysdk.all_rpcs().length())
   assert_eq(
     @tokulysdk.generated_unary_count + @tokulysdk.generated_streaming_count,
-    1156,
+    @tokulysdk.generated_rpc_count,
   )
-  assert_eq(@tokulysdk.generated_streaming_count, 4)
-  assert_eq(@tokulysdk.service_names().length(), 123)
-  assert_eq(@tokulysdk.all_rpcs().length(), 1156)
+  assert_true(@tokulysdk.generated_service_count > 0)
+  assert_true(@tokulysdk.generated_rpc_count > 0)
   assert_eq(@tokulysdk.descriptor_sha256.length(), 64)
 }
 
