@@ -14,6 +14,7 @@ import {
   listKey,
   loadListPage,
   patchShortEverywhere,
+  patchViewer,
   type ShortClients,
   type Stay,
   shortKeys,
@@ -48,6 +49,33 @@ export function listQuery(context: FeedContext, options: ListOptions = {}) {
 /** The list behind a feed context (a feed, a hashtag, a sound…), page by page. */
 export function useShortList(context: FeedContext, options: ListOptions = {}) {
   return useInfiniteQuery(listQuery(context, options));
+}
+
+/** Saves a short to the viewer's private list, or removes it from that list. */
+export function useSaveShort(short: shorts.Short) {
+  const queryClient = useQueryClient();
+  const saved = short.viewer?.saved ?? false;
+  return async () => {
+    const save = !saved;
+    patchViewer(
+      queryClient,
+      short.id,
+      { saved: save },
+      {
+        saveCount: short.saveCount + (save ? 1n : short.saveCount > 0n ? -1n : 0n),
+      },
+    );
+    try {
+      const response = await (save
+        ? shortClient().saveShort({ shortId: short.id })
+        : shortClient().unsaveShort({ shortId: short.id }));
+      patchViewer(queryClient, short.id, { saved: save }, { saveCount: response.saveCount });
+      await queryClient.invalidateQueries({ queryKey: ["shorts", "list", "saved"] });
+    } catch (error) {
+      patchViewer(queryClient, short.id, { saved }, { saveCount: short.saveCount });
+      throw error;
+    }
+  };
 }
 
 /** The creator's own shorts in every state, newest first; still-processing ones are looked at again. */
