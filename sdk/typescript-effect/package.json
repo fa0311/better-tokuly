@@ -12,7 +12,8 @@
     "src",
     "scripts",
     "examples",
-    "README.md"
+    "README.md",
+    "README.ja.md"
   ],
   "scripts": {
     "generate": "pnpm generate:proto && pnpm generate:registry",

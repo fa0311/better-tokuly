@@ -96,7 +96,7 @@ test("generated modules expose the complete protobuf service surface", () => {
   const rpcCount = services.reduce((sum, service) => sum + Object.keys(service.method).length, 0);
 
   assert.equal(services.length, 123);
-  assert.equal(rpcCount, 1154);
+  assert.equal(rpcCount, 1155);
   assert.equal(
     services.filter((service) =>
       Object.values(service.method).some((method) => method.methodKind !== "unary"),

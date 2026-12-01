@@ -1,15 +1,19 @@
 # Tokuly Effect-TS SDK (`@tokuly/sdk-effect`)
 
-Tokuly API のための Effect-TS クライアントです。`proto/tokuly` から protobuf-es で生成した型付き
-message / service descriptor を、Effect (`Effect`) と `Stream` の service proxy で呼びます。
-protobuf schema が一次情報源であり、`any` や型なし object による手書き wrapper はありません。
+An Effect-TS client for the Tokuly API: protobuf-es generated message and
+service types called through Effect service proxies (`Effect` for unary RPCs,
+`Stream` for server-streaming RPCs) over Connect RPC. The protobuf schema is
+the source of truth; there are no hand-written `any`/untyped wrappers.
 
-- 全 123 service / 1154 RPC を、生成された service descriptor から型付きで呼べます。
-- Unary RPC は `Effect<Response, ConnectError>`、server-streaming RPC は `Stream<Response, ConnectError>` です。
-- Wire format は既定で Connect binary protobuf、debug 用に Connect JSON を選べます。
-- 認証・client platform・timeout・cancellation は `TokulyClientOptions` と Effect の作法で設定します。
+- All 123 services / 1155 RPCs are callable, typed from the generated service descriptors.
+- Unary RPCs return `Effect<Response, ConnectError>`; server-streaming RPCs return
+  `Stream<Response, ConnectError>`, decoded incrementally (never buffered to completion).
+- Wire format: Connect binary protobuf by default, Connect JSON as a debugging fallback.
+- Auth, client platform, timeout, and cancellation follow `TokulyClientOptions` and Effect conventions.
 
-## 使い方
+Japanese documentation lives in [`README.ja.md`](README.ja.md).
+
+## Use
 
 ```bash
 cd sdk/typescript-effect
@@ -29,14 +33,14 @@ const client = new TokulyEffectClient({
 // convenience client
 const caps = await Effect.runPromise(client.auth.getAuthCapabilities({}));
 
-// 任意の service descriptor から型付き client を取得
+// any generated service descriptor gives a typed client
 const auth = client.service(identity.AuthService);
 const handle = await Effect.runPromise(auth.checkHandle({ handle: "alice" }));
 
 const searchApi = client.service(search.SearchService);
 const result = await Effect.runPromise(search.search({ query: "tokuly", pageRequest: { pageSize: 20 } }));
 
-// server streaming (frame が届くたびに逐次 decode し、完了まで buffer しません)
+// server streaming (each frame is decoded as it arrives, never buffered to completion)
 const locations = client.service(geo.LocationService);
 await Effect.runPromise(
   Stream.runForEach(locations.watchFriendLocations({}), (frame) =>
@@ -45,7 +49,7 @@ await Effect.runPromise(
 );
 ```
 
-Layer で共有する場合:
+Share through a Layer:
 
 ```ts
 import { Effect } from "effect";
@@ -57,96 +61,90 @@ const program = Effect.flatMap(Tokuly, (client) => client.auth.getAuthCapabiliti
 await Effect.runPromise(Effect.provide(program, Live));
 ```
 
-RPC 名・request/response 型は生成型で検査されます。field 名は生成済みの lowerCamelCase です。
-JSON 変換・default・`oneof`・well-known type は protobuf-es schema に従います。
+RPC names and request/response types are checked by the generated types; field names
+are the generated lowerCamelCase names. JSON conversion, defaults, `oneof`, and
+well-known types follow the protobuf-es schema.
 
-エラーは Effect の error channel に `ConnectError` として流れます。code・message・details・
-response metadata（`x-tokuly-error` を含む）を保持します。`Effect.flip` や `Effect.catchAll` で取り出せます。
+Errors arrive in the Effect error channel as `ConnectError`, preserving code,
+message, details, and response metadata such as `x-tokuly-error`. Use
+`Effect.flip` or `Effect.catchAll` to inspect them:
 
 ```ts
 const failed = await Effect.runPromise(Effect.flip(client.auth.checkHandle({ handle: "alice" })));
 // failed.code / failed.message / failed.details / failed.metadata.get("x-tokuly-error")
 ```
 
-Connect を話さない gateway/proxy の応答（例: `502 text/plain "bad gateway"`）は transport が本文を
-捨てる前に捕捉し、`TokulyGatewayError` (ConnectError の subclass) として `httpStatus` と `rawBody`
-を保持します。
+Gateway/proxy responses that never spoke Connect (for example `502 text/plain
+"bad gateway"`) are captured before the transport drops the body and surface as
+`TokulyGatewayError` (a `ConnectError` subclass) keeping `httpStatus` and `rawBody`.
 
-## 生成コード
+## Generated code
 
-`src/gen` は commit 済みで、手で編集しません。`proto/` 変更後は次を実行します。
-
-```bash
-cd sdk/typescript-effect
-pnpm install
-pnpm generate        # buf generate (proto -> src/gen) + registry 再生成
-```
-
-`src/registry.ts` は `sdk/catalog/rpcs.json`（compiler-validated な `FileDescriptorSet` 由来）から
-機械生成した全 service/RPC の索引です。test が生成型との一致を検証します。
-
-## テスト
+`src/gen` and `src/registry.ts` are committed so tests and typechecking work from
+a clean checkout. Never edit them by hand; regenerate them from the repository's
+`proto/` tree and the compiler-validated IR/catalog:
 
 ```bash
 cd sdk/typescript-effect
 pnpm install
-pnpm test            # unit test (mock fetch) + contract test (local mock server)
-pnpm typecheck
+pnpm generate         # buf generate (proto -> src/gen) + registry regeneration
+pnpm generate:proto   # protobuf-es output only (buf generate --template buf.gen.yaml ../..)
+pnpm generate:registry  # catalog index only (node scripts/generate-registry.mjs)
 ```
 
-contract test は `sdk/contract/cases.json` の全 10 vector を、この package 自身の生成 descriptor で
-組み立てた local Connect mock server に対して実行します。実 Tokuly credential や network は不要です。
+- `src/gen` is protobuf-es output for the whole `proto/tokuly` tree
+  (`buf.gen.yaml`: `target=ts`, `import_extension=ts`).
+- `src/registry.ts` is generated from `sdk/catalog/rpcs.json` (itself derived from
+  the `FileDescriptorSet` via `sdk/ir/generate.py`) by
+  `scripts/generate-registry.mjs`. Tests assert it matches the generated
+  descriptors method-by-method (names, lowerCamelCase local names,
+  `unary` vs `server_streaming` kinds, Connect paths).
+- Reproducible: `pnpm generate:proto` is byte-identical when re-run; CI
+  regenerates both artifacts and fails on `git diff --exit-code`.
 
-## 制約
-
-- Tier 1 (typed protobuf SDK)。transport は Connect binary / JSON。gRPC / gRPC-Web は使いません。
-- Access token の refresh/rotation は SDK の責務外です。token provider (Effect を含む) が最新値を返します。
-- Effect で渡す token provider は context-free (要求 service なし) でなければなりません。
-- `timeoutMs` は Connect transport の default timeout です。per-call では `Effect.timeout` を合成できます。
-  cancellation は Effect の interruption が request の `AbortSignal` に伝わります。
-- Server streaming のみ対応します。proto に client/bidi streaming は存在しません。
-- 対応 revision: descriptor SHA-256 `fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd728`
-  (123 services / 1154 RPCs, うち server-streaming 4 RPCs)。
-
-## English
-
-An Effect-TS client for the Tokuly API: protobuf-es generated message/service types called
-through Effect service proxies (`Effect` for unary, `Stream` for server-streaming) over Connect RPC.
-The protobuf schema is the source of truth; there are no hand-written `any`/untyped wrappers.
-
-- All 123 services / 1154 RPCs are callable, typed from the generated service descriptors.
-- Unary RPCs return `Effect<Response, ConnectError>`; server-streaming RPCs return
-  `Stream<Response, ConnectError>`, decoded incrementally (never buffered to completion).
-- Wire format: Connect binary protobuf by default, Connect JSON as a debugging fallback.
-
-```ts
-const client = new TokulyEffectClient({
-  baseUrl: "https://tokuly.example",
-  accessToken: process.env.TOKULY_ACCESS_TOKEN,
-  clientPlatform: "my-effect-app",
-});
-
-const caps = await Effect.runPromise(client.auth.getAuthCapabilities({}));
-const auth = client.service(identity.AuthService); // any generated descriptor works
-```
-
-Errors arrive in the Effect error channel as `ConnectError`, preserving code, message, details,
-and response metadata such as `x-tokuly-error`. Non-Connect gateway responses (e.g.
-`502 text/plain`) are captured before the transport drops the body and surface as
-`TokulyGatewayError` (a `ConnectError` subclass) with `httpStatus` and `rawBody`.
-
-`src/gen` is committed and must not be edited by hand; regenerate with `pnpm generate`
-(buf over the repository's proto tree plus the catalog registry). Tests:
+## Test
 
 ```bash
-pnpm test        # unit tests (mock fetch) + contract tests (local mock server, no credentials)
+cd sdk/typescript-effect
+pnpm install
+pnpm test            # unit tests (mock fetch) + contract tests (local mock server)
 pnpm typecheck
 ```
 
-Limits: Tier 1 typed protobuf SDK over Connect binary/JSON (no gRPC). No token refresh/rotation
-(provide the current token via string, provider function, or context-free Effect). `timeoutMs`
-sets the Connect transport default; compose `Effect.timeout` per call. Cancellation follows Effect
-interruption via the request `AbortSignal`. Server streaming only; the protos define no client or
-bidirectional streaming. Pinned revision: descriptor SHA-256
-`fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd728`
-(123 services / 1154 RPCs, including 4 server-streaming RPCs).
+Contract tests run all 10 vectors from `sdk/contract/cases.json` against a local
+Connect mock server built from this package's own generated descriptors. No real
+Tokuly credentials or network access are needed. `sdk/contract/validate.mjs`
+additionally checks the vectors against `sdk/ir/api.json`.
+
+## Limits
+
+- Tier 1 typed protobuf SDK. Transport is Connect binary / JSON. gRPC / gRPC-Web are not used.
+- Access token refresh/rotation is out of scope: the token provider (string,
+  provider function, or context-free `Effect`) must return the current value.
+- `Effect` token providers must be context-free (run per request with
+  `Effect.runPromise`); providers that require services are not supported.
+- `timeoutMs` is the Connect transport default timeout. Compose `Effect.timeout`
+  per call for finer control. Cancellation follows Effect interruption via the
+  request's `AbortSignal`.
+- Server streaming only: the protos define no client or bidirectional streaming.
+- Node.js >= 18 required (`fetch` and web streams).
+- Pinned revision: descriptor SHA-256
+  `cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52`
+  (123 services / 1155 RPCs, including 4 server-streaming RPCs).
+
+## Third-party code and licences
+
+This SDK is MIT (see the repository `LICENSE`). No third-party source is vendored
+into the package: runtime and development dependencies are resolved through
+`package.json` / `pnpm-lock.yaml` and their licences live in the published
+packages:
+
+- `effect` — MIT
+- `@bufbuild/protobuf` — Apache-2.0 AND BSD-3-Clause
+- `@connectrpc/connect`, `@connectrpc/connect-web`, `@connectrpc/connect-node` — Apache-2.0
+
+The only committed third-party-derived file is generated, not vendored by hand:
+`src/gen/buf/validate/validate_pb.ts` is protobuf-es output for
+`buf/validate/validate.proto` (Protovalidate) and carries its upstream Apache-2.0
+header from Buf Technologies, Inc. It is regenerated by `pnpm generate:proto`
+like every other file under `src/gen`.

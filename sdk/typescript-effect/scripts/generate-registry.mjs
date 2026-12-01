@@ -23,8 +23,11 @@ const catalog = JSON.parse(readFileSync(catalogPath, "utf8"));
 
 const quote = (value) => JSON.stringify(value);
 
+// Never emit machine-local paths: the header stays a stable repo-relative path.
+const catalogDisplayPath = "sdk/catalog/rpcs.json";
+
 const lines = [];
-lines.push(`// Code generated from ${catalogPath.split("sdk-all/").pop() ?? "sdk/catalog/rpcs.json"}. DO NOT EDIT.`);
+lines.push(`// Code generated from ${catalogDisplayPath}. DO NOT EDIT.`);
 lines.push(`// Regenerate with: node scripts/generate-registry.mjs`);
 lines.push(`// Descriptor SHA-256: ${catalog.descriptorSha256}`);
 lines.push(``);

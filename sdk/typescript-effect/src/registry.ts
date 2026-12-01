@@ -1,15 +1,15 @@
 // Code generated from sdk/catalog/rpcs.json. DO NOT EDIT.
 // Regenerate with: node scripts/generate-registry.mjs
-// Descriptor SHA-256: fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289
+// Descriptor SHA-256: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
 
 /** Descriptor revision this registry was generated from. */
-export const DESCRIPTOR_SHA256 = "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289";
+export const DESCRIPTOR_SHA256 = "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52";
 
 /** Number of services in the catalog. */
 export const SERVICE_COUNT = 123;
 
 /** Number of RPCs in the catalog. */
-export const METHOD_COUNT = 1154;
+export const METHOD_COUNT = 1155;
 
 export type RpcKind = "unary" | "server_streaming";
 
@@ -1847,6 +1847,7 @@ export const SERVICES: readonly RegistryService[] = [
     { service: "tokuly.stamp.v1.StampReviewService", name: "ApprovePack", localName: "approvePack", path: "/tokuly.stamp.v1.StampReviewService/ApprovePack", kind: "unary", requestType: "tokuly.stamp.v1.ApprovePackRequest", responseType: "tokuly.stamp.v1.ApprovePackResponse" },
     { service: "tokuly.stamp.v1.StampReviewService", name: "RejectPack", localName: "rejectPack", path: "/tokuly.stamp.v1.StampReviewService/RejectPack", kind: "unary", requestType: "tokuly.stamp.v1.RejectPackRequest", responseType: "tokuly.stamp.v1.RejectPackResponse" },
     { service: "tokuly.stamp.v1.StampReviewService", name: "SetCreatorTrusted", localName: "setCreatorTrusted", path: "/tokuly.stamp.v1.StampReviewService/SetCreatorTrusted", kind: "unary", requestType: "tokuly.stamp.v1.SetCreatorTrustedRequest", responseType: "tokuly.stamp.v1.SetCreatorTrustedResponse" },
+    { service: "tokuly.stamp.v1.StampReviewService", name: "GetCreatorTrusted", localName: "getCreatorTrusted", path: "/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted", kind: "unary", requestType: "tokuly.stamp.v1.GetCreatorTrustedRequest", responseType: "tokuly.stamp.v1.GetCreatorTrustedResponse" },
     { service: "tokuly.stamp.v1.StampReviewService", name: "SetPackFeatured", localName: "setPackFeatured", path: "/tokuly.stamp.v1.StampReviewService/SetPackFeatured", kind: "unary", requestType: "tokuly.stamp.v1.SetPackFeaturedRequest", responseType: "tokuly.stamp.v1.SetPackFeaturedResponse" },
     ],
   },
