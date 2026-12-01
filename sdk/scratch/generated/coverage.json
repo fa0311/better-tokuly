@@ -1,0 +1,666 @@
+{
+  "generator": "scratch-sdk-generate/0.1.0",
+  "descriptorSha256": "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289",
+  "serviceCount": 123,
+  "methodCount": 1154,
+  "unaryCount": 1150,
+  "streamingCount": 4,
+  "streaming": [
+    {
+      "service": "tokuly.geo.v1.LocationService",
+      "method": "WatchFriendLocations",
+      "path": "/tokuly.geo.v1.LocationService/WatchFriendLocations",
+      "kind": "server_streaming",
+      "requestType": "tokuly.geo.v1.WatchFriendLocationsRequest",
+      "responseType": "tokuly.geo.v1.WatchFriendLocationsResponse"
+    },
+    {
+      "service": "tokuly.geo.v1.LocationService",
+      "method": "WatchLiveShare",
+      "path": "/tokuly.geo.v1.LocationService/WatchLiveShare",
+      "kind": "server_streaming",
+      "requestType": "tokuly.geo.v1.WatchLiveShareRequest",
+      "responseType": "tokuly.geo.v1.WatchLiveShareResponse"
+    },
+    {
+      "service": "tokuly.media.v1.MediaService",
+      "method": "WatchAsset",
+      "path": "/tokuly.media.v1.MediaService/WatchAsset",
+      "kind": "server_streaming",
+      "requestType": "tokuly.media.v1.WatchAssetRequest",
+      "responseType": "tokuly.media.v1.WatchAssetResponse"
+    },
+    {
+      "service": "tokuly.social.v1.FriendService",
+      "method": "DiscoverNearby",
+      "path": "/tokuly.social.v1.FriendService/DiscoverNearby",
+      "kind": "server_streaming",
+      "requestType": "tokuly.social.v1.DiscoverNearbyRequest",
+      "responseType": "tokuly.social.v1.DiscoverNearbyResponse"
+    }
+  ],
+  "perService": [
+    {
+      "service": "tokuly.admin.v1.AnnouncementService",
+      "methods": 9,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.admin.v1.FeatureFlagService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.admin.v1.ModerationService",
+      "methods": 10,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.admin.v1.ServerSettingsService",
+      "methods": 4,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.admin.v1.SystemService",
+      "methods": 4,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.admin.v1.UserAdminService",
+      "methods": 8,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.ask.v1.AskModerationService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.ask.v1.ComplimentService",
+      "methods": 9,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.ask.v1.PromptService",
+      "methods": 12,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.ask.v1.QuestionBoxService",
+      "methods": 19,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.chat.v1.AssistAdminService",
+      "methods": 3,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.chat.v1.AssistService",
+      "methods": 11,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.chat.v1.CallService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.chat.v1.ConversationService",
+      "methods": 16,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.chat.v1.MessageService",
+      "methods": 16,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.chat.v1.PovService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.community.v1.CommunityBoardService",
+      "methods": 24,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.community.v1.CommunityDiscoveryService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.community.v1.CommunityEventService",
+      "methods": 12,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.community.v1.CommunityModerationService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.community.v1.CommunityService",
+      "methods": 21,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.dev.v1.AppService",
+      "methods": 7,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.dev.v1.AuthorizationService",
+      "methods": 9,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.dev.v1.BotService",
+      "methods": 13,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.dev.v1.MiniAppReviewService",
+      "methods": 2,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.dev.v1.MiniAppService",
+      "methods": 12,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.dev.v1.ReferenceService",
+      "methods": 2,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.dev.v1.TokenService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.dev.v1.UsageService",
+      "methods": 1,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.dev.v1.WebhookService",
+      "methods": 11,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.emoji.v1.EmojiAdminService",
+      "methods": 23,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.emoji.v1.EmojiService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.emoji.v1.EmojiSubmissionService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.engagement.v1.BookmarkService",
+      "methods": 7,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.engagement.v1.CommentModerationService",
+      "methods": 8,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.engagement.v1.CommentService",
+      "methods": 10,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.engagement.v1.EngagementService",
+      "methods": 4,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.engagement.v1.ReactionService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.engagement.v1.ReportService",
+      "methods": 2,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.federation.v1.FederationAdminService",
+      "methods": 3,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.federation.v1.FederationService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.feed.v1.ActivityService",
+      "methods": 7,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.feed.v1.HomeFeedService",
+      "methods": 1,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.feed.v1.MapStoryService",
+      "methods": 3,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.feed.v1.NewsAdminService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.feed.v1.NewsService",
+      "methods": 9,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.feed.v1.RecapService",
+      "methods": 1,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.geo.v1.FootprintService",
+      "methods": 4,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.geo.v1.HistoryService",
+      "methods": 8,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.geo.v1.ImportService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.geo.v1.LocationService",
+      "methods": 13,
+      "streaming": [
+        "WatchFriendLocations",
+        "WatchLiveShare"
+      ]
+    },
+    {
+      "service": "tokuly.geo.v1.PlaceService",
+      "methods": 13,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.geo.v1.SafetyService",
+      "methods": 7,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.geo.v1.TripService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.identity.v1.AccountService",
+      "methods": 26,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.identity.v1.AuthService",
+      "methods": 22,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.identity.v1.ProfileService",
+      "methods": 7,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.live.v1.ClipService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.live.v1.LiveAnalyticsService",
+      "methods": 3,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.live.v1.LiveChatService",
+      "methods": 15,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.live.v1.LiveGiftService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.live.v1.LivePollService",
+      "methods": 4,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.live.v1.LiveStreamService",
+      "methods": 19,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.live.v1.OverlayService",
+      "methods": 8,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.media.v1.MediaService",
+      "methods": 9,
+      "streaming": [
+        "WatchAsset"
+      ]
+    },
+    {
+      "service": "tokuly.moments.v1.MomentAdminService",
+      "methods": 2,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.moments.v1.MomentReactionService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.moments.v1.MomentService",
+      "methods": 9,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notes.v1.AntennaService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notes.v1.ClipService",
+      "methods": 9,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notes.v1.NoteChannelService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notes.v1.NoteDraftService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notes.v1.NoteListService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notes.v1.NoteMuteService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notes.v1.NoteService",
+      "methods": 32,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notes.v1.StoryService",
+      "methods": 17,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notify.v1.InboxService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notify.v1.PreferencesService",
+      "methods": 7,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.notify.v1.PushService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.plans.v1.AnniversaryService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.plans.v1.CalendarService",
+      "methods": 1,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.plans.v1.FreeService",
+      "methods": 8,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.plans.v1.PlanService",
+      "methods": 20,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.plans.v1.PollService",
+      "methods": 13,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.quest.v1.BadgeService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.quest.v1.LeaderboardService",
+      "methods": 4,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.quest.v1.MissionService",
+      "methods": 3,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.quest.v1.QuestAdminService",
+      "methods": 3,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.quest.v1.QuestService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.quest.v1.StreakService",
+      "methods": 3,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.realtime.v1.RealtimeService",
+      "methods": 1,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.school.v1.AssignmentService",
+      "methods": 4,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.school.v1.ExamService",
+      "methods": 8,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.school.v1.SchoolService",
+      "methods": 2,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.school.v1.StudyRoomService",
+      "methods": 13,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.school.v1.StudyService",
+      "methods": 18,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.school.v1.TimetableService",
+      "methods": 23,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.search.v1.SearchAdminService",
+      "methods": 9,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.search.v1.SearchService",
+      "methods": 7,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.shorts.v1.ShortAnalyticsService",
+      "methods": 2,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.shorts.v1.ShortDiscoveryService",
+      "methods": 9,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.shorts.v1.ShortFeedService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.shorts.v1.ShortService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.social.v1.CircleService",
+      "methods": 10,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.social.v1.FollowService",
+      "methods": 13,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.social.v1.FriendService",
+      "methods": 20,
+      "streaming": [
+        "DiscoverNearby"
+      ]
+    },
+    {
+      "service": "tokuly.social.v1.InteractionService",
+      "methods": 9,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.spaces.v1.HangoutService",
+      "methods": 13,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.spaces.v1.SpaceService",
+      "methods": 32,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.stamp.v1.StampLibraryService",
+      "methods": 21,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.stamp.v1.StampReviewService",
+      "methods": 5,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.stamp.v1.StampStoreService",
+      "methods": 7,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.stamp.v1.StampStudioService",
+      "methods": 12,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.video.v1.ChannelService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.video.v1.PlaybackService",
+      "methods": 7,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.video.v1.PlaylistService",
+      "methods": 10,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.video.v1.StudioAnalyticsService",
+      "methods": 3,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.video.v1.VideoFeedService",
+      "methods": 6,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.video.v1.VideoService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.video.v1.WatchPartyService",
+      "methods": 14,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.wallet.v1.EarningsService",
+      "methods": 4,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.wallet.v1.WalletAdminService",
+      "methods": 11,
+      "streaming": []
+    },
+    {
+      "service": "tokuly.wallet.v1.WalletService",
+      "methods": 12,
+      "streaming": []
+    }
+  ]
+}

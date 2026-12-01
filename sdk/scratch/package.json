@@ -1,0 +1,23 @@
+{
+  "name": "@tokuly/scratch-sdk",
+  "version": "0.1.0",
+  "description": "Tokuly Scratch 3.0 extension SDK (Tier 3 transport binding): Connect JSON client covering all 123 services / 1154 RPCs.",
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "generate": "node tools/generate.mjs",
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/contract.test.mjs tests/coverage.test.mjs",
+    "demo": "node examples/node_demo.mjs"
+  },
+  "files": [
+    "src/",
+    "generated/",
+    "dist/",
+    "examples/",
+    "README.md"
+  ]
+}
