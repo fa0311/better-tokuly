@@ -105,7 +105,10 @@ class Handler(BaseHTTPRequestHandler):
 
         resp = case["response"]
         if "bodyText" in resp:  # non-JSON gateway error
-            self._record(body, raw_body=resp["bodyText"], non_compliant=True)
+            # Annotate the single recorded request (recorded above); a second
+            # entry would break the driver's one-request-per-vector assertion.
+            REQUESTS[-1]["rawBody"] = resp["bodyText"]
+            REQUESTS[-1]["nonCompliantResponse"] = True
             data = resp["bodyText"].encode("utf-8")
             self.send_response(resp["status"])
             for name, value in resp.get("headers", {}).items():

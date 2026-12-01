@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-nix: ${{ steps.filter.outputs.sdk-nix }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -144,6 +145,15 @@ jobs:
             sdk:
               - 'sdk/**'
               - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-nix:
+              - 'sdk/nix/**'
+              - 'sdk/contract/**'
+              - 'sdk/catalog/**'
+              - 'sdk/ir/**'
+              - 'proto/**'
+              - 'buf.yaml'
+              - 'buf.lock'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
             # the Dockerfiles and their contexts, the toolchain, the lock files, what only an image copies.
@@ -649,6 +659,27 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-nix:
+    name: "SDK: Nix binding"
+    needs: changes
+    if: needs.changes.outputs.sdk-nix == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Regenerate from the current catalog, then fail on any diff: the
+      # committed generated/ output must always match the generator.
+      - name: Regenerate the Nix catalog
+        run: python3 sdk/nix/tools/generate-nix.py
+      - name: Committed output is current
+        run: git diff --exit-code -- sdk/nix/generated
+      # Contract vectors against sdk/contract via the stdlib-python mock
+      # (no node or nix toolchain needed; the runner stays hermetic).
+      - name: Contract tests
+        run: sh sdk/nix/tests/run-tests.sh --no-node
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

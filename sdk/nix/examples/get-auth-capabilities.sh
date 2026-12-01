@@ -6,7 +6,9 @@ set -eu
 BASE_URL="${TOKULY_BASE_URL:-http://127.0.0.1:8080}"
 TOKEN="${TOKULY_ACCESS_TOKEN:-contract-token}"
 
-./bin/tokuly-call \
+EXAMPLE_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
+"$EXAMPLE_DIR/../bin/tokuly-call" \
   --base-url "$BASE_URL" \
   --token "$TOKEN" \
   --client "nix-sdk-example/0.1.0" \

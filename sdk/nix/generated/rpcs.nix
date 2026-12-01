@@ -1,10 +1,10 @@
 # Generated from sdk/catalog/rpcs.json — DO NOT EDIT BY HAND.
 # Regenerate with: python3 tools/generate-nix.py
-# descriptorSha256: fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289
+# descriptorSha256: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
 {
-  descriptorSha256 = "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289";
+  descriptorSha256 = "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52";
   serviceCount = 123;
-  methodCount = 1154;
+  methodCount = 1155;
   services = {
   "tokuly.admin.v1.AnnouncementService" = {
     domain = "admin";
@@ -12064,6 +12064,17 @@
         serverStreaming = false;
         requestType = "tokuly.stamp.v1.ApprovePackRequest";
         responseType = "tokuly.stamp.v1.ApprovePackResponse";
+        deprecated = false;
+      };
+      "GetCreatorTrusted" = {
+        camelName = "getCreatorTrusted";
+        fullName = "tokuly.stamp.v1.StampReviewService/GetCreatorTrusted";
+        path = "/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted";
+        kind = "unary";
+        clientStreaming = false;
+        serverStreaming = false;
+        requestType = "tokuly.stamp.v1.GetCreatorTrustedRequest";
+        responseType = "tokuly.stamp.v1.GetCreatorTrustedResponse";
         deprecated = false;
       };
       "ListReviewQueue" = {

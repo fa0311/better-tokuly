@@ -1,109 +1,137 @@
 # Tokuly Nix SDK (Tier 3: transport / bindings)
 
-Nix 向け Tokuly SDK です。`proto/tokuly` の公開 API に対する Connect RPC クライアントで、アプリ本体 (`apps/*`) には依存しません。
+A Tokuly SDK for Nix: a Connect RPC client for the public Tokuly API
+(`proto/tokuly`), with no dependency on `apps/*`.
 
-> **Tier 3 の宣言**: これは「型付き SDK」ではありません。Nix 言語には成熟した protobuf ランタイムが存在せず、Nix 式言語自体にソケット・非同期 I/O・汎用 HTTP クライアントがありません (`builtins.fetchurl` は eval 時の固定出力 GET のみ)。そのため本 SDK は **request builder (純粋 Nix) + protoJSON トランスポート CLI (curl + python3)** の構成を取ります。型付き生成コードが必要な場合は Tier 1 の TypeScript SDK (`sdk/typescript`) を参照してください。
+> **Tier 3 statement**: this is *not* a typed SDK. The Nix language has no
+> mature protobuf runtime and no sockets, async I/O, or general HTTP client
+> (`builtins.fetchurl` only does fixed-output GETs at eval time). This SDK is
+> therefore a **pure-Nix request builder + protoJSON transport CLI
+> (curl + python3)**. For generated protobuf types, see the Tier 1 TypeScript
+> SDK (`sdk/typescript`).
 
-## 対応範囲 (coverage)
+日本語のドキュメントは [README.ja.md](README.ja.md) にあります。
 
-- 全 **123 services / 1154 RPCs** を `sdk/catalog/rpcs.json` (protobuf `FileDescriptorSet` 由来の機械可読カタログ) から生成したデータでカバーします。手書きのサービス名・メソッド名はありません。
-- unary **1150 件** + server-streaming **4 件** (`LocationService/WatchFriendLocations`, `LocationService/WatchLiveShare`, `MediaService/WatchAsset`, `FriendService/DiscoverNearby`)。
-- client-streaming / bidirectional は現時点で proto に存在しません (IR の `kind` で拡張可能)。
-- 対応 descriptor: `generated/descriptor-sha.nix` (`fe531241…`)。proto 更新時は再生成してください。
+## Coverage
 
-## 構成
+- All **123 services / 1155 RPCs**, generated from `sdk/catalog/rpcs.json`
+  (the machine-readable catalog derived from the compiler-validated
+  protobuf `FileDescriptorSet`). No hand-written service or method names.
+- Unary **1151** + server-streaming **4**
+  (`LocationService/WatchFriendLocations`,
+  `LocationService/WatchLiveShare`, `MediaService/WatchAsset`,
+  `FriendService/DiscoverNearby`).
+- Client-streaming / bidirectional RPCs do not exist in the proto surface
+  today (extensible via `kind`).
+- Pinned descriptor: `generated/descriptor-sha.nix`
+  (`cb6501c7…`). Regenerate after proto updates.
+
+## Layout
 
 ```text
 sdk/nix/
-  flake.nix        # flake: packages(tokuly-call/tokuly-stream/tokuly), apps, lib, checks, devShell
-  default.nix      # 非 flake 用 (nix-build / nix-instantiate)
-  nixpkgs-pin.nix  # default.nix 用の nixpkgs pin (要 sha256 記入)
-  lib/             # 純粋 Nix ライブラリ (ネットワーク I/O なし)
-    default.nix    # エントリポイント
-    client.nix     # mkClient: baseUrl 正規化・header 導出・callSpec
-    catalog.nix    # 生成カタログへのアクセサ (getService/method/methodPath/…)
-    errors.nix     # Connect エラーの正規化・分類 (純粋)
-    protojson.nix  # protoJSON 値ヘルパー (int64/bytes/timestamp/enum/oneof)
-    streaming.nix  # streaming 定数・メソッド一覧 (純粋)
-  generated/       # 生成物 (commit 済み・手編集禁止)
-    rpcs.nix            # 全 service/RPC (tools/generate-nix.py の出力)
+  flake.nix        # flake: packages (tokuly-call/tokuly-stream/tokuly), apps, lib, checks, devShell
+  default.nix      # non-flake entry point (nix-build / nix-instantiate)
+  nixpkgs-pin.nix  # nixpkgs pin for default.nix (flake path does not need it)
+  lib/             # pure Nix library (no network I/O)
+    default.nix    # entry point
+    client.nix     # mkClient: baseUrl normalization, header derivation, callSpec
+    catalog.nix    # accessor over the generated catalog (getService/method/methodPath/…)
+    errors.nix     # Connect error normalization/classification (pure)
+    protojson.nix  # protoJSON value helpers (int64/bytes/timestamp/enum/oneof)
+    streaming.nix  # streaming constants and method lists (pure)
+  generated/       # committed generated output (do not edit by hand)
+    rpcs.nix            # every service/RPC (output of tools/generate-nix.py)
     descriptor-sha.nix  # descriptor SHA pin
   bin/
-    tokuly-call    # unary 用 CLI (POSIX sh + curl + python3)
-    tokuly-stream  # server-streaming 用 CLI (envelope を逐次 decode)
-  examples/        # sh 例 ×2 + 純粋 Nix 例 ×1
+    tokuly-call    # unary CLI (POSIX sh + curl + python3)
+    tokuly-stream  # server-streaming CLI (decodes the envelope incrementally)
+  examples/        # 2 shell examples + 1 pure-Nix example
   tools/
-    generate-nix.py     # rpcs.json -> generated/*.nix (標準ライブラリのみ)
+    generate-nix.py     # rpcs.json -> generated/*.nix (stdlib only)
   tests/
-    run-tests.sh        # テスト全体の実行
-    drive-contract.py   # cases.json の全 vector を CLI で検証
-    contract-mock.py    # node が無い環境用の予備 mock (python 標準のみ)
-    check-generated.py  # 生成物と catalog の完全一致検証
-    nix-syntax-check.py # .nix の静的検査 (nix 無しで実行可)
+    run-tests.sh        # runs the whole suite
+    drive-contract.py   # drives every contract vector through the CLIs
+    contract-mock.py    # fallback mock (stdlib only) when node is unavailable
+    check-generated.py  # verifies generated output matches the catalog exactly
+    nix-syntax-check.py # static .nix checks (runnable without nix)
 ```
 
-## 必要条件
+## Requirements
 
-- CLI (`bin/` 直接実行): `curl` + `python3` (標準ライブラリのみ。`jq` 不要)。
-- テスト: 上記 + `sh`。参照 mock を使う場合は `node` + `tsx` (任意。無ければ python 予備 mock に自動切替)。
-- flake 利用: Nix (flake 対応版)。
+- CLI (`bin/` run directly): `curl` + `python3` (stdlib only, no `jq`).
+- Tests: the above + `sh`. The reference mock also uses `node` + `tsx`
+  when available, otherwise the stdlib-python fallback mock is used
+  automatically.
+- Flake use: a flake-capable Nix.
 
-## インストール・ビルド
+## Install / build
 
 ```bash
-# flake (推奨)
+# flake (recommended)
 nix build .#tokuly          # tokuly-call + tokuly-stream
 nix run .#tokuly-call -- --help
 nix run .#tokuly-stream -- --help
 
-# 非 flake
+# non-flake
 nix-build -A tokuly
 
-# Nix なし (このリポジトリのまま使う)
+# without Nix (straight from this checkout)
 export PATH="$PWD/sdk/nix/bin:$PATH"
 tokuly-call --help
 ```
 
-ビルド成果物はありません (生成済み Nix データ + シェルスクリプトのみ)。`generated/` の再生成だけが「ビルド」に相当します。
+There is nothing to compile (shell scripts plus generated Nix data).
+Regenerating `generated/` is the only build-like step; see
+[Generated output policy](#generated-output-policy).
 
-## テスト
+## Tests
 
 ```bash
 cd sdk/nix
-sh tests/run-tests.sh            # 参照 mock (node+tsx) を優先
-sh tests/run-tests.sh --no-node  # python 予備 mock のみで実行
-python3 tools/generate-nix.py --check  # 生成物の drift 検査
+sh tests/run-tests.sh            # prefers the reference mock (node + tsx)
+sh tests/run-tests.sh --no-node  # stdlib-python fallback mock only
+python3 tools/generate-nix.py --check  # drift check, same as CI
 ```
 
-実 Tokuly 認証情報は不要です。すべて `127.0.0.1` 上のローカル mock に対して実行します。
+No real Tokuly credentials are needed; everything runs against a local
+mock on `127.0.0.1`.
 
-テスト内容:
+What is covered:
 
-- `sdk/contract/cases.json` の **全 10 vector**: request path、Connect header (`connect-protocol-version: 1`)、bearer token、lowerCamelCase (nested message / enum / repeated / int64 文字列 / bytes base64 / Timestamp / oneof) の保持、success decode、Connect エラー (status/code/message/details/`x-tokuly-error`)、非 JSON ゲートウェイエラー (status + raw body)、streaming の data/end/error frame。
-- 記録されたリクエスト (`/__contract/requests`) との照合で送信側も検証します。
-- 接続拒否時は exit 2 (transport error) になることを確認します。
-- `examples/` の 2 本が実際に mock に対して成功します。
+- All 10 vectors of `sdk/contract/cases.json`: request paths, Connect
+  headers (`connect-protocol-version: 1`), bearer tokens, lowerCamelCase
+  (nested messages, enums, repeated fields, int64-as-string, bytes-base64,
+  Timestamps, oneof), success decoding, Connect errors
+  (status/code/message/details/`x-tokuly-error`), non-JSON gateway errors
+  (status + raw body), streaming data/end/error frames.
+- Sent requests are verified against the mock's recorded requests
+  (`/__contract/requests`).
+- Connection refusal exits 2 (transport error).
+- Both shipped shell examples run successfully against the mock.
+- The committed generated catalog is verified byte-for-byte against
+  `sdk/catalog/rpcs.json`, plus static Nix checks.
 
-## 使い方
+## Usage
 
 ```bash
 export TOKULY_BASE_URL="https://api.tokuly.example"
-export TOKULY_ACCESS_TOKEN="..."   # または --token / --token-cmd
+export TOKULY_ACCESS_TOKEN="..."   # or --token / --token-cmd
 
-# unary (request body はファイル・"-"(stdin)・省略時 {})
+# unary (request body from a file, "-" for stdin, or {} when omitted)
 tokuly-call --base-url "$TOKULY_BASE_URL" \
   tokuly.identity.v1.AuthService/GetAuthCapabilities
 
 echo '{"handle":"alice"}' | tokuly-call --base-url "$TOKULY_BASE_URL" \
   tokuly.identity.v1.AuthService/CheckHandle -
 
-# server-streaming (1 行 1 メッセージを逐次出力)
+# server-streaming (one message per line, printed as each frame completes)
 tokuly-stream --base-url "$TOKULY_BASE_URL" \
   tokuly.geo.v1.LocationService/WatchFriendLocations \
 | while IFS= read -r msg; do echo "got: $msg"; done
 ```
 
-純粋 Nix 側の例 (`examples/get-auth-capabilities.nix`):
+Pure-Nix side (`examples/get-auth-capabilities.nix`):
 
 ```nix
 let
@@ -117,11 +145,18 @@ in client.callSpec "tokuly.identity.v1.AuthService" "GetAuthCapabilities"
 # => { url; path; kind; contentType; requestType; responseType; … }
 ```
 
-主なオプション (両 CLI 共通): `--base-url` (必須, `TOKULY_BASE_URL` 可)、`--token` (`TOKULY_ACCESS_TOKEN` 可)、`--token-cmd` (token provider 相当: 実行結果をトークン化)、`--timeout` 秒、`--client` (`x-tokuly-client`)、`--header "Name: value"` (繰返可)、`--header-file` (応答 header の JSON 保存)、`--error-file` (error JSON 保存)。
+Main options (both CLIs): `--base-url` (required, or `TOKULY_BASE_URL`),
+`--token` (or `TOKULY_ACCESS_TOKEN`), `--token-cmd` (token-provider
+equivalent: its output becomes the token), `--timeout` seconds,
+`--client` (`x-tokuly-client`), `--header "Name: value"` (repeatable),
+`--header-file` (saves response headers as JSON), `--error-file` (saves
+the error JSON).
 
-終了コード: `0` 成功 (stream は clean end) / `1` Connect・アプリケーションエラー (end-frame error 含む) / `2` usage・transport エラー (切断・truncated stream 含む)。
+Exit codes: `0` success (streams: clean end) / `1` Connect or application
+error (including end-frame stream errors) / `2` usage or transport error
+(refused connection, truncated stream, …).
 
-エラー JSON (stderr と `--error-file`、フィールドは全て保持):
+Error JSON (stderr and `--error-file`; every field is preserved):
 
 ```json
 {
@@ -136,60 +171,78 @@ in client.callSpec "tokuly.identity.v1.AuthService" "GetAuthCapabilities"
 }
 ```
 
-stream の end-frame エラー時は `deliveredMessages` (既に stdout へ出した件数) が付きます。
+Stream end-frame errors additionally carry `deliveredMessages` (messages
+already printed to stdout).
 
-## protoJSON の注意 (Tier 3 の制限)
+## protoJSON notes (Tier 3 constraints)
 
-Nix に protobuf runtime が無いため、message schema の検証は行いません。body はバイト列で透過し、検証はサーバ側で行われます。encoding 規約は `lib/protojson.nix` のヘルパーで表現します:
+Nix has no protobuf runtime, so message schemas are not validated; bodies
+pass through byte-for-byte and the server validates them. The encoding
+rules are expressed as helpers in `lib/protojson.nix`:
 
-- int64/uint64 は **文字列** (`"3600"`)。Nix の int をそのまま書くと壊れます。
-- bytes は **base64 文字列** (`base "$(base64 -w0 file)"`)。
-- Timestamp は RFC 3339 (`2026-12-01T10:00:00Z`)、`Duration` は `"3.2s"` 形式。
-- enum は `PLATFORM_ANDROID` のような UPPER_SNAKE 名。
-- oneof は該当メンバひとつだけを含むこと (`lib.protojson.oneof` 参照)。
-- フィールド名は proto の snake_case ではなく **lowerCamelCase** (`muteSeconds`, `passkeysAvailable`)。
+- int64/uint64 are **strings** (`"3600"`). A bare Nix int would be wrong.
+- bytes are **base64 strings** (`base "$(base64 -w0 file)"`).
+- Timestamps are RFC 3339 (`2026-12-01T10:00:00Z`), Durations look like
+  `"3.2s"`.
+- Enums use UPPER_SNAKE names (`PLATFORM_ANDROID`).
+- oneof: include exactly the one member that is set
+  (see `lib.protojson.oneof`).
+- Field names are protoJSON **lowerCamelCase** (`muteSeconds`,
+  `passkeysAvailable`), not the proto snake_case.
 
-## 制約・サポート Tier
+## Limitations / support tier
 
-- **Tier 3 (transport/bindings)**: 型付き message・typed service client・descriptor 駆動 validation は提供しません。将来 Nix に実用的な protobuf generator が現れた場合は Tier 2 への昇格が可能です。
-- Connect **binary** (`application/proto`) は未対応。JSON のみです (小規模 runtime 向けの fallback として仕様上許容)。
-- unary + server-streaming 対応。client/bidi streaming は proto 追加時に `kind` 拡張と CLI 追加が必要です。
-- `nixpkgs-pin.nix` の `sha256` は未記入です (記入には `nix-prefetch-url`)。flake 利用には影響しません。
+- **Tier 3 (transport/bindings)**: no typed messages, no typed service
+  clients, no schema-driven validation. Eligible for a Tier 2 upgrade once
+  a practical protobuf generator for Nix exists.
+- Connect **binary** (`application/proto`) is not supported. JSON only
+  (an accepted fallback for small runtimes).
+- Unary + server-streaming are supported. Client/bidi streaming would
+  need a `kind` extension plus CLI work when the proto surface adds them.
+- `nixpkgs-pin.nix` still needs its `sha256` filled in via
+  `nix-prefetch-url` (flake users are unaffected; there is no `flake.lock`
+  in this checkout because generating one requires a Nix toolchain).
+- Token refresh rotation is out of scope (static token or `--token-cmd`
+  provider).
 
-## 再生成
+## Regenerate
 
 ```bash
-# proto 更新後 (sdk/ir/generate.py 実行後に catalog が更新される)
+# after proto updates (sdk/catalog/rpcs.json itself is rebuilt with
+# python3 sdk/ir/generate.py, which requires buf)
 python3 tools/generate-nix.py
-python3 tools/generate-nix.py --check   # CI 相当の drift 検査
+python3 tools/generate-nix.py --check   # drift check, same as CI
 ```
 
----
+## Generated output policy
 
-## English
+`generated/rpcs.nix` + `generated/descriptor-sha.nix` (~536 KB) are
+**committed** rather than produced at build time:
 
-Tokuly SDK for Nix — a Connect RPC client for the public Tokuly API (`proto/tokuly`), with no dependency on `apps/*`.
+- The Nix evaluator is pure: it cannot run the generator (no network, no
+  exec, and the flake source boundary excludes `../catalog`). Consumers
+  who `import ./lib` need the data present in the source tree.
+- At ~536 KB the output is small enough to review as a generated
+  artifact (far below the 4.2 MB the TypeScript SDK commits).
+- CI (`sdk-nix` job in `.github/workflows/ci.yml`) regenerates from the
+  current `sdk/catalog/rpcs.json` and fails on any diff, so committed
+  output can never drift silently. `tests/check-generated.py` additionally
+  verifies every service/method entry (path, kind, streaming flags,
+  request/response types) against the catalog.
 
-> **Tier 3 statement**: this is *not* a typed SDK. The Nix language has no mature protobuf runtime and no sockets, async I/O, or general HTTP client (`builtins.fetchurl` only does fixed-output GETs at eval time). This SDK is therefore a **pure-Nix request builder + protoJSON transport CLI (curl + python3)**. For generated protobuf types, see the Tier 1 TypeScript SDK (`sdk/typescript`).
+Only `tools/generate-nix.py` (stdlib-only, reproducible: sorted services
+and methods, no timestamps) may write to `generated/`; hand edits are
+forbidden (headers say so, `nix-syntax-check.py` enforces the headers).
 
-**Coverage**: all **123 services / 1154 RPCs**, generated from `sdk/catalog/rpcs.json` (derived from the compiler-validated `FileDescriptorSet`). No hand-written service/method names. Unary (1150) + server-streaming (4). Descriptor pinned in `generated/descriptor-sha.nix`.
+## Third-party code and licences
 
-**Requirements**: `curl` + `python3` (stdlib only, no jq) to run `bin/`; `sh` + optionally `node`/`tsx` for tests (a stdlib-python fallback mock is used when node is absent). A flake-capable Nix for `flake.nix`.
+This SDK vendors **no third-party code**: `bin/`, `lib/`, `tools/`,
+`tests/`, and `examples/` are all original to this repository. Runtime
+dependencies are system tools, not vendored files: `curl` and `python3`
+(standard library only) for the CLIs, plus `node`/`tsx` solely to run the
+shared reference mock in tests. `flake.nix` / `nixpkgs-pin.nix` reference
+`nixpkgs` (nixos-24.11) as an external input; nothing from nixpkgs is
+copied into this directory.
 
-**Install / build**: `nix build .#tokuly`, `nix run .#tokuly-call -- --help`, or legacy `nix-build -A tokuly`. Without Nix, use the scripts directly from the checkout (`sdk/nix/bin`). There is nothing to compile; regenerating `generated/` is the only build-like step.
-
-**Tests** (no real credentials; everything runs against a local mock on `127.0.0.1`):
-
-```bash
-cd sdk/nix
-sh tests/run-tests.sh            # prefers the reference mock (node + tsx)
-sh tests/run-tests.sh --no-node  # stdlib-python fallback mock only
-```
-
-Covers all 10 vectors of `sdk/contract/cases.json` (request paths, Connect headers, bearer token, lowerCamelCase incl. nested/enum/repeated/int64-as-string/bytes-base64/Timestamp/oneof, error preservation incl. `x-tokuly-error` and raw non-JSON bodies, streaming data/end/error frames), verifies sent requests via `/__contract/requests`, checks transport failures exit 2, runs both shipped examples, and validates the generated Nix catalog plus Nix static checks.
-
-**Transport contract**: `POST {baseUrl}/{Service}/{Method}` with `Content-Type: application/json` (unary) or enveloped `application/connect+json` (streaming), always sending `Connect-Protocol-Version: 1`, optional `Authorization: Bearer`, `x-tokuly-client`, timeouts, and extra headers. Exit codes: `0` success / `1` Connect or application error (incl. end-frame stream errors) / `2` usage or transport errors. Error JSON on stderr preserves `httpStatus`, `code`, `message`, `details`, `reason` (`x-tokuly-error`), response `headers`, and `rawBody` for non-JSON bodies; streaming errors add `deliveredMessages`.
-
-**Limitations**: no typed messages or schema validation (request bodies pass through byte-identical; the server validates); Connect binary (`application/proto`) is not supported — JSON only; token refresh rotation is out of scope (static token or `--token-cmd` provider); `nixpkgs-pin.nix` still needs its `sha256` filled via `nix-prefetch-url` (flake path unaffected).
-
-**Regenerate** after proto updates with `python3 tools/generate-nix.py` (and `--check` for drift detection).
+The SDK is covered by the repository licence ([LICENSE](../../LICENSE),
+MIT).
