@@ -23,6 +23,7 @@ dependencies {
 
 val protocVersion = "29.3"
 val genProtoDir = layout.buildDirectory.dir("gen-proto")
+val genKotlinDir = layout.buildDirectory.dir("gen-kotlin")
 
 // Generates protobuf-Java sources from the compiler-validated descriptor set
 // (sdk/ir/descriptors.bin), never by parsing .proto text.
@@ -34,24 +35,33 @@ tasks.register<Exec>("generateProto") {
     environment("PROTO_OUT", genProtoDir.get().asFile.absolutePath)
 }
 
-// Generates typed Kotlin service clients from sdk/catalog/rpcs.json.
+// Generates typed Kotlin service clients from sdk/catalog/rpcs.json into
+// build/gen-kotlin (gitignored, never committed).
 tasks.register<Exec>("generateServices") {
     description = "Generates typed Kotlin service clients from sdk/catalog/rpcs.json."
     dependsOn("generateProto")
     commandLine(
         "python3", rootDir.resolve("scripts/generate-services.py").toString(),
         "--proto-out", genProtoDir.get().asFile.absolutePath,
+        "--out", genKotlinDir.get().asFile.absolutePath,
     )
 }
 
 sourceSets {
     main {
         kotlin.srcDir(rootDir.resolve("src/main/kotlin"))
+        kotlin.srcDir(genKotlinDir)
         java.srcDir(genProtoDir)
     }
     test {
         kotlin.srcDir(rootDir.resolve("src/test/kotlin"))
     }
+}
+
+// The build always generates before compiling, so committed sources are only
+// the hand-written runtime plus the generator (see README "Generated code").
+tasks.named("compileKotlin") {
+    dependsOn("generateServices")
 }
 
 tasks.named<Test>("test") {

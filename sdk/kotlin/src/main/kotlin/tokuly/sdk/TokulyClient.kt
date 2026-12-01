@@ -4,8 +4,8 @@ package tokuly.sdk
  * Idiomatic entry point for the Tokuly API.
  *
  * Message types are protobuf-generated classes (from `proto/tokuly`, compiled
- * with `protoc --java_out`); service clients are generated from
- * `sdk/catalog/rpcs.json` so all 123 services / 1154 RPCs are covered without
+ * with `protoc --java_out`); service clients are generated at build time from
+ * `sdk/catalog/rpcs.json` so every service/RPC is covered with no
  * hand-written wrappers.
  *
  * ```kotlin

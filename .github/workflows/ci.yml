@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-kotlin: ${{ steps.filter.outputs.sdk-kotlin }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -143,6 +144,10 @@ jobs:
               - '.github/**'
             sdk:
               - 'sdk/**'
+              - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-kotlin:
+              - 'sdk/kotlin/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -649,6 +654,32 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-kotlin:
+    name: "SDK: Kotlin"
+    needs: changes
+    if: needs.changes.outputs.sdk-kotlin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # Generates the protobuf-Java and typed service clients at build time
+      # (pinned toolchains, fetched on demand), then runs the unit tests plus
+      # the contract tests driven by sdk/contract/cases.json.
+      - run: bash sdk/kotlin/scripts/build.sh
+      # Nothing generated is committed: CoverageTest (inside build.sh) proves
+      # the generated surface matches sdk/catalog/rpcs.json, and the tracked
+      # tree must be untouched by the build.
+      - name: Tracked tree is clean after regeneration
+        run: |
+          git diff --exit-code -- sdk/kotlin
+          test -z "$(git status --porcelain=v1 --untracked-files=normal -- sdk/kotlin)"
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

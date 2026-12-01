@@ -26,8 +26,11 @@ bash "$SCRIPT_DIR/fetch-deps.sh"
 # 2. Protobuf message classes from the validated descriptor set.
 PROTO_OUT="$SDK_DIR/build/gen-proto" bash "$SCRIPT_DIR/generate-proto.sh"
 
-# 3. Typed service clients from sdk/catalog/rpcs.json (deterministic; no-op diff).
-python3 "$SCRIPT_DIR/generate-services.py" --proto-out "$SDK_DIR/build/gen-proto"
+# 3. Typed service clients from sdk/catalog/rpcs.json (deterministic).
+#    Generated into build/gen-kotlin (gitignored); never committed.
+python3 "$SCRIPT_DIR/generate-services.py" \
+  --proto-out "$SDK_DIR/build/gen-proto" \
+  --out "$SDK_DIR/build/gen-kotlin"
 
 # 4. Kotlin compiler (pinned).
 if [ ! -x "$KOTLINC_BIN" ]; then
@@ -65,9 +68,9 @@ find build/gen-proto -name '*.java' > build/proto-sources.txt
 javac -nowarn -cp "$DEPS_DIR/protobuf-java-4.29.3.jar" \
   -d build/classes-proto @build/proto-sources.txt
 
-# 6. Compile the SDK.
+# 6. Compile the SDK (hand-written sources plus generated service clients).
 mkdir -p build/classes-main
-find src/main/kotlin -name '*.kt' > build/main-sources.txt
+find src/main/kotlin build/gen-kotlin -name '*.kt' > build/main-sources.txt
 "$KOTLINC_BIN" -nowarn -cp "$CP_DEPS:build/classes-proto" \
   -d build/classes-main @build/main-sources.txt
 

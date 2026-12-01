@@ -86,7 +86,7 @@ def main() -> int:
     parser.add_argument("--rpcs", default=str(default_root / ".." / "catalog" / "rpcs.json"))
     parser.add_argument("--api", default=str(default_root / ".." / "ir" / "api.json"))
     parser.add_argument("--proto-out", default=str(default_root / "build" / "gen-proto"))
-    parser.add_argument("--out", default=str(default_root / "src" / "main" / "kotlin"))
+    parser.add_argument("--out", default=str(default_root / "build" / "gen-kotlin"))
     args = parser.parse_args()
 
     rpcs = json.loads(Path(args.rpcs).read_text())
