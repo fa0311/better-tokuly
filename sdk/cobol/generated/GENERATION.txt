@@ -1,0 +1,9 @@
+generator=sdk/cobol/tools/generate_cobol.py
+descriptorSha256=fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289
+services=123
+rpcs=1154
+unary=1150
+server_streaming=4
+copybook_widths=flat=161 service=46 method=25 path=71
+copybook_sha256=ebe3e373c35389509df8919a00a9c533be13752a4cb95be97f3e7632cda25e3e
+catalog_sha256=3ee578de8cc0ddf77521111ebe9b0088f2dc27034d77b060dcfeb015a2c4ca81
