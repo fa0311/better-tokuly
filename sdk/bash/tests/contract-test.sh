@@ -53,6 +53,21 @@ reset_requests() {
   curl -s -X POST "${BASE}/__contract/reset" >/dev/null
 }
 
+# --- expected surface derived from the shared catalog ---------------------------
+# Never hard-code service/RPC counts here: the next proto change must not
+# break every SDK. Counts come from sdk/catalog/rpcs.json (the same source
+# sdk/bash/tools/generate.py uses), like the TypeScript SDK does (#1414).
+CATALOG_JSON="${BASH_SDK}/../catalog/rpcs.json"
+if [[ ! -f "$CATALOG_JSON" ]]; then
+  printf 'FAIL catalog not found: %s\n' "$CATALOG_JSON" >&2
+  exit 1
+fi
+EXPECTED_SERVICE_COUNT="$(jq -r '.serviceCount' "$CATALOG_JSON")"
+EXPECTED_METHOD_COUNT="$(jq -r '.methodCount' "$CATALOG_JSON")"
+EXPECTED_UNARY_COUNT="$(jq '[.services[].methods[] | select(.kind == "unary")] | length' "$CATALOG_JSON")"
+EXPECTED_STREAMING_COUNT="$(jq '[.services[].methods[] | select(.kind != "unary")] | length' "$CATALOG_JSON")"
+EXPECTED_AUTHSERVICE_COUNT="$(jq -r '.services[] | select(.name == "tokuly.identity.v1.AuthService") | .methods | length' "$CATALOG_JSON")"
+
 # --- 1. empty unary + bearer token + Connect headers ---------------------------
 reset_requests
 RESP="$(tokuly_call "tokuly.identity.v1.AuthService" "GetAuthCapabilities" '{}')"
@@ -156,16 +171,16 @@ UNKNOWN_STATUS=$?
 set -e
 assert_eq "catalog: unknown method rejected client-side" "2" "$UNKNOWN_STATUS"
 
-assert_eq "catalog: service count" "123" "$TOKULY_SDK_BASH_SERVICE_COUNT"
-assert_eq "catalog: method count" "1155" "$TOKULY_SDK_BASH_METHOD_COUNT"
-assert_eq "catalog: unary count" "1151" "$TOKULY_SDK_BASH_UNARY_COUNT"
-assert_eq "catalog: streaming count" "4" "$TOKULY_SDK_BASH_STREAMING_COUNT"
+assert_eq "catalog: service count" "$EXPECTED_SERVICE_COUNT" "$TOKULY_SDK_BASH_SERVICE_COUNT"
+assert_eq "catalog: method count" "$EXPECTED_METHOD_COUNT" "$TOKULY_SDK_BASH_METHOD_COUNT"
+assert_eq "catalog: unary count" "$EXPECTED_UNARY_COUNT" "$TOKULY_SDK_BASH_UNARY_COUNT"
+assert_eq "catalog: streaming count" "$EXPECTED_STREAMING_COUNT" "$TOKULY_SDK_BASH_STREAMING_COUNT"
 assert_eq "catalog: method path" "/tokuly.identity.v1.AuthService/SignIn" \
   "$(tokuly_method_path "tokuly.identity.v1.AuthService" "SignIn")"
 assert_eq "catalog: streaming kind" "server_streaming" \
   "$(tokuly_method_info "tokuly.geo.v1.LocationService" "WatchFriendLocations" | grep '^kind=' | cut -d= -f2)"
-assert_eq "catalog: list-services count" "123" "$(tokuly_list_services | wc -l | tr -d ' ')"
-assert_eq "catalog: list-methods AuthService count" "22" "$(tokuly_list_methods "tokuly.identity.v1.AuthService" | wc -l | tr -d ' ')"
+assert_eq "catalog: list-services count" "$EXPECTED_SERVICE_COUNT" "$(tokuly_list_services | wc -l | tr -d ' ')"
+assert_eq "catalog: list-methods AuthService count" "$EXPECTED_AUTHSERVICE_COUNT" "$(tokuly_list_methods "tokuly.identity.v1.AuthService" | wc -l | tr -d ' ')"
 assert_eq "catalog: list-methods contains GetAuthCapabilities" "GetAuthCapabilities" \
   "$(tokuly_list_methods "tokuly.identity.v1.AuthService" | grep -x 'GetAuthCapabilities')"
 
@@ -173,7 +188,7 @@ assert_eq "catalog: list-methods contains GetAuthCapabilities" "GetAuthCapabilit
 CLI_OUT="$("${BASH_SDK}/bin/tokuly" --base-url "$BASE" --token contract-token \
   tokuly.identity.v1.AuthService/GetAuthCapabilities '{}')"
 assert_eq "cli: unary call" "true" "$(printf '%s' "$CLI_OUT" | jq -r '.capabilities.passkeysAvailable')"
-assert_eq "cli: list-services" "123" "$("${BASH_SDK}/bin/tokuly" --list-services | wc -l | tr -d ' ')"
+assert_eq "cli: list-services" "$EXPECTED_SERVICE_COUNT" "$("${BASH_SDK}/bin/tokuly" --list-services | wc -l | tr -d ' ')"
 CLI_STREAM="$("${BASH_SDK}/bin/tokuly" --base-url "$BASE" --token contract-token \
   --stream tokuly.geo.v1.LocationService/WatchFriendLocations '{}' | wc -l | tr -d ' ')"
 assert_eq "cli: streaming call" "2" "$CLI_STREAM"

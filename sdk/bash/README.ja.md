@@ -8,7 +8,7 @@ Connect JSON プロトコルを話します。
 > この SDK は「型付き SDK」を名乗りません。リクエスト/レスポンスボディは
 > protoJSON オブジェクト (フィールド名は lowerCamelCase、int64 は文字列、
 > bytes は base64、Timestamp は RFC 3339、enum は名前文字列、oneof は単一
-> メンバ) として扱います。API 全面 (123 サービス / 1155 RPC) の呼び出しと、
+> メンバ) として扱います。API 全面 (123 サービス / 1156 RPC) の呼び出しと、
 > Connect エラー情報の保持がこの SDK の責務です。
 
 ## 必要条件
@@ -148,7 +148,7 @@ Connect エラーは例外ではなく、終了ステータス + 構造化 JSON 
 
 ## 対応範囲と制約 (Tier 3)
 
-- 対応: 全 1155 RPC (unary 1151 + server-streaming 4)。Connect JSON。
+- 対応: 全 1156 RPC (unary 1152 + server-streaming 4)。Connect JSON。
   Connect binary (proto バイナリ) は bash に適したランタイムがないため非対応。
 - client/bidi streaming: 現行 proto に存在しないため、`kind` 拡張時に
   `generated/services.sh` の再生成で追従する設計です (現状は catalog 検証で弾きます)。

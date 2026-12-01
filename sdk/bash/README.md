@@ -9,7 +9,7 @@ with only the standard library for receiving server-streaming).
 > objects (lowerCamelCase field names, int64 as string, bytes as base64,
 > Timestamp as RFC 3339, enums as NAME strings, oneof sets a single
 > member). This SDK's contract is: callable coverage of the whole API
-> surface (123 services / 1155 RPCs) plus preservation of Connect error
+> surface (123 services / 1156 RPCs) plus preservation of Connect error
 > information.
 
 ## Requirements
@@ -152,7 +152,7 @@ form (`tokuly_call ... >out 2>err`) when you need those variables.
 
 ## Support tier and limitations (Tier 3)
 
-- Covered: all 1155 RPCs (1151 unary + 4 server-streaming) over Connect JSON.
+- Covered: all 1156 RPCs (1152 unary + 4 server-streaming) over Connect JSON.
   Connect binary (proto wire format) is out of scope — bash has no suitable runtime.
 - client/bidi streaming: absent from the current protos; the design follows
   `generated/services.sh` regeneration when `kind` grows (currently rejected
