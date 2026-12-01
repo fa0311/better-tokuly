@@ -54,5 +54,5 @@ jobs:
       # Generated output is committed: prove it matches sdk/catalog + sdk/ir.
       - name: Regenerate and check for drift
         run: |
-          python3 Scripts/generate_services.py
+          python3 sdk/swift/Scripts/generate_services.py
           git diff --exit-code -- sdk/swift
