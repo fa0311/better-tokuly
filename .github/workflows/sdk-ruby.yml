@@ -38,13 +38,15 @@ jobs:
           persist-credentials: false
       - name: Show Ruby toolchain
         run: ruby --version && gem --version
+      # The Gemfile (the gemspec's google-protobuf, with rake and minitest) is what is installed.
       - name: Install Ruby dependencies
-        run: gem install --no-document google-protobuf rake minitest
+        working-directory: sdk/ruby
+        run: bundle install
       - name: Regenerate Ruby clients from the catalog
         working-directory: sdk/ruby
-        run: ruby codegen/generate.rb
+        run: bundle exec ruby codegen/generate.rb
       - name: Generated output is current
         run: git diff --exit-code -- sdk/ruby
       - name: Ruby contract and unit tests
         working-directory: sdk/ruby
-        run: rake test
+        run: bundle exec rake test
