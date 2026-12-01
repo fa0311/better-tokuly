@@ -199,7 +199,7 @@ describe("the footprints screen", () => {
     await show(<FootprintsScreen userId="u2" />);
     expect(await screen.findByText("みおのあしあと")).toBeTruthy();
     expect(screen.getByText("125 マス開拓中!")).toBeTruthy();
-    expect(screen.getByTestId("footprint-map")).toBeTruthy();
+    expect(await screen.findByTestId("footprint-map")).toBeTruthy();
     expect(asked).toContainEqual({ userId: "u2" });
     expect(
       asked.some(

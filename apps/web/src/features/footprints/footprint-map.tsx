@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { cellPolygons, fogShapes, snappedFootprintView } from "@tokuly/core/footprints";
+import { cellPolygons, fogShapes, snappedFootprintView } from "@tokuly/core/footprints/hexes";
 import { type ReactNode, useEffect, useState } from "react";
 import { GeoLayer, MapFrame, useIsDark, useMap } from "#/features/map";
 import type { LatLng } from "#/features/places";

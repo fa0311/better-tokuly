@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type geo, toDate } from "@tokuly/api";
-import { cellArt, footprintQueries, formatPercent } from "@tokuly/core/footprints";
+import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
+import { cellArt } from "@tokuly/core/footprints/hexes";
 import type { TFunction } from "i18next";
 import { Share2, Sparkles } from "lucide-react";
 import { useEffect } from "react";

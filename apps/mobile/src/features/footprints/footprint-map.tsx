@@ -5,7 +5,7 @@ import {
   fogShapes,
   footprintViewAround,
   snappedFootprintView,
-} from "@tokuly/core/footprints";
+} from "@tokuly/core/footprints/hexes";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";

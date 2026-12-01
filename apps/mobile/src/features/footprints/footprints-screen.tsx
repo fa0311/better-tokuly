@@ -10,7 +10,7 @@ import {
 import { formatDistance } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
-import { useState } from "react";
+import { type ComponentProps, lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Avatar } from "#/components/avatar";
@@ -32,7 +32,6 @@ import {
   useMarkRecapSeen,
   useRecap,
 } from "./data";
-import { FootprintMap } from "./footprint-map";
 import { Meter } from "./meter";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -44,6 +43,22 @@ const flagEmoji = (code: string) =>
         ...[...code.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65),
       )
     : "🌏";
+
+/**
+ * The map is loaded when it is first shown: it brings h3-js, which sets aside 32 MB as
+ * it loads, and the rest of the app (the profile's footprint row among it) should not pay for that.
+ */
+const LazyFootprintMap = lazy(() =>
+  import("./footprint-map").then((module) => ({ default: module.FootprintMap })),
+);
+
+function FootprintMap(props: ComponentProps<typeof LazyFootprintMap>) {
+  return (
+    <Suspense fallback={<View className="h-80 rounded-card bg-surface" />}>
+      <LazyFootprintMap {...props} />
+    </Suspense>
+  );
+}
 
 /** Tokyo, when neither the account nor the friend has a region to open on yet. */
 const DEFAULT_CENTER = { lat: 35.6595, lng: 139.7006 };
