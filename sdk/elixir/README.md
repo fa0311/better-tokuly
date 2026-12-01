@@ -1,44 +1,40 @@
 # Tokuly SDK for Elixir
 
-Tokuly API の Elixir 向け SDK です。Connect プロトコル（JSON）で Tokuly API 全面
-（123 サービス / 1154 RPC）を呼び出せます。Hex 依存はゼロで、Erlang/OTP 標準ライブラリ
-（`:inets`/`:httpc`、`:ssl`、`:crypto`）のみで動作します。
+The Elixir SDK for the Tokuly API. It covers the full API surface
+(123 services / 1156 RPCs) over the Connect JSON protocol with zero Hex
+dependencies — only Erlang/OTP standard libraries (`:inets`/`:httpc`,
+`:ssl`, `:crypto`).
 
-This is the Elixir SDK for the Tokuly API. It covers the full API surface
-(123 services / 1154 RPCs) over the Connect JSON protocol with zero Hex
-dependencies — only Erlang/OTP standard libraries.
+> 日本語のドキュメントは [README.ja.md](README.ja.md) にあります。
 
-## サポート tier / Support tier
-
-**Tier 2（generated dynamic SDK）** です。Elixir 向けの maintained な protobuf
-コード生成ランタイムが事実上ないため、static な typed struct ではなく
-**descriptor 駆動の動的 SDK** として実装しています。
-
-- 全 1154 RPC の wrapper は `sdk/catalog/rpcs.json` から生成します（手書きの抜粋なし）。
-- メッセージは protoJSON の `lowerCamelCase` キーを持つ **plain map** です。
-  `snake_case` の atom/string キーは `sdk/ir/api.json` 由来の descriptor
-  （`Tokuly.Descriptors`）で自動正規化されます。
-- `int64`/`uint64`（10進文字列化）、`bytes`（base64）、`google.protobuf.Timestamp`
- （`DateTime` からの RFC 3339 化）、enum、repeated、map、oneof（複数設定はエラー）を
-  descriptor に従って処理します。
-- 型付き struct が必要な場合は `protobuf`（elixir-protobuf）等の生成コードと
-  本 SDK の transport を組み合わせてください。
+## Support tier
 
 **Tier 2 (generated dynamic SDK).** There is no maintained static protobuf
 codegen runtime for Elixir, so this SDK is descriptor-driven rather than
 statically typed: messages are plain maps with protoJSON lowerCamelCase keys,
 normalized from idiomatic `snake_case` input via generated descriptors.
 
-## 必要条件 / Requirements
+- All 1156 RPC wrappers are generated from `sdk/catalog/rpcs.json`
+  (no hand-written subset).
+- Messages are plain maps with protoJSON `lowerCamelCase` keys.
+  `snake_case` atom/string keys are normalized automatically using the
+  descriptors from `sdk/ir/api.json` (`Tokuly.Descriptors`).
+- `int64`/`uint64` (decimal strings), `bytes` (base64),
+  `google.protobuf.Timestamp` (RFC 3339, from `DateTime`), enums, repeated,
+  maps, and oneof (setting more than one member is an error) are handled
+  according to the descriptors.
+- If you need typed structs, combine a protobuf generator
+  (e.g. elixir-protobuf) with this SDK's transport.
 
-- Elixir `~> 1.12`（動作確認: Elixir 1.17.3 / OTP 27）
-- Hex パッケージ依存なし（`mix deps.get` 不要）
-- Tested with Elixir 1.17.3 / OTP 27; requires Elixir `~> 1.12`, no Hex deps.
+## Requirements
 
-## インストール / Installation
+- Elixir `~> 1.12` (verified with Elixir 1.17.3 / OTP 27)
+- No Hex dependencies (`mix deps.get` fetches nothing)
+
+## Installation
 
 ```elixir
-# mix.exs（Hex 公開後はバージョン指定に置き換え）
+# mix.exs (replace with a version requirement once published on Hex)
 def deps do
   [{:tokuly, path: "../sdk/elixir"}]
 end
@@ -49,22 +45,22 @@ mix deps.get
 mix compile
 ```
 
-## 使い方 / Usage
+## Usage
 
 ```elixir
 client = Tokuly.new(
   base_url: "https://api.tokuly.example",
-  access_token: "tokuly-token",          # 文字列 or 0-arity fun（都度解決）
-  client_platform: "my-app/1.0",         # x-tokuly-client として送信
+  access_token: "tokuly-token",          # string or 0-arity fun (resolved per call)
+  client_platform: "my-app/1.0",         # sent as x-tokuly-client
   timeout_ms: 30_000
 )
 
-# Unary RPC（service 別モジュール）
+# Unary RPC (per-service module)
 alias Tokuly.Services.Identity.V1.AuthService
 {:ok, caps} = AuthService.get_auth_capabilities(client, %{})
 # => %{"capabilities" => %{"passkeysAvailable" => true}}
 
-# snake_case の atom も OK（protoJSON lowerCamelCase に正規化される）
+# snake_case atoms are fine (normalized to protoJSON lowerCamelCase)
 {:ok, resp} = AuthService.sign_in(client, %{
   identifier: "alice",
   password: "secret",
@@ -72,11 +68,11 @@ alias Tokuly.Services.Identity.V1.AuthService
   add_account: false
 })
 
-# 汎用呼び出し（service 名・method 名の文字列指定も可）
+# Generic call (service/module name given as strings or modules)
 {:ok, resp} = Tokuly.call(client, "tokuly.identity.v1.AuthService", "CheckHandle", %{handle: "alice"})
 {:ok, resp} = Tokuly.call(client, AuthService, :check_handle, %{handle: "alice"})
 
-# Bang 版（失敗時は Tokuly.Error を raise）
+# Bang variant (raises Tokuly.Error on failure)
 caps = AuthService.get_auth_capabilities!(client, %{})
 ```
 
@@ -87,33 +83,32 @@ alias Tokuly.Services.Geo.V1.LocationService
 
 {:ok, locations} = LocationService.watch_friend_locations(client, %{})
 
-# 遅延 Enumerable（frame 単位で incremental に decode）
+# Lazy Enumerable (frames are decoded incrementally)
 Enum.each(locations, &IO.inspect/1)
 
-# end frame の error は列挙時に Tokuly.Error として raise される
+# An end-frame error is raised as Tokuly.Error during enumeration
 ```
 
-### エラー / Errors
+### Errors
 
 ```elixir
 case AuthService.check_handle(client, %{handle: "rate-limited"}) do
   {:ok, response} -> response
   {:error, %Tokuly.Error{} = error} ->
-    error.http_status  # HTTP ステータス
-    error.code         # Connect の code（例 "resource_exhausted"）
-    error.message      # Connect の message
-    error.details      # Connect の details（map のリスト）
-    error.headers      # レスポンス header
-    error.reason       # x-tokuly-error の machine-readable reason
-    error.raw_body     # 非 JSON ボディの raw text
+    error.http_status  # HTTP status
+    error.code         # Connect code (e.g. "resource_exhausted")
+    error.message      # Connect message
+    error.details      # Connect details (list of maps)
+    error.headers      # response headers
+    error.reason       # machine-readable x-tokuly-error reason
+    error.raw_body     # raw text body for non-JSON responses
 end
 ```
 
-### Transport の差し替え / Custom transport
+### Custom transport
 
-`:http_adapter` に `(request -> {:ok, response} | {:error, reason})` 関数を
-渡せます。テストのモック、プロキシ、Finch/Mint ベースの真の incremental
-streaming などに使います。
+Pass an `:http_adapter` function `(request -> {:ok, response} | {:error, reason})`
+for test mocks, proxies, or Finch/Mint-based true incremental streaming:
 
 ```elixir
 client = Tokuly.new(base_url: url, http_adapter: fn request ->
@@ -121,39 +116,65 @@ client = Tokuly.new(base_url: url, http_adapter: fn request ->
 end)
 ```
 
-## ビルド・テスト・再生成 / Build, test, regeneration
+## Build, test, regeneration
 
 ```bash
 mix compile
-mix test                                   # 依存なし・認証情報なしで実行可
-mix run examples/get_auth_capabilities.exs # サンプル（stub 内蔵）
+mix test                                   # no dependencies or credentials needed
+mix run examples/get_auth_capabilities.exs # sample (built-in stub)
 mix run examples/watch_friend_locations.exs
 
-mix tokuly.generate          # sdk/catalog + sdk/ir から再生成
-mix tokuly.generate --check  # drift 検査（CI 用）
-mix format --check-formatted # フォーマット検査
+mix tokuly.generate          # regenerate from sdk/catalog + sdk/ir
+mix tokuly.generate --check  # drift check (runs in CI)
+mix format --check-formatted # format check
 ```
 
-## 対応範囲 / Coverage
+## Generated code policy
 
-- Unary RPC: 1150 件すべて（service 別モジュール + `Tokuly.call/5`）。
-- Server-streaming RPC: 4 件すべて（`LocationService.WatchFriendLocations` /
-  `WatchLiveShare`、`MediaService.WatchAsset`、`FriendService.DiscoverNearby`）。
-  `Tokuly.Client.stream/5` が frame 単位 decode の遅延 `Enumerable` を返します。
-- `Tokuly.Catalog`（全 service/RPC metadata）、`Tokuly.Descriptors`
-  （3006 message / 244 enum の descriptor）は生成コミット済みです。
-- Unary: all 1150 RPCs. Server-streaming: all 4 RPCs as lazy `Enumerable`s.
-  Generated `Tokuly.Catalog` + `Tokuly.Descriptors` are committed.
+`lib/tokuly/generated/` (`Tokuly.Catalog`, `Tokuly.Descriptors`, and one
+`Tokuly.Services.*` module per service) is committed instead of being
+produced at package build time:
 
-## 制限 / Limitations
+- A published Hex package must be self-contained: when it is installed,
+  the monorepo's `sdk/catalog` / `sdk/ir` are not available, so the SDK
+  cannot generate on `mix deps.get`.
+- The output is fully reproducible: `mix tokuly.generate` reads only
+  `sdk/catalog/rpcs.json` and `sdk/ir/api.json` (both derived from the
+  compiler-validated `FileDescriptorSet`, never `.proto` text) through the
+  dependency-free, pure-Elixir `Tokuly.Generator` — no network or Hex
+  packages needed.
+- CI keeps it current: `mix tokuly.generate --check` regenerates into a
+  temporary directory and fails on any diff, the same drift-check policy
+  the TypeScript SDK applies to its `src/gen`.
 
-- Connect **JSON** のみ対応。Connect binary（protobuf wire format）には未対応です。
-- デフォルト transport（`:httpc`）は HTTP ボディ全体を一度に受信してから
-  frame を decode します（decode 自体は `Stream` で incremental）。
-  真の incremental 受信には `:http_adapter` を差し替えてください。
-- メッセージは型付き struct ではなく plain map です（Tier 2 の意図的選択）。
-- `access_token` の refresh rotation は SDK 外で行い、0-arity fun で渡してください。
-- `google.protobuf.Struct` / `Value` 等の WKT は検証せず透過します。
-- Connect binary is not supported (JSON only). The default `:httpc` adapter
-  buffers the HTTP body before incremental frame decoding; inject
-  `:http_adapter` for end-to-end streaming. Messages are plain maps (Tier 2).
+## Coverage
+
+- Unary RPCs: all 1152, via per-service modules plus `Tokuly.call/5`.
+- Server-streaming RPCs: all 4 (`LocationService.WatchFriendLocations` /
+  `WatchLiveShare`, `MediaService.WatchAsset`,
+  `FriendService.DiscoverNearby`). `Tokuly.Client.stream/5` returns a lazy
+  `Enumerable` that decodes frame by frame.
+- Generated `Tokuly.Catalog` (every service/RPC metadata) and
+  `Tokuly.Descriptors` (3011 messages / 245 enums) are committed.
+
+## Limitations
+
+- Connect **JSON** only. The Connect binary format (protobuf wire format)
+  is not supported.
+- The default transport (`:httpc`) buffers the whole HTTP body before
+  decoding frames (decoding itself is incremental via `Stream`).
+  Swap in `:http_adapter` for true end-to-end streaming.
+- Messages are plain maps, not typed structs (an intentional Tier 2 choice).
+- `access_token` refresh rotation belongs to the caller; pass a 0-arity
+  fun for dynamic resolution.
+- `google.protobuf.Struct` / `Value` and similar well-known types pass
+  through unvalidated.
+- Minimum runtime claimed is `~> 1.12` (only long-stable language features
+  are used); executed on Elixir 1.17.3 / OTP 27.
+
+## Dependencies and licences
+
+- Runtime: zero Hex dependencies; Erlang/OTP standard libraries only.
+- No vendored third-party code: every file under `lib/` — including the
+  `Tokuly.Json` codec — is original code in this repository, covered by the
+  repository [LICENSE](../../LICENSE) (MIT).

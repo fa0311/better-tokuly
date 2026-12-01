@@ -12,9 +12,9 @@ defmodule Tokuly.CatalogTest do
     assert sha =~ ~r/\A[0-9a-f]{64}\z/
   end
 
-  test "covers the complete API surface: 123 services / 1154 RPCs" do
+  test "covers the complete API surface: 123 services / 1156 RPCs" do
     assert Tokuly.Catalog.service_count() == 123
-    assert Tokuly.Catalog.rpc_count() == 1154
+    assert Tokuly.Catalog.rpc_count() == 1156
     assert length(Tokuly.Catalog.services()) == 123
 
     total =
@@ -22,7 +22,7 @@ defmodule Tokuly.CatalogTest do
       |> Enum.map(fn service -> length(service.methods) end)
       |> Enum.sum()
 
-    assert total == 1154
+    assert total == 1156
   end
 
   test "server-streaming RPCs are all represented (4 over 3 services)" do

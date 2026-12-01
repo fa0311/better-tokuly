@@ -3,7 +3,7 @@ defmodule Tokuly do
   Tokuly API SDK for Elixir.
 
   Tier 2 generated dynamic SDK: the full Tokuly API surface (123 services /
-  1154 RPCs, see `Tokuly.Catalog`) is available through generated
+  1156 RPCs, see `Tokuly.Catalog`) is available through generated
   service modules under `Tokuly.Services.*`, backed by descriptor-driven
   protoJSON encoding (`Tokuly.ProtoJson`) and the Connect JSON protocol
   (`Tokuly.Client`).

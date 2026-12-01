@@ -2,7 +2,7 @@ defmodule Tokuly.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @descriptor_sha256 "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289"
+  @descriptor_sha256 "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d"
 
   def project do
     [
@@ -39,7 +39,7 @@ defmodule Tokuly.MixProject do
   defp docs do
     [
       main: "readme",
-      extras: ["README.md"]
+      extras: ["README.md", "README.ja.md"]
     ]
   end
 
