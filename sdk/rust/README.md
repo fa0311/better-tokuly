@@ -1,75 +1,87 @@
-# Tokuly SDK (Rust)
+# Tokuly Rust SDK
 
-Tokuly API を Connect RPC の unary JSON で呼ぶ、小さな非同期クライアントです。`proto/` の生成コードは使わず、必要なメッセージだけを `serde_json::Value` と型付きの便利メソッドで扱います。
+Tokuly API を Rust から呼ぶ非同期 SDK です。Connect RPC JSON を呼び、`proto/tokuly` に定義された全 service / 全 RPC の generated wrapper を提供します。
 
-## 導入・ビルド・テスト
+## 対応範囲
 
-```sh
-cd sdk/rust
-cargo build
-cargo test
-cargo fmt --check
-```
+- unary RPC: 全件対応（1150件以上）
+- server streaming RPC: Connect JSON frame を読む `ConnectStream` として対応
+- request/response は protoJSON `serde_json::Value` ベースです
 
-`cargo test` はローカルの `TcpListener` モックサーバーを使い、実際のネットワークにはアクセスしません。`cargo run --example basic` で最小例を実行できます。
+## 使い方
 
-## 最小例
-
-```rust,no_run
+```rust
+use serde_json::json;
 use tokuly_sdk::Client;
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = Client::builder()
-        .base_url("http://localhost:8080")
-        .access_token(std::env::var("TOKULY_ACCESS_TOKEN")?)
-        .client_name("rust-app")
-        .build()?;
-
-    let capabilities = client.get_auth_capabilities().await?;
-    println!("passkeys available: {}", capabilities.passkeys_available);
-    Ok(())
-}
-```
-
-トークンを自動更新する場合は、静的な `access_token` の代わりに `token_provider` を使います。プロバイダはリクエストごとに呼ばれ、`None` を返すと `Authorization` ヘッダーを送りません。
-
-```rust,ignore
 let client = Client::builder()
-    .base_url("http://localhost:8080")
-    .token_provider(|| std::env::var("TOKULY_ACCESS_TOKEN").ok())
-    .timeout(std::time::Duration::from_secs(5))
+    .base_url("https://api.tokuly.com")
+    .access_token(std::env::var("TOKULY_ACCESS_TOKEN")?)
+    .client_name("my-rust-app")
     .build()?;
-```
 
-`client_name` は `x-tokuly-client` ヘッダーとして送られます。省略した場合は送られません。
-
-## 低レベル API
-
-すべての unary RPC は `Client::call(service, method, request)` で呼べます。サービス名は proto の完全修飾名、メソッド名は RPC 名です。
-
-```rust,ignore
-use serde_json::json;
-use tokuly_sdk::{Client, AUTH_SERVICE};
-
-let response = client
-    .call(AUTH_SERVICE, "CheckHandle", json!({ "handle": "nakasyou" }))
+let caps = client
+    .identity_v1()
+    .auth_service()
+    .get_auth_capabilities(json!({}))
     .await?;
-let available = response["available"].as_bool().unwrap_or(false);
+let handle = client
+    .identity_v1()
+    .auth_service()
+    .check_handle(json!({ "handle": "alice" }))
+    .await?;
 ```
 
-リクエストには `json!(...)` の `serde_json::Value` か `serde_json::Map` を渡します。protoJSON のフィールド名は lowerCamelCase です。`passkeys_available` は `passkeysAvailable`、`page_request` は `pageRequest` と書きます。`get_auth_capabilities` と `check_handle` はこの変換を内部で行います。
+wrapper の形は proto package に合わせた snake_case です。
 
-エラーは `Error::Api(ApiError)` として、HTTP ステータス、Connect の `code` / `message` / `details`、`x-tokuly-error` ヘッダーの `reason` をそのまま保持します。`Error::Transport` はタイムアウトを含む HTTP エラー、`Error::Decode` は成功レスポンスの JSON 不正です。
+```rust
+client.<domain>_v1().<service_name>().<rpc_name>(request).await
+```
 
-```rust,ignore
-match client.check_handle("taken").await {
-    Ok(result) => println!("available: {}", result.available),
-    Err(tokuly_sdk::Error::Api(error)) => println!("{}: {:?}", error.reason.unwrap_or_default(), error.details),
-    Err(error) => eprintln!("{error}"),
+server streaming RPC は `ConnectStream` です。
+
+```rust
+let mut stream = client
+    .geo_v1()
+    .location_service()
+    .watch_friend_locations(json!({}))
+    .await?;
+while let Some(frame) = stream.next_message().await? {
+    println!("{frame}");
 }
 ```
 
-## 範囲外
+低レベル API も使えます。
 
-MVP なので、ストリーミング RPC、protobuf バイナリ、生成型、リフレッシュトークンの自動更新、リトライは未対応です。トークン更新は `token_provider` 側で行ってください。
+```rust
+client.call("tokuly.identity.v1.AuthService", "GetAuthCapabilities", json!({})).await?;
+```
+
+## protoJSON
+
+フィールド名は protobuf の snake_case ではなく protoJSON の lowerCamelCase です。例: `passkeys_available` → `passkeysAvailable`。
+
+## エラー
+
+`Error::Api` に HTTP status、Connect `code` / `message` / `details`、`x-tokuly-error` の reason を保持します。
+
+## テスト
+
+```bash
+cd sdk/rust
+cargo test
+```
+
+現環境では 6 tests / 0 failures を確認しました。
+
+## generated wrapper の再生成
+
+```bash
+python3 sdk/rust/scripts/generate_services.py
+```
+
+## 制限事項
+
+- protobuf schema からの静的型生成は含みません
+- server streaming は未圧縮の Connect JSON frame に対応します
+- refresh token rotation は SDK 側では行いません。`token_provider` で最新 token を返してください

@@ -1,18 +1,19 @@
-//! Run with: `TOKULY_ACCESS_TOKEN=... cargo run --example basic`
-//!
-//! Set `TOKULY_BASE_URL` to point at another server (default: http://localhost:8080).
+use serde_json::json;
+use tokuly_sdk::Client;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = tokuly_sdk::Client::builder()
-        .base_url(
-            std::env::var("TOKULY_BASE_URL").unwrap_or_else(|_| "http://localhost:8080".to_owned()),
-        )
-        .access_token(std::env::var("TOKULY_ACCESS_TOKEN")?)
+    let client = Client::builder()
+        .base_url(std::env::var("TOKULY_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into()))
+        .access_token(std::env::var("TOKULY_ACCESS_TOKEN").unwrap_or_default())
         .client_name("rust-example")
         .build()?;
 
-    let capabilities = client.get_auth_capabilities().await?;
-    println!("passkeys available: {}", capabilities.passkeys_available);
+    let capabilities = client
+        .identity_v1()
+        .auth_service()
+        .get_auth_capabilities(json!({}))
+        .await?;
+    println!("{capabilities}");
     Ok(())
 }

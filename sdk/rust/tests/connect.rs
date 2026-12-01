@@ -260,3 +260,93 @@ async fn non_json_error_keeps_status_and_reason() {
     }
     server.await.unwrap();
 }
+
+#[tokio::test]
+async fn generated_unary_wrapper_uses_the_full_rpc_path() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(serve_once(
+        listener,
+        200,
+        r#"{"available":true,"normalized":"alice","reason":""}"#,
+        "",
+    ));
+
+    let client = Client::builder()
+        .base_url(format!("http://{address}"))
+        .build()
+        .unwrap();
+    let response = client
+        .identity_v1()
+        .auth_service()
+        .check_handle(json!({ "handle": "Alice" }))
+        .await
+        .unwrap();
+    assert_eq!(response["available"], true);
+
+    let (request_line, _headers, body) = parse_request(&server.await.unwrap());
+    assert_eq!(
+        request_line,
+        "POST /tokuly.identity.v1.AuthService/CheckHandle HTTP/1.1"
+    );
+    assert_eq!(body, r#"{"handle":"Alice"}"#);
+}
+
+fn connect_frame(payload: &str, end: bool) -> Vec<u8> {
+    let mut frame = vec![if end { 2 } else { 0 }];
+    frame.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    frame.extend_from_slice(payload.as_bytes());
+    frame
+}
+
+#[tokio::test]
+async fn generated_server_streaming_wrapper_decodes_connect_json_frames() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let request = read_request(&mut socket).await;
+        let mut body = connect_frame(r#"{"n":1}"#, false);
+        body.extend_from_slice(&connect_frame(r#"{"n":2}"#, false));
+        body.extend_from_slice(&connect_frame("{}", true));
+        let response = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/connect+json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+            body.len()
+        );
+        socket.write_all(response.as_bytes()).await.unwrap();
+        socket.write_all(&body).await.unwrap();
+        socket.flush().await.unwrap();
+        request
+    });
+
+    let client = Client::builder()
+        .base_url(format!("http://{address}"))
+        .access_token("stream-token")
+        .build()
+        .unwrap();
+    let mut stream = client
+        .geo_v1()
+        .location_service()
+        .watch_friend_locations(json!({}))
+        .await
+        .unwrap();
+    assert_eq!(stream.next_message().await.unwrap(), Some(json!({ "n": 1 })));
+    assert_eq!(stream.next_message().await.unwrap(), Some(json!({ "n": 2 })));
+    assert_eq!(stream.next_message().await.unwrap(), None);
+
+    let (request_line, headers, body) = parse_request(&server.await.unwrap());
+    assert_eq!(
+        request_line,
+        "POST /tokuly.geo.v1.LocationService/WatchFriendLocations HTTP/1.1"
+    );
+    assert_eq!(
+        headers.get("content-type").map(String::as_str),
+        Some("application/connect+json")
+    );
+    assert_eq!(
+        headers.get("authorization").map(String::as_str),
+        Some("Bearer stream-token")
+    );
+    assert_eq!(body.len(), 7);
+    assert_eq!(&body.as_bytes()[5..], b"{}");
+}

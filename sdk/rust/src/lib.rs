@@ -6,9 +6,11 @@
 //! `passkeysAvailable` in a [`serde_json::Value`]. The typed helpers in this crate do that
 //! translation for the messages they cover.
 //!
-//! Streaming RPCs and generated protobuf types are out of scope.
+//! Generated protobuf schema types are out of scope; generated wrappers cover the full proto RPC surface.
 
-use std::{error, fmt, sync::Arc, time::Duration};
+use std::{error, fmt, pin::Pin, sync::Arc, time::Duration};
+
+use futures_util::{Stream, StreamExt};
 
 use reqwest::{
     header::{HeaderValue, AUTHORIZATION, CONTENT_TYPE},
@@ -113,6 +115,93 @@ pub struct HandleAvailability {
     pub normalized: String,
     /// `INVALID_FORMAT`, `TAKEN` or `RESERVED` when not available.
     pub reason: String,
+}
+
+
+/// One server-streaming Connect JSON response.
+///
+/// `next_message` returns `Ok(None)` after the end-of-stream frame. Only
+/// uncompressed Connect JSON frames are supported.
+pub struct ConnectStream {
+    inner: Pin<Box<dyn Stream<Item = Result<bytes::Bytes, reqwest::Error>> + Send>>,
+    buffer: Vec<u8>,
+    status: u16,
+    finished: bool,
+}
+
+impl ConnectStream {
+    /// Reads the next protoJSON response message.
+    pub async fn next_message(&mut self) -> Result<Option<Value>, Error> {
+        loop {
+            if let Some(value) = self.parse_buffered_frame()? {
+                return Ok(value);
+            }
+            match self.inner.next().await {
+                Some(Ok(bytes)) => self.buffer.extend_from_slice(&bytes),
+                Some(Err(err)) => return Err(Error::Transport(err)),
+                None => {
+                    return Err(Error::Api(ApiError {
+                        status: self.status,
+                        code: Some("data_loss".to_owned()),
+                        message: "Connect stream ended without an end-of-stream frame".to_owned(),
+                        details: Vec::new(),
+                        reason: None,
+                    }))
+                }
+            }
+        }
+    }
+
+    fn parse_buffered_frame(&mut self) -> Result<Option<Option<Value>>, Error> {
+        if self.finished {
+            return Ok(Some(None));
+        }
+        if self.buffer.len() < 5 {
+            return Ok(None);
+        }
+        let flags = self.buffer[0];
+        let length = u32::from_be_bytes([self.buffer[1], self.buffer[2], self.buffer[3], self.buffer[4]]) as usize;
+        if self.buffer.len() < 5 + length {
+            return Ok(None);
+        }
+        let payload: Vec<u8> = self.buffer.drain(..5 + length).skip(5).collect();
+        if flags & 0x01 != 0 {
+            return Err(Error::Api(ApiError {
+                status: self.status,
+                code: Some("unimplemented".to_owned()),
+                message: "compressed Connect stream frames are not supported".to_owned(),
+                details: Vec::new(),
+                reason: None,
+            }));
+        }
+        let value: Value = if payload.iter().all(|byte| byte.is_ascii_whitespace()) {
+            json!({})
+        } else {
+            serde_json::from_slice(&payload).map_err(Error::Decode)?
+        };
+        if flags & 0x02 != 0 {
+            self.finished = true;
+            if let Some(error) = value.get("error") {
+                return Err(Error::Api(ApiError {
+                    status: self.status,
+                    code: error.get("code").and_then(Value::as_str).map(str::to_owned),
+                    message: error
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| "Connect stream failed".to_owned()),
+                    details: error
+                        .get("details")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default(),
+                    reason: None,
+                }));
+            }
+            return Ok(Some(None));
+        }
+        Ok(Some(Some(value)))
+    }
 }
 
 /// Builder for [`Client`].
@@ -285,6 +374,64 @@ impl Client {
         serde_json::from_str(&text).map_err(Error::Decode)
     }
 
+
+    /// Starts a server-streaming RPC using Connect JSON frames.
+    ///
+    /// The request itself is one framed JSON message, as Connect requires.
+    pub async fn call_stream(
+        &self,
+        service: &str,
+        method: &str,
+        request: impl Into<Value>,
+    ) -> Result<ConnectStream, Error> {
+        check_segment("service", service)?;
+        check_segment("method", method)?;
+
+        let url = format!("{}/{service}/{method}", self.base_url.trim_end_matches('/'));
+        let body = serde_json::to_vec(&request.into()).map_err(Error::Encode)?;
+        let mut frame = Vec::with_capacity(5 + body.len());
+        frame.push(0);
+        frame.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        frame.extend_from_slice(&body);
+
+        let mut request = self
+            .http
+            .post(url)
+            .header(CONTENT_TYPE, "application/connect+json")
+            .header("connect-protocol-version", CONNECT_PROTOCOL_VERSION)
+            .header("accept", "application/connect+json")
+            .body(frame);
+
+        if let Some(header) = &self.client_header {
+            request = request.header(CLIENT_HEADER, header.clone());
+        }
+        if let Some(provider) = &self.token_provider {
+            if let Some(token) = provider() {
+                let value = HeaderValue::from_str(&format!("Bearer {token}"))
+                    .map_err(|err| Error::Config(format!("invalid access token: {err}")))?;
+                request = request.header(AUTHORIZATION, value);
+            }
+        }
+
+        let response = request.send().await.map_err(Error::Transport)?;
+        let status = response.status();
+        if !status.is_success() {
+            let reason = response
+                .headers()
+                .get(REASON_HEADER)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            let text = response.text().await.map_err(Error::Transport)?;
+            return Err(Error::Api(api_error(status, reason, &text)));
+        }
+        Ok(ConnectStream {
+            inner: Box::pin(response.bytes_stream()),
+            buffer: Vec::new(),
+            status: status.as_u16(),
+            finished: false,
+        })
+    }
+
     /// `tokuly.identity.v1.AuthService/GetAuthCapabilities`.
     pub async fn get_auth_capabilities(&self) -> Result<AuthCapabilities, Error> {
         let response = self
@@ -366,3 +513,5 @@ fn api_error(status: StatusCode, reason: Option<String>, body: &str) -> ApiError
         reason,
     }
 }
+
+pub mod generated;
