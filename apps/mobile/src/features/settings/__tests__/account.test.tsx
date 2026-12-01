@@ -85,6 +85,16 @@ afterEach(() => {
 });
 
 describe("account settings", () => {
+  it("reads the account again when it opens, for an email verified outside the app", async () => {
+    const main = account({
+      getMe: async () => ({ me: { hasPassword: true, emailVerified: true } }),
+    });
+    await open(main);
+    await waitFor(() =>
+      expect(main.updateMe).toHaveBeenCalledWith({ hasPassword: true, emailVerified: true }),
+    );
+  });
+
   it("shows the address and sends the verification mail again for an unverified one", async () => {
     const alert = jest.spyOn(Alert, "alert").mockClear();
     const main = account();
@@ -137,6 +147,7 @@ describe("account settings", () => {
     const alert = jest.spyOn(Alert, "alert").mockClear();
     const main = account();
     await open(main);
+    main.updateMe.mockClear();
     expect(screen.getByTestId("account-password-submit")).toBeDisabled();
     await fireEvent.changeText(screen.getByTestId("account-password-current"), "old-pass-1");
     await fireEvent.changeText(screen.getByTestId("account-password-new"), "short");
@@ -213,6 +224,7 @@ describe("account settings", () => {
     });
     const other = account();
     await open(main);
+    main.updateMe.mockClear();
     await fireEvent.changeText(screen.getByTestId("account-password-current"), "old-pass-1");
     await fireEvent.changeText(screen.getByTestId("account-password-new"), "a-long-new-pass");
     jest.mocked(api).mockReturnValue(other.object as never);
