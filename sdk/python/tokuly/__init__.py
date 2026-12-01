@@ -1,4 +1,4 @@
-"""Tokuly SDK for Python (MVP)."""
+"""Tokuly SDK for Python for the full Tokuly RPC surface."""
 
 from .client import (
     DEFAULT_TIMEOUT,

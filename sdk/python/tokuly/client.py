@@ -3,8 +3,10 @@
 import json
 import urllib.error
 import urllib.request
+
+from .generated_services import attach_services
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 __version__ = "0.1.0"
 
@@ -74,6 +76,7 @@ class Client:
         self.client = client if client is not None else platform
         self.extra_headers = dict(headers or {})
         self.user_agent = user_agent or "tokuly-python/{}".format(__version__)
+        self.tokuly = attach_services(self)
 
     def _token(self) -> Optional[str]:
         if self._token_provider is not None:
@@ -153,6 +156,86 @@ class Client:
                 message=str(getattr(e, "reason", e)),
                 headers={},
             )
+
+
+    def call_stream(
+        self,
+        service: str,
+        method: str,
+        request: Any = None,
+    ) -> Iterable[Any]:
+        """Server-streaming call using Connect JSON frames."""
+        url = "{}/{}/{}".format(self.base_url, service, method)
+        body = json.dumps({} if request is None else request, ensure_ascii=False).encode("utf-8")
+        frame = b"\x00" + len(body).to_bytes(4, "big") + body
+        headers = self._build_headers()
+        headers["Content-Type"] = "application/connect+json"
+        headers["Accept"] = "application/connect+json"
+        req = urllib.request.Request(url, data=frame, headers=headers, method="POST")
+        try:
+            resp = urllib.request.urlopen(req, timeout=self.timeout)
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            headers = self._collect_headers(e.headers) if e.headers else {}
+            parsed = None
+            message = ""
+            code = None
+            details = []
+            if raw:
+                try:
+                    parsed = json.loads(raw.decode("utf-8"))
+                    if isinstance(parsed, dict):
+                        code = parsed.get("code")
+                        message = parsed.get("message", "") or ""
+                        details = parsed.get("details") or []
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    message = raw.decode("utf-8", "replace")
+            raise TokulyError(
+                status=e.code,
+                code=code,
+                message=message,
+                details=details,
+                tokuly_error=headers.get("x-tokuly-error"),
+                headers=headers,
+                body=parsed,
+            )
+        except urllib.error.URLError as e:
+            raise TokulyError(status=0, message=str(getattr(e, "reason", e)), headers={})
+
+        with resp:
+            saw_end = False
+            while not saw_end:
+                header = resp.read(5)
+                if len(header) == 0:
+                    break
+                if len(header) != 5:
+                    raise TokulyError(status=resp.status, code="data_loss", message="truncated Connect frame header")
+                flags = header[0]
+                length = int.from_bytes(header[1:5], "big")
+                payload = resp.read(length)
+                if len(payload) != length:
+                    raise TokulyError(status=resp.status, code="data_loss", message="truncated Connect frame payload")
+                try:
+                    value = json.loads(payload.decode("utf-8")) if payload else {}
+                except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                    raise TokulyError(status=resp.status, code="data_loss", message="invalid Connect JSON frame", body=payload)
+                if flags & 0x02:
+                    saw_end = True
+                    error = value.get("error") if isinstance(value, dict) else None
+                    if isinstance(error, dict):
+                        raise TokulyError(
+                            status=resp.status,
+                            code=error.get("code"),
+                            message=error.get("message", "") or "Connect stream failed",
+                            details=error.get("details") or [],
+                            body=error,
+                        )
+                    break
+                if flags & 0x01:
+                    raise TokulyError(status=resp.status, code="unimplemented", message="compressed Connect stream frames are not supported")
+                yield value
+            if not saw_end:
+                raise TokulyError(status=resp.status, code="data_loss", message="Connect stream ended without an end-of-stream frame")
 
     def request(self, service: str, method: str, request: Any = None) -> Any:
         return self.call(service, method, request)
