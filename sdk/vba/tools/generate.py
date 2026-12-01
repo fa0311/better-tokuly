@@ -121,7 +121,7 @@ def main():
     n_catalog_parts = max(1, int(math.ceil(len(rpcs) / float(CATALOG_PART_SIZE))))
     lines = list(header_lines)
     lines.append("' Master RPC catalog: service constants and registrar dispatcher.")
-    lines.append("' Part files TokulyCatalog_01..NN hold the full 1154-entry RPC table.")
+    lines.append("' Part files TokulyCatalog_01..NN hold the full RPC table (%d entries)." % len(rpcs))
     lines.append("")
     lines.append("' ---- Service name constants (%d services) ----" % len(services))
     for service in services:

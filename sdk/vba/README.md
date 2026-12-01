@@ -1,53 +1,89 @@
-# Tokuly SDK for VBA (Tier 3 輸送バインディング)
+# Tokuly SDK for VBA (Tier 3 transport binding)
 
-Windows + Microsoft Office (Excel / Access / Word など) の VBA マクロから Tokuly 公開 API を呼ぶための SDK です。
-`proto/tokuly` に対する Connect-JSON クライアントであり、アプリ本体 (`apps/*`) には依存しません。
+A VBA client for the Tokuly public API, usable from macros in Windows Microsoft
+Office (Excel / Access / Word, etc.). It is a Connect-JSON client for
+`proto/tokuly` and does not depend on the application implementations in
+`apps/*`.
 
-> **Tier 3 の注意 (必読): これは「型付き SDK」ではありません。**
-> VBA には保守された protobuf ランタイムが存在しないため、本 SDK は descriptor 由来のカタログから生成した
-> **request builder / protoJSON クライアント**です。リクエスト・レスポンスは protoJSON 文字列
-> (`lowerCamelCase` フィールド名、enum 文字列、int64 は文字列、bytes は base64、Timestamp は RFC 3339) で
-> やり取りし、スキーマ検証はサーバ側が行います。型付きメッセージが必要な場合は Tier 1 SDK
-> (TypeScript / Go / Python など) を使ってください。
+> **Tier 3 note: this is not a typed SDK.**
+> VBA has no maintained protobuf runtime, so this SDK is a request builder /
+> protoJSON client generated from the compiler-validated descriptor catalog.
+> Requests and responses are protoJSON text (`lowerCamelCase` field names,
+> enum strings, int64 as strings, bytes as base64, Timestamp as RFC 3339).
+> Schema validation happens on the server. If you need typed messages, use a
+> Tier 1 SDK (TypeScript / Go / Python, etc.).
+>
+> Japanese documentation is available in [`README.ja.md`](README.ja.md).
 
-## 対応範囲
+## Coverage
 
-- 生成元: `sdk/catalog/rpcs.json` (descriptor SHA `fe531241b339…`、コンパイラ検証済み `FileDescriptorSet` 由来)。
-  `.proto` テキストの正規表現パースはしていません。
-- **全 123 サービス / 1154 RPC** をカバー: unary 1150 件はレスポンス JSON 文字列を返す関数、
-  server-streaming 4 件 (`LocationService/WatchFriendLocations`, `WatchLiveShare`,
-  `MediaService/WatchAsset`, `FriendService/DiscoverNearby`) はメッセージ JSON 文字列の `Collection` を返す関数。
-- Connect エラーの `code` / `message` / `details`、レスポンスメタデータ、`x-tokuly-error`、
-  非 JSON ゲートウェイエラーの raw body を `TokulyError` に保持します。
-- Base URL、`Authorization: Bearer` トークン、タイムアウト、`x-tokuly-client` を設定できます。
-  トークンリフレッシュの自動ローテーションはしません(呼び出し側で更新してください)。
+- Source of truth: `sdk/catalog/rpcs.json` (descriptor SHA
+  `42e2621cf38f…`, derived from the compiler-validated `FileDescriptorSet`).
+  No `.proto` text is parsed with regular expressions.
+- **All 123 services / 1156 RPCs**: 1152 unary RPCs are exposed as functions
+  returning the response JSON string; 4 server-streaming RPCs
+  (`LocationService/WatchFriendLocations`, `WatchLiveShare`,
+  `MediaService/WatchAsset`, `FriendService/DiscoverNearby`) are exposed as
+  functions returning a `Collection` of message JSON strings.
+- Preserves the Connect error `code` / `message` / `details`, response
+  metadata, `x-tokuly-error`, and the raw body of non-JSON gateway errors in
+  `TokulyError`.
+- Configurable base URL, `Authorization: Bearer` token, timeout, and
+  `x-tokuly-client`. Automatic token refresh is not performed (refresh the
+  token on the caller side).
 
-## 必要条件
+## Requirements
 
-- Windows + Office (WinHttp `WinHTTPRequest.5.1` を使用。macOS の Office は WinHTTP が無いため**非対応**)。
-- 参照設定は不要です (WinHTTP / Scripting.Dictionary ともに late-bound)。
-- VBA に `async` はありません。すべて同期呼び出しです。
+- Windows + Office (`WinHTTPRequest.5.1` via WinHTTP; macOS Office has no
+  WinHTTP and is **not supported**).
+- No VBA references are required (WinHTTP / `Scripting.Dictionary` are both
+  late-bound).
+- VBA has no `async`: all calls are synchronous.
 
-## 導入 (Install)
+## Install
 
-1. VBA エディタで `ファイル > ファイルのインポート` から以下をインポート:
-   - `src/` の全ファイル (`TokulyConfig.cls`, `TokulyError.cls`, `TokulyClient.cls`,
-     `TokulyJson.bas`, `TokulyStream.bas`, `TokulyServices.bas`)
-   - `generated/` の全 `.bas` ファイル (サービス定数 + RPC カタログ + RPC 別ラッパー)
-2. 参照設定の追加は不要です。
+In the VBA editor, use File > Import File to import:
 
-## ビルド / 生成 (Build)
+- all files in `src/` (`TokulyConfig.cls`, `TokulyError.cls`,
+  `TokulyClient.cls`, `TokulyJson.bas`, `TokulyStream.bas`,
+  `TokulyServices.bas`)
+- all `.bas` files in `generated/` (service constants + RPC catalog + one
+  wrapper per RPC)
 
-生成コードはコミット済みです。再生成 (要 Python 3 標準ライブラリのみ):
+No Tools > References entries are required.
+
+## Build / generation
+
+Generated code is **committed** (see “Generated-output policy” below).
+To regenerate (Python 3 standard library only, reproducible):
 
 ```bash
 python3 sdk/vba/tools/generate.py
 ```
 
-`generated/manifest.json` に descriptor ハッシュと件数が記録されます。
-proto 更新時は `sdk/ir/generate.py` 実行後に本コマンドを再実行し、差分を確認してください。
+`generated/manifest.json` records the descriptor hash and counts.
+After a proto update, run `python3 sdk/ir/generate.py` first, then re-run
+this generator and review the diff.
 
-## 使い方 (Example)
+### Generated-output policy
+
+- `sdk/vba/generated/` (`TokulyCatalog*.bas`, `TokulyMethods_*.bas`,
+  `manifest.json`, ~0.5 MB total) is committed. The size is small compared
+  with the Tier 1 reference (`sdk/typescript/src/gen`, ~4 MB), and committing
+  keeps the SDK usable by a plain File > Import with no build step, which
+  matters for VBA users who have no package manager.
+- Generation is reproducible and hand edits to generated files are not
+  allowed: the generator reads only `sdk/catalog/rpcs.json` (itself generated
+  from the compiler-validated `FileDescriptorSet` via `sdk/ir/generate.py`)
+  and uses only the Python standard library.
+- CI (`sdk-vba` job in `.github/workflows/ci.yml`) re-runs
+  `python3 sdk/vba/tools/generate.py` and fails on
+  `git diff --exit-code -- sdk/vba/generated`, the same drift-check pattern
+  the TypeScript SDK uses for `sdk/typescript/src/gen`.
+- `sdk/vba/tools/generate.py`, `sdk/vba/tests/`, and
+  `sdk/vba/examples/Example.bas` are hand-written and also committed.
+
+## Usage
 
 ```vb
 Dim Cfg As New TokulyConfig
@@ -56,61 +92,65 @@ Dim Client As New TokulyClient
 Client.Init Cfg
 
 On Error GoTo Failed
-' 生成済みラッパー (unary -> JSON 文字列)
+' Generated wrapper (unary -> JSON string)
 Dim Caps As String
 Caps = Tokuly_Identity_AuthService_GetAuthCapabilities(Client, "{}")
-' 実行時名前解決 (unary -> String / streaming -> Collection)
+' Late-bound call by runtime names (unary -> String / streaming -> Collection)
 Dim Resp As Variant
 Resp = TokulyCall(Client, "tokuly.identity.v1.AuthService", "SignIn", "{...}")
-' ストリーミング (メッセージ JSON の Collection)
+' Streaming (Collection of message JSON strings)
 Dim Msgs As Collection
 Set Msgs = Tokuly_Geo_LocationService_WatchFriendLocations(Client, "{}")
 Exit Sub
 Failed:
-Debug.Print Client.LastError.Describe()  ' status/code/message/reason を保持
+Debug.Print Client.LastError.Describe()  ' status/code/message/reason
 ```
 
-完全な例は `examples/Example.bas` (`TokulyExampleMain`) を参照してください。
+See `examples/Example.bas` (`TokulyExampleMain`) for a complete example.
 
-## テスト (Tests)
+## Tests
 
-VBA は Linux ホストで実行できないため、`tests/` に以下を用意しています。
-`vba_harness.py` は VBA 輸送ロジックと一対一に対応した Python ミラーです
-(変更時は必ず両方を更新し、対応関係を `test_wire_constants_parity_with_harness` で検証します)。
+VBA cannot execute on a Linux host, so `tests/` provides a Python parity
+mirror. `vba_harness.py` mirrors the VBA transport logic one-to-one
+(changes must update both sides; parity is verified by
+`test_wire_constants_parity_with_harness`).
 
 ```bash
 cd sdk/vba && python3 tests/run_tests.py
 ```
 
-- `test_contract.py`: `sdk/contract/cases.json` の全 10 ベクターをローカル mock サーバで検証
-  (unary 成功、bearer/Connect ヘッダ、lowerCamelCase、nested/enum/repeated/int64/bytes/
-  Timestamp/oneof、Connect エラー、非 JSON 502、stream 成功・終端エラー)。
-- `test_generated.py`: 全 123 サービス / 1154 RPC の生成カバレッジ、manifest と descriptor の一致、
-  再生成の再現性、VBA 構造検査 (モジュール属性、`Option Explicit`、ブロック対応、グローバル名の一意性)。
-- 実 Tokuly 認証情報・外部ネットワークは不要です。
+- `test_contract.py`: all 10 vectors of `sdk/contract/cases.json` against a
+  local stdlib mock server (unary success, bearer/Connect headers,
+  lowerCamelCase, nested/enum/repeated/int64/bytes/Timestamp/oneof, Connect
+  error, non-JSON 502, streaming success and end-frame error).
+- `test_generated.py`: full 123-service / 1156-RPC coverage, manifest vs.
+  descriptor match, byte-identical reproducible regeneration, VBA structure
+  checks (module attributes, `Option Explicit`, balanced blocks, unique
+  global names).
+- No real Tokuly credentials or external network are required.
 
-Windows 上では `examples/Example.bas` をインポートし、Base URL をローカル mock に向けて
-`TokulyExampleMain` を実行するスムーズテストも可能です。
+On Windows you can additionally import `examples/Example.bas`, point the
+base URL at a local mock, and run `TokulyExampleMain` as a smoke test.
 
-## 制限事項 (Limitations)
+## Limitations
 
-- **型なし**: メッセージ型・バリデーション・oneof 制約は生成しません。JSON 文字列の組み立ては呼び出し側の責任です。
-- **Connect binary 未対応**: JSON コーデックのみ (`application/json`, `application/connect+json`)。
-- **ストリーミングはバッファ方式**: WinHTTP がレスポンス全体をバッファするため、
-  `StreamCall` はサーバがストリームを閉じるまで待ってから `Collection` を返します
-  (無限ストリームには向かわない)。受信後の各メッセージには `CallbackMacro` で逐次処理できます。
-- **同期のみ・Windows のみ・圧縮フレーム非対応** (サーバが圧縮を送った場合はエラー)。
-- proto 更新時は再生成が必要です (`generated/manifest.json` のハッシュで対応版を確認できます)。
+- **Untyped**: message types, validation, and oneof constraints are not
+  generated. Building the request JSON string is the caller’s job.
+- **Connect JSON only** (`application/json`, `application/connect+json`).
+- **Buffered streaming**: WinHTTP buffers the whole response, so `StreamCall`
+  waits until the server closes the stream and then returns a `Collection`
+  (unsuitable for infinite streams). Each received message can also be
+  processed incrementally via `CallbackMacro`.
+- **Synchronous only, Windows only, no compressed frames** (the server must
+  not send compression).
+- Regeneration is required after proto updates (check the hash in
+  `generated/manifest.json` for the matching revision).
 
-## English (summary)
+## Third-party licences
 
-A Tier 3 transport binding that lets VBA macros on Windows Office call the Tokuly public API over
-Connect-JSON. It covers all 123 services / 1154 RPCs (1150 unary functions returning protoJSON strings,
-4 server-streaming functions returning Collections) generated from the compiler-validated
-`sdk/catalog/rpcs.json` — never by regex-parsing `.proto`. It preserves HTTP status, Connect
-code/message/details, `x-tokuly-error`, and raw non-JSON bodies in `TokulyError`, and supports base URL,
-bearer tokens, timeouts, and `x-tokuly-client`. It is **not a typed SDK**: there is no protobuf runtime for
-VBA, so requests/responses are protoJSON text and schema validation happens server-side. Windows-only
-(WinHTTP), synchronous only, streaming is buffered to completion. Install by importing `src/` + `generated/`
-`.bas`/`.cls` files (no references needed); regenerate with `python3 sdk/vba/tools/generate.py`; test with
-`python3 tests/run_tests.py` (stdlib only, no credentials). See `examples/Example.bas`.
+No third-party code is vendored. All files under `sdk/vba/` (`src/`,
+`tools/`, `tests/`, `examples/`, and the generator output in `generated/`)
+are original Tokuly code under the repository licence (`LICENSE`).
+`TokulyJson.bas` (pure-VBA JSON parser/serializer) and `TokulyStream.bas`
+(Connect envelope framing + pure-VBA UTF-8 codec) are hand-written for this
+SDK and have no upstream licence to attribute.
