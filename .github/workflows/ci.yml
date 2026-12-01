@@ -48,7 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
-      sdk-ocaml: ${{ steps.filter.outputs.sdk-ocaml }}
+      sdk-go: ${{ steps.filter.outputs.sdk-go }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -146,8 +146,11 @@ jobs:
               - 'sdk/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
-            sdk-ocaml:
-              - 'sdk/ocaml/**'
+            sdk-go:
+              - 'sdk/go/**'
+              - 'sdk/contract/**'
+              - 'sdk/catalog/**'
+              - 'sdk/ir/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -655,36 +658,27 @@ jobs:
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
 
-  sdk-ocaml:
-    name: "SDK: OCaml"
+  sdk-go:
+    name: "SDK: Go client"
     needs: changes
-    if: needs.changes.outputs.sdk-ocaml == 'true'
+    if: needs.changes.outputs.sdk-go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: OCaml toolchain (matches sdk/ocaml/README.md)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ocaml dune libyojson-ocaml-dev ocaml-findlib
-      # The *_gen.ml sources are committed for a build without Python, but they
-      # must be exactly what the generator produces from the current IR/catalog.
-      - name: Regenerate and fail on drift
-        run: |
-          python3 tools/generate.py
-          git diff --exit-code -- lib
-        working-directory: sdk/ocaml
-      - name: Coverage against sdk/catalog and sdk/ir
-        run: python3 tools/check_coverage.py
-        working-directory: sdk/ocaml
-      - name: Build
-        run: dune build
-        working-directory: sdk/ocaml
-      # Unit + contract tests (fake transport, mirroring sdk/contract/cases.json)
-      # plus real-HTTP end-to-end tests against the local mock server.
-      - name: Contract tests and end-to-end tests
-        run: python3 test/run_tests.py
-        working-directory: sdk/ocaml
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: sdk/go/go.sum
+      - run: go vet ./...
+        working-directory: sdk/go
+      - run: go test -count=1 ./...
+        working-directory: sdk/go
+      - run: python3 gen/generate.py
+        working-directory: sdk/go
+      - run: git diff --exit-code -- sdk/go
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:
