@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { formatUtcOffset, searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
-import { type Language, SUPPORTED_LANGUAGES } from "@tokuly/i18n";
+import { type Language, normalizeLanguage, SUPPORTED_LANGUAGES } from "@tokuly/i18n";
 import { Check, Search } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +12,7 @@ import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
-import { appLanguage, setAppLanguage } from "#/lib/language";
+import { setAppLanguage } from "#/lib/language";
 import { useTheme } from "#/lib/theme";
 import { deviceZone } from "#/platform/device";
 import { adoptMe } from "../data";
@@ -31,7 +31,7 @@ const offsetText = (zone: string) => {
 
 /** Language of the app (and of mails from Tokuly) and the account's time zone. */
 export function RegionSection({ me }: { me: identity.Me }) {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
   const [picking, setPicking] = useState(false);
   const device = deviceZone();
   // Language and time zone are stored with the profile on the account.
@@ -57,7 +57,7 @@ export function RegionSection({ me }: { me: identity.Me }) {
         testID="account-language"
         label={t("account.region.language")}
         hint={t("account.region.languageHint")}
-        value={appLanguage()}
+        value={normalizeLanguage(i18n.language)}
         choices={SUPPORTED_LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] }))}
         onChange={(language) => void changeLanguage(language)}
       />

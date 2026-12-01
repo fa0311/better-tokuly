@@ -1,11 +1,6 @@
-import { type Language, normalizeLanguage } from "@tokuly/i18n";
+import type { Language } from "@tokuly/i18n";
 import { writeSecure } from "#/platform/secure-storage";
 import i18n, { LANGUAGE_KEY } from "./i18n";
-
-/** The language the app is showing. */
-export function appLanguage(): Language {
-  return normalizeLanguage(i18n.language);
-}
 
 /** Switches the app's language at once and keeps the choice for the next start of the app. */
 export async function setAppLanguage(language: Language): Promise<void> {

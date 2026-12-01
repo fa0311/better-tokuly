@@ -1,11 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, identity } from "@tokuly/api";
 import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import i18n from "#/lib/i18n";
 import { testQueryClient } from "#/testing/query";
 import { AccountScreen } from "../account/account-screen";
 
@@ -204,14 +205,19 @@ describe("account settings", () => {
     );
   });
 
-  it("saves the language on the account", async () => {
+  it("saves the language on the account, and the screen follows at once", async () => {
+    await act(() => i18n.changeLanguage("en"));
     const main = account();
     await open(main);
+    expect(screen.getByText("Language")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("account-language"));
-    await fireEvent.press(await screen.findByTestId("account-language-en"));
+    await fireEvent.press(await screen.findByTestId("account-language-ja"));
     await waitFor(() =>
-      expect(main.calls).toEqual([{ method: "updateProfile", request: { locale: "en" } }]),
+      expect(main.calls).toEqual([{ method: "updateProfile", request: { locale: "ja" } }]),
     );
+    // The row names the new language and the texts are in it.
+    expect(await screen.findByText("ことば")).toBeTruthy();
+    expect(screen.getByText("日本語")).toBeTruthy();
   });
 
   it("sends a change as the account that made it, and shows nothing once another is active", async () => {
