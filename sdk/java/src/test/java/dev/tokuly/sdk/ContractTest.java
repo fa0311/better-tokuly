@@ -8,6 +8,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.util.Timestamps;
 import dev.tokuly.sdk.client.ask.v1.QuestionBoxServiceClient;
@@ -31,6 +35,11 @@ import tokuly.common.v1.Common;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -349,16 +358,35 @@ public class ContractTest {
     }
 
     @Test
-    public void registryCoversWholeApiSurface() {
-        // Must match sdk/catalog/rpcs.json (methodCount) and sdk/ir/api.json
-        // (rpcCount); tools/generate.py fails the build on any drift.
-        assertEquals(1156, ServiceRegistry.all().size());
+    public void registryCoversWholeApiSurface() throws Exception {
+        // Expected counts are derived from sdk/catalog/rpcs.json (never
+        // hard-coded); tools/generate.py fails the build on any drift.
+        JsonObject catalog = loadCatalog();
+        int expectedServices = catalog.get("serviceCount").getAsInt();
+        int expectedMethods = catalog.get("methodCount").getAsInt();
+        JsonArray servicesJson = catalog.getAsJsonArray("services");
+        assertEquals("rpcs.json serviceCount must match services array",
+                servicesJson.size(), expectedServices);
+        int catalogMethods = 0;
+        int catalogStreaming = 0;
+        for (JsonElement serviceElement : servicesJson) {
+            JsonArray methods = serviceElement.getAsJsonObject().getAsJsonArray("methods");
+            catalogMethods += methods.size();
+            for (JsonElement methodElement : methods) {
+                if (!"unary".equals(methodElement.getAsJsonObject().get("kind").getAsString())) {
+                    catalogStreaming++;
+                }
+            }
+        }
+        assertEquals("rpcs.json methodCount must match summed methods",
+                catalogMethods, expectedMethods);
+        assertEquals(expectedMethods, ServiceRegistry.all().size());
         long services = ServiceRegistry.all().values().stream()
                 .map(m -> m.service).distinct().count();
-        assertEquals(123, services);
+        assertEquals(expectedServices, services);
         long streaming = ServiceRegistry.all().values().stream()
                 .filter(m -> m.kind == ServiceRegistry.MethodKind.SERVER_STREAMING).count();
-        assertEquals(4, streaming);
+        assertEquals(catalogStreaming, streaming);
         // Every registered path resolves to real message prototypes.
         for (ServiceRegistry.MethodDescriptor md : ServiceRegistry.all().values()) {
             assertNotNull(md.path, ServiceRegistry.find(md.path));
@@ -388,5 +416,41 @@ public class ContractTest {
         assertTrue(json, json.contains("passkeysAvailable"));
         assertEquals("/tokuly.identity.v1.AuthService/GetAuthCapabilities",
                 mock.lastRequest().path);
+    }
+
+    private static JsonObject loadCatalog() throws Exception {
+        Path start = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+        Path candidate = null;
+        for (Path dir = start; dir != null; dir = dir.getParent()) {
+            Path direct = dir.resolve("sdk/catalog/rpcs.json");
+            if (Files.isRegularFile(direct)) {
+                candidate = direct;
+                break;
+            }
+            if (dir.getFileName() != null && dir.getFileName().toString().equals("java")) {
+                Path viaParent = dir.getParent();
+                if (viaParent != null) {
+                    viaParent = viaParent.getParent();
+                    if (viaParent != null) {
+                        direct = viaParent.resolve("sdk/catalog/rpcs.json");
+                        if (Files.isRegularFile(direct)) {
+                            candidate = direct;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (dir.getParent() == null || dir.getNameCount() < 2) {
+                break;
+            }
+        }
+        if (candidate == null) {
+            fail("sdk/catalog/rpcs.json not found from user.dir=" + start);
+            throw new IllegalStateException("unreachable");
+        }
+        try (InputStream in = Files.newInputStream(candidate);
+                InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+            return JsonParser.parseReader(reader).getAsJsonObject();
+        }
     }
 }
