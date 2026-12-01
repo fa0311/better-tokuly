@@ -4,11 +4,11 @@
 
 /// Descriptor SHA-256 shared with `sdk/ir` and `sdk/catalog`.
 pub const DESCRIPTOR_SHA256: &str =
-    "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289";
+    "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d";
 /// Number of services in the catalog.
 pub const SERVICE_COUNT: usize = 123;
 /// Number of RPCs in the catalog.
-pub const METHOD_COUNT: usize = 1154;
+pub const METHOD_COUNT: usize = 1156;
 
 /// Metadata for a single RPC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3868,6 +3868,14 @@ pub const RPCS: &[RpcInfo] = &[
         server_streaming: false,
         request: "tokuly.identity.v1.RequestDataExportRequest",
         response: "tokuly.identity.v1.RequestDataExportResponse",
+    },
+    RpcInfo {
+        service: "tokuly.identity.v1.AccountService",
+        method: "ListDataExports",
+        path: "/tokuly.identity.v1.AccountService/ListDataExports",
+        server_streaming: false,
+        request: "tokuly.identity.v1.ListDataExportsRequest",
+        response: "tokuly.identity.v1.ListDataExportsResponse",
     },
     RpcInfo {
         service: "tokuly.identity.v1.AccountService",
@@ -8340,6 +8348,14 @@ pub const RPCS: &[RpcInfo] = &[
         server_streaming: false,
         request: "tokuly.stamp.v1.SetCreatorTrustedRequest",
         response: "tokuly.stamp.v1.SetCreatorTrustedResponse",
+    },
+    RpcInfo {
+        service: "tokuly.stamp.v1.StampReviewService",
+        method: "GetCreatorTrusted",
+        path: "/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted",
+        server_streaming: false,
+        request: "tokuly.stamp.v1.GetCreatorTrustedRequest",
+        response: "tokuly.stamp.v1.GetCreatorTrustedResponse",
     },
     RpcInfo {
         service: "tokuly.stamp.v1.StampReviewService",

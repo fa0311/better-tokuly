@@ -26,7 +26,7 @@
 //!
 //! # Coverage
 //!
-//! All 123 services / 1154 RPCs in `sdk/catalog/rpcs.json` have generated
+//! All 123 services / 1156 RPCs in `sdk/catalog/rpcs.json` have generated
 //! typed clients (see [`gen::services`]); server-streaming RPCs return a
 //! [`ResponseStream`]. Request/response types are generated `prost` message
 //! structs in [`gen::tokuly`], produced from the compiler-validated

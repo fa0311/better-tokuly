@@ -8990,6 +8990,24 @@ impl<'a> AccountServiceClient<'a> {
             )
             .await
     }
+    /// Calls `/tokuly.identity.v1.AccountService/ListDataExports`.
+    pub async fn list_data_exports(
+        &self,
+        request: crate::gen::tokuly::identity::v1::ListDataExportsRequest,
+    ) -> ::core::result::Result<
+        crate::gen::tokuly::identity::v1::ListDataExportsResponse,
+        crate::TokulyError,
+    > {
+        self.inner
+            .call_unary(
+                "tokuly.identity.v1.AccountService",
+                "ListDataExports",
+                "tokuly.identity.v1.ListDataExportsRequest",
+                "tokuly.identity.v1.ListDataExportsResponse",
+                &request,
+            )
+            .await
+    }
     /// Calls `/tokuly.identity.v1.AccountService/ListConnections`.
     pub async fn list_connections(
         &self,
@@ -19434,6 +19452,24 @@ impl<'a> StampReviewServiceClient<'a> {
                 "SetCreatorTrusted",
                 "tokuly.stamp.v1.SetCreatorTrustedRequest",
                 "tokuly.stamp.v1.SetCreatorTrustedResponse",
+                &request,
+            )
+            .await
+    }
+    /// Calls `/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted`.
+    pub async fn get_creator_trusted(
+        &self,
+        request: crate::gen::tokuly::stamp::v1::GetCreatorTrustedRequest,
+    ) -> ::core::result::Result<
+        crate::gen::tokuly::stamp::v1::GetCreatorTrustedResponse,
+        crate::TokulyError,
+    > {
+        self.inner
+            .call_unary(
+                "tokuly.stamp.v1.StampReviewService",
+                "GetCreatorTrusted",
+                "tokuly.stamp.v1.GetCreatorTrustedRequest",
+                "tokuly.stamp.v1.GetCreatorTrustedResponse",
                 &request,
             )
             .await

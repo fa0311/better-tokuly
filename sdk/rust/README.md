@@ -1,27 +1,27 @@
 # Tokuly Rust SDK
 
-Tokuly API のための型付き Rust SDK (Tier 1) です。Connect プロトコル (unary + server-streaming)
-で `proto/tokuly` の API 全体 (123 services / 1154 RPCs) を呼び出せます。
-
 This is the typed Rust SDK (Tier 1) for the Tokuly API. It calls the whole
-`proto/tokuly` surface (123 services / 1154 RPCs) over the Connect protocol
+`proto/tokuly` surface (123 services / 1156 RPCs) over the Connect protocol
 (unary + server-streaming).
 
-- リクエスト/レスポンス型: `prost` で生成したメッセージ型 (`gen/tokuly/...`)
-- サービスクライアント: 全 RPC の型付き async メソッド (`gen/services.rs`)
-- トランスポート: Connect binary が既定、Connect JSON は切替式
-- エラー: `TokulyError` に HTTP status / Connect code・message・details /
-  レスポンスメタデータ / `x-tokuly-error` / 非 JSON ボディを保持
+- Request/response types: `prost` message types generated from the
+  compiler-validated `sdk/ir/descriptors.bin` (`gen/tokuly/...`)
+- Service clients: typed async methods for every RPC (`gen/services.rs`)
+- Transports: Connect binary protobuf by default, Connect JSON opt-in
+- Errors: `TokulyError` keeps the HTTP status, Connect `code`/`message`/
+  `details`, response metadata, `x-tokuly-error` and non-JSON bodies
 
-## 必要条件 / Requirements
+A Japanese translation of this document lives at [`README.ja.md`](README.ja.md).
 
-- Rust 1.82+ (`cargo --version` で確認; 開発は 1.99 で検証)
-- ビルド時の crates.io アクセス (依存クレート取得用)
-- 生成コードの再生成にのみ Python 3 + `protobuf` パッケージが必要
+## Requirements
 
-## 使い方 / Usage
+- Rust 1.82+ (check with `cargo --version`; developed with 1.99)
+- crates.io access at build time (for the pinned dependencies)
+- Only regeneration needs extra tooling: Python 3 + the `protobuf` package
 
-`Cargo.toml` に追加します (0.x の間は path または git 指定を推奨):
+## Usage
+
+Add to your `Cargo.toml` (while 0.x, prefer a path or git dependency):
 
 ```toml
 [dependencies]
@@ -36,19 +36,19 @@ use tokuly::{TokulyClient, gen::tokuly::identity::v1::GetAuthCapabilitiesRequest
 #[tokio::main]
 async fn main() -> Result<(), tokuly::TokulyError> {
     let client = TokulyClient::builder("https://api.tokuly.com")
-        .access_token("tok_...")            // 固定トークン / static token
+        .access_token("tok_...")              // static token
         // .access_token_provider(|| std::env::var("TOKULY_TOKEN").ok())
-        .client_platform("my-app/1.0")     // x-tokuly-client ヘッダー
+        .client_platform("my-app/1.0")        // x-tokuly-client header
         .build()?;
 
-    // Unary RPC (型付き / typed)
+    // Unary RPC (typed)
     let response = client
         .auth_service()
         .get_auth_capabilities(GetAuthCapabilitiesRequest {})
         .await?;
     println!("{:?}", response.capabilities);
 
-    // Server-streaming RPC (メッセージを逐次受信 / incremental stream)
+    // Server-streaming RPC (messages arrive incrementally)
     let mut stream = client
         .location_service()
         .watch_friend_locations(
@@ -56,13 +56,13 @@ async fn main() -> Result<(), tokuly::TokulyError> {
         )
         .await?;
     while let Some(message) = futures_util::StreamExt::next(&mut stream).await {
-        println!("{:?}", message?); // 最後の Err が end-frame のエラー
+        println!("{:?}", message?); // a final Err is an end-frame error
     }
     Ok(())
 }
 ```
 
-エラーの扱い:
+Handling errors:
 
 ```rust
 match client.auth_service().check_handle(request).await {
@@ -75,65 +75,80 @@ match client.auth_service().check_handle(request).await {
 }
 ```
 
-低レベル API として `call_unary` / `call_streaming` (サービス名・メソッド名指定)
-と `call_unary_json` (protoJSON の動的呼び出し) もあります。型付きクライアントを
-推奨します。
+The low-level `call_unary` / `call_streaming` (by service and method name)
+and `call_unary_json` (dynamic protoJSON calls) are also available; the
+typed clients are recommended.
 
-## ビルド / テスト / 例
-
-```sh
-cargo build            # ライブラリのビルド
-cargo test             # 単体 + contract テスト (資格情報不要、ローカル完結)
-cargo run --example basic  # 最小サンプル (TOKULY_BASE_URL/TOKULY_ACCESS_TOKEN)
-cargo clippy --all-targets # Lint (警告ゼロを維持)
-cargo fmt --check      # フォーマット検査
-```
-
-テストは `sdk/contract/cases.json` の全 10 ベクターを axum 製モックサーバで
-検証します: パス、Connect ヘッダー、Bearer トークン、lowerCamelCase、
-nested/enum/repeated/int64/bytes/Timestamp/oneof、成功デコード、
-code・message・details・reason の保持、非 JSON エラー、ストリームの
-data/end/error フレーム。外部の Tokuly 資格情報は不要です。
-
-## サポート tier と制約 / Support tier and limitations
-
-- **Tier 1 (typed protobuf SDK)**: 生成 prost 型 + 型付きサービスクライアント +
-  unary/streaming + Connect binary/JSON。`any` ラッパーだけの SDK ではありません。
-- 対応 RPC: カタログ 1154 件すべて (unary 1150 + server-streaming 4)。
-  現時点で client/bidi streaming RPC は API に存在しません (IR の `kind` 拡張で対応予定)。
-- `use_binary_format(false)` で Connect JSON トランスポートに切替可能
-  (デバッグ・軽量ランタイム向け)。ストリーミングは `connect+proto` / `connect+json`。
-- 自動 refresh-token rotation は行いません。`access_token_provider` で
-  呼び出し毎のトークン解決が可能です。
-- proto3 の暗黙 presence フィールドは、既定値がワイヤ上で省略されます
-  (Connect/proto3 仕様通り)。明示的に既定値を送る必要がある場合は
-  `optional` フィールドとして定義されたものを使ってください。
-- Rust の予約語と衝突するフィールド名は `r#type` のように raw identifier 化し、
-  `self` (`r#self` が使えないため) のみ `self_` に改名しています。ワイヤ互換性に
-  影響はありません (JSON 変換は descriptor 駆動です)。
-- 未知の Connect code は `ConnectCode::Unrecognized` に原文のまま保持されます。
-
-## 再生成 / Regeneration
-
-生成物 (`src/gen/*.rs`, `src/gen/descriptors.bin`) はコミット済みです。
-proto 更新時は次を実行し、差分と descriptor hash を確認します:
+## Build / test / examples
 
 ```sh
-python3 codegen/generate.py   # sdk/rust から実行
+cargo build            # build the library
+cargo test             # unit + contract tests (no credentials, fully local)
+cargo run --example basic  # minimal sample (TOKULY_BASE_URL/TOKULY_ACCESS_TOKEN)
+cargo clippy --all-targets # lint (keep zero warnings)
+cargo fmt --check      # format check
 ```
 
-入力は `sdk/ir/descriptors.bin` (compiler-validated FileDescriptorSet) で、
-`.proto` の正規表現パースは行いません。サービス索引は `sdk/catalog/rpcs.json`
-と突合し、123 services / 1154 RPCs / hash 一致を assert します。
+The tests verify all 10 vectors of `sdk/contract/cases.json` against an axum
+mock server: paths, Connect headers, bearer tokens, lowerCamelCase,
+nested/enum/repeated/int64/bytes/Timestamp/oneof, success decoding,
+code/message/details/reason preservation, non-JSON errors and data/end/error
+stream frames. No Tokuly credentials are needed.
 
-## English
+## Support tier and limitations
 
-Add the crate, build a `TokulyClient` with `TokulyClient::builder(base_url)`,
-and call typed per-service clients such as `client.auth_service()`. Binary
-Connect framing is the default; pass `.use_binary_format(false)` for Connect
-JSON. Failures surface as `TokulyError` preserving HTTP status, Connect
-`code`/`message`/`details`, response metadata, the `x-tokuly-error` reason and
-non-JSON bodies. Streaming calls return a `ResponseStream` that yields each
-message incrementally; a Connect end-frame error arrives as the final `Err`.
-See the Japanese section above for test, regeneration and limitation notes;
-commands are identical.
+- **Tier 1 (typed protobuf SDK)**: generated prost types + typed service
+  clients + unary/streaming + Connect binary/JSON. Not an `any`-wrapper SDK.
+- Covered RPCs: all 1156 catalog entries (unary 1152 + server-streaming 4).
+  Client/bidi streaming RPCs do not exist in the API today (the IR `kind`
+  extension will cover them if added).
+- `use_binary_format(false)` switches to the Connect JSON transport
+  (for debugging / light runtimes). Streaming uses `connect+proto` /
+  `connect+json`.
+- No automatic refresh-token rotation. `access_token_provider` resolves
+  the token on every call.
+- proto3 implicit-presence fields are omitted on the wire when they hold
+  the default value (per the Connect/proto3 spec). Use `optional` fields
+  where you must send an explicit default.
+- Field names colliding with Rust keywords become raw identifiers (`r#type`);
+  only `self` (which cannot be a raw identifier) is renamed to `self_`.
+  Wire compatibility is unaffected (JSON conversion is descriptor-driven).
+- Unknown Connect codes are preserved verbatim as
+  `ConnectCode::Unrecognized`.
+
+## Regeneration
+
+The generated files (`src/gen/*.rs`, `src/gen/descriptors.bin`, ~3.5 MB)
+are committed, mirroring the TypeScript SDK's committed `src/gen`.
+The source of truth is `sdk/ir/descriptors.bin` (compiler-validated
+FileDescriptorSet), cross-checked against `sdk/ir/api.json` and
+`sdk/catalog/rpcs.json` (same descriptor hash); no `.proto` text is parsed.
+To regenerate after a `proto/` change, from `sdk/rust`:
+
+```sh
+pip install -r codegen/requirements.txt  # one time: pins the `protobuf` package
+python3 codegen/generate.py   # needs the `protobuf` pip package
+cargo fmt                      # generation emits unformatted code; format it
+```
+
+The generator asserts 123 services / 1156 RPCs and the descriptor hash, so
+drift fails loudly. CI regenerates and fails on any diff (see the `sdk-rust`
+job in `.github/workflows/ci.yml`).
+
+## Third-party code and licences
+
+- This SDK vendors no third-party source files. `src/gen` is generated from
+  Tokuly's own protobuf definitions, not copied from elsewhere.
+- Runtime/build dependencies come from crates.io and are pinned in
+  `Cargo.lock` (see `Cargo.toml` for the direct list: `prost`, `prost-types`,
+  `prost-reflect`, `reqwest`, `serde`, `serde_json`, `thiserror`, `bytes`,
+  `futures-core`, `tokio`; dev: `axum`, `futures-util`). They are all under
+  permissive licences (MIT / Apache-2.0 / BSD / ISC / Unicode-DFS).
+- The SDK itself is MIT, see the repository [`LICENSE`](../../LICENSE).
+
+## See also
+
+- [`README.ja.md`](README.ja.md) — Japanese translation of this document.
+- [`codegen/generate.py`](codegen/generate.py) — the generator.
+- [`../contract/cases.json`](../contract/cases.json) — wire vectors used by
+  `tests/contract.rs`.

@@ -7,14 +7,14 @@ against sdk/ir/api.json and sdk/catalog/rpcs.json (same descriptor hash).
 
 Outputs (all under sdk/rust/src/gen, committed):
   tokuly/<domain>/v1.rs  prost message/enum definitions, one file per package
-  services.rs             typed per-service clients (all 123 services / 1154 RPCs)
+  services.rs             typed per-service clients (all 123 services / 1156 RPCs)
   catalog.rs              service/method metadata constants
   descriptors.bin         copy of the FileDescriptorSet for runtime protoJSON mapping
   mod files              module wiring
 
 Reproducible: rerun `python3 codegen/generate.py` from sdk/rust.
 
-Requires: pip package `protobuf` (only used at generation time).
+Requires: pip package `protobuf` (pinned in codegen/requirements.txt).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ CATALOG_PATH = SDK_DIR / "catalog" / "rpcs.json"
 OUT_DIR = RUST_DIR / "src" / "gen"
 
 EXPECTED_SERVICES = 123
-EXPECTED_METHODS = 1154
+EXPECTED_METHODS = 1156
 
 SKIP_PREFIXES = ("google/protobuf/", "buf/validate/")
 

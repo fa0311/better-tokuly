@@ -680,11 +680,11 @@ async fn streaming_end_frame_error_surfaces_after_messages() {
 #[tokio::test]
 async fn catalog_pool_and_ir_agree_on_coverage() {
     assert_eq!(catalog::SERVICE_COUNT, 123);
-    assert_eq!(catalog::METHOD_COUNT, 1154);
+    assert_eq!(catalog::METHOD_COUNT, 1156);
     assert_eq!(catalog::SERVICES.len(), 123);
-    assert_eq!(catalog::RPCS.len(), 1154);
+    assert_eq!(catalog::RPCS.len(), 1156);
     assert_eq!(json::service_count(), 123);
-    assert_eq!(json::method_count(), 1154);
+    assert_eq!(json::method_count(), 1156);
 
     let api: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../ir/api.json")).unwrap(),
