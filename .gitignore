@@ -11,6 +11,7 @@ dist/
 .vite/
 *.tsbuildinfo
 backend/target/
+sdk/rust/target/
 apps/studio/src-tauri/target/
 apps/studio/src-tauri/gen/
 
@@ -76,6 +77,9 @@ __pycache__/
 sdk/r/.Rlib/
 sdk/r/*.Rcheck/
 sdk/r/*.tar.gz
+
+# ocaml / dune (sdk/ocaml)
+_build/
 
 # Pascal SDK derived files (regenerate with `python3 sdk/pascal/tools/gen_pascal.py`;
 # sdk/pascal/README.md). The generator runs as the first step of the test suite,

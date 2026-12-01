@@ -40,7 +40,7 @@ jobs:
         with:
           r-version: release
       - name: Install system dependencies for CRAN packages
-        run: sudo apt-get install -y -qq --no-install-recommends libcurl4-openssl-dev libssl-dev libxml2-dev
+        run: sudo apt-get install -y -qq --no-install-recommends libcurl4-openssl-dev libssl-dev libxml2-dev libuv1-dev
       - name: Install R dependencies
         run: Rscript -e 'install.packages(c("jsonlite", "httr2", "httr", "testthat"), repos = "https://cloud.r-project.org")'
       # The committed generator output must match sdk/ir + sdk/catalog exactly.
