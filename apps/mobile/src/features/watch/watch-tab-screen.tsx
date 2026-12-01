@@ -6,7 +6,6 @@ import { Tabs } from "#/components/tabs";
 import { BrowseLiveScreen } from "#/features/live/browse-screen";
 import { ShortsTabScreen } from "#/features/shorts/feed-screen";
 import { FeedsScreen } from "#/features/video/feeds-screen";
-
 import { CreateMediaMenu } from "./create-media-menu";
 
 type Section = "videos" | "shorts" | "live";
