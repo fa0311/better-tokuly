@@ -62,8 +62,9 @@ sbt test
 
 This runs the language-neutral vectors from `sdk/contract/cases.json` (copied
 to `src/test/resources/contract/cases.json`) against the in-process
-`ContractMock`, plus a `CatalogSpec` that pins the generated surface at
-123 services / 1156 RPCs and the descriptor SHA-256 below.
+`ContractMock`, plus a `CatalogSpec` that derives the expected service/RPC
+counts and descriptor SHA-256 from `sdk/catalog/rpcs.json` and fails on any
+drift.
 
 ## Usage
 
@@ -78,7 +79,7 @@ val client = TokulyClient(TokulyConfig(
   useBinaryFormat = false, // protoJSON. true (default) means binary protobuf
 ))
 
-// Generated service client (all 123 services)
+// Generated service client (full API surface, see ServiceCatalog)
 val caps = client.auth.getAuthCapabilitiesJson("{}")
 println(caps) // {"capabilities":{"passkeysAvailable":true}}
 
@@ -132,13 +133,15 @@ python3 sdk/scala/tools/generate.py --check    # fail if committed output is sta
 ```
 
 This verifies the descriptor SHA-256 agreement between
-`sdk/catalog/rpcs.json` and `sdk/ir/api.json`, asserts the 123 service /
-1156 RPC counts, and refreshes the `descriptors.bin` / `cases.json` copies.
+`sdk/catalog/rpcs.json` and `sdk/ir/api.json`, asserts the service /
+RPC counts against the catalog, and refreshes the `descriptors.bin` /
+`cases.json` copies.
 Current descriptor SHA-256:
 `42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d`.
-After any `proto/tokuly` change, rerun the generator and update the pinned
-counts/SHA in `src/test/scala/tokuly/sdk/CatalogSpec.scala` to the printed
-values.
+After any `proto/tokuly` change, rerun `python3 sdk/ir/generate.py` from the repo
+root first, then rerun the generator here and review the diff. `CatalogSpec`
+needs no manual update: it reads the expected counts/SHA from
+`sdk/catalog/rpcs.json`.
 
 ### Why the generated output is committed
 
@@ -154,8 +157,8 @@ to the repository, like the TypeScript SDK's `src/gen` output. The reasons:
   keeps published artifacts reproducible.
 - Staleness is impossible to miss: the `sdk-scala` CI job reruns the
   generator and fails on any diff (`generate.py --check` plus
-  `git diff --exit-code`), and `CatalogSpec` pins the 123/1156 counts and
-  the descriptor SHA-256.
+  `git diff --exit-code`), and `CatalogSpec` derives the expected counts and
+  descriptor SHA-256 from `sdk/catalog/rpcs.json`.
 
 ## Limits
 

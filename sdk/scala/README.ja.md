@@ -64,8 +64,8 @@ sbt test
 `sdk/contract/cases.json` の言語非依存ベクター
 （`src/test/resources/contract/cases.json` にコピー）を in-process mock
 (`ContractMock`) に対して実行します。外部の Tokuly credential は不要です。
-`CatalogSpec` は生成 surface が 123 service / 1156 RPC で、descriptor SHA-256
-が一致することを固定しています。
+`CatalogSpec` は期待する service/RPC 件数と descriptor SHA-256 を
+`sdk/catalog/rpcs.json` から動的に読み込み、差分があれば失敗します。
 
 ## 使い方
 
@@ -80,7 +80,7 @@ val client = TokulyClient(TokulyConfig(
   useBinaryFormat = false, // protoJSON。true (default) なら binary protobuf
 ))
 
-// 生成済み service client (全 123 service)
+// 生成済み service client（API surface 全体、ServiceCatalog 参照）
 val caps = client.auth.getAuthCapabilitiesJson("{}")
 println(caps) // {"capabilities":{"passkeysAvailable":true}}
 
@@ -133,11 +133,12 @@ python3 sdk/scala/tools/generate.py --check   # コミット済み出力が最�
 ```
 
 `sdk/catalog/rpcs.json`・`sdk/ir/api.json` の descriptor SHA が一致すること、
-123 service / 1156 RPC であることを検証し、`descriptors.bin` と
+service / RPC 件数をカタログと照合し、`descriptors.bin` と
 `cases.json` のコピーも更新します。現在の descriptor SHA-256:
 `42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d`。
-proto 更新後はこのコマンドを実行し、`CatalogSpec` の pinned SHA/件数を
-出力値に更新してください。
+proto 更新後は `python3 sdk/ir/generate.py` を先に実行し、次にここで再生成して
+diff を確認してください。`CatalogSpec` の手動更新は不要です（期待値・SHA を
+`sdk/catalog/rpcs.json` から動的に読み込みます）。
 
 ### 生成物を commit する理由
 
@@ -152,7 +153,8 @@ TypeScript SDK の `src/gen` と同様にリポジトリに commit していま�
   `sbt compile` / `sbt test` が動き、公開 artifact の再現性も保たれます。
 - 陳腐化は見逃せません: `sdk-scala` CI ジョブが生成器を再実行し、差分が
   あれば失敗します (`generate.py --check` + `git diff --exit-code`)。
-  さらに `CatalogSpec` が 123/1156 件数と descriptor SHA-256 を固定しています。
+  さらに `CatalogSpec` が期待件数と descriptor SHA-256 を `sdk/catalog/rpcs.json`
+  から動的に読み込んで検証します。
 
 ## 制約
 
