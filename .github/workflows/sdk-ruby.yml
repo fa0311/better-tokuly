@@ -42,8 +42,11 @@ jobs:
       # The runner's Ruby ships bundler as a library, without a `bundle` command on the PATH.
       - name: Install Ruby dependencies
         working-directory: sdk/ruby
+        env:
+          BUNDLE_PATH: ${{ runner.temp }}/bundle
         run: |
           echo "BUNDLE=$(ruby -rbundler -e 'print Gem.bin_path("bundler", "bundle")')" >> "$GITHUB_ENV"
+          echo "BUNDLE_PATH=$BUNDLE_PATH" >> "$GITHUB_ENV"
           ruby "$(ruby -rbundler -e 'print Gem.bin_path("bundler", "bundle")')" install
       - name: Regenerate Ruby clients from the catalog
         working-directory: sdk/ruby
