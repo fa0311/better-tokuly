@@ -51,13 +51,15 @@ export function NewStreamScreen() {
         />
       </Page>
     );
-  return <StreamForm />;
+  return <StreamForm channels={channels.data.channels} />;
 }
 
-function StreamForm() {
+function StreamForm({ channels }: { channels: video.Channel[] }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
+  // A stream is made on one of the channels; the first is the account's default one.
+  const [channelId, setChannelId] = useState(channels[0]?.summary?.id ?? "");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");
@@ -99,6 +101,7 @@ function StreamForm() {
     try {
       const made = await asAccount((account) =>
         account.api.service(live.LiveStreamService).createStream({
+          channelId,
           title: title.trim(),
           description: description.trim(),
           tags: parseStreamTags(tags),
@@ -126,6 +129,21 @@ function StreamForm() {
 
   return (
     <Page testID="stream-form">
+      {channels.length > 1 && (
+        <Section>
+          <ChoiceRow
+            testID="form-channel"
+            label={t("studio.channelPicker")}
+            value={channelId}
+            choices={channels.map((entry) => ({
+              value: entry.summary?.id ?? "",
+              label: entry.summary?.name ?? "",
+              hint: `@${entry.summary?.handle ?? ""}`,
+            }))}
+            onChange={setChannelId}
+          />
+        </Section>
+      )}
       <Section title={t("form.about")}>
         <View className="gap-4 p-4">
           <TextField

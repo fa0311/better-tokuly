@@ -82,7 +82,11 @@ function onAirStream(studio: { encoderConnected?: boolean }) {
 }
 
 /** The API of one account: its stream, its channel, and what it was asked to write. */
-function account(name: string, stream = STREAM) {
+function account(
+  name: string,
+  stream = STREAM,
+  channels = [{ summary: { id: "c1", name: "ミナ", handle: "mina" } }],
+) {
   const calls: string[] = [];
   const created: live.CreateStreamRequest[] = [];
   const object = {
@@ -91,7 +95,7 @@ function account(name: string, stream = STREAM) {
       listChatMessages: async () => ({ messages: [] }),
       listBlockedUsers: async () => ({ users: [] }),
       getGiftTiers: async () => ({ tiers: [] }),
-      listMyChannels: async () => ({ channels: [{ summary: { id: "c1" } }] }),
+      listMyChannels: async () => ({ channels }),
       createStream: async (request: live.CreateStreamRequest) => {
         created.push(request);
         calls.push(`${name}:create`);
@@ -233,6 +237,20 @@ describe("the new stream form", () => {
     });
     expect(a.created[0]?.scheduledAt).toBeUndefined();
     expect(router.replace).toHaveBeenCalledWith("/live/studio/abc");
+  });
+
+  it("makes the stream on the channel picked when there are several", async () => {
+    const a = account("a", STREAM, [
+      { summary: { id: "c1", name: "ミナ", handle: "mina" } },
+      { summary: { id: "c2", name: "ゲーム部", handle: "gameclub" } },
+    ]);
+    signIn(a, "session-a");
+    await show(<NewStreamScreen />);
+    await fireEvent.changeText(await screen.findByTestId("form-title"), "部活配信");
+    await fireEvent.press(screen.getByTestId("form-channel"));
+    await fireEvent.press(await screen.findByTestId("form-channel-c2"));
+    await fireEvent.press(screen.getByTestId("form-create"));
+    expect(a.created[0]).toMatchObject({ channelId: "c2" });
   });
 
   it("does not open the control room of a stream another account switched in meanwhile", async () => {
