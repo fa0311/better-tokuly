@@ -23,6 +23,7 @@ env:
 - extendedWaitUntil:
     visible: { id: "short-video" }
     timeout: 15000
+- takeScreenshot: 06-short-form
 - tapOn: { id: "short-caption-input" }
 - inputText: ${output.caption}
 - hideKeyboard
