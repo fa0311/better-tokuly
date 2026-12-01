@@ -38,8 +38,11 @@ call(
   me.token,
 );
 const title = `e2e picnic ${Date.now().toString(36)}`;
-const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
-tomorrow.setUTCHours(2, 0, 0, 0); // 11:00 in Tokyo
+// Tomorrow by Tokyo's calendar, whatever the runner's time of day.
+const tokyo = new Date(Date.now() + 9 * 3600 * 1000);
+tokyo.setUTCDate(tokyo.getUTCDate() + 1);
+tokyo.setUTCHours(11, 0, 0, 0); // 11:00 in Tokyo
+const tomorrow = new Date(tokyo.getTime() - 9 * 3600 * 1000);
 const plan = call(
   "tokuly.plans.v1.PlanService/CreatePlan",
   {
