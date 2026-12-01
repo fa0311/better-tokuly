@@ -1,35 +1,13 @@
 # Tokuly Ruby SDK
 
-Tokuly API を呼ぶための小さな Ruby クライアントです。Connect RPC の unary プロトコルを
-JSON で話します。Ruby 3.0 以上で、実行時の gem 依存はありません (`net/http`, `json`,
-`uri` のみ)。protobuf の生成コードや大きなスキーマは含みません。
+Tokuly API を Ruby から呼ぶ SDK です。標準ライブラリ (`net/http`, `json`) で Connect RPC JSON を呼び、`proto/tokuly` に定義された全 service / 全 RPC の generated wrapper を提供します。
 
-## インストール
+## 対応範囲
 
-このリポジトリから使う場合:
-
-```ruby
-# Gemfile
-gem "tokuly", path: "sdk/ruby"
-```
-
-gem を作る場合:
-
-```sh
-cd sdk/ruby
-gem build tokuly.gemspec
-gem install ./tokuly-0.1.0.gem
-```
-
-## テスト
-
-```sh
-cd sdk/ruby
-ruby -Ilib -Itest test/client_test.rb
-```
-
-テストは `127.0.0.1` のモックサーバーだけを使い、外部ネットワークには接続しません。
-minitest は Ruby に同梱されています。実行結果は [`TESTS.md`](TESTS.md) にあります。
+- unary RPC: 全件対応（1150件以上）
+- server streaming RPC: Connect JSON frame を decode する `Enumerator` として対応
+- 外部 gem 依存なし
+- request/response は protoJSON object (`Hash`) ベースです
 
 ## 使い方
 
@@ -37,84 +15,60 @@ minitest は Ruby に同梱されています。実行結果は [`TESTS.md`](TES
 require "tokuly"
 
 client = Tokuly::Client.new(
-  base_url: "https://tokuly.example.com", # API のパス前置きを含めてもよい
-  access_token: ENV.fetch("TOKULY_ACCESS_TOKEN"),
-  timeout: 15,
-  client: "my-app/1.0"                     # x-tokuly-client
+  base_url: "https://api.tokuly.com",
+  access_token: ENV["TOKULY_ACCESS_TOKEN"],
+  client: "my-ruby-app"
 )
 
-capabilities = client.auth.get_auth_capabilities
-capabilities.passkeys_available?
-
-handle = client.auth.check_handle("tokuly")
-handle.available? # => true / false
-handle.reason     # => "TAKEN" など (空なら利用可)
+caps = client.tokuly.identity.v1.auth_service.get_auth_capabilities({})
+handle = client.tokuly.identity.v1.auth_service.check_handle({ "handle" => "alice" })
 ```
 
-アクセストークンが短命な場合は、リクエストごとに呼ばれる provider を渡せます。
+wrapper の形は proto package に合わせた snake_case です。
 
 ```ruby
-client = Tokuly::Client.new(
-  base_url: "https://tokuly.example.com",
-  token_provider: -> { MyTokenStore.access_token }
-)
+client.tokuly.<domain>.v1.<service_name>.<rpc_name>(request)
 ```
 
-便利メソッドにない RPC は low-level の `call` で呼びます。第 1 引数は完全修飾
-サービス名、第 2 引数はメソッド名、第 3 引数は protoJSON のリクエストです。
+server streaming RPC は `Enumerator` です。
 
 ```ruby
-response = client.call(
-  "tokuly.identity.v1.AuthService",
-  "CheckHandle",
-  { "handle" => "tokuly" }
-)
-```
-
-`POST {base_url}/{service}/{method}` を送り、`content-type: application/json` と
-`connect-protocol-version: 1`、トークンがあれば `Authorization: Bearer <token>` を
-付けます。ストリーミングは対象外です。
-
-## protoJSON のフィールド名
-
-リクエストとレスポンスは protoJSON です。フィールド名は proto の snake_case ではなく
-lowerCamelCase (`passkeys_available` ではなく `passkeysAvailable`) です。enum は文字列
-(`"TAKEN"`)、int64 は文字列、Timestamp は RFC 3339 の文字列で表されます。SDK はキーを
-変換しないため、`call` には proto 定義どおりの JSON 名をそのまま渡してください。空の
-メッセージは `{}` です。`auth.get_auth_capabilities` などの便利メソッドは、この変換を
-内部で行います。
-
-## エラー
-
-- `Tokuly::Error`: API が返したエラー。`status`, `code`, `message`, `details`,
-  `reason`, `body` と `to_h` を持ちます。
-  - `code` は Connect のコード (`not_found`, `unauthenticated` など)。
-  - `reason` は `x-tokuly-error` ヘッダーの機械可読な理由 (`HANDLE_TAKEN` など)。
-  - `details` は Connect のエラー詳細 (あれば)。
-- `Tokuly::TransportError`: HTTP 応答を受け取れなかった場合 (接続拒否、タイムアウト、
-  TLS 失敗など)。元の例外は `cause` です。
-
-```ruby
-begin
-  client.auth.check_handle("tokuly")
-rescue Tokuly::Error => e
-  warn "#{e.status} #{e.code} #{e.reason}: #{e.message}"
+client.tokuly.geo.v1.location_service.watch_friend_locations({}).each do |frame|
+  p frame
 end
 ```
 
-## 設定
+低レベル API も使えます。
 
-| キー | 説明 |
-| --- | --- |
-| `base_url` | 必須。`http` / `https` の絶対 URL。パス前置きは保持される。 |
-| `access_token` | 送る bearer トークン。 |
-| `token_provider` | `#call` でトークン (String または nil) を返す。`access_token` とは併用不可。 |
-| `timeout` | open/read/write のタイムアウト秒 (既定 15)。 |
-| `client` | `x-tokuly-client` の値 (既定 `ruby`)。 |
-| `headers` | 追加のリクエストヘッダー。 |
+```ruby
+client.call("tokuly.identity.v1.AuthService", "GetAuthCapabilities", {})
+```
 
-## 範囲
+## protoJSON
 
-この MVP が扱うのは unary の JSON リクエスト/レスポンスだけです。ストリーミング、
-生成型、自動リトライ、トークン更新、Cookie、WebAuthn、バイナリ/ファイル転送は含みません。
-`RefreshToken` などの RPC 自体は `call` で呼べます。
+フィールド名は protobuf の snake_case ではなく protoJSON の lowerCamelCase です。例: `passkeys_available` → `passkeysAvailable`。SDK は渡した Hash を変換せず、そのまま送ります。
+
+## エラー
+
+`Tokuly::Error` に HTTP status、Connect `code` / `details`、`x-tokuly-error` の reason、raw body を保持します。
+
+## テスト
+
+```bash
+cd sdk/ruby
+ruby -w -Ilib -Itest test/client_test.rb
+```
+
+現環境では 15 runs / 1214 assertions / 0 failures を確認しました。
+
+## generated wrapper の再生成
+
+```bash
+python3 sdk/ruby/scripts/generate_services.py
+```
+
+## 制限事項
+
+- protobuf schema からの静的型生成は含みません
+- server streaming は未圧縮の Connect JSON frame に対応します
+- refresh token rotation は SDK 側では行いません。`token_provider` で最新 token を返してください

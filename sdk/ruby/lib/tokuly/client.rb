@@ -7,6 +7,7 @@ require "uri"
 
 require_relative "auth_service"
 require_relative "error"
+require_relative "generated_services"
 
 module Tokuly
   # A Tokuly API client speaks Connect's unary protocol with JSON:
@@ -21,7 +22,7 @@ module Tokuly
     DEFAULT_TIMEOUT = 15
     DEFAULT_CLIENT = "ruby"
 
-    attr_reader :base_url, :timeout, :client_header
+    attr_reader :base_url, :timeout, :client_header, :tokuly
 
     # @param base_url [String] absolute http(s) URL, optionally with a path
     #   prefix.
@@ -55,6 +56,7 @@ module Tokuly
       @headers = headers.each_with_object({}) do |(name, value), result|
         result[name.to_s.downcase] = value.to_s
       end.freeze
+      @tokuly = Tokuly.attach_generated_services(self)
     end
 
     # Convenience methods for tokuly.identity.v1.AuthService.
@@ -89,6 +91,103 @@ module Tokuly
       http_request.body = JSON.generate(request)
 
       handle_response(perform(uri, http_request))
+    end
+
+
+    # Calls a server-streaming RPC and yields decoded Connect JSON frames.
+    # The request itself is one framed JSON message, as Connect requires.
+    def call_stream(service, method, request = {})
+      service = service.to_s
+      method = method.to_s
+      validate_rpc_name!(service, method)
+
+      Enumerator.new do |yielder|
+        uri = URI.parse("#{@base_url}/#{service}/#{method}")
+        payload = JSON.generate(request)
+        frame = "\x00".b + [payload.bytesize].pack("N") + payload.b
+        http_request = Net::HTTP::Post.new(uri.request_uri)
+        http_request["content-type"] = "application/connect+json"
+        http_request["connect-protocol-version"] = "1"
+        http_request["accept"] = "application/connect+json"
+        http_request["x-tokuly-client"] = @client_header if @client_header && !@client_header.to_s.empty?
+        @headers.each { |name, value| http_request[name] = value }
+        token = access_token
+        http_request["authorization"] = "Bearer #{token}" if token && !token.empty?
+        http_request.body = frame
+
+        begin
+          http = Net::HTTP.new(uri.host, uri.port)
+          http.use_ssl = uri.scheme == "https"
+          http.open_timeout = @timeout
+          http.read_timeout = @timeout
+          http.write_timeout = @timeout if http.respond_to?(:write_timeout=)
+          http.start do |connection|
+            connection.request(http_request) do |response|
+              status = response.code.to_i
+              unless status >= 200 && status < 300
+                raw = +""
+                response.read_body { |chunk| raw << chunk }
+                parsed = parse_json(raw)
+                error = parsed.is_a?(Hash) ? parsed : {}
+                raise Error.new(
+                  error["message"] || "Tokuly API request failed with HTTP #{status}",
+                  status: status,
+                  code: error["code"],
+                  details: error["details"],
+                  reason: response["x-tokuly-error"],
+                  body: raw
+                )
+              end
+
+              buffer = +"".b
+              saw_end = false
+              response.read_body do |chunk|
+                buffer << chunk
+                while buffer.bytesize >= 5
+                  flags = buffer.getbyte(0)
+                  length = buffer.byteslice(1, 4).unpack1("N")
+                  break if buffer.bytesize < 5 + length
+
+                  frame_payload = buffer.byteslice(5, length).to_s
+                  buffer = buffer.byteslice(5 + length..-1) || "".b
+                  value = frame_payload.empty? ? {} : JSON.parse(frame_payload)
+                  if (flags & 0x02).positive?
+                    saw_end = true
+                    if value.is_a?(Hash) && value["error"].is_a?(Hash)
+                      error = value["error"]
+                      raise Error.new(
+                        error["message"] || "Connect stream failed",
+                        status: status,
+                        code: error["code"],
+                        details: error["details"],
+                        body: JSON.generate(error)
+                      )
+                    end
+                    break
+                  end
+                  if (flags & 0x01).positive?
+                    raise Error.new(
+                      "compressed Connect stream frames are not supported",
+                      status: status,
+                      code: "unimplemented"
+                    )
+                  end
+                  yielder << value
+                end
+              end
+              unless saw_end
+                raise Error.new(
+                  "Connect stream ended without an end-of-stream frame",
+                  status: status,
+                  code: "data_loss"
+                )
+              end
+            end
+          end
+        rescue Timeout::Error, SocketError, SystemCallError, IOError, EOFError, OpenSSL::SSL::SSLError => e
+          raise TransportError, "Tokuly request failed: #{e.message}"
+        end
+      end
     end
 
     private

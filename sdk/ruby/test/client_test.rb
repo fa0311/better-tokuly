@@ -163,6 +163,50 @@ class ClientTest < Minitest::Test
     assert_raises(ArgumentError) { tokuly.call("AuthService", "Method") }
   end
 
+
+  def test_generated_wrapper_covers_the_full_rpc_surface
+    start_server do |_request|
+      json_response({ "available" => true, "normalized" => "alice", "reason" => "" })
+    end
+
+    result = client.tokuly.identity.v1.auth_service.check_handle({ "handle" => "Alice" })
+
+    assert_equal true, result["available"]
+    assert_equal "/tokuly.identity.v1.AuthService/CheckHandle", @server.requests.fetch(0).path
+    assert_equal({ "handle" => "Alice" }, JSON.parse(@server.requests.fetch(0).body))
+
+    method_count = 0
+    Tokuly::GENERATED_SERVICE_SPECS.each do |domain_name, service_attr, _service_name, methods|
+      service = client.tokuly.public_send(domain_name).v1.public_send(service_attr)
+      methods.each do |ruby_name, _method_name, _kind|
+        method_count += 1
+        assert_respond_to service, ruby_name
+      end
+    end
+    assert_equal 1154, method_count
+  end
+
+  def test_server_streaming_wrapper_decodes_connect_json_frames
+    frame = lambda do |value, finish = false|
+      payload = JSON.generate(value)
+      [(finish ? 2 : 0)].pack("C") + [payload.bytesize].pack("N") + payload
+    end
+    body = frame.call({ "n" => 1 }) + frame.call({ "n" => 2 }) + frame.call({}, true)
+    start_server do |_request|
+      [200, { "content-type" => "application/connect+json" }, body]
+    end
+
+    frames = client(access_token: "stream-token")
+      .tokuly.geo.v1.location_service.watch_friend_locations({}).to_a
+
+    assert_equal [{ "n" => 1 }, { "n" => 2 }], frames
+    request = @server.requests.fetch(0)
+    assert_equal "/tokuly.geo.v1.LocationService/WatchFriendLocations", request.path
+    assert_equal "application/connect+json", request.headers["content-type"]
+    assert_equal "Bearer stream-token", request.headers["authorization"]
+    assert_equal "{}", request.body.byteslice(5..-1)
+  end
+
   def test_wraps_transport_failures
     server = MockServer.new { |_request| [200, {}, "{}"] }
     url = server.url
