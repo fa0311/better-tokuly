@@ -1,13 +1,13 @@
 " GENERATED FILE - do not edit by hand.
 " Source: sdk/catalog/rpcs.json (from protobuf FileDescriptorSet).
 " Regenerate with: python3 tools/generate.py (run inside sdk/vimscript/).
-" descriptor-sha256: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
-" services: 123, methods: 1155
+" descriptor-sha256: 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d
+" services: 123, methods: 1156
 let g:tokuly_catalog = {}
 let g:tokuly_catalog_version = 2
-let g:tokuly_descriptor_sha256 = 'cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52'
+let g:tokuly_descriptor_sha256 = '42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d'
 let g:tokuly_service_count = 123
-let g:tokuly_method_count = 1155
+let g:tokuly_method_count = 1156
 let g:tokuly_catalog['tokuly.admin.v1.AnnouncementService'] = {}
 let g:tokuly_catalog['tokuly.admin.v1.AnnouncementService']['ListAnnouncements'] = {'path': '/tokuly.admin.v1.AnnouncementService/ListAnnouncements', 'kind': 'unary', 'request': 'tokuly.admin.v1.ListAnnouncementsRequest', 'response': 'tokuly.admin.v1.ListAnnouncementsResponse'}
 let g:tokuly_catalog['tokuly.admin.v1.AnnouncementService']['GetAnnouncement'] = {'path': '/tokuly.admin.v1.AnnouncementService/GetAnnouncement', 'kind': 'unary', 'request': 'tokuly.admin.v1.GetAnnouncementRequest', 'response': 'tokuly.admin.v1.GetAnnouncementResponse'}
@@ -543,6 +543,7 @@ let g:tokuly_catalog['tokuly.identity.v1.AccountService']['ListSecurityEvents'] 
 let g:tokuly_catalog['tokuly.identity.v1.AccountService']['RequestAccountDeletion'] = {'path': '/tokuly.identity.v1.AccountService/RequestAccountDeletion', 'kind': 'unary', 'request': 'tokuly.identity.v1.RequestAccountDeletionRequest', 'response': 'tokuly.identity.v1.RequestAccountDeletionResponse'}
 let g:tokuly_catalog['tokuly.identity.v1.AccountService']['CancelAccountDeletion'] = {'path': '/tokuly.identity.v1.AccountService/CancelAccountDeletion', 'kind': 'unary', 'request': 'tokuly.identity.v1.CancelAccountDeletionRequest', 'response': 'tokuly.identity.v1.CancelAccountDeletionResponse'}
 let g:tokuly_catalog['tokuly.identity.v1.AccountService']['RequestDataExport'] = {'path': '/tokuly.identity.v1.AccountService/RequestDataExport', 'kind': 'unary', 'request': 'tokuly.identity.v1.RequestDataExportRequest', 'response': 'tokuly.identity.v1.RequestDataExportResponse'}
+let g:tokuly_catalog['tokuly.identity.v1.AccountService']['ListDataExports'] = {'path': '/tokuly.identity.v1.AccountService/ListDataExports', 'kind': 'unary', 'request': 'tokuly.identity.v1.ListDataExportsRequest', 'response': 'tokuly.identity.v1.ListDataExportsResponse'}
 let g:tokuly_catalog['tokuly.identity.v1.AccountService']['ListConnections'] = {'path': '/tokuly.identity.v1.AccountService/ListConnections', 'kind': 'unary', 'request': 'tokuly.identity.v1.ListConnectionsRequest', 'response': 'tokuly.identity.v1.ListConnectionsResponse'}
 let g:tokuly_catalog['tokuly.identity.v1.AccountService']['BeginConnection'] = {'path': '/tokuly.identity.v1.AccountService/BeginConnection', 'kind': 'unary', 'request': 'tokuly.identity.v1.BeginConnectionRequest', 'response': 'tokuly.identity.v1.BeginConnectionResponse'}
 let g:tokuly_catalog['tokuly.identity.v1.AccountService']['FinishConnection'] = {'path': '/tokuly.identity.v1.AccountService/FinishConnection', 'kind': 'unary', 'request': 'tokuly.identity.v1.FinishConnectionRequest', 'response': 'tokuly.identity.v1.FinishConnectionResponse'}
