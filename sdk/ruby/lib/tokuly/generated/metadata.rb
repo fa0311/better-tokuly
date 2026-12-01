@@ -4,8 +4,8 @@
 
 module Tokuly
   module Generated
-    DESCRIPTOR_SHA256 = "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52".freeze
+    DESCRIPTOR_SHA256 = "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d".freeze
     SERVICE_COUNT = 123.freeze
-    METHOD_COUNT = 1155.freeze
+    METHOD_COUNT = 1156.freeze
   end
 end
