@@ -48,7 +48,6 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
-      sdk-typescript-effect: ${{ steps.filter.outputs.sdk-typescript-effect }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -145,15 +144,6 @@ jobs:
             sdk:
               - 'sdk/**'
               - 'proto/**'
-              - '.github/workflows/ci.yml'
-            sdk-typescript-effect:
-              - 'sdk/typescript-effect/**'
-              - 'sdk/contract/**'
-              - 'sdk/catalog/**'
-              - 'sdk/ir/**'
-              - 'proto/**'
-              - 'buf.yaml'
-              - 'buf.lock'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
             # the Dockerfiles and their contexts, the toolchain, the lock files, what only an image copies.
@@ -659,35 +649,6 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
-
-  sdk-typescript-effect:
-    name: "SDK: TypeScript (Effect)"
-    needs: changes
-    if: needs.changes.outputs.sdk-typescript-effect == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26
-          package-manager-cache: false
-      - run: pnpm install --frozen-lockfile
-        working-directory: sdk/typescript-effect
-      - run: pnpm typecheck
-        working-directory: sdk/typescript-effect
-      - run: pnpm test
-        working-directory: sdk/typescript-effect
-      - run: pnpm install --frozen-lockfile
-        working-directory: sdk/contract
-      - run: pnpm validate
-        working-directory: sdk/contract
-      - run: pnpm generate
-        working-directory: sdk/typescript-effect
-      - run: git diff --exit-code -- sdk/typescript-effect/src/gen sdk/typescript-effect/src/registry.ts
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
@@ -11,7 +12,9 @@ import {
   ConnectError as ReexportedConnectError,
   geo,
   identity,
+  METHOD_COUNT,
   search,
+  SERVICE_COUNT,
   SERVICES,
   SERVICE_NAMES,
   social,
@@ -87,6 +90,19 @@ test("generated modules expose the complete protobuf service surface", () => {
     typeName: string;
     method: Record<string, { name: string; localName: string; methodKind: string }>;
   };
+  type CatalogMethod = { name: string; kind: string };
+  type CatalogService = { name: string; methods: CatalogMethod[] };
+  const catalog = JSON.parse(
+    readFileSync(new URL("../../catalog/rpcs.json", import.meta.url), "utf8"),
+  ) as { serviceCount: number; methodCount: number; services: CatalogService[] };
+  const wantServices = catalog.serviceCount;
+  const wantMethods = catalog.methodCount;
+  const wantStreamingMethods = catalog.services
+    .flatMap((service) => service.methods)
+    .filter((method) => method.kind !== "unary").length;
+  const wantStreamingServices = catalog.services.filter((service) =>
+    service.methods.some((method) => method.kind !== "unary"),
+  ).length;
   const services = Object.values(sdk)
     .flatMap((domain) => (typeof domain === "object" && domain !== null ? Object.values(domain) : []))
     .filter(
@@ -95,18 +111,20 @@ test("generated modules expose the complete protobuf service surface", () => {
     );
   const rpcCount = services.reduce((sum, service) => sum + Object.keys(service.method).length, 0);
 
-  assert.equal(services.length, 123);
-  assert.equal(rpcCount, 1155);
+  assert.equal(services.length, wantServices);
+  assert.equal(rpcCount, wantMethods);
   assert.equal(
     services.filter((service) =>
       Object.values(service.method).some((method) => method.methodKind !== "unary"),
     ).length,
-    3,
+    wantStreamingServices,
   );
 
   // The generated registry agrees with the generated modules.
-  assert.equal(SERVICES.length, 123);
-  assert.equal(SERVICE_NAMES.length, 123);
+  assert.equal(SERVICES.length, wantServices);
+  assert.equal(SERVICE_NAMES.length, wantServices);
+  assert.equal(SERVICE_COUNT, wantServices);
+  assert.equal(METHOD_COUNT, wantMethods);
   const byName = new Map(services.map((service) => [service.typeName, service]));
   for (const entry of SERVICES) {
     const descriptor = byName.get(entry.name);
@@ -122,7 +140,7 @@ test("generated modules expose the complete protobuf service surface", () => {
   const streaming = SERVICES.flatMap((service) => service.methods).filter(
     (method) => method.kind === "server_streaming",
   );
-  assert.equal(streaming.length, 4);
+  assert.equal(streaming.length, wantStreamingMethods);
 });
 
 test("unary Effects use Connect binary protobuf by default", async () => {
