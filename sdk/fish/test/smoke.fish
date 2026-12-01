@@ -18,11 +18,14 @@ function __check -a name cond
     end
 end
 
-# 1. Coverage matches the catalog.
+# 1. Coverage matches the catalog (derived dynamically so proto changes do not break the test).
+set -l catalog $root/../catalog/rpcs.json
+set -l expected_rpc (python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["methodCount"])' $catalog | string trim)
+set -l expected_svc (python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["serviceCount"])' $catalog | string trim)
 set -l n (tokuly-service-count)
-test "$n" = 1155; and __check "rpc count is 1155 (got $n)" 1; or __check "rpc count is 1155 (got $n)" 0
+test "$n" = "$expected_rpc"; and __check "rpc count matches catalog ($n)" 1; or __check "rpc count matches catalog (got $n, want $expected_rpc)" 0
 set -l nsvc (tokuly-list-services | count)
-test "$nsvc" = 123; and __check "service count is 123 (got $nsvc)" 1; or __check "service count is 123 (got $nsvc)" 0
+test "$nsvc" = "$expected_svc"; and __check "service count matches catalog ($nsvc)" 1; or __check "service count matches catalog (got $nsvc, want $expected_svc)" 0
 
 # 2. Spot-check generated wrappers exist (unary + streaming).
 for fn in tokuly-identity-v1-auth-service-get-auth-capabilities \
@@ -36,9 +39,9 @@ end
 
 # 3. Every catalog RPC has a wrapper: compare counts.
 set -l nwrap (grep -c '^function tokuly-' $root/generated/methods.fish)
-test "$nwrap" = 1155; and __check "1155 wrappers in methods.fish" 1; or __check "1155 wrappers in methods.fish (got $nwrap)" 0
+test "$nwrap" = "$expected_rpc"; and __check "$nwrap wrappers in methods.fish" 1; or __check "wrapper count mismatch (got $nwrap, want $expected_rpc)" 0
 
-# 4. Kind table knows the 4 server-streaming RPCs.
+# 4. Kind table spot-checks server-streaming vs unary entries.
 for pair in 'tokuly.geo.v1.LocationService WatchFriendLocations' 'tokuly.social.v1.FriendService DiscoverNearby'
     set -l parts (string split ' ' $pair)
     set -l kind (__tokuly_method_kind $parts[1] $parts[2])

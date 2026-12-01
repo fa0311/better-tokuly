@@ -4,7 +4,7 @@ fish 向け Tokuly API クライアント。Tier 3 transport SDK です。Connec
 
 英語ドキュメント（正）：[README.md](README.md)。
 
-- 対応範囲：**123 services / 1155 RPCs**（unary 1151 件 + server-streaming 4 件）。全 RPC に生成済みラッパーがあります。
+- 対応範囲：**123 services / 1156 RPCs**（unary 1152 件 + server-streaming 4 件）。全 RPC に生成済みラッパーがあります。
 - 対応情報源：`sdk/catalog/rpcs.json`（`FileDescriptorSet` 由来）。`.proto` テキストの正規表現パースは行いません。
 - 対応 tier：**Tier 3（transport/bindings）**。型付き SDK ではありません。詳細は「制約」を参照。
 

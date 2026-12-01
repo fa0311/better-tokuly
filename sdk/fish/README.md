@@ -4,7 +4,7 @@ The Tokuly API client for fish. It is a Tier 3 transport SDK: it sends Connect J
 
 Japanese documentation: [README.ja.md](README.ja.md).
 
-- Coverage: **123 services / 1155 RPCs** (unary 1151 + server-streaming 4). Every RPC has a generated wrapper.
+- Coverage: **123 services / 1156 RPCs** (unary 1152 + server-streaming 4). Every RPC has a generated wrapper.
 - Source of truth: `sdk/catalog/rpcs.json` (derived from the `FileDescriptorSet`). No `.proto` text is parsed with regular expressions.
 - Support tier: **Tier 3 (transport/bindings)**. This is not a typed SDK; see "Limitations".
 

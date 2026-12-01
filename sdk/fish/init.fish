@@ -2,7 +2,7 @@
 # Source this file from your shell or script:
 #   source /path/to/sdk/fish/init.fish
 #
-# It defines tokuly-setup / tokuly-rpc / tokuly-rpc-stream, the 1155
+# It defines tokuly-setup / tokuly-rpc / tokuly-rpc-stream, the
 # generated per-RPC wrappers, and the service catalog helpers. Requires:
 # fish >= 3.0, curl, python3.
 
