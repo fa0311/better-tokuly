@@ -14,7 +14,7 @@ import {
 } from "@tokuly/core/shorts";
 import { router, useNavigation, usePreventRemove } from "expo-router";
 import { Camera, Film, Shuffle } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -57,7 +57,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const [sound, setSound] = useState<SoundChoice>({ kind: "own", title: "" });
   const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
-  const posted = useRef(false);
+  const [posted, setPosted] = useState(false);
   const navigation = useNavigation();
   const trimmer = useTrimmer();
   const token = tokenAtCaret(caption, caret);
@@ -75,10 +75,10 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const myChannels = channels.data?.channels ?? [];
   const channel = myChannels.find((entry) => entry.summary?.id === channelId) ?? myChannels[0];
 
-  // Leaving gives up the video and what was typed, so it asks first (not once it is posted:
-  // the screen has not re-rendered by the time `post` leaves it).
-  usePreventRemove(video !== null, ({ data }) => {
-    if (posted.current) return navigation.dispatch(data.action);
+  // Leaving gives up the video and what was typed, so it asks first. Once posted it does not:
+  // the guard goes off through state, and the form leaves in the effect below, after that
+  // render (leaving while the guard is still on would be held back again, without end).
+  usePreventRemove(video !== null && !posted, ({ data }) =>
     Alert.alert(t("create.leaveTitle"), t("create.leaveBody"), [
       { text: t("create.keepEditing"), style: "cancel" },
       {
@@ -86,8 +86,11 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
         style: "destructive",
         onPress: () => navigation.dispatch(data.action),
       },
-    ]);
-  });
+    ]),
+  );
+  useEffect(() => {
+    if (posted) router.replace("/shorts/mine");
+  }, [posted]);
 
   /** A video longer than the server takes is cut down first (or not taken). */
   const take = async (picked: LocalMedia) => {
@@ -134,8 +137,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
         },
         [video],
       );
-      posted.current = true;
-      router.replace("/shorts/mine");
+      setPosted(true);
     } catch (error) {
       Alert.alert(errorMessage(error, { namespace: "shorts" }));
     } finally {

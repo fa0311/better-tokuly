@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, shorts, video } from "@tokuly/api";
+import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
 import { submitPost } from "#/features/media/posts";
@@ -105,6 +106,8 @@ describe("CreateShortScreen", () => {
     fireEvent.press(screen.getByTestId("short-duet-switch"));
     fireEvent.press(screen.getByTestId("short-post"));
     await screen.findByTestId("short-composer");
+    // Posted: the form goes to "my shorts" (after the leave guard went off).
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/shorts/mine"));
     const [draft] = jest.mocked(submitPost).mock.calls[0]!;
     expect(draft).toMatchObject({
       kind: "short",
