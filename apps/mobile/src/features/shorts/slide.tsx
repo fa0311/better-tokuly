@@ -13,7 +13,15 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Heart, MessageCircle, Music, Share2, Volume2, VolumeX } from "lucide-react-native";
+import {
+  Bookmark,
+  Heart,
+  MessageCircle,
+  Music,
+  Share2,
+  Volume2,
+  VolumeX,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
@@ -24,7 +32,7 @@ import { useEngagement, useLike } from "#/features/engagement/data";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { CommentsSheet } from "./comments-sheet";
-import { feedClient, reportStay, useShareShort } from "./data";
+import { feedClient, reportStay, useSaveShort, useShareShort } from "./data";
 
 /** Two taps closer than this are a double tap. */
 const DOUBLE_TAP_MS = 280;
@@ -214,9 +222,11 @@ function Overlay({ entry }: { entry: FeedEntry }) {
   const { t, i18n } = useTranslation("shorts");
   const { muted, toggle } = useShortsSound();
   const [comments, setComments] = useState(false);
+  const channel = short.channel;
   const subject = shortSubject(short);
   const { data: counts } = useEngagement(subject);
   const like = useLike(subject);
+  const save = useSaveShort(short);
   const share = useShareShort(short);
   const liked = counts
     ? counts.viewerReaction?.kind === engagement.ReactionKind.LIKE
@@ -249,6 +259,20 @@ function Overlay({ entry }: { entry: FeedEntry }) {
           onPress={() => setComments(true)}
         />
         <Action
+          testID="short-save"
+          label={t(short.viewer?.saved ? "actions.unsave" : "actions.save")}
+          icon={
+            <Bookmark
+              color="white"
+              fill={short.viewer?.saved ? "white" : "transparent"}
+              size={26}
+            />
+          }
+          onPress={() =>
+            void save().catch((error) => Alert.alert(errorMessage(error, { namespace: "shorts" })))
+          }
+        />
+        <Action
           testID="short-share"
           label={t("actions.share")}
           icon={<Share2 color="white" size={28} />}
@@ -267,9 +291,25 @@ function Overlay({ entry }: { entry: FeedEntry }) {
       <View pointerEvents="box-none" className="absolute right-20 bottom-6 left-4 gap-2">
         <View className="flex-row items-center gap-2">
           {entry.friend ? <Avatar user={entry.friend} size="xs" /> : null}
-          <Text className="font-black text-white" numberOfLines={1}>
-            {short.channel?.name}
-          </Text>
+          {channel?.handle ? (
+            <Pressable
+              testID="short-channel"
+              accessibilityRole="link"
+              className="min-w-0 shrink py-1"
+              hitSlop={6}
+              onPress={() =>
+                router.push({ pathname: "/c/[handle]", params: { handle: channel.handle } })
+              }
+            >
+              <Text className="font-black text-white underline" numberOfLines={1}>
+                {channel.name}
+              </Text>
+            </Pressable>
+          ) : (
+            <Text className="font-black text-white" numberOfLines={1}>
+              {channel?.name}
+            </Text>
+          )}
         </View>
         {short.caption ? (
           <Text testID="short-caption" className="text-sm text-white" numberOfLines={3}>
