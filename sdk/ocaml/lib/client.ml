@@ -2,7 +2,7 @@
     the Connect JSON protocol.
 
     Requests and responses are [Yojson.Safe.t] protoJSON values, so every
-    one of the 1154 RPCs is callable without hand-written message types;
+    one of the 1155 RPCs is callable without hand-written message types;
     field shapes are checked against descriptor tables before sending
     (disable with [~validate:false] for a pure pass-through escape hatch).
     Failures raise {!Tokuly_error.Tokuly_error}. *)

@@ -81,14 +81,14 @@ let last_url_body () =
 
 let test_registry () =
   check_int "service count" 123 Services_gen.service_count;
-  check_int "method count" 1154 Services_gen.method_count;
+  check_int "method count" 1155 Services_gen.method_count;
   check_int "registry length" 123 (List.length Services_gen.registry);
   let n_methods =
     List.fold_left
       (fun acc (s : Service_desc.t) -> acc + List.length s.Service_desc.methods)
       0 Services_gen.registry
   in
-  check_int "registry method total" 1154 n_methods;
+  check_int "registry method total" 1155 n_methods;
   let streaming =
     List.concat_map
       (fun (s : Service_desc.t) ->
@@ -125,7 +125,7 @@ let test_registry () =
   in
   check_int "paths all match /Service/Method" 0 (List.length bad);
   (* sha pins generator output to the same descriptors as TS/other SDKs *)
-  check_string "descriptor sha" "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289"
+  check_string "descriptor sha" "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52"
     Services_gen.descriptor_sha256;
   check_string "descriptors sha matches"
     Services_gen.descriptor_sha256 Descriptors_gen.descriptor_sha256;

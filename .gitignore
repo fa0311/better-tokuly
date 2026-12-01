@@ -61,3 +61,6 @@ config/tokuly.toml
 tokuly.example.toml.new
 __pycache__/
 *.pyc
+
+# ocaml / dune (sdk/ocaml)
+_build/
