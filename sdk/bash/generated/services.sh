@@ -3,12 +3,12 @@
 # Source: sdk/catalog/rpcs.json
 # (itself generated from the protobuf FileDescriptorSet; see sdk/ir/generate.py).
 # Regenerate with: python3 sdk/bash/tools/generate.py
-# Descriptor SHA-256: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
+# Descriptor SHA-256: 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d
 
-TOKULY_DESCRIPTOR_SHA256='cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52'
+TOKULY_DESCRIPTOR_SHA256='42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d'
 TOKULY_SDK_BASH_SERVICE_COUNT=123
-TOKULY_SDK_BASH_METHOD_COUNT=1155
-TOKULY_SDK_BASH_UNARY_COUNT=1151
+TOKULY_SDK_BASH_METHOD_COUNT=1156
+TOKULY_SDK_BASH_UNARY_COUNT=1152
 TOKULY_SDK_BASH_STREAMING_COUNT=4
 
 TOKULY_SERVICES=(
@@ -2038,6 +2038,10 @@ TOKULY_METHOD_PATH['tokuly.identity.v1.AccountService/ListConnections']='/tokuly
 TOKULY_METHOD_KIND['tokuly.identity.v1.AccountService/ListConnections']='unary'
 TOKULY_METHOD_REQUEST['tokuly.identity.v1.AccountService/ListConnections']='tokuly.identity.v1.ListConnectionsRequest'
 TOKULY_METHOD_RESPONSE['tokuly.identity.v1.AccountService/ListConnections']='tokuly.identity.v1.ListConnectionsResponse'
+TOKULY_METHOD_PATH['tokuly.identity.v1.AccountService/ListDataExports']='/tokuly.identity.v1.AccountService/ListDataExports'
+TOKULY_METHOD_KIND['tokuly.identity.v1.AccountService/ListDataExports']='unary'
+TOKULY_METHOD_REQUEST['tokuly.identity.v1.AccountService/ListDataExports']='tokuly.identity.v1.ListDataExportsRequest'
+TOKULY_METHOD_RESPONSE['tokuly.identity.v1.AccountService/ListDataExports']='tokuly.identity.v1.ListDataExportsResponse'
 TOKULY_METHOD_PATH['tokuly.identity.v1.AccountService/ListPasskeys']='/tokuly.identity.v1.AccountService/ListPasskeys'
 TOKULY_METHOD_KIND['tokuly.identity.v1.AccountService/ListPasskeys']='unary'
 TOKULY_METHOD_REQUEST['tokuly.identity.v1.AccountService/ListPasskeys']='tokuly.identity.v1.ListPasskeysRequest'
@@ -4817,7 +4821,7 @@ TOKULY_SERVICE_METHODS['tokuly.geo.v1.LocationService']='CreateLiveShare GetGhos
 TOKULY_SERVICE_METHODS['tokuly.geo.v1.PlaceService']='CheckIn CreatePlace DeletePlace DismissPlaceSuggestion GetPlace ListMyPlaces ListPlaceSuggestions ListSavedPlaces ReverseGeocode SavePlace SearchPlaces UnsavePlace UpdatePlace'
 TOKULY_SERVICE_METHODS['tokuly.geo.v1.SafetyService']='CreatePlaceAlert DeletePlaceAlert GetActiveSos ListPlaceAlerts ResolveSos RespondPlaceAlert TriggerSos'
 TOKULY_SERVICE_METHODS['tokuly.geo.v1.TripService']='EndTrip GetDirections GetTrip ListActiveTrips StartTrip'
-TOKULY_SERVICE_METHODS['tokuly.identity.v1.AccountService']='BeginConnection BeginTotpSetup CancelAccountDeletion ChangeEmail ChangePassword DeleteConnection DeletePasskey DisableTotp EnableTotp FinishConnection GetMe GetSettings ListConnections ListPasskeys ListSecurityEvents ListSessions PinSong RecheckProfileLinks RequestAccountDeletion RequestDataExport RevokeSession SetBirthdate SetStatus UpdateProfile UpdateProfileExtras UpdateSettings'
+TOKULY_SERVICE_METHODS['tokuly.identity.v1.AccountService']='BeginConnection BeginTotpSetup CancelAccountDeletion ChangeEmail ChangePassword DeleteConnection DeletePasskey DisableTotp EnableTotp FinishConnection GetMe GetSettings ListConnections ListDataExports ListPasskeys ListSecurityEvents ListSessions PinSong RecheckProfileLinks RequestAccountDeletion RequestDataExport RevokeSession SetBirthdate SetStatus UpdateProfile UpdateProfileExtras UpdateSettings'
 TOKULY_SERVICE_METHODS['tokuly.identity.v1.AuthService']='ApproveDeviceLogin BeginPasskeyRegistration BeginPasskeySignIn CheckHandle CreateWebHandoff FinishPasskeyRegistration FinishPasskeySignIn GetAuthCapabilities GetDeviceLogin ListDeviceAccounts PollDeviceLogin RefreshToken RemoveDeviceAccount RequestEmailVerification RequestPasswordReset ResetPassword SignIn SignOut SignUp StartDeviceLogin SwitchAccount VerifyEmail'
 TOKULY_SERVICE_METHODS['tokuly.identity.v1.ProfileService']='BatchGetUsers GetProfile GetProfileViews ListProfilePrompts RecordProfileView SearchUsers SuggestProfileTags'
 TOKULY_SERVICE_METHODS['tokuly.live.v1.ClipService']='CreateClip DeleteClip GetClip ListClips UpdateClip'
