@@ -1,10 +1,10 @@
 # Generated from sdk/catalog/rpcs.json — DO NOT EDIT BY HAND.
 # Regenerate with: python3 tools/generate-nix.py
-# descriptorSha256: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
+# descriptorSha256: 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d
 {
-  descriptorSha256 = "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52";
+  descriptorSha256 = "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d";
   serviceCount = 123;
-  methodCount = 1155;
+  methodCount = 1156;
   services = {
   "tokuly.admin.v1.AnnouncementService" = {
     domain = "admin";
@@ -5546,6 +5546,17 @@
         serverStreaming = false;
         requestType = "tokuly.identity.v1.ListConnectionsRequest";
         responseType = "tokuly.identity.v1.ListConnectionsResponse";
+        deprecated = false;
+      };
+      "ListDataExports" = {
+        camelName = "listDataExports";
+        fullName = "tokuly.identity.v1.AccountService/ListDataExports";
+        path = "/tokuly.identity.v1.AccountService/ListDataExports";
+        kind = "unary";
+        clientStreaming = false;
+        serverStreaming = false;
+        requestType = "tokuly.identity.v1.ListDataExportsRequest";
+        responseType = "tokuly.identity.v1.ListDataExportsResponse";
         deprecated = false;
       };
       "ListPasskeys" = {
