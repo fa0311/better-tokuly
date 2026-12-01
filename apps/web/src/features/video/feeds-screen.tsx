@@ -19,6 +19,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { CreateMediaMenu } from "#/features/watch/create-media-menu";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -107,6 +108,9 @@ export function FeedsScreen({
       title={t("feeds.title")}
       actions={
         <nav className="flex items-center gap-0.5" aria-label={t("feeds.shortcuts")}>
+          <div className="mr-1">
+            <CreateMediaMenu />
+          </div>
           <HeaderLink
             to="/watch/history"
             label={t("history.title")}
