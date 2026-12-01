@@ -432,7 +432,7 @@ export function NewStreamScreen() {
       {query.isPending ? (
         <PaneSpinner />
       ) : !channel?.summary ? (
-        <NoChannel />
+        <NoChannel resumeCreation />
       ) : (
         <>
           <LiveChannelPicker channels={channels} selectedId={channel.summary.id} />
