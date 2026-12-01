@@ -4,17 +4,17 @@
       *> Generated from compiler-validated descriptors via
       *>   sdk/catalog/rpcs.json (NOT from .proto text).
       *> Generator : sdk/cobol/tools/generate_cobol.py
-      *> Descriptor: cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52
+      *> Descriptor: 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d
       *> Services  : 123
-      *> RPCs      : 1155 (unary 1151, server-streaming 4)
+      *> RPCs      : 1156 (unary 1152, server-streaming 4)
       *>
       *> Full API coverage: every RPC of every service has
       *> one table row. Use TOKULY-LOOKUP to resolve a
       *> (service, method) pair to its Connect path/kind.
       *> ****************************************************
        01 TOKULY-SERVICE-COUNT    PIC 9(4) VALUE 123.
-       01 TOKULY-RPC-COUNT        PIC 9(4) VALUE 1155.
-       01 TOKULY-UNARY-COUNT      PIC 9(4) VALUE 1151.
+       01 TOKULY-RPC-COUNT        PIC 9(4) VALUE 1156.
+       01 TOKULY-UNARY-COUNT      PIC 9(4) VALUE 1152.
        01 TOKULY-STREAM-COUNT     PIC 9(4) VALUE 4.
       *> Service name constants (numbered: COBOL words stay
       *> short and portable across compilers).
@@ -746,6 +746,7 @@
           05 FILLER PIC X(161) VALUE "tokuly.identity.v1.AccountService             |RequestAccountDeletion   |/tokuly.identity.v1.AccountService/RequestAccountDeletion              |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.identity.v1.AccountService             |CancelAccountDeletion    |/tokuly.identity.v1.AccountService/CancelAccountDeletion               |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.identity.v1.AccountService             |RequestDataExport        |/tokuly.identity.v1.AccountService/RequestDataExport                   |unary           ".
+          05 FILLER PIC X(161) VALUE "tokuly.identity.v1.AccountService             |ListDataExports          |/tokuly.identity.v1.AccountService/ListDataExports                     |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.identity.v1.AccountService             |ListConnections          |/tokuly.identity.v1.AccountService/ListConnections                     |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.identity.v1.AccountService             |BeginConnection          |/tokuly.identity.v1.AccountService/BeginConnection                     |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.identity.v1.AccountService             |FinishConnection         |/tokuly.identity.v1.AccountService/FinishConnection                    |unary           ".
@@ -1422,7 +1423,7 @@
           05 FILLER PIC X(161) VALUE "tokuly.wallet.v1.WalletService                |GetSpendingLimit         |/tokuly.wallet.v1.WalletService/GetSpendingLimit                       |unary           ".
           05 FILLER PIC X(161) VALUE "tokuly.wallet.v1.WalletService                |SetSpendingLimit         |/tokuly.wallet.v1.WalletService/SetSpendingLimit                       |unary           ".
        01 TOKULY-RPC-TABLE REDEFINES TOKULY-RPC-RAW.
-          05 TOKULY-RPC-ENTRY OCCURS 1155 TIMES
+          05 TOKULY-RPC-ENTRY OCCURS 1156 TIMES
              INDEXED BY TOKULY-RPC-IDX.
              10 TOKULY-ROW-SERVICE  PIC X(46).
              10 FILLER              PIC X(1).
