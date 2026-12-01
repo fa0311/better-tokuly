@@ -1,6 +1,6 @@
 # GENERATED — do not edit by hand.
-# Source: sdk/catalog/rpcs.json (descriptor sha256 cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52).
-# Regenerate: python3 tools/generate.py (services=123 methods=1155).
+# Source: sdk/catalog/rpcs.json (descriptor sha256 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d).
+# Regenerate: python3 tools/generate.py (services=123 methods=1156).
 
 # Service Connect paths. Usage: echo $TOKULY_SVC_<...> (see manifest for names).
 function __tokuly_service_path --argument-names service
@@ -1205,6 +1205,8 @@ function __tokuly_method_kind --argument-names service method
         case "tokuly.identity.v1.AccountService/GetSettings"
             echo unary
         case "tokuly.identity.v1.AccountService/ListConnections"
+            echo unary
+        case "tokuly.identity.v1.AccountService/ListDataExports"
             echo unary
         case "tokuly.identity.v1.AccountService/ListPasskeys"
             echo unary
@@ -2575,7 +2577,7 @@ end
 
 # Number of known RPCs (unary + server-streaming).
 function tokuly-service-count
-    echo 1155
+    echo 1156
 end
 
 function tokuly-list-services
@@ -2815,7 +2817,7 @@ function tokuly-list-methods --argument-names service
         case tokuly.geo.v1.TripService
             for m in EndTrip GetDirections GetTrip ListActiveTrips StartTrip; echo $m; end
         case tokuly.identity.v1.AccountService
-            for m in BeginConnection BeginTotpSetup CancelAccountDeletion ChangeEmail ChangePassword DeleteConnection DeletePasskey DisableTotp EnableTotp FinishConnection GetMe GetSettings ListConnections ListPasskeys ListSecurityEvents ListSessions PinSong RecheckProfileLinks RequestAccountDeletion RequestDataExport RevokeSession SetBirthdate SetStatus UpdateProfile UpdateProfileExtras UpdateSettings; echo $m; end
+            for m in BeginConnection BeginTotpSetup CancelAccountDeletion ChangeEmail ChangePassword DeleteConnection DeletePasskey DisableTotp EnableTotp FinishConnection GetMe GetSettings ListConnections ListDataExports ListPasskeys ListSecurityEvents ListSessions PinSong RecheckProfileLinks RequestAccountDeletion RequestDataExport RevokeSession SetBirthdate SetStatus UpdateProfile UpdateProfileExtras UpdateSettings; echo $m; end
         case tokuly.identity.v1.AuthService
             for m in ApproveDeviceLogin BeginPasskeyRegistration BeginPasskeySignIn CheckHandle CreateWebHandoff FinishPasskeyRegistration FinishPasskeySignIn GetAuthCapabilities GetDeviceLogin ListDeviceAccounts PollDeviceLogin RefreshToken RemoveDeviceAccount RequestEmailVerification RequestPasswordReset ResetPassword SignIn SignOut SignUp StartDeviceLogin SwitchAccount VerifyEmail; echo $m; end
         case tokuly.identity.v1.ProfileService

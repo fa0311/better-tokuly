@@ -1,6 +1,6 @@
 # GENERATED — do not edit by hand.
-# Source: sdk/catalog/rpcs.json (descriptor sha256 cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52).
-# Regenerate: python3 tools/generate.py (services=123 methods=1155).
+# Source: sdk/catalog/rpcs.json (descriptor sha256 42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d).
+# Regenerate: python3 tools/generate.py (services=123 methods=1156).
 
 # Thin wrappers: tokuly-<service-kebab>-<method-kebab> [--body JSON] [flags...].
 # Unary wrappers call tokuly-rpc; server-streaming wrappers call tokuly-rpc-stream.
@@ -1426,6 +1426,9 @@ function tokuly-identity-v1-account-service-get-settings --description 'tokuly.i
 end
 function tokuly-identity-v1-account-service-list-connections --description 'tokuly.identity.v1.AccountService/ListConnections (unary)'
     tokuly-rpc tokuly.identity.v1.AccountService ListConnections $argv
+end
+function tokuly-identity-v1-account-service-list-data-exports --description 'tokuly.identity.v1.AccountService/ListDataExports (unary)'
+    tokuly-rpc tokuly.identity.v1.AccountService ListDataExports $argv
 end
 function tokuly-identity-v1-account-service-list-passkeys --description 'tokuly.identity.v1.AccountService/ListPasskeys (unary)'
     tokuly-rpc tokuly.identity.v1.AccountService ListPasskeys $argv
