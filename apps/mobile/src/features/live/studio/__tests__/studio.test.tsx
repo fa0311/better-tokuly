@@ -99,7 +99,7 @@ function account(
       listChatMessages: async () => ({ messages: [] }),
       listBlockedUsers: async () => ({ users: [] }),
       getGiftTiers: async () => ({ tiers: [] }),
-      listMyChannels: async () => ({ channels }),
+      listMyChannels: async () => ({ channels: [...channels] }),
       createStream: async (request: live.CreateStreamRequest) => {
         created.push(request);
         calls.push(`${name}:create`);
