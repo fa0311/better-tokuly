@@ -14680,6 +14680,20 @@ class AccountServiceClient(ServiceClientBase):
             headers=headers,
         )
 
+    def list_data_exports(
+        self,
+        request: _pb_tokuly_identity_v1_identity_pb2.ListDataExportsRequest | Mapping[str, Any],
+        *,
+        timeout: float | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> _pb_tokuly_identity_v1_identity_pb2.ListDataExportsResponse:
+        """Call ``ListDataExports`` (``/tokuly.identity.v1.AccountService/ListDataExports``)."""
+        return self._unary(
+            'ListDataExports', request, _pb_tokuly_identity_v1_identity_pb2.ListDataExportsRequest, _pb_tokuly_identity_v1_identity_pb2.ListDataExportsResponse,
+            timeout=timeout,
+            headers=headers,
+        )
+
     def list_connections(
         self,
         request: _pb_tokuly_identity_v1_identity_pb2.ListConnectionsRequest | Mapping[str, Any],
@@ -15051,6 +15065,20 @@ class AsyncAccountServiceClient(AsyncServiceClientBase):
         """Call ``RequestDataExport`` (``/tokuly.identity.v1.AccountService/RequestDataExport``)."""
         return await self._unary(
             'RequestDataExport', request, _pb_tokuly_identity_v1_identity_pb2.RequestDataExportRequest, _pb_tokuly_identity_v1_identity_pb2.RequestDataExportResponse,
+            timeout=timeout,
+            headers=headers,
+        )
+
+    async def list_data_exports(
+        self,
+        request: _pb_tokuly_identity_v1_identity_pb2.ListDataExportsRequest | Mapping[str, Any],
+        *,
+        timeout: float | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> _pb_tokuly_identity_v1_identity_pb2.ListDataExportsResponse:
+        """Call ``ListDataExports`` (``/tokuly.identity.v1.AccountService/ListDataExports``)."""
+        return await self._unary(
+            'ListDataExports', request, _pb_tokuly_identity_v1_identity_pb2.ListDataExportsRequest, _pb_tokuly_identity_v1_identity_pb2.ListDataExportsResponse,
             timeout=timeout,
             headers=headers,
         )

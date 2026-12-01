@@ -8,10 +8,10 @@ changes instead of hand-editing this file.
 from __future__ import annotations
 
 
-DESCRIPTOR_SHA256 = 'cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52'
+DESCRIPTOR_SHA256 = '42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d'
 
 SERVICE_COUNT = 123
-METHOD_COUNT = 1155
+METHOD_COUNT = 1156
 
 SERVICES = {
     'tokuly.admin.v1.AnnouncementService': {
@@ -7650,6 +7650,21 @@ SERVICES = {
                 'request_class': 'RequestDataExportRequest',
                 'response_module': 'tokuly.identity.v1.identity_pb2',
                 'response_class': 'RequestDataExportResponse',
+                'deprecated': False,
+            },
+            'ListDataExports': {
+                'snake': 'list_data_exports',
+                'camel': 'listDataExports',
+                'path': '/tokuly.identity.v1.AccountService/ListDataExports',
+                'kind': 'unary',
+                'server_streaming': False,
+                'client_streaming': False,
+                'request_type': 'tokuly.identity.v1.ListDataExportsRequest',
+                'response_type': 'tokuly.identity.v1.ListDataExportsResponse',
+                'request_module': 'tokuly.identity.v1.identity_pb2',
+                'request_class': 'ListDataExportsRequest',
+                'response_module': 'tokuly.identity.v1.identity_pb2',
+                'response_class': 'ListDataExportsResponse',
                 'deprecated': False,
             },
             'ListConnections': {
