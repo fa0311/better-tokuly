@@ -181,7 +181,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
     <>
       <IconButton
         testID="list-menu"
-        label={t("list.edit")}
+        label={t("common:actions.more")}
         icon={<MoreHorizontal size={20} color={colors.ink} />}
         onPress={() => setOpen(true)}
       />

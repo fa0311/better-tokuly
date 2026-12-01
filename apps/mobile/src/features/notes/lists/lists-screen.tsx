@@ -130,7 +130,7 @@ function PagedLists({
           loading={query.isFetchingNextPage}
           onPress={() => void query.fetchNextPage()}
         >
-          {t("mobile:ask.more")}
+          {t("common:actions.more")}
         </Button>
       )}
     </>
