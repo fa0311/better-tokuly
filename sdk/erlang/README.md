@@ -147,7 +147,8 @@ vectors of `sdk/contract/cases.json` (no real credentials needed). Coverage:
 - non-JSON gateway error status plus raw-body preservation
 - server-streaming data frame / end frame / error end frame (including an
   incremental decode test feeding one byte at a time)
-- catalog counts (123/1156) and the presence of every service wrapper module
+- catalog counts match `sdk/catalog/rpcs.json`, and every service has a
+  generated wrapper module exposing every RPC
 
 ## Limitations
 

@@ -19,8 +19,8 @@ test: compile
 	  'case eunit:test([$(EUNIT_MODS)], [verbose]) of ok -> halt(0); _ -> halt(1) end'
 
 # Regenerate the committed modules from sdk/ir + sdk/catalog after proto
-# changes (123 services / 1156 RPCs). The generated files are committed so
-# the SDK builds offline; CI runs `make check` and fails on drift.
+# changes. The generated files are committed so the SDK builds offline;
+# CI runs `make check` and fails on drift.
 generate:
 	python3 tools/generate_erlang.py
 

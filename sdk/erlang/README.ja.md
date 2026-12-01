@@ -141,7 +141,7 @@ in-process HTTP mock です（外部認証情報不要）。カバー内容:
 - 非 JSON gateway error の status + raw body 保持
 - server-streaming の data frame / end frame / error end frame
   （1 byte ずつ feed する incremental decode test を含む）
-- catalog 件数（123/1156）と全 service wrapper module の存在
+- catalog 件数が `sdk/catalog/rpcs.json` と一致することと、全 service wrapper module の存在
 
 ## 制約・Tier 注記
 

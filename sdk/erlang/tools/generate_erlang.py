@@ -8,7 +8,7 @@ Reads (source of truth: protobuf FileDescriptorSet, never .proto text):
 Writes (into sdk/erlang/src, committed):
   tokuly_catalog.erl     -- service/RPC index: names, paths, kinds, I/O types
   tokuly_types.erl       -- message field tables + enum tables for validation
-  tokuly_svc_*.erl       -- one idiomatic wrapper module per service (123)
+  tokuly_svc_*.erl       -- one idiomatic wrapper module per service
 
 Reproducible: output depends only on the IR/catalog inputs. Hand-written
 runtime lives in tokuly_client/tokuly_connect/tokuly_json/tokuly_proto/
