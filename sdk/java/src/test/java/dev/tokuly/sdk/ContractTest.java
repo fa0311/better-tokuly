@@ -113,7 +113,7 @@ public class ContractTest {
                         .setDeviceId("device-1")
                         .setLocale("ja-JP")
                         .setTimeZone("Asia/Tokyo"))
-                .setAddAccount(false)
+                .setAddAccount(true)
                 .build();
         Identity.AuthResponse res = auth.signIn(request);
         assertEquals("access-token", res.getAccessToken());
@@ -123,7 +123,7 @@ public class ContractTest {
 
         String raw = mock.lastRequest().bodyText();
         for (String fragment : List.of("deviceName", "appVersion", "deviceId",
-                "timeZone", "addAccount", "PLATFORM_ANDROID", "\"identifier\":\"alice\"")) {
+                "timeZone", "\"addAccount\":true", "PLATFORM_ANDROID", "\"identifier\":\"alice\"")) {
             assertTrue("missing protoJSON fragment: " + fragment + " in " + raw,
                     raw.contains(fragment));
         }
@@ -350,7 +350,9 @@ public class ContractTest {
 
     @Test
     public void registryCoversWholeApiSurface() {
-        assertEquals(1154, ServiceRegistry.all().size());
+        // Must match sdk/catalog/rpcs.json (methodCount) and sdk/ir/api.json
+        // (rpcCount); tools/generate.py fails the build on any drift.
+        assertEquals(1156, ServiceRegistry.all().size());
         long services = ServiceRegistry.all().values().stream()
                 .map(m -> m.service).distinct().count();
         assertEquals(123, services);

@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-java: ${{ steps.filter.outputs.sdk-java }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -143,6 +144,13 @@ jobs:
               - '.github/**'
             sdk:
               - 'sdk/**'
+              - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-java:
+              - 'sdk/java/**'
+              - 'sdk/contract/**'
+              - 'sdk/catalog/**'
+              - 'sdk/ir/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -649,6 +657,35 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-java:
+    name: "SDK: Java client"
+    needs: changes
+    if: needs.changes.outputs.sdk-java == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      # The generator's only third-party module (parses descriptors.bin).
+      - run: pip install "protobuf==7.36.2"
+      # Fast drift gate: IR/catalog/contract consistency, no protoc needed.
+      # The full generation (which needs protoc) runs inside build.sh.
+      - name: Drift checks
+        run: python3 sdk/java/tools/generate.py --check
+      # Regenerates every source from the current catalog/IR (nothing
+      # generated is committed), compiles, runs the Java contract tests
+      # mirroring sdk/contract/cases.json, and the offline example.
+      - name: Build, contract tests, example
+        run: sdk/java/build.sh
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

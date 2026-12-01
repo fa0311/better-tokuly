@@ -7,6 +7,8 @@ hand-written sources.
 - `tools/thirdparty/buf/validate/validate.proto`
   - Upstream: https://github.com/bufbuild/protovalidate
     (`proto/protovalidate/buf/validate/validate.proto`)
+  - Licence: Apache License 2.0, copyright 2023-2026 Buf Technologies, Inc.
+    (see the file header). The SDK README lists this licence as well.
   - Role: satisfies the `import "buf/validate/validate.proto"` statements in
     `proto/tokuly/*` when running `protoc --java_out`. The Java SDK does not
     evaluate validation rules at runtime; the import only needs to resolve

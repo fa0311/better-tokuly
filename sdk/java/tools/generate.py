@@ -7,16 +7,24 @@ Source of truth: the compiler-validated ``sdk/ir/descriptors.bin``
 Steps:
   1. Load ``descriptors.bin`` and cross-check service/RPC counts against
      ``sdk/ir/api.json`` and ``sdk/catalog/rpcs.json`` (fails on drift).
-  2. Run ``protoc --java_out`` for the Tokuly protos (+ the vendored
+  2. Check that every RPC path used by ``sdk/contract/cases.json`` exists
+     in the descriptors (fails on drift).
+  3. Run ``protoc --java_out`` for the Tokuly protos (+ the vendored
      ``buf/validate`` dependency) into ``src/main/java``.
-  3. Emit one typed client class per service (123 services / 1154 RPCs)
-     into ``dev.tokuly.sdk.client.*``.
-  4. Emit ``dev.tokuly.sdk.ServiceRegistry`` referencing every
+  4. Emit one typed client class per service into
+     ``dev.tokuly.sdk.client.*``.
+  5. Emit ``dev.tokuly.sdk.ServiceRegistry`` referencing every
      request/response message type, so ``javac`` itself proves that the
      whole API surface resolves to real generated protobuf types.
 
+The generated sources are NOT committed: ``mvn package`` and ``build.sh``
+run this script first (see the SDK README). ``--check`` performs only the
+drift checks (steps 1-2) and writes nothing, for fast CI gating without a
+protoc installation.
+
 Usage:
   python3 tools/generate.py [--protoc protoc] [--wkt-include DIR]
+  python3 tools/generate.py --check
 """
 
 from __future__ import annotations
@@ -197,6 +205,23 @@ def check_catalog_counts(services: dict[str, ServiceDef],
     return n_services, n_rpcs
 
 
+def check_contract_cases(services: dict[str, ServiceDef], repo_root: str) -> int:
+    """Every RPC path used by sdk/contract/cases.json must exist in the IR."""
+    cases_path = os.path.join(repo_root, "sdk", "contract", "cases.json")
+    with open(cases_path, encoding="utf-8") as fh:
+        document = json.load(fh)
+    known = {m.path for s in services.values() for m in s.methods}
+    missing = []
+    for case in document.get("cases", []):
+        path = (case.get("request") or {}).get("path")
+        if path and path not in known:
+            missing.append(f'{case.get("id")}: {path}')
+    if missing:
+        raise SystemExit("contract cases reference unknown RPC paths:\n  "
+                         + "\n  ".join(missing))
+    return len(document.get("cases", []))
+
+
 def java_method_name(camel: str, used: set[str]) -> str:
     name = camel
     if name in JAVA_KEYWORDS or name.lower() in OBJECT_METHODS:
@@ -360,7 +385,25 @@ __BODY__
     return path
 
 
+def check_protoc_version(protoc: str) -> None:
+    """protoc 29+ is required: the protos use features older releases reject."""
+    try:
+        out = subprocess.run([protoc, "--version"], check=True,
+                             capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f"cannot run protoc ({protoc!r}): {exc}") from exc
+    major = None
+    for token in out.replace(".", " ").split():
+        if token.isdigit():
+            major = int(token)
+            break
+    if major is None or major < 29:
+        raise SystemExit(f"protoc 29+ is required, found: {out!r}")
+    print(f"protoc: {out}")
+
+
 def run_protoc(args: argparse.Namespace, sdk_dir: str) -> None:
+    check_protoc_version(args.protoc)
     proto_dir = os.path.join(args.repo_root, "proto")
     thirdparty = os.path.join(sdk_dir, "tools", "thirdparty")
     inputs: list[str] = []
@@ -386,6 +429,8 @@ def main() -> None:
                     help="directory containing google/protobuf/*.proto (default: <protoc-dir>/../include)")
     ap.add_argument("--skip-protoc", action="store_true",
                     help="only emit service clients/registry from descriptors.bin")
+    ap.add_argument("--check", action="store_true",
+                    help="only run the IR/catalog/contract drift checks; write nothing")
     args = ap.parse_args()
 
     sdk_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -403,6 +448,14 @@ def main() -> None:
     fds = load_descriptor_set(descriptors)
     message_types, services = build_maps(fds)
     n_services, n_rpcs = check_catalog_counts(services, api_json, rpcs_json)
+    n_cases = check_contract_cases(services, args.repo_root)
+    n_streaming = sum(1 for s in services.values() for m in s.methods if m.server_streaming)
+    print(f"coverage: {n_services} services / {n_rpcs} rpcs "
+          f"({n_streaming} server-streaming); contract cases: {n_cases}")
+
+    if args.check:
+        print("drift checks passed; nothing written")
+        return
 
     if not args.skip_protoc:
         run_protoc(args, sdk_dir)
