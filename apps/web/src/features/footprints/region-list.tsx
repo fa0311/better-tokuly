@@ -36,7 +36,7 @@ export function RegionList({
 
   return (
     <section aria-label={t("regions.title")}>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-black">{t("regions.title")}</h2>
         {admin1.length > 0 && countries.length > 0 && (
           <Tabs<Kind>
