@@ -13,7 +13,7 @@ require_relative "tokuly/generated/services_registry"
 
 # Tokuly Ruby SDK — Tier 1 typed client for the Tokuly Connect API.
 #
-# All 123 services / 1154 RPCs are available as typed clients backed by
+# All 123 services / 1155 RPCs are available as typed clients backed by
 # `google-protobuf` message classes built from the compiler-validated
 # descriptor set (`Tokuly::Generated::DESCRIPTOR_SHA256`).
 module Tokuly

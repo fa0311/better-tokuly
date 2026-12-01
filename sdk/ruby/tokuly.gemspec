@@ -7,7 +7,7 @@ Gem::Specification.new do |spec|
   spec.version = Tokuly::VERSION
   spec.authors = ["Tokuly"]
   spec.summary = "Typed Ruby SDK for the Tokuly Connect API"
-  spec.description = "Tier 1 typed Ruby client for the Tokuly API: 123 services / 1154 RPCs " \
+  spec.description = "Tier 1 typed Ruby client for the Tokuly API: 123 services / 1155 RPCs " \
                      "backed by google-protobuf message classes, Connect unary + server-streaming transport."
   spec.homepage = "https://github.com/tokuly/tokuly"
   spec.license = "MIT"
@@ -15,7 +15,7 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir["lib/**/*.rb", "lib/**/*.bin", "codegen/**/*.rb",
                    "examples/**/*.rb", "test/**/*.rb",
-                   "README.md", "AGENT_RESULT.md", "Rakefile"]
+                   "README.md", "README.ja.md", "Rakefile"]
   spec.require_paths = ["lib"]
 
   spec.add_dependency "google-protobuf", ">= 3.24", "< 5"
