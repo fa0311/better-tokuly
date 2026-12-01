@@ -243,7 +243,7 @@ function HeaderLink({
       to={to}
       aria-label={label}
       title={label}
-      className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
+      className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink sm:size-10"
     >
       {icon}
     </Link>
