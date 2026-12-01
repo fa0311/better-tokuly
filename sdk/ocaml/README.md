@@ -1,7 +1,8 @@
 # Tokuly OCaml SDK
 
 An OCaml client for the Tokuly API (**Tier 2: generated dynamic SDK**).
-It covers all 123 services / 1155 RPCs with code generated from the
+It covers the whole API surface (currently 123 services / 1156 RPCs, see
+`sdk/catalog/rpcs.json`) with code generated from the
 compiler-validated descriptors. Messages are protoJSON values
 (`Yojson.Safe.t`), validated before sending against field tables derived
 from `sdk/ir/api.json`.
@@ -26,8 +27,12 @@ Japanese documentation is in [`README.ja.md`](README.ja.md).
 
 ## Requirements
 
-- OCaml >= 4.13, dune >= 2.9, `yojson` >= 1.7 (Debian/Ubuntu: `ocaml dune
-  libyojson-ocaml-dev ocaml-findlib`)
+- OCaml >= 4.13, dune >= 2.9, `yojson` >= 1.7
+  - via opam (same as CI): `opam install -y dune ocamlfind yojson`
+    (CI uses `ocaml/setup-ocaml` pinned plus this install line; see
+    `.github/workflows/sdk-ocaml.yml`)
+  - or via apt on Debian/Ubuntu where available: `ocaml dune
+    libyojson-ocaml-dev ocaml-findlib`
 - Python 3 (stdlib only) for the generator and test runner
 
 ## Install / build / test

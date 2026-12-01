@@ -1,7 +1,7 @@
 # Tokuly OCaml SDK (日本語)
 
 Tokuly API のための OCaml クライアント (**Tier 2: generated dynamic SDK**)。
-全 123 service / 1155 RPC を、compiler-validated な descriptor 由来の生成コードで
+API 全体 (現行 123 service / 1156 RPC、`sdk/catalog/rpcs.json` 参照) を、compiler-validated な descriptor 由来の生成コードで
 カバーします。メッセージ型は `Yojson.Safe.t` の protoJSON 値として扱い、送信前に
 `sdk/ir/api.json` 由来のフィールド表で検証します。
 
@@ -25,8 +25,12 @@ Tokuly API のための OCaml クライアント (**Tier 2: generated dynamic SD
 
 ## 必要条件
 
-- OCaml >= 4.13、dune >= 2.9、`yojson` >= 1.7 (Debian/Ubuntu: `ocaml dune
-  libyojson-ocaml-dev ocaml-findlib`)
+- OCaml >= 4.13、dune >= 2.9、`yojson` >= 1.7
+  - opam 経由 (CI と同一): `opam install -y dune ocamlfind yojson`
+    (CI は pin 済みの `ocaml/setup-ocaml` を使用。
+    `.github/workflows/sdk-ocaml.yml` 参照)
+  - または Debian/Ubuntu の apt が利用できる場合: `ocaml dune
+    libyojson-ocaml-dev ocaml-findlib`
 - 生成スクリプトとテスト実行には Python 3 (標準ライブラリのみ)
 
 ## インストール / ビルド / テスト
