@@ -48,13 +48,14 @@ const tokyo = create(geo.RegionSchema, {
 /**
  * One account's footprint service; `switchOnSeen` lets another account take
  * over while the recap is marked seen, `boardDown` fails the ranking,
- * `cellsWithheld` keeps the cells from this viewer.
+ * `cellsWithheld` keeps the cells from this viewer, `statsWithheld` the numbers too.
  */
 function footprintsOf({
   cells = 125,
   switchOnSeen = false,
   boardDown = false,
   cellsWithheld = false,
+  statsWithheld = false,
 } = {}) {
   let switched = false;
   let seen = false;
@@ -63,6 +64,7 @@ function footprintsOf({
     service: () => ({
       getStats: async (request: unknown) => {
         asked.push(request);
+        if (statsWithheld) throw new ConnectError("footprints are private", Code.PermissionDenied);
         return create(geo.GetFootprintStatsResponseSchema, {
           totalCellCount: BigInt(cells),
           countryCount: 1,
@@ -215,6 +217,16 @@ describe("a friend who keeps their cells", () => {
     await show(<FootprintsScreen userId="u2" />);
     expect(await screen.findByText("125 マス開拓中!")).toBeTruthy();
     await waitFor(() => expect(screen.queryByTestId("footprint-map")).toBeNull());
+  });
+});
+
+describe("a friend who keeps their footprints", () => {
+  it("says they are secret, not that there are none", async () => {
+    footprintsOf({ statsWithheld: true });
+    await show(<FootprintsScreen userId="u2" />);
+    expect(await screen.findByText("みおのあしあとはひみつ")).toBeTruthy();
+    expect(screen.queryByText("みおのあしあとはまだないみたい")).toBeNull();
+    expect(screen.queryByTestId("footprint-map")).toBeNull();
   });
 });
 

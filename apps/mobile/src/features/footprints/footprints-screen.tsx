@@ -161,9 +161,12 @@ function FriendFootprints({ userId }: { userId: string }) {
             <Text numberOfLines={1} className="text-lg font-black text-ink">
               {t("friend.title", { name })}
             </Text>
-            <Text className="text-sm font-bold text-ink-soft">
-              {total > 0 ? t("friend.summary", { count: total }) : t("friend.none", { name })}
-            </Text>
+            {/* Kept from this viewer, their numbers are not "none": the card below says why. */}
+            {!withheld && (
+              <Text className="text-sm font-bold text-ink-soft">
+                {total > 0 ? t("friend.summary", { count: total }) : t("friend.none", { name })}
+              </Text>
+            )}
             {total > 0 && (
               <Text className="text-xs font-bold text-ink-faint">
                 Lv.{explorerLevel(total).level} {t(`titles.${explorerLevel(total).title}`)}・
