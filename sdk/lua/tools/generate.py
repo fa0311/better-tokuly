@@ -6,7 +6,7 @@ Reads (source of truth, compiler-validated - never .proto text):
   sdk/catalog/rpcs.json    service/RPC index
 
 Writes (generated - do not hand-edit):
-  sdk/lua/src/tokuly/catalog.lua   123 services / 1154 RPCs with paths and kinds
+  sdk/lua/src/tokuly/catalog.lua   service/RPC index with paths and kinds
   sdk/lua/src/tokuly/schema.lua    trimmed message/enum schema for validation
 
 Usage:

@@ -2,7 +2,7 @@
 --
 -- Tier 2 generated dynamic SDK: every service/method comes from the
 -- generated catalog (sdk/ir + sdk/catalog derived, 123 services /
--- 1154 RPCs) - no hand-written method names. Request shapes are validated
+-- 1155 RPCs) - no hand-written method names. Request shapes are validated
 -- against the generated descriptor schema (protojson); responses are
 -- protoJSON tables.
 --

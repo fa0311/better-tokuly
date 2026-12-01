@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-lua: ${{ steps.filter.outputs.sdk-lua }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -144,6 +145,15 @@ jobs:
             sdk:
               - 'sdk/**'
               - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-lua:
+              - 'sdk/lua/**'
+              - 'sdk/ir/**'
+              - 'sdk/catalog/**'
+              - 'sdk/contract/**'
+              - 'proto/**'
+              - 'buf.yaml'
+              - 'buf.lock'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
             # the Dockerfiles and their contexts, the toolchain, the lock files, what only an image copies.
@@ -649,6 +659,29 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-lua:
+    name: "SDK: Lua"
+    needs: changes
+    if: needs.changes.outputs.sdk-lua == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Lua
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.4
+      # The generated catalog/schema are committed (the rock installs with Lua
+      # alone), so CI proves they match sdk/ir + sdk/catalog instead of
+      # regenerating silently, like the TypeScript drift check above.
+      - name: Generated files are current
+        run: python3 sdk/lua/tools/generate.py --check
+      # The in-process contract suite replays every vector in
+      # sdk/contract/cases.json against the Lua client.
+      - name: Unit and contract tests
+        working-directory: sdk/lua
+        run: lua5.4 spec/run.lua
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

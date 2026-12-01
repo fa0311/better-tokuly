@@ -11,7 +11,7 @@ description = {
   summary = "Tokuly API client for Lua (Connect JSON, generated coverage)",
   detailed = [[
     Idiomatic Lua client for the public Tokuly API. Covers all services and
-    RPCs from the protobuf-derived catalog (123 services / 1154 RPCs),
+    RPCs from the protobuf-derived catalog (123 services / 1155 RPCs),
     validates requests against the generated descriptor schema, speaks
     Connect JSON unary + server-streaming, and preserves Connect error
     code/message/details plus the x-tokuly-error reason.

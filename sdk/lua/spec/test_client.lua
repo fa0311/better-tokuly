@@ -281,7 +281,7 @@ do
   for _, entry in ipairs(tokuly.catalog.services) do
     total_methods = total_methods + #entry.methods
   end
-  check_equal(total_methods, 1154, "1154 RPCs")
+  check_equal(total_methods, 1155, "1155 RPCs")
   local kinds = require("tokuly.services").kinds("tokuly.geo.v1.LocationService")
   check_equal(kinds.server_streaming, 2, "geo has 2 streams")
 end
