@@ -1,6 +1,11 @@
 import { FlashList } from "@shopify/flash-list";
-import { video } from "@tokuly/api";
-import { formatCount, STUDIO_FILTERS, type StudioFilter } from "@tokuly/core/video";
+import { common, video } from "@tokuly/api";
+import {
+  formatCount,
+  STUDIO_FILTERS,
+  type StudioFilter,
+  VIDEO_VISIBILITIES,
+} from "@tokuly/core/video";
 import { router } from "expo-router";
 import { Eye, Plus, Upload } from "lucide-react-native";
 import { useState } from "react";
@@ -171,6 +176,8 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
   const { t, i18n } = useTranslation("video");
   const [filter, setFilter] = useState<StudioFilter>("all");
   const [menuFor, setMenuFor] = useState<video.VideoSummary | null>(null);
+  /** The video being published: for whom is asked first. */
+  const [publishing, setPublishing] = useState<video.VideoSummary | null>(null);
   const list = useStudioVideos(channelId, filter);
   const actions = useStudioActions();
   const videos = studioVideos(list.data);
@@ -200,20 +207,24 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       onPress: () =>
         router.push({ pathname: "/watch/[videoId]", params: { videoId: summary.shortId } }),
     },
-    summary.status === VideoStatus.DRAFT
-      ? {
-          key: "publish",
-          label: t("studio.publish.now"),
-          onPress: () => {
-            if (summary.processing !== ProcessingState.FAILED)
-              void actions.publish(summary.id).catch(alertError);
+    ...(summary.status !== VideoStatus.DRAFT
+      ? [
+          {
+            key: "unpublish",
+            label: t("studio.publish.unpublish"),
+            onPress: () => void actions.unpublish(summary.id).catch(alertError),
           },
-        }
-      : {
-          key: "unpublish",
-          label: t("studio.publish.unpublish"),
-          onPress: () => void actions.unpublish(summary.id).catch(alertError),
-        },
+        ]
+      : // A video that failed processing cannot be published.
+        summary.processing === ProcessingState.FAILED
+        ? []
+        : [
+            {
+              key: "publish",
+              label: t("studio.publish.now"),
+              onPress: () => setPublishing(summary),
+            },
+          ]),
     {
       key: "delete",
       label: t("actions.delete"),
@@ -299,6 +310,20 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
             </Pressable>
           </View>
         )}
+      />
+      <ActionSheet
+        visible={publishing !== null}
+        title={t("studio.editor.audience")}
+        actions={VIDEO_VISIBILITIES
+          // A circle needs one chosen: that is the editor's.
+          .filter((option) => option.value !== common.Visibility.CIRCLE)
+          .map((option) => ({
+            key: option.key,
+            label: t(`visibility.${option.key}`),
+            onPress: () =>
+              publishing && void actions.publish(publishing.id, option.value).catch(alertError),
+          }))}
+        onClose={() => setPublishing(null)}
       />
       <ActionSheet
         visible={menuFor !== null}

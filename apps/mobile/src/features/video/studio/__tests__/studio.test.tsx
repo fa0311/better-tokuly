@@ -174,8 +174,14 @@ describe("the studio", () => {
     await show(<StudioScreen />);
     await fireEvent.press(await screen.findByTestId("studio-menu-s1"));
     await fireEvent.press(await screen.findByTestId("sheet-publish"));
+    // For whom is asked: a draft is private until then.
+    expect(written).toHaveLength(0);
+    await fireEvent.press(await screen.findByTestId("sheet-friends"));
     await waitFor(() => expect(written).toHaveLength(1));
-    expect(written[0]).toMatchObject({ name: "publish", request: { videoId: "v1" } });
+    expect(written[0]).toMatchObject({
+      name: "publish",
+      request: { videoId: "v1", visibility: common.Visibility.FRIENDS },
+    });
   });
 
   it("deletes a video after asking", async () => {
@@ -195,6 +201,7 @@ describe("the studio", () => {
     await show(<StudioScreen />);
     await fireEvent.press(await screen.findByTestId("studio-menu-s1"));
     await fireEvent.press(await screen.findByTestId("sheet-publish"));
+    await fireEvent.press(await screen.findByTestId("sheet-public"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(Alert.alert).not.toHaveBeenCalled();
   });
