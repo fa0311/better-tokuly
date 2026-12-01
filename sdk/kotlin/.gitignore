@@ -1,0 +1,8 @@
+# JVM build outputs, fetched dependencies and toolchains. Nothing here is
+# committed except through the documented codegen scripts.
+build/
+.deps/
+.toolchain/
+.gradle/
+out/
+*.class
