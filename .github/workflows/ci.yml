@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-python: ${{ steps.filter.outputs.sdk-python }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -143,6 +144,10 @@ jobs:
               - '.github/**'
             sdk:
               - 'sdk/**'
+              - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-python:
+              - 'sdk/python/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -649,6 +654,40 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-python:
+    name: "SDK: Python"
+    needs: changes
+    if: needs.changes.outputs.sdk-python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
+        with:
+          setup_only: true
+      - name: Pinned codegen toolchain
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pyvenv"
+          echo "$RUNNER_TEMP/pyvenv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/pyvenv/bin/pip" install --quiet 'protobuf>=4.25' 'grpcio-tools==1.86.0'
+      # The SDK's generated modules are committed (see sdk/python/README.md):
+      # regenerate them exactly as tools/regen_proto.sh does and fail on drift.
+      - run: tools/regen_proto.sh
+        working-directory: sdk/python
+      - run: git diff --exit-code -- sdk/python
+      # The contract suite replays sdk/contract/cases.json through an
+      # in-process mock in both binary and JSON framings; no credentials needed.
+      # Coverage asserts every catalog service/RPC is exposed, and --check
+      # guards the catalog-derived clients once more.
+      - run: python3 tools/gen_clients.py --check
+        working-directory: sdk/python
+      - run: PYTHONPATH=src python3 -m unittest discover -s tests
+        working-directory: sdk/python
+      - run: python3 examples/quickstart.py
+        working-directory: sdk/python
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

@@ -8,10 +8,10 @@ changes instead of hand-editing this file.
 from __future__ import annotations
 
 
-DESCRIPTOR_SHA256 = 'fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289'
+DESCRIPTOR_SHA256 = 'cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52'
 
 SERVICE_COUNT = 123
-METHOD_COUNT = 1154
+METHOD_COUNT = 1155
 
 SERVICES = {
     'tokuly.admin.v1.AnnouncementService': {
@@ -16483,6 +16483,21 @@ SERVICES = {
                 'request_class': 'SetCreatorTrustedRequest',
                 'response_module': 'tokuly.stamp.v1.stamp_pb2',
                 'response_class': 'SetCreatorTrustedResponse',
+                'deprecated': False,
+            },
+            'GetCreatorTrusted': {
+                'snake': 'get_creator_trusted',
+                'camel': 'getCreatorTrusted',
+                'path': '/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted',
+                'kind': 'unary',
+                'server_streaming': False,
+                'client_streaming': False,
+                'request_type': 'tokuly.stamp.v1.GetCreatorTrustedRequest',
+                'response_type': 'tokuly.stamp.v1.GetCreatorTrustedResponse',
+                'request_module': 'tokuly.stamp.v1.stamp_pb2',
+                'request_class': 'GetCreatorTrustedRequest',
+                'response_module': 'tokuly.stamp.v1.stamp_pb2',
+                'response_class': 'GetCreatorTrustedResponse',
                 'deprecated': False,
             },
             'SetPackFeatured': {

@@ -31774,6 +31774,20 @@ class StampReviewServiceClient(ServiceClientBase):
             headers=headers,
         )
 
+    def get_creator_trusted(
+        self,
+        request: _pb_tokuly_stamp_v1_stamp_pb2.GetCreatorTrustedRequest | Mapping[str, Any],
+        *,
+        timeout: float | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> _pb_tokuly_stamp_v1_stamp_pb2.GetCreatorTrustedResponse:
+        """Call ``GetCreatorTrusted`` (``/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted``)."""
+        return self._unary(
+            'GetCreatorTrusted', request, _pb_tokuly_stamp_v1_stamp_pb2.GetCreatorTrustedRequest, _pb_tokuly_stamp_v1_stamp_pb2.GetCreatorTrustedResponse,
+            timeout=timeout,
+            headers=headers,
+        )
+
     def set_pack_featured(
         self,
         request: _pb_tokuly_stamp_v1_stamp_pb2.SetPackFeaturedRequest | Mapping[str, Any],
@@ -31851,6 +31865,20 @@ class AsyncStampReviewServiceClient(AsyncServiceClientBase):
         """Call ``SetCreatorTrusted`` (``/tokuly.stamp.v1.StampReviewService/SetCreatorTrusted``)."""
         return await self._unary(
             'SetCreatorTrusted', request, _pb_tokuly_stamp_v1_stamp_pb2.SetCreatorTrustedRequest, _pb_tokuly_stamp_v1_stamp_pb2.SetCreatorTrustedResponse,
+            timeout=timeout,
+            headers=headers,
+        )
+
+    async def get_creator_trusted(
+        self,
+        request: _pb_tokuly_stamp_v1_stamp_pb2.GetCreatorTrustedRequest | Mapping[str, Any],
+        *,
+        timeout: float | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> _pb_tokuly_stamp_v1_stamp_pb2.GetCreatorTrustedResponse:
+        """Call ``GetCreatorTrusted`` (``/tokuly.stamp.v1.StampReviewService/GetCreatorTrusted``)."""
+        return await self._unary(
+            'GetCreatorTrusted', request, _pb_tokuly_stamp_v1_stamp_pb2.GetCreatorTrustedRequest, _pb_tokuly_stamp_v1_stamp_pb2.GetCreatorTrustedResponse,
             timeout=timeout,
             headers=headers,
         )

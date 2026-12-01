@@ -1,8 +1,10 @@
 """Coverage tests: the SDK must expose the entire Tokuly API surface.
 
 These tests compare the generated clients against ``sdk/catalog/rpcs.json``
-(the compiler-validated catalog): all 123 services, all 1154 RPCs, the exact
+(the compiler-validated catalog): every service, every RPC, the exact
 server-streaming set, request/response message types, and Connect paths.
+Counts are derived from the catalog rather than hard-coded so the tests
+track proto changes instead of freezing an old surface in place.
 """
 
 from __future__ import annotations
@@ -40,9 +42,9 @@ class CoverageTest(unittest.TestCase):
     def test_counts_match_catalog(self) -> None:
         self.assertEqual(services.SERVICE_COUNT, self.catalog["serviceCount"])
         self.assertEqual(services.METHOD_COUNT, self.catalog["methodCount"])
-        self.assertEqual(len(services.SERVICES), 123)
+        self.assertEqual(len(services.SERVICES), self.catalog["serviceCount"])
         total = sum(len(s["methods"]) for s in services.SERVICES.values())
-        self.assertEqual(total, 1154)
+        self.assertEqual(total, self.catalog["methodCount"])
 
     def test_descriptor_hash_matches(self) -> None:
         self.assertEqual(services.DESCRIPTOR_SHA256, self.catalog["descriptorSha256"])

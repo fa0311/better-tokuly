@@ -1,25 +1,39 @@
-# Tokuly Python SDK — Tokuly 公開 API 用の型付き Python クライアント
+# Tokuly Python SDK
 
-Tokuly 公開 API（`proto/tokuly`）を Python から呼び出すための Tier 1 SDK です。`buf`/`protoc` で検証済みの descriptor（`sdk/ir/descriptors.bin`）から生成した protobuf 型（`protoc` 生成の `*_pb2` モジュール）と、全 123 service / 1154 RPC をカバーする型付き service client を提供します。unary と server-streaming の両方の transport（Connect binary / Connect JSON）に対応し、Connect error の `code`/`message`/`details`/metadata、`x-tokuly-error`、非 JSON error body を失わずに `TokulyApiError` として伝えます。
+A typed Python client (Tier 1) for the Tokuly public API. Message types are real
+`protoc`-generated protobuf modules (`*_pb2`) built from the compiler-validated
+descriptors (`sdk/ir/descriptors.bin`), and every service gets a typed sync and
+async client covering all RPCs in `sdk/catalog/rpcs.json` (currently 123
+services / 1155 RPCs, 4 of them server-streaming). The transport speaks the
+Connect protocol in binary protobuf (default) or JSON (protoJSON, lowerCamelCase)
+framings, and failures raise `TokulyApiError`, which preserves the HTTP status,
+Connect `code`/`message`/`details`, response headers, `x-tokuly-error`
+(`reason`), and non-JSON error bodies instead of dropping them.
 
-- 対応 proto リビジョン: descriptor SHA `fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289`（`sdk/catalog/rpcs.json` 参照）
-- 対応 Python: 3.9 以上（`asyncio` 対応は標準ライブラリのみ使用）
-- ランタイム依存: `protobuf>=4.25` のみ（transport は `urllib` ベース、外部 HTTP 依存なし）
-- ステータス: `0.1.0`（開発版。wire protocol・全 RPC coverage・error 保持は `sdk/README.md` の共通仕様に準拠）
+- Proto revision: descriptor SHA
+  `cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52`
+  (see `sdk/catalog/rpcs.json`)
+- Python 3.9+ (async support uses only the standard library)
+- Runtime dependency: `protobuf>=4.25` only (the transport is `urllib`-based,
+  no HTTP framework required)
+- Status: `0.1.0` (development. Wire protocol, full-RPC coverage, and error
+  preservation follow the shared specification in `sdk/README.md`)
 
-## インストール / ビルド / テスト
+Japanese documentation is in [README.ja.md](README.ja.md).
+
+## Install / build / test
 
 ```bash
 cd sdk/python
-pip install .                 # または pip install -e .（開発用）
-python3 tools/gen_clients.py  # 生成コードの再生成（要 protoc 용 grpcio-tools）
+pip install .                 # or pip install -e . for development
 PYTHONPATH=src python3 -m unittest discover -s tests
-python3 examples/quickstart.py  # オフライン実行（stub 内蔵）
+python3 examples/quickstart.py  # runs offline against a built-in stub
 ```
 
-生成コード（`src/tokuly/*/​*_pb2.py`、`src/tokuly/services.py`、`src/tokuly/clients.py`）は commit 済みです。手書きで修正せず、proto 更新時は `tools/regen_proto.sh`（`grpcio-tools` の `protoc` + `buf/validate` 取得 + `tools/gen_clients.py`）で再生成してください。`tools/gen_clients.py --check` は catalog との drift を検出します（coverage test からも実行）。
+`python3 examples/quickstart.py --live` calls the real API and needs
+`TOKULY_BASE_URL` (and `TOKULY_ACCESS_TOKEN`) in the environment.
 
-## 使い方
+## Use
 
 ```python
 from tokuly import TokulyClient
@@ -29,16 +43,16 @@ client = TokulyClient("https://api.tokuly.example", access_token="tok_...")
 res = client.auth.get_auth_capabilities(identity_pb2.GetAuthCapabilitiesRequest())
 print(res.capabilities.passkeys_available)
 
-# 任意の service（123 全対応）
+# Any service (all 123 are covered)
 space = client.service("tokuly.spaces.v1.SpaceService")
-# server-streaming（4 RPC は iterator）
+# Server-streaming RPCs return iterators
 for msg in client.service("tokuly.geo.v1.LocationService").watch_friend_locations(
     __import__("tokuly.geo.v1.geo_pb2", fromlist=["x"]).WatchFriendLocationsRequest()
 ):
     print(msg.location.user_id)
 ```
 
-非同期（`asyncio`）:
+Async (`asyncio`):
 
 ```python
 import asyncio
@@ -47,7 +61,7 @@ from tokuly.identity.v1 import identity_pb2
 
 async def main():
     client = AsyncTokulyClient("https://api.tokuly.example",
-                               access_token=lambda: "tok_...")  # async provider も可
+                               access_token=lambda: "tok_...")  # async providers also accepted
     res = await client.auth.get_auth_capabilities(identity_pb2.GetAuthCapabilitiesRequest())
     print(res.capabilities.passkeys_available)
     async for msg in client.service("tokuly.geo.v1.LocationService").watch_friend_locations(
@@ -58,54 +72,95 @@ async def main():
 asyncio.run(main())
 ```
 
-設定（`TokulyClient` / `AsyncTokulyClient` 共通）:
+Configuration (`TokulyClient` / `AsyncTokulyClient` share these):
 
-| 引数 | 説明 |
+| Argument | Meaning |
 | --- | --- |
-| `base_url` | API origin（必須。末尾 `/` は自動除去） |
-| `access_token` | Bearer token 文字列、同期 provider（`()->str`）、または async client 用の async provider |
-| `timeout` | 既定 timeout（秒、`None` で無制限）。RPC ごとに上書き可 |
-| `client_platform` | `X-Tokuly-Client` ヘッダ値 |
-| `headers` | 毎回送る追加ヘッダ |
-| `use_binary_format` | `True`（既定）で Connect binary、`False` で Connect JSON（protoJSON・lowerCamelCase） |
+| `base_url` | API origin (required; trailing `/` is stripped) |
+| `access_token` | Bearer token string, sync provider (`()->str`), or — for the async client — an async provider |
+| `timeout` | Default timeout in seconds (`None` for no timeout); overridable per RPC |
+| `client_platform` | Value of the `X-Tokuly-Client` header |
+| `headers` | Extra headers sent with every request |
+| `use_binary_format` | `True` (default) for Connect binary protobuf, `False` for Connect JSON (protoJSON) |
 
-低レベル escape hatch（生成 client を使わない呼び出し）:
+Low-level escape hatch that bypasses the generated clients:
 
 ```python
 res = client.call("tokuly.identity.v1.AuthService", "GetAuthCapabilities",
-                  {"unused": False} if False else identity_pb2.GetAuthCapabilitiesRequest())
+                  identity_pb2.GetAuthCapabilitiesRequest())
 ```
 
-`TokulyApiError`（`tokuly.errors`）は `http_status` / `code` / `message` / `details`（`Any`）/ `details_raw` / `headers` / `reason`（`x-tokuly-error`）/ `raw_body` / `path` を保持します。
+`TokulyApiError` (`tokuly.errors`) keeps `http_status` / `code` / `message` /
+`details` (unpacked `Any`) / `details_raw` / `headers` / `reason`
+(`x-tokuly-error`) / `raw_body` / `path`.
 
-## テスト
+## Generated code
 
-`tests/` は実認証情報なしで実行できます。`tests/mock_server.py` が `sdk/contract/cases.json` の全 10 vector（unary 成功・nested/enum/repeated/int64/bytes/Timestamp/oneof・Connect error・非 JSON gateway error・stream 成功/end error）を replay し、binary と JSON の両 framing で検証します。
+The `*_pb2.py` protobuf modules, `src/tokuly/services.py`, and
+`src/tokuly/clients.py` are **committed generated output — never hand-edit
+them**. They are committed (rather than produced at `pip install` time)
+because rendering them needs `protoc` plus the pinned third-party proto
+dependency, which do not belong in the install path; at ~4 MB they match the
+checked-in size of the TypeScript SDK's `src/gen`. CI regenerates everything
+and fails on any difference, so the committed tree can never drift from the
+protos.
+
+After a change under `proto/`:
+
+```bash
+cd sdk/python
+pip install 'grpcio-tools==1.86.0' protobuf   # pinned protoc for byte-identical output
+tools/regen_proto.sh   # refresh *_pb2.py from proto/ + services.py/clients.py from the catalog
+python3 tools/gen_clients.py --check   # fail if services.py/clients.py drift from sdk/catalog/rpcs.json
+```
+
+`tools/gen_clients.py` is pure standard library: it reads only
+`sdk/catalog/rpcs.json` and `sdk/ir/api.json` (both derived from the
+compiler-validated `FileDescriptorSet`) and refuses to run when the two
+disagree on the descriptor hash. It never parses `.proto` source text.
+`tools/regen_proto.sh` fetches `buf/validate/validate.proto` via `buf export`
+of the pinned `buf.build/bufbuild/protovalidate` commit in `buf.lock`
+(reproducible; no unpinned download), runs `grpc_tools.protoc` over
+`proto/tokuly/**`, recreates package markers, and re-runs `gen_clients.py`.
+
+## Third-party code
+
+- `src/buf/validate/validate_pb2.py` is generated from
+  [protovalidate](https://github.com/bufbuild/protovalidate)'s
+  `buf/validate/validate.proto` (`buf.build/bufbuild/protovalidate`, pinned
+  commit `511051f7f4374c3ca873b53ae68a9288` in `buf.lock`), which is licensed
+  under the **Apache License 2.0**. The generated module carries no separate
+  licence header; the SDK itself is MIT (see the repository `LICENSE`).
+
+## Tests
+
+`tests/` run with no real credentials. `tests/mock_server.py` replays all 10
+vectors in `sdk/contract/cases.json` (unary success, nested/enum/repeated/
+int64/bytes/Timestamp/oneof, Connect error, non-JSON gateway error, streaming
+success/end/error) in both binary and JSON framings:
 
 ```bash
 cd sdk/python
 PYTHONPATH=src python3 -m unittest discover -s tests   # 27 tests
 ```
 
-## サポート tier と制約
+`tests/test_coverage.py` asserts the SDK exposes every catalog service/RPC
+(counts, descriptor hash, Connect paths, request/response message types, and
+the exact server-streaming set) and that `gen_clients.py --check` is clean.
 
-- Tier 1（typed protobuf SDK）を目標としています。request/response は `protoc` 生成の message class、service client は catalog 生成の型付き method（`LiveClipService` / `NotesClipService` のように service 短名が衝突する場合は domain 接頭辞で区別）です。
-- `clientStreaming` / bidi streaming は現行 proto に存在しないため未対応です（catalog の `kind` が拡張されたら transport と生成器を拡張します）。
-- async transport は依存ゼロのため `urllib` 同期実装を worker thread（`asyncio.to_thread`、streaming は queue 駆動）で実行します。`aiohttp`/`httpx` は不要ですが、その分 event loop 上で直接の non-blocking I/O ではありません。
-- `details` のうち未知の型は `Any` に pack せず `details_raw` に原文 dict として残します（既知の scalar wrapper と struct payload は pack します）。
+## Support tier and limits
 
-## English
-
-Typed Python SDK (Tier 1) for the Tokuly public API, generated from the compiler-validated descriptors: `protoc`-generated `*_pb2` message types plus typed clients for all 123 services / 1154 RPCs, over Connect binary (default) or Connect JSON. Unary RPCs return response messages; the 4 server-streaming RPCs return incrementally-decoded iterators (sync) / async iterators (`asyncio`). Failures raise `TokulyApiError`, preserving HTTP status, Connect `code`/`message`/`details`, response headers, `x-tokuly-error` (`reason`), and non-JSON `raw_body`.
-
-Install / regenerate / test:
-
-```bash
-cd sdk/python
-pip install .
-python3 tools/gen_clients.py
-PYTHONPATH=src python3 -m unittest discover -s tests
-python3 examples/quickstart.py
-```
-
-Only runtime dependency is `protobuf>=4.25`; Python 3.9+ is required. Regenerate (never hand-edit) generated code after proto changes with `tools/regen_proto.sh`. Tests replay `sdk/contract/cases.json` through an in-process mock, so no real credentials are needed. Known limits: no client/bidi streaming in the current protos (unsupported by design until the catalog `kind` grows), async I/O runs the stdlib transport on worker threads (no `aiohttp`/`httpx` required), and unrecognised error-detail types are kept verbatim in `details_raw`.
+- Tier 1 (typed protobuf SDK) is the goal. Requests/responses are `protoc`
+  message classes; service clients are catalog-generated typed methods (where
+  two packages define the same service short name — e.g. live vs notes
+  `ClipService` — the class is qualified with the domain).
+- `clientStreaming`/bidirectional streaming are unsupported by design: the
+  current protos contain none (every catalog `kind` is `unary` or
+  `server_streaming`). The transport and the generator must grow if one is
+  added.
+- The async transport stays dependency-free by running the sync `urllib` core
+  on worker threads (`asyncio.to_thread`; streaming via a queue-fed async
+  generator). No `aiohttp`/`httpx` is needed, but I/O is not native
+  non-blocking event-loop I/O.
+- Error `details` of unknown types are kept verbatim in `details_raw` (known
+  scalar wrappers and struct payloads are packed into `Any`).

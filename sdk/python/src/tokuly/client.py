@@ -6,7 +6,7 @@ the asyncio entry point. Both expose:
 - ``client.service("tokuly.identity.v1.AuthService")`` for any of the 123
   services, returning a fully typed service client generated in
   :mod:`tokuly.clients` (``AuthServiceClient``, ``AsyncAuthServiceClient``,
-  ...), with one method per RPC (1154 total).
+  ...), with one method per RPC.
 - ``client.call(service, method, request)`` as a low-level escape hatch that
   takes the fully-qualified service name, the original ``MethodName``, and a
   protobuf message (or a plain mapping).
