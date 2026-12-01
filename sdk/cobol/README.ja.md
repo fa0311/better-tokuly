@@ -8,7 +8,7 @@ COBOL には保守された protobuf ランタイムも HTTP クライアント�
 
 - COBOL らしい `CALL` インタフェース（`TOKULY-CLIENT` / `TOKULY-STREAM` /
   `TOKULY-LOOKUP`）と copybook（`copybooks/` + 生成 `generated/`）
-- 生成カタログ由来の全 RPC カバレッジ（123 サービス / 1155 RPC、手書きの摘み食いなし）
+- 生成カタログ由来の全 RPC カバレッジ（123 サービス / 1156 RPC、手書きの摘み食いなし）
 - Connect JSON トランスポートを行う標準ライブラリのみのヘルパー（`bin/tokuly-cobol`）
 - Wire 仕様の共通ルール準拠：`POST {baseUrl}/{service}/{method}`、
   `Connect-Protocol-Version: 1`、Bearer トークン、protoJSON lowerCamelCase、
@@ -90,7 +90,7 @@ python3 sdk/cobol/tools/generate_cobol.py   # COBOL 生成物再生成
 
 ## 対応範囲
 
-- 全 123 サービス / 1155 RPC（unary 1151 + server-streaming 4）を生成カタログで
+- 全 123 サービス / 1156 RPC（unary 1152 + server-streaming 4）を生成カタログで
   カバー。`TOKULY-LOOKUP` で `(service, method)` → Connect path/kind を解決。
 - protoJSON の lowerCamelCase・nested・enum・repeated・int64（文字列）・
   bytes（base64）・Timestamp・oneof は透過転送＋契約テストで検証。

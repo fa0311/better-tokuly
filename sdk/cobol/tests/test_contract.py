@@ -259,14 +259,24 @@ class ContractTest(unittest.TestCase):
                          ir["descriptorSha256"])
         self.assertEqual(embedded["descriptorSha256"],
                          catalog["descriptorSha256"])
-        self.assertEqual(catalog["serviceCount"], 123)
-        self.assertEqual(catalog["methodCount"], 1155)
-        self.assertEqual(embedded["serviceCount"], 123)
-        self.assertEqual(embedded["methodCount"], 1155)
-        kinds = [m["kind"] for s in catalog["services"]
-                 for m in s["methods"]]
-        self.assertEqual(kinds.count("unary"), 1151)
-        self.assertEqual(kinds.count("server_streaming"), 4)
+        # Derive expected counts from sdk/catalog/rpcs.json (like #1414
+        # for the TypeScript SDK) so the next proto change does not
+        # break every SDK.
+        services = catalog["services"]
+        expected_services = len(services)
+        expected_rpcs = sum(len(s["methods"]) for s in services)
+        kinds = [m["kind"] for s in services for m in s["methods"]]
+        expected_unary = kinds.count("unary")
+        expected_streaming = expected_rpcs - expected_unary
+        self.assertEqual(catalog["serviceCount"], expected_services)
+        self.assertEqual(catalog["methodCount"], expected_rpcs)
+        self.assertEqual(embedded["serviceCount"], expected_services)
+        self.assertEqual(embedded["methodCount"], expected_rpcs)
+        embedded_kinds = [m["kind"] for s in embedded["services"]
+                          for m in s["methods"]]
+        self.assertEqual(embedded_kinds.count("unary"), expected_unary)
+        self.assertEqual(len(embedded_kinds) - embedded_kinds.count("unary"),
+                         expected_streaming)
 
     def test_generated_copybook_covers_every_rpc(self):
         with open(RPCS_JSON, "r", encoding="utf-8") as fh:
@@ -290,9 +300,13 @@ class ContractTest(unittest.TestCase):
         code, stdout, _ = run_cli("catalog")
         self.assertEqual(code, 0)
         listed = json.loads(stdout)
-        self.assertEqual(len(listed["services"]), 123)
+        # Expected counts come from sdk/catalog/rpcs.json, never
+        # hard-coded, so proto additions do not break the SDK tests.
+        expected_services = len(catalog["services"])
+        expected_rpcs = sum(len(s["methods"]) for s in catalog["services"])
+        self.assertEqual(len(listed["services"]), expected_services)
         self.assertEqual(sum(len(s["methods"])
-                             for s in listed["services"]), 1155)
+                             for s in listed["services"]), expected_rpcs)
         for name in ("tokuly.identity.v1.AuthService",
                      "tokuly.geo.v1.LocationService",
                      "tokuly.social.v1.FollowService"):

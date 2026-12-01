@@ -6,7 +6,7 @@ does **not** claim to be a typed SDK. It provides:
 
 - Idiomatic COBOL `CALL` programs (`TOKULY-CLIENT` / `TOKULY-STREAM` /
   `TOKULY-LOOKUP`) with copybooks (`copybooks/` plus generated `generated/`)
-- Full RPC coverage from the generated catalog (123 services / 1155 RPCs,
+- Full RPC coverage from the generated catalog (123 services / 1156 RPCs,
   nothing hand-picked)
 - A stdlib-only Connect JSON transport helper (`bin/tokuly-cobol`)
 - Shared wire rules: `POST {baseUrl}/{service}/{method}`,
@@ -104,7 +104,7 @@ the tests and `make check`). Never edit `generated/` by hand.
 
 ## Coverage
 
-- All 123 services / 1155 RPCs (1151 unary + 4 server-streaming) covered by
+- All 123 services / 1156 RPCs (1152 unary + 4 server-streaming) covered by
   the generated catalog; `TOKULY-LOOKUP` resolves
   `(service, method)` to Connect path/kind.
 - protoJSON lowerCamelCase, nesting, enums, repeated fields, int64-as-string,
