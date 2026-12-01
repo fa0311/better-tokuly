@@ -70,3 +70,7 @@ Binding for every agent. Newer lines win over older ones. Dates are 2026.
 - The Mac agent takes only serious iOS problems that the e2e runs in CI can't show, plus images and
   visual design (app icons, splash screens, illustrations); anything checkable from CI or not
   iOS-specific stays on a Linux lane. Other lanes wire finished assets in but don't draw them (12/01).
+- The server Tokuly targets is a machine like the dev box: 8 cores / 16 threads, 60 GB RAM and an
+  RTX-class NVIDIA GPU. Defaults (encoding quality, ML models, concurrency) are chosen for that, with
+  the GPU as the normal path and the CPU as the fallback; smaller servers turn documented knobs down
+  (12/01).
