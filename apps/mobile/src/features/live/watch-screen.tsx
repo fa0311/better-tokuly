@@ -5,7 +5,7 @@ import { compactCount } from "@tokuly/core/engagement";
 import { addChatMessages, refreshStream } from "@tokuly/core/live";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
 import {
   Bell,
   BellRing,
@@ -104,6 +104,8 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   const inFront = useInFront();
   const raid = useLiveRoom(stream);
   useWatchingReport(stream, inFront);
+  // One player for the archive and the chat replay that follows its position.
+  const replay = useArchivePlayback(status === StreamStatus.ENDED ? stream.archiveVideoId : "");
 
   // The recording becomes a video a little after the end.
   const archivePending =
@@ -126,7 +128,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
         onSessionLost={() => refreshStream(queryClient, streamId)}
       />
     ) : status === StreamStatus.ENDED ? (
-      <EndedStage stream={stream} />
+      <EndedStage stream={stream} replay={replay} />
     ) : (
       <UpcomingStage stream={stream} />
     );
@@ -159,7 +161,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
         )}
         <StreamInfo stream={stream} />
         {status === StreamStatus.ENDED ? (
-          <ChatReplay stream={stream} />
+          <ChatReplay stream={stream} player={replay.player} />
         ) : (
           <LiveChat stream={stream} />
         )}
@@ -248,12 +250,17 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
 }
 
 /** A stream that is over: the archive (a video, on the web screen) when there is one. */
-function EndedStage({ stream }: { stream: live.Stream }) {
+function EndedStage({
+  stream,
+  replay,
+}: {
+  stream: live.Stream;
+  replay: ReturnType<typeof useArchivePlayback>;
+}) {
   const { t } = useTranslation("live");
   const summary = stream.summary;
   const poster = summary ? thumbnailOf(summary, 640) : undefined;
   const archive = stream.archiveStatus;
-  const replay = useArchivePlayback(stream.archiveVideoId);
   if (replay.source || replay.loading) {
     return (
       <View testID="archive-player" className="aspect-video w-full bg-black">
@@ -335,31 +342,38 @@ function useArchivePlayback(videoId: string) {
 const REPLAY_WINDOW_MS = 5 * 60_000;
 
 /** Read-only chat replay, loaded around the archive position and capped in memory. */
-function ChatReplay({ stream }: { stream: live.Stream }) {
+function ChatReplay({ stream, player }: { stream: live.Stream; player: VideoPlayer }) {
   const { t } = useTranslation("live");
   const tiers = useGiftTiers().data?.tiers ?? [];
   const streamId = stream.summary?.id ?? "";
-  const player = useVideoPlayer(null);
   const [position, setPosition] = useState(0);
   const [messages, setMessages] = useState<live.ChatMessage[]>([]);
-  const fetched = useRef(new Set<number>());
-  const requests = useRef(new Map<number, Promise<void>>());
+  // Windows asked for (done or on their way): the position ticks every half second, so a request
+  // must outlive the tick that started it.
+  const requested = useRef(new Set<number>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     const timer = setInterval(() => setPosition(Math.floor(player.currentTime * 1000)), 500);
     return () => clearInterval(timer);
   }, [player]);
   useEffect(() => {
-    let cancelled = false;
     const index = Math.floor(position / REPLAY_WINDOW_MS);
     for (const window of [index, index + 1]) {
-      if (fetched.current.has(window)) continue;
+      if (requested.current.has(window)) continue;
+      requested.current.add(window);
       const load = async (from: number): Promise<void> => {
         const response = await chatClient().listChatReplay({
           streamId,
           fromOffsetMs: BigInt(from),
           toOffsetMs: BigInt((window + 1) * REPLAY_WINDOW_MS),
         });
-        if (cancelled) return;
+        if (!mounted.current) return;
         setMessages((current) => addChatMessages(current, response.messages, 5000));
         const last = response.messages.at(-1);
         if (
@@ -369,26 +383,10 @@ function ChatReplay({ stream }: { stream: live.Stream }) {
         )
           await load(Number(last.offsetMs) + 1);
       };
-      const request = load(window * REPLAY_WINDOW_MS)
-        .then(() => {
-          fetched.current.add(window);
-        })
-        .catch(() => undefined)
-        .finally(() => requests.current.delete(window));
-      requests.current.set(window, request);
+      // A failed window is asked for again on the next tick.
+      void load(window * REPLAY_WINDOW_MS).catch(() => requested.current.delete(window));
     }
-    return () => {
-      cancelled = true;
-    };
   }, [position, streamId]);
-  useEffect(
-    () => () => {
-      for (const request of requests.current.values()) void request;
-      requests.current.clear();
-      fetched.current.clear();
-    },
-    [streamId],
-  );
   const shown = messages
     .filter((message) => Number(message.offsetMs) <= position)
     .slice(-300)
