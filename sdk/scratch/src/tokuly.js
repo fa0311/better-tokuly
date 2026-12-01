@@ -5,7 +5,7 @@
 // load the single-file bundle `../dist/tokuly.scratch.js` as the extension URL
 // in Scratch / TurboWarp ("Add extension from URL").
 //
-// Block model (Tier 3): Scratch cannot show 1154 hand-written opcodes, so the
+// Block model (Tier 3): Scratch cannot show a hand-written opcode per RPC, so the
 // extension exposes generic service/method blocks backed by the *generated*
 // catalog. Every unary RPC is callable through the reporter block and every
 // server-streaming RPC through the watch blocks; unknown names are rejected

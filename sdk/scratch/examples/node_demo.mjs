@@ -2,14 +2,22 @@
 // Starts the local contract mock, then exercises the core client:
 // unary call, error preservation, and a server-streaming watch.
 import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startMockServer } from '../tests/mock_server.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
+const generatedCatalogPath = join(here, '..', 'generated', 'tokuly_catalog.js');
+if (!existsSync(generatedCatalogPath)) {
+  throw new Error(
+    `generated/tokuly_catalog.js is missing (build-time output, not committed). ` +
+      `Run: node tools/generate.mjs (from sdk/scratch/)`,
+  );
+}
 const Core = require(join(here, '..', 'src', 'tokuly_core.js'));
-const Catalog = require(join(here, '..', 'generated', 'tokuly_catalog.js'));
+const Catalog = require(generatedCatalogPath);
 
 const mock = await startMockServer();
 try {

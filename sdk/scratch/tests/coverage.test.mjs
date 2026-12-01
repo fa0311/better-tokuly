@@ -1,12 +1,16 @@
-// tests/coverage.test.mjs — Full-surface coverage checks: the generated
-// catalog must mirror sdk/catalog/rpcs.json exactly (counts, hash, every
-// method with path/kind/types), the 4 server-streaming RPCs must be flagged,
-// and the Scratch extension's getInfo must expose all services plus working
-// validation for every RPC.
+// tests/coverage.test.mjs — Full-surface coverage checks: the build-time
+// generated catalog must mirror sdk/catalog/rpcs.json exactly (counts, hash,
+// every method with path/kind/types), the server-streaming RPCs must be
+// flagged, and the Scratch extension's getInfo must expose all services plus
+// working validation for every RPC.
+//
+// The catalog under test is build-time output (`node tools/generate.mjs`
+// from sdk/scratch/); it is NOT committed. Run the generator (or `npm test`,
+// which runs it via `pretest`) before running this file directly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +18,20 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
-const Catalog = require(join(root, 'generated', 'tokuly_catalog.js'));
-const Coverage = JSON.parse(readFileSync(join(root, 'generated', 'coverage.json'), 'utf8'));
+
+function requireGenerated(relative) {
+  const path = join(root, relative);
+  if (!existsSync(path)) {
+    throw new Error(
+      `${relative} is missing (build-time output, not committed). ` +
+        `Run: node tools/generate.mjs && node tools/build.mjs (from sdk/scratch/)`,
+    );
+  }
+  return path;
+}
+
+const Catalog = require(requireGenerated(join('generated', 'tokuly_catalog.js')));
+const Coverage = JSON.parse(readFileSync(requireGenerated(join('generated', 'coverage.json')), 'utf8'));
 const Source = JSON.parse(readFileSync(join(root, '..', 'catalog', 'rpcs.json'), 'utf8'));
 
 function loadExtensionSandbox(extraGlobals = {}) {
@@ -33,7 +49,7 @@ function loadExtensionSandbox(extraGlobals = {}) {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   const coreSrc = readFileSync(join(root, 'src', 'tokuly_core.js'), 'utf8');
-  const catalogSrc = readFileSync(join(root, 'generated', 'tokuly_catalog.js'), 'utf8');
+  const catalogSrc = readFileSync(requireGenerated(join('generated', 'tokuly_catalog.js')), 'utf8');
   const extSrc = readFileSync(join(root, 'src', 'tokuly.js'), 'utf8');
   vm.runInContext(coreSrc, sandbox, { filename: 'tokuly_core.js' });
   vm.runInContext(catalogSrc, sandbox, { filename: 'tokuly_catalog.js' });
@@ -52,11 +68,13 @@ test('generated catalog mirrors rpcs.json: counts and descriptor hash', () => {
   assert.equal(Catalog.descriptorSha256, Source.descriptorSha256);
   assert.equal(Catalog.serviceCount, Source.serviceCount);
   assert.equal(Catalog.methodCount, Source.methodCount);
-  assert.equal(Catalog.serviceCount, 123);
-  assert.equal(Catalog.methodCount, 1154);
-  assert.equal(Catalog.services.length, 123);
+  assert.equal(Catalog.services.length, Source.serviceCount);
   const total = Catalog.services.reduce((sum, s) => sum + s.methods.length, 0);
-  assert.equal(total, 1154);
+  assert.equal(total, Source.methodCount);
+  // The suite stays valid as the API grows: it asserts an exact match with
+  // the catalog, not a frozen count.
+  assert.ok(Source.serviceCount >= 1);
+  assert.ok(Source.methodCount >= 1);
 });
 
 test('every method carries path, kind, and request/response types', () => {
@@ -64,7 +82,8 @@ test('every method carries path, kind, and request/response types', () => {
   for (const service of Source.services) {
     for (const method of service.methods) sourceMethods.set(`${service.name}/${method.name}`, method);
   }
-  assert.equal(sourceMethods.size, 1154);
+  assert.equal(sourceMethods.size, Source.methodCount);
+  assert.equal(Catalog.services.length, Source.services.length);
   for (const service of Catalog.services) {
     for (const method of service.methods) {
       const key = `${service.name}/${method.name}`;
@@ -81,28 +100,30 @@ test('every method carries path, kind, and request/response types', () => {
   }
 });
 
-test('streaming RPCs are exactly the 4 server-streaming methods', () => {
+test('streaming RPCs are exactly the server-streaming methods', () => {
   const kinds = new Map();
   for (const service of Catalog.services) {
     for (const method of service.methods) kinds.set(`${service.name}/${method.name}`, method.kind);
   }
   const streaming = [...kinds.entries()].filter(([, kind]) => kind !== 'unary');
-  assert.equal(streaming.length, 4);
-  const names = streaming.map(([name]) => name).sort();
-  assert.deepEqual(names, [
-    'tokuly.geo.v1.LocationService/WatchFriendLocations',
-    'tokuly.geo.v1.LocationService/WatchLiveShare',
-    'tokuly.media.v1.MediaService/WatchAsset',
-    'tokuly.social.v1.FriendService/DiscoverNearby',
-  ]);
+  const expectedStreaming = [...kinds.entries()]
+    .filter(([, kind]) => kind === 'server_streaming')
+    .map(([name]) => name)
+    .sort();
+  assert.deepEqual(
+    streaming.map(([name]) => name).sort(),
+    expectedStreaming,
+  );
   for (const [name] of streaming) {
     assert.match(name, /^\S+\/\S+$/);
   }
-  assert.equal(Coverage.streamingCount, 4);
-  assert.equal(Coverage.streaming.length, 4);
+  assert.equal(Coverage.streamingCount, streaming.length);
+  assert.equal(Coverage.streaming.length, streaming.length);
+  assert.equal(Coverage.serviceCount, Source.serviceCount);
+  assert.equal(Coverage.methodCount, Source.methodCount);
 });
 
-test('extension getInfo exposes blocks, hats, and all 123 services', () => {
+test('extension getInfo exposes blocks, hats, and every service', () => {
   const { instance } = loadExtensionSandbox();
   const info = instance.getInfo();
   assert.equal(info.id, 'tokuly');
@@ -130,14 +151,14 @@ test('extension getInfo exposes blocks, hats, and all 123 services', () => {
   }
   assert.ok(opcodes.includes('whenMessage'));
   const items = info.menus.service.items;
-  assert.equal(items.length, 123);
+  assert.equal(items.length, Source.serviceCount);
   const values = new Set(items.map((i) => i.value));
   for (const service of Catalog.services) {
     assert.ok(values.has(service.name), `service menu misses ${service.name}`);
   }
 });
 
-test('extension validates all 1154 RPCs against the generated catalog', async () => {
+test('extension validates every RPC against the generated catalog', async () => {
   const { instance } = loadExtensionSandbox();
   // The instance owns a client with the embedded catalog; unknown names must
   // fail fast and populate the error reporters instead of throwing.
@@ -156,7 +177,7 @@ test('extension validates all 1154 RPCs against the generated catalog', async ()
 });
 
 test('single-file dist bundle loads and matches the generated catalog', () => {
-  const bundle = readFileSync(join(root, 'dist', 'tokuly.scratch.js'), 'utf8');
+  const bundle = readFileSync(requireGenerated(join('dist', 'tokuly.scratch.js')), 'utf8');
   assert.ok(bundle.includes(Catalog.descriptorSha256));
   const sandbox = {
     console,
@@ -175,7 +196,7 @@ test('single-file dist bundle loads and matches the generated catalog', () => {
   vm.runInContext(bundle, sandbox, { filename: 'tokuly.scratch.js' });
   assert.equal(seen.length, 1);
   const info = seen[0].getInfo();
-  assert.equal(info.menus.service.items.length, 123);
-  assert.equal(sandbox.TokulyCatalog.serviceCount, 123);
-  assert.equal(sandbox.TokulyCatalog.methodCount, 1154);
+  assert.equal(info.menus.service.items.length, Source.serviceCount);
+  assert.equal(sandbox.TokulyCatalog.serviceCount, Source.serviceCount);
+  assert.equal(sandbox.TokulyCatalog.methodCount, Source.methodCount);
 });

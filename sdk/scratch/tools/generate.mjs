@@ -5,7 +5,7 @@
 // never parses .proto text; it only reshapes the catalog into Scratch-friendly
 // artifacts.
 //
-// Outputs (all committed):
+// Outputs (build-time, NOT committed — see README.md "Generated code"):
 //   generated/tokuly_catalog.json — machine-readable service/RPC table + hash
 //   generated/tokuly_catalog.js   — UMD global `TokulyCatalog` for browsers/Node
 //   generated/coverage.json       — counts + streaming RPC list for tests/docs

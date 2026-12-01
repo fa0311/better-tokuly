@@ -1,6 +1,8 @@
 // tools/build.mjs — Concatenates core + generated catalog + extension into
 // dist/tokuly.scratch.js, the single file to load as a Scratch/TurboWarp
 // extension URL. Deterministic: same inputs always produce the same bytes.
+// Both dist/ and generated/ are build-time output (not committed); run
+// `node tools/generate.mjs` first so the catalog exists.
 //
 // Usage: node tools/build.mjs [--check]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
