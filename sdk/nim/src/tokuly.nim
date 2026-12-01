@@ -10,7 +10,7 @@
 ## ```
 ##
 ## Request and response bodies are protoJSON `JsonNode` values (lowerCamelCase
-## field names, int64 as string, bytes as base64). All 123 services / 1154 RPCs
+## field names, int64 as string, bytes as base64). All 123 services / 1155 RPCs
 ## from `sdk/catalog/rpcs.json` have generated wrappers in `tokuly/services`.
 
 import ./tokuly/client

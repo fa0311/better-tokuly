@@ -15,6 +15,7 @@ import ../src/tokuly
 
 const CasesDoc = staticRead("../../contract/cases.json")
 const CatalogDoc = staticRead("../../catalog/rpcs.json")
+const IrDoc = staticRead("../../ir/api.json")
 
 var passes = 0
 var failures = 0
@@ -194,7 +195,7 @@ proc testCatalogCoverage() =
   check(TokulyServiceCount == catalog["serviceCount"].getInt(),
     "service count matches rpcs.json")
   check(TokulyRpcCount == catalog["methodCount"].getInt(),
-    "RPC count matches rpcs.json (1154)")
+    "RPC count matches rpcs.json")
   check(TokulyRpcs.len == TokulyRpcCount, "TokulyRpcs table holds all RPCs")
   check(TokulyDescriptorSha256 == catalog["descriptorSha256"].getStr(),
     "descriptor hash matches rpcs.json")
@@ -215,7 +216,9 @@ proc testCatalogCoverage() =
     "all unary RPCs are covered")
 
 proc testSchema() =
-  check(schemaMessageCount() == 3006, "vendored schema holds 3006 messages")
+  let ir = parseJson(IrDoc)
+  check(schemaMessageCount() == ir["summary"]["messageCount"].getInt(),
+    "vendored schema message count matches ir/api.json")
   check(schemaDescriptorSha256() == TokulyDescriptorSha256,
     "schema hash matches generated services hash")
   check(knownMessage("tokuly.spaces.v1.UpdateSpaceRequest"),
