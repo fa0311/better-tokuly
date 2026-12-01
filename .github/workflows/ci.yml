@@ -48,6 +48,7 @@ jobs:
       packages-js: ${{ steps.filter.outputs.packages }}
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
+      sdk-zsh: ${{ steps.filter.outputs.sdk-zsh }}
       images: ${{ steps.filter.outputs.images }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
@@ -143,6 +144,10 @@ jobs:
               - '.github/**'
             sdk:
               - 'sdk/**'
+              - 'proto/**'
+              - '.github/workflows/ci.yml'
+            sdk-zsh:
+              - 'sdk/zsh/**'
               - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
@@ -649,6 +654,31 @@ jobs:
         working-directory: sdk/contract
       - run: node --import tsx --test contract.test.mjs ../catalog/catalog.test.mjs ../ir/ir.test.mjs
         working-directory: sdk/contract
+
+  sdk-zsh:
+    name: "SDK: zsh"
+    needs: changes
+    if: needs.changes.outputs.sdk-zsh == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install zsh and jq
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zsh jq
+      # The generated wrappers are committed (like the TypeScript SDK's gen output):
+      # regenerate and fail on any drift.
+      - name: Regenerate and fail on drift
+        run: |
+          python3 sdk/zsh/tools/generate.py
+          git diff --exit-code -- sdk/zsh/generated
+      - name: Smoke tests
+        working-directory: sdk/zsh
+        run: zsh tests/smoke_test.zsh
+      - name: Contract tests against sdk/contract
+        working-directory: sdk/zsh
+        run: zsh tests/contract_test.zsh
 
   # ── Phone app ───────────────────────────────────────────────────────────────
   mobile-typecheck:

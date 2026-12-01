@@ -1,95 +1,134 @@
 # Tokuly SDK for zsh
 
-Tokuly API 用の zsh SDK（Tier 3: transport/bindings）です。`curl` + `jq` + `python3` だけに依存し、Connect JSON プロトコルで全 123 service / 1154 RPC を呼び出せます。生成ラッパーは `sdk/catalog/rpcs.json`（protobuf compiler 由来の descriptor から生成）から作られ、`.proto` テキストの独自パースは行いません。
+A zsh SDK for the Tokuly API (Tier 3: transport/bindings). It depends only on
+`zsh`, `curl`, `jq`, and `python3` (standard library only) and calls all
+123 services / 1156 RPCs over the Connect JSON protocol. Wrappers are generated
+from `sdk/catalog/rpcs.json` (built from the protobuf compiler's descriptor
+set); no `.proto` text is parsed.
 
-A zsh SDK for the Tokuly API (Tier 3: transport/bindings). It depends only on `curl` + `jq` + `python3` and calls all 123 services / 1154 RPCs over the Connect JSON protocol. Wrappers are generated from `sdk/catalog/rpcs.json` (built from the protobuf compiler's descriptor set); no `.proto` text is parsed.
+Japanese documentation: [README.ja.md](README.ja.md).
 
-## 要件 / Requirements
+## Requirements
 
-- zsh 5.8+（開発・テストは 5.8.1）
-- `curl`, `jq`, `python3`（標準ライブラリのみ使用）
-- ネットワークは `https://api.tokuly.example`（環境変数で変更可）
+- zsh 5.8+ (developed and tested with 5.8.1)
+- `curl`, `jq`, `python3` (standard library only)
+- Network access to `https://api.tokuly.example` (overridable)
 
-## インストール / Install
+## Install
 
-コピーするだけで使えます。利用側のスクリプトの先頭で次を読み込みます：
+There is nothing to build. Source the hand-written client and the generated
+wrappers at the top of your script:
 
 ```zsh
 source /path/to/sdk/zsh/lib/tokuly.zsh
 source /path/to/sdk/zsh/generated/services.zsh
 
 export TOKULY_BASE_URL="https://api.tokuly.example"
-export TOKULY_TOKEN="tok_..."        # または --token / tokuly::configure
+export TOKULY_TOKEN="tok_..."        # or --token / tokuly::configure
 ```
 
-## 使い方 / Usage
+## Usage
 
 ```zsh
-# 汎用ディスパッチャ（unary）
+# Generic dispatcher (unary)
 tokuly::call tokuly.identity.v1.AuthService GetAuthCapabilities '{}'
 
-# 生成済みラッパー（全 1154 RPC 分。unary は tokuly::call に委譲）
+# Generated wrapper (one per RPC; 1156 total. Unary wrappers delegate to tokuly::call)
 tokuly__tokuly_identity_v1_AuthService__SignIn '{"identifier":"alice","password":"secret"}'
 
-# ファイル・標準入力からのボディ
+# Request body from a file or stdin
 tokuly::call tokuly.spaces.v1.SpaceService UpdateSpace @body.json
 echo '{"handle":"alice"}' | tokuly__tokuly_identity_v1_AuthService__CheckHandle
 
-# サーバー発見
-tokuly::services                                   # 全 service 名
-tokuly::methods tokuly.geo.v1.LocationService      # Method・kind・型の一覧
+# Service discovery
+tokuly::services                                   # all service names
+tokuly::methods tokuly.geo.v1.LocationService      # methods with kind and message types
 
-# 設定
+# Configuration (environment variables work too)
 tokuly::configure --base-url https://api.tokuly.example --token tok_... --timeout 10
 ```
 
-### サーバーストリーミング / Server streaming
+Per-call flags (`--token`, `--base-url`, `--timeout`, `--header`, `--output`,
+`--raw`) override the configuration for a single call.
 
-レスポンスは Connect envelope（`0x00` data / `0x02` end）を `curl | python3` のパイプで増分デコードし、1 メッセージずつ compact JSON を1行で出力します（全件バッファしません）。
+### Server streaming
+
+Responses arrive as Connect envelopes (`0x00` data / `0x02` end frames) decoded
+incrementally through a `curl | python3` pipe: each message is printed as one
+line of compact JSON without buffering the whole stream.
 
 ```zsh
-# 到着順に表示
+# Print messages as they arrive
 tokuly__tokuly_geo_v1_LocationService__WatchFriendLocations '{}'
 
-# メッセージごとにコールバック（現在のシェルで eval される）
+# Run a callback per message (evaluated in the current shell)
 tokuly::call_stream tokuly.geo.v1.LocationService WatchFriendLocations '{}' \
   --each 'jq -r .location.userId'
 ```
 
-## エラー / Errors
+## Errors
 
-zsh に例外はないため、失敗時は終了コード + グローバル変数 + 標準エラー出力で伝えます：
+zsh has no exceptions, so failures are reported via the exit code, a
+one-line message on stderr, and introspection globals:
 
-| 終了コード | 意味 |
+| Exit code | Meaning |
 | --- | --- |
-| 0 | 成功（応答ボディを stdout に出力） |
-| 1 | 通信エラー（curl 失敗、タイムアウト、不正な JSON ボディ、未知の RPC） |
-| 10 | Connect/ゲートウェイエラー（HTTP エラー status 付き） |
-| 11 | ストリーミング end-frame エラー |
+| 0 | Success (response body on stdout) |
+| 1 | Transport error (curl failure, timeout, invalid JSON body, unknown RPC) |
+| 10 | Connect/gateway error (with an HTTP status) |
+| 11 | Streaming end-frame error |
 
-`TOKULY_LAST_STATUS`（HTTP status）、`TOKULY_LAST_CODE` / `TOKULY_LAST_MESSAGE` / `TOKULY_LAST_DETAILS`（Connect の `code` / `message` / `details`）、`TOKULY_LAST_REASON`（`x-tokuly-error` ヘッダ）、`TOKULY_LAST_RAW`（非 JSON エラーの生ボディ）、`TOKULY_LAST_PATH`（要求パス）が設定されます。`TOKULY_LAST_*` はコマンド置換のサブシェル内では親に伝搬しないため、エラー詳細を読む場合は置換なしで呼び出してください。
+`TOKULY_LAST_STATUS` (HTTP status), `TOKULY_LAST_CODE` / `TOKULY_LAST_MESSAGE` /
+`TOKULY_LAST_DETAILS` (Connect `code` / `message` / `details`),
+`TOKULY_LAST_REASON` (the `x-tokuly-error` header), `TOKULY_LAST_RAW` (raw body
+of non-JSON errors), and `TOKULY_LAST_PATH` (requested path) describe the last
+call. `TOKULY_LAST_*` globals do not propagate out of a `$(...)` command
+substitution (shell semantics), so read them after calls made without capture.
+`tokuly::reset_last` clears them.
 
-## テスト / Tests
+## Tests
 
-実認証情報は不要です。`tests/mock_server.py`（Python 標準ライブラリのみ）が `sdk/contract/cases.json` の全 10 ケースを再生します。
+No real credentials are needed. `tests/mock_server.py` (Python standard
+library only) replays the 10 cases in `sdk/contract/cases.json`.
 
 ```zsh
-zsh tests/smoke_test.zsh      # 構文・カバレッジ数・envelope往復・generate --check
-zsh tests/contract_test.zsh   # mock に対する wire 検証（39 assertions）
+zsh tests/smoke_test.zsh      # syntax, catalog coverage counts, envelope round-trip, generate --check
+zsh tests/contract_test.zsh   # wire assertions against the mock
 ```
 
-## 再生成 / Regeneration
+## Regeneration
 
 ```bash
-python3 sdk/zsh/tools/generate.py          # generated/services.zsh を再生成
-python3 sdk/zsh/tools/generate.py --check  # ドリフト検出（CI 用）
+python3 sdk/zsh/tools/generate.py          # regenerate generated/services.zsh
+python3 sdk/zsh/tools/generate.py --check  # drift detection (used by CI)
 ```
 
-## 対応範囲と制約 / Support tier notes
+Generated-output policy: `generated/services.zsh` (about 900 KB, one thin
+wrapper per RPC plus catalog metadata) is checked in, following the same
+policy as the TypeScript SDK — generated output may be committed when CI
+regenerates it and fails on any diff (see the `SDK: zsh` job in
+`.github/workflows/ci.yml`). The generator reads only
+`sdk/catalog/rpcs.json`, the compiler-validated catalog produced by
+`sdk/ir/generate.py`; it never parses `.proto` source. Reproducible with
+`python3` from the standard library.
 
-- Tier 3（transport/bindings）。「型付き SDK」ではありません：リクエスト/レスポンスは protoJSON オブジェクト（lowerCamelCase のまま透過）で扱い、descriptor 由来の型検証は行いません。
-- Unary 1150 件 + server-streaming 4 件の全 RPC に生成ラッパーがあります（`TOKULY_RPC_KIND` で種別を保持）。
-- Connect binary（proto バイナリ）は未対応で、Connect JSON のみを使用します。
-- 認証は Bearer token（固定文字列）のみで、refresh token rotation は行いません。
-- ストリーミングの frame decode は増分ですが、transport 自体は `curl` に依存します（body 全体を自前でバッファする実装ではありません）。
-- zsh の予約語に注意：`path`・`status` は特殊変数のため SDK 内部では `rpc_path`・`http_status` を使います。同様の名前を自作関数で `local` しないでください。
+## Third-party software
+
+This SDK vendors no third-party code and has no bundled dependencies: the
+only requirements are the system tools `zsh`, `curl`, `jq`, and `python3`.
+Every file under `sdk/zsh/` is either original Tokuly code or output of the
+generator above. There is therefore nothing additional to attribute.
+
+## Support tier notes
+
+- Tier 3 (transport/bindings), not a typed SDK: requests/responses are
+  protoJSON objects passed through with their lowerCamelCase field names;
+  there is no descriptor-driven field validation.
+- Full surface: 1152 unary + 4 server-streaming RPCs, each with a generated
+  wrapper (`TOKULY_RPC_KIND` records the kind).
+- Connect binary (proto) is not supported; Connect JSON only.
+- Bearer token authentication only; no refresh-token rotation.
+- Frame decoding is incremental, but transport relies on `curl`.
+- zsh reserved words: `path` and `status` are special variables, so the SDK
+  uses `rpc_path` / `http_status` internally. Do not shadow them with your
+  own `local` declarations of the same names.
