@@ -2,7 +2,7 @@
 //! `sdk/contract/cases.json`, replayed against a local mock over the real
 //! `std.http.Client` transport. No credentials, no external network.
 //!
-//! Also includes the API-coverage sweep: all 1154 catalogued RPCs are
+//! Also includes the API-coverage sweep: all 1155 catalogued RPCs are
 //! invoked through the generated wrappers' underlying paths, proving no
 //! method was dropped by the generator.
 
@@ -468,12 +468,12 @@ test "contract: server-streaming end frame can carry a structured error" {
 test "catalog covers the complete generated API surface" {
     try std.testing.expectEqual(@as(usize, 123), catalog.service_count);
     try std.testing.expectEqual(@as(usize, 123), catalog.services.len);
-    try std.testing.expectEqual(@as(usize, 1154), catalog.method_count);
-    try std.testing.expectEqual(@as(usize, 1154), catalog.rpcs.len);
+    try std.testing.expectEqual(@as(usize, 1155), catalog.method_count);
+    try std.testing.expectEqual(@as(usize, 1155), catalog.rpcs.len);
     try std.testing.expectEqual(@as(usize, 4), catalog.streaming_method_count);
 
     try std.testing.expectEqualStrings(
-        "fe531241b33992d7afbfa02515ac69544eaf9ccad9e221296ec13db270cd7289",
+        "cb6501c7668d8ce69141ffb9f3d9fd92859c95b5b3c8e96e5ecb8c07c1a08c52",
         catalog.descriptor_sha256,
     );
 
@@ -504,7 +504,7 @@ test "catalog covers the complete generated API surface" {
         }
         if (saw_streaming) streaming_services += 1;
     }
-    try std.testing.expectEqual(@as(usize, 1150), unary);
+    try std.testing.expectEqual(@as(usize, 1151), unary);
     try std.testing.expectEqual(@as(usize, 4), streaming);
     try std.testing.expectEqual(@as(usize, 3), streaming_services);
 
@@ -618,7 +618,7 @@ const SweepState = struct {
     }
 };
 
-test "sweep: all 1154 RPCs are reachable through generated paths" {
+test "sweep: all 1155 RPCs are reachable through generated paths" {
     const allocator = std.testing.allocator;
     var sweep = SweepState{};
     var server = try test_server.MockServer.init(allocator, SweepState.handler, @ptrCast(&sweep));
@@ -657,5 +657,5 @@ test "sweep: all 1154 RPCs are reachable through generated paths" {
         try std.testing.expect(seen);
         checked += 1;
     }
-    try std.testing.expectEqual(@as(usize, 1154), checked);
+    try std.testing.expectEqual(@as(usize, 1155), checked);
 }

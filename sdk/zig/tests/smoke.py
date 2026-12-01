@@ -4,7 +4,7 @@
 Verifies, without a Zig toolchain or network access, that:
   * tools/generate.py output is fresh (regeneration is reproducible),
   * the catalog snapshot matches sdk/catalog/rpcs.json (123 services /
-    1154 methods / 4 server-streaming RPCs, descriptor SHA-256),
+    1155 methods / 4 server-streaming RPCs, descriptor SHA-256),
   * every RPC has a corresponding wrapper in services.zig,
   * every service exposes an init() binder.
 
@@ -54,13 +54,13 @@ def main():
             failures.append(message)
 
     check(len(services) == 123, "catalog has 123 services (got %d)" % len(services))
-    check(len(methods) == 1154, "catalog has 1154 methods (got %d)" % len(methods))
+    check(len(methods) == 1155, "catalog has 1155 methods (got %d)" % len(methods))
     check(len(streaming) == 4, "catalog has 4 server-streaming RPCs (got %d)" % len(streaming))
 
     catalog_src = read(os.path.join(ZIG_DIR, "src", "generated", "catalog.zig"))
     check(catalog["descriptorSha256"] in catalog_src, "descriptor SHA-256 embedded in catalog.zig")
     check("pub const service_count: usize = 123;" in catalog_src, "service_count constant")
-    check("pub const method_count: usize = 1154;" in catalog_src, "method_count constant")
+    check("pub const method_count: usize = 1155;" in catalog_src, "method_count constant")
 
     services_src = read(os.path.join(ZIG_DIR, "src", "generated", "services.zig"))
     missing = []

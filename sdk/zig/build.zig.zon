@@ -11,5 +11,6 @@
         "tools",
         "examples",
         "README.md",
+        "README.ja.md",
     },
 }
