@@ -1,0 +1,26 @@
+export default {
+  tile: "Keisti paskyrą",
+  title: "Keisti paskyrą",
+  listTitle: "Šio įrenginio paskyros",
+  lead: "Pagrindinė, papildoma, kūrėjo… vienu prisilietimu keisk čia naudojamas paskyras!",
+  active: "Naudojama",
+  switch: "Perjungti",
+  switched: "Perjungta į {{name}}!",
+  remove: "Atjungti @{{handle}} nuo šio įrenginio",
+  removeConfirm: "Atjungti @{{handle}} nuo šio įrenginio? Kitos tavo paskyros liks prijungtos.",
+  removed: "Atjungta nuo šio įrenginio",
+  needsCode: "Perjungiant prašoma dviejų veiksnių kodo",
+  add: "Pridėti paskyrą",
+  create: "Sukurti naują paskyrą",
+  full: "Įrenginyje galima turėti iki {{count}} paskyrų",
+  privacyNote:
+    "Tavo paskyros niekada nesusiejamos: nei kiti žmonės, nei pačios paskyros negali sužinoti, kad jos priklauso tam pačiam žmogui.",
+  codeTitle: "@{{handle}} kodas",
+  codeLead:
+    "Šioje paskyroje įjungtas dviejų veiksnių autentifikavimas. Įvesk kodą iš autentifikavimo programėlės (arba atkūrimo kodą).",
+  code: "Kodas",
+  codeSubmit: "Perjungti",
+  onDevice: "Tęsti su šio įrenginio paskyra",
+  addTitle: "Pridėti paskyrą",
+  addLead: "Dabar naudojama paskyra liks prijungta; bet kada galėsi į ją grįžti!",
+} as const;

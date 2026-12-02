@@ -1,0 +1,26 @@
+export default {
+  tile: "Hloov tus as khauj",
+  title: "Hloov tus as khauj",
+  listTitle: "Cov as khauj hauv lub cuab yeej no",
+  lead: "Tus tseem ceeb, tus ntxiv, tus tsim… hloov cov as khauj uas koj siv ntawm no nrog ib zaug nias!",
+  active: "Tab tom siv",
+  switch: "Hloov",
+  switched: "Hloov mus rau {{name}} lawm!",
+  remove: "Tawm ntawm @{{handle}} hauv lub cuab yeej no",
+  removeConfirm: "Tawm ntawm @{{handle}} hauv lub cuab yeej no? Koj lwm cov as khauj tseem nyob twj ywm.",
+  removed: "Tawm hauv lub cuab yeej no lawm",
+  needsCode: "Yuav tsum muaj tus lej pov thawj ob kauj ruam thiaj hloov tau",
+  add: "Ntxiv ib tus as khauj",
+  create: "Tsim ib tus as khauj tshiab",
+  full: "Ib lub cuab yeej khaws tau txog {{count}} tus as khauj",
+  privacyNote:
+    "Koj cov as khauj yeej tsis txuas ua ke: tsis muaj lwm tus, lossis ib tus as khauj twg, paub tias yog tib tug neeg.",
+  codeTitle: "Tus lej rau @{{handle}}",
+  codeLead:
+    "Tus as khauj no qhib kev pov thawj ob kauj ruam. Sau tus lej ntawm koj lub app pov thawj (lossis tus lej rov qab nkag).",
+  code: "Tus lej",
+  codeSubmit: "Hloov",
+  onDevice: "Siv ib tus as khauj hauv lub cuab yeej no mus ntxiv",
+  addTitle: "Ntxiv ib tus as khauj",
+  addLead: "Tus as khauj koj siv tseem nyob twj ywm; hloov rov qab tau txhua lub sijhawm!",
+} as const;

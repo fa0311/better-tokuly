@@ -1,0 +1,26 @@
+export default {
+  tile: "Swap accounts",
+  title: "Swap accounts",
+  listTitle: "Accounts on this device",
+  lead: "Main, ither, creator… swap atween the accounts ye uise here wi ae tap!",
+  active: "In uise",
+  switch: "Swap",
+  switched: "Swapped tae {{name}}!",
+  remove: "Sign @{{handle}} oot o this device",
+  removeConfirm: "Sign @{{handle}} oot o this device? Yer ither accounts stay signed in.",
+  removed: "Signed oot o this device",
+  needsCode: "Swappin asks for a twa-factor code",
+  add: "Add an account",
+  create: "Mak a new account",
+  full: "A device can haud up tae {{count}} accounts",
+  privacyNote:
+    "Yer accounts are never linked: naebody else, and nane o the accounts, can tell they're the same person.",
+  codeTitle: "Code for @{{handle}}",
+  codeLead:
+    "This account haes twa-factor authentication on. Enter the code fae yer authenticator app (or a recovery code).",
+  code: "Code",
+  codeSubmit: "Swap",
+  onDevice: "Gang on wi an account on this device",
+  addTitle: "Add an account",
+  addLead: "The account ye're uisin stays signed in; swap back ony time!",
+} as const;

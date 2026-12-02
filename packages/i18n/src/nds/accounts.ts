@@ -1,0 +1,26 @@
+export default {
+  tile: "Konten wesseln",
+  title: "Konten wesseln",
+  listTitle: "Konten op dit Gerät",
+  lead: "Hööftkonto, anner Konto, Kreativkonto… wessel mit een Tipp twischen dien Konten!",
+  active: "In Bruuk",
+  switch: "Wesseln",
+  switched: "Na {{name}} wesselt!",
+  remove: "@{{handle}} vun dit Gerät afmellen",
+  removeConfirm: "@{{handle}} vun dit Gerät afmellen? Dien annern Konten blieven anmeldt.",
+  removed: "Vun dit Gerät afmeldt",
+  needsCode: "För't Wesseln is een Twee-Faktor-Code nödig",
+  add: "Konto hentofögen",
+  create: "Nijes Konto anleggen",
+  full: "Op een Gerät sünd bet to {{count}} Konten mööglich",
+  privacyNote:
+    "Dien Konten warrn nich verbunnen: Keen anners un ok keent vun de Konten kann sehn, dat se to de sülvige Persoon höörn.",
+  codeTitle: "Code för @{{handle}}",
+  codeLead:
+    "För dit Konto is de Twee-Faktor-Anmellen anmaakt. Giff den Code ut dien Authentifikator-App in (oder een Wedderherstellen-Code).",
+  code: "Code",
+  codeSubmit: "Wesseln",
+  onDevice: "Mit een Konto op dit Gerät wiedermaken",
+  addTitle: "Konto hentofögen",
+  addLead: "Dat Konto, dat du bruukst, blifft anmeldt; du kannst jümmers torüch wesseln!",
+} as const;

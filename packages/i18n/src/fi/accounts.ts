@@ -1,0 +1,26 @@
+export default {
+  tile: "Vaihda tiliä",
+  title: "Vaihda tiliä",
+  listTitle: "Tämän laitteen tilit",
+  lead: "Päätili, toinen tili, sisällöntuottajan tili… vaihda tällä laitteella käyttämiesi tilien välillä yhdellä napautuksella!",
+  active: "Käytössä",
+  switch: "Vaihda",
+  switched: "Vaihdettiin tilille {{name}}!",
+  remove: "Kirjaa @{{handle}} ulos tältä laitteelta",
+  removeConfirm: "Kirjataanko @{{handle}} ulos tältä laitteelta? Muut tilisi pysyvät kirjautuneina.",
+  removed: "Kirjauduttu ulos tältä laitteelta",
+  needsCode: "Vaihtaminen vaatii kaksivaiheisen tunnistautumisen koodin",
+  add: "Lisää tili",
+  create: "Luo uusi tili",
+  full: "Laitteella voi olla enintään {{count}} tiliä",
+  privacyNote:
+    "Tilejäsi ei koskaan yhdistetä: kukaan muu eivätkä tilitkään voi tietää, että ne kuuluvat samalle henkilölle.",
+  codeTitle: "Tilin @{{handle}} koodi",
+  codeLead:
+    "Tällä tilillä on kaksivaiheinen tunnistautuminen käytössä. Syötä tunnistautumissovelluksesi koodi (tai palautuskoodi).",
+  code: "Koodi",
+  codeSubmit: "Vaihda",
+  onDevice: "Jatka tämän laitteen tilillä",
+  addTitle: "Lisää tili",
+  addLead: "Nykyinen tilisi pysyy kirjautuneena; voit vaihtaa takaisin milloin tahansa!",
+} as const;

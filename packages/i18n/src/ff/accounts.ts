@@ -1,0 +1,26 @@
+export default {
+  tile: "Waylu konte",
+  title: "Waylu konte",
+  listTitle: "Konte e ndee kaɓirɗi",
+  lead: "Konte mawɗo, goɗɗo, tagotooɗo… waylu hakkunde konte kuutortoɗaa ɗoo e njaɓɓugo gooto!",
+  active: "Nana huutoraade",
+  switch: "Waylu",
+  switched: "Wayliima to {{name}}!",
+  remove: "Yaltin @{{handle}} e ndee kaɓirɗi",
+  removeConfirm: "Yaltin @{{handle}} e ndee kaɓirɗi? Konte maa goɗɗe ngoni seŋiiɗe.",
+  removed: "Yaltinaama e ndee kaɓirɗi",
+  needsCode: "Waylude naamnii kodu tabitinal ɗiɗi",
+  add: "Ɓeydu konte",
+  create: "Sos konte keso",
+  full: "Kaɓirɗi waawi jogii ewnude konte {{count}}",
+  privacyNote:
+    "Konte maa ceŋaaka hay sahaa: hay goɗɗo, hay konte ɗee, anndataa ko neɗɗo gooto.",
+  codeTitle: "Kodu @{{handle}}",
+  codeLead:
+    "Ndee konte ena huutora tabitinal ɗiɗi. Naatnu kodu iwɗo e jaaɓnirgal maa tabitinal (wallaa kodu artirgol).",
+  code: "Kodu",
+  codeSubmit: "Waylu",
+  onDevice: "Jokku e konte e ndee kaɓirɗi",
+  addTitle: "Ɓeydu konte",
+  addLead: "Konte kuutortoɗaa ndee heddoto seŋiiɗo; aɗa waawi artude to makko kala sahaa!",
+} as const;

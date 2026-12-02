@@ -1,0 +1,26 @@
+export default {
+  tile: "Lok akaunt",
+  title: "Lok akaunt",
+  listTitle: "Akaunt ma ni e kifaa ma",
+  lead: "Maduongʼ, machielo, mar jachuech… lok akaunt ma itiyogo ka gi mula achiel!",
+  active: "Tiyogo",
+  switch: "Lok",
+  switched: "Osebedo {{name}}!",
+  remove: "Golak @{{handle}} oko e kifaa ma",
+  removeConfirm: "Golak @{{handle}} oko e kifaa ma? Akaunti mamoko biro pod bedo e iyie.",
+  removed: "Osegol oko e kifaa ma",
+  needsCode: "Loko akaunt dwaro kod mar moko adier gi yo ariyo",
+  add: "Med akaunt",
+  create: "Chue akaunt manyien",
+  full: "Kifaa achiel nyalo mako akaunt {{count}} nyaka",
+  privacyNote:
+    "Akaunti ok ilwakore kata matin: ngʼato moro amora, kata akaunt moro amora, ok nyal ngʼeyo ni gin mar ngʼato achiel.",
+  codeTitle: "Kod mar @{{handle}}",
+  codeLead:
+    "Akaunt ma tiyo gi moko adier gi yo ariyo. Ket kod moa e app mari mar moko adier (kata kod mar dwoko akaunt).",
+  code: "Kod",
+  codeSubmit: "Lok",
+  onDevice: "Dhi nyime gi akaunt ma ni e kifaa ma",
+  addTitle: "Med akaunt",
+  addLead: "Akaunt ma itiyogo biro pod bedo e iyie; inyalo loko dok e saa moro amora!",
+} as const;

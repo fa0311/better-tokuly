@@ -1,0 +1,26 @@
+export default {
+  tile: "Chuyển tài khoản",
+  title: "Chuyển tài khoản",
+  listTitle: "Tài khoản trên thiết bị này",
+  lead: "Tài khoản chính, phụ, nhà sáng tạo… chuyển đổi giữa các tài khoản bạn dùng tại đây chỉ bằng một chạm!",
+  active: "Đang sử dụng",
+  switch: "Chuyển",
+  switched: "Đã chuyển sang {{name}}!",
+  remove: "Đăng xuất @{{handle}} khỏi thiết bị này",
+  removeConfirm: "Đăng xuất @{{handle}} khỏi thiết bị này? Các tài khoản khác vẫn đăng nhập.",
+  removed: "Đã đăng xuất khỏi thiết bị này",
+  needsCode: "Cần mã xác thực hai yếu tố để chuyển",
+  add: "Thêm tài khoản",
+  create: "Tạo tài khoản mới",
+  full: "Một thiết bị có thể lưu tối đa {{count}} tài khoản",
+  privacyNote:
+    "Các tài khoản của bạn không bao giờ được liên kết: không ai khác, kể cả các tài khoản đó, có thể biết chúng thuộc cùng một người.",
+  codeTitle: "Mã cho @{{handle}}",
+  codeLead:
+    "Tài khoản này đã bật xác thực hai yếu tố. Nhập mã từ ứng dụng xác thực của bạn (hoặc mã khôi phục).",
+  code: "Mã",
+  codeSubmit: "Chuyển",
+  onDevice: "Tiếp tục bằng tài khoản trên thiết bị này",
+  addTitle: "Thêm tài khoản",
+  addLead: "Tài khoản bạn đang dùng vẫn đăng nhập; bạn có thể chuyển lại bất cứ lúc nào!",
+} as const;

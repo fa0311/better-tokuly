@@ -1,0 +1,26 @@
+export default {
+  tile: "Yí àkáǹtì padà",
+  title: "Yí àkáǹtì padà",
+  listTitle: "Àwọn àkáǹtì lórí ẹ̀rọ yìí",
+  lead: "Àkọ́kọ́, àfikún, ẹlẹ́dàá… yí láàárín àwọn àkáǹtì tí o ń lò níbí pẹ̀lú ìfọwọ́kàn kan!",
+  active: "Ó ń lò",
+  switch: "Yí padà",
+  switched: "A ti yí padà sí {{name}}!",
+  remove: "Jáde kúrò ní àkáǹtì @{{handle}} lórí ẹ̀rọ yìí",
+  removeConfirm: "Jáde kúrò ní àkáǹtì @{{handle}} lórí ẹ̀rọ yìí? Àwọn àkáǹtì rẹ yòókù yóò ṣì wà níwọlé.",
+  removed: "A ti jáde kúrò ní àkáǹtì lórí ẹ̀rọ yìí",
+  needsCode: "Yíyí padà béèrè fún kóòdù ìfìdímúlẹ̀ onípele méjì",
+  add: "Fi àkáǹtì kún un",
+  create: "Ṣẹ̀dá àkáǹtì tuntun",
+  full: "Ẹ̀rọ kan lè ní àkáǹtì tó {{count}} nínú rẹ̀",
+  privacyNote:
+    "A kì í so àwọn àkáǹtì rẹ pọ̀ láé: kò sí ẹlòmíràn, tàbí èyíkéyìí nínú àwọn àkáǹtì náà, tí yóò mọ̀ pé ènìyàn kan náà ni wọ́n jẹ́.",
+  codeTitle: "Kóòdù fún @{{handle}}",
+  codeLead:
+    "Àkáǹtì yìí ní ìfìdímúlẹ̀ onípele méjì. Tẹ kóòdù inú ohun èlò ìfìdímúlẹ̀ rẹ (tàbí kóòdù ìmúpadàbọ̀sípò) sílẹ̀.",
+  code: "Kóòdù",
+  codeSubmit: "Yí padà",
+  onDevice: "Tẹ̀síwájú pẹ̀lú àkáǹtì lórí ẹ̀rọ yìí",
+  addTitle: "Fi àkáǹtì kún un",
+  addLead: "Àkáǹtì tí o ń lò yóò ṣì wà níwọlé; o lè yí padà sí i nígbàkigbà!",
+} as const;
