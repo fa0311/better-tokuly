@@ -1,0 +1,26 @@
+export default {
+  tile: "Akuyahdah k'udAGa'lah",
+  title: "Akuyahdah k'udAGa'lah",
+  listTitle: "Dii dAXunhyuug' akuyahdah",
+  lead: "Guwah, 'ilAXah, k'uXah… dii dAXunhyuug' akuyahdah tla' k'udAGa'lah!",
+  active: "Xah lah",
+  switch: "K'udAGa'lah",
+  switched: "{{name}}-ch' k'udAGa'lah!",
+  remove: "@{{handle}} dii dAXunhyuug' k'uXa'lah",
+  removeConfirm: "@{{handle}} dii dAXunhyuug' k'uXa'lah? 'IlAXah akuyahdah xah lah.",
+  removed: "Dii dAXunhyuug' k'uXa'lah",
+  needsCode: "K'udAGa'lah-ch' k'uXdilXa'X kodeh qa'X",
+  add: "Akuyahdah k'uXdilah",
+  create: "Akuyahdah saah k'uXdilah",
+  full: "Dii dAXunhyuug' {{count}} akuyahdah lah",
+  privacyNote:
+    "Dii akuyahdah k'udAGudli'lahsish: 'ilAXah dAXunhyuu, 'ilAXah akuyahdah, dii k'uXah si'lah xatleh dahsdla'lah.",
+  codeTitle: "@{{handle}}-ch' kodeh",
+  codeLead:
+    "Dii akuyahdah-ch' k'uXdilXa'X kodeh xah lah. Dii k'uXdilXa'X 'app'-ch' kodeh (k'uXah k'udAGuXah kodeh) k'uXdilch'ah.",
+  code: "Kodeh",
+  codeSubmit: "K'udAGa'lah",
+  onDevice: "Dii dAXunhyuug' akuyahdah-ch' k'uXdiyah",
+  addTitle: "Akuyahdah k'uXdilah",
+  addLead: "Xah lah akuyahdah xah lah; tla' k'udAGa'lah!",
+} as const;

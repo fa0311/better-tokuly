@@ -1,0 +1,26 @@
+export default {
+  tile: "Ghântè akun",
+  title: "Ghântè akun",
+  listTitle: "Akun è parangkat jiyâ",
+  lead: "Akun utama, akun laèn, kréator… ghântè akun sè bâ'na angghuy è dinna' kalabân satok!",
+  active: "Èangghuy",
+  switch: "Ghântè",
+  switched: "La èghântè ka {{name}}!",
+  remove: "Kaloar aghi @{{handle}} dhâri parangkat jiyâ",
+  removeConfirm: "Kaloar aghi @{{handle}} dhâri parangkat jiyâ? Akun bâ'na sè laèn tetep maso'.",
+  removed: "La kaloar dhâri parangkat jiyâ",
+  needsCode: "Ngghântè akun mènta kodhe auténtikasi dhuwâ faktor",
+  add: "Tambâ akun",
+  create: "Bhuât akun anyar",
+  full: "Satong parangkat bisa nyèmpen sampè {{count}} akun",
+  privacyNote:
+    "Akun-akun bâ'na ta' èkaitaghi: ta' dhâ' orèng laèn atawa akun-akun jiyâ sè tao mon akun jiyâ sè ampo orèng sè padha.",
+  codeTitle: "Kodhe kaangguy @{{handle}}",
+  codeLead:
+    "Akun jiyâ ngangguy auténtikasi dhuwâ faktor. Maso'aghi kodhe dhâri aplikasi auténtikator bâ'na (atawa kodhe pamolèyan).",
+  code: "Kodhe",
+  codeSubmit: "Ghântè",
+  onDevice: "Terrossaghi kalabân akun è parangkat jiyâ",
+  addTitle: "Tambâ akun",
+  addLead: "Akun sè bâ'na angghuy tetep maso'; bâ'na bisa ghântè polè kapan bâi!",
+} as const;

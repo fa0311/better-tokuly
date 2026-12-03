@@ -1,0 +1,26 @@
+export default {
+  tile: "Beddel akoonnada",
+  title: "Beddel akoonnada",
+  listTitle: "Akoonnada qalabkan ku jira",
+  lead: "Akoonka weyn, kan kale, kan abuuraha… hal taabasho ugu kala wareeg akoonnada aad halkan ku isticmaasho!",
+  active: "La isticmaalayo",
+  switch: "Beddel",
+  switched: "Waxaa loo wareegay {{name}}!",
+  remove: "Ka bax @{{handle}} qalabkan",
+  removeConfirm: "Ma ka baxaysaa @{{handle}} qalabkan? Akoonnadaada kale way sii furnaanayaan.",
+  removed: "Waxaa laga baxay qalabkan",
+  needsCode: "Beddelidda waxay u baahan tahay kood xaqiijin laba-tallaabo ah",
+  add: "Ku dar akoon",
+  create: "Samee akoon cusub",
+  full: "Qalabku wuxuu qaadi karaa ugu badnaan {{count}} akoon",
+  privacyNote:
+    "Akoonnadaada weligood lama isku xiro: qof kale ama akoonnada midkoodna ma ogaan karo inay hal qof leeyihiin.",
+  codeTitle: "Koodka @{{handle}}",
+  codeLead:
+    "Akoonkan waxaa u shidan xaqiijinta laba-tallaabo. Geli koodka abkaaga xaqiijinta (ama koodka soo kabashada).",
+  code: "Kood",
+  codeSubmit: "Beddel",
+  onDevice: "Ku sii wad akoon qalabkan ku jira",
+  addTitle: "Ku dar akoon",
+  addLead: "Akoonka aad isticmaalayso wuu sii furnaanayaa; waad ku soo noqon kartaa wakhti kasta!",
+} as const;

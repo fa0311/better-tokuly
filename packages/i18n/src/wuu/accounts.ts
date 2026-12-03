@@ -1,0 +1,26 @@
+export default {
+  tile: "切换账号",
+  title: "切换账号",
+  listTitle: "搿台设备浪向个账号",
+  lead: "主账号、小号、创作者账号…轻轻一点就能切换侬勒海用个账号！",
+  active: "使用当中",
+  switch: "切换",
+  switched: "切换到 {{name}} 哉！",
+  remove: "勒搿台设备浪退出 @{{handle}}",
+  removeConfirm: "勒搿台设备浪退出 @{{handle}}？侬别个账号还会保持登录。",
+  removed: "已勒搿台设备浪退出",
+  needsCode: "切换辰光要输入双重验证代码",
+  add: "添加账号",
+  create: "创建新账号",
+  full: "一台设备顶多能存 {{count}} 个账号",
+  privacyNote:
+    "侬个账号勿会关联起来：别个人同各个账号侪看勿出搿是同一个人。",
+  codeTitle: "@{{handle}} 个代码",
+  codeLead:
+    "搿个账号开脱哉双重验证。请输入验证器应用里个代码（或者恢复代码）。",
+  code: "代码",
+  codeSubmit: "切换",
+  onDevice: "用搿台设备浪个账号继续",
+  addTitle: "添加账号",
+  addLead: "侬现在用个账号会保持登录；啥辰光侪能切换回来！",
+} as const;

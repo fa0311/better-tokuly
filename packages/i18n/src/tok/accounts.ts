@@ -1,0 +1,26 @@
+export default {
+  tile: "o ante e sijelo",
+  title: "o ante e sijelo",
+  listTitle: "sijelo lon ilo ni",
+  lead: "sijelo suli, sijelo ante, sijelo pali... o ante kepeken luka wan taso!",
+  active: "ni li lon",
+  switch: "o ante",
+  switched: "sina kama lon {{name}}!",
+  remove: "o weka e @{{handle}} tan ilo ni",
+  removeConfirm: "sina wile ala wile weka e @{{handle}} tan ilo ni? sijelo ante sina li awen lon.",
+  removed: "ona li weka tan ilo ni",
+  needsCode: "ante li wile e nanpa awen tu",
+  add: "o pana e sijelo",
+  create: "o pali e sijelo sin",
+  full: "ilo wan li ken jo e sijelo {{count}}",
+  privacyNote:
+    "sijelo sina li wan ala: jan ante ala, sijelo ante ala li ken sona e ni: ona li jan sama.",
+  codeTitle: "nanpa pi @{{handle}}",
+  codeLead:
+    "sijelo ni li kepeken awen nanpa tu. o pana e nanpa tan ilo awen sina (anu nanpa pona sin).",
+  code: "nanpa",
+  codeSubmit: "o ante",
+  onDevice: "o awen kepeken sijelo lon ilo ni",
+  addTitle: "o pana e sijelo",
+  addLead: "sijelo sina lon li awen lon; sina ken kama sin lon tenpo ale!",
+} as const;

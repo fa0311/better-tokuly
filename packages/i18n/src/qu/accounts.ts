@@ -1,0 +1,26 @@
+export default {
+  tile: "Kuwintakunata tikray",
+  title: "Kuwintakunata tikray",
+  listTitle: "Kay dispositivopi kuwintakuna",
+  lead: "Hatun, huk, kamachiq… kaypi llamk'achisqayki kuwintakunata huk ñit'illawan tikray!",
+  active: "Llamk'achisqa",
+  switch: "Tikray",
+  switched: "{{name}} kuwintaman tikrasqa!",
+  remove: "Kay dispositivomanta @{{handle}} kuwintata wichq'ay",
+  removeConfirm: "Kay dispositivomanta @{{handle}} kuwintata wichq'asunchu? Huk kuwintaykikuna kichasqalla kanqa.",
+  removed: "Kay dispositivomanta kuwinta wichq'asqa",
+  needsCode: "Tikranapaq iskay kutipi chiqapchanapaq kodiguta mañan",
+  add: "Kuwintata yapay",
+  create: "Musuq kuwintata kamay",
+  full: "Huk dispositivopi {{count}} kuwintakama waqaychayta atinki",
+  privacyNote:
+    "Kuwintaykikuna manam hayk'aqpas tinkichisqachu: manam pipas, nitaq kuwintakunapas, huk runallap kasqankuta yachayta atinchu.",
+  codeTitle: "@{{handle}}-pa kodigun",
+  codeLead:
+    "Kay kuwintapi iskay kutipi chiqapchayqa llamk'achisqam. Chiqapchaq aplikacionniykimanta kodiguta (utaq kutichinapaq kodiguta) qillqay.",
+  code: "Kodigu",
+  codeSubmit: "Tikray",
+  onDevice: "Kay dispositivopi kuwintawan qatiy",
+  addTitle: "Kuwintata yapay",
+  addLead: "Llamk'achisqayki kuwinta kichasqalla kanqa; hayk'aqpas kutiyta atinki!",
+} as const;

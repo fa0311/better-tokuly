@@ -1,0 +1,26 @@
+export default {
+  tile: "Fasolre midore",
+  title: "Fasolre midore",
+  listTitle: "Midore dofa resolmi",
+  lead: "Dorefa, solmi, faremi… fasolre midore fado resolmi doremi solfa!",
+  active: "Miresol",
+  switch: "Fasolre",
+  switched: "Fasolre do {{name}}!",
+  remove: "Solla @{{handle}} dofa resolmi",
+  removeConfirm: "Solla @{{handle}} dofa resolmi? Midore lasi remifa sollado.",
+  removed: "Sollado dofa resolmi",
+  needsCode: "Fasolre doremi solfa midorefa",
+  add: "Mila midore",
+  create: "Fado midore fasi",
+  full: "Resolmi doremi {{count}} midore solfa",
+  privacyNote:
+    "Midore fado lasi midosol: dore lasi, midore lasi, miredo solfa faremi.",
+  codeTitle: "Midorefa do @{{handle}}",
+  codeLead:
+    "Midore doremi solfa-fare midorefa. Mire solfa midorefa do resolmi faremi (lasi midorefa resol).",
+  code: "Midorefa",
+  codeSubmit: "Fasolre",
+  onDevice: "Solmi midore dofa resolmi",
+  addTitle: "Mila midore",
+  addLead: "Midore miresol remifa sollado; fasolre lasi doremi!",
+} as const;

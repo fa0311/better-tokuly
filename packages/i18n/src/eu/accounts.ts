@@ -1,0 +1,26 @@
+export default {
+  tile: "Aldatu kontua",
+  title: "Aldatu kontua",
+  listTitle: "Gailu honetako kontuak",
+  lead: "Nagusia, ordezkoa, sortzailearena… aldatu hemen erabiltzen dituzun kontuen artean ukitu bakar batekin!",
+  active: "Erabiltzen",
+  switch: "Aldatu",
+  switched: "{{name}} kontura aldatu zara!",
+  remove: "Amaitu @{{handle}} kontuaren saioa gailu honetan",
+  removeConfirm: "Amaitu @{{handle}} kontuaren saioa gailu honetan? Beste kontuen saioak irekita jarraituko dute.",
+  removed: "Gailu honetako saioa amaitu da",
+  needsCode: "Aldatzeko bi urratseko egiaztapen-kodea behar da",
+  add: "Gehitu kontu bat",
+  create: "Sortu kontu berri bat",
+  full: "Gailu batean gehienez {{count}} kontu gorde daitezke",
+  privacyNote:
+    "Zure kontuak ez dira inoiz lotzen: beste inork, ezta kontuetako batek ere, ezin du jakin pertsona berarenak direnik.",
+  codeTitle: "@{{handle}} kontuaren kodea",
+  codeLead:
+    "Kontu honek bi urratseko egiaztapena aktibatuta du. Sartu autentifikazio-aplikazioko kodea (edo berreskuratze-kode bat).",
+  code: "Kodea",
+  codeSubmit: "Aldatu",
+  onDevice: "Jarraitu gailu honetako kontu batekin",
+  addTitle: "Gehitu kontu bat",
+  addLead: "Erabiltzen ari zaren kontuaren saioak irekita jarraituko du; itzuli nahi duzunean!",
+} as const;

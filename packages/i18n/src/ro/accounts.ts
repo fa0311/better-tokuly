@@ -1,0 +1,26 @@
+export default {
+  tile: "Schimbă contul",
+  title: "Schimbă contul",
+  listTitle: "Conturi pe acest dispozitiv",
+  lead: "Principal, alternativ, creator… schimbă conturile folosite aici dintr-o atingere!",
+  active: "În uz",
+  switch: "Schimbă",
+  switched: "Ai trecut la {{name}}!",
+  remove: "Deconectează @{{handle}} de pe acest dispozitiv",
+  removeConfirm: "Deconectezi @{{handle}} de pe acest dispozitiv? Celelalte conturi rămân conectate.",
+  removed: "Deconectat de pe acest dispozitiv",
+  needsCode: "Schimbarea necesită un cod de autentificare în doi pași",
+  add: "Adaugă un cont",
+  create: "Creează un cont nou",
+  full: "Un dispozitiv poate păstra până la {{count}} conturi",
+  privacyNote:
+    "Conturile tale nu sunt niciodată asociate: nimeni altcineva și niciunul dintre conturi nu poate afla că aparțin aceleiași persoane.",
+  codeTitle: "Cod pentru @{{handle}}",
+  codeLead:
+    "Acest cont are activată autentificarea în doi pași. Introdu codul din aplicația de autentificare (sau un cod de recuperare).",
+  code: "Cod",
+  codeSubmit: "Schimbă",
+  onDevice: "Continuă cu un cont de pe acest dispozitiv",
+  addTitle: "Adaugă un cont",
+  addLead: "Contul pe care îl folosești rămâne conectat; poți reveni oricând la el!",
+} as const;

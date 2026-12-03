@@ -1,0 +1,26 @@
+export default {
+  tile: "Shandula dziakhaunthu",
+  title: "Shandula dziakhaunthu",
+  listTitle: "Dziakhaunthu kha tshishumiswa itshi",
+  lead: "Akhaunthu khulwane, iṅwe, ya musiki… shandulani vhukati ha dziakhaunthu dzine na dzi shumisa afha nga u kwama luthihi!",
+  active: "I khou shumiswa",
+  switch: "Shandula",
+  switched: "No shandukela kha {{name}}!",
+  remove: "Bvisani @{{handle}} kha tshishumiswa itshi",
+  removeConfirm: "Ni khou bvisa @{{handle}} kha tshishumiswa itshi? Dziṅwe dziakhaunthu dzaṋu dzi ḓo dzula dzo dzhena.",
+  removed: "Yo bviswa kha tshishumiswa itshi",
+  needsCode: "U shandula zwi ṱoḓa khoudu ya u khwaṱhisedza nga nḓila mbili",
+  add: "Engedzani akhaunthu",
+  create: "Itani akhaunthu ntswa",
+  full: "Tshishumiswa tshi nga vha na dziakhaunthu dzi swikaho {{count}}",
+  privacyNote:
+    "Dziakhaunthu dzaṋu a dzi ṱumanywi: a hu na muṅwe muthu, kana iṅwe ya dziakhaunthu, ane a nga ḓivha uri ndi dza muthu muthihi.",
+  codeTitle: "Khoudu ya @{{handle}}",
+  codeLead:
+    "Akhaunthu iyi i na u khwaṱhisedza nga nḓila mbili. Dzhivhisani khoudu i bvaho kha app yaṋu ya u khwaṱhisedza (kana khoudu ya u vhuyedzedza).",
+  code: "Khoudu",
+  codeSubmit: "Shandula",
+  onDevice: "Bvelani phanḓa nga akhaunthu i re kha tshishumiswa itshi",
+  addTitle: "Engedzani akhaunthu",
+  addLead: "Akhaunthu ine na khou i shumisa i ḓo dzula yo dzhena; ni nga vhuyela khayo tshifhinga tshiṅwe na tshiṅwe!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Magbalyo nin account",
+  title: "Magbalyo nin account",
+  listTitle: "Mga account sa aparatong ini",
+  lead: "Panguna, alternatibo, creator… magbalyo sa mga account na ginagamit mo digdi sa sarong pindot!",
+  active: "Ginagamit",
+  switch: "Magbalyo",
+  switched: "Nagbalyo sa {{name}}!",
+  remove: "Mag-sign out kan @{{handle}} sa aparatong ini",
+  removeConfirm: "I-sign out an @{{handle}} sa aparatong ini? Mananatiling naka-sign in an iba mo pang account.",
+  removed: "Naka-sign out na sa aparatong ini",
+  needsCode: "Naghahagad nin two-factor code an pagbalyo",
+  add: "Magdagdag nin account",
+  create: "Maghimo nin bagong account",
+  full: "Puwedeng magkaigwa nin sagkod {{count}} na account an sarong aparato",
+  privacyNote:
+    "Dai pinagdurugtong an mga account mo: dai maaraman nin siisay man, pati kan mga account, na sarong tawo sana an may-ari kaini.",
+  codeTitle: "Code para kay @{{handle}}",
+  codeLead:
+    "Naka-on an two-factor authentication kan account na ini. Ilaog an code hale sa authenticator app mo (o sarong recovery code).",
+  code: "Code",
+  codeSubmit: "Magbalyo",
+  onDevice: "Magpadagos gamit an account sa aparatong ini",
+  addTitle: "Magdagdag nin account",
+  addLead: "Mananatiling naka-sign in an account na ginagamit mo; puwede kang magbalik saen man na oras!",
+} as const;

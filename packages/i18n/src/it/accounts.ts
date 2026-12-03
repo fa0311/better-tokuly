@@ -1,0 +1,26 @@
+export default {
+  tile: "Cambia account",
+  title: "Cambia account",
+  listTitle: "Account su questo dispositivo",
+  lead: "Principale, secondario, creator… passa da un account all'altro con un tocco!",
+  active: "In uso",
+  switch: "Cambia",
+  switched: "Passaggio a {{name}} effettuato!",
+  remove: "Disconnetti @{{handle}} da questo dispositivo",
+  removeConfirm: "Disconnettere @{{handle}} da questo dispositivo? Gli altri account resteranno connessi.",
+  removed: "Disconnesso da questo dispositivo",
+  needsCode: "Per cambiare account serve un codice di autenticazione a due fattori",
+  add: "Aggiungi un account",
+  create: "Crea un nuovo account",
+  full: "Un dispositivo può contenere fino a {{count}} account",
+  privacyNote:
+    "I tuoi account non sono mai collegati: nessun altro, né gli account stessi, può sapere che appartengono alla stessa persona.",
+  codeTitle: "Codice per @{{handle}}",
+  codeLead:
+    "Questo account usa l'autenticazione a due fattori. Inserisci il codice dell'app di autenticazione (o un codice di recupero).",
+  code: "Codice",
+  codeSubmit: "Cambia",
+  onDevice: "Continua con un account su questo dispositivo",
+  addTitle: "Aggiungi un account",
+  addLead: "L'account che stai usando resta connesso; puoi tornarci in qualsiasi momento!",
+} as const;
