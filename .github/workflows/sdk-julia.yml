@@ -39,7 +39,7 @@ jobs:
       # Generated from sdk/catalog + sdk/ir: prove the committed files are current.
       - run: python3 sdk/julia/gen/generate.py
       - run: git diff --exit-code -- sdk/julia/src
-      - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
+      - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
         with:
           version: '1.10'
       - name: Install the locked dependencies
