@@ -3,21 +3,14 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { errorReason, isNotFound, type notes } from "@tokuly/api";
 import { charCount, NOTE_MAX_CHARS, notesKeys } from "@tokuly/core/notes";
 import { ImagePlus, SendHorizontal } from "lucide-react";
-import {
-  type KeyboardEvent,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { onDemand } from "#/components/on-demand";
 import { compactCount, useEngagement } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
