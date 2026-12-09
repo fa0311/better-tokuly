@@ -1,4 +1,5 @@
 import { feed, toMillis } from "@tokuly/api";
+import { dayLabel, kindEmoji } from "@tokuly/core/feed";
 import { groupByDay } from "@tokuly/core/wallet";
 import { Image } from "expo-image";
 import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react-native";
@@ -8,54 +9,6 @@ import { Pressable, Text, View } from "react-native";
 import { openPath } from "#/features/history/open";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
-
-/** The emoji that leads an activity, by what kind of thing happened (as the web's). */
-const KIND_EMOJI: [prefix: string, emoji: string][] = [
-  ["social.bumped", "👊"],
-  ["social.friend_added", "🤝"],
-  ["account.joined", "🎉"],
-  ["geo.new_region", "🗺️"],
-  ["note", "📝"],
-  ["story", "📸"],
-  ["video", "🎬"],
-  ["short", "⚡"],
-  ["live", "🔴"],
-  ["clip", "✂️"],
-  ["playlist", "🎶"],
-  ["channel", "📺"],
-  ["stamp", "🧸"],
-  ["chat", "💬"],
-  ["wallet", "🪙"],
-  ["geo", "📍"],
-  ["social", "💜"],
-  ["account", "🙋"],
-];
-
-export function kindEmoji(kind: string): string {
-  return (
-    KIND_EMOJI.find(([prefix]) => kind === prefix || kind.startsWith(`${prefix}.`))?.[1] ?? "✨"
-  );
-}
-
-/** "今日" / "昨日" / "11月20日(金)", with the year once it is not this one. */
-export function dayLabel(
-  date: Date,
-  language: string,
-  t: (key: "days.today" | "days.yesterday") => string,
-  now = new Date(),
-): string {
-  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  if (same(date, now)) return t("days.today");
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (same(date, yesterday)) return t("days.yesterday");
-  return date.toLocaleDateString(
-    language,
-    date.getFullYear() === now.getFullYear()
-      ? { month: "long", day: "numeric", weekday: "short" }
-      : { year: "numeric", month: "long", day: "numeric", weekday: "short" },
-  );
-}
 
 const AUDIENCE: Record<feed.ActivityAudience, { key: string; Icon: typeof Globe }> = {
   [feed.ActivityAudience.UNSPECIFIED]: { key: "private", Icon: Lock },
@@ -142,29 +95,50 @@ export function ActivityRow({
   );
 }
 
-/** A log by day, newest first, each day under its label. */
+/** A row of a log drawn by day: the day's label, or an entry of it. */
+export type ActivityListRow =
+  | { key: string; day: Date | undefined }
+  | { key: string; activity: feed.Activity };
+
+/** A newest-first log as the rows of a list: each day's label, then its entries. */
+export function activityRows(activities: readonly feed.Activity[]): ActivityListRow[] {
+  return groupByDay(activities, (activity) =>
+    activity.occurredAt ? new Date(toMillis(activity.occurredAt)) : undefined,
+  ).flatMap((day) => [
+    { key: `day:${day.day}`, day: day.date },
+    ...day.items.map((activity) => ({ key: activity.id, activity })),
+  ]);
+}
+
+/** The label over a day of a log. */
+export function ActivityDayLabel({ day }: { day: Date | undefined }) {
+  const { t, i18n } = useTranslation("notes");
+  return (
+    <Text accessibilityRole="header" className="px-1 pt-2.5 text-sm font-black text-ink-soft">
+      {day
+        ? dayLabel(day, i18n.language, { today: t("days.today"), yesterday: t("days.yesterday") })
+        : ""}
+    </Text>
+  );
+}
+
+/** A log by day, newest first, inside a page that scrolls as a whole (a profile's tab). */
 export function ActivityDays({
   activities,
   row,
 }: {
-  activities: feed.Activity[];
+  activities: readonly feed.Activity[];
   row(activity: feed.Activity): ReactNode;
 }) {
-  const { t, i18n } = useTranslation("notes");
   return (
-    <View className="gap-4">
-      {groupByDay(activities, (activity) =>
-        activity.occurredAt ? new Date(toMillis(activity.occurredAt)) : undefined,
-      ).map((day) => (
-        <View key={day.day} className="gap-1.5">
-          <Text className="px-1 text-sm font-black text-ink-soft">
-            {day.date ? dayLabel(day.date, i18n.language, t) : ""}
-          </Text>
-          {day.items.map((activity) => (
-            <View key={activity.id}>{row(activity)}</View>
-          ))}
-        </View>
-      ))}
+    <View className="gap-1.5">
+      {activityRows(activities).map((each) =>
+        "activity" in each ? (
+          <View key={each.key}>{row(each.activity)}</View>
+        ) : (
+          <ActivityDayLabel key={each.key} day={each.day} />
+        ),
+      )}
     </View>
   );
 }

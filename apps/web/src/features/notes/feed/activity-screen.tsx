@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type feed, fromDate, toMillis } from "@tokuly/api";
+import { CLEAR_RANGES, type ClearRange, filterKinds, rangeStart } from "@tokuly/core/feed";
 import { CalendarHeart, Ellipsis, EyeOff, Sparkles, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -112,23 +113,6 @@ function PastLinks() {
       ))}
     </div>
   );
-}
-
-/**
- * The kinds a filter offers: those the log actually holds. A family (`note`)
- * and its members (`note.posted`, `note.replied`) can carry the same name;
- * each name is offered once, as its widest kind.
- */
-function filterKinds(
-  kinds: feed.ActivityKindPreference[] | undefined,
-): feed.ActivityKindPreference[] {
-  const byLabel = new Map<string, feed.ActivityKindPreference>();
-  for (const entry of kinds ?? []) {
-    if (entry.entryCount <= 0) continue;
-    const known = byLabel.get(entry.label);
-    if (!known || entry.kind.length < known.kind.length) byLabel.set(entry.label, entry);
-  }
-  return [...byLabel.values()];
 }
 
 function RowsSkeleton() {
@@ -294,17 +278,6 @@ function FriendsLog() {
   );
 }
 
-type ClearRange = "today" | "week" | "month" | "everything";
-
-/** Where a range starts (it always runs up to now); `undefined` = the whole log. */
-function rangeStart(range: ClearRange, now = new Date()): Date | undefined {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (range === "week") start.setDate(start.getDate() - 6);
-  else if (range === "month") start.setDate(start.getDate() - 29);
-  else if (range === "everything") return undefined;
-  return start;
-}
-
 /** Removes the viewer's entries of a time range, optionally of one kind only. */
 function ClearDialog({ onClose }: { onClose(): void }) {
   const { t } = useTranslation("notes");
@@ -347,7 +320,7 @@ function ClearDialog({ onClose }: { onClose(): void }) {
         aria-label={t("activity.clear.range")}
         className="grid grid-cols-2 gap-1.5"
       >
-        {(["today", "week", "month", "everything"] as const).map((value) => (
+        {CLEAR_RANGES.map((value) => (
           // biome-ignore lint/a11y/useSemanticElements: a radio drawn as a tile, not a bare radio input.
           <button
             key={value}

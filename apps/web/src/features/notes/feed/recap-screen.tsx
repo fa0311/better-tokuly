@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { feed, isApiError } from "@tokuly/api";
+import { kindEmoji } from "@tokuly/core/feed";
 import { lightFormat } from "date-fns";
 import type { TFunction } from "i18next";
 import { ChevronLeft, ChevronRight, Download, Share2 } from "lucide-react";
@@ -15,7 +16,6 @@ import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { kindEmoji } from "./activity-card";
 import { useRecap } from "./api";
 import { renderRecapImage } from "./recap-image";
 import type { RecapSearch } from "./recap-search";
