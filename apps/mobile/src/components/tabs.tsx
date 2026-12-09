@@ -30,10 +30,12 @@ export interface TabItem<T extends string> {
 /**
  * The package's control as a component of its props. Its typings declare it
  * as a class React 19's types do not take, and leave out `testIDS` (a test ID
- * per segment), which iOS and Android both support.
+ * per segment) and `accessibilityHintSeperator` (between a segment's place and the count),
+ * which iOS and Android both support. A segment's accessibility label is its words on both
+ * (patched: the package reads the test ID out on Android).
  */
 const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<
-  SegmentedControlProps & { testIDS?: string[] }
+  SegmentedControlProps & { testIDS?: string[]; accessibilityHintSeperator?: string }
 >;
 
 /**
@@ -43,7 +45,7 @@ const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<
 const segmentWidth = (label: string) =>
   Math.max(
     56,
-    [...label].reduce((width, character) => width + (character > "\u2e7f" ? 14 : 8.5), 32),
+    [...label].reduce((width, character) => width + (character > "\u2e7f" ? 14 : 8.5), 24),
   );
 
 const FADE = 28;
@@ -138,6 +140,8 @@ export function Tabs<T extends string>({
         <SegmentedControl
           testID={testID}
           testIDS={items.map((item) => `${testID}-${item.value}`)}
+          // Read as "1 / 3" in every language, not the package's "1 out of 3".
+          accessibilityHintSeperator="/"
           values={labels}
           selectedIndex={selected}
           onChange={(event) => {

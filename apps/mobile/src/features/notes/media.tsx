@@ -91,8 +91,8 @@ export function NoteMedia({ note }: { note: notes.Note }) {
   );
 }
 
-/** The photos full screen, one at a time; tap the sides to go back and on. */
-function PhotoViewer({
+/** The photos full screen, one at a time; tap the sides to go back and on (notes, chat). */
+export function PhotoViewer({
   attachments,
   index,
   onClose,

@@ -2,13 +2,13 @@ import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import { isMuted, type ListFilter } from "@tokuly/core/chat";
-import { router } from "expo-router";
-import { Archive, ArchiveRestore, History, Pin, PinOff } from "lucide-react-native";
-import { useState } from "react";
+import { router, useNavigation } from "expo-router";
+import { Archive, ArchiveRestore, History, Pin, PinOff, SquarePen } from "lucide-react-native";
+import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Button } from "#/components/button";
+import { IconButton } from "#/components/icon-button";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
@@ -38,9 +38,31 @@ export function ChatListScreen() {
     requests: unread.pendingRequests,
     archived: unread.archivedUnread,
   };
+  const navigation = useNavigation();
+  // The ways to start or look back sit in the header, so the views have the row to themselves.
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <View className="mr-2 flex-row items-center gap-1">
+          <IconButton
+            testID="chat-calls"
+            label={t("calls.history")}
+            icon={<History size={22} color={colors.ink} />}
+            onPress={() => router.push("/chat/calls")}
+          />
+          <IconButton
+            testID="chat-new"
+            label={tm("chat.newChat")}
+            icon={<SquarePen size={22} color={colors.ink} />}
+            onPress={() => router.push("/new-chat")}
+          />
+        </View>
+      ),
+    });
+  }, [navigation, t, tm, colors.ink]);
   return (
     <View className="flex-1 bg-bg" testID="chat-list-screen">
-      <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
+      <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="chat-tab"
           items={FILTERS.map((key) => ({
@@ -51,20 +73,6 @@ export function ChatListScreen() {
           value={filter}
           onChange={setFilter}
         />
-        <View className="flex-row items-center gap-1">
-          <Pressable
-            testID="chat-calls"
-            accessibilityRole="button"
-            accessibilityLabel={t("calls.history")}
-            onPress={() => router.push("/chat/calls")}
-            className="p-2"
-          >
-            <History size={22} color={colors.ink} />
-          </Pressable>
-          <Button testID="chat-new" size="sm" onPress={() => router.push("/new-chat")}>
-            {tm("chat.newChat")}
-          </Button>
-        </View>
       </View>
       <TabPages values={FILTERS} value={filter} onChange={setFilter}>
         {(page) => (

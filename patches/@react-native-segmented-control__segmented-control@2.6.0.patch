@@ -1,0 +1,16 @@
+diff --git a/js/SegmentedControlTab.js b/js/SegmentedControlTab.js
+index 570a0e66fc7d96436bad0ba4988c82eaf11e4a0a..af871bc599a5365c1a694fa619d3c93b03bb1401 100644
+--- a/js/SegmentedControlTab.js
++++ b/js/SegmentedControlTab.js
+@@ -101,10 +101,7 @@ export const SegmentedControlTab = ({
+       accessibilityState={{selected: selected, disabled: !enabled}}
+       testID={testID}
+       accessible={true}
+-      accessibilityLabel={Platform.select({
+-        android: testID,
+-        ios: typeof value === 'string' ? value : testID,
+-      })}>
++      accessibilityLabel={typeof value === 'string' ? value : testID}>
+       <View style={styles.default}>
+         {typeof value === 'number' || typeof value === 'object' ? (
+           <Image source={value} style={styles.segmentImage} />
