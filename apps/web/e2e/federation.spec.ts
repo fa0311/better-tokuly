@@ -67,8 +67,8 @@ test("an account elsewhere is found, followed, and its post reaches the followin
     await dialog.getByRole("radio", { name: /スパム/ }).click();
     await dialog.getByRole("button", { name: "通報する" }).click();
     await expect(page.getByText("通報を受け付けたよ")).toBeVisible();
-    await card.getByRole("button", { name: "フォローする" }).click();
-    await expect(card.getByRole("button", { name: "承認待ち" })).toBeVisible();
+    await card.getByRole("button", { name: "フォロー", exact: true }).click();
+    await expect(card.getByRole("button", { name: "申請中" })).toBeVisible();
 
     // The Follow arrives signed; bob's server accepts and posts.
     await expect

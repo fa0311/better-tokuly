@@ -72,6 +72,18 @@ export default {
     moveEarlier: "Move earlier",
     moveLater: "Move later",
   },
+  relation: {
+    friend: { none: "Add friend", reverse: "Accept", requested: "Requested", active: "Friends" },
+    follow: {
+      none: "Follow",
+      reverse: "Follow back",
+      requested: "Requested",
+      active: "Following",
+      mutual: "Mutuals",
+    },
+    subscribe: { none: "Subscribe", active: "Subscribed" },
+    join: { none: "Join", ask: "Ask to join", requested: "Requested", active: "Joined" },
+  },
   identity: {
     verified: "Verified",
     bot: "Bot",

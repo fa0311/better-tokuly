@@ -1,16 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { notes, social, stamp } from "@tokuly/api";
+import { identity, notes, social, stamp } from "@tokuly/api";
 import { friendKeys } from "@tokuly/core/friends";
-import { Check, ChevronRight, Hash, Smile, UserPlus, Users } from "lucide-react";
+import { ChevronRight, Hash, Smile, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
+import { FriendButton } from "#/features/friends";
 import { FreshNews } from "#/features/news";
 import { api } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { AppLink } from "./app-link";
 import { formatCount } from "./format";
@@ -144,20 +142,7 @@ function PeopleYouMayKnow() {
 
 function PersonCard({ suggestion }: { suggestion: social.Suggestion }) {
   const { t } = useTranslation("search");
-  const queryClient = useQueryClient();
   const user = suggestion.user;
-  const request = useMutation({
-    mutationFn: (userId: string) =>
-      friendClient().sendFriendRequest({
-        target: { case: "userId", value: userId },
-        source: social.FriendSource.SUGGESTION,
-      }),
-    onSuccess: () => {
-      toast.success(t("explore.requested"));
-      void queryClient.invalidateQueries({ queryKey: friendKeys.requests });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
   if (!user) return null;
   return (
     <li className="sticker flex w-36 shrink-0 flex-col items-center gap-2 rounded-card bg-surface p-3 text-center lg:w-auto">
@@ -176,22 +161,13 @@ function PersonCard({ suggestion }: { suggestion: social.Suggestion }) {
             : `@${user.handle}`}
         </span>
       </Link>
-      {request.isSuccess ? (
-        <span className="inline-flex h-9 items-center gap-1 text-xs font-bold text-ink-soft">
-          <Check className="size-4" />
-          {t("explore.requestedShort")}
-        </span>
-      ) : (
-        <Button
-          size="sm"
-          block
-          icon={<UserPlus className="size-4" />}
-          loading={request.isPending}
-          onClick={() => request.mutate(user.id)}
-        >
-          {t("explore.add")}
-        </Button>
-      )}
+      <FriendButton
+        user={user}
+        relationship={identity.Relationship.NONE}
+        source={social.FriendSource.SUGGESTION}
+        size="sm"
+        block
+      />
     </li>
   );
 }

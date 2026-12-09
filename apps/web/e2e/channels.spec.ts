@@ -89,7 +89,7 @@ test("a channel is created, posted into from the composer and followed", async (
   await expect(posted.getByRole("link", { name: `チャンネル: ${name}` })).toBeVisible();
 
   // Following counts the follower.
-  await page.getByRole("button", { name: "フォローする" }).click();
+  await page.getByRole("button", { name: "フォロー", exact: true }).click();
   await expect(page.getByRole("button", { name: "フォロー中" })).toBeVisible();
   await expect(page.getByText("1人がフォロー")).toBeVisible();
 

@@ -72,6 +72,23 @@ export default {
     moveEarlier: "前へ移動",
     moveLater: "後ろへ移動",
   },
+  relation: {
+    friend: {
+      none: "ともだちになる",
+      reverse: "承認する",
+      requested: "申請中",
+      active: "ともだち",
+    },
+    follow: {
+      none: "フォロー",
+      reverse: "フォローバック",
+      requested: "申請中",
+      active: "フォロー中",
+      mutual: "相互フォロー",
+    },
+    subscribe: { none: "登録", active: "登録済み" },
+    join: { none: "参加", ask: "参加を申請", requested: "申請中", active: "参加中" },
+  },
   identity: {
     verified: "認証済み",
     bot: "Bot",

@@ -140,6 +140,9 @@ export default {
     requestedHint: "You asked to join. Waiting for the staff's answer.",
     waiting: "Waiting for an answer",
     cancel: "Withdraw request",
+    cancelTitle: "Withdraw your request?",
+    cancelBody: "Your request to join {{name}} will be withdrawn.",
+    cancelConfirm: "Withdraw",
     cancelled: "Request withdrawn",
   },
   leave: {

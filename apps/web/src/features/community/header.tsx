@@ -22,8 +22,9 @@ import {
   ShieldAlert,
   UserPlus,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -135,14 +136,48 @@ function StandingNotice({ community: c }: { community: community.Community }) {
   return null;
 }
 
-/** Join / request / cancel for a visitor; the member's own menu for a member. */
+/** The viewer's tie to a community, its controls, and the more menu, in one row. */
 export function MembershipControls({ community: c }: { community: community.Community }) {
+  const { t } = useTranslation(NS);
+  const membership = useMembership(c);
+  return (
+    <>
+      {membership.secondary}
+      {membership.primary}
+      {membership.more.length > 0 && (
+        <Menu
+          trigger={
+            <Button variant="secondary" size="icon-sm" aria-label={t("more")}>
+              <MoreHorizontal className="size-5" />
+            </Button>
+          }
+          actions={membership.more}
+        />
+      )}
+      {membership.dialogs}
+    </>
+  );
+}
+
+/**
+ * The viewer and a community: `primary` is the `RelationButton` (参加 /
+ * 参加を申請 / 申請中 / 参加中, whose menu holds a member's own settings and
+ * leaving), `secondary` the staff's ways in (invite, manage), `more` the share
+ * and report entries. Render `dialogs` once.
+ */
+export function useMembership(c: community.Community): {
+  primary: ReactNode;
+  secondary: ReactNode;
+  more: MenuAction[];
+  dialogs: ReactNode;
+} {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
   const [settings, setSettings] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const status = c.viewer?.status ?? S.NONE;
   const share = useShareMenu({
     path: communityHref(c.handle),
@@ -165,6 +200,7 @@ export function MembershipControls({ community: c }: { community: community.Comm
   const cancel = useMutation({
     mutationFn: () => communityClient().cancelJoinRequest({ communityId: c.id }),
     onSuccess: () => {
+      setWithdrawing(false);
       refreshMembership(queryClient, c.id);
       toast(t("join.cancelled"));
     },
@@ -189,65 +225,79 @@ export function MembershipControls({ community: c }: { community: community.Comm
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 
-  const more = (actions: MenuAction[]) =>
-    actions.length > 0 && (
-      <Menu
-        trigger={
-          <Button variant="secondary" size="icon-sm" aria-label={t("more")}>
-            <MoreHorizontal className="size-5" />
-          </Button>
+  const own: MenuAction[] = [
+    { label: t("notify.title"), icon: <Bell />, onSelect: () => setSettings(true) },
+    { label: t("read.all"), icon: <CheckCheck />, onSelect: () => markRead.mutate() },
+  ];
+  if (c.viewer?.role !== community.MemberRole.OWNER)
+    own.push({
+      label: t("leave.action"),
+      icon: <DoorOpen />,
+      danger: true,
+      onSelect: () => setLeaving(true),
+    });
+
+  const primary =
+    status === S.BANNED ? null : (
+      <RelationButton
+        kind="join"
+        state={status === S.MEMBER ? "active" : status === S.REQUESTED ? "requested" : "none"}
+        reverse={c.visibility !== V.PUBLIC}
+        size="sm"
+        loading={join.isPending}
+        onClick={
+          status === S.REQUESTED
+            ? () => setWithdrawing(true)
+            : c.visibility === V.PUBLIC
+              ? () => join.mutate()
+              : () => setAsking(true)
         }
-        actions={actions}
+        actions={status === S.MEMBER ? own : undefined}
+        data-testid="join-button"
       />
     );
 
-  if (status === S.MEMBER) {
-    const own: MenuAction[] = [
-      { label: t("notify.title"), icon: <Bell />, onSelect: () => setSettings(true) },
-      { label: t("read.all"), icon: <CheckCheck />, onSelect: () => markRead.mutate() },
-    ];
-    if (c.viewer?.role !== community.MemberRole.OWNER)
-      own.push({
-        label: t("leave.action"),
-        icon: <DoorOpen />,
-        danger: true,
-        onSelect: () => setLeaving(true),
-      });
-    return (
-      <>
-        {can(c, P.CREATE_INVITE) && (
+  const secondary = status === S.MEMBER && (
+    <>
+      {can(c, P.CREATE_INVITE) && (
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<UserPlus className="size-4" />}
+          onClick={() =>
+            void navigate({
+              to: "/g/$handle/manage/$section",
+              params: { handle: c.handle, section: "invites" },
+            })
+          }
+        >
+          {t("invite.action")}
+        </Button>
+      )}
+      {isStaff(c) && (
+        <span className="relative">
           <Button
             variant="secondary"
-            size="sm"
-            icon={<UserPlus className="size-4" />}
-            onClick={() =>
-              void navigate({
-                to: "/g/$handle/manage/$section",
-                params: { handle: c.handle, section: "invites" },
-              })
-            }
+            size="icon-sm"
+            aria-label={t("manage.title")}
+            onClick={() => void navigate({ to: "/g/$handle/manage", params: { handle: c.handle } })}
           >
-            {t("invite.action")}
+            <Settings className="size-5" />
           </Button>
-        )}
-        {isStaff(c) && (
-          <span className="relative">
-            <Button
-              variant="secondary"
-              size="icon-sm"
-              aria-label={t("manage.title")}
-              onClick={() =>
-                void navigate({ to: "/g/$handle/manage", params: { handle: c.handle } })
-              }
-            >
-              <Settings className="size-5" />
-            </Button>
-            {(c.viewer?.pendingRequestCount ?? 0) + (c.viewer?.reviewQueueCount ?? 0) > 0 && (
-              <span className="pointer-events-none absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink" />
-            )}
-          </span>
-        )}
-        {more([...share.actions.slice(0, 2), ...own, ...share.actions.slice(2)])}
+          {(c.viewer?.pendingRequestCount ?? 0) + (c.viewer?.reviewQueueCount ?? 0) > 0 && (
+            <span className="pointer-events-none absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink" />
+          )}
+        </span>
+      )}
+    </>
+  );
+
+  return {
+    primary,
+    secondary,
+    more: share.actions,
+    dialogs: (
+      <>
         {share.sheets}
         <MembershipSettings community={c} open={settings} onOpenChange={setSettings} />
         <ConfirmDialog
@@ -260,47 +310,21 @@ export function MembershipControls({ community: c }: { community: community.Comm
           loading={leave.isPending}
           onConfirm={() => leave.mutate()}
         />
-      </>
-    );
-  }
-  if (status === S.BANNED)
-    return (
-      <>
-        {more(share.actions)}
-        {share.sheets}
-      </>
-    );
-  if (status === S.REQUESTED)
-    return (
-      <>
-        <Button
-          variant="secondary"
-          size="sm"
+        <ConfirmDialog
+          open={withdrawing}
+          onOpenChange={setWithdrawing}
+          title={t("join.cancelTitle")}
+          description={t("join.cancelBody", { name: c.name })}
+          confirmLabel={t("join.cancelConfirm")}
           loading={cancel.isPending}
-          onClick={() => cancel.mutate()}
-        >
-          {t("join.cancel")}
-        </Button>
-        {more(share.actions)}
-        {share.sheets}
+          onConfirm={() => cancel.mutate()}
+        />
+        {status !== S.MEMBER && status !== S.BANNED && (
+          <JoinRequestDialog community={c} open={asking} onOpenChange={setAsking} onJoined={done} />
+        )}
       </>
-    );
-  return (
-    <>
-      {c.visibility === V.PUBLIC ? (
-        <Button size="sm" loading={join.isPending} onClick={() => join.mutate()}>
-          {t("join.action")}
-        </Button>
-      ) : (
-        <Button size="sm" onClick={() => setAsking(true)}>
-          {t("join.request")}
-        </Button>
-      )}
-      {more(share.actions)}
-      {share.sheets}
-      <JoinRequestDialog community={c} open={asking} onOpenChange={setAsking} onJoined={done} />
-    </>
-  );
+    ),
+  };
 }
 
 /** Asking to join a community that is not open: its questions, or an invite code that lets one straight in. */

@@ -21,6 +21,7 @@ export default {
   following: "Following",
   followed: "Followed! Its notes will show up at home",
   unfollowed: "Unfollowed",
+  unfollow: "Unfollow",
   post: "Post in this channel",
   pinned: "Pinned",
   timelineEmpty: "No notes yet",

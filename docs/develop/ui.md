@@ -30,6 +30,15 @@ two versions drift apart and the difference is what people notice.
   (`@tokuly/core/identity` on the web; the app has its own copy), and `link={false}` inside a row that is
   one control. They are in `src/components/identity/` of each app; their labels are in the shared `common`
   namespace. `apps/mobile/lint/no-display-name.grit` fails an app feature that reads `displayName`.
+- **One button for every tie**: becoming friends, following (a person, a note channel, an account
+  elsewhere), subscribing to a channel and joining a community are `RelationButton`
+  (`components/relation-button.tsx`), with one set of states and words wherever it appears (a profile, a
+  row, a card, a search hit): not yet (ともだちになる, フォロー, 登録, 参加; 承認する, フォローバック and
+  参加を申請 when the other side moved first or joining is asked), 申請中 (tapped, it offers to withdraw),
+  and a tie that holds (ともだち, フォロー中, 相互フォロー, 登録済み, 参加中), which opens the tie's own
+  controls (メッセージ and ともだちから削除, notifications and mute, leaving). The feature owns what a tap
+  does (`FriendButton` and `FollowButton` of `features/friends`, `SubscribeButton`, `useMembership`); the
+  words are the shared `common` namespace's `relation`.
 - Anything that can be tapped is at least 44 px in both directions and looks pressable; anything that cannot
   does not look like a button, a chip or a link.
 

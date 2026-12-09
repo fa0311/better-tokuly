@@ -11,7 +11,7 @@ test("follow an open account: the button turns into フォロー中 and the numb
 
   await page.goto(`/u/${aoi.handle}`);
   await expect(page.getByTestId("profile-followers")).toContainText("0");
-  await page.getByRole("button", { name: "フォローする" }).click();
+  await page.getByRole("button", { name: "フォロー", exact: true }).click();
   await expect(page.getByText(`${aoi.displayName}さんをフォローしたよ!`)).toBeVisible();
   await expect(page.getByRole("button", { name: /フォロー中/ })).toBeVisible();
   await expect(page.getByTestId("profile-followers")).toContainText("1");
@@ -36,7 +36,7 @@ test("follow an open account: the button turns into フォロー中 and the numb
   await sheet.getByRole("button", { name: "1日" }).click();
   await expect(sheet.getByText(/までミュート中/)).toBeVisible();
   await sheet.getByRole("button", { name: "フォローをやめる" }).click();
-  await expect(page.getByRole("button", { name: "フォローする" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "フォロー", exact: true })).toBeVisible();
   await expect(page.getByTestId("profile-followers")).toContainText("0");
 });
 
@@ -88,9 +88,9 @@ test("someone else's locked lists show the friendly locked state, and following 
   await expect(page.getByText("鍵アカウントだよ🔒")).toBeVisible();
 
   await page.goto(`/u/${sora.handle}`);
-  await page.getByRole("button", { name: "フォローする" }).click();
+  await page.getByRole("button", { name: "フォロー", exact: true }).click();
   await expect(page.getByText("フォローリクエストを送ったよ!")).toBeVisible();
-  await expect(page.getByRole("button", { name: "リクエスト済み" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "申請中" })).toBeVisible();
 });
 
 test("unlocking the account approves the waiting requests", async ({ page, request, me }) => {
@@ -225,7 +225,7 @@ test("the following sheet: post notifications on, a timed mute, and the server k
   expect((await prefs())?.muted ?? false).toBe(false);
 });
 
-test("declining a follow request is silent: the requester still sees リクエスト済み", async ({
+test("declining a follow request is silent: the requester still sees 申請中", async ({
   page,
   request,
   browser,
@@ -270,7 +270,7 @@ test("declining a follow request is silent: the requester still sees リクエ�
     const renPage = await context.newPage();
     await signInAs(renPage, ren);
     await renPage.goto(`/u/${me.handle}`);
-    await expect(renPage.getByRole("button", { name: "リクエスト済み" })).toBeVisible();
+    await expect(renPage.getByRole("button", { name: "申請中" })).toBeVisible();
     await renPage.goto("/friends/follow-requests");
     await expect(
       renPage.getByTestId("follow-request-sent").filter({ hasText: me.displayName }),
@@ -308,8 +308,8 @@ test("follow suggestions on さがす: follow back someone who follows you, dism
     me,
   );
   expect(followed.summary.relation?.following).toBe("FOLLOW_STATE_FOLLOWING");
-  // The row stays where it was, now as フォロー中.
-  await expect(kaiRow.getByRole("button", { name: /フォロー中/ })).toBeVisible();
+  // The row stays where it was, now as 相互フォロー.
+  await expect(kaiRow.getByRole("button", { name: /相互フォロー/ })).toBeVisible();
 
   await naoRow.getByRole("button", { name: `${nao.displayName}さんをおすすめに出さない` }).click();
   await expect(naoRow).toBeHidden();
@@ -347,17 +347,17 @@ test("withdraw a pending request from the profile button and from the sent list"
       )
     ).requests ?? [];
 
-  // From the profile: リクエスト済み → 取り消す.
+  // From the profile: 申請中 → 取り消す.
   await page.goto(`/u/${sora.handle}`);
-  await page.getByRole("button", { name: "フォローする" }).click();
-  await page.getByRole("button", { name: "リクエスト済み" }).click();
+  await page.getByRole("button", { name: "フォロー", exact: true }).click();
+  await page.getByRole("button", { name: "申請中" }).click();
   const confirm = page.getByRole("dialog");
   await expect(
     confirm.getByText(`${sora.displayName}さんへのフォローリクエストを取り消すよ。`),
   ).toBeVisible();
   await confirm.getByRole("button", { name: "取り消す" }).click();
   await expect(page.getByText("リクエストを取り消したよ")).toBeVisible();
-  await expect(page.getByRole("button", { name: "フォローする" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "フォロー", exact: true })).toBeVisible();
   expect(await incomingOf(sora)).toHaveLength(0);
 
   // From the requests you sent.
@@ -370,5 +370,5 @@ test("withdraw a pending request from the profile button and from the sent list"
   expect(await incomingOf(mio)).toHaveLength(0);
 
   await page.goto(`/u/${mio.handle}`);
-  await expect(page.getByRole("button", { name: "フォローする" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "フォロー", exact: true })).toBeVisible();
 });
