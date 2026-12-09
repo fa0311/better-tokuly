@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronLeft,
   LayoutDashboard,
-  MoreHorizontal,
   Scissors,
   Swords,
 } from "lucide-react";
@@ -17,12 +16,19 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
-import { Menu } from "#/components/ui/menu";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
-import { LikeButton, ShareButton, useBurst, useSubjectMenu } from "#/features/engagement";
+import {
+  CommentAction,
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  SaveAction,
+  ShareAction,
+  useBurst,
+} from "#/features/engagement";
 import { type PlayerHandle, SubscribeButton } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -334,7 +340,7 @@ function RaidBanner({
   );
 }
 
-/** A like that also throws hearts when someone else's like arrives. */
+/** The like, which also throws hearts when someone else's like arrives. */
 function LiveLike({ stream }: { stream: live.Stream }) {
   const likeCount = stream.summary?.likeCount ?? 0n;
   const { fire, burst } = useBurst(["💖", "💜", "✨", "🎉"]);
@@ -345,7 +351,7 @@ function LiveLike({ stream }: { stream: live.Stream }) {
   });
   return (
     <span className="relative inline-flex">
-      <LikeButton
+      <LikeAction
         subject={{ type: common.SubjectType.LIVE_STREAM, id: stream.summary?.id ?? "" }}
       />
       {burst}
@@ -399,11 +405,6 @@ function StreamInfo({
   const summary = stream.summary;
   const subject = { type: common.SubjectType.LIVE_STREAM, id: summary?.id ?? "" };
   const owner = Boolean(stream.viewer?.isOwner);
-  const more = useSubjectMenu(subject, {
-    title: summary?.title,
-    label: summary?.title,
-    report: !owner,
-  });
   const now = useNow(30_000);
   if (!summary) return null;
   const channel = summary.channel;
@@ -437,7 +438,6 @@ function StreamInfo({
           },
         ]
       : []),
-    ...more.actions,
   ];
   let meta: ReactNode = null;
   if (onAir && summary.startedAt)
@@ -496,26 +496,28 @@ function StreamInfo({
           />
         )}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+      <ContentActions className="mt-3">
         <LiveLike stream={stream} />
-        <ShareButton subject={subject} title={summary.title} />
-        <span className="flex-1" />
-        {actions.length > 0 && (
-          <Menu
-            trigger={
-              <button
-                type="button"
-                aria-label={t("info.more")}
-                className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-              >
-                <MoreHorizontal className="size-5" />
-              </button>
+        {summary.status === StreamStatus.ENDED && summary.startedAt && !inSheet && (
+          <CommentAction
+            subject={subject}
+            onOpen={() =>
+              document
+                .getElementById("stream-comments")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" })
             }
-            actions={actions}
           />
         )}
-        {more.dialogs}
-      </div>
+        <ShareAction subject={subject} title={summary.title} />
+        <SaveAction subject={subject} />
+        <MoreAction
+          subject={subject}
+          actions={actions}
+          title={summary.title}
+          label={summary.title}
+          report={!owner}
+        />
+      </ContentActions>
       {(stream.description || stream.tags.length > 0) && (
         <div className="mt-3 rounded-2xl bg-surface-2 p-3 text-sm leading-relaxed">
           {stream.description && (
@@ -538,11 +540,12 @@ function StreamInfo({
       )}
       {/* Live chat while on air; afterwards the recording is commented on like any video. */}
       {summary.status === StreamStatus.ENDED && summary.startedAt && !inSheet && (
-        <CommentThread
-          subject={subject}
-          subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
-          className="mt-6"
-        />
+        <div id="stream-comments" className="mt-6 scroll-mt-20">
+          <CommentThread
+            subject={subject}
+            subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
+          />
+        </div>
       )}
     </div>
   );

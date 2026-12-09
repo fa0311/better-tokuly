@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, errorReason, live } from "@tokuly/api";
-import { Film, Loader, MoreHorizontal, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
+import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
@@ -9,12 +9,18 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
-import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
-import { LikeButton, ShareButton, useSubjectMenu } from "#/features/engagement";
+import {
+  CommentAction,
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  SaveAction,
+  ShareAction,
+} from "#/features/engagement";
 import { VideoPlayer } from "#/features/video";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -64,7 +70,6 @@ function ClipView({ clip }: { clip: live.Clip }) {
   const queryClient = useQueryClient();
   const mine = clip.creator?.id === me?.user?.id;
   const subject = { type: common.SubjectType.CLIP, id: clip.id };
-  const more = useSubjectMenu(subject, { title: clip.title, label: clip.title, report: !mine });
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(clip.title);
   const [deleting, setDeleting] = useState(false);
@@ -117,8 +122,8 @@ function ClipView({ clip }: { clip: live.Clip }) {
           },
         ]
       : []),
-    ...(clip.status === ClipStatus.READY ? more.actions : []),
   ];
+  const ready = clip.status === ClipStatus.READY;
 
   return (
     <div data-testid="clip-page" data-status={clip.status}>
@@ -145,33 +150,36 @@ function ClipView({ clip }: { clip: live.Clip }) {
         <h2 className="min-w-0 flex-1 text-xl leading-snug font-black">
           <EmojiText text={clip.title} />
         </h2>
-        {actions.length > 0 && (
-          <Menu
-            trigger={
-              <button
-                type="button"
-                aria-label={t("clip.more")}
-                className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-              >
-                <MoreHorizontal className="size-5" />
-              </button>
-            }
-            actions={actions}
-          />
-        )}
-        {more.dialogs}
       </div>
       <p className="mt-1 text-sm font-bold text-ink-soft">
         {clip.createdAt && formatMoment(Number(clip.createdAt.seconds) * 1000, i18n.language)}
         {" · "}
         {t("clip.seconds", { seconds: clip.durationSeconds.toFixed(1) })}
       </p>
-      {clip.status === ClipStatus.READY && (
-        <div className="mt-2 flex items-center gap-1.5">
-          <LikeButton subject={subject} />
-          <ShareButton subject={subject} title={clip.title} />
-        </div>
-      )}
+      <ContentActions className="mt-2">
+        {ready && (
+          <>
+            <LikeAction subject={subject} />
+            <CommentAction
+              subject={subject}
+              onOpen={() =>
+                document
+                  .getElementById("clip-comments")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            />
+            <ShareAction subject={subject} title={clip.title} />
+            <SaveAction subject={subject} />
+          </>
+        )}
+        <MoreAction
+          subject={subject}
+          actions={actions}
+          title={clip.title}
+          label={clip.title}
+          report={ready && !mine}
+        />
+      </ContentActions>
 
       <div className="mt-4 flex flex-col gap-2 rounded-2xl bg-surface-2 p-3">
         {clip.creator && (
@@ -232,7 +240,11 @@ function ClipView({ clip }: { clip: live.Clip }) {
           </p>
         )}
       </div>
-      {clip.status === ClipStatus.READY && <CommentThread subject={subject} className="mt-6" />}
+      {ready && (
+        <div id="clip-comments" className="mt-6 scroll-mt-20">
+          <CommentThread subject={subject} />
+        </div>
+      )}
       {clip.channel && <ClipStrip kind="channel" id={clip.channel.id} className="mt-5" />}
 
       <Dialog

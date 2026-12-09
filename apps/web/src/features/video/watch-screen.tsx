@@ -2,21 +2,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, toMillis, video } from "@tokuly/api";
 import { blockKind, rateVideo, startPosition, type WatchSearch } from "@tokuly/core/video";
-import {
-  BarChart3,
-  Clock3,
-  ListPlus,
-  PartyPopper,
-  Pencil,
-  ThumbsDown,
-  ThumbsUp,
-} from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { BarChart3, Clock3, ListPlus, PartyPopper, Pencil, ThumbsDown } from "lucide-react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
 import { BackRow, EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
-import { SubjectMoreButton } from "#/features/engagement";
+import {
+  CommentAction,
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  SaveAction,
+  ShareAction,
+} from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -238,14 +236,23 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
               </div>
             )}
             <span className="flex-1" />
-            <Actions item={item} videoId={videoId} onParty={() => setPartyOpen(true)} />
+            <Actions
+              item={item}
+              videoId={videoId}
+              onParty={() => setPartyOpen(true)}
+              onComments={() =>
+                document
+                  .getElementById("video-comments")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            />
           </div>
 
           <div className="mt-4">
             <Description video={item} currentTime={currentTime} onSeek={seekTo} />
           </div>
 
-          <div className="mt-6">
+          <div id="video-comments" className="mt-6 scroll-mt-20">
             <CommentThread
               subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
               subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
@@ -408,12 +415,16 @@ function Actions({
   item,
   videoId,
   onParty,
+  onComments,
 }: {
   item: video.Video;
   videoId: string;
   onParty(): void;
+  /** Brings the comments below into view. */
+  onComments(): void;
 }) {
   const { t } = useTranslation("video");
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const summary = item.summary;
   const rating = item.viewer?.rating ?? Rating.NONE;
@@ -469,100 +480,69 @@ function Actions({
   const published = summary.status === VideoStatus.PUBLISHED;
   const liked = rating === Rating.LIKE;
   const disliked = rating === Rating.DISLIKE;
+  const subject = { type: common.SubjectType.VIDEO, id: summary.id };
+  const owner = item.viewer?.isOwner ?? false;
 
   return (
-    <div className="scrollbar-none -mx-4 flex max-w-[calc(100%+2rem)] items-center gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:max-w-full sm:px-0">
-      <div className="sticker-sm flex h-11 shrink-0 items-stretch overflow-hidden rounded-full bg-surface">
-        <button
-          type="button"
-          aria-pressed={liked}
-          aria-label={t("watch.like")}
-          disabled={!published}
-          className={cn(
-            "flex items-center gap-1.5 pr-3 pl-4 font-bold hover:bg-surface-2 disabled:opacity-50",
-            liked && "bg-lime text-[#17122b] hover:bg-lime",
-          )}
-          onClick={() => rate.mutate(liked ? Rating.NONE : Rating.LIKE)}
-        >
-          <ThumbsUp className={cn("size-5", liked && "fill-current")} />
-          <span className="tabular-nums" data-testid="like-count">
-            {formatCount(summary.likeCount)}
-          </span>
-        </button>
-        <span className="w-0.5 bg-ink" aria-hidden />
-        <button
-          type="button"
-          aria-pressed={disliked}
-          aria-label={t("watch.dislike")}
-          disabled={!published}
-          className={cn(
-            "grid place-items-center pr-4 pl-3 hover:bg-surface-2 disabled:opacity-50",
-            disliked && "bg-surface-3",
-          )}
-          onClick={() => rate.mutate(disliked ? Rating.NONE : Rating.DISLIKE)}
-        >
-          <ThumbsDown className={cn("size-5", disliked && "fill-current")} />
-        </button>
-      </div>
-      <ActionButton
-        icon={<Clock3 className={cn("size-4", inWatchLater && "text-brand")} />}
-        pressed={inWatchLater}
-        onClick={() => watchLater.mutate(!inWatchLater)}
-      >
-        {inWatchLater ? t("save.inWatchLater") : t("save.watchLater")}
-      </ActionButton>
-      <ActionButton icon={<ListPlus className="size-4" />} onClick={() => openSaveDialog(summary)}>
-        {t("save.action")}
-      </ActionButton>
-      {item.playback && published && (
-        <ActionButton icon={<PartyPopper className="size-4" />} onClick={onParty}>
-          {t("party.start")}
-        </ActionButton>
-      )}
-      {published && (
-        <SubjectMoreButton
-          subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
-          title={summary.title}
-          label={summary.title}
-          report={!item.viewer?.isOwner}
-        />
-      )}
-      {item.viewer?.isOwner && (
-        <Link
-          to="/studio/videos/$videoId"
-          params={{ videoId: summary.shortId }}
-          search={{ tab: "analytics" }}
-          className="pressable sticker-sm inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-sm font-bold"
-        >
-          <BarChart3 className="size-4" />
-          {t("watch.analytics")}
-        </Link>
-      )}
-    </div>
-  );
-}
-
-function ActionButton({
-  icon,
-  pressed,
-  onClick,
-  children,
-}: {
-  icon: ReactNode;
-  pressed?: boolean;
-  onClick(): void;
-  children: ReactNode;
-}) {
-  return (
-    <Button
-      variant="secondary"
-      className="sticker-sm shrink-0 px-4 text-sm"
-      aria-pressed={pressed}
-      icon={icon}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
+    <ContentActions className="flex-nowrap overflow-x-auto scrollbar-none">
+      <LikeAction
+        subject={subject}
+        own={{
+          liked,
+          count: Number(summary.likeCount),
+          disabled: !published,
+          onChange: (next) => rate.mutate(next ? Rating.LIKE : Rating.NONE),
+        }}
+        data-testid="video-like"
+      />
+      <CommentAction subject={subject} onOpen={onComments} />
+      {published && <ShareAction subject={subject} title={summary.title} />}
+      <SaveAction
+        subject={subject}
+        entries={[
+          {
+            label: inWatchLater ? t("save.inWatchLater") : t("save.watchLater"),
+            icon: <Clock3 />,
+            onSelect: () => watchLater.mutate(!inWatchLater),
+          },
+          { label: t("save.action"), icon: <ListPlus />, onSelect: () => openSaveDialog(summary) },
+        ]}
+      />
+      <MoreAction
+        subject={subject}
+        title={summary.title}
+        label={summary.title}
+        report={published && !owner}
+        actions={[
+          ...(published
+            ? [
+                {
+                  label: t("watch.dislike"),
+                  icon: <ThumbsDown className={cn(disliked && "fill-current")} />,
+                  onSelect: () => rate.mutate(disliked ? Rating.NONE : Rating.DISLIKE),
+                },
+              ]
+            : []),
+          ...(item.playback && published
+            ? [{ label: t("party.start"), icon: <PartyPopper />, onSelect: onParty }]
+            : []),
+          ...(owner
+            ? [
+                {
+                  label: t("watch.analytics"),
+                  icon: <BarChart3 />,
+                  onSelect: () =>
+                    void navigate({
+                      to: "/studio/videos/$videoId",
+                      params: { videoId: summary.shortId },
+                      search: { tab: "analytics" },
+                    }),
+                },
+              ]
+            : []),
+        ]}
+      />
+    </ContentActions>
   );
 }
 

@@ -1,11 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { type common, shorts } from "@tokuly/api";
-import { imageUrl, type SlideLoad, shortSubject, soundTitle } from "@tokuly/core/shorts";
+import { shorts } from "@tokuly/api";
+import { imageUrl, type SlideLoad, soundTitle } from "@tokuly/core/shorts";
 import type { TFunction } from "i18next";
 import { Heart, Music2, Play, Shuffle, Volume2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Spinner } from "#/components/ui/spinner";
-import { CommentsSheet } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
 import { ChannelAvatar, ChannelName, SubscribeButton } from "#/features/video";
 import { cn } from "#/lib/cn";
@@ -67,7 +66,6 @@ export function ShortSlide({
   });
   const [fast, setFast] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [commentsOpen, setCommentsOpen] = useState(false);
   const [hearts, setHearts] = useState<{ id: number; x: number; y: number }[]>([]);
   const heartId = useRef(0);
   const blocked = useFeedSound((sound) => sound.blocked);
@@ -274,26 +272,12 @@ export function ShortSlide({
             </Link>
           )}
         </div>
-        <ActionRail
-          short={short}
-          active={active}
-          onComments={() => setCommentsOpen(true)}
-          className="pointer-events-auto shrink-0"
-        />
+        <ActionRail short={short} active={active} className="pointer-events-auto shrink-0" />
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/25">
         <div ref={progress} className="h-full origin-left scale-x-0 bg-white" />
       </div>
-
-      {/* Comments rise over the video, which keeps playing behind them. */}
-      <CommentsSheet
-        open={commentsOpen}
-        onOpenChange={setCommentsOpen}
-        subject={shortSubject(short)}
-        subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
-        defaultChannelId={own ? channel?.id : undefined}
-      />
     </article>
   );
 }

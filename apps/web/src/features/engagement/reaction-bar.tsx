@@ -4,13 +4,12 @@ import {
   compactCount,
   emojiReaction,
   isCustomEmoji,
-  LIKE,
   type ReactionPicture,
   type Subject,
   sameReaction,
   toPicture,
 } from "@tokuly/core/engagement";
-import { Heart, SmilePlus, UsersRound } from "lucide-react";
+import { SmilePlus, UsersRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
@@ -22,6 +21,7 @@ import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useEngagement, useReact, useReactors, useUnreact } from "./api";
 import { useBurst } from "./burst";
+import { ActionButton, LikeAction } from "./content-actions";
 import { EmojiPicker } from "./emoji-picker";
 import { useSubjectLive } from "./live";
 import { useReactionPops } from "./pops";
@@ -56,53 +56,10 @@ export function ReactionBar({ subject, like = true, className }: ReactionBarProp
   if (data === null) return null;
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      {like && <LikeButton subject={subject} />}
+      {like && <LikeAction subject={subject} />}
       <ReactionChips subject={subject} className="contents" />
       {data?.rules.emoji !== false && <AddReactionButton subject={subject} />}
     </div>
-  );
-}
-
-/** The like of a subject (not for notes, which have their own): a heart, its count, a burst when it lands. */
-export function LikeButton({ subject, className }: { subject: Subject; className?: string }) {
-  const { t, i18n } = useTranslation("engagement");
-  const { data } = useEngagement(subject);
-  const react = useReact(subject);
-  const unreact = useUnreact(subject);
-  const { fire, burst } = useBurst(["💜", "✨", "💖"]);
-  const liked = Boolean(
-    data?.viewerReactions.some((reaction) => reaction.kind === engagement.ReactionKind.LIKE),
-  );
-  const disabled = !data?.interactionsEnabled;
-
-  return (
-    <button
-      type="button"
-      aria-pressed={liked}
-      aria-label={t("reactions.like")}
-      disabled={disabled}
-      onClick={() => {
-        if (!liked) fire();
-        // Only the like: on a subject that takes several reactions the emoji stay.
-        void (liked ? unreact(LIKE) : react(LIKE));
-      }}
-      className={cn(
-        "relative inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-black transition-colors disabled:opacity-50",
-        liked ? "bg-pink/15 text-pink" : "text-ink-soft hover:bg-surface-2 hover:text-pink",
-        className,
-      )}
-    >
-      <Heart
-        className={cn(
-          "size-[18px] transition-transform duration-200 ease-bounce",
-          liked && "scale-110 fill-current",
-        )}
-      />
-      {data && data.likeCount > 0 && (
-        <span className="tabular-nums">{compactCount(data.likeCount, i18n.language)}</span>
-      )}
-      {burst}
-    </button>
   );
 }
 
@@ -238,19 +195,18 @@ export function AddReactionButton({
         void react(emojiReaction(emoji));
       }}
       trigger={
-        <button
-          type="button"
-          aria-label={t("reactions.add")}
+        <ActionButton
+          icon={SmilePlus}
+          label={t("reactions.add")}
           disabled={disabled}
-          className={cn(
-            "relative grid size-9 place-items-center rounded-full text-ink-soft transition-colors hover:bg-surface-2 hover:text-brand disabled:opacity-50",
-            className,
-          )}
-        >
-          <SmilePlus className="size-[18px]" />
-          {burst}
-          {pops}
-        </button>
+          className={className}
+          extra={
+            <>
+              {burst}
+              {pops}
+            </>
+          }
+        />
       }
     />
   );

@@ -32,13 +32,14 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import {
+  ActionButton,
   AddReactionButton,
-  BookmarkButton,
-  compactCount,
+  ContentActions,
+  LikeAction,
   ReportDialog,
-  ShareButton,
+  SaveAction,
+  ShareAction,
   type Subject,
-  useBurst,
   useCopySubjectLink,
   useEngagement,
   useShareStats,
@@ -65,25 +66,16 @@ export const noteSubject = (noteId: string): Subject => ({
   id: noteId,
 });
 
-const ACTION =
-  "relative inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-black text-ink-soft transition-colors disabled:opacity-40";
-
-function Count({ value }: { value: bigint | undefined }) {
-  const { i18n } = useTranslation();
-  const count = Number(value ?? 0n);
-  if (count <= 0) return null;
-  return <span className="tabular-nums">{compactCount(count, i18n.language)}</span>;
-}
-
 /**
- * The row under a note: reply, renote (or quote), like, an emoji reaction,
- * save and share. Counts are the note's own and move live.
+ * The row under a note, the shared set of actions: reply (a reply is a
+ * note), renote or quote, like (the note's own), an emoji reaction, share
+ * and save. Counts are the note's own and move live. The more menu is
+ * `NoteMenu`, in the note's header.
  */
 export function NoteActions({ note, className }: { note: notes.Note; className?: string }) {
   const { t } = useTranslation("notes");
   const like = useLike();
   const renote = useRenote();
-  const { fire, burst } = useBurst(["💗", "💖", "✨"]);
   const subject = noteSubject(note.id);
   const liked = note.viewer?.liked ?? false;
   const renoted = note.viewer?.renoted ?? false;
@@ -93,34 +85,25 @@ export function NoteActions({ note, className }: { note: notes.Note; className?:
   const author = note.author?.handle ?? "";
 
   return (
-    <div className={cn("flex items-center justify-between", className)}>
-      <button
-        type="button"
-        aria-label={t("actions.reply")}
+    <ContentActions className={cn("flex-nowrap justify-between", className)}>
+      <ActionButton
+        icon={MessageCircle}
+        label={t("actions.reply")}
+        count={Number(note.counters?.replyCount ?? 0n)}
         onClick={() => openCompose({ replyTo: note })}
-        className={cn(ACTION, "hover:bg-surface-2 hover:text-sky")}
-      >
-        <MessageCircle className="size-[18px]" />
-        <Count value={note.counters?.replyCount} />
-      </button>
-
+      />
       <Menu
         align="start"
         trigger={
-          <button
-            type="button"
-            aria-label={t("actions.renote")}
-            aria-pressed={renoted}
+          <ActionButton
+            icon={Repeat2}
+            label={t("actions.renote")}
+            tone="repost"
+            pressed={renoted}
+            count={Number(note.counters?.renoteCount ?? 0n)}
             disabled={!canRenote && !canQuote}
             title={canRenote || canQuote ? undefined : t("actions.renotePublicOnly")}
-            className={cn(
-              ACTION,
-              renoted ? "text-success" : "hover:bg-surface-2 hover:text-success",
-            )}
-          >
-            <Repeat2 className="size-[19px]" strokeWidth={renoted ? 3 : 2} />
-            <Count value={note.counters?.renoteCount} />
-          </button>
+          />
         }
         actions={[
           {
@@ -137,31 +120,18 @@ export function NoteActions({ note, className }: { note: notes.Note; className?:
           },
         ]}
       />
-
-      <button
-        type="button"
-        aria-label={t("actions.like")}
-        aria-pressed={liked}
-        onClick={() => {
-          if (!liked) fire();
-          void like(note);
+      <LikeAction
+        subject={subject}
+        own={{
+          liked,
+          count: Number(note.counters?.likeCount ?? 0n),
+          onChange: () => void like(note),
         }}
-        className={cn(ACTION, liked ? "text-pink" : "hover:bg-surface-2 hover:text-pink")}
-      >
-        <Heart
-          className={cn(
-            "size-[18px] transition-transform duration-200 ease-bounce",
-            liked && "scale-115 fill-current",
-          )}
-        />
-        <Count value={note.counters?.likeCount} />
-        {burst}
-      </button>
-
+      />
       <AddReactionButton subject={subject} />
-      <BookmarkButton subject={subject} />
-      <ShareButton subject={subject} title={t("share.title", { handle: author })} />
-    </div>
+      <ShareAction subject={subject} title={t("share.title", { handle: author })} />
+      <SaveAction subject={subject} />
+    </ContentActions>
   );
 }
 

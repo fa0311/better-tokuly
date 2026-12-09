@@ -2,9 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, stamp, toDate } from "@tokuly/api";
 import { stampKeys } from "@tokuly/core/stamps";
-import { BadgeCheck, Check, Download, Pencil, Share2 } from "lucide-react";
+import { BadgeCheck, Check, Download, Pencil } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -12,6 +11,14 @@ import { CoinIcon } from "#/components/ui/coins";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
+import {
+  CommentAction,
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  SaveAction,
+  ShareAction,
+} from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount, storeClient, useInstallPack, usePack, useUninstallPack } from "./api";
 import {
@@ -65,32 +72,11 @@ export function PackScreen({ packId }: { packId: string }) {
   }
 
   const published = toDate(summary.publishedAt);
-  const share = async () => {
-    const url = `${window.location.origin}/stamps/${summary.shortId}`;
-    if (navigator.share) {
-      await navigator.share({ title: summary.name, url }).catch(() => {});
-    } else {
-      await navigator.clipboard.writeText(url);
-      toast.success(t("common:actions.copied"));
-    }
-  };
+  const subject = { type: common.SubjectType.STAMP_PACK, id: summary.id };
+  const isPublished = summary.status === stamp.PackStatus.PUBLISHED;
 
   return (
-    <Page
-      title={summary.name}
-      back="/stamps"
-      wide
-      actions={
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={t("common:actions.share")}
-          onClick={share}
-        >
-          <Share2 className="size-5" />
-        </Button>
-      }
-    >
+    <Page title={summary.name} back="/stamps" wide>
       <div className="grid items-start gap-5 md:grid-cols-[20rem_1fr]">
         <section className="sticker flex flex-col gap-4 rounded-card bg-surface p-4 md:sticky md:top-20">
           <div className="flex items-center gap-4 md:flex-col md:items-stretch">
@@ -114,6 +100,31 @@ export function PackScreen({ packId }: { packId: string }) {
           </div>
 
           <PackActions summary={summary} />
+          {isPublished && (
+            <ContentActions>
+              <LikeAction subject={subject} />
+              <CommentAction
+                subject={subject}
+                onOpen={() =>
+                  document
+                    .getElementById("pack-comments")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                }
+              />
+              <ShareAction
+                subject={subject}
+                title={summary.name}
+                path={`/stamps/${summary.shortId}`}
+              />
+              <SaveAction subject={subject} />
+              <MoreAction
+                subject={subject}
+                title={summary.name}
+                label={summary.name}
+                report={!summary.viewer?.canManage}
+              />
+            </ContentActions>
+          )}
 
           {pack.description && (
             <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
@@ -166,8 +177,10 @@ export function PackScreen({ packId }: { packId: string }) {
               </StampGrid>
             )}
           </section>
-          {summary.status === stamp.PackStatus.PUBLISHED && (
-            <CommentThread subject={{ type: common.SubjectType.STAMP_PACK, id: summary.id }} />
+          {isPublished && (
+            <div id="pack-comments" className="scroll-mt-20">
+              <CommentThread subject={subject} />
+            </div>
           )}
           {summary.creator && !summary.creator.deleted && (
             <MoreByCreator creatorId={summary.creator.id} exceptPackId={summary.id} />

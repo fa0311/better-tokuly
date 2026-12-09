@@ -2,7 +2,7 @@ import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-quer
 import { engagement, shorts } from "@tokuly/api";
 import { shortSubject } from "@tokuly/core/shorts";
 import { toast } from "sonner";
-import { copyText, useEngagement, useReact } from "#/features/engagement";
+import { type ShareWay, useEngagement, useReact } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import {
@@ -83,42 +83,24 @@ export function useSaveShort(short: shorts.Short) {
 }
 
 /**
- * Sharing a short: every way records the share (which is what the count
- * shows) and gets the link to pass on from the server.
+ * How a short's shares are recorded for `ShareAction`: shorts count their
+ * own shares (ranking), and the server answers with the link to pass on.
  */
-export function useShareShort(short: shorts.Short) {
-  const { t } = useTranslation("shorts");
+export function useShortShareRecord(short: shorts.Short): (way: ShareWay) => Promise<string> {
   const queryClient = useQueryClient();
-  const record = async (target: shorts.ShareTarget): Promise<string> => {
+  return async (way) => {
+    const target =
+      way === "chat"
+        ? ShareTarget.CHAT
+        : way === "copy"
+          ? ShareTarget.COPY_LINK
+          : ShareTarget.SYSTEM;
     const response = await shortClient().shareShort({ shortId: short.id, target });
     patchShortEverywhere(queryClient, short.id, (current) => ({
       ...current,
       shareCount: response.shareCount,
     }));
     return response.url;
-  };
-  const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: "shorts" }));
-  return {
-    canShareOut: typeof navigator !== "undefined" && typeof navigator.share === "function",
-    copyLink: async () => {
-      try {
-        if (await copyText(await record(ShareTarget.COPY_LINK))) toast.success(t("share.copied"));
-        else toast.error(t("share.copyFailed"));
-      } catch (error) {
-        failed(error);
-      }
-    },
-    shareOut: async () => {
-      try {
-        const url = await record(ShareTarget.SYSTEM);
-        await navigator.share({ url, title: short.caption || short.channel?.name });
-      } catch (error) {
-        // Closing the share sheet is not an error worth a toast.
-        if (!(error instanceof DOMException && error.name === "AbortError")) failed(error);
-      }
-    },
-    /** The chat sheet sends the link itself; this only counts the share. */
-    recordChat: () => void record(ShareTarget.CHAT).catch(() => {}),
   };
 }
 
