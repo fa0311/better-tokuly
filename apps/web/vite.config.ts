@@ -1,7 +1,9 @@
+import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
+
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -44,6 +46,24 @@ function withoutRouterReload() {
   };
 }
 
+/**
+ * The workspace packages are source the app imports from outside its root.
+ * Vite watches such a file only by its own path once it is imported, and a
+ * file that is gone for a moment (a `git pull` or a checkout takes it away
+ * and writes it again) drops out of that watch for good: the server went on
+ * serving what it had transformed before (old strings, raw keys for new
+ * ones) until it was restarted. Their folders are watched as folders, as the
+ * root is, so a file that comes back is seen.
+ */
+function watchWorkspacePackages() {
+  return {
+    name: "tokuly-watch-workspace-packages",
+    configureServer(server: { watcher: { add(path: string): unknown } }) {
+      server.watcher.add(fileURLToPath(new URL("../../packages", import.meta.url)));
+    },
+  };
+}
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   // Module workers (the map's tile worker).
@@ -78,6 +98,7 @@ export default defineConfig({
     }),
     tanstackStart(),
     withoutRouterReload(),
+    watchWorkspacePackages(),
     // The service worker (`sw/sw.ts`) is built with the app, on Workbox: `/sw.js`. Nothing is
     // precached (its offline page is stored at install, best-effort). The app registers it itself
     // (`features/pwa/service-worker.ts`) and keeps its own manifest (`public/`).
