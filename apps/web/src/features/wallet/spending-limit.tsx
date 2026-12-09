@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { wallet } from "@tokuly/api";
 import {
   formatMoney,
@@ -22,7 +23,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
-import { LinkButton, SectionTitle } from "./parts";
+import { SectionTitle } from "./parts";
 
 /** The monthly spending limit and this month's spending, as the server has them. */
 export const useSpendingLimit = () => useQuery(walletQueries.spendingLimit(walletClient));
@@ -45,19 +46,24 @@ export function SpendingLimitBanner({ className }: { className?: string }) {
   if (!limit) return null;
   const reached = limit.remainingYen !== undefined && limit.remainingYen <= 0n;
   return (
-    <Card
+    <Link
+      to="/wallet/limit"
       data-testid="spending-limit-banner"
-      className={cn("flex items-center gap-3 p-3", reached && "bg-sun text-[#17122b]", className)}
+      className={cn(
+        "pressable sticker flex items-center gap-3 rounded-card bg-surface p-3",
+        reached && "bg-sun text-[#17122b]",
+        className,
+      )}
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-[#17122b]">
         <ShieldCheck className="size-5" />
       </span>
-      <p className="min-w-0 flex-1 text-sm font-black">{line(limit, t, i18n.language)}</p>
-      <LinkButton to="/wallet/limit" variant="ghost" size="sm" className="shrink-0 px-2">
-        {t("limit.change")}
-        <ChevronRight className="size-4" />
-      </LinkButton>
-    </Card>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-black">{line(limit, t, i18n.language)}</span>
+        <span className="block text-xs font-bold text-brand-strong">{t("limit.change")}</span>
+      </span>
+      <ChevronRight className="size-5 shrink-0" />
+    </Link>
   );
 }
 

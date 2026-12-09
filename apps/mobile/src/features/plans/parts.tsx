@@ -70,14 +70,47 @@ export function PlanMissing() {
   );
 }
 
-/** The emoji of a plan on its tile. */
-export function PlanEmoji({ emoji, size }: { emoji: string; size: "md" | "lg" }) {
+/**
+ * The face of a plan on its tile: its emoji, or else the month and day it is on (a calendar
+ * emoji would show a date of its own), or a calendar emoji while the day is to be decided.
+ */
+export function PlanEmoji({
+  emoji,
+  day,
+  size,
+}: {
+  emoji: string;
+  /** `YYYY-MM-DD` on the account's calendar (`planDay`). */
+  day?: string;
+  size: "md" | "lg";
+}) {
   const box = size === "lg" ? "size-20 rounded-[22px]" : "size-14 rounded-2xl";
+  const { i18n } = useTranslation("plans");
+  const [year, month, date] = day?.split("-").map(Number) ?? [];
+  const monthName =
+    year && month
+      ? new Intl.DateTimeFormat(i18n.language, { month: "short", timeZone: "UTC" }).format(
+          Date.UTC(year, month - 1, 1),
+        )
+      : "";
   return (
     <View className={`items-center justify-center border-2 border-ink bg-brand-soft ${box}`}>
-      <Text className={size === "lg" ? "text-5xl leading-[60px]" : "text-3xl leading-10"}>
-        {emoji || "📅"}
-      </Text>
+      {!emoji && month && date ? (
+        <>
+          <Text
+            className={`font-black text-brand-strong ${size === "lg" ? "text-sm" : "text-[11px]"}`}
+          >
+            {monthName}
+          </Text>
+          <Text className={`font-black text-ink ${size === "lg" ? "text-3xl" : "text-2xl"}`}>
+            {date}
+          </Text>
+        </>
+      ) : (
+        <Text className={size === "lg" ? "text-5xl leading-[60px]" : "text-3xl leading-10"}>
+          {emoji || "📅"}
+        </Text>
+      )}
     </View>
   );
 }

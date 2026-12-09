@@ -2,6 +2,7 @@ import type { common } from "@tokuly/api";
 import { type ReactNode, useEffect, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 
 /** A heading inside a page of this area, with an optional control on the right. */
 export function SectionTitle({
@@ -99,5 +100,59 @@ export function ChoiceChips<T extends string | number>({
         );
       })}
     </div>
+  );
+}
+
+/**
+ * The face of a plan on its tile: its emoji, or else the month and day it is on (a calendar
+ * emoji would show a date of its own), or a calendar emoji while the day is to be decided.
+ */
+export function PlanEmoji({
+  emoji,
+  day,
+  size,
+}: {
+  emoji: string;
+  /** `YYYY-MM-DD` on the account's calendar (`planDay`). */
+  day?: string;
+  size: "md" | "lg";
+}) {
+  const { i18n } = useTranslation("plans");
+  const [year, month, date] = day?.split("-").map(Number) ?? [];
+  const monthName =
+    year && month
+      ? new Intl.DateTimeFormat(i18n.language, { month: "short", timeZone: "UTC" }).format(
+          Date.UTC(year, month - 1, 1),
+        )
+      : "";
+  return (
+    <span
+      className={cn(
+        "grid shrink-0 place-items-center border-ink bg-brand-soft",
+        size === "lg"
+          ? "size-20 rounded-[1.4rem] border-[2.5px] text-5xl"
+          : "size-14 rounded-2xl border-2 text-3xl",
+      )}
+      aria-hidden
+    >
+      {emoji ||
+        (month && date ? (
+          <span className="flex flex-col items-center leading-none">
+            <span
+              className={cn(
+                "font-black text-brand-strong",
+                size === "lg" ? "text-sm" : "text-[0.7rem]",
+              )}
+            >
+              {monthName}
+            </span>
+            <span className={cn("font-black", size === "lg" ? "text-3xl" : "text-2xl")}>
+              {date}
+            </span>
+          </span>
+        ) : (
+          "📅"
+        ))}
+    </span>
   );
 }

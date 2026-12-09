@@ -6,6 +6,7 @@ import {
   formFromPlan,
   isHostLike,
   type PlanFormValue,
+  planDay,
   planTimeText,
   toUpdateRequest,
   untilText,
@@ -41,6 +42,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { answerPlan, nameOf, planClient, usePlan } from "../api";
 import { formatDay, planTimeZone, ymd } from "../dates";
 import { buildIcs, downloadIcs } from "../ics";
+import { PlanEmoji } from "../parts";
 import { Checklist } from "./checklist";
 import { planIcsEvent } from "./model";
 import { Participants } from "./participants";
@@ -205,12 +207,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         <div className="flex flex-col gap-6">
           <Card className="animate-pop-in">
             <div className="flex items-start gap-4">
-              <span
-                className="grid size-20 shrink-0 place-items-center rounded-[1.4rem] border-[2.5px] border-ink bg-brand-soft text-5xl"
-                aria-hidden
-              >
-                {plan.emoji || "📅"}
-              </span>
+              <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, planTimeZone())} size="lg" />
               <div className="min-w-0 flex-1">
                 <h2 className="text-2xl leading-tight font-black break-words">{plan.title}</h2>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
