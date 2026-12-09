@@ -1,7 +1,17 @@
 import { create, media } from "@tokuly/api";
+import {
+  ATTACHMENT_ASSET_KIND as ASSET_KIND,
+  type AttachmentKind,
+  classifyAttachment as classify,
+  needsConversion,
+} from "@tokuly/core/chat";
 
-/** What a file is sent as. */
-export type AttachmentKind = "image" | "video" | "audio" | "file";
+export {
+  ATTACHMENT_PURPOSE as PURPOSE,
+  type AttachmentKind,
+  classifyAttachment as classify,
+  needsConversion,
+} from "@tokuly/core/chat";
 
 /** A file waiting to be sent with a message. */
 export interface OutgoingFile {
@@ -19,34 +29,6 @@ export interface OutgoingFile {
   waveform?: Uint8Array;
   /** Set once the bytes are on the server. */
   assetId?: string;
-}
-
-export const PURPOSE: Record<AttachmentKind, media.AssetPurpose> = {
-  image: media.AssetPurpose.CHAT_IMAGE,
-  video: media.AssetPurpose.CHAT_VIDEO,
-  audio: media.AssetPurpose.CHAT_AUDIO,
-  file: media.AssetPurpose.CHAT_FILE,
-};
-
-const ASSET_KIND: Record<AttachmentKind, media.AssetKind> = {
-  image: media.AssetKind.IMAGE,
-  video: media.AssetKind.VIDEO,
-  audio: media.AssetKind.AUDIO,
-  file: media.AssetKind.FILE,
-};
-
-/** Picture formats the server decodes itself (and re-encodes, dropping EXIF and GPS). */
-const SERVER_IMAGE = /^image\/(png|jpe?g|gif|webp)$/i;
-/**
- * Photo formats the server cannot decode (iPhone HEIC, AVIF, BMP). They are
- * converted to JPEG here, before upload: a photo never goes out as a file,
- * because files keep their bytes, metadata and location included, untouched.
- */
-const CONVERTED_IMAGE = /^image\/(avif|heic|heif|heic-sequence|heif-sequence|bmp)$/i;
-
-/** Whether a picture of this type is converted to JPEG before upload. */
-export function needsConversion(type: string): boolean {
-  return CONVERTED_IMAGE.test(type);
 }
 
 /** A photo this browser cannot decode (e.g. HEIC outside Safari), so it cannot be sent. */
@@ -75,14 +57,6 @@ export async function toJpeg(file: Blob, name: string): Promise<File> {
   );
   if (!jpeg) throw new UnreadablePhotoError();
   return new File([jpeg], `${name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: "image/jpeg" });
-}
-
-/** Pictures the server can process (directly or after conversion) go as images; everything else as its own kind. */
-export function classify(type: string): AttachmentKind {
-  if (SERVER_IMAGE.test(type) || CONVERTED_IMAGE.test(type)) return "image";
-  if (type.startsWith("video/")) return "video";
-  if (type.startsWith("audio/")) return "audio";
-  return "file";
 }
 
 function imageSize(url: string): Promise<{ width: number; height: number } | undefined> {

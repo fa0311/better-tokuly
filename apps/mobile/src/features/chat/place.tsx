@@ -1,0 +1,262 @@
+import { Camera, type CameraRef, Map as MapLibre } from "@maplibre/maplibre-react-native";
+import type { chat } from "@tokuly/api";
+import type { OutgoingPlace } from "@tokuly/core/chat";
+import { DEFAULT_CENTER, type LatLng } from "@tokuly/core/places";
+import { ExternalLink, LocateFixed, MapPin, Send, X } from "lucide-react-native";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Linking, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Button } from "#/components/button";
+import { FullScreenModal } from "#/components/full-screen-modal";
+import { IconButton } from "#/components/icon-button";
+import { askPermission } from "#/components/permission";
+import { TextField } from "#/components/text-field";
+import { devicePosition } from "#/features/places/data";
+import { useMapStyle } from "#/lib/map-style";
+import { useTheme } from "#/lib/theme";
+
+/** A place's name is at most this long (the server's limit). */
+const NAME_MAX = 100;
+const ZOOM = 15;
+
+/** The map with the pin standing on its middle; moving the map moves the spot. */
+function PinMap({
+  start,
+  camera,
+  onMove,
+}: {
+  start: LatLng;
+  camera?: React.RefObject<CameraRef | null>;
+  onMove?(spot: LatLng): void;
+}) {
+  const mapStyle = useMapStyle();
+  return (
+    <View className="flex-1">
+      <MapLibre
+        testID="chat-place-map"
+        style={{ flex: 1 }}
+        mapStyle={mapStyle}
+        logo={false}
+        attribution={false}
+        compass={false}
+        touchRotate={false}
+        touchPitch={false}
+        onRegionDidChange={(event) => {
+          const [lng, lat] = event.nativeEvent.center;
+          if (event.nativeEvent.userInteraction) onMove?.({ lat, lng });
+        }}
+      >
+        <Camera ref={camera} initialViewState={{ center: [start.lng, start.lat], zoom: ZOOM }} />
+      </MapLibre>
+      {/* The pin: its tip on the middle of the map. */}
+      <View
+        pointerEvents="none"
+        style={{ position: "absolute", left: 0, right: 0, bottom: "50%" }}
+        className="items-center"
+      >
+        <View className="size-11 items-center justify-center rounded-full bg-pink">
+          <MapPin size={24} color="#ffffff" />
+        </View>
+        <View className="h-3 w-[3px] bg-ink" />
+      </View>
+      <Text className="absolute right-2 bottom-1 text-[10px] text-ink-soft">© OpenStreetMap</Text>
+    </View>
+  );
+}
+
+function TopBar({ title, lead, onClose }: { title: string; lead?: string; onClose(): void }) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      className="flex-row items-center gap-3 border-b border-line bg-surface px-4 pb-3"
+      style={{ paddingTop: insets.top + 12 }}
+    >
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={1} className="text-lg font-black text-ink">
+          {title}
+        </Text>
+        {lead ? <Text className="text-xs text-ink-soft">{lead}</Text> : null}
+      </View>
+      <Pressable
+        testID="chat-place-close"
+        accessibilityRole="button"
+        accessibilityLabel={t("actions.close")}
+        onPress={onClose}
+        className="size-11 items-center justify-center rounded-full bg-surface-2"
+      >
+        <X size={20} color={colors.ink} />
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * "Share a place": the map opens on where the phone is, when the app may already know; moving it
+ * puts the pin somewhere else (a meeting point), and a name can be added. The button on the map
+ * asks for the position, with the explanation first.
+ */
+export function PlaceShare({
+  visible,
+  onClose,
+  onShare,
+}: {
+  visible: boolean;
+  onClose(): void;
+  onShare(place: OutgoingPlace): void;
+}) {
+  return (
+    <FullScreenModal visible={visible} onClose={onClose}>
+      <PlaceShareBody onClose={onClose} onShare={onShare} />
+    </FullScreenModal>
+  );
+}
+
+function PlaceShareBody({
+  onClose,
+  onShare,
+}: {
+  onClose(): void;
+  onShare(place: OutgoingPlace): void;
+}) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const camera = useRef<CameraRef>(null);
+  const [spot, setSpot] = useState<LatLng>(DEFAULT_CENTER);
+  /** Whether the app knows where the phone is: until then the lead says to move the map. */
+  const [located, setLocated] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [name, setName] = useState("");
+  const moved = useRef(false);
+
+  const goTo = (position: LatLng) => {
+    setSpot({ lat: position.lat, lng: position.lng });
+    setLocated(true);
+    camera.current?.easeTo({ center: [position.lng, position.lat], zoom: ZOOM, duration: 600 });
+  };
+
+  // Opening reads the position only where it is already allowed: the question waits for a tap.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the sheet opens.
+  useEffect(() => {
+    let live = true;
+    void devicePosition().then((position) => {
+      if (live && position && !moved.current) goTo(position);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const toDevice = async () => {
+    setLocating(true);
+    try {
+      if (!(await askPermission("location", { reason: t("location.why") }))) return;
+      const position = await devicePosition();
+      if (position) goTo(position);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  return (
+    <View testID="chat-place-share" className="flex-1 bg-page">
+      <TopBar
+        title={t("location.shareTitle")}
+        lead={located ? t("location.shareLead") : t("location.denied")}
+        onClose={onClose}
+      />
+      <View className="flex-1">
+        <PinMap
+          start={spot}
+          camera={camera}
+          onMove={(next) => {
+            moved.current = true;
+            setSpot(next);
+          }}
+        />
+        <View className="absolute top-3 right-3">
+          <IconButton
+            testID="chat-place-here"
+            label={t("location.here")}
+            icon={<LocateFixed size={20} color={colors.ink} />}
+            disabled={locating}
+            onPress={() => void toDevice()}
+          />
+        </View>
+      </View>
+      <View
+        className="gap-3 border-t border-line bg-surface px-4 pt-3"
+        style={{ paddingBottom: insets.bottom + 12 }}
+      >
+        <TextField
+          testID="chat-place-name"
+          label={t("location.name")}
+          placeholder={t("location.namePlaceholder")}
+          value={name}
+          maxLength={NAME_MAX}
+          onChangeText={setName}
+        />
+        <Button
+          testID="chat-place-send"
+          block
+          icon={<Send size={18} color={colors["on-brand"]} />}
+          onPress={() => {
+            onShare({ lat: spot.lat, lng: spot.lng, name: name.trim(), address: "" });
+            onClose();
+          }}
+        >
+          {t("location.send")}
+        </Button>
+      </View>
+    </View>
+  );
+}
+
+/** A shared place on the map, with a way out to a maps app for directions. */
+export function PlaceView({
+  place,
+  onClose,
+}: {
+  place: chat.LocationShare | null;
+  onClose(): void;
+}) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const position = place?.position;
+  return (
+    <FullScreenModal visible={Boolean(place && position)} onClose={onClose}>
+      {place && position && (
+        <View testID="chat-place-view" className="flex-1 bg-page">
+          <TopBar
+            title={place.name || t("location.shared")}
+            lead={place.address || undefined}
+            onClose={onClose}
+          />
+          <PinMap start={position} />
+          <View
+            className="border-t border-line bg-surface px-4 pt-3"
+            style={{ paddingBottom: insets.bottom + 12 }}
+          >
+            <Button
+              testID="chat-place-directions"
+              block
+              variant="ghost"
+              icon={<ExternalLink size={18} color={colors.ink} />}
+              onPress={() =>
+                void Linking.openURL(
+                  `https://www.google.com/maps/search/?api=1&query=${position.lat},${position.lng}`,
+                )
+              }
+            >
+              {t("location.directions")}
+            </Button>
+          </View>
+        </View>
+      )}
+    </FullScreenModal>
+  );
+}

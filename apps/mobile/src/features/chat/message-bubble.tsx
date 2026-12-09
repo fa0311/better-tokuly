@@ -1,11 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, type media, toMillis } from "@tokuly/api";
+import { chat, toMillis } from "@tokuly/api";
 import { isBubble, type PendingState, tokenize } from "@tokuly/core/chat";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
-import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
 import { Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -20,16 +18,15 @@ import {
   miniAppLinkOf,
   openMiniApp,
 } from "#/features/miniapps/card";
-import { imageSource, PhotoViewer } from "#/features/notes/media";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
+import { Attachments, isVisual } from "./attachments";
 import { joinCall, startCall, useCallSession } from "./calls/session";
+import { PlaceCard } from "./place-card";
 import { callText, clock, contentText, replyText, systemText } from "./text";
 
 const STAMP_SIZE = 140;
-
-const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
 
 /**
  * The text of a message: links open in the in-app browser (a mini app's in
@@ -73,47 +70,6 @@ function MessageText({ message, mine }: { message: chat.Message; mine: boolean }
         ),
       )}
     </Text>
-  );
-}
-
-function Photos({ attachments }: { attachments: media.Attachment[] }) {
-  const { t } = useTranslation("notes");
-  const [opened, setOpened] = useState<number>();
-  const images = attachments.filter((attachment) => attachment.image);
-  if (images.length === 0) return null;
-  return (
-    <View className="flex-row flex-wrap gap-1">
-      {images.map((attachment, index) => {
-        const image = attachment.image!;
-        const ratio = image.width && image.height ? image.width / image.height : 1;
-        const width = images.length === 1 ? 220 : 108;
-        const height = images.length === 1 ? width / Math.min(2, Math.max(0.5, ratio)) : width;
-        // A sized box with the picture filling it, as a note's photos: an image sized only by
-        // its aspect ratio is laid out but never drawn on Android.
-        return (
-          <Pressable
-            key={attachment.assetId || `${index}`}
-            testID="message-photo"
-            accessibilityRole="imagebutton"
-            accessibilityLabel={t("media.open", { index: index + 1, count: images.length })}
-            onPress={() => setOpened(index)}
-            style={{ width, height, borderRadius: 14, overflow: "hidden" }}
-          >
-            <Image
-              source={imageSource(image, width) ?? absolute(image.url)}
-              placeholder={image.thumbhash ? { thumbhash: image.thumbhash } : undefined}
-              contentFit="cover"
-              style={{
-                width: "100%",
-                height: "100%",
-                backgroundColor: image.dominantColor || "#e4def5",
-              }}
-            />
-          </Pressable>
-        );
-      })}
-      <PhotoViewer attachments={images} index={opened} onClose={() => setOpened(undefined)} />
-    </View>
   );
 }
 
@@ -248,15 +204,17 @@ export function MessageBubble({
   // A stamp stands on its own, without a bubble around it.
   const stamp =
     message.kind === chat.MessageKind.STAMP && !message.deleted ? message.stamp : undefined;
-  // Pictures alone stand without a bubble too, as a stamp does.
+  // Pictures and videos alone stand without a bubble too, as a stamp does.
   const photosAlone =
     !hasText &&
     !stamp &&
     !message.replyTo &&
     message.attachments.length > 0 &&
-    message.attachments.every((attachment) => attachment.image);
+    message.attachments.every(isVisual);
   const onBrand = mine && !stamp;
-  const otherContent = !hasText && !stamp && message.attachments.length === 0;
+  const place =
+    message.kind === chat.MessageKind.LOCATION && !message.deleted ? message.location : undefined;
+  const otherContent = !hasText && !stamp && !place && message.attachments.length === 0;
   return (
     <View
       className={`flex-row gap-2 px-3 ${first ? "mt-2" : "mt-0.5"} ${mine ? "justify-end" : ""}`}
@@ -303,7 +261,8 @@ export function MessageBubble({
               </Text>
             </View>
           )}
-          {!message.deleted && <Photos attachments={message.attachments} />}
+          {!message.deleted && <Attachments attachments={message.attachments} mine={mine} />}
+          {place && <PlaceCard place={place} mine={mine} />}
           {stamp && <StampImage stamp={stamp} size={STAMP_SIZE} />}
           {message.deleted ? (
             <Text className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}>

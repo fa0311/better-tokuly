@@ -127,6 +127,7 @@ export default {
     camera: "カメラで撮る",
     sending: "送信中…",
     uploading: "アップロード中 {{percent}}%",
+    photoFromLibrary: "写真はライブラリからえらんでね",
     loadingOlder: "前のメッセージを読み込み中…",
     call: {
       choose: "どっちでかける？",

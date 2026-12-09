@@ -1,8 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { type chat, type common, create, media } from "@tokuly/api";
+import { chat, type common, create, media } from "@tokuly/api";
 import {
+  ATTACHMENT_ASSET_KIND,
+  ATTACHMENT_PURPOSE,
+  type AttachmentKind,
   type OutgoingMessage,
+  type OutgoingPlace,
   type PendingState,
+  placeOf,
   previewMessage as preview,
   readConversation,
   SendQueue,
@@ -12,15 +17,20 @@ import {
 } from "@tokuly/core/chat";
 import { randomUUID } from "expo-crypto";
 import { create as createStore } from "zustand";
+import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
-import { type LocalFile, uploadAndProcess } from "#/lib/upload";
+import { type LocalFile, uploadAndProcess, uploadFile } from "#/lib/upload";
 import { chatSync, fetchConversation, messageClient } from "./data";
 
-/** A photo waiting to go out with a message. */
-export interface OutgoingPhoto extends LocalFile {
+/** A picture, a video, a voice message or a file waiting to go out with a message. */
+export interface OutgoingFile extends LocalFile {
+  kind: AttachmentKind;
   width?: number;
   height?: number;
+  durationSeconds?: number;
+  /** Bytes, when the chooser said. */
+  size?: number;
   /** Set once the bytes are on the server, so a retry does not send them again. */
   assetId?: string;
 }
@@ -31,7 +41,9 @@ export interface OutgoingPhoto extends LocalFile {
  * then it waits with "retry" until the person decides).
  */
 export interface Outgoing extends OutgoingMessage {
-  photos: OutgoingPhoto[];
+  files: OutgoingFile[];
+  /** Who wrote it: its files and the message itself go to that account's server, or nowhere. */
+  account: Account | null;
 }
 
 export const useOutbox = createStore<{ items: Record<string, Outgoing[]> }>(() => ({ items: {} }));
@@ -63,42 +75,69 @@ export function settle(conversationId: string, clientId: string): void {
   edit(conversationId, (items) => items.filter((item) => item.clientId !== clientId));
 }
 
+/** The attachment a file will become, as far as the app can tell, to draw it before it is sent. */
+export function localAttachment(file: OutgoingFile): media.Attachment {
+  const playable = file.kind === "video" || file.kind === "audio";
+  return create(media.AttachmentSchema, {
+    assetId: file.assetId ?? "",
+    kind: ATTACHMENT_ASSET_KIND[file.kind],
+    url: file.uri,
+    contentType: file.type,
+    sizeBytes: BigInt(file.size ?? 0),
+    fileName: file.name,
+    image:
+      file.kind === "image"
+        ? { url: file.uri, width: file.width ?? 0, height: file.height ?? 0 }
+        : undefined,
+    video: playable
+      ? {
+          durationSeconds: file.durationSeconds ?? 0,
+          width: file.width ?? 0,
+          height: file.height ?? 0,
+          mp4Url: file.kind === "video" ? file.uri : "",
+          hasAudio: true,
+        }
+      : undefined,
+    status: media.AssetStatus.READY,
+  });
+}
+
 /** How a message being sent is drawn: as the message it will become. */
 export function previewMessage(
   item: Outgoing,
   me: common.UserSummary,
 ): { message: chat.Message; state: PendingState } {
-  const attachments = item.photos.map((photo) =>
-    create(media.AttachmentSchema, {
-      kind: media.AssetKind.IMAGE,
-      image: { url: photo.uri, width: photo.width ?? 0, height: photo.height ?? 0 },
-    }),
-  );
-  return preview(item, attachments, me);
+  return preview(item, item.files.map(localAttachment), me);
 }
 
 const queue = new SendQueue();
 
 async function upload(item: Outgoing): Promise<string[]> {
-  const loaded = new Array<number>(item.photos.length).fill(0);
+  const loaded = new Array<number>(item.files.length).fill(0);
   const report = () =>
     patch(item.conversationId, item.clientId, {
       progress: loaded.reduce((sum, part) => sum + part, 0) / Math.max(1, loaded.length),
     });
   return Promise.all(
-    item.photos.map(async (photo, index) => {
-      if (photo.assetId) return photo.assetId;
-      const asset = await uploadAndProcess(photo, {
-        purpose: media.AssetPurpose.CHAT_IMAGE,
-        onProgress: (fraction) => {
+    item.files.map(async (file, index) => {
+      if (file.assetId) return file.assetId;
+      const options = {
+        api: item.account?.api,
+        purpose: ATTACHMENT_PURPOSE[file.kind],
+        onProgress: (fraction: number) => {
           loaded[index] = fraction;
           report();
         },
-      });
+      };
+      // A video may be sent while it is still being transcoded; everything else must be ready.
+      const asset =
+        file.kind === "video"
+          ? await uploadFile(file, options)
+          : await uploadAndProcess(file, options);
       const current = find(item.conversationId, item.clientId);
       if (current)
         patch(item.conversationId, item.clientId, {
-          photos: current.photos.map((held, at) =>
+          files: current.files.map((held, at) =>
             at === index ? { ...held, assetId: asset.id } : held,
           ),
         });
@@ -117,13 +156,17 @@ function deliver(
     if (!item) return; // Discarded while it waited.
     try {
       const assetIds = await upload(item);
-      if (!find(conversationId, clientId)) return; // Discarded while its photos went up.
-      const { message } = await messageClient().sendMessage({
+      if (!find(conversationId, clientId)) return; // Discarded while its files went up.
+      // Another account took over while the files went up: nothing is sent in its name.
+      if (item.account && !isActive(item.account)) return settle(conversationId, clientId);
+      const client = item.account ? item.account.api.service(chat.MessageService) : messageClient();
+      const { message } = await client.sendMessage({
         conversationId,
         clientId,
         text: item.text,
         attachmentAssetIds: assetIds,
         stampId: item.stamp?.id ?? "",
+        location: item.location ? placeOf(item.location) : undefined,
         replyToMessageId: item.replyTo?.id ?? "",
       });
       if (!message) return;
@@ -150,8 +193,9 @@ export function send(
   conversationId: string,
   draft: {
     text: string;
-    photos?: OutgoingPhoto[];
+    files?: OutgoingFile[];
     stamp?: common.StampRef;
+    location?: OutgoingPlace;
     replyTo?: chat.Message;
   },
 ): void {
@@ -160,9 +204,11 @@ export function send(
     conversationId,
     createdAt: Date.now(),
     text: draft.text,
-    photos: draft.photos ?? [],
+    files: draft.files ?? [],
     stamp: draft.stamp,
+    location: draft.location,
     replyTo: draft.replyTo,
+    account: currentAccount(),
     status: "sending",
     progress: 0,
   };

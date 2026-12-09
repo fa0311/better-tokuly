@@ -47,17 +47,14 @@ function put(
 
 /**
  * The web's upload flow on the phone: the bytes go straight to object
- * storage (one request, or parts for a large file), then the asset is
- * processed and waited for. A half-finished upload is aborted.
+ * storage (one request, or parts for a large file). The asset usually still
+ * needs processing afterwards: `uploadAndProcess` waits for it. A
+ * half-finished upload is aborted.
  */
-export async function uploadAndProcess(
-  file: LocalFile,
-  options: UploadOptions,
-): Promise<media.Asset> {
+export async function uploadFile(file: LocalFile, options: UploadOptions): Promise<media.Asset> {
   const blob = await (await fetch(file.uri)).blob();
-  const client = mediaClient(options);
-  const asset = await uploads.uploadBytes(
-    client,
+  return uploads.uploadBytes(
+    mediaClient(options),
     {
       purpose: options.purpose,
       fileName: file.name,
@@ -67,5 +64,12 @@ export async function uploadAndProcess(
     put,
     options,
   );
-  return uploads.processed(client, asset);
+}
+
+/** `uploadFile`, then the asset is processed and waited for. */
+export async function uploadAndProcess(
+  file: LocalFile,
+  options: UploadOptions,
+): Promise<media.Asset> {
+  return uploads.processed(mediaClient(options), await uploadFile(file, options));
 }

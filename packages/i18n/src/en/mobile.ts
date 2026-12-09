@@ -127,6 +127,7 @@ export default {
     camera: "Take a photo",
     sending: "Sending…",
     uploading: "Uploading {{percent}}%",
+    photoFromLibrary: "Pick photos from the library",
     loadingOlder: "Loading earlier messages…",
     call: {
       choose: "How do you want to call?",
