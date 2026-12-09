@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Keeps the shared dev services and the guards up, and writes down what happened when one went away:
-# the infrastructure (`tools/dev/infra.sh`), the dev API on :58081, the dev web server on :53000,
+# the infrastructure (`tools/dev/infra.sh`), the dev API on :58081, the dev web server on :53000, Metro for the app's debug build on :58085,
 # memguard and diskguard. A service that stays down for two looks (about 30 s) is started again by
 # the same command as after a container restart; the log says when, what, and what the machine was
 # doing: the kernel's OOM killer (the cgroup's oom_kill count rose, and which large processes
@@ -177,6 +177,8 @@ while :; do
   check api "$ok" setsid -w "$DEV" api
   port_open 53000 && ok=1 || ok=0
   check web "$ok" setsid -w "$DEV" web
+  port_open 58085 && ok=1 || ok=0
+  check metro "$ok" setsid -w "$DEV" metro
   guard_up memguard && ok=1 || ok=0
   check memguard "$ok" bash -c "setsid nohup '$HERE/memguard.sh' >>'$LOGS/memguard.log' 2>&1 &"
   guard_up diskguard && ok=1 || ok=0

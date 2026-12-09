@@ -9,18 +9,28 @@ name: Launch the app afresh, onto the welcome screen
 # its old screen and kills the app's process again, whichever one it is by then. When the
 # new launch is quicker than that (one flow in twenty on CI's emulator), the fresh app dies
 # at start and the screen stays blank: then it is launched again.
-- clearKeychain
-- retry:
-    maxRetries: 2
+# A development build (DEV_CLIENT_URL set: the address of Metro as the device sees it) opens its JavaScript
+# from there, through launch-dev-client.yaml.
+- runFlow:
+    when:
+      true: ${!!DEV_CLIENT_URL}
+    file: launch-dev-client.yaml
+- runFlow:
+    when:
+      true: ${!DEV_CLIENT_URL}
     commands:
-      - launchApp:
-          clearState: true
-          permissions:
-            all: allow
-            location: "${LOCATION || (maestro.platform == 'ios' ? 'inuse' : 'allow')}"
-            microphone: ${MICROPHONE || 'allow'}
-            bluetooth: ${BLUETOOTH || 'allow'}
-            notifications: ${NOTIFICATIONS || 'allow'}
-      - extendedWaitUntil:
-          visible: { id: "welcome-screen" }
-          timeout: 60000
+      - clearKeychain
+      - retry:
+          maxRetries: 2
+          commands:
+            - launchApp:
+                clearState: true
+                permissions:
+                  all: allow
+                  location: "${LOCATION || (maestro.platform == 'ios' ? 'inuse' : 'allow')}"
+                  microphone: ${MICROPHONE || 'allow'}
+                  bluetooth: ${BLUETOOTH || 'allow'}
+                  notifications: ${NOTIFICATIONS || 'allow'}
+            - extendedWaitUntil:
+                visible: { id: "welcome-screen" }
+                timeout: 60000
