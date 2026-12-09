@@ -36,6 +36,23 @@ pub struct SubjectInfo {
     pub own_replies: bool,
 }
 
+/// What is going on with a subject right now, for a card that links to it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SubjectState {
+    /// Nothing that changes with time.
+    #[default]
+    Timeless,
+    /// Announced, not started yet.
+    Upcoming,
+    /// Happening now.
+    OnAir,
+    /// Over.
+    Ended,
+    /// Removed by its owner or by staff, and resolving only so that it can
+    /// still be reported: a card shows it as gone.
+    Removed,
+}
+
 #[async_trait]
 pub trait SubjectResolver: Send + Sync + 'static {
     /// Looks up a subject as seen by `viewer`. Returns `None` when it does not
@@ -49,6 +66,13 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// but a report may see that.
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         self.resolve(id, viewer).await
+    }
+
+    /// What is going on with a subject that [`Self::resolve`] just answered
+    /// for the viewer. Domains whose content happens at a time (a stream)
+    /// answer; the rest are timeless.
+    async fn state(&self, _id: Uuid) -> AppResult<SubjectState> {
+        Ok(SubjectState::Timeless)
     }
 
     /// A denormalized counter on the subject changed, e.g. `"comment_count"`
@@ -94,6 +118,12 @@ impl Subjects {
             .resolve_for_report(id, viewer)
             .await?
             .ok_or_else(|| AppError::not_found("SUBJECT_NOT_FOUND", "the item does not exist or is not visible to you"))
+    }
+
+    /// The state of a subject the caller resolved for its viewer (see
+    /// [`SubjectResolver::state`]).
+    pub async fn state(&self, subject_type: SubjectType, id: Uuid) -> AppResult<SubjectState> {
+        self.resolver(subject_type)?.state(id).await
     }
 
     pub async fn counter_changed(

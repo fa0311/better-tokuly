@@ -447,6 +447,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("BatchGetEngagement", Read, Anyone),
         ("RecordShare", Write, Anyone),
         ("GetShareStats", Read, SignedIn),
+        ("ResolveLinks", Read, Anyone),
     ]),
     ("tokuly.engagement.v1.ReportService", &[
         ("CreateReport", Write, SignedIn),

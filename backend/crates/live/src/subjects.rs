@@ -13,7 +13,7 @@ use tokuly_core::{
     export::DataExporter,
     ids::Ref,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_proto::{
     common::SubjectType,
@@ -61,6 +61,16 @@ impl SubjectResolver for StreamSubjects {
             // Until it ends, people talk in the live chat; the recording is commented on like a video.
             own_replies: !stream.is_ended(),
         }))
+    }
+
+    async fn state(&self, id: Uuid) -> AppResult<SubjectState> {
+        Ok(match streams::find_with_deleted(&self.core, &Ref::Id(id)).await? {
+            Some(stream) if stream.is_deleted() => SubjectState::Removed,
+            Some(stream) if stream.is_live() => SubjectState::OnAir,
+            Some(stream) if stream.is_ended() => SubjectState::Ended,
+            Some(_) => SubjectState::Upcoming,
+            None => SubjectState::Removed,
+        })
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

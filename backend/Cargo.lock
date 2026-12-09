@@ -8500,6 +8500,7 @@ dependencies = [
  "tokuly-testkit",
  "tracing",
  "unicode-normalization",
+ "url",
  "uuid",
 ]
 

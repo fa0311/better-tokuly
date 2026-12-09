@@ -1,0 +1,343 @@
+//! Links to this instance's own pages, resolved to the thing they name
+//! (`EngagementService.ResolveLinks`).
+//!
+//! A text that links to a note, a video, a place or a profile shows a card of
+//! that thing. Our own pages are never fetched for it: [`subject_of`] reads
+//! the kind and the ID off the path, and the owning domain's subject
+//! resolver answers with the viewer's access, exactly as it does for a
+//! comment or a bookmark. A thing the viewer may not see, a deleted one, one
+//! that never existed and one across a block all come back the same way
+//! (`available = false`), so a link is never a way to ask whether something
+//! exists.
+//!
+//! [`KINDS`] is the one table of pages that name a thing: a new kind of
+//! content gets its card by registering a subject resolver and adding its
+//! line here.
+use std::{collections::HashMap, time::Duration};
+
+use futures::StreamExt as _;
+use tokuly_core::{prelude::*, subject::SubjectState as State};
+use tokuly_identity::users;
+use tokuly_proto::{
+    common::{SubjectRef, SubjectType},
+    engagement::{LinkTarget, SubjectPreview, SubjectState},
+};
+use url::Url;
+
+use crate::{
+    Engagement,
+    subjects::{Subject, is_absent},
+};
+
+/// Links resolved at once.
+const RESOLVE_CONCURRENCY: usize = 8;
+/// Calls per minute from one account (or one guest address): a screenful of
+/// messages is one call, since clients batch.
+const CALLS_PER_MINUTE: u32 = 120;
+const MAX_URL_LENGTH: usize = 2048;
+
+/// A page that names a thing: the path up to the ID, and which segments
+/// after the prefix are other pages of the same area rather than IDs.
+struct Kind {
+    kind: SubjectType,
+    /// The segments before the ID, e.g. `["news", "articles"]`.
+    prefix: &'static [&'static str],
+    /// First segments after the prefix that are not IDs (`/shorts/new`).
+    not_ids: &'static [&'static str],
+}
+
+const fn kind(kind: SubjectType, prefix: &'static [&'static str], not_ids: &'static [&'static str]) -> Kind {
+    Kind { kind, prefix, not_ids }
+}
+
+/// The pages of the web app that are one thing, longest prefix first where
+/// two share a start. The app opens the same paths.
+const KINDS: &[Kind] = &[
+    kind(SubjectType::SUBJECT_TYPE_USER, &["u"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_CHANNEL, &["c"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_NOTE, &["notes"], &["antennas", "channels", "clips", "drafts", "lists", "tags"]),
+    kind(SubjectType::SUBJECT_TYPE_STORY, &["stories"], &["archive"]),
+    kind(SubjectType::SUBJECT_TYPE_VIDEO, &["watch"], &["channels", "history", "playlists"]),
+    kind(SubjectType::SUBJECT_TYPE_SHORT, &["shorts"], &["new", "saved", "studio", "tags"]),
+    kind(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &["live"], &["clips", "gifts"]),
+    kind(SubjectType::SUBJECT_TYPE_CLIP, &["clip"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_PLAYLIST, &["playlist"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_STAMP_PACK, &["stamps"], &["browse", "creator", "library", "studio"]),
+    kind(SubjectType::SUBJECT_TYPE_PLACE, &["places"], &["new"]),
+    kind(SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &["news", "articles"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &["news"], &["articles", "interests", "sources"]),
+    kind(SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, &["emoji"], &["my-deck", "new-emoji", "submissions"]),
+    kind(SubjectType::SUBJECT_TYPE_QUESTION, &["ask", "q"], &[]),
+    kind(
+        SubjectType::SUBJECT_TYPE_PLAN,
+        &["plans"],
+        &["anniversaries", "calendar", "countdowns", "free", "new", "polls"],
+    ),
+    kind(SubjectType::SUBJECT_TYPE_SPACE, &["spaces", "hangouts"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_SPACE, &["spaces"], &["hangouts"]),
+    kind(SubjectType::SUBJECT_TYPE_SPACE, &["hangouts"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_STUDY_ROOM, &["school", "rooms"], &[]),
+    kind(SubjectType::SUBJECT_TYPE_MOMENT, &["moments"], &["calendar", "camera"]),
+];
+
+/// The kinds whose owner is public by the thing's nature: a profile is the
+/// person, and a note, a story and a moment carry their author's byline.
+/// Everything else may be written as a channel or anonymously, and a card
+/// must not say who is behind it.
+fn names_its_owner(kind: SubjectType) -> bool {
+    matches!(
+        kind,
+        SubjectType::SUBJECT_TYPE_USER
+            | SubjectType::SUBJECT_TYPE_NOTE
+            | SubjectType::SUBJECT_TYPE_STORY
+            | SubjectType::SUBJECT_TYPE_MOMENT
+    )
+}
+
+/// Whether `url` points at this instance: the same host and port as its
+/// public URL, whatever the scheme (a link typed as `http://` still names
+/// the same page).
+fn is_own(url: &Url, public_url: &str) -> bool {
+    // `port()` is `None` for the scheme's own port, so `https://host` and `http://host` agree.
+    Url::parse(public_url).is_ok_and(|own| own.host_str() == url.host_str() && own.port() == url.port())
+}
+
+/// The thing a URL of this instance names: its kind and the ID or handle in
+/// the path. `None` for other sites and for pages that are not one thing.
+pub fn subject_of(input: &str, public_url: &str) -> Option<(SubjectType, String)> {
+    let input = input.trim();
+    if input.is_empty() || input.len() > MAX_URL_LENGTH {
+        return None;
+    }
+    let url = Url::parse(input).ok()?;
+    if !matches!(url.scheme(), "http" | "https") || !is_own(&url, public_url) {
+        return None;
+    }
+    let segments: Vec<&str> = url.path_segments()?.filter(|segment| !segment.is_empty()).collect();
+    let (kind, id) = match segments.as_slice() {
+        // The short form of a profile, as people write it.
+        [handle] if handle.starts_with('@') => (SubjectType::SUBJECT_TYPE_USER, &handle[1..]),
+        // A community and what is inside it; its other pages (`manage`) are the community.
+        ["g", _, "t", id, ..] => (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, *id),
+        ["g", _, "events", id, ..] => (SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, *id),
+        ["g", handle, ..] => (SubjectType::SUBJECT_TYPE_COMMUNITY, handle.trim_start_matches('+')),
+        _ => KINDS.iter().find_map(|entry| {
+            let id = segments.strip_prefix(entry.prefix)?.first()?;
+            (!entry.not_ids.contains(id)).then_some((entry.kind, *id))
+        })?,
+    };
+    let id = id.trim_start_matches('@');
+    let plain = (1..=64).contains(&id.len())
+        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+    plain.then(|| (kind, id.to_owned()))
+}
+
+fn state_of(state: State) -> SubjectState {
+    match state {
+        State::Timeless | State::Removed => SubjectState::SUBJECT_STATE_UNSPECIFIED,
+        State::Upcoming => SubjectState::SUBJECT_STATE_UPCOMING,
+        State::OnAir => SubjectState::SUBJECT_STATE_ON_AIR,
+        State::Ended => SubjectState::SUBJECT_STATE_ENDED,
+    }
+}
+
+/// The card of a thing the viewer may not see, or that is not there.
+fn unavailable(url: String, kind: SubjectType) -> LinkTarget {
+    LinkTarget {
+        url,
+        subject: SubjectPreview {
+            subject: SubjectRef { r#type: kind.into(), ..Default::default() }.into(),
+            available: false,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }
+}
+
+impl Engagement {
+    /// `ResolveLinks`: one target per URL, in order. `client_ip` tells
+    /// guests apart for the rate limit.
+    pub(crate) async fn resolve_links(
+        &self,
+        viewer: Option<Uuid>,
+        client_ip: &str,
+        urls: Vec<String>,
+    ) -> AppResult<Vec<LinkTarget>> {
+        let caller = match viewer {
+            Some(viewer) => viewer.to_string(),
+            None => format!("guest:{}", crate::shares::guest_key(&self.core, client_ip)),
+        };
+        self.core
+            .cache
+            .rate_limit(&format!("engagement:links:{caller}"), CALLS_PER_MINUTE, Duration::from_secs(60))
+            .await?;
+
+        let public_url = self.core.cfg.public_url();
+        let named: Vec<(String, Option<(SubjectType, String)>)> = urls
+            .into_iter()
+            .map(|url| {
+                // A kind no domain of this build serves is a plain link.
+                let named = subject_of(&url, public_url).filter(|(kind, _)| self.core.subjects.is_registered(*kind));
+                (url, named)
+            })
+            .collect();
+        // One cached lookup of the viewer's blocks instead of one per link.
+        let hidden = self.hidden_from(viewer).await?;
+        let hidden = &hidden;
+        let mut resolving = futures::stream::iter(named)
+            .map(|(url, named)| async move {
+                let Some((kind, id)) = named else { return Ok((url, None)) };
+                let subject = match self.subject_unguarded(kind, &id, viewer).await {
+                    Ok(subject) if viewer != subject.owner() && hidden.contains(&subject.info.owner_id) => None,
+                    Ok(subject) => match self.core.subjects.state(kind, subject.key.id).await? {
+                        State::Removed => None,
+                        state => Some((subject, state)),
+                    },
+                    Err(error) if is_absent(&error) => None,
+                    Err(error) => return Err(error),
+                };
+                Ok((url, Some((kind, subject))))
+            })
+            .buffered(RESOLVE_CONCURRENCY);
+        let mut resolved: Vec<(String, Option<(SubjectType, Option<(Subject, State)>)>)> = Vec::new();
+        while let Some(next) = resolving.next().await {
+            resolved.push(next?);
+        }
+        drop(resolving);
+
+        let owners: Vec<Uuid> = resolved
+            .iter()
+            .filter_map(|(_, named)| match named {
+                Some((kind, Some((subject, _)))) if names_its_owner(*kind) => subject.owner(),
+                _ => None,
+            })
+            .collect();
+        let owners: HashMap<Uuid, _> =
+            if owners.is_empty() { HashMap::new() } else { users::summaries(&self.core, &owners).await? };
+
+        Ok(resolved
+            .into_iter()
+            .map(|(url, named)| match named {
+                None => LinkTarget { url, ..Default::default() },
+                Some((kind, None)) => unavailable(url, kind),
+                Some((kind, Some((subject, state)))) => LinkTarget {
+                    url,
+                    owner: subject
+                        .owner()
+                        .filter(|_| names_its_owner(kind))
+                        .and_then(|owner| owners.get(&owner).cloned())
+                        .into(),
+                    subject: subject.preview().into(),
+                    state: state_of(state).into(),
+                    ..Default::default()
+                },
+            })
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OWN: &str = "https://tokuly.example";
+
+    fn named(path: &str) -> Option<(SubjectType, String)> {
+        subject_of(&format!("{OWN}{path}"), OWN)
+    }
+
+    #[test]
+    fn pages_of_things_name_their_kind_and_id() {
+        use SubjectType::*;
+        for (path, kind, id) in [
+            ("/u/alice", SUBJECT_TYPE_USER, "alice"),
+            ("/u/alice?tab=media", SUBJECT_TYPE_USER, "alice"),
+            ("/@alice", SUBJECT_TYPE_USER, "alice"),
+            ("/c/games", SUBJECT_TYPE_CHANNEL, "games"),
+            ("/c/games/videos", SUBJECT_TYPE_CHANNEL, "games"),
+            ("/notes/0190a1b2-0000-7000-8000-000000000001", SUBJECT_TYPE_NOTE, "0190a1b2-0000-7000-8000-000000000001"),
+            ("/stories/abc", SUBJECT_TYPE_STORY, "abc"),
+            ("/watch/dQw4w9WgXcQ?t=10", SUBJECT_TYPE_VIDEO, "dQw4w9WgXcQ"),
+            ("/shorts/abc123DEF45", SUBJECT_TYPE_SHORT, "abc123DEF45"),
+            ("/live/abc", SUBJECT_TYPE_LIVE_STREAM, "abc"),
+            ("/clip/abc", SUBJECT_TYPE_CLIP, "abc"),
+            ("/playlist/abc", SUBJECT_TYPE_PLAYLIST, "abc"),
+            ("/stamps/abc", SUBJECT_TYPE_STAMP_PACK, "abc"),
+            ("/places/abc", SUBJECT_TYPE_PLACE, "abc"),
+            ("/places/abc/edit", SUBJECT_TYPE_PLACE, "abc"),
+            ("/news/articles/abc", SUBJECT_TYPE_NEWS_ARTICLE, "abc"),
+            ("/news/abc", SUBJECT_TYPE_NEWS_ARTICLE, "abc"),
+            ("/emoji/neko", SUBJECT_TYPE_CUSTOM_EMOJI, "neko"),
+            ("/ask/q/abc", SUBJECT_TYPE_QUESTION, "abc"),
+            ("/plans/abc", SUBJECT_TYPE_PLAN, "abc"),
+            ("/spaces/abc", SUBJECT_TYPE_SPACE, "abc"),
+            ("/spaces/hangouts/abc", SUBJECT_TYPE_SPACE, "abc"),
+            ("/hangouts/abc", SUBJECT_TYPE_SPACE, "abc"),
+            ("/school/rooms/abc", SUBJECT_TYPE_STUDY_ROOM, "abc"),
+            ("/moments/abc", SUBJECT_TYPE_MOMENT, "abc"),
+            ("/g/neko", SUBJECT_TYPE_COMMUNITY, "neko"),
+            ("/g/neko/manage/roles", SUBJECT_TYPE_COMMUNITY, "neko"),
+            ("/g/neko/t/bXou6FpLkfK", SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK"),
+            ("/g/neko/events/abc", SUBJECT_TYPE_COMMUNITY_EVENT, "abc"),
+        ] {
+            assert_eq!(named(path), Some((kind, id.to_owned())), "{path}");
+        }
+    }
+
+    #[test]
+    fn other_pages_and_other_sites_name_nothing() {
+        for path in [
+            "/",
+            "/settings",
+            "/notes",
+            "/notes/drafts",
+            "/notes/tags/neko",
+            "/shorts/new",
+            "/shorts/studio/abc",
+            "/watch/history",
+            "/live/clips/new",
+            "/stamps/browse",
+            "/places/new",
+            "/plans/polls/abc",
+            "/plans/calendar",
+            "/news/sources",
+            "/moments/camera",
+            "/g/",
+            "/chat/abc",
+            "/watch/%3Cscript%3E",
+            &format!("/watch/{}", "a".repeat(65)),
+        ] {
+            assert_eq!(named(path), None, "{path}");
+        }
+        assert_eq!(subject_of("https://elsewhere.example/watch/abc", OWN), None);
+        assert_eq!(subject_of("https://tokuly.example.evil.test/watch/abc", OWN), None);
+        assert_eq!(subject_of("https://tokuly.example:8443/watch/abc", OWN), None, "another port is another site");
+        assert_eq!(subject_of("javascript:alert(1)", OWN), None);
+        assert_eq!(subject_of("not a url", OWN), None);
+        assert_eq!(subject_of("", OWN), None);
+    }
+
+    #[test]
+    fn the_scheme_does_not_make_another_site() {
+        assert!(subject_of("http://tokuly.example/watch/abc", OWN).is_some());
+        assert!(subject_of("  https://TOKULY.example/watch/abc#t=3 ", OWN).is_some());
+        // A development stack on a port: only that port.
+        assert!(subject_of("http://localhost:53000/watch/abc", "http://localhost:53000").is_some());
+        assert!(subject_of("http://localhost:58081/watch/abc", "http://localhost:53000").is_none());
+    }
+
+    #[test]
+    fn only_bylined_kinds_name_their_owner() {
+        assert!(names_its_owner(SubjectType::SUBJECT_TYPE_NOTE));
+        assert!(names_its_owner(SubjectType::SUBJECT_TYPE_USER));
+        for kind in [
+            SubjectType::SUBJECT_TYPE_VIDEO,
+            SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD,
+            SubjectType::SUBJECT_TYPE_QUESTION,
+            SubjectType::SUBJECT_TYPE_PLACE,
+        ] {
+            assert!(!names_its_owner(kind), "{kind:?}");
+        }
+    }
+}

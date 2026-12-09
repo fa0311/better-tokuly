@@ -73,6 +73,19 @@ address is never stored.
 before comment). Nobody is notified about their own action, across a block, or as the owner of content that belongs
 to nobody.
 
+### Links to things
+
+`EngagementService.ResolveLinks` answers what links to this instance name, for the one who asks: a text
+that links to `/notes/<id>`, `/watch/<id>`, `/places/<id>` or `/u/<handle>` shows a card of that thing in
+every client. No page is fetched. `links::subject_of` reads the kind and the ID off the path (`KINDS`,
+the one table of pages that are one thing) and the kind's subject resolver answers with the caller's own
+access, so the card follows who looks at it, never who sent the link. A thing the caller may not see, a
+deleted one, one that never existed and one across a block are one answer (`available = false`, nothing
+else filled in). The owner is named only where the thing carries a byline by its nature (a profile, a
+note, a story, a moment): a video may be a channel's and a thread may be anonymous. A URL that is not a
+page of one thing, or of a kind no domain serves, comes back without a subject and is shown as any link.
+At most 20 links a call, 120 calls a minute per account or guest address.
+
 ## For other domains
 
 **Own a subject type: register a `SubjectResolver`** (`tokuly_core::subject`):
@@ -88,6 +101,10 @@ to nobody.
   whose content can be withdrawn after it reached someone (an unsent chat message) answers here with what the viewer
   received, so a withdrawal does not prevent the report. Its `title` (e.g. every version of an edited message) goes to
   moderators only as `reported_content`; the reporter's copy shows what `resolve` answers now, or a generic label.
+- `state(id)` (optional) says what is going on with a subject that happens at a time (`Upcoming`, `OnAir`,
+  `Ended`), for the card of a link to it; `Removed` for one that only still resolves so that it can be
+  reported, which a card shows as gone.
+- A page that names your subject gets its card by one line in `links::KINDS`.
 - `counter_changed(id, counter, delta)` is called after the change committed (best effort, never retried: a hint for
   denormalized copies; the exact numbers are `EngagementService.GetEngagement`). Counters: `comment_count`,
   `like_count`, `dislike_count`, `reaction_count` (all emoji together), `bookmark_count`, `share_count`.
