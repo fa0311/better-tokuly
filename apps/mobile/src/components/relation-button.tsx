@@ -1,22 +1,10 @@
+import { type RelationKind, type RelationState, relationLabel } from "@tokuly/core/profile";
 import { Check, ChevronDown, Clock, Plus, UserPlus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "#/lib/theme";
 import { ActionSheet, type SheetAction } from "./action-sheet";
 import { Button } from "./button";
-
-/**
- * What ties the viewer to a person, a channel or a community, and how:
- * becoming friends, following, subscribing, joining (the web's `RelationButton`).
- */
-export type RelationKind = "friend" | "follow" | "subscribe" | "join";
-
-/**
- * Where that tie stands: `none` (not yet), `requested` (asked, waiting for the
- * other side), `active` (friends, following, subscribed, a member) and
- * `mutual` (both ways: following someone who follows back).
- */
-export type RelationState = "none" | "requested" | "active" | "mutual";
 
 export interface RelationButtonProps {
   kind: RelationKind;
@@ -143,19 +131,4 @@ export function RelationButton({
   );
 }
 
-/** The words of a tie in a state, for a toast or a label of one's own. */
-export function relationLabel(
-  t: (key: string) => string,
-  kind: RelationKind,
-  state: RelationState,
-  reverse?: boolean,
-): string {
-  if (state === "none") {
-    if (reverse) return t(`relation.${kind}.${kind === "join" ? "ask" : "reverse"}`);
-    return t(`relation.${kind}.none`);
-  }
-  if (state === "mutual" && kind === "follow") return t("relation.follow.mutual");
-  if (state === "requested" && (kind === "friend" || kind === "follow" || kind === "join"))
-    return t(`relation.${kind}.requested`);
-  return t(`relation.${kind}.active`);
-}
+export { type RelationKind, type RelationState, relationLabel };

@@ -1,0 +1,30 @@
+import { identity } from "@tokuly/api";
+import { describe, expect, it } from "vitest";
+import { friendState, relationLabel } from "./relation";
+
+const key = (name: string) => name;
+
+describe("the words of a tie", () => {
+  it("names each state, and the other side's first step", () => {
+    expect(relationLabel(key, "friend", "none")).toBe("relation.friend.none");
+    expect(relationLabel(key, "friend", "none", true)).toBe("relation.friend.reverse");
+    expect(relationLabel(key, "join", "none", true)).toBe("relation.join.ask");
+    expect(relationLabel(key, "follow", "requested")).toBe("relation.follow.requested");
+    expect(relationLabel(key, "follow", "mutual")).toBe("relation.follow.mutual");
+  });
+
+  it("has no waiting or mutual words where there is no such state", () => {
+    expect(relationLabel(key, "subscribe", "requested")).toBe("relation.subscribe.active");
+    expect(relationLabel(key, "friend", "mutual")).toBe("relation.friend.active");
+  });
+});
+
+describe("a friendship as the button's state", () => {
+  it("offers nothing to oneself or across a block", () => {
+    expect(friendState(identity.Relationship.FRIENDS)).toBe("active");
+    expect(friendState(identity.Relationship.REQUEST_SENT)).toBe("requested");
+    expect(friendState(identity.Relationship.REQUEST_RECEIVED)).toBe("none");
+    expect(friendState(identity.Relationship.SELF)).toBeUndefined();
+    expect(friendState(identity.Relationship.BLOCKED)).toBeUndefined();
+  });
+});

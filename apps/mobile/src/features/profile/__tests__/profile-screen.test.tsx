@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { create, identity, social } from "@tokuly/api";
+import { Code, ConnectError, create, identity, social } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Text } from "react-native";
@@ -116,7 +116,7 @@ function serve(
   return sent;
 }
 
-async function show(children: ReactNode) {
+async function show(children: ReactNode, client = testQueryClient()) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -124,7 +124,7 @@ async function show(children: ReactNode) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </SafeAreaProvider>,
   );
 }
@@ -250,6 +250,38 @@ describe("the one profile layout", () => {
     expect(screen.queryByTestId("feature-link")).toBeNull();
     expect(screen.queryByTestId("feature-tab")).toBeNull();
     expect(screen.getByTestId("profile-edit")).toBeOnTheScreen();
+  });
+});
+
+describe("a profile that did not arrive", () => {
+  const failing = (error: unknown) => {
+    const answers: (() => Promise<unknown>)[] = [() => Promise.reject(error)];
+    const client = {
+      service: () => ({
+        getProfile: () => (answers.shift() ?? (async () => ({ profile: profileOf(SELF) })))(),
+        getFollowSummary: async () => ({}),
+      }),
+    };
+    jest.mocked(api).mockReturnValue(client as never);
+  };
+  const SELF = identity.Relationship.SELF;
+  // As the app's client for an answer that will not change: asked once.
+  const once = () => testQueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  it("says the read failed and reads again, instead of saying nobody is there", async () => {
+    failing(new ConnectError("the server is away", Code.Unavailable));
+    await show(<ProfileScreen handle="hana" />, once());
+    expect(await screen.findByTestId("profile-failed")).toBeOnTheScreen();
+    expect(screen.queryByText(i18n.t("profile:notFound"))).toBeNull();
+    fireEvent.press(screen.getByTestId("profile-failed-retry"));
+    expect(await screen.findByTestId("profile-edit")).toBeOnTheScreen();
+  });
+
+  it("says so when nobody has that handle", async () => {
+    failing(new ConnectError("no such user", Code.NotFound));
+    await show(<ProfileScreen handle="nobody" />, once());
+    expect(await screen.findByText(i18n.t("profile:notFound"))).toBeOnTheScreen();
+    expect(screen.queryByTestId("profile-failed")).toBeNull();
   });
 });
 

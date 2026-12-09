@@ -7,35 +7,20 @@ import {
   refreshFollows,
   summaryFromProfile,
 } from "@tokuly/core/friends";
-import { profileKeys } from "@tokuly/core/profile";
+import { friendState, profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { nameOf } from "#/components/identity";
-import { RelationButton, type RelationState } from "#/components/relation-button";
+import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
 import { conversationClient } from "#/features/chat/data";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { forgetUser } from "#/seams/forget-user";
 import { followClient, friendClient } from "./data";
-
-/** A friendship as the shared button's state; nothing for the viewer and across a block. */
-export function friendState(relationship: identity.Relationship): RelationState | undefined {
-  switch (relationship) {
-    case identity.Relationship.FRIENDS:
-      return "active";
-    case identity.Relationship.REQUEST_SENT:
-      return "requested";
-    case identity.Relationship.NONE:
-    case identity.Relationship.REQUEST_RECEIVED:
-      return "none";
-    default:
-      return undefined;
-  }
-}
 
 /**
  * One write as the account that tapped (`asAccount`): `undefined` when another
