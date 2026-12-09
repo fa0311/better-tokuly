@@ -87,6 +87,22 @@ describe("a part loaded on demand", () => {
     expect(complaints).toEqual([]);
   });
 
+  it("keeps what is around it on screen while it loads, when it brings its own boundary", async () => {
+    const { load, arrive } = slowLoad();
+    const Part = onDemand(load, "toast", "nothing");
+    await show(
+      <>
+        <p>page </p>
+        <Part name="aoi" />
+      </>,
+    );
+    expect(container.textContent).toBe("page ");
+    expect(fallbacks).toBe(0);
+    await act(async () => arrive());
+    expect(container.textContent).toBe("page hello aoi");
+    expect(complaints).toEqual([]);
+  });
+
   it("shows at once once it was preloaded", async () => {
     const { load, arrive } = slowLoad();
     const Part = onDemand(load);

@@ -16,4 +16,5 @@ export { FriendButton, friendState, useFriendMenu } from "./friend-button";
 export const InviteCard = onDemand(
   () => import("./invite-card").then((module) => module.InviteCard),
   "notice",
+  "spinner",
 );

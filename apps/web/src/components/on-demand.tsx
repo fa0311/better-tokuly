@@ -1,6 +1,7 @@
-import { type ComponentType, use, useEffect, useState } from "react";
+import { type ComponentType, Suspense, use, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Spinner } from "#/components/ui/spinner";
 import i18n from "#/lib/i18n";
 import { loadModule } from "#/lib/load-module";
 import { useTranslation } from "#/lib/use-translation";
@@ -29,7 +30,13 @@ export type OnDemand<P> = ComponentType<P> & {
  * `whenFailed` instead of taking the app to its error screen, and loads again
  * when the device is back online (`loadModule`), when asked to, or the next
  * time it is shown. Until its first load settles, the nearest `<Suspense>`
- * shows its fallback; once loaded, it renders at once everywhere.
+ * shows its fallback; once loaded, it renders at once everywhere. With
+ * `whileLoading` the part brings that boundary itself, so that what is around
+ * it stays on screen: `"nothing"` for what opens over the page (a sheet, a
+ * camera), `"spinner"` for what takes room on it. Without it, whoever shows
+ * the part wraps it in a `<Suspense>` with a placeholder of its shape; a part
+ * shown with neither leaves the wait to a boundary further up: the page's, or
+ * the signed-in layout's, which then replaces everything under it.
  *
  *   const StaticMapPreview = onDemand(
  *     () => import("#/features/map").then((module) => module.StaticMapPreview),
@@ -39,6 +46,7 @@ export type OnDemand<P> = ComponentType<P> & {
 export function onDemand<P extends object>(
   load: () => Promise<ComponentType<P>>,
   whenFailed: WhenFailed = "nothing",
+  whileLoading?: "nothing" | "spinner",
 ): OnDemand<P> {
   let loaded: ComponentType<P> | undefined;
   let loading: Promise<ComponentType<P>> | undefined;
@@ -98,7 +106,25 @@ export function onDemand<P extends object>(
     return whenFailed === "notice" ? <NotLoaded onRetry={retry} /> : null;
   }
 
-  return Object.assign(Part, { preload: settled });
+  if (whileLoading === undefined) return Object.assign(Part, { preload: settled });
+  const fallback = whileLoading === "spinner" ? <Loading /> : null;
+  function BoundedPart(props: P) {
+    return (
+      <Suspense fallback={fallback}>
+        <Part {...props} />
+      </Suspense>
+    );
+  }
+  return Object.assign(BoundedPart, { preload: settled });
+}
+
+/** In place of a part that is loading (`whileLoading: "spinner"`): the room `NotLoaded` takes. */
+function Loading() {
+  return (
+    <div className="grid min-h-24 place-items-center">
+      <Spinner className="size-7" />
+    </div>
+  );
 }
 
 /**
