@@ -7,6 +7,8 @@ import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { useProfileEnd } from "#/components/profile";
 import { errorMessage } from "#/lib/errors";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
+import { useUserActivity } from "./activity/data";
+import { ActivityDays, ActivityRow } from "./activity/row";
 import { useDeletedNotes, useTimeline } from "./data";
 import { AddToListSheet, ProfileLists } from "./lists/profile-lists";
 import { rowKey, TimelineRowView, timelineRows } from "./timeline";
@@ -65,6 +67,27 @@ function ProfileNotes({
   );
 }
 
+/** What the person has been doing, by day, as far as the viewer may see it (ログ). */
+function ProfileActivity({ user }: ProfileSectionProps) {
+  const { t } = useTranslation("notes");
+  const query = useUserActivity(user.id);
+  useProfileEnd(() => loadMore(query));
+  if (query.isPending) return <Spinner />;
+  if (query.isError)
+    return <ErrorNote>{errorMessage(query.error, { namespace: "notes" })}</ErrorNote>;
+  const activities = query.data.pages.flatMap((page) => page.activities);
+  if (activities.length === 0) return <EmptyState emoji="🐾" title={t("profile.empty.activity")} />;
+  return (
+    <View testID="profile-activity">
+      <ActivityDays
+        activities={activities}
+        row={(activity) => <ActivityRow activity={activity} />}
+      />
+      <LoadMore query={query} />
+    </View>
+  );
+}
+
 const NotesTab = ({ user, isSelf }: ProfileSectionProps) => (
   <ProfileNotes key="notes" userId={user.id} isSelf={isSelf} tab="notes" />
 );
@@ -91,12 +114,19 @@ const notesTab = (
   Component,
 });
 
-/** The person's notes as the profile's first tabs (ノート, 返信, メディア, いいね), their public lists, and "add to list". */
+/** The person's notes as the profile's first tabs (ノート, 返信, メディア, いいね, ログ), their public lists, and "add to list". */
 export default [
   notesTab("notes", 10, NotesTab),
   notesTab("replies", 20, RepliesTab),
   notesTab("media", 30, MediaTab),
   notesTab("likes", 50, LikesTab),
+  {
+    id: "notes-activity",
+    slot: "tab",
+    order: 90,
+    label: "notes:profile.tabs.activity",
+    Component: ProfileActivity,
+  },
   {
     id: "notes-lists",
     slot: "tab",

@@ -1,6 +1,7 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { common, create, identity, notes, shorts } from "@tokuly/api";
+import { common, create, feed, identity, notes, shorts } from "@tokuly/api";
 import { router } from "expo-router";
 import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -109,6 +110,26 @@ describe("a profile's tabs", () => {
     } as never);
     await show(notesSections, "notes-replies", true);
     expect(await screen.findByText("まだ返信してないよ")).toBeOnTheScreen();
+  });
+
+  it("shows what the person has been doing, by day (ログ)", async () => {
+    const listUserActivity = jest.fn().mockResolvedValue({
+      activities: [
+        create(feed.ActivitySchema, {
+          id: "a1",
+          summary: "ノートを投稿しました",
+          kindLabel: "ノート",
+          kind: "note.posted",
+          occurredAt: timestampFromMs(Date.now()),
+        }),
+      ],
+      page: { nextCursor: "" },
+    });
+    jest.mocked(api).mockReturnValue({ service: () => ({ listUserActivity }) } as never);
+    await show(notesSections, "notes-activity");
+    expect(await screen.findByTestId("activity-a1")).toHaveTextContent(/ノートを投稿しました/);
+    expect(screen.getByText("今日")).toBeOnTheScreen();
+    expect(listUserActivity.mock.calls[0]?.[0]).toMatchObject({ userId: "u2" });
   });
 
   it("shows the person's shorts as tiles, with ぜんぶ見る to their one channel", async () => {
