@@ -60,7 +60,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/chat/calls` | `chat/calls` | unchecked |
 | `/friends` (friends, requests) | `friends` | partial |
 | `/friends/follow-requests` | — | missing |
-| `/u/$handle` | `u/[handle]` | partial |
+| `/u/$handle` | `u/[handle]` (the counts open their lists; フォローされています and the known followers, as on the web) | partial |
+| `/u/$handle/followers`, `/following`, `/mutuals`, `/known-followers` | `u/[handle]/follows` (the four lists in one swipeable rail) | same |
 | `/notifications` (all, unread; read and delete by swipe) | `notifications`, behind the bell | partial |
 | `/notifications/settings` | `settings/notifications` | same |
 | `/search` | `search` | unchecked |

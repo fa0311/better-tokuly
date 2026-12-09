@@ -63,6 +63,7 @@ export interface ProfileMenuSection extends SectionBase {
 
 /**
  * Where a section goes, top to bottom:
+ * - `status`: what is true of the person for the viewer right now, under the bio (フォローされています);
  * - `stat`: a `ProfileCount` among the header's numbers, which everyone sees;
  * - `link`: a `ProfileLink` to the feature's page about the person, in the one row of them;
  * - `own`: a `ProfileCount` of the owner's own block (`ProfileOwnerOnly`), never shown to others;
@@ -71,7 +72,7 @@ export interface ProfileMenuSection extends SectionBase {
  * The long lists (notes, answers, lists) are tabs (`ProfileTabSection`), the
  * first of them chosen when the profile opens.
  */
-export type ProfileSlot = "stat" | "link" | "own" | "card";
+export type ProfileSlot = "status" | "stat" | "link" | "own" | "card";
 
 export interface ProfileSectionProps {
   profile: identity.Profile;

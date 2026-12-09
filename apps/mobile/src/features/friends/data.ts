@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { social } from "@tokuly/api";
+import { create, social } from "@tokuly/api";
 import { FRIEND_PUSHES, followKeys, friendKeys, friendQueries } from "@tokuly/core/friends";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
@@ -25,6 +25,18 @@ export function useAccountLocked(): boolean {
     staleTime: 60_000,
   });
   return settings.data?.settings?.locked ?? false;
+}
+
+/** Someone's follow numbers and the viewer's relation to them, as the web's: the profile's card until it is in. */
+export function useFollowSummary(userId: string | undefined, placeholder?: social.FollowSummary) {
+  return useQuery({
+    queryKey: followKeys.summary(userId ?? ""),
+    queryFn: async () =>
+      (await followClient().getFollowSummary({ userId: userId! })).summary ??
+      create(social.FollowSummarySchema, { userId }),
+    enabled: !!userId,
+    placeholderData: placeholder,
+  });
 }
 
 export const useFriends = (query: string) => useQuery(friendQueries.list(friendClient, query));

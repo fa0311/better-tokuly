@@ -1,0 +1,38 @@
+appId: app.tokuly.mobile
+name: The own profile's counts open the follow lists; following back from a row
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/follow-lists.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+- runFlow:
+    file: ../subflows/open-tab.yaml
+    env: { TAB: tab-me }
+- tapOn: { id: "profile-followers" }
+- extendedWaitUntil:
+    visible: { id: "${'follow-row-' + output.aoi}" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 01-followers
+
+# Following back from the row: the button turns into 相互フォロー.
+- tapOn: { id: "${'follow-' + output.aoi}" }
+- extendedWaitUntil:
+    visible: { id: "${'follow-' + output.aoi}", text: "(相互フォロー|Mutual)" }
+    timeout: 15000
+
+# The following list, one swipe away, has them now.
+- swipe: { direction: LEFT }
+- extendedWaitUntil:
+    visible: { id: "follow-list-following" }
+    timeout: 10000
+- extendedWaitUntil:
+    visible: { id: "${'follow-row-' + output.aoi}" }
+    timeout: 15000

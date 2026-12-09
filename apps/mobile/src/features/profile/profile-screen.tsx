@@ -140,7 +140,15 @@ function PersonProfile({
       bio={profile.bio ? <ProfileBio>{profile.bio}</ProfileBio> : undefined}
       counts={
         <ProfileCounts>
-          {stats && <ProfileCount value={stats.friendCount} label={t("stats.friends")} />}
+          {stats && (
+            <ProfileCount
+              testID="profile-friends"
+              value={stats.friendCount}
+              label={t("stats.friends")}
+              // The own friends are a list of their own; someone else's are theirs to keep.
+              onPress={isSelf ? () => router.push("/friends") : undefined}
+            />
+          )}
           <ProfileSlotView slot="stat" {...section} />
         </ProfileCounts>
       }
@@ -165,6 +173,8 @@ function PersonProfile({
               </Text>
             </View>
           ) : null}
+          {/* What features say about the person right now (フォローされています). */}
+          <ProfileSlotView slot="status" {...section} />
           {!isSelf &&
           (profile.bestFriend || (isFriend && friendsSince) || profile.mutualFriendCount > 0) ? (
             <View className="gap-1">

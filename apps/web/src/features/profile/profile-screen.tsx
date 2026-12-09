@@ -180,7 +180,15 @@ function PersonProfile({
       bio={profile.bio && <EmojiText text={profile.bio} />}
       counts={
         <ProfileCounts>
-          {stats && <ProfileCount value={stats.friendCount} label={t("stats.friends")} />}
+          {stats && (
+            <ProfileCount
+              value={stats.friendCount}
+              label={t("stats.friends")}
+              // The own friends are a list of their own; someone else's are theirs to keep.
+              link={isSelf ? { to: "/friends" } : undefined}
+              testId="profile-friends"
+            />
+          )}
           <ProfileSlotView slot="stat" {...section} />
         </ProfileCounts>
       }
