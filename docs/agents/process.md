@@ -46,8 +46,8 @@ completion does not wake them.
 - Which checks to run is the author's judgment: the ones the change can break (the type check and lint of the
   area, the tests of what was touched), not every suite, every Maestro flow or a walk of the whole product, and
   no wait for a check that tests something the change cannot reach. A failure that reaches `main` is fixed
-  forward by whoever sees it. Risky changes (auth, money, location, privacy, minors, stored data) keep their
-  full tests.
+  forward by whoever sees it. This holds for every change, risky ones included: their safeguard is the review
+  before the merge, not a full run.
 
 ## Stacked pull requests
 
