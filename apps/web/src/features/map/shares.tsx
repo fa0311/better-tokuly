@@ -8,7 +8,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
-import { copyText } from "#/features/engagement";
+import { copyText } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";

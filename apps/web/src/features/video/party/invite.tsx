@@ -10,6 +10,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
+import { copyText } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -86,14 +87,11 @@ export function InviteDialog({
   });
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
+    if (await copyText(link)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
       toast.success(t("actions.copied"));
-    } catch {
-      toast.error(t("party.invite.copyFailed"));
-    }
+    } else toast.error(t("party.invite.copyFailed"));
   };
   const toggle = (userId: string) =>
     setPicked((current) =>

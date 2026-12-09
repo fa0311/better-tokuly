@@ -112,7 +112,7 @@ export function FirstRun({ userId, step }: { userId: string; step: FirstRunStep 
         {step === "friends" && (
           <div className="flex flex-col gap-4">
             <InviteCard />
-            <FollowSuggestions />
+            <FollowSuggestions link={false} />
           </div>
         )}
 

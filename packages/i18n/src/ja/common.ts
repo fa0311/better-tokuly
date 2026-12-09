@@ -95,6 +95,7 @@ export default {
     done: "完了",
     copy: "コピー",
     copied: "コピーしました！",
+    copyFailed: "コピーできなかった…",
     share: "シェアする",
     more: "もっと見る",
     signOut: "ログアウト",

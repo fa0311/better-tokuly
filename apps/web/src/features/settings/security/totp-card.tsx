@@ -15,6 +15,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
+import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -120,8 +121,7 @@ function TotpSetupDialog({ me, onClose }: { me: identity.Me; onClose(): void }) 
 
   const copySecret = async () => {
     if (!setup.data) return;
-    await navigator.clipboard.writeText(setup.data.secret);
-    toast.success(t("common:actions.copied"));
+    await copyAndSay(setup.data.secret);
   };
 
   if (recoveryCodes) return <RecoveryCodesDialog codes={recoveryCodes} onClose={onClose} />;
@@ -228,8 +228,7 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose(): v
   const { t } = useTranslation(["settings", "common"]);
   const text = codes.join("\n");
   const copy = async () => {
-    await navigator.clipboard.writeText(text);
-    toast.success(t("common:actions.copied"));
+    await copyAndSay(text);
   };
   const download = () => {
     const url = URL.createObjectURL(

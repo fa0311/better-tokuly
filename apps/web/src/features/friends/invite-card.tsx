@@ -4,11 +4,12 @@ import { friendQueries } from "@tokuly/core/friends";
 import { Copy } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
+import { copyAndSay } from "#/lib/clipboard";
+import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 
 const friendClient = () => api().service(social.FriendService);
@@ -16,7 +17,7 @@ const friendClient = () => api().service(social.FriendService);
 /** My invite: its link as a QR code, to copy or share. The friends page and the first run. */
 export function InviteCard() {
   const { t } = useTranslation(["friends", "common"]);
-  const { data } = useQuery(friendQueries.invite(friendClient));
+  const { data, error, refetch, isRefetching } = useQuery(friendQueries.invite(friendClient));
   const [qr, setQr] = useState<string | null>(null);
   const url = data?.invite?.url;
 
@@ -37,8 +38,7 @@ export function InviteCard() {
 
   const copy = async () => {
     if (!url) return;
-    await navigator.clipboard.writeText(url);
-    toast.success(t("common:actions.copied"));
+    await copyAndSay(url);
   };
   const share = async () => {
     if (!url) return;
@@ -49,12 +49,27 @@ export function InviteCard() {
     else await copy();
   };
 
+  if (error && !data)
+    return (
+      <Card className="flex flex-col items-center gap-3 text-center">
+        <h2 className="text-xl font-black">{t("friends:invite.title")}</h2>
+        <p className="text-sm text-ink-soft">{errorMessage(error)}</p>
+        <Button variant="secondary" loading={isRefetching} onClick={() => void refetch()}>
+          {t("common:actions.retry")}
+        </Button>
+      </Card>
+    );
+
   return (
     <Card className="flex flex-col items-center gap-4 text-center">
       <h2 className="text-xl font-black">{t("friends:invite.title")}</h2>
       <p className="max-w-xs text-sm text-ink-soft">{t("friends:invite.lead")}</p>
       <div className="sticker grid size-60 place-items-center rounded-3xl bg-white p-3">
-        {qr ? <img src={qr} alt="QR" className="size-full" /> : <Skeleton className="size-full" />}
+        {qr ? (
+          <img src={qr} alt={t("friends:invite.title")} className="size-full" />
+        ) : (
+          <Skeleton className="size-full" />
+        )}
       </div>
       {url && (
         <p className="max-w-full truncate rounded-full bg-surface-2 px-4 py-2 text-sm font-bold">

@@ -78,7 +78,6 @@ export default {
     copy: "リンクをコピー",
     other: "ほかのアプリでシェア",
     copied: "リンクをコピーしたよ！",
-    copyFailed: "コピーできなかった…もう一度ためしてね",
   },
   report: {
     action: "通報する",

@@ -37,7 +37,8 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
-import { copyText, EmojiPicker } from "#/features/engagement";
+import { EmojiPicker } from "#/features/engagement";
+import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -191,7 +192,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
   });
 
   const copyLink = async () => {
-    if (await copyText(link)) toast.success(t("poll.linkCopied"));
+    await copyAndSay(link, t("poll.linkCopied"));
   };
   const actions: MenuAction[] = [
     { label: t("poll.menu.copyLink"), icon: <Link2 />, onSelect: () => void copyLink() },

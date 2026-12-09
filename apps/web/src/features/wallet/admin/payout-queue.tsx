@@ -12,6 +12,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
@@ -238,8 +239,7 @@ function PayoutReview({
   const format = (value: Date | undefined) =>
     value?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const copyDestination = async () => {
-    await navigator.clipboard.writeText(payout.destination);
-    toast.success(t("common:actions.copied"));
+    await copyAndSay(payout.destination);
   };
 
   return (
