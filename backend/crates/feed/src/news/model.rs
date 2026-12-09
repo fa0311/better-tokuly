@@ -4,7 +4,7 @@
 //! repository and the image (`TOKULY_NEWS_RANKER_MODEL_DIR`), and run only when
 //! `model.onnx` has the SHA-256 the deployment pinned
 //! (`TOKULY_NEWS_RANKER_MODEL_SHA256`). ONNX Runtime is loaded at run time
-//! (`TOKULY_NEWS_RANKER_ONNXRUNTIME`, as the stamp cut-out loads it); the GPU
+//! (`TOKULY_NEWS_RANKER_ONNXRUNTIME`, as the media cut-out loads it); the GPU
 //! when that library has CUDA and the machine can run it, the CPU otherwise.
 //! Anything missing or mismatched leaves the deterministic ranking in place.
 use std::{

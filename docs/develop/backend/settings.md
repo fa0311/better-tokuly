@@ -58,10 +58,18 @@ What clap does not know goes on the section's `SectionSpec` in `crates/server/sr
 
 Highest first: command line and environment, `tokuly.toml` (`TOKULY_CONFIG`), the console, the default.
 
+## Renaming a setting
+
+A server must neither refuse to start nor drop a value because a setting moved. Add the old section, key and
+variable to `RENAMED` in `backend/crates/server/src/settings.rs`: the old key in `tokuly.toml` and the old
+variable are read as the new setting (the new names win when both are set), with a warning at start and in
+`config show`. Say it in [`docs/operate/configuration.md`](../../operate/configuration.md).
+
 ## The example file
 
 After adding or changing a setting, regenerate it from the repository root
-(`the_example_file_is_current` fails until it matches; a failed build leaves the old file):
+(`the_example_file_is_current` fails until it matches and names the first line that differs; a failed build
+leaves the old file):
 
 ```sh
 cargo run --manifest-path backend/Cargo.toml -p tokuly-server -- config example > tokuly.example.toml.new && mv tokuly.example.toml.new tokuly.example.toml

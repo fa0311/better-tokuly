@@ -18,6 +18,9 @@ Settings live in three places. The higher one wins; a setting none of them sets 
 - An empty `TOKULY_X=` means "not set", except for settings where the example file says `empty is a value`
   (`TOKULY_TRUSTED_PROXIES=`).
 - `docker compose run --rm api config show` prints what is set and where it comes from.
+- A renamed setting keeps working under its old key and variable, with a warning at start and in `config show`
+  until it is renamed: `[stamp] cutout_device`, `onnxruntime` and `cutout_models` (`TOKULY_STAMP_CUTOUT_DEVICE`,
+  `TOKULY_STAMP_ONNXRUNTIME`, `TOKULY_STAMP_CUTOUT_MODELS`) are now `[media] cutout_*` (`TOKULY_MEDIA_CUTOUT_*`).
 
 Adding a setting: [`docs/develop/backend/settings.md`](../develop/backend/settings.md). Metrics and dashboards:
 [`monitoring.md`](monitoring.md). Memory and GPU: [`hardware.md`](hardware.md).

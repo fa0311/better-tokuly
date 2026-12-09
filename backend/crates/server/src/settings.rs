@@ -10,7 +10,7 @@ use tokuly_community::CommunityConfig;
 use tokuly_core::{
     config::Config,
     keys::Keys,
-    settings::{self, Layers, Process, Registry, SectionSpec, Source, State},
+    settings::{self, Layers, Process, Registry, Renamed, SectionSpec, Source, State},
 };
 use tokuly_dev::DevConfig;
 use tokuly_emoji::EmojiConfig;
@@ -237,8 +237,31 @@ pub fn sections() -> Vec<SectionSpec> {
 }
 
 pub fn registry() -> anyhow::Result<Registry> {
-    Registry::new(sections())
+    Registry::new(sections())?.with_renamed(RENAMED)
 }
+
+/// Settings that moved, whose old names keep working with a warning.
+const RENAMED: &[Renamed] = &[
+    // The cut-out became the media domain's, for every editor (#1474).
+    Renamed {
+        section: "stamp",
+        key: "cutout_device",
+        env: "TOKULY_STAMP_CUTOUT_DEVICE",
+        now: ("media", "cutout_device"),
+    },
+    Renamed {
+        section: "stamp",
+        key: "onnxruntime",
+        env: "TOKULY_STAMP_ONNXRUNTIME",
+        now: ("media", "cutout_onnxruntime"),
+    },
+    Renamed {
+        section: "stamp",
+        key: "cutout_models",
+        env: "TOKULY_STAMP_CUTOUT_MODELS",
+        now: ("media", "cutout_models"),
+    },
+];
 
 /// The command line, the environment and `tokuly.toml`, and the console
 /// values as read (checked when the state is made).
@@ -306,7 +329,10 @@ impl Resolved {
         let file = match file {
             Some(path) => match std::fs::read_to_string(&path) {
                 Ok(text) => {
-                    layers.file = settings::file::parse(&registry, &text, &path.display().to_string())?;
+                    let (values, renamed) =
+                        settings::file::parse_with_warnings(&registry, &text, &path.display().to_string())?;
+                    layers.file = values;
+                    layers.renamed.extend(renamed);
                     Some(path)
                 }
                 // Optional: Compose names the file whether or not the operator wrote one.

@@ -112,7 +112,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates tini \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /var/lib/tokuly --create-home tokuly \
- # Where the media server's recordings (worker) and the stamp cut-out's weights (api) are
+ # Where the media server's recordings (worker) and the cut-out's weights (api) are
  # mounted. Owned by our user so that a fresh volume mounted here is too.
  && install -d -o tokuly -g tokuly /recordings /var/lib/tokuly/models
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/

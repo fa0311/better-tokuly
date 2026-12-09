@@ -199,12 +199,25 @@ pub(crate) fn clap_message(err: &clap::Error) -> String {
     first.trim_start_matches("error: ").to_owned()
 }
 
+/// A setting that moved: its old section, key and environment variable, and where it is now.
+/// The old names keep working, with a warning, so a server neither refuses to start nor silently
+/// drops a value because of a rename.
+#[derive(Debug, Clone, Copy)]
+pub struct Renamed {
+    pub section: &'static str,
+    pub key: &'static str,
+    pub env: &'static str,
+    /// The section and key it has now.
+    pub now: (&'static str, &'static str),
+}
+
 /// Every setting of every section.
 pub struct Registry {
     sections: Vec<SectionSpec>,
     defs: Vec<Def>,
     by_name: HashMap<(String, String), usize>,
     by_id: HashMap<String, usize>,
+    renamed: Vec<Renamed>,
 }
 
 impl Registry {
@@ -316,7 +329,41 @@ impl Registry {
                 );
             }
         }
-        Ok(Self { sections, defs, by_name, by_id })
+        Ok(Self { sections, defs, by_name, by_id, renamed: Vec::new() })
+    }
+
+    /// Settings that moved (see [`Renamed`]). Fails when one names a setting that does not exist,
+    /// or an old name that is a setting again.
+    pub fn with_renamed(mut self, renamed: &[Renamed]) -> anyhow::Result<Self> {
+        for r in renamed {
+            anyhow::ensure!(
+                self.get(r.now.0, r.now.1).is_some(),
+                "[{}] {} is renamed to [{}] {}, which does not exist",
+                r.section,
+                r.key,
+                r.now.0,
+                r.now.1
+            );
+            anyhow::ensure!(
+                self.get(r.section, r.key).is_none() && !self.defs.iter().any(|d| d.env == r.env),
+                "[{}] {} ({}) is a setting again: drop its rename",
+                r.section,
+                r.key,
+                r.env
+            );
+        }
+        self.renamed = renamed.to_vec();
+        Ok(self)
+    }
+
+    pub fn renamed(&self) -> &[Renamed] {
+        &self.renamed
+    }
+
+    /// The setting an old `[section] key` now is.
+    pub fn renamed_to(&self, section: &str, key: &str) -> Option<&Def> {
+        let r = self.renamed.iter().find(|r| r.section == section && r.key == key)?;
+        self.get(r.now.0, r.now.1)
     }
 
     pub fn sections(&self) -> &[SectionSpec] {
