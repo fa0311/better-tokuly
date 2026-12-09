@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { DarkStage } from "#/components/stage";
+import { TabPages } from "#/components/tabs";
 import { ShortsFeed } from "./feed";
 
 const TABS = ["forYou", "following", "friends"] as const;
@@ -16,7 +17,9 @@ export function ShortsTabScreen() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("forYou");
   return (
     <DarkStage>
-      <ShortsFeed key={tab} context={{ kind: tab }} />
+      <TabPages values={TABS} value={tab} onChange={setTab}>
+        {(page) => <ShortsFeed context={{ kind: page }} />}
+      </TabPages>
       <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
         <View pointerEvents="box-none" className="flex-row items-center justify-between px-3 pt-1">
           <IconButton

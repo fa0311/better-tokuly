@@ -99,6 +99,13 @@ Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`c
 - Every gesture has a visible control that does the same, and gestures come from the gesture libraries of the
   app, not from hand-written pointer handlers.
 
+In the app, the views a `Tabs` rail switches sit in `TabPages` (the platform's pager: a page fills the screen
+and scrolls by itself; the view on screen and its neighbours are drawn, and `useIsCurrentPage()` keeps a
+neighbour from playing or marking anything seen) or, inside a scrolling `Page`, in `TabSwipe` (the view
+follows a sideways drag). A `Tabs` that chooses a sort, a filter of one list or a value in a form is not a
+view switch and does not swipe. Pagers are not nested: みる's section rail switches without a swipe, since
+the shorts feeds and the live lists under it swipe.
+
 ## Actions on content
 
 Notes, shorts, videos, live streams, clips and community posts share their actions: like or react, comment,

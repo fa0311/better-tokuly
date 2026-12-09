@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import { Button } from "../button";
 import { Page } from "../page";
-import { Tabs } from "../tabs";
+import { TabPages, TabSwipe, Tabs, useIsCurrentPage } from "../tabs";
 
 const START = "はじめる";
 
@@ -54,6 +55,59 @@ describe("Tabs", () => {
     expect(screen.getByText("トーク 3")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("tab-requests"));
     expect(onChange).toHaveBeenCalledWith("requests");
+  });
+});
+
+type View3 = "a" | "b" | "c";
+
+/** The rail and the pager of one screen, as the screens put them together. */
+function Paged() {
+  const [value, setValue] = useState<View3>("a");
+  return (
+    <>
+      <Tabs
+        testID="rail"
+        items={[
+          { value: "a", label: "A" },
+          { value: "b", label: "B" },
+          { value: "c", label: "C" },
+        ]}
+        value={value}
+        onChange={setValue}
+      />
+      <TabPages testID="pages" values={["a", "b", "c"] as const} value={value} onChange={setValue}>
+        {(page) => <Shown page={page} />}
+      </TabPages>
+    </>
+  );
+}
+
+function Shown({ page }: { page: string }) {
+  return <Text>{`page ${page}${useIsCurrentPage() ? " (on screen)" : ""}`}</Text>;
+}
+
+describe("TabPages", () => {
+  it("slides to the view tapped on the rail, and a swipe moves the rail", async () => {
+    await render(<Paged />);
+    expect(screen.getByText("page a (on screen)")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("rail-c"));
+    expect(screen.getByText("page c (on screen)")).toBeOnTheScreen();
+    await fireEvent(screen.getByTestId("pages"), "pageSelected", { nativeEvent: { position: 1 } });
+    expect(screen.getByText("page b (on screen)")).toBeOnTheScreen();
+    expect(screen.getByTestId("rail-b").props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+  });
+});
+
+describe("TabSwipe", () => {
+  it("shows the chosen view", async () => {
+    await render(
+      <TabSwipe values={["a", "b"] as const} value="b" onChange={() => {}}>
+        <Text>view b</Text>
+      </TabSwipe>,
+    );
+    expect(screen.getByText("view b")).toBeOnTheScreen();
   });
 });
 

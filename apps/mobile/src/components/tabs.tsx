@@ -1,9 +1,23 @@
 import NativeSegmentedControl, {
   type SegmentedControlProps,
 } from "@react-native-segmented-control/segmented-control";
-import { type ComponentType, useEffect, useRef, useState } from "react";
+import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
+import {
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useTranslation } from "react-i18next";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import PagerView from "react-native-pager-view";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { scheduleOnRN } from "react-native-worklets";
 import { useTheme } from "#/lib/theme";
 
 export interface TabItem<T extends string> {
@@ -140,5 +154,126 @@ export function Tabs<T extends string>({
       {overflows && shown.x > 1 && <Fade side="left" color={colors.bg} />}
       {overflows && shown.x + shown.width < width - 1 && <Fade side="right" color={colors.bg} />}
     </View>
+  );
+}
+
+const CurrentPage = createContext(true);
+
+/**
+ * Whether the page this is drawn in is the one on screen (`TabPages`), true outside any: what
+ * plays or counts as seen (a shorts feed, a read mark) waits for it.
+ */
+export function useIsCurrentPage(): boolean {
+  return useContext(CurrentPage);
+}
+
+/**
+ * The views a `Tabs` rail switches, side by side: a swipe sideways goes to the next one and
+ * moves the rail, a tap on the rail slides there (`react-native-pager-view`, the platform's own
+ * pager, so a list inside keeps scrolling up and down). The view on screen and its neighbours
+ * are drawn, so a swipe shows what comes; one further away starts over at its top when it comes
+ * back. Each page fills the space and scrolls by itself.
+ */
+export function TabPages<T extends string>({
+  values,
+  value,
+  onChange,
+  children,
+  testID,
+}: {
+  values: readonly T[];
+  value: NoInfer<T>;
+  onChange(value: NoInfer<T>): void;
+  /** One page: called for the views on screen and beside it. */
+  children(value: T): ReactNode;
+  testID?: string;
+}) {
+  const { i18n } = useTranslation("common");
+  const pager = useRef<PagerView>(null);
+  const index = Math.max(0, values.indexOf(value));
+  // The page the pager stands on, to tell a tap on the rail (move it) from a swipe (it moved).
+  const shown = useRef(index);
+  useEffect(() => {
+    if (shown.current === index) return;
+    shown.current = index;
+    pager.current?.setPage(index);
+  }, [index]);
+  return (
+    <PagerView
+      ref={pager}
+      testID={testID}
+      style={{ flex: 1 }}
+      initialPage={index}
+      layoutDirection={languageDirection(normalizeLanguage(i18n.language))}
+      offscreenPageLimit={1}
+      onPageSelected={(event) => {
+        const position = event.nativeEvent.position;
+        shown.current = position;
+        const next = values[position];
+        if (next !== undefined && next !== value) onChange(next);
+      }}
+    >
+      {values.map((each, at) => (
+        <View key={each} collapsable={false} style={{ flex: 1 }}>
+          <CurrentPage.Provider value={at === index}>
+            {Math.abs(at - index) <= 1 ? children(each) : null}
+          </CurrentPage.Provider>
+        </View>
+      ))}
+    </PagerView>
+  );
+}
+
+/** How far, or how fast, a sideways drag goes before it changes the view. */
+const SWIPE_DISTANCE = 72;
+const SWIPE_VELOCITY = 600;
+
+/**
+ * The views a `Tabs` rail switches, inside a scrolling page (`Page`) where a pager cannot be:
+ * the view follows a sideways drag and, let go far or fast enough, the next or the previous
+ * one comes (the rail follows). Up and down still scroll the page; a drag that starts upwards
+ * never moves the view. Full-height views use `TabPages`.
+ */
+export function TabSwipe<T extends string>({
+  values,
+  value,
+  onChange,
+  children,
+}: {
+  values: readonly T[];
+  value: NoInfer<T>;
+  onChange(value: NoInfer<T>): void;
+  children: ReactNode;
+}) {
+  const { i18n } = useTranslation("common");
+  const rtl = languageDirection(normalizeLanguage(i18n.language)) === "rtl";
+  const index = values.indexOf(value);
+  const offset = useSharedValue(0);
+  // Towards the end of the rail: a drag to the left (to the right in a right-to-left language).
+  const go = (forward: boolean) => {
+    const next = values[index + (forward !== rtl ? 1 : -1)];
+    if (next !== undefined) onChange(next);
+  };
+  const first = index <= 0;
+  const last = index >= values.length - 1;
+  const pan = Gesture.Pan()
+    .activeOffsetX([-16, 16])
+    .failOffsetY([-12, 12])
+    .onUpdate((event) => {
+      // Past the first or the last view it gives a little, as a pager does at its ends.
+      const blocked = event.translationX > 0 ? (rtl ? last : first) : rtl ? first : last;
+      offset.value = blocked ? event.translationX / 4 : event.translationX;
+    })
+    .onEnd((event) => {
+      const far =
+        Math.abs(event.translationX) > SWIPE_DISTANCE || Math.abs(event.velocityX) > SWIPE_VELOCITY;
+      if (far) scheduleOnRN(go, event.translationX < 0);
+      offset.value = withTiming(0, { duration: 180 });
+    });
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View style={moved}>{children}</Animated.View>
+    </GestureDetector>
   );
 }

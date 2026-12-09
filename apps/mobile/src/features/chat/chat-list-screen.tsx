@@ -10,7 +10,7 @@ import { Pressable, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { PostsBanner } from "#/features/media/posts-banner";
 import { useMe } from "#/features/session/store";
@@ -64,13 +64,19 @@ export function ChatListScreen() {
           </Button>
         </View>
       </View>
-      {filter === "inbox" && (
-        <>
-          <StoryTray />
-          <PostsBanner kind="story" />
-        </>
-      )}
-      <ConversationList filter={filter} />
+      <TabPages values={FILTERS} value={filter} onChange={setFilter}>
+        {(page) => (
+          <View className="flex-1">
+            {page === "inbox" && (
+              <>
+                <StoryTray />
+                <PostsBanner kind="story" />
+              </>
+            )}
+            <ConversationList filter={page} />
+          </View>
+        )}
+      </TabPages>
     </View>
   );
 }

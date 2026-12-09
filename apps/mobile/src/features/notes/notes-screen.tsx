@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { webScreenHref } from "#/features/web/handoff";
 import { useTheme } from "#/lib/theme";
 import { composeHref } from "./compose-href";
@@ -47,6 +47,12 @@ export function NotesScreen() {
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const [shown, setShown] = useState<Shown>({ kind: "home" });
+  // A list or an antenna picked keeps its tab while the others are swiped through.
+  const [picked, setPicked] = useState<Extract<Shown, { kind: "list" | "antenna" }> | null>(null);
+  const show = (next: Shown) => {
+    if (next.kind === "list" || next.kind === "antenna") setPicked(next);
+    setShown(next);
+  };
   const [picking, setPicking] = useState(false);
   const lists = useReadableLists();
   const antennas = useAntennas();
@@ -59,14 +65,14 @@ export function NotesScreen() {
       (list): SheetAction => ({
         key: `list-${list.id}`,
         label: `📋 ${list.name}`,
-        onPress: () => setShown({ kind: "list", listId: list.id, name: list.name }),
+        onPress: () => show({ kind: "list", listId: list.id, name: list.name }),
       }),
     ),
     ...(antennas.data ?? []).map(
       (antenna): SheetAction => ({
         key: `antenna-${antenna.id}`,
         label: `📡 ${antenna.name}`,
-        onPress: () => setShown({ kind: "antenna", antennaId: antenna.id, name: antenna.name }),
+        onPress: () => show({ kind: "antenna", antennaId: antenna.id, name: antenna.name }),
       }),
     ),
   ];
@@ -90,8 +96,8 @@ export function NotesScreen() {
     },
   ];
 
-  const picked = shown.kind === "list" || shown.kind === "antenna" ? shown : null;
-  const empty =
+  const views: Shown[] = [...TABS.map((kind) => ({ kind })), ...(picked ? [picked] : [])];
+  const emptyOf = (shown: Shown) =>
     shown.kind === "list"
       ? {
           emoji: "📋",
@@ -127,8 +133,8 @@ export function NotesScreen() {
           ]}
           value={sourceId(shown)}
           onChange={(value) => {
-            const tab = TABS.find((key) => key === value);
-            if (tab) setShown({ kind: tab });
+            const next = views.find((view) => sourceId(view) === value);
+            if (next) setShown(next);
           }}
         />
         <IconButton
@@ -138,12 +144,20 @@ export function NotesScreen() {
           onPress={() => setPicking(true)}
         />
       </View>
-      <Timeline
-        key={sourceId(shown)}
-        source={sourceOf(shown)}
-        empty={empty}
-        testID="notes-timeline"
-      />
+      <TabPages
+        testID="notes-pages"
+        values={views.map(sourceId)}
+        value={sourceId(shown)}
+        onChange={(value) => {
+          const next = views.find((view) => sourceId(view) === value);
+          if (next) setShown(next);
+        }}
+      >
+        {(value) => {
+          const view = views.find((each) => sourceId(each) === value) ?? shown;
+          return <Timeline source={sourceOf(view)} empty={emptyOf(view)} testID="notes-timeline" />;
+        }}
+      </TabPages>
       <View className="absolute right-5 bottom-5">
         <IconButton
           testID="notes-compose"

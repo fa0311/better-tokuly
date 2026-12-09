@@ -7,7 +7,7 @@ import { Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
 import { RequestActions } from "./requests";
@@ -39,7 +39,9 @@ export function FriendsScreen() {
           </Button>
         </Link>
       </View>
-      {tab === "friends" ? <FriendList /> : <RequestLists />}
+      <TabPages values={["friends", "requests"] as const} value={tab} onChange={setTab}>
+        {(page) => (page === "friends" ? <FriendList /> : <RequestLists />)}
+      </TabPages>
     </View>
   );
 }

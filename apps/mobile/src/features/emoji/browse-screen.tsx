@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { EmptyState, Row, Section, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -40,7 +40,11 @@ export function BrowseScreen() {
           ]}
         />
       </View>
-      {tab === "all" ? <EmojiPanel onPick={(choice) => openEmoji(choice.name)} /> : <Deck />}
+      <TabPages values={["all", "deck"] as const} value={tab} onChange={setTab}>
+        {(page) =>
+          page === "all" ? <EmojiPanel onPick={(choice) => openEmoji(choice.name)} /> : <Deck />
+        }
+      </TabPages>
     </SafeAreaView>
   );
 }

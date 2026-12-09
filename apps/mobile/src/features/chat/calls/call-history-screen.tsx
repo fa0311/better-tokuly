@@ -11,7 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
@@ -24,17 +24,7 @@ type Filter = "all" | "missed";
 /** The account's calls across all its conversations, newest first; "missed" keeps the unanswered. */
 export function CallHistoryScreen() {
   const { t } = useTranslation("chat");
-  const myId = useMe()?.user?.id ?? "";
   const [filter, setFilter] = useState<Filter>("all");
-  const missedOnly = filter === "missed";
-  const calls = useInfiniteQuery({
-    queryKey: chatKeys.calls(missedOnly),
-    queryFn: ({ pageParam }) =>
-      callClient().listCalls({ missedOnly, page: { cursor: pageParam, limit: 30 } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
-  const rows = calls.data?.pages.flatMap((page) => page.calls) ?? [];
   return (
     <View testID="call-history" className="flex-1 bg-bg">
       <View className="px-4 pt-3 pb-2">
@@ -48,23 +38,41 @@ export function CallHistoryScreen() {
           onChange={setFilter}
         />
       </View>
-      {calls.isPending ? (
-        <Spinner />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          emoji={missedOnly ? "🙌" : "📞"}
-          title={missedOnly ? t("calls.emptyMissed") : t("calls.empty")}
-          body={missedOnly ? undefined : t("calls.emptyBody")}
-        />
-      ) : (
-        <FlashList
-          data={rows}
-          keyExtractor={(call) => call.id}
-          onEndReached={() => calls.hasNextPage && void calls.fetchNextPage()}
-          renderItem={({ item }) => <CallRow call={item} myId={myId} />}
-        />
-      )}
+      <TabPages values={["all", "missed"] as const} value={filter} onChange={setFilter}>
+        {(page) => <Calls filter={page} />}
+      </TabPages>
     </View>
+  );
+}
+
+/** One tab of the history: every call, or the missed ones. */
+function Calls({ filter }: { filter: Filter }) {
+  const { t } = useTranslation("chat");
+  const myId = useMe()?.user?.id ?? "";
+  const missedOnly = filter === "missed";
+  const calls = useInfiniteQuery({
+    queryKey: chatKeys.calls(missedOnly),
+    queryFn: ({ pageParam }) =>
+      callClient().listCalls({ missedOnly, page: { cursor: pageParam, limit: 30 } }),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.page?.nextCursor || undefined,
+  });
+  const rows = calls.data?.pages.flatMap((page) => page.calls) ?? [];
+  return calls.isPending ? (
+    <Spinner />
+  ) : rows.length === 0 ? (
+    <EmptyState
+      emoji={missedOnly ? "🙌" : "📞"}
+      title={missedOnly ? t("calls.emptyMissed") : t("calls.empty")}
+      body={missedOnly ? undefined : t("calls.emptyBody")}
+    />
+  ) : (
+    <FlashList
+      data={rows}
+      keyExtractor={(call) => call.id}
+      onEndReached={() => calls.hasNextPage && void calls.fetchNextPage()}
+      renderItem={({ item }) => <CallRow call={item} myId={myId} />}
+    />
   );
 }
 

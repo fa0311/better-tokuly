@@ -18,7 +18,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -79,10 +79,8 @@ export function InboxScreen() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("all");
   const inbox = useInbox(FILTERS[tab]);
-  const refresh = usePullRefresh(() => inbox.refetch());
   const unread = useUnread();
   const entries = entriesOf(inbox.data);
-  const now = Date.now();
 
   const readAll = () => {
     const newest = entries[0];
@@ -111,77 +109,90 @@ export function InboxScreen() {
           </Button>
         )}
       </View>
-      {inbox.isPending ? (
-        <Spinner />
-      ) : (
-        <FlashList
-          data={itemsOf(entries, now)}
-          keyExtractor={(item) => (item.type === "section" ? `s:${item.bucket}` : item.entry.id)}
-          getItemType={(item) => item.type}
-          ListHeaderComponent={
-            <View className="px-4 pb-2">
-              <PushCard compact />
-            </View>
-          }
-          renderItem={({ item }) =>
-            item.type === "section" ? (
-              <Text className="px-5 pt-4 pb-1 text-xs font-black tracking-wider text-ink-soft">
-                {t(`sections.${item.bucket}`)}
-              </Text>
-            ) : (
-              <Pressable
-                testID={`inbox-entry-${item.entry.id}`}
-                accessibilityRole="button"
-                onPress={() => open(queryClient, item.entry)}
-                className={`flex-row gap-3 border-b border-line px-4 py-3 ${
-                  item.entry.read ? "bg-surface" : "bg-brand-soft"
-                }`}
-              >
-                <Face entry={item.entry} />
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <View className="flex-row items-center gap-1.5">
-                    {!item.entry.read && (
-                      <View
-                        accessibilityLabel={t("row.unread")}
-                        className="h-2.5 w-2.5 rounded-full bg-pink"
-                      />
-                    )}
-                    <Text
-                      numberOfLines={1}
-                      className={`shrink text-ink ${item.entry.read ? "font-bold" : "font-black"}`}
-                    >
-                      {item.entry.title}
-                    </Text>
-                  </View>
-                  {item.entry.body ? (
-                    <Text numberOfLines={2} className="text-sm text-ink-soft">
-                      {item.entry.body}
-                    </Text>
-                  ) : null}
-                  <Text className="text-xs font-bold text-ink-faint">
-                    {formatWhen(i18n, toMillis(item.entry.occurredAt), now)}
-                    {item.entry.groupCount > 1
-                      ? ` · ${t("row.grouped", { count: item.entry.groupCount - 1 })}`
-                      : ""}
-                  </Text>
-                </View>
-              </Pressable>
-            )
-          }
-          onEndReached={() => {
-            if (inbox.hasNextPage && !inbox.isFetchingNextPage) void inbox.fetchNextPage();
-          }}
-          onRefresh={refresh.onRefresh}
-          refreshing={refresh.refreshing}
-          ListEmptyComponent={
-            tab === "unread" ? (
-              <EmptyState emoji="✨" title={t("empty.unreadTitle")} body={t("empty.unreadBody")} />
-            ) : (
-              <EmptyState emoji="🔔" title={t("empty.title")} body={t("empty.body")} />
-            )
-          }
-        />
-      )}
+      <TabPages values={Object.keys(FILTERS) as Tab[]} value={tab} onChange={setTab}>
+        {(page) => <InboxList tab={page} />}
+      </TabPages>
     </View>
+  );
+}
+
+/** One tab of the inbox: its entries under their day headings, read further at the end. */
+function InboxList({ tab }: { tab: Tab }) {
+  const { t } = useTranslation("notifications");
+  const queryClient = useQueryClient();
+  const inbox = useInbox(FILTERS[tab]);
+  const refresh = usePullRefresh(() => inbox.refetch());
+  const entries = entriesOf(inbox.data);
+  const now = Date.now();
+  return inbox.isPending ? (
+    <Spinner />
+  ) : (
+    <FlashList
+      data={itemsOf(entries, now)}
+      keyExtractor={(item) => (item.type === "section" ? `s:${item.bucket}` : item.entry.id)}
+      getItemType={(item) => item.type}
+      ListHeaderComponent={
+        <View className="px-4 pb-2">
+          <PushCard compact />
+        </View>
+      }
+      renderItem={({ item }) =>
+        item.type === "section" ? (
+          <Text className="px-5 pt-4 pb-1 text-xs font-black tracking-wider text-ink-soft">
+            {t(`sections.${item.bucket}`)}
+          </Text>
+        ) : (
+          <Pressable
+            testID={`inbox-entry-${item.entry.id}`}
+            accessibilityRole="button"
+            onPress={() => open(queryClient, item.entry)}
+            className={`flex-row gap-3 border-b border-line px-4 py-3 ${
+              item.entry.read ? "bg-surface" : "bg-brand-soft"
+            }`}
+          >
+            <Face entry={item.entry} />
+            <View className="min-w-0 flex-1 gap-0.5">
+              <View className="flex-row items-center gap-1.5">
+                {!item.entry.read && (
+                  <View
+                    accessibilityLabel={t("row.unread")}
+                    className="h-2.5 w-2.5 rounded-full bg-pink"
+                  />
+                )}
+                <Text
+                  numberOfLines={1}
+                  className={`shrink text-ink ${item.entry.read ? "font-bold" : "font-black"}`}
+                >
+                  {item.entry.title}
+                </Text>
+              </View>
+              {item.entry.body ? (
+                <Text numberOfLines={2} className="text-sm text-ink-soft">
+                  {item.entry.body}
+                </Text>
+              ) : null}
+              <Text className="text-xs font-bold text-ink-faint">
+                {formatWhen(i18n, toMillis(item.entry.occurredAt), now)}
+                {item.entry.groupCount > 1
+                  ? ` · ${t("row.grouped", { count: item.entry.groupCount - 1 })}`
+                  : ""}
+              </Text>
+            </View>
+          </Pressable>
+        )
+      }
+      onEndReached={() => {
+        if (inbox.hasNextPage && !inbox.isFetchingNextPage) void inbox.fetchNextPage();
+      }}
+      onRefresh={refresh.onRefresh}
+      refreshing={refresh.refreshing}
+      ListEmptyComponent={
+        tab === "unread" ? (
+          <EmptyState emoji="✨" title={t("empty.unreadTitle")} body={t("empty.unreadBody")} />
+        ) : (
+          <EmptyState emoji="🔔" title={t("empty.title")} body={t("empty.body")} />
+        )
+      }
+    />
   );
 }

@@ -17,7 +17,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabSwipe, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
@@ -66,9 +66,11 @@ export function PlacesScreen() {
         value={tab}
         onChange={setTab}
       />
-      {tab === "mine" && <MyPlaces />}
-      {tab === "saved" && <SavedPlaces />}
-      {tab === "search" && <PlaceSearch />}
+      <TabSwipe values={["mine", "saved", "search"] as const} value={tab} onChange={setTab}>
+        {tab === "mine" && <MyPlaces />}
+        {tab === "saved" && <SavedPlaces />}
+        {tab === "search" && <PlaceSearch />}
+      </TabSwipe>
     </Page>
   );
 }

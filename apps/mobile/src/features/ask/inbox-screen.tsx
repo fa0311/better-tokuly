@@ -9,7 +9,7 @@ import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useInbox, useInboxCounts } from "./data";
@@ -90,33 +90,45 @@ export function InboxScreen() {
           }))}
         />
       </View>
-      <ScrollView
-        contentContainerClassName="gap-3 px-4 pt-2 pb-12"
-        refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
-      >
-        {query.isPending ? (
-          <Spinner />
-        ) : questions.length === 0 ? (
-          <EmptyState
-            emoji={EMPTY_EMOJI[tab]}
-            title={t(`inbox.empty.${tab}`)}
-            body={t(`inbox.empty.${tab}Body`)}
-            action={tab === "inbox" ? <ShareBoxButton /> : undefined}
-          />
-        ) : (
-          <>
-            {questions.map((question) =>
-              tab === "answered" ? (
-                <AnsweredRow key={question.id} question={question} />
-              ) : (
-                <QuestionRow key={question.id} question={question} />
-              ),
-            )}
-            <MoreButton query={query} />
-          </>
-        )}
-      </ScrollView>
+      <TabPages values={tabs} value={tab} onChange={setTab}>
+        {(page) => <Folder tab={page} />}
+      </TabPages>
     </View>
+  );
+}
+
+/** One folder of the inbox, scrolling by itself. */
+function Folder({ tab }: { tab: Tab }) {
+  const { t } = useTranslation("ask");
+  const query = useInbox(FOLDERS[tab]);
+  const questions = query.data?.pages.flatMap((page) => page.questions) ?? [];
+  return (
+    <ScrollView
+      contentContainerClassName="gap-3 px-4 pt-2 pb-12"
+      refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
+    >
+      {query.isPending ? (
+        <Spinner />
+      ) : questions.length === 0 ? (
+        <EmptyState
+          emoji={EMPTY_EMOJI[tab]}
+          title={t(`inbox.empty.${tab}`)}
+          body={t(`inbox.empty.${tab}Body`)}
+          action={tab === "inbox" ? <ShareBoxButton /> : undefined}
+        />
+      ) : (
+        <>
+          {questions.map((question) =>
+            tab === "answered" ? (
+              <AnsweredRow key={question.id} question={question} />
+            ) : (
+              <QuestionRow key={question.id} question={question} />
+            ),
+          )}
+          <MoreButton query={query} />
+        </>
+      )}
+    </ScrollView>
   );
 }
 
