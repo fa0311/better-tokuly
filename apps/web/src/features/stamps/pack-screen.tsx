@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { stamp, toDate } from "@tokuly/api";
+import { common, stamp, toDate } from "@tokuly/api";
 import { stampKeys } from "@tokuly/core/stamps";
 import { BadgeCheck, Check, Download, Pencil, Share2 } from "lucide-react";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { CoinIcon } from "#/components/ui/coins";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount, storeClient, useInstallPack, usePack, useUninstallPack } from "./api";
@@ -165,6 +166,9 @@ export function PackScreen({ packId }: { packId: string }) {
               </StampGrid>
             )}
           </section>
+          {summary.status === stamp.PackStatus.PUBLISHED && (
+            <CommentThread subject={{ type: common.SubjectType.STAMP_PACK, id: summary.id }} />
+          )}
           {summary.creator && !summary.creator.deleted && (
             <MoreByCreator creatorId={summary.creator.id} exceptPackId={summary.id} />
           )}

@@ -20,6 +20,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
 import { LikeButton, ShareButton, useBurst, useSubjectMenu } from "#/features/engagement";
 import { type PlayerHandle, SubscribeButton } from "#/features/video";
@@ -534,6 +535,14 @@ function StreamInfo({
       <TopSupporters streamId={summary.id} />
       {isOpenVisibility(summary.visibility) && summary.status !== StreamStatus.UPCOMING && (
         <ClipStrip kind="stream" id={summary.id} className="mt-4" />
+      )}
+      {/* Live chat while on air; afterwards the recording is commented on like any video. */}
+      {summary.status === StreamStatus.ENDED && summary.startedAt && !inSheet && (
+        <CommentThread
+          subject={subject}
+          subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
+          className="mt-6"
+        />
       )}
     </div>
   );

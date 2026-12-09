@@ -16,6 +16,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
+import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
 import { SubjectMoreButton } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
@@ -333,6 +334,13 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
           </>
         )}
       </div>
+
+      {custom && visibilityOption(playlist.visibility).value !== common.Visibility.PRIVATE && (
+        <CommentThread
+          subject={{ type: common.SubjectType.PLAYLIST, id: playlist.id }}
+          className="mt-8"
+        />
+      )}
 
       <PlaylistFormDialog
         open={editing}

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Code, errorReason, feed, isApiError } from "@tokuly/api";
+import { Code, common, errorReason, feed, isApiError } from "@tokuly/api";
 import {
   dropArticle,
   hostOf,
@@ -24,6 +24,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { CommentThread } from "#/features/comments";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -201,6 +202,10 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
           </Button>
         </div>
       </article>
+      <CommentThread
+        subject={{ type: common.SubjectType.NEWS_ARTICLE, id: article.id }}
+        className="mt-8"
+      />
       <Related article={article} />
     </Page>
   );

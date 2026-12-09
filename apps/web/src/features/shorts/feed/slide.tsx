@@ -4,9 +4,8 @@ import { imageUrl, type SlideLoad, shortSubject, soundTitle } from "@tokuly/core
 import type { TFunction } from "i18next";
 import { Heart, Music2, Play, Shuffle, Volume2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
-import { CommentThread } from "#/features/comments";
+import { CommentsSheet } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
 import { ChannelAvatar, ChannelName, SubscribeButton } from "#/features/video";
 import { cn } from "#/lib/cn";
@@ -288,20 +287,13 @@ export function ShortSlide({
       </div>
 
       {/* Comments rise over the video, which keeps playing behind them. */}
-      <Dialog
+      <CommentsSheet
         open={commentsOpen}
         onOpenChange={setCommentsOpen}
-        title={t("comments.title")}
-        className="max-sm:h-[72dvh]"
-      >
-        {commentsOpen && (
-          <CommentThread
-            subject={shortSubject(short)}
-            subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
-            defaultChannelId={own ? channel?.id : undefined}
-          />
-        )}
-      </Dialog>
+        subject={shortSubject(short)}
+        subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
+        defaultChannelId={own ? channel?.id : undefined}
+      />
     </article>
   );
 }

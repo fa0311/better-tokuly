@@ -39,6 +39,11 @@ export interface CommentThreadProps {
   video?: CommentVideoBridge;
   /** One of the viewer's channels to comment as by default (the subject's own channel, for its owner). */
   defaultChannelId?: string;
+  /**
+   * `sheet` when it fills a `CommentsSheet`: the sheet's title names the
+   * thread and its count, so the thread leaves its own heading out.
+   */
+  variant?: "page" | "sheet";
   className?: string;
 }
 
@@ -55,6 +60,7 @@ export function CommentThread({
   focusCommentId,
   video,
   defaultChannelId,
+  variant = "page",
   className,
 }: CommentThreadProps) {
   const { t, i18n } = useTranslation("comments");
@@ -129,17 +135,19 @@ export function CommentThread({
         className={cn("flex flex-col gap-4", className)}
       >
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h2 className="text-lg font-black">
-            {t("title")}
-            {query.data && (
-              <span
-                className="ml-2 text-base font-bold text-ink-soft tabular-nums"
-                data-testid="comment-count"
-              >
-                {t("count", { count: total, formatted: total.toLocaleString(i18n.language) })}
-              </span>
-            )}
-          </h2>
+          {variant === "page" && (
+            <h2 className="text-lg font-black">
+              {t("title")}
+              {query.data && (
+                <span
+                  className="ml-2 text-base font-bold text-ink-soft tabular-nums"
+                  data-testid="comment-count"
+                >
+                  {t("count", { count: total, formatted: total.toLocaleString(i18n.language) })}
+                </span>
+              )}
+            </h2>
+          )}
           <span className="flex-1" />
           {canModerate && (
             <Link
