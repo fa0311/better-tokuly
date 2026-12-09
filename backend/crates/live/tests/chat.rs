@@ -397,7 +397,8 @@ async fn removed_messages_and_deleted_streams_can_still_be_reported() {
     assert_eq!(resolved.path, format!("/live/{}", card(&stream).short_id));
     assert!(!resolved.interactions_enabled);
     // On air, people talk in the chat: the stream takes no comments until it ends.
-    let on_air = subjects.resolve(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &card(&stream).id, Some(bob.id)).await.unwrap();
+    let on_air =
+        subjects.resolve(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &card(&stream).id, Some(bob.id)).await.unwrap();
     assert!(on_air.interactions_enabled && on_air.own_replies);
     // The author deletes it: gone from the chat, still there to be reported.
     let delete = DeleteChatMessageRequest { message_id: insult.id.clone(), ..Default::default() };

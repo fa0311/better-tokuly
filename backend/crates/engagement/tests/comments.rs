@@ -754,7 +754,8 @@ async fn content_with_replies_of_its_own_takes_no_comments_and_keeps_the_old_one
     assert_eq!(ctx.reason(SVC, "CreateComment", Some(&bob), &create(&note, "新しいの")).await, "OWN_REPLIES");
     let reply = CreateCommentRequest { parent_id: earlier.id.clone(), text: "返信".into(), ..Default::default() };
     assert_eq!(ctx.reason(SVC, "CreateComment", Some(&owner), &reply).await, "OWN_REPLIES");
-    let edit = UpdateCommentRequest { comment_id: earlier.id.clone(), text: "書きなおし".into(), ..Default::default() };
+    let edit =
+        UpdateCommentRequest { comment_id: earlier.id.clone(), text: "書きなおし".into(), ..Default::default() };
     assert_eq!(ctx.reason(SVC, "UpdateComment", Some(&bob), &edit).await, "OWN_REPLIES");
 
     // What was written stays readable for everyone, read-only.
@@ -767,7 +768,12 @@ async fn content_with_replies_of_its_own_takes_no_comments_and_keeps_the_old_one
     // Reactions do not depend on it, and the author can still take the comment away.
     ctx.react(&bob, note.subject_ref(), like()).await;
     let _: DeleteCommentResponse = ctx
-        .call(SVC, "DeleteComment", Some(&bob), &DeleteCommentRequest { comment_id: earlier.id.clone(), ..Default::default() })
+        .call(
+            SVC,
+            "DeleteComment",
+            Some(&bob),
+            &DeleteCommentRequest { comment_id: earlier.id.clone(), ..Default::default() },
+        )
         .await
         .unwrap();
     assert_eq!(ctx.engagement_of(None, &note).await.comment_count, 0);
