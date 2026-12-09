@@ -84,6 +84,11 @@ export default {
     subscribe: { none: "Subscribe", active: "Subscribed" },
     join: { none: "Join", ask: "Ask to join", requested: "Requested", active: "Joined" },
   },
+  profile: {
+    more: "More",
+    ownerOnly: "Only you can see this",
+    links: "More pages",
+  },
   identity: {
     verified: "Verified",
     bot: "Bot",

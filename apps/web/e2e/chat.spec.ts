@@ -1601,10 +1601,10 @@ for (const blocked of [false, true])
     await page.waitForTimeout(700);
     await page.unroute("**/api/tokuly.chat.v1.MessageService/SendMessage");
 
-    await page.goto("/me");
+    await page.goto("/settings");
     // What this page holds in memory: it goes with the page when the cleanup of it cannot load.
     await page.evaluate(() => Object.assign(window, { heldInMemory: true }));
-    await page.getByRole("button", { name: "ログアウト" }).click();
+    await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
     await expect(page).toHaveURL(/\/$/);
     expect(
       await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("draft"))),

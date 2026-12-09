@@ -126,7 +126,7 @@ export function FriendButton({
         className={className}
         loading={ask.isPending}
         onClick={state === "requested" ? () => setWithdrawing(true) : () => ask.mutate()}
-        actions={state === "active" ? menu.friendActions : undefined}
+        actions={state === "active" ? [...menu.message, ...menu.remove] : undefined}
         data-testid="friend-button"
       />
       {menu.dialogs}
@@ -145,15 +145,20 @@ export function FriendButton({
 
 /**
  * What one can do about a person beyond the main button, for a more menu:
- * メッセージ and ともだちから削除 for a friend (`friendActions`), ブロック for
- * anyone else but the viewer (`blockAction`). Each asks first with
+ * メッセージ and ともだちから削除 for a friend (`message`, `remove`), ブロック
+ * for anyone else but the viewer (`block`); each is empty when it does not apply. Each asks first with
  * `ConfirmDialog`; render `dialogs` once next to the menu.
  */
 export function useFriendMenu(
   user: common.UserSummary,
   relationship: identity.Relationship,
   { onChange }: { onChange?(next: identity.Relationship): void } = {},
-): { friendActions: MenuAction[]; blockAction: MenuAction[]; dialogs: ReactNode } {
+): {
+  message: MenuAction[];
+  remove: MenuAction[];
+  block: MenuAction[];
+  dialogs: ReactNode;
+} {
   const { t } = useTranslation("friends");
   const { t: tp } = useTranslation("profile");
   const queryClient = useQueryClient();
@@ -179,7 +184,8 @@ export function useFriendMenu(
       toast.success(t("toast.blocked"));
       onChange?.(identity.Relationship.BLOCKED);
       void queryClient.invalidateQueries({ queryKey: ["social"] });
-      void queryClient.invalidateQueries({ queryKey: ["identity"] });
+      // Nothing of theirs is left to look at.
+      return navigate({ to: "/map" });
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -189,13 +195,17 @@ export function useFriendMenu(
   const name = nameOf({ user });
   const kind = asking ?? "remove";
   return {
-    friendActions: isFriend
+    message: isFriend
       ? [
           {
             label: tp("actions.message"),
             icon: <MessageCircle />,
             onSelect: () => void navigate({ to: "/chat", search: { user: user.id } }),
           },
+        ]
+      : [],
+    remove: isFriend
+      ? [
           {
             label: t("actions.remove"),
             icon: <UserMinus />,
@@ -204,7 +214,7 @@ export function useFriendMenu(
           },
         ]
       : [],
-    blockAction: others
+    block: others
       ? [
           {
             label: t("actions.block"),

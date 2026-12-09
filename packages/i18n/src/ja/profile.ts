@@ -19,16 +19,12 @@ export default {
   actions: {
     editProfile: "プロフィールを編集",
     add: "ともだちに追加",
-    requested: "リクエスト済み",
-    accept: "リクエストを承認",
+    view: "プロフィールを見る",
     message: "メッセージ",
     edit: "プロフィールを編集",
     settings: "設定",
     remove: "ともだちから削除",
     block: "ブロック",
-    signOut: "ログアウト",
   },
   bestFriends: "ベストフレンド",
-  confirmRemove: "{{name}}さんをともだちから削除しますか？",
-  confirmBlock: "{{name}}さんをブロックしますか？お互いに表示されなくなります。",
 } as const;

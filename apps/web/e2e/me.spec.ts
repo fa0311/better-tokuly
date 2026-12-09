@@ -14,8 +14,10 @@ import {
 
 test("the hub shows who is signed in and leads to their profile", async ({ page, me }) => {
   await page.goto("/me");
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
-  await expect(page.getByText(`@${me.handle}`)).toBeVisible();
+  await expect(page.getByTestId("profile-header")).toContainText(`@${me.handle}`);
+  await expect(page.getByTestId("me-hub")).toBeVisible();
+  // Signing out is in the settings, not on the own profile.
+  await expect(page.getByRole("button", { name: "ログアウト" })).toHaveCount(0);
 
   await page.getByRole("link", { name: /プロフィールを見る/ }).click();
   await expect(page).toHaveURL(new RegExp(`/u/${me.handle}$`));
@@ -109,7 +111,7 @@ test("a build that stays gone after the reload is not reloaded again", async ({
   const deploy = await deployWhileOpen(page, "never");
   await backOnline(page);
   await expect.poll(deploy.loads).toBe(1);
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
   // The badge fails again on the reloaded page and once more when back online: no second reload.
   await backOnline(page);
   await page.waitForTimeout(2_000);
@@ -133,7 +135,7 @@ test("a hub card whose code cannot load says so in its place, and shows once tri
 
   await letThrough();
   await main.getByRole("button", { name: "もう一度" }).click();
-  await expect(main.getByRole("link", { name: "クエスト" })).toBeVisible();
+  await expect(page.getByTestId("me-hub").getByRole("link", { name: "クエスト" })).toBeVisible();
   await expect(
     main.getByText("うまく読み込めなかった… つながったらもう一度ためしてね!"),
   ).toHaveCount(0);
@@ -143,8 +145,8 @@ test("signing out returns to the landing page and locks the app again", async ({
   page,
   me: _me,
 }) => {
-  await page.goto("/me");
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await expect(page).toHaveURL(/\/$/);
 
   await page.goto("/me");

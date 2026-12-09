@@ -2,6 +2,7 @@ import { Check, ChevronDown, Clock, Plus, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -34,6 +35,11 @@ export interface RelationButtonProps {
   disabled?: boolean;
   size?: Extract<ButtonProps["size"], "sm" | "md">;
   block?: boolean;
+  /**
+   * Beside the page's main action (フォロー next to ともだちになる): the not-yet
+   * state in the quiet look, its words and plus in the brand colour.
+   */
+  quiet?: boolean;
   /** An icon of the active state instead of the check (the channel's bell). */
   activeIcon?: ReactNode;
   className?: string;
@@ -67,6 +73,7 @@ export function RelationButton({
   size = "md",
   block,
   activeIcon,
+  quiet,
   className,
   ...rest
 }: RelationButtonProps) {
@@ -77,7 +84,8 @@ export function RelationButton({
       <Button
         size={size}
         block={block}
-        className={className}
+        variant={quiet ? "secondary" : "primary"}
+        className={cn(quiet && "text-brand", className)}
         icon={NONE_ICON[kind]}
         loading={loading}
         disabled={disabled}

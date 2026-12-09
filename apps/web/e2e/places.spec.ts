@@ -185,8 +185,8 @@ test("a suggestion can be put off", async ({ page, request, me }) => {
   const entries = await remembered();
   expect(entries.map(([key]) => key)).toEqual([`tokuly.places.dismissed.${me.userId}`]);
   expect(entries[0]![1]).toMatch(/^\["[0-9a-z]{1,7}"\]$/);
-  await page.goto("/me");
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await expect(page).toHaveURL(/\/$/);
   expect(await remembered()).toEqual([]);
 });

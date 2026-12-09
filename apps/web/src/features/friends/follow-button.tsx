@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type common, social, toDate } from "@tokuly/api";
+import { type common, type identity, social, toDate } from "@tokuly/api";
 import { BellRing, Clock, UserMinus, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,7 +10,13 @@ import { Dialog } from "#/components/ui/dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { followClient, followKeys, refreshFollows, useFollowSummary } from "./follow-data";
+import {
+  followClient,
+  followKeys,
+  refreshFollows,
+  summaryFromProfile,
+  useFollowSummary,
+} from "./follow-data";
 
 const NS = { namespace: "follows" };
 
@@ -34,6 +40,7 @@ export function FollowButton({
   locked,
   size = "sm",
   block,
+  quiet,
   className,
 }: {
   user: common.UserSummary;
@@ -42,6 +49,8 @@ export function FollowButton({
   locked?: boolean;
   size?: "sm" | "md";
   block?: boolean;
+  /** Beside the page's main action: the quiet look (`RelationButton`). */
+  quiet?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation("follows");
@@ -94,6 +103,7 @@ export function FollowButton({
         reverse={relation.followsYou}
         size={size}
         block={block}
+        quiet={quiet}
         className={className}
         loading={follow.isPending}
         onClick={
@@ -261,5 +271,28 @@ function FollowingSheet({
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** The follow button of a profile, beside its main action: the profile's own numbers first, then the live summary. */
+export function ProfileFollowButton({
+  profile,
+  user,
+  size = "md",
+}: {
+  profile: identity.Profile;
+  user: common.UserSummary;
+  size?: "sm" | "md";
+}) {
+  const summary = useFollowSummary(user.id, summaryFromProfile(profile)).data;
+  if (!summary) return null;
+  return (
+    <FollowButton
+      user={user}
+      relation={summary.relation}
+      locked={summary.locked}
+      size={size}
+      quiet
+    />
   );
 }

@@ -166,5 +166,9 @@ export default {
     placesHint: "インポートから場所の候補が {{count}} 件あるよ",
     placesOpen: "候補を見る",
   },
-  profile: { explored: "あしあと: {{percent}} 開拓", countries: "あしあと: {{count}}か国に行った" },
+  profile: {
+    explored: "あしあと: {{percent}} 開拓",
+    countries: "あしあと: {{count}}か国に行った",
+    link: "あしあと",
+  },
 } as const;

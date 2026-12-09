@@ -263,6 +263,8 @@ export default {
   channel: {
     subscribers: "登録者 {{formatted}}人",
     videoCount: "動画 {{formatted}}本",
+    subscribersLabel: "登録者",
+    videosLabel: "動画",
     edit: "チャンネルを編集",
     seeAll: "すべて見る",
     notFound: "チャンネルが見つかりません",

@@ -246,8 +246,8 @@ test("celebrated levels are remembered per account, without naming regions, unti
   expect(stored).not.toContain("JP");
   expect(Object.keys(JSON.parse(stored).regions).length).toBeGreaterThan(0);
 
-  await page.goto("/me");
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await expect(page).toHaveURL(/\/$/);
   expect(await remembered()).toEqual([]);
 });

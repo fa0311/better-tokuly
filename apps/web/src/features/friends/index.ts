@@ -6,5 +6,5 @@
  *   <FollowButton user={user} relation={summary.relation} />           // フォロー / フォロー中 / 相互フォロー
  *   const menu = useFriendMenu(user, relationship);                    // メッセージ, ともだちから削除, ブロック
  */
-export { FollowButton } from "./follow-button";
+export { FollowButton, ProfileFollowButton } from "./follow-button";
 export { FriendButton, friendState, useFriendMenu } from "./friend-button";

@@ -62,9 +62,9 @@ test("signing out of one account offers the others on the sign-in screen", async
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await page.waitForURL("**/map");
 
-  // Sign the active (second) account out from its profile.
-  await page.goto(`/u/${second.handle}`);
-  await page.getByRole("button", { name: "ログアウト", exact: true }).click();
+  // Sign the active (second) account out from the settings.
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await page.goto("/login", { waitUntil: "networkidle" });
   const offered = page.getByRole("region", { name: "この端末のアカウントで続ける" });
   await expect(offered).toContainText(`@${me.handle}`);

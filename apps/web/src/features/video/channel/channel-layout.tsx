@@ -4,10 +4,18 @@ import { common, type video } from "@tokuly/api";
 import { Clapperboard, Pencil } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import {
+  ProfileActionLink,
+  ProfileCount,
+  ProfileCounts,
+  ProfileLayout,
+  ProfileMissing,
+  ProfileMoreButton,
+  ProfileSkeleton,
+} from "#/components/profile";
+import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { SubjectMoreButton } from "#/features/engagement";
+import { useSubjectMenu } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, videoKeys } from "../api";
 import { formatCount } from "../format";
@@ -23,8 +31,9 @@ export function useChannelPage(handle: string) {
 }
 
 /**
- * Frame of `/c/<handle>`: banner, face, name, numbers, subscribe — and the
- * tabs, each a route below it.
+ * Frame of `/c/<handle>`, in the one profile layout: banner, face, name,
+ * numbers, 登録 (the owner's 編集 and スタジオ), the more menu — and the tabs,
+ * each a route below it.
  */
 export function ChannelLayout({ handle }: { handle: string }) {
   const { t } = useTranslation("video");
@@ -42,126 +51,104 @@ export function ChannelLayout({ handle }: { handle: string }) {
       ?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [pathname]);
 
-  if (page.isPending) {
-    return (
-      <Scroller className="relative" aria-busy>
-        <FloatingBack />
-        <Skeleton className="h-32 w-full rounded-none md:h-48" />
-        <div className="mx-auto max-w-6xl px-4 pt-4">
-          <Skeleton className="h-24" />
-          <Skeleton className="mt-4 h-10 w-80 max-w-full" />
-        </div>
-      </Scroller>
-    );
-  }
-  if (page.isError || !channel || !summary) {
-    return (
-      <div className="relative grid h-full place-items-center">
-        <FloatingBack />
-        <EmptyState emoji="📡" title={t("channel.notFound")} body={t("channel.notFoundBody")} />
-      </div>
-    );
-  }
+  const isOwner = page.data?.channel?.viewer?.isOwner ?? false;
+  const more = useSubjectMenu(
+    { type: common.SubjectType.CHANNEL, id: summary?.id ?? "" },
+    {
+      title: summary?.name,
+      label: summary ? `${summary.name} (@${summary.handle})` : undefined,
+      report: !isOwner,
+    },
+  );
 
-  const isOwner = channel.viewer?.isOwner ?? false;
+  if (page.isPending) return <ProfileSkeleton wide />;
+  if (page.isError || !channel || !summary)
+    return (
+      <ProfileMissing emoji="📡" title={t("channel.notFound")} body={t("channel.notFoundBody")} />
+    );
+
   const tabs = CHANNEL_TABS.filter((tab) => !tab.ownerOnly || isOwner);
   // `/c/<handle>/<tab>`: the segment after the handle names the open tab.
   const segment = decodeURIComponent(pathname.split("/")[3] ?? "");
   const active = tabs.find((tab) => tab.id === segment)?.id ?? "home";
-  const banner = channel.banner?.url;
 
   return (
-    <Scroller className="pb-32 md:pb-10" data-testid="channel-page">
-      <div className="relative">
-        <FloatingBack />
-        <div
-          className="h-28 w-full bg-cover bg-center sm:h-40 lg:h-52"
-          style={
-            banner
-              ? {
-                  backgroundImage: `url(${banner})`,
-                  backgroundColor: channel.banner?.dominantColor || undefined,
-                }
-              : {
-                  background: `linear-gradient(120deg, ${summary.icon?.dominantColor || "var(--brand)"}, var(--pink))`,
-                }
-          }
-        />
-      </div>
-      <div className="mx-auto max-w-6xl px-4">
-        <header className="flex flex-col gap-4 pt-4 sm:flex-row sm:items-center">
-          <UserFace
-            channel={summary}
-            link={false}
-            size="xl"
-            outlined
-            className="-mt-12 self-start sm:mt-0"
+    <ProfileLayout
+      testId="channel-page"
+      wide
+      banner={{
+        url: channel.banner?.url,
+        color: channel.banner?.url
+          ? channel.banner.dominantColor
+          : `linear-gradient(120deg, ${summary.icon?.dominantColor || "var(--brand)"}, var(--pink))`,
+      }}
+      face={<UserFace channel={summary} link={false} size="xl" outlined />}
+      name={
+        <span data-testid="channel-name">
+          <UserName channel={summary} link={false} />
+        </span>
+      }
+      handle={<span className="truncate">@{summary.handle}</span>}
+      bio={
+        channel.description && (
+          <Link
+            to="/c/$handle/$tab"
+            params={{ handle: summary.handle, tab: "about" }}
+            className="block truncate text-sm text-ink-soft hover:text-ink"
+          >
+            {channel.description.split("\n")[0]}
+          </Link>
+        )
+      }
+      counts={
+        <ProfileCounts>
+          <ProfileCount
+            value={formatCount(summary.subscriberCount)}
+            label={t("channel.subscribersLabel")}
+            testId="subscriber-count"
           />
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-black" data-testid="channel-name">
-              <UserName channel={summary} link={false} />
-            </h1>
-            <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm font-bold text-ink-soft">
-              <span>@{summary.handle}</span>
-              <span data-testid="subscriber-count">
-                {t("channel.subscribers", {
-                  count: Number(summary.subscriberCount),
-                  formatted: formatCount(summary.subscriberCount),
-                })}
-              </span>
-              <span>
-                {t("channel.videoCount", {
-                  count: Number(channel.videoCount),
-                  formatted: formatCount(channel.videoCount),
-                })}
-              </span>
-            </p>
-            {channel.description && (
-              <Link
-                to="/c/$handle/$tab"
-                params={{ handle: summary.handle, tab: "about" }}
-                className="mt-1 block truncate text-sm text-ink-soft hover:text-ink"
-              >
-                {channel.description.split("\n")[0]}
-              </Link>
-            )}
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            {isOwner ? (
-              <>
-                <Link
-                  to="/studio/channels/$channelId"
-                  params={{ channelId: summary.id }}
-                  className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
-                >
-                  <Pencil className="size-4" />
-                  {t("channel.edit")}
-                </Link>
-                <Link
-                  to="/studio"
-                  className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-                >
-                  <Clapperboard className="size-4" />
-                  {t("studio.title")}
-                </Link>
-              </>
-            ) : (
-              <SubscribeButton
-                channel={summary}
-                subscribed={channel.viewer?.subscribed ?? false}
-                notificationLevel={channel.viewer?.notificationLevel}
-              />
-            )}
-            <SubjectMoreButton
-              subject={{ type: common.SubjectType.CHANNEL, id: summary.id }}
-              title={summary.name}
-              label={`${summary.name} (@${summary.handle})`}
-              report={!isOwner}
-            />
-          </div>
-        </header>
-
-        <div ref={tabBar} className="mt-5">
+          <ProfileCount
+            value={formatCount(channel.videoCount)}
+            label={t("channel.videosLabel")}
+            link={{ to: "/c/$handle/$tab", params: { handle: summary.handle, tab: "videos" } }}
+          />
+        </ProfileCounts>
+      }
+      primary={
+        isOwner ? (
+          <ProfileActionLink
+            link={{ to: "/studio/channels/$channelId", params: { channelId: summary.id } }}
+            icon={<Pencil className="size-4" />}
+          >
+            {t("channel.edit")}
+          </ProfileActionLink>
+        ) : (
+          <SubscribeButton
+            channel={summary}
+            subscribed={channel.viewer?.subscribed ?? false}
+            notificationLevel={channel.viewer?.notificationLevel}
+          />
+        )
+      }
+      secondary={
+        isOwner && (
+          <ProfileActionLink
+            link={{ to: "/studio" }}
+            icon={<Clapperboard className="size-4" />}
+            quiet
+          >
+            {t("studio.title")}
+          </ProfileActionLink>
+        )
+      }
+      more={
+        <>
+          <ProfileMoreButton actions={more.actions} />
+          {more.dialogs}
+        </>
+      }
+      tabs={
+        <div ref={tabBar}>
           <Tabs
             value={active}
             onChange={(next) =>
@@ -178,11 +165,10 @@ export function ChannelLayout({ handle }: { handle: string }) {
             ]}
           />
         </div>
-        <div className="pt-5">
-          <Outlet />
-        </div>
-      </div>
-    </Scroller>
+      }
+    >
+      <Outlet />
+    </ProfileLayout>
   );
 }
 

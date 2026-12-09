@@ -681,8 +681,9 @@ test("after blocking a creator, their shorts are gone from the feed already load
     .getByRole("link", { name: `@${owner.handle}` })
     .click();
   await expect(page).toHaveURL(new RegExp(`/u/${owner.handle}$`));
-  page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: "ブロック" }).click();
+  await page.getByTestId("profile-more").click();
+  await page.getByRole("menuitem", { name: "ブロック" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "ブロックする" }).click();
   await expect(page).toHaveURL(/\/map$/);
 
   // Back to the feed through the history: what was loaded of theirs is gone.

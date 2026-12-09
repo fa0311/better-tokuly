@@ -19,16 +19,12 @@ export default {
   actions: {
     editProfile: "Edit profile",
     add: "Add friend",
-    requested: "Requested",
-    accept: "Accept request",
+    view: "View profile",
     message: "Message",
     edit: "Edit profile",
     settings: "Settings",
     remove: "Remove friend",
     block: "Block",
-    signOut: "Sign out",
   },
   bestFriends: "Best friends",
-  confirmRemove: "Remove {{name}} from your friends?",
-  confirmBlock: "Block {{name}}? You won't see each other anymore.",
 } as const;

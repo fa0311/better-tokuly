@@ -1,8 +1,11 @@
 import type { common, identity } from "@tokuly/api";
-import type { ComponentType } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
+import type { MenuAction } from "#/components/ui/menu";
+import { useTranslation } from "#/lib/use-translation";
 
 /**
- * Profile sections: what a feature shows on a person's profile (`/u/<handle>`).
+ * Profile sections: what a feature shows on a person's profile (`/u/<handle>`,
+ * laid out by `ProfileLayout` of `#/components/profile`).
  *
  * A feature default-exports its sections from `src/features/<area>/profile.tsx`
  * and the profile screen places them by `slot` and `order`:
@@ -11,30 +14,55 @@ import type { ComponentType } from "react";
  *     { id: "plans", slot: "card", order: 10, Component: ({ profile, user, isSelf }) => (
  *         <ProfilePlans cards={profile.cards} user={user} isSelf={isSelf} />
  *       ) },
+ *     { id: "ask", slot: "link", order: 10, Component: AskLink },        // a <ProfileLink>
+ *     { id: "notes-add-to-list", slot: "menu", order: 10, label: "notelists:profile.addToList",
+ *       icon: <ListPlus />, shown: ({ isSelf }) => !isSelf, Dialog: AddToListDialog },
  *   ] satisfies ProfileSection[];
  *
  * A component that has nothing to show for this person renders nothing. One
- * that does brings its own distance to what is above it (`mt-5`), except in
- * the `action` and `stat` slots, whose rows space their items.
+ * in the `status` or `card` slot brings its own distance to what is above it
+ * (`mt-4`, `mt-5`); the rows of `stat`, `own` and `link` space their items.
+ *
+ * The page's main actions are the profile's own (メッセージ or ともだちになる,
+ * フォロー): a feature never adds a button beside them. What one can do about
+ * the person goes in the more menu (`menu`); a page of the feature about the
+ * person is a `link`.
  */
-export interface ProfileSection {
+export type ProfileSection = ProfileComponentSection | ProfileMenuSection;
+
+interface SectionBase {
   /** Unique across the app: the area's name, or `<area>-<what>`. */
   id: string;
-  slot: ProfileSlot;
   /** Position inside the slot, ascending. Leave gaps (10, 20, …). */
   order: number;
+}
+
+export interface ProfileComponentSection extends SectionBase {
+  slot: ProfileSlot;
   Component: ComponentType<ProfileSectionProps>;
+}
+
+/** An entry of the profile's more menu, and the dialog it opens. */
+export interface ProfileMenuSection extends SectionBase {
+  slot: "menu";
+  /** The key of the entry's words, with its namespace: `"notelists:profile.addToList"`. */
+  label: string;
+  icon: ReactNode;
+  /** Whether the entry is offered for this profile (default: always). */
+  shown?(props: ProfileSectionProps): boolean;
+  Dialog: ComponentType<ProfileSectionProps & { open: boolean; onOpenChange(open: boolean): void }>;
 }
 
 /**
  * Where a section goes, top to bottom:
- * - `status`: right under the bio — what the person is doing now (studying, in class);
- * - `action`: a button in the row of actions (message, add friend, …);
- * - `card`: cards between the actions and the numbers (free now, countdowns, highlights);
- * - `stat`: one or more cells of the numbers card (`<ProfileStat>`);
+ * - `status`: right under the header: what the person is doing now (studying, in class, a level);
+ * - `stat`: a `ProfileCount` among the header's numbers, which everyone sees;
+ * - `link`: a `ProfileLink` to the feature's page about the person, in the one row of them;
+ * - `own`: a `ProfileCount` of the owner's own block (`ProfileOwnerOnly`), never shown to others;
+ * - `card`: cards under them (free now, countdowns, highlights, the プロフ帳);
  * - `content`: the long lists at the bottom (answers, notes). Not shown for a blocked person.
  */
-export type ProfileSlot = "status" | "action" | "card" | "stat" | "content";
+export type ProfileSlot = "status" | "stat" | "link" | "own" | "card" | "content";
 
 export interface ProfileSectionProps {
   profile: identity.Profile;
@@ -53,9 +81,12 @@ const SECTIONS: ProfileSection[] = Object.values(modules)
   .flatMap((module) => module.default)
   .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 
+const MENU = SECTIONS.filter((section): section is ProfileMenuSection => section.slot === "menu");
+const MENU_NAMESPACES = [...new Set(MENU.map((entry) => entry.label.split(":")[0] ?? "common"))];
+
 /** The sections of one slot, in order. */
-export function profileSections(slot: ProfileSlot): ProfileSection[] {
-  return SECTIONS.filter((section) => section.slot === slot);
+export function profileSections(slot: ProfileSlot): ProfileComponentSection[] {
+  return SECTIONS.filter((section): section is ProfileComponentSection => section.slot === slot);
 }
 
 /** Every section of a slot, rendered for one profile. */
@@ -63,14 +94,30 @@ export function ProfileSlotView({ slot, ...props }: ProfileSectionProps & { slot
   return profileSections(slot).map((section) => <section.Component key={section.id} {...props} />);
 }
 
-/** One cell of the profile's numbers card. */
-export function ProfileStat({ value, label }: { value: number | string; label: string }) {
-  return (
-    <div>
-      <div className="text-xl font-black">
-        {typeof value === "number" ? value.toLocaleString() : value}
-      </div>
-      <div className="text-xs font-bold text-ink-faint">{label}</div>
-    </div>
-  );
+/**
+ * The features' entries of the more menu for one profile, and the dialogs
+ * they open: render `dialogs` once next to the menu.
+ */
+export function useProfileMenu(props: ProfileSectionProps): {
+  actions: MenuAction[];
+  dialogs: ReactNode;
+} {
+  const { t } = useTranslation(MENU_NAMESPACES);
+  const [open, setOpen] = useState<string>();
+  const entries = MENU.filter((entry) => entry.shown?.(props) ?? true);
+  return {
+    actions: entries.map((entry) => ({
+      label: t(entry.label),
+      icon: entry.icon,
+      onSelect: () => setOpen(entry.id),
+    })),
+    dialogs: entries.map((entry) => (
+      <entry.Dialog
+        key={entry.id}
+        {...props}
+        open={open === entry.id}
+        onOpenChange={(next) => setOpen(next ? entry.id : undefined)}
+      />
+    )),
+  };
 }

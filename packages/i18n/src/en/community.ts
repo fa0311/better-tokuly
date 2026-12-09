@@ -664,7 +664,7 @@ export default {
       inviteRevoked: "Revoked an invite",
     },
   },
-  profile: { title: "Communities" },
+  profile: { title: "Communities", members: "members" },
   errors: {
     NAME_INVALID: "The name needs 1-50 characters",
     HANDLE_INVALID: "A handle is 3-24 characters: a-z, 0-9, _ and -",

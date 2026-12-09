@@ -52,6 +52,7 @@ export default {
   creator: {
     title: "Creator",
     profile: "View profile",
+    profileLink: "Stamps",
     empty: "No published packs yet",
     notFound: "Creator not found",
   },

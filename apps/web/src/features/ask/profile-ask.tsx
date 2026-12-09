@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
+import { ProfileLink } from "#/components/profile";
 import { useTranslation } from "#/lib/use-translation";
 import { useAnswers, useBox } from "./api";
 import { SectionTitle } from "./parts";
@@ -9,11 +10,11 @@ import { QaCard } from "./qa-card";
 const PREVIEW = 3;
 
 /**
- * The profile's way into a question box: "質問する" on someone whose box is
- * open, "質問箱" on one's own profile. Renders nothing when there is no box
- * to go to.
+ * The profile's way into a question box, among its links: "質問する" on
+ * someone whose box is open, "質問箱" on one's own profile. Renders nothing
+ * when there is no box to go to.
  */
-export function ProfileAskButton({
+export function ProfileAskLink({
   user,
   isSelf,
 }: {
@@ -22,20 +23,23 @@ export function ProfileAskButton({
 }) {
   const { t } = useTranslation("ask");
   const { data: box } = useBox(isSelf ? undefined : user.id);
-  const className =
-    "pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-sun px-5 font-bold text-[#17122b]";
-  if (isSelf) {
+  if (isSelf)
     return (
-      <Link to="/ask" className={className}>
-        💌 {t("profile.myBox")}
-      </Link>
+      <ProfileLink
+        emoji="💌"
+        label={t("profile.myBox")}
+        link={{ to: "/ask" }}
+        testId="profile-ask"
+      />
     );
-  }
   if (!box?.open) return null;
   return (
-    <Link to="/ask/u/$handle" params={{ handle: user.handle }} className={className}>
-      💌 {t("profile.ask")}
-    </Link>
+    <ProfileLink
+      emoji="💌"
+      label={t("profile.ask")}
+      link={{ to: "/ask/u/$handle", params: { handle: user.handle } }}
+      testId="profile-ask"
+    />
   );
 }
 

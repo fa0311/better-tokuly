@@ -4,6 +4,7 @@ import type { notes } from "@tokuly/api";
 import { Globe, Lock, Paperclip, Plus } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
+import { ProfileLink } from "#/components/profile";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -114,13 +115,11 @@ export function ClipRow({ clip }: { clip: notes.Clip }) {
 export function ProfileClipsLink({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("clips");
   return (
-    <Link
-      to="/notes/clips"
-      search={isSelf ? {} : { user: user.handle }}
-      className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
-    >
-      <Paperclip className="size-4" />
-      {t("profileLink")}
-    </Link>
+    <ProfileLink
+      emoji="📎"
+      label={t("profileLink")}
+      link={{ to: "/notes/clips", search: isSelf ? {} : { user: user.handle } }}
+      testId="profile-link-clips"
+    />
   );
 }

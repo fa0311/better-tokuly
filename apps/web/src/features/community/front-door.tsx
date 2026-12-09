@@ -1,11 +1,9 @@
 import { Lock } from "lucide-react";
-import { Page } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { Facts, Rules } from "./about";
 import { NS } from "./api";
 import { useCurrentCommunity } from "./context";
-import { CommunityHeader } from "./header";
+import { CommunityProfile } from "./header";
 import { Notice } from "./parts";
 
 /**
@@ -16,8 +14,7 @@ export function FrontDoor() {
   const { t } = useTranslation(NS);
   const c = useCurrentCommunity();
   return (
-    <Page title={<EmojiText text={c.name} />} back="/communities">
-      <CommunityHeader community={c} />
+    <CommunityProfile community={c}>
       <Notice icon={<Lock />} className="mt-4">
         {t("frontDoor.membersOnly")}
       </Notice>
@@ -35,6 +32,6 @@ export function FrontDoor() {
         <Rules community={c} />
         <Facts community={c} />
       </div>
-    </Page>
+    </CommunityProfile>
   );
 }
