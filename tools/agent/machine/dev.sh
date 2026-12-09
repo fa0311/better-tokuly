@@ -5,6 +5,8 @@ set -euo pipefail
 REPO=${TOKULY_REPO:-$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)}
 RUN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run; LOGS=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs
 BIN=${TOKULY_BIN:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main/debug/tokuly}; [ -x "$BIN" ] || BIN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/tokuly-dev-api
+# Where the web servers fetch media from: the object store infra.sh runs, on whatever port it has here.
+MEDIA_URL=$("$REPO/tools/dev/infra.sh" env | sed -n 's/^export TOKULY_S3_ENDPOINT="\(.*\)"$/\1/p')/tokuly-media
 # The addresses the API at port $1 hands browsers, for the web server's Content-Security-Policy.
 browser_addresses() {
   eval "$("$REPO/tools/dev/infra.sh" env | grep -E 'TOKULY_(S3_PUBLIC_ENDPOINT|LIVEKIT_PUBLIC_URL|LIVE_(WHIP|WHEP|HLS|PLAYBACK)_URL)=')"
@@ -89,7 +91,7 @@ case "${1:-}" in
     stop_one web
     cd "$REPO/apps/web"; browser_addresses 58081
     TOKULY_DEV_API_URL=http://127.0.0.1:58081 TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
-      TOKULY_DEV_MEDIA_URL=http://127.0.0.1:59000/tokuly-media \
+      TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
       nohup pnpm exec vite dev --port 53000 --host 127.0.0.1 >"$LOGS/web.log" 2>&1 & echo $! >"$RUN/web.pid" ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event
@@ -126,7 +128,7 @@ case "${1:-}" in
     stop_one "web-$name"
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
     TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
-      TOKULY_DEV_MEDIA_URL=http://127.0.0.1:59000/tokuly-media \
+      TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
       nohup pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 >"$LOGS/web-$name.log" 2>&1 & echo $! >"$RUN/web-$name.pid" ;;
   web-build-here)
     # A production build of the checkout you are in, served as CI's browser tests use it. Run the
@@ -138,7 +140,7 @@ case "${1:-}" in
     stop_one "web-$name"
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
     export TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
-      TOKULY_DEV_MEDIA_URL=http://127.0.0.1:59000/tokuly-media
+      TOKULY_DEV_MEDIA_URL=$MEDIA_URL
     # The shared API links images on its public URL, the shared web's origin: this server's
     # Content-Security-Policy has to allow it. A pair's API (`api-here`) links them on this origin.
     if [ "$api" = 58081 ]; then export TOKULY_MEDIA_URL=http://localhost:53000/media; fi
