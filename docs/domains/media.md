@@ -44,6 +44,20 @@ pictures and videos as media assets.
   video. On top, an account has a daily budget of transcoded minutes
   (`DAILY_TRANSCODE_LIMIT_EXCEEDED`); media the server makes itself (live
   archives, clips) is not booked.
+- **Video encoding** is decided in one module (`crates/media/src/process/encode.rs`) for every video the
+  server encodes: the ladder of an upload, its AV1 rendition, the cut of a live clip. At its start the worker
+  tries the hardware encoders its ffmpeg lists with a trial encode (NVENC, then Quick Sync, then VAAPI) and
+  uses the first that works; without one, or with `TOKULY_MEDIA_VIDEO_ENCODER=cpu`, libx264 encodes. The
+  output is the same either way: the same rungs, H.264 High, a keyframe on every segment boundary.
+  **Where a hardware encoder works, an encode waits for the GPU and never moves to the CPU because the GPU is
+  busy**: encodes take the card's encode sessions (`TOKULY_MEDIA_GPU_ENCODE_SESSIONS`, one per rung) in the
+  order the worker hands out jobs, and the asset stays `PROCESSING` meanwhile; a session that does not open
+  because the card is at its limit or out of memory is waited for and tried again; an encode that fails in the
+  middle is tried again on the GPU as long as the trial encode still works. Only when the trial fails too has
+  the encoder stopped working: the process then encodes with libx264 until it is restarted and says so once,
+  as an error in the log and in `tokuly.media.video_encoder`. The CPU otherwise encodes only what the card
+  cannot: AV1 on a card without an AV1 encoder (libsvtav1), and frames wider than 4096 or smaller than
+  146 × 50. ([Hardware](../operate/hardware.md#video-encoding) has the setup and the metrics.)
 - Processing failures are retried a few times for infrastructure errors, then
   the asset fails with `PROCESSING_FAILED`; a rejected input fails at once.
 
@@ -220,7 +234,8 @@ purging twice is harmless).
 `TOKULY_MEDIA_*`: size limits by kind of upload, multipart thresholds, upload
 and unattached lifetimes (`TOKULY_MEDIA_UNATTACHED_TTL_HOURS=0` switches
 collection off), per-account quotas, job concurrency, per-account transcode
-concurrency and daily minutes, the x264 preset, AV1, the longest long-form
+concurrency and daily minutes, the video encoder (`TOKULY_MEDIA_VIDEO_ENCODER`: `auto` or `cpu`), the GPU's
+encode sessions and the VAAPI device, the x264 preset, AV1, the longest long-form
 video, ffmpeg paths and scratch space, and where the cut-out runs
 (`TOKULY_MEDIA_CUTOUT_DEVICE`: `gpu`, `cpu` or `off`), its ONNX Runtime library
 and the directory of its weights. Defaults are in `tokuly.example.toml`.

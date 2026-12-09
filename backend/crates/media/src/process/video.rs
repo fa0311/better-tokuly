@@ -199,7 +199,7 @@ impl Media {
         // ── transcode ──
         let h264_end = if self.cfg.av1 { (stage::FETCHED + stage::TRANSCODED) / 2 } else { stage::TRANSCODED };
         let ladder_stage = Stage { progress, duration, from: stage::FETCHED, to: h264_end };
-        self.ffmpeg.encode_ladder(&source, &rungs, &self.cfg.x264_preset, &hls_dir, ladder_stage, timeout).await?;
+        self.ffmpeg.encode_ladder(&source, &rungs, &hls_dir, ladder_stage, timeout).await?;
         let mut renditions = Vec::with_capacity(rungs.len() + 1);
         for rung in &rungs {
             renditions.push(self.measure_rendition(&hls_dir, &rung.name, "h264").await?);

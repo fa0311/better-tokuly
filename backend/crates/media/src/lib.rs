@@ -52,13 +52,14 @@ mod store;
 pub mod testing;
 mod upload;
 
-pub use config::MediaConfig;
+pub use config::{MediaConfig, VideoEncoder};
 pub use ingest::create_asset_from_file;
 pub use janitor::Sweep;
 pub use lifecycle::{JOB_PROCESS, JOB_TRANSCODE, ProcessJob};
 pub use link_preview::link_preview;
 pub use process::{
     ProcessError, ProcessResult,
+    encode::{EncodeSettings, Hardware, VideoEncoders},
     ffmpeg::{self, Ffmpeg},
 };
 
@@ -102,7 +103,12 @@ impl Media {
         let policy = Policy { allow_loopback: cfg.link_preview_allow_loopback };
         let previews = Previews::new(policy, core.cfg.public_url())?;
         let streams = remote_av::Streams::new(policy)?;
-        let ffmpeg = Arc::new(Ffmpeg::new(cfg.ffmpeg_path.clone(), cfg.ffprobe_path.clone(), cfg.ffmpeg_threads));
+        let ffmpeg = Arc::new(Ffmpeg::new(
+            cfg.ffmpeg_path.clone(),
+            cfg.ffprobe_path.clone(),
+            cfg.ffmpeg_threads,
+            cfg.encode_settings(),
+        ));
         core.exporters.register(Arc::new(MediaExport { core: core.clone() }));
         let originals = store::OriginalStore::new(&core.cfg);
         let cutout = cutout::Cutout::new(&cfg, core.cfg.model_policy());
@@ -159,6 +165,11 @@ impl Media {
     /// Starts the processing workers, the janitor and the account-deletion
     /// consumer. Call once, in worker processes.
     pub fn spawn_workers(&self) {
+        // Which encoder encodes video is found out now, by trial encodes, and logged once.
+        let ffmpeg = self.ffmpeg.clone();
+        tokio::spawn(async move {
+            ffmpeg.video_encoders().await;
+        });
         self.spawn_job_worker(JOB_PROCESS, self.cfg.image_concurrency, false);
         self.spawn_job_worker(JOB_TRANSCODE, self.cfg.video_concurrency, true);
 

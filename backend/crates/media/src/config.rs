@@ -81,7 +81,22 @@ pub struct MediaConfig {
     /// Threads each ffmpeg process may use; 0 lets ffmpeg decide (all cores).
     #[arg(long, env = "TOKULY_MEDIA_FFMPEG_THREADS", default_value_t = 0)]
     pub ffmpeg_threads: u32,
-    /// x264 speed/quality preset for the HLS ladder.
+    /// What encodes video: `auto` uses the GPU when a hardware encoder is
+    /// listed by ffmpeg and a trial encode proves it usable (NVENC first,
+    /// then Quick Sync, then VAAPI) and libx264 otherwise; `cpu` forces
+    /// libx264 (and libsvtav1 for AV1).
+    #[arg(long, env = "TOKULY_MEDIA_VIDEO_ENCODER", value_enum, default_value_t = VideoEncoder::Auto)]
+    pub video_encoder: VideoEncoder,
+    /// Encode sessions open on the GPU at a time, each rung of a ladder
+    /// being one: further encodes wait their turn. Consumer NVIDIA drivers
+    /// refuse more than 8 in all (5 before 2024, 3 before 2023); lower it
+    /// when other programs encode on the same card.
+    #[arg(long, env = "TOKULY_MEDIA_GPU_ENCODE_SESSIONS", default_value_t = 8)]
+    pub gpu_encode_sessions: usize,
+    /// The render node VAAPI encodes on (Intel and AMD).
+    #[arg(long, env = "TOKULY_MEDIA_VAAPI_DEVICE", default_value = "/dev/dri/renderD128")]
+    pub vaapi_device: PathBuf,
+    /// x264 speed/quality preset for the HLS ladder, when the CPU encodes.
     #[arg(long, env = "TOKULY_MEDIA_X264_PRESET", default_value = "veryfast")]
     pub x264_preset: String,
     /// Adds an AV1 rendition of the top rung (smaller files, slower encode).
@@ -136,6 +151,15 @@ pub struct MediaConfig {
     pub link_preview_allow_loopback: bool,
 }
 
+/// What encodes video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum VideoEncoder {
+    /// A hardware encoder when one is usable, the CPU otherwise.
+    Auto,
+    /// The CPU, whatever the machine has.
+    Cpu,
+}
+
 /// Where the cut-out runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum CutoutDevice {
@@ -170,6 +194,10 @@ impl Default for MediaConfig {
             image_concurrency: 4,
             video_concurrency: 1,
             ffmpeg_threads: 0,
+            // Not the command line's `auto`: tests and tools encode the same on every machine.
+            video_encoder: VideoEncoder::Cpu,
+            gpu_encode_sessions: 8,
+            vaapi_device: PathBuf::from("/dev/dri/renderD128"),
             x264_preset: "veryfast".to_owned(),
             av1: false,
             max_video_hours: 3,
@@ -196,6 +224,7 @@ impl MediaConfig {
         );
         anyhow::ensure!(self.multipart_threshold_mb >= 1, "TOKULY_MEDIA_MULTIPART_THRESHOLD_MB must be at least 1");
         anyhow::ensure!(self.upload_ttl_hours >= 1, "TOKULY_MEDIA_UPLOAD_TTL_HOURS must be at least 1");
+        anyhow::ensure!(self.gpu_encode_sessions >= 1, "TOKULY_MEDIA_GPU_ENCODE_SESSIONS must be at least 1");
         anyhow::ensure!(self.max_video_hours >= 1, "TOKULY_MEDIA_MAX_VIDEO_HOURS must be at least 1");
         anyhow::ensure!(self.transcodes_per_account >= 1, "TOKULY_MEDIA_TRANSCODES_PER_ACCOUNT must be at least 1");
         anyhow::ensure!(
@@ -207,6 +236,16 @@ impl MediaConfig {
             "TOKULY_MEDIA_UNATTACHED_TTL_HOURS cannot be negative (0 disables collection)"
         );
         Ok(())
+    }
+
+    /// What the encoding module needs of these settings.
+    pub fn encode_settings(&self) -> crate::process::encode::EncodeSettings {
+        crate::process::encode::EncodeSettings {
+            encoder: self.video_encoder,
+            gpu_sessions: self.gpu_encode_sessions,
+            vaapi_device: self.vaapi_device.to_string_lossy().into_owned(),
+            x264_preset: self.x264_preset.clone(),
+        }
     }
 
     pub fn multipart_threshold_bytes(&self) -> i64 {
@@ -315,8 +354,13 @@ mod tests {
             media: MediaConfig,
         }
         let parsed = <Cli as clap::Parser>::parse_from(["test"]).media;
-        // The one difference: a server cuts out on the GPU unless told otherwise; tests never load the model.
-        let expected = MediaConfig { cutout_device: CutoutDevice::Gpu, ..MediaConfig::default() };
+        // The two differences: a server cuts out and encodes on the GPU unless told otherwise;
+        // tests never load the model and encode the same on every machine.
+        let expected = MediaConfig {
+            cutout_device: CutoutDevice::Gpu,
+            video_encoder: VideoEncoder::Auto,
+            ..MediaConfig::default()
+        };
         assert_eq!(format!("{parsed:?}"), format!("{expected:?}"));
         parsed.validate().unwrap();
     }

@@ -2,10 +2,16 @@
 
 ## FFmpeg
 
-The published `backend` image carries FFmpeg for video conversion, as a separate program: the
-[static-ffmpeg](https://github.com/wader/static-ffmpeg) build, which is **GPL-3.0-or-later**. Tokuly's own code stays
-MIT, but redistributing the image brings the GPL's terms for the FFmpeg part: ship the licence text and say where the
-source is (the static-ffmpeg repository and [ffmpeg.org](https://ffmpeg.org/download.html)).
+The published `backend` image carries FFmpeg for video conversion, as a separate program: a
+[BtbN FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) GPL build (the version and checksum are pinned in
+`infra/docker/backend.Dockerfile`), which is **GPL-3.0-or-later**. Tokuly's own code stays
+MIT, but redistributing the image brings the GPL's terms for the FFmpeg part: ship the licence text (in the image:
+`/usr/share/doc/tokuly/FFMPEG-LICENSE.txt`) and say where the source is (the FFmpeg-Builds repository, which
+names the sources of every library it links, and [ffmpeg.org](https://ffmpeg.org/download.html)).
+
+The image also carries the VA-API drivers of Debian (`mesa-va-drivers`; on amd64 `intel-media-va-driver` and
+`libmfx-gen1.2`), which video encoding on an Intel or AMD GPU uses; their licences are in `/usr/share/doc/` of the
+image.
 
 ## Rust crates
 

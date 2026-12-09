@@ -58,11 +58,45 @@ model ([BiRefNet](https://github.com/ZhengPeng7/BiRefNet), run by ONNX Runtime) 
    run `docker compose up -d`.
 
 [`compose.gpu.yaml`](../../compose.gpu.yaml) reserves the GPU for the API and raises its memory limit for the model and
-CUDA. The `backend` image carries ONNX Runtime and the CUDA libraries; the model weights are downloaded on first use,
+CUDA, and reserves it for the worker, which encodes video on it ([below](#video-encoding)). The `backend` image carries ONNX Runtime and the CUDA libraries; the model weights are downloaded on first use,
 checked against a pinned SHA-256 and kept in the `stamp-models` volume.
 
 `TOKULY_MEDIA_CUTOUT_DEVICE` is `gpu`, `cpu` or `off`. Without a GPU the editor cuts by colour; `cpu` runs a lighter model
 at tens of seconds and several GB of memory per photo, for servers that can spare them.
+
+### Video encoding
+
+The worker encodes video (uploads of every kind, live clips) on the GPU when it has one, and with libx264 on the
+CPU otherwise. Nothing is configured: when the worker starts it tries the hardware encoders of its ffmpeg with a
+short trial encode, uses the first that works (NVIDIA NVENC, then Intel Quick Sync, then VAAPI on Intel or AMD) and
+logs the choice once (`video encoder chosen`, with what was ruled out and why). Decoding and scaling stay on the CPU:
+the card's scaler makes visibly rougher small renditions, and the encoder is what takes the time.
+
+- **NVIDIA**: `compose.gpu.yaml`, as above.
+- **Intel or AMD**: add [`compose.vaapi.yaml`](../../compose.vaapi.yaml) to `COMPOSE_FILE` and set
+  `TOKULY_RENDER_GID` in `.env` to the group of the render node (`stat -c %g /dev/dri/renderD128`). Another node
+  is named with `TOKULY_MEDIA_VAAPI_DEVICE`. Encoding on these was written from ffmpeg's documentation and has
+  not run on such a card yet: the trial encode decides, and the log says what it found.
+- **No GPU, or not wanted**: nothing to do; `TOKULY_MEDIA_VIDEO_ENCODER=cpu` forces libx264 on a machine that
+  has one.
+
+A card opens a limited number of encode sessions at a time, and every rung of a video is one. Encodes take theirs
+from `TOKULY_MEDIA_GPU_ENCODE_SESSIONS` (default 8, what consumer NVIDIA drivers allow since 2024; 5 before, 3
+before 2023) and wait their turn when none is free: they are not moved to the CPU, and the upload shows as
+processing until its turn came. Lower the number when other programs encode on the same card. A video with more
+rungs than sessions is encoded in several passes. AV1 (`TOKULY_MEDIA_AV1`) is encoded on the card only where it
+has an AV1 encoder (NVIDIA RTX 40 and later, Intel Arc), and by libsvtav1 otherwise.
+
+Should the encoder stop working while the server runs (a driver update without a restart of the containers), the
+worker switches to libx264 until it is restarted and logs one error
+(`the hardware video encoder stopped working`).
+
+| Metric | Says |
+|---|---|
+| `tokuly.media.video_encoder` | which encoder is in use, by `codec` (`h264`, `av1`): `encoder` is `nvenc`, `qsv`, `vaapi` or `cpu` |
+| `tokuly.media.gpu_encode.waiting` | encodes waiting for a session on the GPU now |
+| `tokuly.media.gpu_encode.wait_duration` | how long encodes waited for one |
+| `tokuly.media.video_encodes` | hardware encodes by `outcome`: `ok`, `retried` (succeeded after waiting or another try), `failed` |
 
 ### What stays in GPU memory
 
