@@ -12,7 +12,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { EyeOff, ImagePlus, Lock, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
+import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
@@ -305,33 +305,17 @@ export function PostAuthor({
       </div>
     );
   }
-  const name = author?.deleted
-    ? t("post.deletedUser")
-    : author?.displayName || author?.handle || t("post.deletedUser");
-  const body = (
-    <>
-      <Avatar user={author} size={size === "sm" ? "sm" : "md"} />
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <UserFace user={author} besideName size={size === "sm" ? "sm" : "md"} />
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate font-bold">
-            <EmojiText text={name} />
-          </span>
+          <UserName user={author} className="font-bold" />
           {badges}
         </div>
         {meta}
       </div>
-    </>
-  );
-  return author && !author.deleted && author.handle ? (
-    <Link
-      to="/u/$handle"
-      params={{ handle: author.handle }}
-      className="flex min-w-0 items-center gap-2.5"
-    >
-      {body}
-    </Link>
-  ) : (
-    <div className="flex min-w-0 items-center gap-2.5">{body}</div>
+    </div>
   );
 }
 
@@ -350,14 +334,9 @@ export function PostBody({
     <p className={cn("whitespace-pre-wrap break-words leading-relaxed", className)}>
       {splitMentions(body, mentions).map((part, index) =>
         part.handle ? (
-          <Link
-            key={index}
-            to="/u/$handle"
-            params={{ handle: part.handle }}
-            className="font-bold text-brand"
-          >
+          <UserLink key={index} user={{ handle: part.handle }} className="font-bold text-brand">
             {part.text}
-          </Link>
+          </UserLink>
         ) : (
           <EmojiText key={index} text={part.text} />
         ),

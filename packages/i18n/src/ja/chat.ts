@@ -140,7 +140,6 @@ export default {
   people: {
     you: "あなた",
     someone: "だれか",
-    deleted: "退会したユーザー",
     separator: "、",
     andMore: "{{names}} ほか{{count}}人",
   },
@@ -510,7 +509,6 @@ export default {
     defaultNote: "いまは年齢にあわせた初期設定だよ",
   },
   bot: {
-    badge: "Bot",
     talk: "Tokuly Bot に話しかける",
     talkLead: "なんでも聞いてみて！AIが答えてくれるよ🤖",
     title: "Tokuly Bot",

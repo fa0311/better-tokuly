@@ -4,13 +4,13 @@ import { friendQueries } from "@tokuly/core/friends";
 import { Check, GripVertical, ImagePlus, Search } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
 import { charCount, type Upload, UploadTile, useUploads } from "#/features/notes";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -274,7 +274,7 @@ function FriendPicker({
                 >
                   <Avatar user={friend.user} size="sm" />
                   <span className="min-w-0 flex-1 truncate font-bold">
-                    <EmojiText text={friend.user.displayName} />
+                    <UserName user={friend.user} link={false} />
                   </span>
                   <span
                     className={cn(

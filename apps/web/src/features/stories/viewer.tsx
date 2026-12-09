@@ -1,6 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { common, type notes, toMillis } from "@tokuly/api";
 import { reelStart, type StorySegment, storySegments } from "@tokuly/core/stories";
 import {
@@ -26,6 +25,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -450,23 +450,30 @@ export function StoryViewer({
               </div>
               <div className="pointer-events-auto mt-2.5 flex items-center gap-2.5">
                 {reel.user && (
-                  <Link
-                    to="/u/$handle"
-                    params={{ handle: reel.user.handle }}
+                  <UserLink
+                    user={reel.user}
                     onClick={close}
                     className="flex min-w-0 flex-1 items-center gap-2.5"
                   >
                     <Avatar user={reel.user} size="sm" />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-black">
-                        {reel.highlight ? reel.highlight.title : reel.user.displayName}
+                        {reel.highlight ? (
+                          reel.highlight.title
+                        ) : (
+                          <UserName user={reel.user} link={false} />
+                        )}
                       </span>
                       <span className="block truncate text-xs text-white/75">
-                        {reel.highlight ? reel.user.displayName : `@${reel.user.handle}`} ·{" "}
-                        {compactAge(toMillis(story.createdAt))}
+                        {reel.highlight ? (
+                          <UserName user={reel.user} link={false} />
+                        ) : (
+                          `@${reel.user.handle}`
+                        )}{" "}
+                        · {compactAge(toMillis(story.createdAt))}
                       </span>
                     </span>
-                  </Link>
+                  </UserLink>
                 )}
                 {segmentIsVideo && (
                   <button

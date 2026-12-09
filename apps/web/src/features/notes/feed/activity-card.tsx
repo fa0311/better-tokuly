@@ -1,10 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import { common, feed, toMillis } from "@tokuly/api";
 import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
+import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import type { Subject } from "#/features/engagement";
 import {
   BookmarkButton,
@@ -65,22 +64,10 @@ function CardHeader({ activity, trailing }: { activity: feed.Activity; trailing?
   const actor = activity.actor;
   return (
     <div className="flex items-center gap-2.5">
-      {actor && (
-        <Link to="/u/$handle" params={{ handle: actor.handle }} aria-label={actor.displayName}>
-          <Avatar user={actor} size="sm" />
-        </Link>
-      )}
+      {actor && <UserFace user={actor} besideName size="sm" />}
       <div className="min-w-0 flex-1">
         <p className="flex items-baseline gap-1.5">
-          {actor && (
-            <Link
-              to="/u/$handle"
-              params={{ handle: actor.handle }}
-              className="truncate text-sm font-black hover:underline"
-            >
-              <EmojiText text={actor.displayName} />
-            </Link>
-          )}
+          {actor && <UserName user={actor} className="text-sm font-black" />}
           <span className="shrink-0 text-xs text-ink-faint">
             {noteAge(toMillis(activity.occurredAt), i18n.language)}
           </span>
@@ -142,13 +129,12 @@ function FeedNote({ card, activity }: { card: feed.ActivityCard; activity: feed.
     <div>
       <NoteCard note={note.data} />
       {card.count > 1 && activity.actor && (
-        <Link
-          to="/u/$handle"
-          params={{ handle: activity.actor.handle }}
+        <UserLink
+          user={activity.actor}
           className="mt-1 ml-4 inline-block text-xs font-black text-brand hover:underline"
         >
-          {t("feed.moreNotes", { name: activity.actor.displayName, count: card.count - 1 })}
-        </Link>
+          {t("feed.moreNotes", { name: nameOf({ user: activity.actor }), count: card.count - 1 })}
+        </UserLink>
       )}
     </div>
   );

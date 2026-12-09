@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
 import { Globe, Lock, Paperclip, Plus } from "lucide-react";
 import { useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -33,7 +34,7 @@ export function ClipsScreen({ handle }: { handle?: string }) {
   const rows = clips.data?.pages.flatMap((page) => page.clips) ?? [];
   const title = own
     ? t("mine")
-    : t("userTitle", { name: owner.data?.displayName || owner.data?.handle || handle });
+    : t("userTitle", { name: owner.data ? nameOf({ user: owner.data }) : handle });
 
   return (
     <Page

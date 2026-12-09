@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -685,7 +686,7 @@ function ReplyItem({
                 <span className="font-bold">
                   {quoted.pseudonym
                     ? pseudonymName(quoted.pseudonym, i18n.language)
-                    : quoted.author?.displayName || quoted.author?.handle}
+                    : nameOf({ user: quoted.author })}
                 </span>{" "}
                 <EmojiText text={quoted.excerpt} />
               </>

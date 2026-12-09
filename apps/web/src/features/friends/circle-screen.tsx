@@ -10,6 +10,7 @@ import { BellOff, Check, Pencil, Plus, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -19,7 +20,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { CircleBadge, useCircleName } from "./circles-screen";
 import { circleClient, circleKeys } from "./follow-data";
-import { RowsSkeleton, SearchInput, Tag, UserRow } from "./parts";
+import { RowsSkeleton, SearchInput, Tag } from "./parts";
 
 const NS = { namespace: "circles" };
 
@@ -143,26 +144,26 @@ export function CircleScreen({ circleId }: { circleId: string }) {
                     member.user && (
                       <UserRow
                         key={member.user.id}
-                        testId="circle-member"
+                        data-testid="circle-member"
                         user={member.user}
-                        subtitle={
+                        note={
                           <span className="flex items-center gap-1.5">
                             <span className="truncate">@{member.user.handle}</span>
                             <TieTags friend={member.friend} follower={member.follower} />
                           </span>
                         }
-                        trailing={
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={t("removeMember", { name: member.user.displayName })}
-                            disabled={remove.isPending}
-                            onClick={() => remove.mutate(member.user!.id)}
-                          >
-                            <X className="size-4" />
-                          </Button>
-                        }
-                      />
+                        className="rounded-2xl px-3 py-2.5"
+                      >
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t("removeMember", { name: member.user.displayName })}
+                          disabled={remove.isPending}
+                          onClick={() => remove.mutate(member.user!.id)}
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      </UserRow>
                     ),
                 )}
                 <LoadMore query={members} />
@@ -260,31 +261,31 @@ function Candidates({ circleId }: { circleId: string }) {
               candidate.user && (
                 <UserRow
                   key={candidate.user.id}
-                  testId="circle-candidate"
+                  data-testid="circle-candidate"
                   user={candidate.user}
-                  subtitle={
+                  note={
                     <span className="flex items-center gap-1.5">
                       <TieTags friend={candidate.friend} follower={candidate.follower} />
                     </span>
                   }
-                  trailing={
-                    candidate.member ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
-                        <Check className="size-3.5" aria-hidden />
-                        {t("added")}
-                      </span>
-                    ) : (
-                      <Button
-                        size="sm"
-                        icon={<Plus className="size-4" />}
-                        disabled={add.isPending}
-                        onClick={() => add.mutate(candidate.user!.id)}
-                      >
-                        {t("addOne")}
-                      </Button>
-                    )
-                  }
-                />
+                  className="rounded-2xl px-3 py-2.5"
+                >
+                  candidate.member ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
+                    <Check className="size-3.5" aria-hidden />
+                    {t("added")}
+                  </span>
+                  ) : (
+                  <Button
+                    size="sm"
+                    icon={<Plus className="size-4" />}
+                    disabled={add.isPending}
+                    onClick={() => add.mutate(candidate.user!.id)}
+                  >
+                    {t("addOne")}
+                  </Button>
+                  )
+                </UserRow>
               ),
           )}
           <LoadMore query={candidates} />

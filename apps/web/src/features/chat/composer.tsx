@@ -28,6 +28,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmojiPicker, EmojiSuggestBar } from "#/features/emoji";
@@ -48,7 +49,7 @@ import { useMembers } from "./members";
 import { useMessageActions } from "./messages";
 import { send } from "./outbox";
 import { useHover } from "./parts";
-import { displayName } from "./people";
+
 import { contentText } from "./preview";
 import { canRecord } from "./recorder";
 import { mentionAt, playTime } from "./text";
@@ -427,7 +428,7 @@ export function Composer({
               )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-bold">
-                  {choice.user ? displayName(choice.user) : t("composer.everyone")}
+                  {choice.user ? nameOf({ user: choice.user }) : t("composer.everyone")}
                 </span>
                 <span className="block truncate text-xs text-ink-soft">@{choice.handle}</span>
               </span>
@@ -450,7 +451,7 @@ export function Composer({
             <p className="truncate font-black text-brand">
               {editing
                 ? t("composer.editing")
-                : t("composer.replyingTo", { name: displayName(replyTo?.sender) })}
+                : t("composer.replyingTo", { name: nameOf({ user: replyTo?.sender }) })}
             </p>
             <p className="truncate text-ink-soft">{contentText(editing ?? replyTo!, me.id)}</p>
           </div>

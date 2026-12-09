@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -33,7 +33,6 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { openDirectChat } from "#/features/chat";
-import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -263,16 +262,14 @@ function MemberRow({
     );
   }
 
-  const name = user?.displayName || user?.handle || "";
+  const name = nameOf({ user });
   return (
     <>
       <ListRow
-        leading={<Avatar user={user} />}
+        leading={<UserFace user={user} besideName />}
         title={
           <span className="flex items-center gap-1.5">
-            <span className="truncate">
-              <EmojiText text={name} />
-            </span>
+            <UserName user={user} />
             <RoleChip role={member.role} />
             {timedOut && (
               <Chip className="bg-sun text-[#17122b]">

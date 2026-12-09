@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { common, type media, type notes, toMillis } from "@tokuly/api";
 import { EyeOff, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
+import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { ReactionChips, useOpenPath, useSubjectTopic } from "#/features/engagement";
@@ -99,18 +100,7 @@ export function NoteCard({
 
   const names = author && (
     <span className={cn("flex min-w-0 gap-x-1.5", focus ? "flex-col" : "items-baseline")}>
-      <Link
-        to="/u/$handle"
-        params={{ handle: author.handle }}
-        className={cn("truncate font-black hover:underline", !focus && "max-w-[62%] shrink-0")}
-      >
-        <EmojiText text={author.displayName} />
-        {author.verified && (
-          <span className="ml-1" role="img" aria-label={t("card.verified")}>
-            ✅
-          </span>
-        )}
-      </Link>
+      <UserName user={author} className={cn("font-black", !focus && "max-w-[62%] shrink-0")} />
       {/* When space is short the handle gives way before the name does. */}
       <span className="min-w-0 truncate text-sm text-ink-faint">@{author.handle}</span>
     </span>
@@ -143,13 +133,9 @@ export function NoteCard({
       {renote?.user && (
         <p className="mb-2 flex items-center gap-1.5 text-xs font-black text-success">
           <Repeat2 className="size-4 shrink-0" strokeWidth={3} />
-          <Link
-            to="/u/$handle"
-            params={{ handle: renote.user.handle }}
-            className="truncate hover:underline"
-          >
-            {t("card.renotedBy", { name: renote.user.displayName })}
-          </Link>
+          <UserLink user={renote.user} className="truncate hover:underline">
+            {t("card.renotedBy", { name: nameOf({ user: renote.user }) })}
+          </UserLink>
         </p>
       )}
       {showPinned && note.pinned && (
@@ -162,14 +148,12 @@ export function NoteCard({
 
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
         {author && (
-          <Link
-            to="/u/$handle"
-            params={{ handle: author.handle }}
-            aria-label={author.displayName}
+          <UserFace
+            user={author}
+            besideName
+            size="md"
             className={cn("self-start", focus && "row-span-1")}
-          >
-            <Avatar user={author} size="md" />
-          </Link>
+          />
         )}
         <div className="min-w-0">
           <header className="flex items-center gap-1.5">
@@ -407,9 +391,7 @@ export function QuoteEmbed({ quote, className }: { quote: notes.QuotedNote; clas
     >
       <div className="mb-1 flex items-center gap-1.5">
         <Avatar user={note.author} size="xs" />
-        <span className="truncate text-sm font-black">
-          <EmojiText text={note.author?.displayName ?? ""} />
-        </span>
+        <UserName user={note.author} link={false} className="text-sm font-black" />
         <span className="truncate text-xs text-ink-faint">@{note.author?.handle}</span>
         <span className="shrink-0 text-xs text-ink-faint">
           · {noteAge(toMillis(note.createdAt), i18n.language)}

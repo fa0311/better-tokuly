@@ -42,7 +42,6 @@ export default {
     renotedBy: "{{name}} renoted",
     pinned: "Pinned note",
     replyingTo: "Replying to",
-    verified: "Verified",
     deleted: "This note was deleted",
     sensitive: "This may be sensitive",
     reveal: "Show",

@@ -11,6 +11,7 @@ import { profileQuery } from "@tokuly/core/profile";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
@@ -21,7 +22,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { FollowButton } from "./follow-button";
 import { followClient, followKeys, refreshFollows } from "./follow-data";
-import { RowsSkeleton, SearchInput, Tag, UserRow } from "./parts";
+import { RowsSkeleton, SearchInput, Tag } from "./parts";
 
 /** The four lists of someone's follows, each at its own address under `/u/<handle>/`. */
 export type FollowListTab = "followers" | "following" | "mutuals" | "known-followers";
@@ -157,9 +158,9 @@ function FollowList({
               entry.user && (
                 <UserRow
                   key={entry.user.id}
-                  testId="follow-row"
+                  data-testid="follow-row"
                   user={entry.user}
-                  subtitle={
+                  note={
                     <span className="flex items-center gap-2">
                       <span className="truncate">@{entry.user.handle}</span>
                       {entry.relation?.followsYou && !entry.relation.self && (
@@ -168,24 +169,24 @@ function FollowList({
                       {entry.relation?.friends && <Tag>{t("tag.friend")}</Tag>}
                     </span>
                   }
-                  trailing={
-                    <span className="flex items-center gap-1.5">
-                      <FollowButton user={entry.user} relation={entry.relation} />
-                      {canRemove && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setRemoving(entry);
-                            setConfirmOpen(true);
-                          }}
-                        >
-                          {t("list.remove")}
-                        </Button>
-                      )}
-                    </span>
-                  }
-                />
+                  className="rounded-2xl px-3 py-2.5"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <FollowButton user={entry.user} relation={entry.relation} />
+                    {canRemove && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setRemoving(entry);
+                          setConfirmOpen(true);
+                        }}
+                      >
+                        {t("list.remove")}
+                      </Button>
+                    )}
+                  </span>
+                </UserRow>
               ),
           )}
           <LoadMore query={list} />

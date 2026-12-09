@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
 import { X } from "lucide-react";
 import { toast } from "sonner";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { FollowButton } from "./follow-button";
 import { followClient, followKeys } from "./follow-data";
-import { SectionTitle, Tag, UserRow } from "./parts";
+import { SectionTitle, Tag } from "./parts";
 
 /** The reasons this screen has words for; anything else (a future signal) is not shown. */
 const REASONS = [
@@ -56,23 +57,23 @@ export function FollowSuggestions() {
           suggestion.user && (
             <UserRow
               key={suggestion.user.id}
-              testId="follow-suggestion"
+              data-testid="follow-suggestion"
               user={suggestion.user}
-              subtitle={<Reasons suggestion={suggestion} />}
-              trailing={
-                <span className="flex items-center gap-1">
-                  <FollowButton user={suggestion.user} relation={suggestion.relation} />
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("suggestions.dismiss", { name: suggestion.user.displayName })}
-                    onClick={() => dismiss.mutate(suggestion.user!.id)}
-                  >
-                    <X className="size-4" />
-                  </Button>
-                </span>
-              }
-            />
+              note={<Reasons suggestion={suggestion} />}
+              className="rounded-2xl px-3 py-2.5"
+            >
+              <span className="flex items-center gap-1">
+                <FollowButton user={suggestion.user} relation={suggestion.relation} />
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t("suggestions.dismiss", { name: suggestion.user.displayName })}
+                  onClick={() => dismiss.mutate(suggestion.user!.id)}
+                >
+                  <X className="size-4" />
+                </Button>
+              </span>
+            </UserRow>
           ),
       )}
     </section>

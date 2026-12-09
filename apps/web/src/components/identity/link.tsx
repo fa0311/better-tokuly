@@ -9,6 +9,8 @@ export interface UserLinkProps extends IdentityProps {
   "aria-hidden"?: boolean;
   "aria-label"?: string;
   "data-testid"?: string;
+  /** Runs before the page opens: a sheet or viewer the link is in closes first. */
+  onClick?(): void;
 }
 
 /**

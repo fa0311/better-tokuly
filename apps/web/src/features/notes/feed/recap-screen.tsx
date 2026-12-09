@@ -5,11 +5,11 @@ import type { TFunction } from "i18next";
 import { ChevronLeft, ChevronRight, Download, Share2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
 import { copyText } from "#/features/engagement";
 import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
@@ -275,7 +275,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
               <div className="min-w-0">
                 <p className="text-xs font-black">{t("recap.mostBumped")}</p>
                 <p className="truncate text-lg font-black">
-                  <EmojiText text={recap.mostBumpedFriend.user.displayName} />
+                  <UserName user={recap.mostBumpedFriend.user} link={false} />
                 </p>
                 <p className="text-sm font-bold">
                   {t("recap.bumpTimes", { count: recap.mostBumpedFriend.count })}

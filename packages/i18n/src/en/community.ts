@@ -241,7 +241,6 @@ export default {
   post: {
     mine: "You",
     edited: "edited",
-    deletedUser: "Deleted user",
     image: "Picture",
     openImage: "Show picture {{index}} larger",
   },

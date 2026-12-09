@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type chat, toMillis } from "@tokuly/api";
 import { useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -8,7 +9,7 @@ import { ListRow, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, messageClient } from "./api";
-import { displayName } from "./people";
+
 import { dateTime } from "./text";
 
 function RowsSkeleton() {
@@ -74,7 +75,7 @@ export function ReactionsSheet({
             <ListRow
               key={`${reaction.user?.id}:${reaction.emoji}`}
               leading={<Avatar user={reaction.user} size="sm" />}
-              title={displayName(reaction.user)}
+              title={nameOf({ user: reaction.user })}
               trailing={<span className="text-2xl">{reaction.emoji}</span>}
             />
           ))}
@@ -128,7 +129,7 @@ export function ReceiptsSheet({
             <ListRow
               key={receipt.user?.id}
               leading={<Avatar user={receipt.user} size="sm" />}
-              title={displayName(receipt.user)}
+              title={nameOf({ user: receipt.user })}
               subtitle={dateTime(toMillis(receipt.readAt))}
             />
           ))}

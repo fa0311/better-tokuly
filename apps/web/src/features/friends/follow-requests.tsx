@@ -8,13 +8,14 @@ import { Link } from "@tanstack/react-router";
 import { social } from "@tokuly/api";
 import { Check, Settings } from "lucide-react";
 import { toast } from "sonner";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { followClient, followKeys, refreshFollows } from "./follow-data";
-import { RowsSkeleton, SectionTitle, UserRow } from "./parts";
+import { RowsSkeleton, SectionTitle } from "./parts";
 
 const NS = { namespace: "follows" };
 
@@ -98,35 +99,35 @@ export function FollowRequests() {
                 request.from && (
                   <UserRow
                     key={request.id}
-                    testId="follow-request"
+                    data-testid="follow-request"
                     user={request.from}
-                    subtitle={
+                    note={
                       request.knownFollowerCount > 0
                         ? t("requests.known", { count: request.knownFollowerCount })
                         : undefined
                     }
-                    trailing={
-                      <span className="flex gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="lime"
-                          icon={<Check className="size-4" />}
-                          disabled={respond.isPending}
-                          onClick={() => respond.mutate({ requestId: request.id, approve: true })}
-                        >
-                          {t("requests.approve")}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={respond.isPending}
-                          onClick={() => respond.mutate({ requestId: request.id, approve: false })}
-                        >
-                          {t("requests.decline")}
-                        </Button>
-                      </span>
-                    }
-                  />
+                    className="rounded-2xl px-3 py-2.5"
+                  >
+                    <span className="flex gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="lime"
+                        icon={<Check className="size-4" />}
+                        disabled={respond.isPending}
+                        onClick={() => respond.mutate({ requestId: request.id, approve: true })}
+                      >
+                        {t("requests.approve")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={respond.isPending}
+                        onClick={() => respond.mutate({ requestId: request.id, approve: false })}
+                      >
+                        {t("requests.decline")}
+                      </Button>
+                    </span>
+                  </UserRow>
                 ),
             )}
             <LoadMore query={incoming} />
@@ -147,19 +148,19 @@ export function FollowRequests() {
                 request.to && (
                   <UserRow
                     key={request.id}
-                    testId="follow-request-sent"
+                    data-testid="follow-request-sent"
                     user={request.to}
-                    trailing={
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={cancel.isPending}
-                        onClick={() => cancel.mutate(request.id)}
-                      >
-                        {t("requests.cancel")}
-                      </Button>
-                    }
-                  />
+                    className="rounded-2xl px-3 py-2.5"
+                  >
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={cancel.isPending}
+                      onClick={() => cancel.mutate(request.id)}
+                    >
+                      {t("requests.cancel")}
+                    </Button>
+                  </UserRow>
                 ),
             )}
             <LoadMore query={outgoing} />

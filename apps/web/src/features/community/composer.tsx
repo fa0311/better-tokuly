@@ -17,6 +17,7 @@ import {
 import { BarChart3, Plus, Smile, Sticker, Trash2, VenetianMask, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
@@ -495,7 +496,7 @@ export function ReplyComposer({
     replyTo &&
     (replyTo.pseudonym
       ? pseudonymName(replyTo.pseudonym, i18n.language)
-      : replyTo.author?.displayName || replyTo.author?.handle || "");
+      : nameOf({ user: replyTo.author }) || "");
 
   return (
     <section

@@ -5,10 +5,10 @@ import { botHint } from "@tokuly/core/chat";
 import { Bot, ChevronRight, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { BotMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { SwitchRow } from "#/components/ui/switch";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings, useAssistSettingsChange } from "./ai-settings";
 import { assistClient, chatKeys, conversationClient } from "./api";
@@ -21,28 +21,6 @@ import { errorMessage } from "./errors";
  * names it in the assistant settings (`bot`, unset where it does not work);
  * every bot account carries the bot badge (`UserSummary.bot`).
  */
-
-/** The badge next to the name of a bot account. */
-export function BotBadge({ className }: { className?: string }) {
-  const { t } = useTranslation("chat");
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full border-2 border-ink bg-sky px-1.5 text-[0.65rem] leading-none font-black text-[#17122b]",
-        className,
-      )}
-      data-testid="bot-badge"
-    >
-      <Bot className="size-3" aria-hidden />
-      {t("bot.badge")}
-    </span>
-  );
-}
-
-/** The badge when `user` is a bot, else nothing. */
-export function BotMark({ user, className }: { user?: common.UserSummary; className?: string }) {
-  return user?.bot && !user.deleted ? <BotBadge className={className} /> : null;
-}
 
 /** Opens the caller's conversation with the bot; resolves to it, or to `undefined` after a toast. */
 export function useOpenBot(): () => Promise<chat.Conversation | undefined> {
@@ -90,7 +68,7 @@ export function TalkToBotRow({ onOpen }: { onOpen(conversationId: string): void 
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 font-black">
           {t("bot.talk")}
-          <BotBadge />
+          <BotMark />
         </span>
         <span className="block truncate text-sm text-ink-soft">{t("bot.talkLead")}</span>
       </span>

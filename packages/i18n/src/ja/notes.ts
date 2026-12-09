@@ -42,7 +42,6 @@ export default {
     renotedBy: "{{name}}さんがリノート",
     pinned: "固定されたノート",
     replyingTo: "返信先:",
-    verified: "認証済み",
     deleted: "このノートは削除されたよ",
     sensitive: "センシティブな内容かも",
     reveal: "見る",

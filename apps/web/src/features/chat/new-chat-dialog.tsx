@@ -5,22 +5,21 @@ import { ChevronLeft, ChevronRight, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { conversationClient, useCapabilities } from "./api";
-import { BotMark, TalkToBotRow } from "./bot";
+import { TalkToBotRow } from "./bot";
 import { putConversation } from "./conversations";
 import { FriendPicker } from "./friend-picker";
 import { GroupIconPicker } from "./group-icon";
 import { useOpenDirect } from "./open-direct";
 import { SearchField, SectionTitle } from "./parts";
-import { displayName, useFriends } from "./people";
+import { useFriends } from "./people";
 
 /**
  * "New chat": pick a friend (or find anyone by handle) to open the direct
@@ -75,40 +74,6 @@ export function NewChatDialog({
         <CreateGroup onDone={done} />
       )}
     </Dialog>
-  );
-}
-
-function PersonRow({
-  user,
-  subtitle,
-  disabled,
-  onClick,
-}: {
-  user: common.UserSummary;
-  subtitle?: string;
-  disabled?: boolean;
-  onClick(): void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-surface-2 disabled:opacity-60"
-    >
-      <Avatar user={user} outlined />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5 font-bold">
-          <span className="truncate">
-            <EmojiText text={displayName(user)} />
-          </span>
-          <BotMark user={user} />
-        </span>
-        <span className="block truncate text-sm text-ink-soft">
-          {subtitle ?? `@${user.handle}`}
-        </span>
-      </span>
-    </button>
   );
 }
 
@@ -187,9 +152,10 @@ function StartDirect({
             <div className="-mx-2">
               <SectionTitle>{t("new.friends")}</SectionTitle>
               {friendUsers.map((user) => (
-                <PersonRow
+                <UserRow
                   key={user.id}
                   user={user}
+                  outlined
                   disabled={starting}
                   onClick={() => void start(user)}
                 />
@@ -200,9 +166,10 @@ function StartDirect({
             <div className="-mx-2">
               <SectionTitle>{t("new.others")}</SectionTitle>
               {strangers.map((user) => (
-                <PersonRow
+                <UserRow
                   key={user.id}
                   user={user}
+                  outlined
                   disabled={starting}
                   onClick={() => void start(user)}
                 />

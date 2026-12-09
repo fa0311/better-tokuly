@@ -7,6 +7,7 @@ import { Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -366,10 +367,10 @@ function UsersPicker({
               className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pr-1 pl-1.5 text-sm font-bold"
             >
               <Avatar user={user} size="xs" />
-              {user.displayName || `@${user.handle}`}
+              <UserName user={user} link={false} />
               <button
                 type="button"
-                aria-label={`${t("list.removeMember", { name: user.displayName || user.handle })}`}
+                aria-label={`${t("list.removeMember", { name: nameOf({ user }) })}`}
                 className="grid size-6 place-items-center rounded-full hover:bg-surface-3"
                 onClick={() => onChange(users.filter((item) => item.id !== user.id))}
               >
@@ -392,7 +393,7 @@ function UsersPicker({
           <ListRow
             key={result.user!.id}
             leading={<Avatar user={result.user} size="sm" />}
-            title={result.user!.displayName || `@${result.user!.handle}`}
+            title={nameOf({ user: result.user! })}
             subtitle={`@${result.user!.handle}`}
             trailing={
               <Button

@@ -140,7 +140,6 @@ export default {
   people: {
     you: "You",
     someone: "Someone",
-    deleted: "Deleted user",
     separator: ", ",
     andMore: "{{names}} and {{count}} more",
   },
@@ -516,7 +515,6 @@ export default {
     defaultNote: "This is the default for your age",
   },
   bot: {
-    badge: "Bot",
     talk: "Talk to Tokuly Bot",
     talkLead: "Ask anything! An AI answers 🤖",
     title: "Tokuly Bot",

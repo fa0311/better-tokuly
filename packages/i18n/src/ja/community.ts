@@ -242,7 +242,6 @@ export default {
   post: {
     mine: "あなた",
     edited: "編集済み",
-    deletedUser: "退会したユーザー",
     image: "画像",
     openImage: "画像{{index}}を大きく見る",
   },

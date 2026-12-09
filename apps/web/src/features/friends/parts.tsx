@@ -1,43 +1,7 @@
-import { Link } from "@tanstack/react-router";
-import type { common } from "@tokuly/api";
 import { Search } from "lucide-react";
 import type { ReactNode } from "react";
-import { Avatar } from "#/components/ui/avatar";
-import { ListRow, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
+import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-
-/** A person in one of the social lists: avatar and name lead to their profile. */
-export function UserRow({
-  user,
-  subtitle,
-  trailing,
-  testId,
-}: {
-  user: common.UserSummary;
-  subtitle?: ReactNode;
-  trailing?: ReactNode;
-  testId?: string;
-}) {
-  return (
-    <div data-testid={testId}>
-      <ListRow
-        leading={
-          <Link to="/u/$handle" params={{ handle: user.handle }} tabIndex={-1}>
-            <Avatar user={user} outlined />
-          </Link>
-        }
-        title={
-          <Link to="/u/$handle" params={{ handle: user.handle }}>
-            <EmojiText text={user.displayName} />
-          </Link>
-        }
-        subtitle={subtitle ?? `@${user.handle}`}
-        trailing={trailing}
-      />
-    </div>
-  );
-}
 
 export function RowsSkeleton() {
   return (

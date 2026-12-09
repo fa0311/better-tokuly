@@ -17,6 +17,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
@@ -24,7 +25,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversation } from "../conversations";
 import { useLiveCall } from "../live";
-import { displayName, titleOf } from "../people";
+import { titleOf } from "../people";
 import { playTime } from "../text";
 import { ring } from "./ringtone";
 import {
@@ -93,7 +94,7 @@ function tilesOf(
       present.add(participant.identity);
       const base = {
         user,
-        name: user ? displayName(user) : participant.name || participant.identity,
+        name: user ? nameOf({ user }) : participant.name || participant.identity,
         local,
         micOn: participant.isMicrophoneEnabled,
         speaking: participant.isSpeaking,
@@ -120,7 +121,7 @@ function tilesOf(
     tiles.push({
       key: me.id,
       user: me,
-      name: displayName(me),
+      name: nameOf({ user: me }),
       local: true,
       mirrored: false,
       video: undefined,
@@ -140,7 +141,7 @@ function tilesOf(
     tiles.push({
       key: participant.user.id,
       user: participant.user,
-      name: displayName(participant.user),
+      name: nameOf({ user: participant.user }),
       local: false,
       mirrored: false,
       video: undefined,

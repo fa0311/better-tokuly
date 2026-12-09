@@ -3,6 +3,7 @@ import type { chat, common } from "@tokuly/api";
 import { canWrite, isGroup, peerOf } from "@tokuly/core/chat";
 import { Check } from "lucide-react";
 import { useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -13,7 +14,7 @@ import { conversationClient } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
 import { putConversation, useConversationList } from "./conversations";
 import { SearchField, SectionTitle } from "./parts";
-import { displayName, matchesQuery, titleOf, useFriends } from "./people";
+import { matchesQuery, titleOf, useFriends } from "./people";
 
 /** Somewhere a message can be sent: a conversation, or a friend there is no conversation with yet. */
 export interface Target {
@@ -66,7 +67,7 @@ export function TargetPicker({
     const chosen = isSelected(target);
     const name = target.conversation
       ? titleOf(target.conversation, myId)
-      : displayName(target.friend);
+      : nameOf({ user: target.friend });
     return (
       <li key={target.key}>
         <button

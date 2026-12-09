@@ -4,7 +4,7 @@ import { notesKeys } from "@tokuly/core/notes";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Page } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -100,14 +100,12 @@ export function MutesScreen() {
         <p className="text-sm text-ink-soft">{t("mutes.renotesHint")}</p>
         <ul className="mt-3 flex flex-col gap-2">
           {(settings.data?.renotesHiddenFrom ?? []).map((user) => (
-            <li key={user.id} className="flex items-center gap-3">
-              <Avatar user={user} size="sm" />
-              <span className="min-w-0 flex-1 truncate font-bold">
-                {user.displayName || `@${user.handle}`}
-              </span>
-              <Button variant="ghost" size="sm" onClick={() => show.mutate(user.id)}>
-                {t("mutes.showRenotes")}
-              </Button>
+            <li key={user.id}>
+              <UserRow user={user} size="sm" nameClassName="font-bold">
+                <Button variant="ghost" size="sm" onClick={() => show.mutate(user.id)}>
+                  {t("mutes.showRenotes")}
+                </Button>
+              </UserRow>
             </li>
           ))}
         </ul>

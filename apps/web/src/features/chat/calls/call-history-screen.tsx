@@ -4,6 +4,7 @@ import { chat, toMillis } from "@tokuly/api";
 import { missedBy } from "@tokuly/core/chat";
 import { ChevronLeft, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
 import { useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -14,7 +15,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { callClient, chatKeys, useCapabilities } from "../api";
 import { readConversation } from "../conversations";
-import { displayName, titleOf } from "../people";
+import { titleOf } from "../people";
 import { dateTime, playTime } from "../text";
 import { joinCall, startCall } from "./session";
 
@@ -102,8 +103,8 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
   const name = conversation
     ? titleOf(conversation, myId)
     : others.length > 1
-      ? others.map(displayName).join(t("people.separator"))
-      : displayName(face);
+      ? others.map((user) => nameOf({ user })).join(t("people.separator"))
+      : nameOf({ user: face });
   const Icon = missed ? PhoneMissed : outgoing ? PhoneOutgoing : PhoneIncoming;
   const outcome = live
     ? t("calls.live")

@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import type { community } from "@tokuly/api";
 import { VISIBILITY_KEYS } from "@tokuly/core/community";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
@@ -49,16 +49,12 @@ export function Facts({ community: c }: { community: community.Community }) {
           <div className="flex items-center gap-2">
             <dt className="w-20 shrink-0 text-ink-soft">{t("role.owner")}</dt>
             <dd className="min-w-0">
-              <Link
-                to="/u/$handle"
-                params={{ handle: c.owner.handle }}
-                className="flex items-center gap-2 font-bold"
-              >
+              <UserLink user={c.owner} className="flex items-center gap-2 font-bold">
                 <Avatar user={c.owner} size="xs" />
                 <span className="truncate">
-                  <EmojiText text={c.owner.displayName || c.owner.handle} />
+                  <UserName user={c.owner} link={false} />
                 </span>
-              </Link>
+              </UserLink>
             </dd>
           </div>
         )}

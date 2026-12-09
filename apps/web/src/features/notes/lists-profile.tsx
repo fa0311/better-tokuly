@@ -4,6 +4,7 @@ import { listKeys } from "@tokuly/core/notes";
 import { Check, ListPlus, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { EmptyState, ListRow } from "#/components/ui/page";
@@ -18,7 +19,7 @@ export function AddToListButton({ user, isSelf }: { user: common.UserSummary; is
   const { t } = useTranslation("notelists");
   const [open, setOpen] = useState(false);
   if (isSelf || user.deleted) return null;
-  const name = user.displayName || `@${user.handle}`;
+  const name = nameOf({ user });
   return (
     <>
       <Button
@@ -51,7 +52,7 @@ function ListChoices({ user }: { user: common.UserSummary }) {
     onSuccess: async (response, listId) => {
       setAdded((current) => new Set(current).add(listId));
       storeList(queryClient, response.list);
-      toast.success(t("toast.added", { name: user.displayName || `@${user.handle}` }));
+      toast.success(t("toast.added", { name: nameOf({ user }) }));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: listKeys.members(listId) }),
         resetListTimeline(queryClient, listId),
