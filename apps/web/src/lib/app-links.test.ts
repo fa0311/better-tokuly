@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetLinks } from "./app-links";
+import { appStores, assetLinks } from "./app-links";
 
 describe("assetlinks.json", () => {
   it("names the app and its signing keys", () => {
@@ -23,5 +23,20 @@ describe("assetlinks.json", () => {
     });
     expect(assetLinks({})).toBeNull();
     expect(assetLinks({ TOKULY_ANDROID_CERT_SHA256: " , " })).toBeNull();
+  });
+});
+
+describe("appStores", () => {
+  it("names only https store pages, by platform", () => {
+    expect(
+      appStores({
+        TOKULY_ANDROID_STORE_URL: " https://play.google.com/store/apps/details?id=app.tokuly.mobile ",
+        TOKULY_IOS_STORE_URL: "http://apps.apple.com/app/id1",
+      }),
+    ).toEqual({
+      android: "https://play.google.com/store/apps/details?id=app.tokuly.mobile",
+      ios: null,
+    });
+    expect(appStores({})).toEqual({ android: null, ios: null });
   });
 });

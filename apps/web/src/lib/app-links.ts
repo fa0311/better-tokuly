@@ -28,3 +28,27 @@ export function assetLinks(env: Record<string, string | undefined>): unknown[] |
     },
   ];
 }
+
+/** Where this instance's app is in the stores, by platform: `null` where none is set. */
+export interface AppStores {
+  android: string | null;
+  ios: string | null;
+}
+
+/**
+ * The store addresses of the deployment's app, from its environment; the web
+ * offers the app on a phone where its platform has one (otherwise installing
+ * the web to the home screen):
+ *
+ *   TOKULY_ANDROID_STORE_URL   the Play Store (or another store's) page of the app
+ *   TOKULY_IOS_STORE_URL       the App Store page of the app
+ *
+ * Only `https` addresses count.
+ */
+export function appStores(env: Record<string, string | undefined>): AppStores {
+  const url = (value: string | undefined) => {
+    const trimmed = value?.trim() ?? "";
+    return /^https:\/\/\S+$/.test(trimmed) ? trimmed : null;
+  };
+  return { android: url(env.TOKULY_ANDROID_STORE_URL), ios: url(env.TOKULY_IOS_STORE_URL) };
+}
