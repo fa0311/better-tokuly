@@ -86,7 +86,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/tags/$tag`, `/tag/$tag` | `notes/tag/[tag]` | partial |
 | `/settings/notes` (mutes) | web screen | missing |
 | `/settings/reactions` | — | missing |
-| `/bookmarks` | web screen | missing |
+| `/bookmarks` | `bookmarks` (保存: collections with make, rename, delete and filing; リアクション: take back), from the notes menu | same |
 | `/announcements`, `/announcements/$announcementId` | web screen | missing |
 | `/fediverse/$address` | `fediverse/[address]` | same |
 | the federation settings | `settings/federation` | partial |

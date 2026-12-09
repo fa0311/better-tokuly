@@ -82,6 +82,11 @@ export function NotesScreen() {
     { key: "clips", label: tm("notes.clips"), onPress: () => router.push("/notes/clips") },
     { key: "activity", label: t("shortcuts.activity"), onPress: () => router.push("/activity") },
     {
+      key: "bookmarks",
+      label: t("shortcuts.bookmarks"),
+      onPress: () => router.push("/bookmarks"),
+    },
+    {
       key: "channels",
       label: t("channels:title"),
       onPress: () => router.push("/notes/channels"),

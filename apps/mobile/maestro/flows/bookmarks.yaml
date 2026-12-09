@@ -1,0 +1,25 @@
+appId: app.tokuly.mobile
+name: Bookmarks list the saved note under its collection, then the reactions tab
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/bookmarks.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+- openLink: "tokuly://bookmarks"
+- extendedWaitUntil:
+    visible: { id: "bookmark-${output.note}" }
+    timeout: 15000
+- assertVisible: "maestro shelf 1"
+- takeScreenshot: bookmarks
+- tapOn: "maestro shelf 1"
+- assertVisible: { id: "collection-menu" }
+- assertVisible: { id: "bookmark-${output.note}" }
+- tapOn: { id: "bookmarks-tab-reactions" }
+- assertVisible: "(まだリアクションしてないよ|No reactions yet)"

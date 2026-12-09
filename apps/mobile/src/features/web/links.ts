@@ -14,7 +14,6 @@ import { webScreenHref } from "./handoff";
 const WEB_ONLY = [
   "admin",
   "announcements",
-  "bookmarks",
   "circles",
   "developers",
   "party",
