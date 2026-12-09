@@ -123,7 +123,7 @@ repository; jobs stay isolated per runner.
 | `ios.yml` | push to `main` touching the app, manual | builds the app for the iOS simulator: Xcode project, config plugins, pods and Swift modules; no flows |
 | `release.yml` | version tags, manual dry run, pull requests that change it | images, previous-release and upgrade checks, the Android APK and Studio bundles, the GitHub Release |
 | `backend-image.yml` | push to `main` touching the backend image, manual | publishes the backend image the end to end runs and the shared dev API reuse |
-| `ci-cleanup.yml` | nightly, when a pull request closes, manual | removes old CI images and the Actions caches of closed pull requests |
+| `ci-cleanup.yml` | nightly, when a pull request closes, manual | cancels the runs of closed pull requests, removes old CI images and the Actions caches of closed pull requests |
 
 - Pull requests run only the light checks (`ci.yml`). The heavy end to end runs are nightly on `main`
   and by hand on the commit a release is cut from or on a branch that needs them
@@ -139,3 +139,13 @@ repository; jobs stay isolated per runner.
 - Maestro shards are balanced by each flow's time on CI (`tools/ci/maestro-durations.txt`,
   refreshed with `tools/ci/maestro-shards.py durations <junit…>`).
 - Backend CI uses `compose.dev.yaml` for its backing services.
+
+### Runs nobody needs
+
+A newer run of a workflow on the same branch cancels the older one, on `main` too (`concurrency` in each
+workflow): the newest commit's run starts at once. Nothing goes unchecked by it: `ci.yml` compares a push with
+the last commit whose run finished, and the other workflows build and check the whole of their commit. A day
+of many merges therefore finishes only the last run of `stack.yml`, and `edge` follows `main` when the merges
+pause. When a pull request is merged or closed, `ci-cleanup.yml` cancels its runs and the ones started by hand
+on its branch. A run on a tag (`v*`) is never cancelled by anything: each tag is a group of its own, without
+cancelling, and the cleanup never touches a run started by a push.
