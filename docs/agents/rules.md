@@ -28,6 +28,8 @@ guards) are in its file under [`environments/`](environments).
   costs more than a choice that is later changed. For unity across screens, features may be merged, and small
   ones removed or added. What still needs the owner first is what cannot be taken back (deleting people's
   data, releases, money).
+- The SDKs in `sdk/` are brought up to date only when the owner asks for it: a change to `proto/` leaves `sdk/`
+  alone, generated files included ([`sdk/README.md`](../../sdk/README.md)).
 - An owner decision is written into the file that owns its topic (the table above), as the rule and its
   reason, without a date.
 

@@ -14,9 +14,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
-      - 'buf.yaml'
-      - 'buf.lock'
       - '.github/workflows/sdk-typescript-effect.yml'
   push:
     branches: [main]
@@ -25,9 +22,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
-      - 'buf.yaml'
-      - 'buf.lock'
       - '.github/workflows/sdk-typescript-effect.yml'
 
 concurrency:

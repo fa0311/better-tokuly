@@ -5,13 +5,11 @@ on:
   pull_request:
     paths:
       - 'sdk/ocaml/**'
-      - 'proto/**'
       - '.github/workflows/sdk-ocaml.yml'
   push:
     branches: [main]
     paths:
       - 'sdk/ocaml/**'
-      - 'proto/**'
       - '.github/workflows/sdk-ocaml.yml'
 
 concurrency:

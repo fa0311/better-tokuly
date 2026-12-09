@@ -8,9 +8,6 @@ on:
       - 'sdk/ir/**'
       - 'sdk/catalog/**'
       - 'sdk/contract/**'
-      - 'proto/**'
-      - 'buf.yaml'
-      - 'buf.lock'
       - '.github/workflows/sdk-lua.yml'
   push:
     branches: [main]
@@ -19,9 +16,6 @@ on:
       - 'sdk/ir/**'
       - 'sdk/catalog/**'
       - 'sdk/contract/**'
-      - 'proto/**'
-      - 'buf.yaml'
-      - 'buf.lock'
       - '.github/workflows/sdk-lua.yml'
 
 concurrency:

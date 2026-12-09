@@ -8,7 +8,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
       - '.github/workflows/sdk-swift.yml'
   push:
     branches: [main]
@@ -17,7 +16,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
       - '.github/workflows/sdk-swift.yml'
 
 concurrency:

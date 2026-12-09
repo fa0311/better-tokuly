@@ -83,7 +83,8 @@ Connect error response は通常のレスポンスとして返さず、その言
 
 - generated code は commit します。
 - 生成は reproducible にします。手書き修正を generated file に入れません。
-- proto 更新時は `sdk/ir/generate.py` を実行し、descriptor hash と generated diff を確認します。
+- SDK の更新は、明示的に依頼されたときだけ行います。本体の変更で `proto/` を変えても `sdk/` には触れず、CI も proto の変更では SDK を検査しません。
+- SDK を更新するときは `sdk/ir/generate.py` を実行し、descriptor hash と generated diff を確認したうえで、各言語の generated code を作り直します。
 - root workspace や CI 設定への不要な統合は避け、各言語 SDK は独立 package にします。
 
 ## ディレクトリ構成
@@ -125,4 +126,4 @@ Languages are grouped into tiers:
 
 Every SDK should preserve HTTP status, Connect code/message/details, response metadata, `x-tokuly-error`, and non-JSON error bodies. Base URL, bearer token or token provider, timeout/cancellation, and client platform metadata are configuration concerns shared across languages.
 
-Generated code is committed and regenerated reproducibly. After proto changes, run `python3 sdk/ir/generate.py`; CI also regenerates the IR/catalog and fails on drift. The TypeScript SDK in `sdk/typescript` is the Tier 1 reference implementation.
+Generated code is committed and regenerated reproducibly. The SDKs are brought up to date only when someone is asked to: a product change to `proto/` leaves `sdk/` alone, and CI runs the SDK checks only when `sdk/` changes. When updating, run `python3 sdk/ir/generate.py` and regenerate each language; CI regenerates the IR/catalog and fails on drift. The TypeScript SDK in `sdk/typescript` is the Tier 1 reference implementation.
