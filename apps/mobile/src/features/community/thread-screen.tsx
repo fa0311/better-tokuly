@@ -23,6 +23,7 @@ import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ContentActions, LikeAction } from "#/features/engagement/content-actions";
 import { useEngagement, useLike } from "#/features/engagement/data";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { StampPicker } from "#/features/stamps/picker";
@@ -229,6 +230,7 @@ function ThreadHead({ thread, member }: { thread: community.Thread; member: bool
         </Text>
       )}
       <Body text={thread.body} mentions={thread.mentions} />
+      <TextLinkCard text={thread.body} />
       <Images images={thread.images} />
       {thread.stamp && <StampImage stamp={thread.stamp} size={120} />}
       <PollCard thread={thread} canVote={member} />
@@ -301,6 +303,7 @@ function ReplyRow({ reply, onReply }: { reply: community.Reply; onReply(): void 
         </View>
       )}
       <Body text={reply.body} mentions={reply.mentions} />
+      <TextLinkCard text={reply.body} />
       <Images images={reply.images} />
       {reply.stamp && <StampImage stamp={reply.stamp} size={96} />}
       <Pressable

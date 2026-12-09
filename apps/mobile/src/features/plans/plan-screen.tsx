@@ -32,6 +32,7 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf } from "#/components/identity";
 import { Page, Row, Section, Spinner } from "#/components/page";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { webScreenHref } from "#/features/web/handoff";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
@@ -230,6 +231,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
           </Fact>
         )}
         {plan.description ? <Text className="leading-6 text-ink">{plan.description}</Text> : null}
+        <TextLinkCard text={plan.description} />
         <Text className="text-sm font-bold text-ink-faint">
           {t("plans:plan.hostedBy", { name: nameOf({ user: host?.user }) })}
         </Text>

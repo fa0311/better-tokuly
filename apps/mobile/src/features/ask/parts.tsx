@@ -11,6 +11,7 @@ import { Card } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { CommentAction, ContentActions, LikeAction } from "#/features/engagement/content-actions";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
@@ -176,6 +177,7 @@ export function QaCard({
                 {answer.text}
               </Text>
             ) : null}
+            <TextLinkCard text={answer.text} />
             <Picture image={answer.image} />
             {answer.stamp && <Stamp stamp={answer.stamp} />}
             <View className="min-h-9 flex-row flex-wrap items-center gap-1">

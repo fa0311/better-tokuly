@@ -18,6 +18,7 @@ import { UserFace, UserName, UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, eventClient, itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
@@ -112,6 +113,7 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
           {event.description ? (
             <Text className="text-base text-ink">{event.description}</Text>
           ) : null}
+          <TextLinkCard text={event.description} />
           {event.organizer && (
             <View testID="event-organizer" className="flex-row items-center gap-2">
               <UserFace user={event.organizer} size="sm" />
