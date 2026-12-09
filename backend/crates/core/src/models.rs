@@ -13,8 +13,10 @@
 //!
 //! Each load and release is logged with its time and the GPU memory it took
 //! or gave back, and exported: `tokuly.model.loads` (attributes `model` and
-//! `outcome`), `tokuly.model.releases`, `tokuly.model.load_duration`
-//! (seconds) and `tokuly.model.gpu_memory` (bytes each loaded model holds).
+//! `outcome`: `loaded`, `out_of_gpu_memory` or `failed`), `tokuly.model.releases`,
+//! `tokuly.model.load_duration` (seconds) and `tokuly.model.gpu_memory` (bytes
+//! each loaded model holds). A load that fails for lack of GPU memory is
+//! logged with what was free on the cards once it had given up.
 use std::{
     collections::HashMap,
     future::Future,
@@ -181,9 +183,23 @@ impl<T: Send + Sync + 'static> Model<T> {
         let model = match loaded {
             Ok(model) => model,
             Err(error) => {
-                metrics::loaded(name, "failed", seconds);
-                tracing::warn!(model = name, seconds, error = %format!("{error:#}"), "model could not be loaded");
-                self.0.state().failed = Some((Instant::now() + RETRY_AFTER, format!("{error:#}")));
+                let text = format!("{error:#}");
+                if onnx::out_of_gpu_memory(&text) {
+                    // Read after the load gave its memory back: what the model would have had.
+                    let free = gpu::memory().await.map(|memory| mib(memory.free));
+                    metrics::loaded(name, "out_of_gpu_memory", seconds);
+                    tracing::warn!(
+                        model = name,
+                        seconds,
+                        gpu_free_mib = free,
+                        error = %text,
+                        "model could not be loaded: not enough GPU memory"
+                    );
+                } else {
+                    metrics::loaded(name, "failed", seconds);
+                    tracing::warn!(model = name, seconds, error = %text, "model could not be loaded");
+                }
+                self.0.state().failed = Some((Instant::now() + RETRY_AFTER, text));
                 return Err(error);
             }
         };
@@ -260,7 +276,8 @@ pub mod onnx {
 
     use ort::{
         environment::Environment,
-        ep::{self, ArenaExtendStrategy, ExecutionProviderDispatch},
+        ep::{self, ExecutionProviderDispatch, cuda::ConvAlgorithmSearch},
+        session::RunOptions,
     };
 
     /// The process's ONNX Runtime environment, loaded from `runtime` the first
@@ -284,15 +301,70 @@ pub mod onnx {
     }
 
     /// The CUDA execution provider every model uses, failing where CUDA cannot
-    /// run. Its memory arena grows by what is asked for rather than doubling,
-    /// so a session holds about its peak instead of up to twice that.
-    pub fn cuda() -> ExecutionProviderDispatch {
-        ep::CUDA::default().with_arena_extend_strategy(ArenaExtendStrategy::SameAsRequested).build().error_on_failure()
+    /// run. Its memory arena holds at most `memory_limit` bytes when one is
+    /// given; a model's weights and everything a run allocates come out of it.
+    ///
+    /// The arena grows by doubling, ONNX Runtime's default. Growing it by what
+    /// is asked for instead gives every buffer a region of its own that later,
+    /// larger buffers cannot reuse, so a model with large activations ends up
+    /// holding far more than it ever uses at once: the cut-out then needed
+    /// over 5.2 GB where doubling takes 4.1 GB. cuDNN picks its convolution
+    /// algorithms by rule rather than by timing each one, so the memory a run
+    /// takes is the same every time; the kernels picked and the speed measured
+    /// the same.
+    pub fn cuda(memory_limit: Option<usize>) -> ExecutionProviderDispatch {
+        let mut cuda = ep::CUDA::default().with_conv_algorithm_search(ConvAlgorithmSearch::Heuristic);
+        if let Some(limit) = memory_limit {
+            cuda = cuda.with_memory_limit(limit);
+        }
+        cuda.build().error_on_failure()
+    }
+
+    /// Options for a run on the GPU after which the session gives the arena's
+    /// free regions back to the card, keeping its weights: between runs the
+    /// model then holds its weights only, and each run pays a few hundredths
+    /// of a second to take the memory again.
+    pub fn freeing_gpu_memory_after() -> ort::Result<RunOptions> {
+        let mut options = RunOptions::new()?;
+        options.set("memory.enable_memory_arena_shrinkage", "gpu:0")?;
+        Ok(options)
+    }
+
+    /// Whether `error`, an error of ONNX Runtime as text, says the GPU (or the
+    /// session's memory limit) had no room: the arena's, CUDA's and cuDNN's
+    /// wording.
+    pub fn out_of_gpu_memory(error: &str) -> bool {
+        ["Failed to allocate memory for requested buffer", "out of memory", "CUDNN_STATUS_ALLOC_FAILED"]
+            .iter()
+            .any(|wording| error.contains(wording))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_full_gpu_is_told_from_other_failures() {
+            // As ONNX Runtime 1.32 words them.
+            assert!(out_of_gpu_memory(
+                "Non-zero status code returned while running Resize node. Name:'/decoder/Resize_7' Status Message: \
+                 bfc_arena.cc:360 AllocateRawInternal Failed to allocate memory for requested buffer of size 805306368"
+            ));
+            assert!(out_of_gpu_memory("CUDA failure 2: out of memory ; GPU=0 ; hostname=h ; file=cuda_allocator.cc"));
+            assert!(!out_of_gpu_memory("Load model from weights.onnx failed: Protobuf parsing failed."));
+            assert!(!out_of_gpu_memory("CUDA: libcudnn.so.9: cannot open shared object file"));
+        }
     }
 }
 
 fn mib(bytes: u64) -> u64 {
     bytes / (1024 * 1024)
+}
+
+/// The GPU memory still free on the machine's cards, in MiB, where NVML can
+/// tell: for the log line of a run that found no room. Blocks for a moment.
+pub fn gpu_free_mib() -> Option<u64> {
+    gpu::free().map(mib)
 }
 
 /// GPU memory, read through NVML where the machine has it.
@@ -310,19 +382,28 @@ mod gpu {
     pub(super) struct Memory {
         process: Option<u64>,
         cards: u64,
+        /// What the cards have left.
+        pub(super) free: u64,
     }
 
     pub(super) async fn memory() -> Option<Memory> {
         tokio::task::spawn_blocking(read).await.ok().flatten()
     }
 
+    /// What the cards have left, in bytes; blocks for a moment.
+    pub(super) fn free() -> Option<u64> {
+        read().map(|memory| memory.free)
+    }
+
     fn read() -> Option<Memory> {
         let nvml = NVML.as_ref()?;
         let pid = std::process::id();
-        let (mut process, mut cards) = (None, 0);
+        let (mut process, mut cards, mut free) = (None, 0, 0);
         for index in 0..nvml.device_count().ok()? {
             let device = nvml.device_by_index(index).ok()?;
-            cards += device.memory_info().ok()?.used;
+            let memory = device.memory_info().ok()?;
+            cards += memory.used;
+            free += memory.free;
             for running in device.running_compute_processes().unwrap_or_default() {
                 if running.pid == pid
                     && let UsedGpuMemory::Used(bytes) = running.used_gpu_memory
@@ -331,7 +412,7 @@ mod gpu {
                 }
             }
         }
-        Some(Memory { process, cards })
+        Some(Memory { process, cards, free })
     }
 
     /// How much more `after` holds than `before`: this process's own memory
@@ -351,7 +432,7 @@ mod gpu {
 
         #[test]
         fn the_process_counts_where_known_the_cards_otherwise() {
-            let memory = |process, cards| Some(Memory { process, cards });
+            let memory = |process, cards| Some(Memory { process, cards, free: 0 });
             assert_eq!(taken(memory(None, 100), memory(Some(40), 150)), Some(40), "the first model of the process");
             assert_eq!(taken(memory(Some(40), 100), memory(Some(70), 200)), Some(30));
             assert_eq!(taken(memory(None, 100), memory(None, 130)), Some(30), "in a container");

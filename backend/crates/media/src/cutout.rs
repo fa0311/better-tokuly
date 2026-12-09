@@ -26,7 +26,7 @@ use image::{GrayImage, ImageFormat, ImageReader, Limits, RgbImage, imageops::Fil
 use ndarray::Array4;
 use ort::{
     environment::Environment,
-    session::{Session, builder::SessionBuilder},
+    session::{RunOptions, Session, builder::SessionBuilder},
     value::Tensor,
 };
 use sha2::{Digest as _, Sha256};
@@ -72,6 +72,14 @@ struct Engine {
     device: CutoutDevice,
 }
 
+/// Where and within what the model runs.
+#[derive(Clone, Copy)]
+struct Target {
+    device: CutoutDevice,
+    /// The most GPU memory the session's arena takes; `None` sets no limit.
+    gpu_memory: Option<usize>,
+}
+
 /// The cut-out. The weights are fetched when the server starts; the model is
 /// loaded on first use and released when idle ([`tokuly_core::models`]).
 #[derive(Clone)]
@@ -94,9 +102,11 @@ fn weights(device: CutoutDevice) -> &'static Weights {
 impl Cutout {
     pub fn new(cfg: &MediaConfig, policy: ModelPolicy) -> Self {
         let (device, runtime, models) = (cfg.cutout_device, cfg.cutout_onnxruntime.clone(), cfg.cutout_models.clone());
+        let gpu_memory = (cfg.cutout_gpu_memory_mib > 0).then(|| cfg.cutout_gpu_memory_mib as usize * 1024 * 1024);
+        let target = Target { device, gpu_memory };
         let engine = (device != CutoutDevice::Off).then(|| {
             let models = models.clone();
-            Model::new("cutout", policy, move || load(device, runtime.clone(), models.clone()))
+            Model::new("cutout", policy, move || load(target, runtime.clone(), models.clone()))
         });
         Self { device, models, policy, engine }
     }
@@ -132,8 +142,16 @@ impl Cutout {
         tokio::task::spawn_blocking(move || {
             let image = decode(&picture)?;
             let mut session = engine.session.lock().map_err(|_| unavailable())?;
-            let mask = run(&mut session, &image).map_err(|error| {
-                tracing::error!(error = %format!("{error:#}"), "cut-out failed");
+            let mask = run(&mut session, engine.device, &image).map_err(|error| {
+                let error = format!("{error:#}");
+                // The model gives its working memory back after each run, so a card that filled
+                // up since the load fails the run, not the load.
+                if onnx::out_of_gpu_memory(&error) {
+                    let gpu_free_mib = tokuly_core::models::gpu_free_mib();
+                    tracing::error!(%error, gpu_free_mib, "cut-out failed: not enough GPU memory");
+                } else {
+                    tracing::error!(%error, "cut-out failed");
+                }
                 unavailable()
             })?;
             encode(&mask)
@@ -147,19 +165,21 @@ impl Cutout {
 /// first run. On the GPU, a GPU without room fails it: the CPU's model is a
 /// different one, tens of seconds a photo, and is only used where the device
 /// setting says `cpu`.
-async fn load(device: CutoutDevice, runtime: PathBuf, models: PathBuf) -> anyhow::Result<Engine> {
+async fn load(target: Target, runtime: PathBuf, models: PathBuf) -> anyhow::Result<Engine> {
+    let device = target.device;
     // The runtime and the device first: without them, the weights are not worth fetching.
     let environment = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let environment = onnx::environment(&runtime)?;
-        session_builder(&environment, device)?;
+        session_builder(&environment, target)?;
         Ok(environment)
     })
     .await??;
     let weights = fetch(&models, weights(device)).await?;
     tokio::task::spawn_blocking(move || {
-        let mut session = session_builder(&environment, device)?.commit_from_file(&weights)?;
-        // The first run sets the device up (CUDA picks its kernels): pay it here, not on a request.
-        run(&mut session, &RgbImage::new(SIDE, SIDE))?;
+        let mut session = session_builder(&environment, target)?.commit_from_file(&weights)?;
+        // The first run sets the device up (CUDA picks its kernels) and shows that the card has
+        // room for a cut-out: pay it here, not on a request.
+        run(&mut session, device, &RgbImage::new(SIDE, SIDE))?;
         tracing::info!(device = ?device, "cut-out ready");
         Ok(Engine { session: Mutex::new(session), device })
     })
@@ -217,10 +237,13 @@ fn prepare(image: &RgbImage) -> Array4<f32> {
     })
 }
 
-/// Runs the model: how likely each pixel is the subject, back at the picture's size.
-fn run(session: &mut Session, image: &RgbImage) -> anyhow::Result<GrayImage> {
+/// Runs the model: how likely each pixel is the subject, back at the picture's size. On the GPU
+/// the run's working memory (3 GB) goes back to the card when it ends.
+fn run(session: &mut Session, device: CutoutDevice, image: &RgbImage) -> anyhow::Result<GrayImage> {
     let input = Tensor::from_array(prepare(image))?;
-    let outputs = session.run(ort::inputs!["input_image" => input])?;
+    let inputs = ort::inputs!["input_image" => input];
+    let options = if device == CutoutDevice::Gpu { onnx::freeing_gpu_memory_after()? } else { RunOptions::new()? };
+    let outputs = session.run_with_options(inputs, &options)?;
     let logits = outputs["output_image"].try_extract_array::<f32>()?;
     let side = SIDE as usize;
     anyhow::ensure!(logits.len() == side * side, "unexpected output of {} values", logits.len());
@@ -235,13 +258,22 @@ fn encode(mask: &GrayImage) -> AppResult<Vec<u8>> {
     Ok(png.into_inner())
 }
 
-/// A session builder for `device`; on the GPU, failing when CUDA cannot be used.
-fn session_builder(environment: &Environment, device: CutoutDevice) -> anyhow::Result<SessionBuilder> {
+/// A session builder for `target`; on the GPU, failing when CUDA cannot be used.
+///
+/// On the GPU the session does not plan one block for all of a run's buffers from the run
+/// before (ONNX Runtime's memory pattern): that block has to be found whole, which after the
+/// first run takes more of the card than the first run did, and fails under a memory limit the
+/// first run fits in. Without it every run allocates as the first one does.
+fn session_builder(environment: &Environment, target: Target) -> anyhow::Result<SessionBuilder> {
     let builder = Session::builder(environment)?;
-    if device != CutoutDevice::Gpu {
+    if target.device != CutoutDevice::Gpu {
         return Ok(builder);
     }
-    builder.with_execution_providers([onnx::cuda()]).map_err(|e| anyhow::anyhow!("CUDA: {e}"))
+    builder
+        .with_memory_pattern(false)
+        .map_err(|e| anyhow::anyhow!("configure ONNX Runtime: {e}"))?
+        .with_execution_providers([onnx::cuda(target.gpu_memory)])
+        .map_err(|e| anyhow::anyhow!("CUDA: {e}"))
 }
 
 /// The weights on disk, fetched and checked the first time.

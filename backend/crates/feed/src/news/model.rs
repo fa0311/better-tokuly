@@ -246,7 +246,7 @@ fn open_session(environment: &ort::environment::Environment, model: &Path) -> an
             .map_err(|error| anyhow::anyhow!("configure ONNX Runtime threads: {error}"))
     };
     let on_gpu = builder()?
-        .with_execution_providers([onnx::cuda()])
+        .with_execution_providers([onnx::cuda(None)])
         .map_err(|error| anyhow::anyhow!("{error}"))
         .and_then(|mut builder| builder.commit_from_file(model).map_err(anyhow::Error::from));
     match on_gpu {
