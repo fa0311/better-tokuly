@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Opens a page of the running web app in Chrome (software WebGL, so the map
-// renders without a GPU), optionally signed in, and saves a screenshot.
+// Opens a page of the running web app in Chrome (WebGL on the machine's GPU when
+// it has room, software otherwise, so the map renders everywhere), optionally signed in, and saves a screenshot.
 //
 //   node tools/dev/shot.mjs --url /map --out /tmp/map.png --user alice --signup
 //
@@ -23,6 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { browserSlot, chooseRenderer, chromeArgs } from "../../apps/web/e2e/machine-gate.ts";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
@@ -42,18 +43,10 @@ const user = value("user");
 const password = value("password", "correct horse battery");
 const language = value("lang", "ja");
 
-const browser = await chromium.launch({
-  channel: "chrome",
-  headless: true,
-  // --disable-dev-shm-usage: containers often have a tiny /dev/shm, which crashes renderers.
-  args: [
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
-    "--ignore-gpu-blocklist",
-    "--enable-webgl",
-    "--disable-dev-shm-usage",
-  ],
-});
+// On the shared development machine: one of the browser slots, and the card's WebGL when it has room.
+const releaseSlot = await browserSlot(`shot ${target}`);
+const releaseGpu = await chooseRenderer(`shot ${target}`);
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: chromeArgs() });
 const stateDir = path.join(repo, ".dev", "browser");
 fs.mkdirSync(stateDir, { recursive: true });
 const statePath = user ? path.join(stateDir, `${user}.json`) : undefined;
@@ -168,3 +161,5 @@ console.log(
   ),
 );
 await browser.close();
+await releaseGpu();
+await releaseSlot();

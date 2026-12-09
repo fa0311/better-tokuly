@@ -60,6 +60,11 @@ grep -q machine-gate "$repo/apps/web/playwright.config.ts" 2>/dev/null \
   && ok "browser tests take a machine slot and bounded workers (apps/web/e2e/machine-gate.ts)" \
   || bad "playwright.config.ts has no machine gate (apps/web/e2e/machine-gate.ts)"
 
+# WebGL of the browser tests: on the card when it has room, software otherwise (the gate decides per run).
+if [ -e /dev/dri/renderD128 ] && command -v nvidia-smi >/dev/null; then
+  note "GPU for browser WebGL: $(nvidia-smi --query-gpu=name,memory.free --format=csv,noheader 2>/dev/null | head -1) free (tests need 700 MB free, one run at a time)"
+else note "no GPU: browser tests render WebGL in software"; fi
+
 # The prepaid API key file: not used any more, but while it is on disk it stays
 # private and out of the repo.
 key="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/secrets/anthropic-api-key"

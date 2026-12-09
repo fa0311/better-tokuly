@@ -36,6 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { browserSlot } from "../../apps/web/e2e/machine-gate.ts";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const web = path.join(repo, "apps/web");
@@ -201,6 +202,7 @@ function magick(...args) {
 }
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "tokuly-icons-"));
+const releaseSlot = await browserSlot("icons");
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
@@ -494,6 +496,7 @@ if (previewDir) {
 }
 
 await browser.close();
+await releaseSlot();
 fs.rmSync(scratch, { recursive: true, force: true });
 console.log(
   `icons: ${fs.readdirSync(iconsDir).length} files in public/icons, ${links.length} launch images in public/splash, ` +
