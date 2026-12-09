@@ -84,6 +84,7 @@ there). Two features can be built side by side without touching the same file.
 ## Rules
 
 Accounts, tokens, consent, web hand-off and builds: [`docs/develop/mobile.md`](../../docs/develop/mobile.md).
+How screens behave, the same as on the web: [`docs/develop/ui.md`](../../docs/develop/ui.md).
 Several accounts share a phone, so a feature captures the account before it awaits, sends writes
 through `asAccount`, and leaves in `lifecycle.ts`. UI copy is Japanese first
 ([`docs/product.md`](../../docs/product.md#rules)).

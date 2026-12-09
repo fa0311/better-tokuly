@@ -121,6 +121,8 @@ type. Two features can be built side by side without touching the same file.
 
 **UI**
 
+- How screens behave (people and names, navigation, scroll, overlays, gestures, permissions) is in
+  [`docs/develop/ui.md`](../../docs/develop/ui.md), binding for every screen.
 - The look is "sticker pop" (`src/styles.css`): `sticker` for standalone objects, `pressable` for
   things you can press, `glass` for chrome above the map. Colours are the semantic tokens, never
   raw hex. Both themes must work: check `data-theme="dark"`.
