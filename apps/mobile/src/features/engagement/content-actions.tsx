@@ -247,6 +247,33 @@ export function CommentAction({
 }
 
 /**
+ * Shares a subject: the share is recorded (engagement's count, or `record`
+ * for content that counts its own) and the system's share sheet opens with
+ * the link, for the account that asked.
+ */
+export function useShare(
+  subject: Subject,
+  { title, record }: { title?: string; record?(): Promise<string> } = {},
+): () => Promise<void> {
+  const queryClient = useQueryClient();
+  return async () => {
+    try {
+      const url = await asAccount(async (account) => {
+        if (record) return record();
+        const answer = await account.api
+          .service(engagement.EngagementService)
+          .recordShare({ subject, target: engagement.ShareTarget.EXTERNAL });
+        void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
+        return answer.url;
+      });
+      if (url) await Share.share({ url, message: title ? `${title}\n${url}` : url });
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "engagement" }));
+    }
+  };
+}
+
+/**
  * Sharing: the share is recorded (engagement's count, or `record` for content
  * that counts its own) and the system's share sheet opens with the link.
  */
@@ -267,24 +294,8 @@ export function ShareAction({
   testID?: string;
 }) {
   const { t } = useTranslation("engagement");
-  const queryClient = useQueryClient();
   const { data } = useEngagement(subject, Boolean(showCount && count === undefined));
-  const share = async () => {
-    try {
-      // The share sheet opens for the account that asked, not for one that took over meanwhile.
-      const url = await asAccount(async (account) => {
-        if (record) return record();
-        const answer = await account.api
-          .service(engagement.EngagementService)
-          .recordShare({ subject, target: engagement.ShareTarget.EXTERNAL });
-        void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
-        return answer.url;
-      });
-      if (url) await Share.share({ url, message: title ? `${title}\n${url}` : url });
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
-  };
+  const share = useShare(subject, { title, record });
   return (
     <ActionButton
       icon={Share2}

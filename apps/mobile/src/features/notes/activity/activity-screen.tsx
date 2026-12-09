@@ -1,11 +1,18 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, feed, toMillis } from "@tokuly/api";
+import {
+  CLEAR_RANGES,
+  type ClearRange,
+  feedKeys,
+  filterKinds,
+  rangeStart,
+} from "@tokuly/core/feed";
 import { Stack } from "expo-router";
 import { CalendarHeart, ChevronRight, MoreHorizontal, Sparkles, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
@@ -14,7 +21,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, ErrorNote, ListSkeleton, Skeleton, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -25,8 +32,8 @@ import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useNote } from "../data";
 import { NoteCard, noteAge } from "../note-card";
-import { activityClient, activityKeys, useFriendsActivity, useMyActivity } from "./data";
-import { ActivityDays, ActivityRow, ActivityThumb } from "./row";
+import { activityClient, useFriendsActivity, useMyActivity } from "./data";
+import { ActivityDayLabel, ActivityRow, ActivityThumb, activityRows } from "./row";
 
 export const ACTIVITY_TABS = ["mine", "friends", "reports"] as const;
 export type ActivityTab = (typeof ACTIVITY_TABS)[number];
@@ -103,24 +110,10 @@ export function ActivityScreen({ tab: initial }: { tab: ActivityTab }) {
 /** Which kinds of the viewer's activity other people get to see. */
 function useActivityPreferences(enabled = true) {
   return useQuery({
-    queryKey: activityKeys.preferences,
+    queryKey: feedKeys.preferences,
     queryFn: async () => (await activityClient().getActivityPreferences({})).kinds,
     enabled,
   });
-}
-
-/**
- * The kinds a filter offers: those the log holds. A family (`note`) and its
- * members can carry the same name; each name is offered once, as its widest kind.
- */
-function filterKinds(kinds: feed.ActivityKindPreference[] | undefined) {
-  const byLabel = new Map<string, feed.ActivityKindPreference>();
-  for (const entry of kinds ?? []) {
-    if (entry.entryCount <= 0) continue;
-    const known = byLabel.get(entry.label);
-    if (!known || entry.kind.length < known.kind.length) byLabel.set(entry.label, entry);
-  }
-  return [...byLabel.values()];
 }
 
 /** The viewer's own past in other shapes: the stories kept, and the summaries of a period. */
@@ -168,133 +161,138 @@ function MyLog() {
       const done = await asAccount(() =>
         activityClient().deleteActivity({ activityId: activity.id }),
       );
-      if (done === undefined) return;
-      await queryClient.invalidateQueries({ queryKey: activityKeys.all });
+      if (!done) return;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: feedKeys.activity }),
+        // The counts beside the kinds follow.
+        queryClient.invalidateQueries({ queryKey: feedKeys.preferences }),
+      ]);
       toast(t("activity.deleted"));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     }
   };
 
-  const activities = query.data?.pages.flatMap((page) => page.activities) ?? [];
   return (
-    <ScrollView
+    <FlatList
       testID="activity-mine"
-      contentContainerClassName="gap-4 px-4 pb-12"
-      onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-        if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 600) loadMore(query);
-      }}
-      scrollEventThrottle={200}
-    >
-      <PastLinks />
-      {kinds.length > 1 && (
-        <ChoiceChips
-          testID="activity-kind"
-          label={t("activity.filter")}
-          value={kind}
-          onChange={setKind}
-          options={[
-            { value: "", label: t("activity.allKinds") },
-            ...kinds.map((entry) => ({
-              value: entry.kind,
-              label: `${entry.label} ${entry.entryCount}`,
-            })),
-          ]}
-        />
-      )}
-      {query.isPending ? (
-        <Spinner />
-      ) : query.isError ? (
-        <ErrorNote>{errorMessage(query.error, { namespace: "notes" })}</ErrorNote>
-      ) : activities.length === 0 ? (
-        <EmptyState
-          emoji="🐾"
-          title={t("activity.empty.mine")}
-          body={t("activity.empty.mineBody")}
-        />
-      ) : (
-        <ActivityDays
-          activities={activities}
-          row={(activity) => (
-            <ActivityRow
-              activity={activity}
-              showAudience
-              trailing={
-                <IconButton
-                  testID={`activity-delete-${activity.id}`}
-                  label={t("activity.delete")}
-                  icon={<Trash2 size={18} color={colors["ink-faint"]} />}
-                  onPress={() => void remove(activity)}
-                />
-              }
+      data={activityRows(query.data?.pages.flatMap((page) => page.activities) ?? [])}
+      keyExtractor={(row) => row.key}
+      contentContainerClassName="gap-1.5 px-4 pb-12"
+      onEndReached={() => loadMore(query)}
+      ListHeaderComponent={
+        <View className="gap-4 pb-1">
+          <PastLinks />
+          {kinds.length > 1 && (
+            <ChoiceChips
+              testID="activity-kind"
+              label={t("activity.filter")}
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "", label: t("activity.allKinds") },
+                ...kinds.map((entry) => ({
+                  value: entry.kind,
+                  label: `${entry.label} ${entry.entryCount}`,
+                })),
+              ]}
             />
           )}
-        />
-      )}
-      <LoadMore query={query} />
-    </ScrollView>
+        </View>
+      }
+      ListEmptyComponent={
+        query.isPending ? (
+          <ListSkeleton rows={6} />
+        ) : query.isError ? (
+          <ErrorNote>{errorMessage(query.error, { namespace: "notes" })}</ErrorNote>
+        ) : (
+          <EmptyState
+            emoji="🐾"
+            title={t("activity.empty.mine")}
+            body={t("activity.empty.mineBody")}
+          />
+        )
+      }
+      ListFooterComponent={<LoadMore query={query} showEnd />}
+      renderItem={({ item }) =>
+        "activity" in item ? (
+          <ActivityRow
+            activity={item.activity}
+            showAudience
+            trailing={
+              <IconButton
+                testID={`activity-delete-${item.activity.id}`}
+                label={t("activity.delete")}
+                icon={<Trash2 size={18} color={colors["ink-faint"]} />}
+                onPress={() => void remove(item.activity)}
+              />
+            }
+          />
+        ) : (
+          <ActivityDayLabel day={item.day} />
+        )
+      }
+    />
   );
 }
 
 function FriendsLog() {
   const { t } = useTranslation("notes");
   const query = useFriendsActivity("");
-  if (query.isPending) return <Spinner />;
-  if (query.isError)
-    return <ErrorNote>{errorMessage(query.error, { namespace: "notes" })}</ErrorNote>;
-  const cards = query.data.pages.flatMap((page) => page.cards);
-  if (cards.length === 0)
-    return (
-      <EmptyState
-        emoji="👀"
-        title={t("activity.empty.friends")}
-        body={t("activity.empty.friendsBody")}
-      />
-    );
   return (
-    <ScrollView
+    <FlatList
       testID="activity-friends"
+      data={query.data?.pages.flatMap((page) => page.cards) ?? []}
+      keyExtractor={(card, index) => card.activity?.id ?? String(index)}
       contentContainerClassName="gap-2.5 px-4 pb-12"
-      onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-        if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 600) loadMore(query);
-      }}
-      scrollEventThrottle={200}
-    >
-      {cards.map((card) =>
-        card.activity ? <ActivityCard key={card.activity.id} card={card} /> : null,
-      )}
-      <LoadMore query={query} />
-    </ScrollView>
+      onEndReached={() => loadMore(query)}
+      ListEmptyComponent={
+        query.isPending ? (
+          <ListSkeleton rows={6} />
+        ) : query.isError ? (
+          <ErrorNote>{errorMessage(query.error, { namespace: "notes" })}</ErrorNote>
+        ) : (
+          <EmptyState
+            emoji="👀"
+            title={t("activity.empty.friends")}
+            body={t("activity.empty.friendsBody")}
+          />
+        )
+      }
+      ListFooterComponent={<LoadMore query={query} showEnd />}
+      renderItem={({ item }) =>
+        item.activity ? <ActivityCard card={item} activity={item.activity} /> : null
+      }
+    />
   );
 }
 
 /** One card of the friends' log: a note as the note, anything else as what happened and a way in. */
-function ActivityCard({ card }: { card: feed.ActivityCard }) {
-  const activity = card.activity as feed.Activity;
-  const noteId =
-    card.type === feed.ActivityCardType.NOTE && activity.subject?.type === common.SubjectType.NOTE
-      ? activity.subject.id
-      : "";
-  if (noteId) return <FeedNote noteId={noteId} card={card} />;
-  return <CompactCard card={card} />;
+function ActivityCard({ card, activity }: { card: feed.ActivityCard; activity: feed.Activity }) {
+  const isNote =
+    card.type === feed.ActivityCardType.NOTE && activity.subject?.type === common.SubjectType.NOTE;
+  return isNote && activity.subject ? (
+    <FeedNote noteId={activity.subject.id} activityId={activity.id} />
+  ) : (
+    <CompactCard activity={activity} count={card.count} />
+  );
 }
 
-function FeedNote({ noteId, card }: { noteId: string; card: feed.ActivityCard }) {
+function FeedNote({ noteId, activityId }: { noteId: string; activityId: string }) {
   const note = useNote(noteId);
-  if (note.isPending) return <Spinner />;
+  if (note.isPending) return <Skeleton className="h-28 w-full rounded-card" />;
   // A note that is gone (or no longer for the viewer's eyes) simply leaves the log.
   if (!note.data) return null;
   return (
-    <View testID={`activity-card-${card.activity?.id}`} className="-mx-4">
+    <View testID={`activity-card-${activityId}`} className="-mx-4">
       <NoteCard note={note.data} />
     </View>
   );
 }
 
-function CompactCard({ card }: { card: feed.ActivityCard }) {
+function CompactCard({ activity, count }: { activity: feed.Activity; count: number }) {
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
-  const activity = card.activity as feed.Activity;
   return (
     <View
       testID={`activity-card-${activity.id}`}
@@ -304,10 +302,10 @@ function CompactCard({ card }: { card: feed.ActivityCard }) {
         user={activity.actor}
         detail={`${noteAge(toMillis(activity.occurredAt))} · ${activity.kindLabel}`}
       >
-        {card.count > 1 ? (
+        {count > 1 ? (
           <View className="rounded-full bg-brand-soft px-2 py-0.5">
             <Text className="text-xs font-black text-brand">
-              {t("feed.more", { count: card.count - 1 })}
+              {t("feed.more", { count: count - 1 })}
             </Text>
           </View>
         ) : null}
@@ -326,17 +324,6 @@ function CompactCard({ card }: { card: feed.ActivityCard }) {
       </Pressable>
     </View>
   );
-}
-
-type ClearRange = "today" | "week" | "month" | "everything";
-
-/** Where a range starts (it always runs up to now); `undefined` = the whole log. */
-function rangeStart(range: ClearRange, now = new Date()): Date | undefined {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (range === "week") start.setDate(start.getDate() - 6);
-  else if (range === "month") start.setDate(start.getDate() - 29);
-  else if (range === "everything") return undefined;
-  return start;
 }
 
 /** Removes the viewer's entries of a time range, optionally of one kind only. */
@@ -358,8 +345,11 @@ function ClearDialog({ onClose }: { onClose(): void }) {
           everything: !from,
         }),
       );
-      if (answer === undefined) return;
-      await queryClient.invalidateQueries({ queryKey: activityKeys.all });
+      if (!answer) return;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: feedKeys.activity }),
+        queryClient.invalidateQueries({ queryKey: feedKeys.preferences }),
+      ]);
       toast(t("activity.clear.done", { count: answer.deletedCount }));
       onClose();
     } catch (error) {
@@ -386,7 +376,7 @@ function ClearDialog({ onClose }: { onClose(): void }) {
           label={t("activity.clear.range")}
           value={range}
           onChange={setRange}
-          options={(["today", "week", "month", "everything"] as const).map((value) => ({
+          options={CLEAR_RANGES.map((value) => ({
             value,
             label: t(`activity.clear.ranges.${value}`),
           }))}
@@ -416,19 +406,19 @@ function PreferencesSheet({ visible, onClose }: { visible: boolean; onClose(): v
   const [busy, setBusy] = useState(false);
   const change = async (kind: string, visibleToOthers: boolean) => {
     setBusy(true);
-    queryClient.setQueryData<feed.ActivityKindPreference[]>(activityKeys.preferences, (current) =>
+    queryClient.setQueryData<feed.ActivityKindPreference[]>(feedKeys.preferences, (current) =>
       current?.map((entry) => (entry.kind === kind ? { ...entry, visibleToOthers } : entry)),
     );
     try {
       const answer = await asAccount(() =>
         activityClient().setActivityKindVisibility({ kind, visibleToOthers }),
       );
-      if (answer === undefined) return;
-      queryClient.setQueryData(activityKeys.preferences, answer.kinds);
+      if (!answer) return;
+      queryClient.setQueryData(feedKeys.preferences, answer.kinds);
       // The viewer's own log marks hidden entries.
-      void queryClient.invalidateQueries({ queryKey: activityKeys.all });
+      void queryClient.invalidateQueries({ queryKey: feedKeys.activity });
     } catch (error) {
-      void queryClient.invalidateQueries({ queryKey: activityKeys.preferences });
+      void queryClient.invalidateQueries({ queryKey: feedKeys.preferences });
       toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {
       setBusy(false);

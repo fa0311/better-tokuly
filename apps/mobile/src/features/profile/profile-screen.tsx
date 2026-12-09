@@ -1,12 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, engagement, identity, toDate } from "@tokuly/api";
-import { engagementKeys, type Subject } from "@tokuly/core/engagement";
+import { useQuery } from "@tanstack/react-query";
+import { common, identity, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { MessageCircle, Pencil } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Share, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
@@ -22,7 +21,7 @@ import {
   ProfileOwnerOnly,
   ProfileTabs,
 } from "#/components/profile";
-import { toast } from "#/components/toast";
+import { useShare } from "#/features/engagement/content-actions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import {
   FriendButton,
@@ -30,8 +29,7 @@ import {
   ProfileFollowButton,
   useFriendMenu,
 } from "#/features/friends/relation";
-import { api, profileClient } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
 import {
   type ProfileSectionProps,
@@ -232,20 +230,11 @@ function PersonProfile({
 
 /** シェアする for a profile: its link, recorded as a share, to the system's share sheet. */
 function useShareProfile(user: common.UserSummary): SheetAction[] {
-  const { t } = useTranslation("mobile");
-  const queryClient = useQueryClient();
+  const { t } = useTranslation("engagement");
+  const share = useShare(
+    { type: common.SubjectType.USER, id: user.id },
+    { title: nameOf({ user }) },
+  );
   if (user.deleted) return [];
-  const subject: Subject = { type: common.SubjectType.USER, id: user.id };
-  const share = async () => {
-    try {
-      const answer = await api()
-        .service(engagement.EngagementService)
-        .recordShare({ subject, target: engagement.ShareTarget.EXTERNAL });
-      void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
-      await Share.share({ url: answer.url, message: `${nameOf({ user })}\n${answer.url}` });
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
-  };
-  return [{ key: "share", label: t("actions.share"), onPress: () => void share() }];
+  return [{ key: "share", label: t("share.label"), onPress: () => void share() }];
 }

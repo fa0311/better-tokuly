@@ -1,4 +1,5 @@
 import { common, feed, toMillis } from "@tokuly/api";
+import { kindEmoji } from "@tokuly/core/feed";
 import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
@@ -18,34 +19,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useIsDeleted, useNote } from "../api";
 import { NoteCard } from "../note-card";
 import { noteAge, useClock } from "../time";
-
-/** The emoji that leads an activity, by what kind of thing happened. */
-const KIND_EMOJI: [prefix: string, emoji: string][] = [
-  ["social.bumped", "👊"],
-  ["social.friend_added", "🤝"],
-  ["account.joined", "🎉"],
-  ["geo.new_region", "🗺️"],
-  ["note", "📝"],
-  ["story", "📸"],
-  ["video", "🎬"],
-  ["short", "⚡"],
-  ["live", "🔴"],
-  ["clip", "✂️"],
-  ["playlist", "🎶"],
-  ["channel", "📺"],
-  ["stamp", "🧸"],
-  ["chat", "💬"],
-  ["wallet", "🪙"],
-  ["geo", "📍"],
-  ["social", "💜"],
-  ["account", "🙋"],
-];
-
-export function kindEmoji(kind: string): string {
-  return (
-    KIND_EMOJI.find(([prefix]) => kind === prefix || kind.startsWith(`${prefix}.`))?.[1] ?? "✨"
-  );
-}
 
 /** Extra data a producing domain attached to an activity; `{}` when there is none or it does not parse. */
 export function activityData(activity: feed.Activity): Record<string, unknown> {

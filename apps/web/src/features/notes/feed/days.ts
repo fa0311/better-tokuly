@@ -1,3 +1,4 @@
+import { dayLabel as dayLabelOf } from "@tokuly/core/feed";
 import { lightFormat } from "date-fns";
 import type { TFunction } from "i18next";
 
@@ -27,22 +28,11 @@ export function groupByDay<T>(items: T[], millisOf: (item: T) => number): Day<T>
 }
 
 /** "今日" / "昨日" / "11月20日(金)" — with the year once it is not this one. */
-export function dayLabel(
-  date: Date,
-  language: string,
-  t: TFunction<"notes">,
-  now = new Date(),
-): string {
-  const key = dayKey(date);
-  if (key === dayKey(now)) return t("days.today");
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (key === dayKey(yesterday)) return t("days.yesterday");
-  const sameYear = date.getFullYear() === now.getFullYear();
-  return date.toLocaleDateString(
+export function dayLabel(date: Date, language: string, t: TFunction<"notes">, now?: Date): string {
+  return dayLabelOf(
+    date,
     language,
-    sameYear
-      ? { month: "long", day: "numeric", weekday: "short" }
-      : { year: "numeric", month: "long", day: "numeric", weekday: "short" },
+    { today: t("days.today"), yesterday: t("days.yesterday") },
+    now,
   );
 }
