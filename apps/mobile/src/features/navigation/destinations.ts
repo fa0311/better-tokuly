@@ -1,68 +1,26 @@
 import { webScreenHref } from "#/features/web/web-href";
+import { screenFor } from "#/seams/links";
 
 /**
- * Where the app opens a destination of `@tokuly/core/navigation`, given by the web's path: its own
- * screen when it has one, otherwise that page of the web, signed in (`/web?path=…`).
- *
- * The tabs sit at their own paths ("/chats" for the web's "/chat"; みる opens on its tab, the
- * shorts feed). `__tests__/destinations.test.ts` checks every native path against the route files.
+ * Where the app opens a destination of `@tokuly/core/navigation`, given by the web's path: what
+ * the links seam says (`screenFor`, the same answer a notification or a shared link gets), so a
+ * screen that became native is native from the hub and the section switcher too. A path no
+ * feature claims opens on the web, signed in.
  */
-const TABS: Readonly<Record<string, string>> = {
-  "/map": "/map",
-  "/chat": "/chats",
-  "/notes": "/notes",
-  "/shorts": "/shorts",
-  "/me": "/me",
-};
-
-/** The web's paths the app has a screen for at the same path. */
-export const NATIVE_PATHS: ReadonlySet<string> = new Set([
-  "/notifications",
-  "/footprints",
-  "/history",
-  "/places",
-  "/notes/lists",
-  "/notes/channels",
-  "/notes/clips",
-  "/notes/drafts",
-  "/watch",
-  "/watch/channels",
-  "/watch/history",
-  "/live",
-  "/news",
-  "/friends",
-  "/plans",
-  "/moments",
-  "/communities",
-  "/spaces",
-  "/quest",
-  "/quest/ranking",
-  "/quest/badges",
-  "/quest/streaks",
-  "/ask",
-  "/school",
-  "/school/rooms",
-  "/school/study",
-  "/school/timetable",
-  "/studio",
-  "/stamps",
-  "/emoji",
-  "/wallet",
-  "/settings",
-  "/search",
-]);
-
-/** The tab a path stands for, if it is one. */
-export function tabOf(path: string): string | undefined {
-  return TABS[path];
-}
-
-/** What to push for the web's `path`. */
 export function hrefOf(path: string): string {
-  return TABS[path] ?? (NATIVE_PATHS.has(path) ? path : webScreenHref(path));
+  return screenFor(path) ?? webScreenHref(path);
 }
 
 /** Whether the app shows `path` in a screen of its own. */
 export function isNative(path: string): boolean {
-  return path in TABS || NATIVE_PATHS.has(path);
+  return !hrefOf(path).startsWith("/web?");
+}
+
+/** The routes of the tab bar (`app/(app)/(tabs)`): they sit under every pushed screen. */
+const TAB_ROUTES: ReadonlySet<string> = new Set(["/map", "/chats", "/notes", "/shorts", "/me"]);
+
+/** The tab a path stands for, if it is one. */
+export function tabOf(path: string): string | undefined {
+  const href = hrefOf(path);
+  return TAB_ROUTES.has(href) ? href : undefined;
 }
