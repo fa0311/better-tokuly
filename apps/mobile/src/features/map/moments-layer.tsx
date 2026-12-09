@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
@@ -68,12 +68,12 @@ export function MomentMapPanel({
   if (selected) {
     const image = selected.back;
     const imageUrl = image?.url ? mediaUrl(image.url) : undefined;
-    const name = selected.author?.displayName || selected.author?.handle || t("moments.someone");
+    const name = nameOf({ user: selected.author }) || t("moments.someone");
 
     return (
       <View className="gap-3" testID={`moment-map-preview-${selected.id}`}>
         <View className="flex-row items-center gap-3">
-          <UserFace link={false} user={selected.author} />
+          <UserFace user={selected.author} />
           <Text numberOfLines={1} className="flex-1 font-black text-ink">
             {name}
           </Text>

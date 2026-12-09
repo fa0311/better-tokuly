@@ -6,7 +6,7 @@ import { X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { errorMessage } from "#/lib/errors";
@@ -120,7 +120,7 @@ export function MomentReactionsSheet({
 
 function ReactionRow({ reaction }: { reaction: moments.MomentReaction }) {
   const { t } = useTranslation("moments");
-  const name = reaction.user?.displayName || reaction.user?.handle || t("friends.someone");
+  const name = nameOf({ user: reaction.user }) || t("friends.someone");
   const value = reaction.reaction;
   const kind =
     value.case === "realmoji"
@@ -136,7 +136,7 @@ function ReactionRow({ reaction }: { reaction: moments.MomentReaction }) {
       accessibilityLabel={t("reactions.person", { name, reaction: kind })}
       className="flex-row items-center gap-3 px-5 py-2.5"
     >
-      <UserFace link={false} user={reaction.user} size="md" />
+      <UserFace user={reaction.user} size="md" />
       <Text className="min-w-0 flex-1 font-black text-ink" numberOfLines={1}>
         {name}
       </Text>

@@ -6,7 +6,6 @@ import {
   formatDay,
   inDaysText,
   milestoneEmoji,
-  nameOf,
   planKeys,
   todayYmd,
 } from "@tokuly/core/plans";
@@ -19,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
@@ -77,7 +76,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
   const picked = useRef("");
   const couple = anniversary.kind === plans.AnniversaryKind.COUPLE;
   const pending = anniversary.status === plans.AnniversaryStatus.PENDING;
-  const name = nameOf(anniversary.partner);
+  const name = nameOf({ user: anniversary.partner });
   const fill = pending ? "bg-surface" : couple ? "bg-pink" : "bg-sky";
   const ink = pending ? colors.ink : couple ? "#ffffff" : INK_ON_BRIGHT;
 
@@ -139,11 +138,11 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         style={sticker(colors)}
       >
         <View className="flex-row items-center">
-          <UserFace link={false} user={me?.user} size="lg" outlined />
+          <UserFace user={me?.user} size="lg" outlined />
           <Text className="z-10 -mx-2 text-4xl leading-[48px]">
             {anniversaryEmoji(anniversary)}
           </Text>
-          <UserFace link={false} user={anniversary.partner} size="lg" outlined />
+          <UserFace user={anniversary.partner} size="lg" outlined />
         </View>
         <Text className="mt-4 text-xl font-black" style={{ color: ink }}>
           {t("plans:anniv.with", { name })}

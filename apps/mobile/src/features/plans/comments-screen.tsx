@@ -2,14 +2,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, engagement, type plans, toMillis } from "@tokuly/api";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import { compactAge } from "@tokuly/core/format";
-import { nameOf, planKeys } from "@tokuly/core/plans";
+import { planKeys } from "@tokuly/core/plans";
 import { Send, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserByline } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
@@ -142,20 +142,28 @@ function Comments({ plan }: { plan: plans.Plan }) {
       ) : (
         <View className="overflow-hidden rounded-card bg-surface">
           {comments.map((comment) => {
-            const author = comment.author?.user;
-            const who = comment.author?.channel?.name ?? nameOf(author);
+            const who = nameOf({ author: comment.author });
             return (
               <View
                 key={comment.id}
                 testID={`comment-${comment.id}`}
                 className="flex-row gap-3 border-b border-line px-4 py-3"
               >
-                <UserFace link={false} user={author} size="sm" />
-                <View className="flex-1 gap-0.5">
-                  <Text className="text-xs font-black text-ink-soft">
-                    {who} · {compactAge(i18n, toMillis(comment.createdAt))}
-                  </Text>
-                  <Text className="text-base leading-6 text-ink">{comment.text}</Text>
+                <View className="flex-1">
+                  <UserByline
+                    author={comment.author}
+                    size="sm"
+                    nameSize="xs"
+                    nameClassName="font-black text-ink-soft"
+                    showHandle={false}
+                    meta={
+                      <Text className="text-xs text-ink-faint">
+                        {compactAge(i18n, toMillis(comment.createdAt))}
+                      </Text>
+                    }
+                  >
+                    <Text className="text-base leading-6 text-ink">{comment.text}</Text>
+                  </UserByline>
                 </View>
                 {comment.viewer?.canDelete && (
                   <IconButton

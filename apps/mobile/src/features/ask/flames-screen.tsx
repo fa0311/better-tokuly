@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useMe } from "#/features/session/store";
@@ -124,10 +124,16 @@ export function FlamesScreen() {
                     <Text className="w-7 text-center font-black text-ink">
                       {entry.rank <= 3 ? ["🥇", "🥈", "🥉"][entry.rank - 1] : String(entry.rank)}
                     </Text>
-                    <UserFace link={false} user={entry.user} size="sm" />
-                    <Text numberOfLines={1} className="flex-1 font-bold text-ink">
-                      {isMe ? t("flames.you") : entry.user?.displayName}
-                    </Text>
+                    <UserFace user={entry.user} size="sm" />
+                    <View className="min-w-0 flex-1">
+                      {isMe ? (
+                        <Text numberOfLines={1} className="font-bold text-ink">
+                          {t("flames.you")}
+                        </Text>
+                      ) : (
+                        <UserName user={entry.user} className="font-bold text-ink" />
+                      )}
+                    </View>
                     <Text className="font-black text-ink">{`🔥${entry.count}`}</Text>
                   </View>
                 );

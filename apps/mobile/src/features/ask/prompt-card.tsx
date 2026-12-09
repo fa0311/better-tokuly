@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
 /** "あと3時間" while a prompt takes responses, "しめきり" afterwards. */
@@ -50,10 +50,10 @@ export function PromptCard({ prompt, mine }: { prompt: ask.Prompt; mine?: boolea
         <View className="flex-row flex-wrap items-center gap-1.5">
           {!mine && prompt.owner && (
             <View className="flex-row items-center gap-1">
-              <UserFace link={false} user={prompt.owner} size="xs" />
-              <Text numberOfLines={1} className="max-w-32 text-xs font-bold text-ink-soft">
-                {prompt.owner.displayName}
-              </Text>
+              <UserFace user={prompt.owner} size="xs" />
+              <View className="max-w-32">
+                <UserName user={prompt.owner} size="xs" className="font-bold text-ink-soft" />
+              </View>
             </View>
           )}
           <PromptState prompt={prompt} />

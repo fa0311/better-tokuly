@@ -28,7 +28,7 @@ import { Alert, Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -116,7 +116,7 @@ export function RoomScreen() {
           const burst = {
             id: ++burstId,
             emoji: reaction.emoji,
-            from: event.value.from?.displayName ?? "",
+            from: nameOf({ user: event.value.from }),
             key: reaction.key,
           };
           setBursts((current) => [...current.slice(-3), burst]);
@@ -395,7 +395,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
         )}
         {!isHost && room.joined && view.state === school.TimerState.IDLE && (
           <Text className="text-center text-sm text-ink-soft">
-            {t("rooms.waitingForHost", { name: room.host?.displayName ?? "" })}
+            {t("rooms.waitingForHost", { name: nameOf({ user: room.host }) })}
           </Text>
         )}
 
@@ -480,9 +480,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
                   <UserFace link={false} user={item.user} outlined />
                   <View className="flex-1 gap-0.5">
                     <View className="flex-row items-center gap-1.5">
-                      <Text numberOfLines={1} className="shrink font-bold text-ink">
-                        {item.user?.displayName ?? ""}
-                      </Text>
+                      <UserName link={false} user={item.user} className="font-bold text-ink" />
                       {item.host && (
                         <Text className="overflow-hidden rounded-full bg-ink px-1.5 text-[10px] font-black text-surface">
                           {t("rooms.hostBadge")}
@@ -511,7 +509,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
       />
       <ActionSheet
         visible={member !== undefined}
-        title={`${member?.user?.displayName ?? ""} · ${t("rooms.reactTo")}`}
+        title={`${nameOf({ user: member?.user })} · ${t("rooms.reactTo")}`}
         actions={[
           ...ROOM_REACTIONS.map((item) => ({
             key: item.key,

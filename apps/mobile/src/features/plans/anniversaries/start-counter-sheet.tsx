@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common, plans } from "@tokuly/api";
-import { formatDay, nameOf, planKeys, todayYmd } from "@tokuly/core/plans";
+import { formatDay, planKeys, todayYmd } from "@tokuly/core/plans";
 import { ChevronRight, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
@@ -45,7 +45,8 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
       void queryClient.invalidateQueries({ queryKey: planKeys.anniversaries });
       void queryClient.invalidateQueries({ queryKey: planKeys.calendars });
       onClose();
-      if (kind === "couple") Alert.alert(t("plans:anniv.invited", { name: nameOf(friend) }));
+      if (kind === "couple")
+        Alert.alert(t("plans:anniv.invited", { name: nameOf({ user: friend }) }));
     },
     onError: showPlanError,
   });
@@ -95,9 +96,15 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
               <Text className="text-ink-faint">?</Text>
             </View>
           )}
-          <Text numberOfLines={1} className="flex-1 font-bold text-ink">
-            {friend ? nameOf(friend) : t("plans:anniv.pickFriend")}
-          </Text>
+          <View className="min-w-0 flex-1">
+            {friend ? (
+              <UserName link={false} user={friend} className="font-bold text-ink" />
+            ) : (
+              <Text numberOfLines={1} className="font-bold text-ink">
+                {t("plans:anniv.pickFriend")}
+              </Text>
+            )}
+          </View>
           <ChevronRight size={16} color={colors["ink-faint"]} />
         </Pressable>
         <View className="gap-1.5">

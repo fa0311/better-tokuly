@@ -1,0 +1,62 @@
+appId: app.tokuly.mobile
+name: A friend's profile opens from their name or face on a note, a chat message and a comment
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/identity-links.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# A note: the author's name opens their profile.
+- runFlow:
+    file: ../subflows/open-tab.yaml
+    env: { TAB: tab-notes }
+- extendedWaitUntil:
+    visible: ${output.note}
+    timeout: 30000
+- tapOn: ${output.friendName}
+- extendedWaitUntil:
+    visible: { id: "${'profile-' + output.friend}" }
+    timeout: 15000
+- takeScreenshot: identity-01-from-note
+- runFlow: ../subflows/back.yaml
+
+# A message in a group: the sender's name opens their profile, then their face does.
+- runFlow:
+    file: ../subflows/open-tab.yaml
+    env: { TAB: tab-chats }
+- extendedWaitUntil:
+    visible: { id: "${'conversation-' + output.groupName}" }
+    timeout: 20000
+- tapOn: { id: "${'conversation-' + output.groupName}" }
+- extendedWaitUntil:
+    visible: "集合〜！"
+    timeout: 15000
+- tapOn: { id: "message-sender" }
+- extendedWaitUntil:
+    visible: { id: "${'profile-' + output.friend}" }
+    timeout: 15000
+- takeScreenshot: identity-02-from-message
+- runFlow: ../subflows/back.yaml
+- tapOn: { id: "message-sender-face" }
+- extendedWaitUntil:
+    visible: { id: "${'profile-' + output.friend}" }
+    timeout: 15000
+- runFlow: ../subflows/back.yaml
+
+# A comment on a plan: the commenter's name opens their profile.
+- openLink: "tokuly://plans/${output.planId}/comments"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: "おにぎり持ってくね"
+    timeout: 15000
+- tapOn: ${output.friendName}
+- extendedWaitUntil:
+    visible: { id: "${'profile-' + output.friend}" }
+    timeout: 15000
+- takeScreenshot: identity-03-from-comment

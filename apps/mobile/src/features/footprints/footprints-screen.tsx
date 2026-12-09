@@ -14,7 +14,7 @@ import { type ComponentProps, lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserRow } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useAccountTimeZone } from "#/features/history/data";
@@ -139,7 +139,7 @@ function FriendFootprints({ userId }: { userId: string }) {
   const refreshFootprints = useRefreshFootprints();
   const refresh = () => Promise.all([profile.refetch(), refreshFootprints()]);
   const user = profile.data?.profile?.user;
-  const name = user?.displayName ?? "";
+  const name = nameOf({ user });
   const regions = stats.data?.regions ?? [];
   const total = Number(stats.data?.totalCellCount ?? 0);
   const top = regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? regions[0];
@@ -156,7 +156,7 @@ function FriendFootprints({ userId }: { userId: string }) {
     <Page testID="footprints" refresh={refresh}>
       {user && (
         <View className="flex-row items-center gap-3 rounded-card bg-surface p-4">
-          <UserFace link={false} user={user} size="lg" outlined />
+          <UserFace user={user} size="lg" outlined />
           <View className="min-w-0 flex-1">
             <Text numberOfLines={1} className="text-lg font-black text-ink">
               {t("friend.title", { name })}
@@ -491,26 +491,19 @@ function BoardRow({ entry, self }: { entry: geo.LeaderboardEntry; self: boolean 
   const user = entry.user;
   if (!user) return null;
   return (
-    <Pressable
+    <UserRow
       testID={`footprints-rank-${user.id}`}
-      accessibilityRole="button"
-      onPress={() => router.push(`/u/${user.handle}`)}
-      className={`flex-row items-center gap-3 rounded-2xl px-2 py-2 ${self ? "bg-brand-soft" : ""}`}
+      user={user}
+      selected={self}
+      detail={self ? t("leaderboard.you") : undefined}
+      note={t("leaderboard.cells", { count: Number(entry.cellCount) })}
+      leading={
+        <Text className="w-8 text-center text-lg font-black text-ink">
+          {MEDALS[entry.rank - 1] ?? entry.rank}
+        </Text>
+      }
     >
-      <Text className="w-8 text-center text-lg font-black text-ink">
-        {MEDALS[entry.rank - 1] ?? entry.rank}
-      </Text>
-      <UserFace link={false} user={user} size="md" />
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-bold text-ink">
-          {user.displayName}
-          {self ? ` (${t("leaderboard.you")})` : ""}
-        </Text>
-        <Text className="text-xs font-bold text-ink-faint">
-          {t("leaderboard.cells", { count: Number(entry.cellCount) })}
-        </Text>
-      </View>
       <Text className="font-black text-ink">{formatPercent(entry.percent)}</Text>
-    </Pressable>
+    </UserRow>
   );
 }

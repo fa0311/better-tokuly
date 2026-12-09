@@ -3,6 +3,7 @@ import { geo, social } from "@tokuly/api";
 import { mapKeys } from "@tokuly/core/map";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
+import { nameOf } from "#/components/identity";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
 import { useLocations } from "./locations-store";
@@ -33,7 +34,7 @@ export function useFriendsById(): Record<string, social.Friend> {
 
 /** What a friend is called here: the nickname I gave them, else their display name. */
 export function friendName(friend: social.Friend | undefined): string {
-  return friend?.nickname || friend?.user?.displayName || friend?.user?.handle || "";
+  return friend?.nickname || nameOf({ user: friend?.user }) || "";
 }
 
 export const useGhostSettings = () =>

@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -110,9 +110,7 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
           </Text>
           <View className="flex-row items-center gap-1.5">
             <UserFace link={false} user={room.host} size="xs" />
-            <Text numberOfLines={1} className="shrink text-sm font-bold text-ink-soft">
-              {room.host?.displayName ?? ""}
-            </Text>
+            <UserName link={false} user={room.host} size="sm" className="font-bold text-ink-soft" />
             <AudienceIcon
               size={14}
               color={colors["ink-soft"]}

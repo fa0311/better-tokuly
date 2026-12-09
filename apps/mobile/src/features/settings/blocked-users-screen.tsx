@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserHandle, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -53,7 +53,7 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
 
   const unblock = () => {
     Alert.alert(
-      t("privacy.blocked.unblockTitle", { name: user.displayName }),
+      t("privacy.blocked.unblockTitle", { name: nameOf({ user }) }),
       t("privacy.blocked.unblockBody"),
       [
         { text: t("actions.cancel"), style: "cancel" },
@@ -77,12 +77,8 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
     >
       <UserFace link={false} user={user} size="md" />
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-black text-ink">
-          {user.displayName}
-        </Text>
-        <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
-          @{user.handle}
-        </Text>
+        <UserName link={false} user={user} />
+        <UserHandle user={user} className="font-bold text-ink-soft" />
       </View>
       <Button
         testID={`unblock-${user.handle}`}

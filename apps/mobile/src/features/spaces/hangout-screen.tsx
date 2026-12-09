@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import { answerHangout, forgetHangout, nameOf } from "@tokuly/core/spaces";
+import { answerHangout, forgetHangout } from "@tokuly/core/spaces";
 import { router, Stack } from "expo-router";
 import { LogOut, Mic, MicOff, Settings } from "lucide-react-native";
 import { useState } from "react";
@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -79,7 +79,7 @@ function Invitation({ hangout }: { hangout: spaces.Hangout }) {
   return (
     <EmptyState
       emoji={hangout.emoji || "🛋️"}
-      title={t("hangout.invitedTitle", { name: nameOf(hangout.owner) })}
+      title={t("hangout.invitedTitle", { name: nameOf({ user: hangout.owner }) })}
       body={t("hangout.invitedBody")}
       action={
         <View className="flex-row gap-2">
@@ -152,19 +152,14 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
                       className="rounded-[22px] p-1"
                       style={{ backgroundColor: speaking ? colors.lime : "transparent" }}
                     >
-                      <UserFace link={false} user={member.user} size="lg" outlined />
+                      <UserFace user={member.user} size="lg" outlined />
                       {muted && (
                         <View className="absolute -right-1 -bottom-1 size-6 items-center justify-center rounded-full border-2 border-ink bg-surface">
                           <MicOff size={13} color={colors["ink-soft"]} />
                         </View>
                       )}
                     </View>
-                    <Text
-                      numberOfLines={1}
-                      className="w-full text-center text-sm font-bold text-ink"
-                    >
-                      {nameOf(member.user)}
-                    </Text>
+                    <UserName user={member.user} size="sm" className="font-bold text-ink" />
                   </View>
                 );
               })}
@@ -185,9 +180,12 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
                   className="flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
                 >
                   <UserFace link={false} user={member.user} size="sm" />
-                  <Text numberOfLines={1} className="flex-1 text-base font-bold text-ink">
-                    {nameOf(member.user)}
-                  </Text>
+                  <UserName
+                    link={false}
+                    user={member.user}
+                    size="md"
+                    className="font-bold text-ink"
+                  />
                   {member.owner && (
                     <Text className="rounded-full bg-sun px-2 text-[11px] font-black text-[#17122b]">
                       {t("hangout.owner")}

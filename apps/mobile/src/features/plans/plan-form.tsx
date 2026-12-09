@@ -1,7 +1,6 @@
 import {
   addDays,
   formatDay,
-  nameOf,
   PLAN_MAX_LENGTH_DAYS,
   type PlanFormValue,
   planStartRange,
@@ -16,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceRow, SwitchRow } from "#/components/form-rows";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { ErrorNote, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
@@ -193,12 +192,10 @@ export function PlanForm({
               className="flex-row items-center gap-3 rounded-2xl bg-surface px-3 py-2"
             >
               <UserFace link={false} user={user} size="sm" />
-              <Text numberOfLines={1} className="flex-1 font-black text-ink">
-                {nameOf(user)}
-              </Text>
+              <UserName link={false} user={user} size="md" className="font-black text-ink" />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t("plans:picker.remove", { name: nameOf(user) })}
+                accessibilityLabel={t("plans:picker.remove", { name: nameOf({ user: user }) })}
                 onPress={() =>
                   set({ invitees: value.invitees.filter((other) => other.id !== user.id) })
                 }

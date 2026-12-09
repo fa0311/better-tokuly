@@ -1,13 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import type { Voices } from "@tokuly/core/spaces";
-import { answerSpace, isModerator, nameOf, onStage, spacesKeys } from "@tokuly/core/spaces";
+import { answerSpace, isModerator, onStage, spacesKeys } from "@tokuly/core/spaces";
 import { router } from "expo-router";
 import { MicOff } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -62,7 +62,7 @@ export function StageTile({
     <Pressable
       testID="stage-person"
       accessibilityRole="button"
-      accessibilityLabel={t(`room.personLabel.${role}`, { name: nameOf(user) })}
+      accessibilityLabel={t(`room.personLabel.${role}`, { name: nameOf({ user: user }) })}
       accessibilityState={{ selected: speaking }}
       onPress={onOpen}
       className="w-1/3 items-center gap-1.5 p-2"
@@ -81,9 +81,7 @@ export function StageTile({
           </View>
         )}
       </View>
-      <Text numberOfLines={1} className="w-full text-center text-sm font-bold text-ink">
-        {nameOf(user)}
-      </Text>
+      <UserName link={false} user={user} size="sm" className="font-bold text-ink" />
       <Text
         className={`rounded-full px-2 text-[11px] font-black ${
           participant.role === Role.HOST
@@ -112,7 +110,9 @@ export function AudienceTile({
     <Pressable
       testID="audience-person"
       accessibilityRole="button"
-      accessibilityLabel={t("room.personLabel.listener", { name: nameOf(participant.user) })}
+      accessibilityLabel={t("room.personLabel.listener", {
+        name: nameOf({ user: participant.user }),
+      })}
       onPress={onOpen}
       className="w-1/4 items-center gap-1 p-1.5"
     >
@@ -127,9 +127,12 @@ export function AudienceTile({
           </Text>
         )}
       </View>
-      <Text numberOfLines={1} className="w-full text-center text-xs font-bold text-ink-soft">
-        {nameOf(participant.user)}
-      </Text>
+      <UserName
+        link={false}
+        user={participant.user}
+        size="xs"
+        className="font-bold text-ink-soft"
+      />
     </Pressable>
   );
 }
@@ -156,7 +159,7 @@ export function PersonSheet({
   if (!participant || !user) return null;
   const spaceId = space.id;
   const userId = user.id;
-  const name = nameOf(user);
+  const name = nameOf({ user: user });
   const myRole = space.viewer?.role ?? Role.UNSPECIFIED;
   const iAmHost = myRole === Role.HOST;
   // The host cannot be touched; a co-host only by the host.

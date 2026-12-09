@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { plans } from "@tokuly/api";
-import { answerPlan, canInvite, nameOf, rsvpKey } from "@tokuly/core/plans";
+import { answerPlan, canInvite, rsvpKey } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { sticker, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
@@ -94,9 +94,12 @@ export function Participants({ plan }: { plan: plans.Plan }) {
               <UserFace link={false} user={participant.user} size="sm" />
               <View className="flex-1">
                 <View className="flex-row items-center gap-1.5">
-                  <Text numberOfLines={1} className="shrink font-black text-ink">
-                    {nameOf(participant.user)}
-                  </Text>
+                  <UserName
+                    link={false}
+                    user={participant.user}
+                    size="md"
+                    className="font-black text-ink"
+                  />
                   {participant.role === plans.PlanRole.HOST && (
                     <Text className="text-xs font-black text-brand">{t("people.host")}</Text>
                   )}

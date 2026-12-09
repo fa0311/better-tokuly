@@ -17,12 +17,14 @@ export interface UserRowProps extends IdentityProps {
   onLongPress?: () => void;
   /** Runs just before the profile opens: a sheet the row is in closes first. */
   onOpen?: () => void;
+  /** Before the face (a rank). */
+  leading?: ReactNode;
   /** Controls at the row's end (follow, remove), each a target of its own. */
   children?: ReactNode;
   testID?: string;
   /**
-   * A choice in a picker: the row is a radio button or a checkbox, drawn as a rounded tile that is
-   * tinted while `selected`.
+   * A choice in a picker: the row is a radio button or a checkbox, drawn as a rounded tile. A row
+   * is tinted while `selected` (a choice, or the reader's own row in a ranking).
    */
   choice?: "radio" | "checkbox";
   selected?: boolean;
@@ -42,6 +44,7 @@ export function UserRow({
   onPress,
   onLongPress,
   onOpen,
+  leading,
   children,
   testID,
   choice,
@@ -76,9 +79,10 @@ export function UserRow({
       className={`min-h-[44px] flex-row items-center gap-3 ${
         choice
           ? `rounded-2xl px-3 py-2 ${selected ? "bg-brand-soft" : "active:bg-surface-2"}`
-          : "border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
+          : `border-b border-line px-4 py-3 active:bg-surface-2 ${selected ? "bg-brand-soft" : "bg-surface"}`
       } ${disabled ? "opacity-50" : ""}`}
     >
+      {leading}
       <UserFace {...who} size={size} online={online} link={false} />
       <View className="min-w-0 flex-1">
         <UserName {...who} link={false} />

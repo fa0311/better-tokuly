@@ -20,7 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -69,13 +69,13 @@ function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
       style={sticker(colors)}
     >
       <View className="flex-row items-center gap-2">
-        <UserFace link={false} user={owner} size="xs" outlined />
+        <UserFace user={owner} size="xs" outlined />
         <Text
           numberOfLines={1}
           className="flex-1 text-sm font-black"
           style={{ color: INK_ON_BRIGHT }}
         >
-          {t("prompts.by", { name: owner.displayName })}
+          {t("prompts.by", { name: nameOf({ user: owner }) })}
         </Text>
         <PromptState prompt={prompt} />
       </View>
@@ -412,7 +412,7 @@ function FriendView({
             <Text className="text-xs text-ink-soft">
               {myResponse.published
                 ? `📌 ${t("prompts.page.publishedBadge")}`
-                : t("prompts.page.yourResponseNote", { name: owner.displayName })}
+                : t("prompts.page.yourResponseNote", { name: nameOf({ user: owner }) })}
             </Text>
           </View>
         ) : prompt.canRespond ? (
@@ -484,7 +484,7 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
     wantSigned,
   });
   const length = charCount(text.trim());
-  const name = prompt.owner?.displayName ?? "";
+  const name = nameOf({ user: prompt.owner });
   const send = useMutation({
     mutationFn: () =>
       asAccount(() =>

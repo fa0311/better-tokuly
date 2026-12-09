@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { conversationClient } from "#/features/chat/data";
@@ -82,7 +82,7 @@ export function StreaksScreen() {
       void coins.refetch();
       Alert.alert(
         t("streaks.restored", {
-          name: streak.friend?.displayName ?? "",
+          name: nameOf({ user: streak.friend }),
           count: answer.streak?.days ?? streak.lostDays,
         }),
       );
@@ -241,7 +241,7 @@ function RestoreConfirm({
       <View className="gap-1">
         <Text className="text-xl font-black text-ink">
           {t("streaks.restoreConfirm.title", {
-            name: streak.friend?.displayName ?? "",
+            name: nameOf({ user: streak.friend }),
             count: streak.lostDays,
           })}
         </Text>
@@ -311,7 +311,7 @@ function StreakRow({
   const left = useRemainingText();
   const friend = streak.friend;
   if (!friend) return null;
-  const name = friend.displayName;
+  const name = nameOf({ user: friend });
   const expiring = status === "expiring";
   const myMove = status === "mine" || status === "both" || expiring;
   const milestone = milestoneProgress(streak);
@@ -401,19 +401,17 @@ function LostRow({
     <View
       testID={`streak-lost-${friend.handle}`}
       accessibilityLabel={t("streaks.lostLabel", {
-        name: friend.displayName,
+        name: nameOf({ user: friend }),
         count: streak.lostDays,
       })}
       className="flex-row flex-wrap items-center gap-3 rounded-card bg-surface p-4"
       style={sticker(colors, "sm")}
     >
       <View style={{ opacity: 0.5 }}>
-        <UserFace link={false} user={friend} outlined />
+        <UserFace user={friend} outlined />
       </View>
       <View className="flex-1">
-        <Text numberOfLines={1} className="font-black text-ink">
-          {friend.displayName}
-        </Text>
+        <UserName user={friend} />
         <Text className="text-sm font-bold text-danger">
           {`💔 ${t("streaks.lostDays", { count: streak.lostDays })}`}
         </Text>

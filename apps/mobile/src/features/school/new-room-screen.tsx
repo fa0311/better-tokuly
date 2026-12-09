@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { Page, Row, Section } from "#/components/page";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
@@ -57,7 +57,7 @@ export function NewRoomScreen() {
           <Row
             key={user.id}
             icon={<UserFace link={false} user={user} size="sm" />}
-            label={user.displayName || `@${user.handle}`}
+            label={nameOf({ user })}
             onPress={() => setPicking(true)}
           />
         ))}

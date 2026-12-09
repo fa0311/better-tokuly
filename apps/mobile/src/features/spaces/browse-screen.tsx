@@ -1,12 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import { answerHangout, forgetHangout, nameOf, spacesKeys } from "@tokuly/core/spaces";
+import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
 import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { nameOf } from "#/components/identity";
 import { CountBadge, EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { webScreenHref } from "#/features/web/handoff";
@@ -216,7 +217,7 @@ function Hangouts() {
           </Text>
           <Text className="text-xs font-bold text-ink-soft">
             {t("hangouts.invitedBy", {
-              name: nameOf(hangout.owner),
+              name: nameOf({ user: hangout.owner }),
               count: hangout.memberCount,
             })}
           </Text>

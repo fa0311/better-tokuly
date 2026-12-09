@@ -3,13 +3,14 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { nameOf } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { NS } from "./data";
 
 /** Who made a pack: Tokuly, a creator, or someone who left. */
 export function creatorName(t: (key: string) => string, pack: stamp.PackSummary): string {
   if (pack.official) return t("official");
-  return pack.creator?.displayName || pack.creator?.handle || t("deletedCreator");
+  return nameOf({ user: pack.creator }) || t("deletedCreator");
 }
 
 /** The pack's price, or what the viewer already has of it. */

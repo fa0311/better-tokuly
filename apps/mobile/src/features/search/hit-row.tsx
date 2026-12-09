@@ -3,7 +3,7 @@ import { extraText, hitExtra, isKind, kindSlug } from "@tokuly/core/search";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 
 /** Text with the runs that matched the query in the brand colour (never markup). */
@@ -42,7 +42,7 @@ export function HitRow({ hit, onPress }: { hit: search.SearchHit; onPress(): voi
     hit.kind === search.SearchKind.USER
       ? handle && `@${handle}`
       : hit.owner
-        ? hit.owner.displayName || `@${hit.owner.handle}`
+        ? nameOf({ user: hit.owner })
         : "";
   const image = mediaUrl(hit.imageUrl);
   const person = hit.kind === search.SearchKind.USER || (!image && hit.owner);

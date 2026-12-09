@@ -17,6 +17,7 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Linking, Platform, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { UserName } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Row, Section, Spinner } from "#/components/page";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit } from "#/features/history/parts";
@@ -278,9 +279,9 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
               <View key={regular.user.id} className="flex-row items-center gap-3 py-1">
                 <Text className="w-6 text-center font-black text-ink">{regular.rank}</Text>
                 <Faces users={[regular.user]} />
-                <Text numberOfLines={1} className="flex-1 font-bold text-ink">
-                  {regular.user.displayName}
-                </Text>
+                <View className="min-w-0 flex-1">
+                  <UserName user={regular.user} className="font-bold text-ink" />
+                </View>
                 <Text className="text-sm text-ink-soft">
                   {t("row.visits", { count: regular.visitCount })}
                 </Text>

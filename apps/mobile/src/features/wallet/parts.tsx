@@ -20,7 +20,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Row, Section } from "#/components/page";
 import { type ColorName, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useSpendingLimit } from "./data";
@@ -121,9 +121,21 @@ export function EntryRow({
         >
           {entry.description || t(kindKey(entry))}
         </Text>
-        <Text numberOfLines={1} className="text-sm text-ink-soft">
-          {entry.counterpart ? entry.counterpart.displayName : t(kindKey(entry))} · {time}
-        </Text>
+        <View className="flex-row items-center gap-1">
+          {entry.counterpart ? (
+            <UserName
+              link={false}
+              user={entry.counterpart}
+              size="sm"
+              className="font-normal text-ink-soft"
+            />
+          ) : (
+            <Text numberOfLines={1} className="shrink text-sm text-ink-soft">
+              {t(kindKey(entry))}
+            </Text>
+          )}
+          <Text className="text-sm text-ink-soft">· {time}</Text>
+        </View>
       </View>
       <View className="items-end gap-1">
         {entry.coinsDelta !== 0n && <Delta amount={entry.coinsDelta} />}
@@ -192,7 +204,7 @@ export function EntrySheet({
           ? [
               {
                 key: "wallet-entry-person",
-                label: counterpart.displayName,
+                label: nameOf({ user: counterpart }),
                 onPress: () => router.push(`/u/${counterpart.handle}`),
               },
             ]
@@ -205,7 +217,7 @@ export function EntrySheet({
           <View className="flex-row items-center gap-3 border-b border-line py-3">
             <UserFace link={false} user={counterpart} size="sm" />
             <Text className="flex-1 text-sm text-ink-soft">{t("entry.with")}</Text>
-            <Text className="font-bold text-ink">{counterpart.displayName}</Text>
+            <UserName link={false} user={counterpart} className="font-bold text-ink" />
           </View>
         )}
         {facts.map(([label, value]) => (

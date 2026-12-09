@@ -1,13 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans, toDate } from "@tokuly/api";
-import {
-  answerPoll,
-  deadlineText,
-  nameOf,
-  planKeys,
-  slotText,
-  takesAnswers,
-} from "@tokuly/core/plans";
+import { answerPoll, deadlineText, planKeys, slotText, takesAnswers } from "@tokuly/core/plans";
 import { router, Stack } from "expo-router";
 import { Crown, MoreHorizontal, PartyPopper, UserMinus } from "lucide-react-native";
 import { useState } from "react";
@@ -16,7 +9,7 @@ import { Alert, Pressable, Share, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useNow } from "#/features/map/clock";
@@ -222,9 +215,9 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
         </View>
         {poll.description ? <Text className="leading-6 text-ink">{poll.description}</Text> : null}
         <View className="flex-row items-center gap-2">
-          <UserFace link={false} user={poll.creator} size="xs" />
+          <UserFace user={poll.creator} size="xs" />
           <Text className="text-sm font-bold text-ink-faint">
-            {t("plans:poll.by", { name: nameOf(poll.creator) })}
+            {t("plans:poll.by", { name: nameOf({ user: poll.creator }) })}
           </Text>
         </View>
         {deadline && !finalized && (
@@ -300,11 +293,9 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
               key={participant.user?.id}
               className="flex-row items-center gap-3 rounded-2xl px-2 py-1.5"
             >
-              <UserFace link={false} user={participant.user} size="sm" />
+              <UserFace user={participant.user} size="sm" />
               <View className="flex-1">
-                <Text numberOfLines={1} className="font-bold text-ink">
-                  {nameOf(participant.user)}
-                </Text>
+                <UserName user={participant.user} size="md" className="font-bold text-ink" />
                 <Text className="text-sm text-ink-soft">
                   {participant.comment
                     ? `「${participant.comment}」`
@@ -318,13 +309,13 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                   testID={`poll-remove-${participant.user.handle}`}
                   accessibilityRole="button"
                   accessibilityLabel={t("plans:people.removeFrom", {
-                    name: nameOf(participant.user),
+                    name: nameOf({ user: participant.user }),
                   })}
                   onPress={() => {
                     const user = participant.user;
                     if (!user) return;
                     confirm(
-                      t("plans:people.removeTitle", { name: nameOf(user) }),
+                      t("plans:people.removeTitle", { name: nameOf({ user: user }) }),
                       t("plans:poll.removeBody"),
                       t("plans:people.remove"),
                       () => remove.mutate(user.id),
