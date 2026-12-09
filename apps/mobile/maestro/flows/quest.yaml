@@ -24,13 +24,8 @@ env:
     file: ../subflows/scroll-to.yaml
     env: { ID: "${'mission-claim-' + output.mission}" }
 - takeScreenshot: 40-quest
-# A double tap sends one claim: one reward, one message.
+# A double tap sends one claim: one reward.
 - doubleTapOn: { id: "${'mission-claim-' + output.mission}" }
-- extendedWaitUntil:
-    visible: "OK"
-    timeout: 15000
-- tapOn: "OK"
-- assertNotVisible: "OK"
 - extendedWaitUntil:
     visible: { id: "${'mission-claimed-' + output.mission}" }
     timeout: 15000

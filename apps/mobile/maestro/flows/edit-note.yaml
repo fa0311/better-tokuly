@@ -28,10 +28,6 @@ env:
 - hideKeyboard
 - takeScreenshot: 61-note-edit
 - tapOn: { id: "note-edit-save" }
-- runFlow:
-    when: { visible: "OK" }
-    commands:
-      - tapOn: "OK"
 - extendedWaitUntil:
     visible: "${output.note + ' after school'}"
     timeout: 15000

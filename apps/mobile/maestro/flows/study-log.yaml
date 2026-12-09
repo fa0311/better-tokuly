@@ -34,7 +34,6 @@ env:
     timeout: 15000
 - tapOn: "数学"
 - tapOn: { id: "log-save" }
-- tapOn: "OK"
 
 # The newest session now is the hour by hand: its memo changes, then it goes.
 - scrollUntilVisible:

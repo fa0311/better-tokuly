@@ -29,7 +29,6 @@ env:
     timeout: 15000
 - takeScreenshot: 02-stamp-pack
 - tapOn: { id: "pack-install" }
-- tapOn: "OK"
 - extendedWaitUntil:
     visible: { id: "pack-uninstall" }
     timeout: 15000

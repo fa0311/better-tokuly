@@ -33,10 +33,8 @@ env:
     timeout: 15000
 - tapOn: { id: "live-remind" }
 - extendedWaitUntil:
-    visible: "(始まったらお知らせするね！|We'll tell you when it starts!)"
+    visible: "(通知オン|Reminder on)"
     timeout: 10000
-- tapOn: "OK"
-- assertVisible: "(通知オン|Reminder on)"
 
 # The chat is open before the start: a line goes out and shows.
 - tapOn: { id: "live-chat-input" }

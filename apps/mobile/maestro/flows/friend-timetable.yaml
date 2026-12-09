@@ -33,10 +33,6 @@ env:
 - tapOn: { id: "school-friend-copy" }
 - tapOn: { text: "(Copy|コピーする)" }
 - extendedWaitUntil:
-    visible: "OK"
-    timeout: 15000
-- tapOn: "OK"
-- extendedWaitUntil:
     visible: { id: "timetable-grid" }
     timeout: 15000
 - assertVisible: { id: "timetable-today-1", text: ".*(数学|英語|国語|理科).*" }

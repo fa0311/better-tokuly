@@ -34,7 +34,6 @@ env:
     visible: { id: "${'thread-' + output.thread}" }
     timeout: 15000
 - tapOn: { id: "community-join" }
-- tapOn: "OK"
 - extendedWaitUntil:
     visible: { id: "community-joined" }
     timeout: 15000

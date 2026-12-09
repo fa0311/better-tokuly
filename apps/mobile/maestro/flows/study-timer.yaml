@@ -69,7 +69,6 @@ env:
     direction: UP
 - tapOn: { id: "timer-stop" }
 - tapOn: "記録しておわる|Log and finish"
-- tapOn: "OK"
 - extendedWaitUntil:
     visible: { id: "timer-start" }
     timeout: 15000

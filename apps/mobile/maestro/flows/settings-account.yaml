@@ -32,7 +32,6 @@ env:
 
 # A new account's address is not verified yet: the mail can be sent again.
 - tapOn: { id: "account-email-resend" }
-- tapOn: "OK"
 
 # A new address is asked for with the password; the old one stays until the link is opened.
 - tapOn: { id: "account-email-change" }
@@ -43,8 +42,9 @@ env:
 - hideKeyboard
 - takeScreenshot: 24-account-email
 - tapOn: { id: "account-email-submit" }
-- tapOn: "OK"
-- assertVisible: ".*新しいアドレスに切り替わります.*"
+- extendedWaitUntil:
+    visible: ".*新しいアドレスに切り替わります.*"
+    timeout: 15000
 
 # The password: the current one and a new one; the other devices are signed out.
 - runFlow:
@@ -60,7 +60,6 @@ env:
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: account-password-submit }
-- tapOn: "OK"
 
 # The time zone is searched by city and kept.
 - runFlow:
@@ -71,8 +70,9 @@ env:
 - hideKeyboard
 - takeScreenshot: 25-account-time-zone
 - tapOn: { id: "account-zone-Europe/London" }
-- tapOn: "OK"
-- assertVisible: { id: "account-time-zone", text: "Europe/London" }
+- extendedWaitUntil:
+    visible: { id: "account-time-zone", text: "Europe/London" }
+    timeout: 15000
 - back
 - tapOn: { id: "settings-account" }
 - extendedWaitUntil:
