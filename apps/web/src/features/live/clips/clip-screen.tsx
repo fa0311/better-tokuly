@@ -12,6 +12,7 @@ import { TextField } from "#/components/ui/field";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
 import { LikeButton, ShareButton, useSubjectMenu } from "#/features/engagement";
 import { VideoPlayer } from "#/features/video";
@@ -231,6 +232,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
           </p>
         )}
       </div>
+      {clip.status === ClipStatus.READY && <CommentThread subject={subject} className="mt-6" />}
       {clip.channel && <ClipStrip kind="channel" id={clip.channel.id} className="mt-5" />}
 
       <Dialog

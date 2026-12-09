@@ -75,7 +75,8 @@ two versions drift apart and the difference is what people notice.
 Notes, shorts, videos, live streams, clips and community posts share their actions: like or react, comment,
 share, save and the more menu are the same components with the same icons, order, colours and wording. The
 layout differs by surface (a rail over a short, a row under a note); the parts do not. Comments are one thread
-component and one sheet.
+component and one sheet: `CommentThread` inline on a page, `CommentsSheet` over a stage that keeps playing
+(`features/comments`). Every kind of content whose subject takes comments shows them.
 
 ## Permissions and the first run
 

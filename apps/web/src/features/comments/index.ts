@@ -13,9 +13,15 @@
  *     video={{ currentTime: () => player.currentTime, seekTo: (seconds) => player.seek(seconds) }}
  *   />
  *
+ * Over a stage that keeps playing (a short, a stream, a clip) the same
+ * thread rises in a sheet:
+ *
+ *   <CommentsSheet subject={subject} open={open} onOpenChange={setOpen} />
+ *
  * `useHeldCount()` is the number of comments waiting for the signed-in
  * person's review (for a badge next to a link to `/settings/comments`).
  */
 export { useHeldCount } from "./api";
+export { CommentsSheet, type CommentsSheetProps } from "./sheet";
 export { CommentThread, type CommentThreadProps } from "./thread";
 export type { CommentVideoBridge } from "./thread-context";
