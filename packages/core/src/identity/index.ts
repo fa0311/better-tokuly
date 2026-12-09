@@ -75,3 +75,28 @@ export function sameAuthor(a: IdentityProps["author"], b: IdentityProps["author"
   const right = b ? identityOf({ author: b }) : undefined;
   return Boolean(left && right && left.kind === right.kind && left.id === right.id);
 }
+
+/**
+ * Which of `count` fallback colours a face without a picture takes: picked from the ID, so a
+ * person keeps theirs on every screen of every app.
+ */
+export function faceTint(seed: string, count: number): number {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  return hash % count;
+}
+
+/**
+ * The picture for a face drawn `pixels` wide on a screen of `density`: the smallest stored
+ * variant that still covers it, else the original. As the server gave it (a path or a URL).
+ */
+export function faceUrl(
+  image: common.Image | undefined,
+  pixels: number,
+  density: number,
+): string | undefined {
+  if (!image) return undefined;
+  const wanted = pixels * density;
+  const fitting = image.variants.filter((v) => v.size >= wanted).sort((a, b) => a.size - b.size)[0];
+  return fitting?.url || image.url || undefined;
+}
