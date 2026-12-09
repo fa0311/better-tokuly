@@ -1,20 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, engagement, live, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
-import { compactCount } from "@tokuly/core/engagement";
 import { addChatMessages, refreshStream } from "@tokuly/core/live";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
-import {
-  Bell,
-  BellRing,
-  ChevronLeft,
-  Heart,
-  MoreHorizontal,
-  Share2,
-  Swords,
-} from "lucide-react-native";
+import { Bell, BellRing, ChevronLeft, Swords } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -27,22 +18,26 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import {
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  ShareAction,
+} from "#/features/engagement/content-actions";
 import { useEngagement, useLike } from "#/features/engagement/data";
-import { ReportSheet } from "#/features/engagement/report-sheet";
 import { videoClient } from "#/features/video/data";
 import { webScreenHref } from "#/features/web/handoff";
-import { mediaUrl } from "#/lib/config";
+import { mediaUrl, webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
-import { useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
 import { ChatLine } from "./chat-line";
 import { LiveChat } from "./chat-panel";
-import { chatClient, shareStream, streamClient, useGiftTiers, useStream } from "./data";
+import { chatClient, streamClient, useGiftTiers, useStream } from "./data";
 import { Countdown, formatMoment, LiveMark, StreamCard, thumbnailOf, ViewerCount } from "./parts";
 import { LivePlayer } from "./player";
 import { useLiveRoom, useWatchingReport } from "./room";
@@ -453,44 +448,30 @@ function RaidBanner({
   );
 }
 
-/** A like with the stream's count (pushed live), and a heart that pops when someone else likes. */
-function LikeButton({ stream }: { stream: live.Stream }) {
-  const { t, i18n } = useTranslation("live");
-  const { colors } = useTheme();
+/** The like, with the stream's count (pushed live). */
+function StreamLike({ stream }: { stream: live.Stream }) {
   const subject: Subject = { type: common.SubjectType.LIVE_STREAM, id: stream.summary?.id ?? "" };
   const like = useLike(subject);
   const { data: counts } = useEngagement(subject);
-  const liked = counts?.viewerReaction?.kind === engagement.ReactionKind.LIKE;
-  const count = stream.summary?.likeCount ?? 0n;
   return (
-    <Pressable
+    <LikeAction
+      subject={subject}
+      own={{
+        liked: counts?.viewerReaction?.kind === engagement.ReactionKind.LIKE,
+        count: Number(stream.summary?.likeCount ?? 0n),
+        onChange: (liked) => void like(liked),
+      }}
       testID="live-like"
-      accessibilityRole="button"
-      accessibilityLabel={t(liked ? "app.unlike" : "app.like")}
-      accessibilityState={{ selected: liked }}
-      onPress={() => void like(!liked)}
-      className={`h-9 flex-row items-center gap-1.5 rounded-full px-3 ${liked ? "bg-pink/15" : "bg-surface-2"}`}
-    >
-      <Heart
-        size={18}
-        color={liked ? colors.pink : colors.ink}
-        fill={liked ? colors.pink : "transparent"}
-      />
-      <Text testID="live-like-count" className="text-sm font-black text-ink">
-        {compactCount(Number(count), i18n.language)}
-      </Text>
-    </Pressable>
+    />
   );
 }
 
 /** The line under the picture: who, what, how many, and what can be done. */
 function StreamInfo({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
-  const { colors } = useTheme();
-  const [menu, setMenu] = useState(false);
-  const [reporting, setReporting] = useState<Subject | null>(null);
   const summary = stream.summary;
   if (!summary) return null;
+  const subject: Subject = { type: common.SubjectType.LIVE_STREAM, id: summary.id };
   const channel = summary.channel;
   const onAir = summary.status === StreamStatus.LIVE;
   const owner = Boolean(stream.viewer?.isOwner);
@@ -523,16 +504,6 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
         ]
       : []),
     { key: "web", label: t("app.openOnWeb"), onPress: () => openWeb(`/live/${summary.shortId}`) },
-    ...(owner
-      ? []
-      : [
-          {
-            key: "report",
-            label: t("app.report.stream"),
-            destructive: true,
-            onPress: () => setReporting({ type: common.SubjectType.LIVE_STREAM, id: summary.id }),
-          },
-        ]),
   ];
   return (
     <View className="gap-2 border-b-2 border-line px-3 py-2">
@@ -559,35 +530,23 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           </View>
         </View>
       </View>
-      <View className="flex-row items-center gap-1.5">
-        <LikeButton stream={stream} />
-        <Pressable
+      <ContentActions className="flex-nowrap">
+        <StreamLike stream={stream} />
+        <ShareAction
+          subject={subject}
+          title={summary.title}
+          record={async () => webLink(`/live/${summary.shortId}`)}
           testID="live-share"
-          accessibilityRole="button"
-          accessibilityLabel={t("app.share")}
-          onPress={() => void shareStream(summary).catch(() => {})}
-          className="h-9 flex-row items-center gap-1.5 rounded-full bg-surface-2 px-3"
-        >
-          <Share2 size={18} color={colors.ink} />
-        </Pressable>
+        />
         <View className="flex-1" />
-        <Pressable
+        <MoreAction
+          subject={subject}
+          label={summary.title}
+          actions={actions}
+          report={!owner}
           testID="live-more"
-          accessibilityRole="button"
-          accessibilityLabel={t("app.more")}
-          onPress={() => setMenu(true)}
-          className="h-9 w-9 items-center justify-center rounded-full"
-        >
-          <MoreHorizontal size={20} color={colors["ink-soft"]} />
-        </Pressable>
-      </View>
-      <ActionSheet
-        visible={menu}
-        title={summary.title}
-        actions={actions}
-        onClose={() => setMenu(false)}
-      />
-      <ReportSheet subject={reporting} onClose={() => setReporting(null)} />
+        />
+      </ContentActions>
     </View>
   );
 }

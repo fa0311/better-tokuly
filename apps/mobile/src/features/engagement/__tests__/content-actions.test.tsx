@@ -1,0 +1,142 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { common, engagement } from "@tokuly/api";
+import type { ReactNode } from "react";
+import { Share } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSessionStore } from "#/features/session/store";
+import { api } from "#/lib/api";
+import { testQueryClient } from "#/testing/query";
+import {
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  SaveAction,
+  ShareAction,
+} from "../content-actions";
+
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+
+const SUBJECT = { type: common.SubjectType.NEWS_ARTICLE, id: "n1" };
+
+function server({ bookmarked = false } = {}) {
+  const sent: { method: string; request: unknown }[] = [];
+  const record =
+    (method: string, answer: object = {}) =>
+    async (request: unknown) => {
+      sent.push({ method, request });
+      return answer;
+    };
+  const service = {
+    getEngagement: async () => ({
+      engagement: {
+        subject: SUBJECT,
+        reactions: { likeCount: 2n, viewerReactions: [], emojiCounts: [] },
+        commentCount: 0n,
+        shareCount: 0n,
+        bookmarkCount: bookmarked ? 1n : 0n,
+        bookmarked,
+        interactionsEnabled: true,
+      },
+    }),
+    setReaction: record("setReaction", {
+      reactions: {
+        likeCount: 3n,
+        viewerReactions: [{ kind: engagement.ReactionKind.LIKE, emoji: "" }],
+        emojiCounts: [],
+      },
+    }),
+    removeReaction: record("removeReaction", {
+      reactions: { likeCount: 2n, viewerReactions: [], emojiCounts: [] },
+    }),
+    addBookmark: record("addBookmark", { bookmarkCount: 1n }),
+    removeBookmark: record("removeBookmark", { bookmarkCount: 0n }),
+    recordShare: record("recordShare", { url: "https://tokuly.test/news/n1", shareCount: 1n }),
+  };
+  jest.mocked(api).mockReturnValue({ service: () => service } as never);
+  useSessionStore.setState({
+    state: { status: "signedIn", sessionId: "s1", me: { user: { id: "me" }, timeZone: "UTC" } },
+  } as never);
+  return { sent };
+}
+
+async function show(children: ReactNode) {
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 320, height: 640 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>
+        <ContentActions>{children}</ContentActions>
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+}
+
+beforeEach(() => jest.clearAllMocks());
+
+describe("ContentActions", () => {
+  it("likes with engagement and shows the count", async () => {
+    const { sent } = server();
+    await show(<LikeAction subject={SUBJECT} testID="like" />);
+    await waitFor(() => expect(screen.getByTestId("like-count").props.children).toBe("2"));
+    await act(() => fireEvent.press(screen.getByTestId("like")));
+    expect(sent).toEqual([expect.objectContaining({ method: "setReaction" })]);
+    await waitFor(() =>
+      expect(screen.getByTestId("like").props.accessibilityState.selected).toBe(true),
+    );
+  });
+
+  it("hands a like kept by another domain to it", async () => {
+    const { sent } = server();
+    const onChange = jest.fn();
+    await show(
+      <LikeAction subject={SUBJECT} own={{ liked: true, count: 5, onChange }} testID="like" />,
+    );
+    expect(screen.getByTestId("like-count").props.children).toBe("5");
+    await act(() => fireEvent.press(screen.getByTestId("like")));
+    expect(onChange).toHaveBeenCalledWith(false);
+    expect(sent).toEqual([]);
+  });
+
+  it("saves and takes the save back", async () => {
+    const { sent } = server({ bookmarked: true });
+    await show(<SaveAction subject={SUBJECT} testID="save" />);
+    await waitFor(() =>
+      expect(screen.getByTestId("save").props.accessibilityState.selected).toBe(true),
+    );
+    await act(() => fireEvent.press(screen.getByTestId("save")));
+    expect(sent).toEqual([expect.objectContaining({ method: "removeBookmark" })]);
+  });
+
+  it("records a share and opens the system sheet with the link", async () => {
+    const { sent } = server();
+    const share = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: "sharedAction", activityType: undefined });
+    await show(<ShareAction subject={SUBJECT} title="記事" testID="share" />);
+    await act(() => fireEvent.press(screen.getByTestId("share")));
+    expect(sent).toEqual([expect.objectContaining({ method: "recordShare" })]);
+    expect(share).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "https://tokuly.test/news/n1" }),
+    );
+  });
+
+  it("lists the content's own entries first, then report", async () => {
+    server();
+    const pin = jest.fn();
+    await show(
+      <MoreAction
+        subject={SUBJECT}
+        actions={[{ key: "pin", label: "ピン", onPress: pin }]}
+        testID="more"
+      />,
+    );
+    await act(() => fireEvent.press(screen.getByTestId("more")));
+    expect(screen.getByTestId("sheet-pin")).toBeOnTheScreen();
+    expect(screen.getByTestId("sheet-report")).toBeOnTheScreen();
+  });
+});

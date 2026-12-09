@@ -1,19 +1,25 @@
 import type { common, notes } from "@tokuly/api";
-import { compactCount, type Engagement } from "@tokuly/core/engagement";
+import type { Engagement } from "@tokuly/core/engagement";
 import { router } from "expo-router";
-import { Heart, MessageCircle, MoreHorizontal, Repeat2, SmilePlus } from "lucide-react-native";
+import { MessageCircle, MoreHorizontal, Repeat2, SmilePlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Share, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { nameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
+import {
+  ActionButton,
+  ContentActions,
+  LikeAction,
+  SaveAction,
+  ShareAction,
+} from "#/features/engagement/content-actions";
 import { useEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
 import { SERVER_URL } from "#/lib/config";
-import { useTheme } from "#/lib/theme";
 import {
   noteSubject,
   useDeleteNote,
@@ -31,26 +37,18 @@ import { EditNoteSheet, HistorySheet } from "./edit-sheet";
 /** The reactions offered in one tap; the web's picker has every emoji. */
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "😮", "🥺"];
 
-function Count({ value }: { value: bigint | number | undefined }) {
-  const { i18n } = useTranslation();
-  const count = Number(value ?? 0);
-  if (count <= 0) return null;
-  return (
-    <Text className="text-sm font-black text-ink-soft">{compactCount(count, i18n.language)}</Text>
-  );
-}
-
 /**
- * The row under a note: reply, renote (or quote), like, an emoji reaction
- * and the menu. What the viewer may do is the server's call (`viewer`):
+ * The row under a note, in `ContentActions`: reply, renote (or quote),
+ * like, an emoji reaction, share, save and the menu. What the viewer may do is the server's call (`viewer`):
  * locked accounts and narrow audiences cannot be renoted or quoted.
  */
 export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: common.UserSummary }) {
   const { t } = useTranslation("notes");
-  const { colors } = useTheme();
   const like = useLike();
   const renote = useRenote();
   const [sheet, setSheet] = useState<"renote" | "react" | "more" | "clip" | "edit" | "history">();
+  const subject = noteSubject(note.id);
+  const link = `${SERVER_URL}/notes/${note.id}`;
   const liked = note.viewer?.liked ?? false;
   const renoted = note.viewer?.renoted ?? false;
   const canRenote = note.viewer?.canRenote ?? false;
@@ -71,68 +69,48 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
     });
 
   return (
-    <View className="-ml-2 flex-row items-center justify-between pr-2">
-      <Pressable
-        testID="note-reply"
-        accessibilityRole="button"
-        accessibilityLabel={t("actions.reply")}
+    <ContentActions className="-ml-2 flex-nowrap justify-between pr-2">
+      <ActionButton
+        icon={MessageCircle}
+        label={t("actions.reply")}
+        count={Number(note.counters?.replyCount ?? 0n)}
         onPress={() => router.push(composeHref({ replyTo: note.id }))}
-        className="h-9 flex-row items-center gap-1 rounded-full px-2"
-      >
-        <MessageCircle color={colors["ink-soft"]} size={19} />
-        <Count value={note.counters?.replyCount} />
-      </Pressable>
-      <Pressable
-        testID="note-renote"
-        accessibilityRole="button"
-        accessibilityLabel={t("actions.renote")}
-        accessibilityState={{ selected: renoted, disabled: renoteActions.length === 0 }}
+        testID="note-reply"
+      />
+      <ActionButton
+        icon={Repeat2}
+        label={t("actions.renote")}
+        tone="repost"
+        pressed={renoted}
+        count={Number(note.counters?.renoteCount ?? 0n)}
         onPress={() =>
           renoteActions.length > 0 ? setSheet("renote") : toast(t("actions.renotePublicOnly"))
         }
-        className="h-9 flex-row items-center gap-1 rounded-full px-2"
-        style={{ opacity: renoteActions.length > 0 ? 1 : 0.4 }}
-      >
-        <Repeat2
-          color={renoted ? colors.success : colors["ink-soft"]}
-          size={20}
-          strokeWidth={renoted ? 3 : 2}
-        />
-        <Count value={note.counters?.renoteCount} />
-      </Pressable>
-      <Pressable
+        testID="note-renote"
+      />
+      <LikeAction
+        subject={subject}
+        own={{
+          liked,
+          count: Number(note.counters?.likeCount ?? 0n),
+          onChange: () => void like(note),
+        }}
         testID="note-like"
-        accessibilityRole="button"
-        accessibilityLabel={t("actions.like")}
-        accessibilityState={{ selected: liked }}
-        onPress={() => void like(note)}
-        className="h-9 flex-row items-center gap-1 rounded-full px-2"
-      >
-        <Heart
-          color={liked ? colors.pink : colors["ink-soft"]}
-          fill={liked ? colors.pink : "transparent"}
-          size={19}
-        />
-        <Count value={note.counters?.likeCount} />
-      </Pressable>
-      <Pressable
-        testID="note-react"
-        accessibilityRole="button"
-        accessibilityLabel={t("mobile:notes.react")}
+      />
+      <ActionButton
+        icon={SmilePlus}
+        label={t("mobile:actions.react")}
         onPress={() => setSheet("react")}
-        className="h-9 flex-row items-center rounded-full px-2"
-      >
-        <SmilePlus color={colors["ink-soft"]} size={19} />
-      </Pressable>
-      <Pressable
-        testID="note-more"
-        accessibilityRole="button"
-        accessibilityLabel={t("menu.label")}
+        testID="note-react"
+      />
+      <ShareAction subject={subject} record={async () => link} testID="note-share" />
+      <SaveAction subject={subject} testID="note-save" />
+      <ActionButton
+        icon={MoreHorizontal}
+        label={t("mobile:actions.more")}
         onPress={() => setSheet("more")}
-        className="h-9 flex-row items-center rounded-full px-2"
-      >
-        <MoreHorizontal color={colors["ink-soft"]} size={19} />
-      </Pressable>
+        testID="note-more"
+      />
 
       <ActionSheet
         visible={sheet === "renote"}
@@ -153,7 +131,7 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
       {sheet === "clip" && <ClipSheet noteId={note.id} onClose={() => setSheet(undefined)} />}
       {sheet === "edit" && <EditNoteSheet note={note} onClose={() => setSheet(undefined)} />}
       {sheet === "history" && <HistorySheet note={note} onClose={() => setSheet(undefined)} />}
-    </View>
+    </ContentActions>
   );
 }
 
@@ -197,7 +175,7 @@ function ReactionSheet({ noteId, onClose }: { noteId: string; onClose(): void })
 }
 
 /**
- * The note's menu: share, clip, its earlier versions, mute the
+ * The note's menu: clip, its earlier versions, mute the
  * conversation, hide someone's renotes and — on the viewer's own notes —
  * pin, edit and delete. Who may see it, the numbers and reporting are on
  * the web screen of the note.
@@ -227,15 +205,6 @@ function MoreSheet({
   const onWeb = () => router.push(webScreenHref(`/notes/${note.id}`) as never);
 
   const actions: SheetAction[] = [
-    {
-      key: "share",
-      label: t("mobile:notes.share"),
-      onPress: () =>
-        void Share.share({
-          url: `${SERVER_URL}/notes/${note.id}`,
-          message: `${SERVER_URL}/notes/${note.id}`,
-        }),
-    },
     { key: "clip", label: t("clips:menu"), onPress: onClip },
     ...(note.editCount > 0
       ? [{ key: "history", label: t("edit.history"), onPress: onHistory }]

@@ -20,7 +20,6 @@ import {
   shortKeys,
 } from "@tokuly/core/shorts";
 import { videoKeys } from "@tokuly/core/video";
-import { Share } from "react-native";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
@@ -155,8 +154,11 @@ export function useHashtagSuggestions(prefix: string) {
   });
 }
 
-/** Records a share and opens the system share sheet with the server's link. */
-export function useShareShort(short: shorts.Short): () => Promise<void> {
+/**
+ * Records a share of a short (shorts count their own, for ranking) and
+ * answers with the link to pass on: the `record` of `ShareAction`.
+ */
+export function useShortShareLink(short: shorts.Short): () => Promise<string> {
   const queryClient = useQueryClient();
   return async () => {
     const response = await shortClient().shareShort({
@@ -167,10 +169,7 @@ export function useShareShort(short: shorts.Short): () => Promise<void> {
       ...current,
       shareCount: response.shareCount,
     }));
-    await Share.share({
-      url: response.url,
-      message: short.caption ? `${short.caption}\n${response.url}` : response.url,
-    });
+    return response.url;
   };
 }
 

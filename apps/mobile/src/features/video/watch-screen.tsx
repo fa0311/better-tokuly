@@ -13,22 +13,12 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import {
-  Clock3,
-  ListPlus,
-  MessageCircle,
-  Pencil,
-  Share2,
-  ThumbsDown,
-  ThumbsUp,
-} from "lucide-react-native";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Pressable,
   ScrollView,
   type ScrollViewInstance,
-  Share,
   Text,
   useWindowDimensions,
   View,
@@ -38,9 +28,16 @@ import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { CommentsSheet } from "#/features/comments";
+import {
+  CommentAction,
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  SaveAction,
+  ShareAction,
+} from "#/features/engagement/content-actions";
 import { webScreenHref } from "#/features/web/handoff";
 import { mediaUrl, webLink } from "#/lib/config";
-import { useTheme } from "#/lib/theme";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
 import { Chapters, Description, LinkedText } from "./description";
 import { usePlaybackReport } from "./playback";
@@ -231,19 +228,7 @@ function Watch({
           </View>
         ) : null}
 
-        <Actions item={item} videoId={videoId} />
-
-        <Pressable
-          testID="watch-comments"
-          accessibilityRole="button"
-          onPress={() => setComments(true)}
-          className="flex-row items-center gap-2 rounded-card bg-surface-2 px-4 py-3"
-        >
-          <MessageCircleIcon />
-          <Text className="font-black text-ink">
-            <CommentCount count={summary.commentCount} />
-          </Text>
-        </Pressable>
+        <Actions item={item} videoId={videoId} onComments={() => setComments(true)} />
 
         <Description item={item} onSeek={seek} />
         <Chapters chapters={item.chapters} time={time} onSeek={seek} />
@@ -290,16 +275,6 @@ function Watch({
       />
     </SafeAreaView>
   );
-}
-
-function MessageCircleIcon() {
-  const { colors } = useTheme();
-  return <MessageCircle color={colors.ink} size={20} />;
-}
-
-function CommentCount({ count }: { count: bigint }) {
-  const { t, i18n } = useTranslation("video");
-  return <>{t("app.commentsCount", { formatted: formatCount(i18n.language, count) })}</>;
 }
 
 function SubscriberCount({ channel }: { channel: common.ChannelSummary }) {
@@ -374,13 +349,21 @@ function OwnerNotice({ summary }: { summary: video.VideoSummary }) {
 }
 
 /** Like / dislike, watch later, save, share — and for the owner, the studio on the web. */
-function Actions({ item, videoId }: { item: video.Video; videoId: string }) {
-  const { t, i18n } = useTranslation("video");
-  const { colors } = useTheme();
+function Actions({
+  item,
+  videoId,
+  onComments,
+}: {
+  item: video.Video;
+  videoId: string;
+  onComments(): void;
+}) {
+  const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const rate = useRate(videoId);
   const saveTo = useSaveTo();
   const summary = item.summary as video.VideoSummary;
+  const subject = { type: common.SubjectType.VIDEO, id: summary.id };
   const rating = item.viewer?.rating ?? Rating.NONE;
   const liked = rating === Rating.LIKE;
   const disliked = rating === Rating.DISLIKE;
@@ -398,104 +381,71 @@ function Actions({ item, videoId }: { item: video.Video; videoId: string }) {
     flip(!inWatchLater);
     if (!(await saveTo("WL", summary, !inWatchLater))) flip(inWatchLater);
   };
-  const share = () =>
-    void Share.share({ message: `${summary.title}\n${webLink(`/watch/${summary.shortId}`)}` });
 
+  // A video's like is its rating; the dislike sits in the more menu.
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4">
-      <View className="flex-row gap-2 px-4">
-        <Chip
-          testID="video-like"
-          selected={liked}
-          disabled={!published}
-          label={t("watch.like")}
-          onPress={() => void rate(item, liked ? Rating.NONE : Rating.LIKE)}
-          icon={<ThumbsUp color={colors.ink} fill={liked ? colors.ink : "transparent"} size={18} />}
-        >
-          <Text testID="video-like-count" className="font-black text-ink">
-            {formatCount(i18n.language, summary.likeCount)}
-          </Text>
-        </Chip>
-        <Chip
-          testID="video-dislike"
-          selected={disliked}
-          disabled={!published}
-          label={t("watch.dislike")}
-          onPress={() => void rate(item, disliked ? Rating.NONE : Rating.DISLIKE)}
-          icon={
-            <ThumbsDown color={colors.ink} fill={disliked ? colors.ink : "transparent"} size={18} />
-          }
-        />
-        <Chip
-          testID="video-watch-later"
-          selected={inWatchLater}
-          label={inWatchLater ? t("save.inWatchLater") : t("save.watchLater")}
-          onPress={() => void toggleWatchLater()}
-          icon={<Clock3 color={inWatchLater ? colors.brand : colors.ink} size={18} />}
-          text
-        />
-        <Chip
-          testID="video-save"
-          label={t("save.action")}
-          onPress={() => openSaveSheet(summary)}
-          icon={<ListPlus color={colors.ink} size={18} />}
-          text
-        />
-        <Chip
-          testID="video-share"
-          label={t("app.share")}
-          onPress={share}
-          icon={<Share2 color={colors.ink} size={18} />}
-          text
-        />
-        {item.viewer?.isOwner ? (
-          <Chip
-            testID="video-studio"
-            label={t("watch.analytics")}
-            onPress={() => openOnWeb(`/studio/videos/${summary.shortId}?tab=analytics`)}
-            icon={<Pencil color={colors.ink} size={18} />}
-            text
-          />
-        ) : null}
-      </View>
-    </ScrollView>
-  );
-}
-
-function Chip({
-  testID,
-  label,
-  icon,
-  selected,
-  disabled,
-  text,
-  onPress,
-  children,
-}: {
-  testID: string;
-  label: string;
-  icon: ReactNode;
-  selected?: boolean;
-  disabled?: boolean;
-  /** Show the label next to the icon. */
-  text?: boolean;
-  onPress(): void;
-  children?: ReactNode;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: Boolean(selected), disabled: Boolean(disabled) }}
-      disabled={disabled}
-      onPress={onPress}
-      className={`h-10 flex-row items-center gap-1.5 rounded-full px-4 ${selected ? "bg-lime" : "bg-surface-2"} ${disabled ? "opacity-50" : ""}`}
-    >
-      {icon}
-      {text ? <Text className="text-sm font-black text-ink">{label}</Text> : null}
-      {children}
-    </Pressable>
+    <ContentActions className="-mx-2">
+      <LikeAction
+        subject={subject}
+        own={{
+          liked,
+          count: Number(summary.likeCount),
+          disabled: !published,
+          onChange: (like) => void rate(item, like ? Rating.LIKE : Rating.NONE),
+        }}
+        testID="video-like"
+      />
+      <CommentAction
+        subject={subject}
+        count={Number(summary.commentCount)}
+        onOpen={onComments}
+        testID="watch-comments"
+      />
+      <ShareAction
+        subject={subject}
+        title={summary.title}
+        record={async () => webLink(`/watch/${summary.shortId}`)}
+        testID="video-share"
+      />
+      <SaveAction
+        subject={subject}
+        entries={[
+          {
+            key: "watch-later",
+            label: inWatchLater ? t("save.inWatchLater") : t("save.watchLater"),
+            onPress: () => void toggleWatchLater(),
+          },
+          { key: "playlist", label: t("save.action"), onPress: () => openSaveSheet(summary) },
+        ]}
+        testID="video-save"
+      />
+      <MoreAction
+        subject={subject}
+        label={summary.title}
+        report={!item.viewer?.isOwner}
+        actions={[
+          ...(published
+            ? [
+                {
+                  key: "dislike",
+                  label: disliked ? t("watch.undislike") : t("watch.dislike"),
+                  onPress: () => void rate(item, disliked ? Rating.NONE : Rating.DISLIKE),
+                },
+              ]
+            : []),
+          ...(item.viewer?.isOwner
+            ? [
+                {
+                  key: "analytics",
+                  label: t("watch.analytics"),
+                  onPress: () => openOnWeb(`/studio/videos/${summary.shortId}?tab=analytics`),
+                },
+              ]
+            : []),
+        ]}
+        testID="video-more"
+      />
+    </ContentActions>
   );
 }
 
