@@ -34,7 +34,7 @@ import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
-import { useSubjectMenu } from "#/features/engagement";
+import { TextLinkCard, useSubjectMenu } from "#/features/engagement";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -383,6 +383,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
               </button>
             )}
             {comment.text && <CommentText comment={comment} />}
+            {comment.text && <TextLinkCard text={comment.text} className="mt-1.5" />}
             {comment.stamp &&
               (comment.stamp.imageUrl || comment.stamp.animationUrl ? (
                 <button

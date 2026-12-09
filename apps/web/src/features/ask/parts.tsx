@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Spinner } from "#/components/ui/spinner";
+import { TextLinkCard } from "#/features/engagement";
 import { useAddMedia } from "#/features/media";
 import { ImageViewer, imageUrl } from "#/features/notes";
 import { StampImage } from "#/features/stamps";
@@ -168,6 +169,7 @@ export function AnswerBody({ answer, className }: { answer: ask.Answer; classNam
       {answer.text && (
         <p className="leading-relaxed break-words whitespace-pre-wrap">{answer.text}</p>
       )}
+      <TextLinkCard text={answer.text} />
       {answer.image && <Picture image={answer.image} className="max-w-xs" />}
       {answer.stamp && <StampImage stamp={answer.stamp} size={120} />}
     </div>

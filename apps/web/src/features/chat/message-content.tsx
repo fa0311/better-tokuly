@@ -1,11 +1,12 @@
 import { type chat, media } from "@tokuly/api";
+import { firstOwnLink } from "@tokuly/core/links";
 import { miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
 import { CornerUpRight, MapPin, Play } from "lucide-react";
 import { type MouseEvent, Suspense, useState } from "react";
 import { nameOf, UserLink } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
-import { CommunityLinkCard } from "#/features/community";
 import { EmojiText } from "#/features/emoji";
+import { LinkCard } from "#/features/engagement";
 import { MiniAppLinkCard } from "#/features/miniapps";
 import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
@@ -420,14 +421,6 @@ export function LinkPreviewCard({ preview, tone }: { preview: media.LinkPreview;
       {body}
     </a>
   );
-  // A community of this app: its card, as far as the viewer may see it.
-  const community =
-    preview.embedProvider === "tokuly" && preview.embedId.startsWith("community/")
-      ? preview.embedId.slice("community/".length)
-      : "";
-  if (community) {
-    return <CommunityLinkCard handle={community} onOpen={open} fallback={link} className="mt-2" />;
-  }
   return link;
 }
 
@@ -459,9 +452,11 @@ export function TextMessage({ message, tone }: { message: chat.Message; tone: To
 
 /**
  * The card under a text message: a mini app it links to (`/miniapps/<id>`,
- * opened with this conversation), or else the preview of its first link.
+ * opened with this conversation), one of this app's own things (`LinkCard`),
+ * or else the preview of its first link.
  */
 export function MessageLinkCard({ message, tone }: { message: chat.Message; tone: Tone }) {
+  const open = useOpenTargetPath();
   const preview = message.linkPreview && (
     <LinkPreviewCard preview={message.linkPreview} tone={tone} />
   );
@@ -469,7 +464,12 @@ export function MessageLinkCard({ message, tone }: { message: chat.Message; tone
     .flatMap((token) => (token.type === "link" ? [token.href] : []))
     .map((href) => readMiniAppLink(href, window.location.origin))
     .find((found) => found !== undefined);
-  if (!link) return preview;
+  if (!link) {
+    // One of this app's own things (a note, a video, a place…): its card, as the viewer may see it.
+    const own = firstOwnLink(message.text, window.location.origin);
+    if (!own) return preview;
+    return <LinkCard url={own} fallback={preview} onOpen={open} className="mt-2" />;
+  }
   return (
     <MiniAppLinkCard
       link={link}

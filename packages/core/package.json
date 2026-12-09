@@ -45,6 +45,7 @@
     "./shorts": "./src/shorts/index.ts",
     "./shorts/search": "./src/shorts/search.ts",
     "./links": "./src/links/index.ts",
+    "./link-cards": "./src/link-cards/index.ts",
     "./live": "./src/live/index.ts",
     "./spaces": "./src/spaces/index.ts",
     "./stamps": "./src/stamps/index.ts",

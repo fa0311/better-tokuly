@@ -30,3 +30,34 @@ export function findLinks(text: string): FoundLink[] {
     .filter((link) => /^https?:\/\//i.test(link.value))
     .map(({ start, end }) => ({ start, end, url: text.slice(start, end) }));
 }
+
+/** Whether `url` is an address of this instance (`origin`: where the app is served from). */
+export function isOwnLink(url: string, origin: string): boolean {
+  try {
+    const link = new URL(url);
+    const own = new URL(origin);
+    // The scheme does not make another site: a link typed as http:// names the same page.
+    return (
+      (link.protocol === "http:" || link.protocol === "https:") &&
+      link.hostname === own.hostname &&
+      link.port === own.port
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** The path of an address of this instance, for the app's router (`/watch/abc?t=10`). */
+export function ownLinkPath(url: string): string {
+  try {
+    const link = new URL(url);
+    return link.pathname + link.search + link.hash;
+  } catch {
+    return "";
+  }
+}
+
+/** The first link of a text that is an address of this instance, if any: the one that gets a card. */
+export function firstOwnLink(text: string, origin: string): string | undefined {
+  return findLinks(text).find((link) => isOwnLink(link.url, origin))?.url;
+}

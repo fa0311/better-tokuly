@@ -7,7 +7,7 @@ import { nameOf, UserFace, UserHandle, UserLink, UserName } from "#/components/i
 import { PlaceLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
-import { ReactionChips, useOpenPath, useSubjectTopic } from "#/features/engagement";
+import { ReactionChips, TextLinkCard, useOpenPath, useSubjectTopic } from "#/features/engagement";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { linkPreviewImage } from "#/lib/link-preview-image";
@@ -311,8 +311,13 @@ export function NoteBody({
       {stampOpen && note.stamp && (
         <StampSheet stampId={note.stamp.id} onClose={() => setStampOpen(false)} />
       )}
-      {!embedded && note.linkPreview?.url && !note.quote && note.attachments.length === 0 && (
-        <LinkPreviewCard preview={note.linkPreview} />
+      {!embedded && !note.quote && note.attachments.length === 0 && (
+        // A link to one of this app's own things draws its card; any other link its preview.
+        <TextLinkCard
+          text={note.text}
+          className="w-full"
+          fallback={note.linkPreview?.url ? <LinkPreviewCard preview={note.linkPreview} /> : null}
+        />
       )}
       {!embedded && note.quote && <QuoteEmbed quote={note.quote} />}
       {note.place?.name && (

@@ -17,6 +17,7 @@ import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
+import { TextLinkCard } from "#/features/engagement";
 import { useAddMedia } from "#/features/media";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -334,17 +335,20 @@ export function PostBody({
 }) {
   if (!body) return null;
   return (
-    <p className={cn("whitespace-pre-wrap break-words leading-relaxed", className)}>
-      {splitMentions(body, mentions).map((part, index) =>
-        part.handle ? (
-          <UserLink key={index} user={{ handle: part.handle }} className="font-bold text-brand">
-            {part.text}
-          </UserLink>
-        ) : (
-          <EmojiText key={index} text={part.text} />
-        ),
-      )}
-    </p>
+    <>
+      <p className={cn("whitespace-pre-wrap break-words leading-relaxed", className)}>
+        {splitMentions(body, mentions).map((part, index) =>
+          part.handle ? (
+            <UserLink key={index} user={{ handle: part.handle }} className="font-bold text-brand">
+              {part.text}
+            </UserLink>
+          ) : (
+            <EmojiText key={index} text={part.text} />
+          ),
+        )}
+      </p>
+      <TextLinkCard text={body} className="mt-2" />
+    </>
   );
 }
 
