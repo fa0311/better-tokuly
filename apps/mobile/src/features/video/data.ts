@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  type QueryClient,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
 import { nextCursor } from "@tokuly/core/query";
 import {
@@ -77,6 +83,44 @@ export function usePlaylistItems(playlistId: string | undefined) {
     getNextPageParam: nextCursor,
     enabled: Boolean(playlistId),
   });
+}
+
+/**
+ * Moves one video of a playlist (the web's drag): the list shows the new order at once, as one
+ * page (later pages keep their cursors, empty); a refusal reads it again. `key` is the playlist
+ * as the screen reads it (its id or short id), `playlistId` its id.
+ */
+export async function movePlaylistItem(
+  queryClient: QueryClient,
+  {
+    key,
+    playlistId,
+    items,
+    to,
+  }: { key: string; playlistId: string; items: video.PlaylistItem[]; to: number },
+): Promise<void> {
+  const videoId = items[to]?.video?.id;
+  if (!videoId) return;
+  const client = playlistClient();
+  const itemsKey = videoKeys.playlistItems(key);
+  queryClient.setQueryData<InfiniteData<video.ListPlaylistItemsResponse>>(
+    itemsKey,
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page, index) => ({ ...page, items: index === 0 ? items : [] })),
+      },
+  );
+  try {
+    await client.movePlaylistItem({
+      playlistId,
+      videoId,
+      afterVideoId: to > 0 ? (items[to - 1]?.video?.id ?? "") : "",
+    });
+  } catch (error) {
+    void queryClient.invalidateQueries({ queryKey: itemsKey });
+    throw error;
+  }
 }
 
 /** The playlist a video is played from (`?list=`): its videos and the one after the current. */

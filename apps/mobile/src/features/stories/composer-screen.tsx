@@ -12,6 +12,7 @@ import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-nativ
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
+import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { friendClient } from "#/features/friends/data";
 import { CameraScreen } from "#/features/media/camera-screen";
@@ -30,9 +31,13 @@ const MAX_CAPTION = 200;
 const MAX_AUDIENCE = 150;
 
 interface Item {
+  /** Which one it is while the list is reordered. */
+  key: string;
   media: LocalMedia;
   caption: string;
 }
+
+let itemsMade = 0;
 
 /**
  * Leaving a story (記憶): up to ten photos and videos from the library or
@@ -77,7 +82,10 @@ export function StoryComposerScreen() {
   const add = async (added: LocalMedia[]) => {
     const fitted = await toLimit(added);
     setItems((held) =>
-      [...held, ...fitted.map((media) => ({ media, caption: "" }))].slice(0, MAX_ITEMS),
+      [
+        ...held,
+        ...fitted.map((media) => ({ key: `item-${++itemsMade}`, media, caption: "" })),
+      ].slice(0, MAX_ITEMS),
     );
   };
   const pick = async () => {
@@ -151,54 +159,60 @@ export function StoryComposerScreen() {
         <Text className="text-xs text-ink-faint">
           {tm("stories.limits", { count: MAX_ITEMS, limit: durationLimit(i18n, limit) })}
         </Text>
-        {items.map((item, index) => (
-          <View
-            key={`${item.media.uri}-${index}`}
-            className="flex-row items-center gap-3 rounded-card bg-surface p-2"
-          >
-            {item.media.kind === "image" ? (
-              <Image
-                source={item.media.uri}
-                style={{ width: 64, height: 96, borderRadius: 12 }}
-                contentFit="cover"
+        <Sortable
+          testID="story-items"
+          items={items}
+          getKey={(item) => item.key}
+          grab="handle"
+          onReorder={setItems}
+        >
+          {(item, index) => (
+            <View className="flex-row items-center gap-2 rounded-card bg-surface py-2 pr-2">
+              <SortableGrip label={t("create.move")} />
+              {item.media.kind === "image" ? (
+                <Image
+                  source={item.media.uri}
+                  style={{ width: 64, height: 96, borderRadius: 12 }}
+                  contentFit="cover"
+                />
+              ) : (
+                <View
+                  className="items-center justify-center rounded-xl bg-surface-3"
+                  style={{ width: 64, height: 96 }}
+                >
+                  <Text className="text-2xl">🎬</Text>
+                  {item.media.duration ? (
+                    <Text className="text-xs font-bold text-ink-soft">
+                      {clock(item.media.duration)}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
+              <TextInput
+                testID={`story-caption-${index}`}
+                value={item.caption}
+                maxLength={MAX_CAPTION}
+                onChangeText={(caption) =>
+                  setItems((held) =>
+                    held.map((other) => (other.key === item.key ? { ...other, caption } : other)),
+                  )
+                }
+                placeholder={t("create.caption")}
+                placeholderTextColor={colors["ink-faint"]}
+                className="flex-1 text-base text-ink"
+                multiline
               />
-            ) : (
-              <View
-                className="items-center justify-center rounded-xl bg-surface-3"
-                style={{ width: 64, height: 96 }}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tm("stories.remove")}
+                onPress={() => setItems((held) => held.filter((other) => other.key !== item.key))}
+                className="p-2"
               >
-                <Text className="text-2xl">🎬</Text>
-                {item.media.duration ? (
-                  <Text className="text-xs font-bold text-ink-soft">
-                    {clock(item.media.duration)}
-                  </Text>
-                ) : null}
-              </View>
-            )}
-            <TextInput
-              testID={`story-caption-${index}`}
-              value={item.caption}
-              maxLength={MAX_CAPTION}
-              onChangeText={(caption) =>
-                setItems((held) =>
-                  held.map((other, at) => (at === index ? { ...other, caption } : other)),
-                )
-              }
-              placeholder={t("create.caption")}
-              placeholderTextColor={colors["ink-faint"]}
-              className="flex-1 text-base text-ink"
-              multiline
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={tm("stories.remove")}
-              onPress={() => setItems((held) => held.filter((_, at) => at !== index))}
-              className="p-2"
-            >
-              <Trash2 color={colors["ink-soft"]} size={20} />
-            </Pressable>
-          </View>
-        ))}
+                <Trash2 color={colors["ink-soft"]} size={20} />
+              </Pressable>
+            </View>
+          )}
+        </Sortable>
         <View className="gap-1">
           <Text className="px-1 text-xs font-black text-ink-soft">{t("create.titleLabel")}</Text>
           <TextInput

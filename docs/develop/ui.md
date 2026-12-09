@@ -112,6 +112,12 @@ left its `right` one (delete, archive); swiped past the threshold and let go, th
 haptic and the row comes back. Its actions are the row's accessibility actions too, and the row's long-press
 menu holds them as well. A swipe that removes asks nothing when the web's menu asks nothing.
 
+A list the person orders is a `Sortable` (react-native-sortables): an item rested on for a moment lifts with a
+haptic and follows the finger, so a tap still taps and a swipe still scrolls; items whose long press opens a
+menu, or that hold a text field, are moved by a `SortableGrip` instead (`grab="handle"`). Every item has the
+accessibility actions "move earlier" and "move later". The new order is shown at once and saved with the same
+call as the web's; a refusal reads the list again.
+
 ## Actions on content
 
 Notes, shorts, videos, live streams, clips and community posts share their actions: like or react, comment,

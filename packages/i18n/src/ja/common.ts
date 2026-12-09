@@ -68,6 +68,9 @@ export default {
     moved: "{{position}}番目に移動したよ",
     dropped: "{{position}}番目に置いたよ",
     cancelled: "並べかえをやめたよ",
+    holdHint: "長押ししてドラッグで並べかえ",
+    moveEarlier: "前へ移動",
+    moveLater: "後ろへ移動",
   },
   identity: {
     verified: "認証済み",

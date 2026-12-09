@@ -45,7 +45,7 @@ maestro/             end-to-end flows (Maestro), their scripts and fixtures
 The primitives of `src/components` mirror the web's `components/ui` under the same names and
 behaviour ([`docs/develop/ui.md`](../../docs/develop/ui.md#the-two-apps)): `Button`, `IconButton`,
 `TextField`, `Page`, `Section`, `Row`, `EmptyState`, `Spinner`, `ErrorNote`, `Tabs` with `TabPages`
-and `TabSwipe`, `SwipeableRow`, `Sheet`, `ActionSheet`, `PickerSheet`, `ConfirmDialog` and `confirm()`, `toast`. A feature that needs
+and `TabSwipe`, `SwipeableRow`, `Sortable` with `SortableGrip`, `Sheet`, `ActionSheet`, `PickerSheet`, `ConfirmDialog` and `confirm()`, `toast`. A feature that needs
 something they cannot do extends them; it never writes its own.
 
 Logic comes from `packages/` ([`packages/README.md`](../../packages/README.md)): `@tokuly/core`,

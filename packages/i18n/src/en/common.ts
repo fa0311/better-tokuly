@@ -68,6 +68,9 @@ export default {
     moved: "Moved to position {{position}}",
     dropped: "Dropped at position {{position}}",
     cancelled: "Reordering cancelled",
+    holdHint: "Hold, then drag, to reorder",
+    moveEarlier: "Move earlier",
+    moveLater: "Move later",
   },
   identity: {
     verified: "Verified",

@@ -303,6 +303,28 @@ jest.mock("react-native-gesture-handler", () => ({
   ...jest.requireActual<object>("react-native-gesture-handler"),
   GestureDetector: ({ children }: { children: unknown }) => children,
 }));
+// A sortable grid is its items in order: tests move them through their accessibility actions.
+jest.mock("react-native-sortables", () => {
+  const { createElement, Fragment } = jest.requireActual<typeof import("react")>("react");
+  const Grid = ({
+    data,
+    keyExtractor,
+    renderItem,
+  }: {
+    data: unknown[];
+    keyExtractor(item: unknown): string;
+    renderItem(info: { item: unknown; index: number }): React.ReactNode;
+  }) =>
+    createElement(
+      Fragment,
+      null,
+      data.map((item, index) =>
+        createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item, index })),
+      ),
+    );
+  const Handle = ({ children }: { children: React.ReactNode }) => children;
+  return { __esModule: true, default: { Grid, Handle } };
+});
 // A swipeable row is its content: its actions are reached through accessibility in tests.
 jest.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
   const { createElement, forwardRef } = jest.requireActual<typeof import("react")>("react");

@@ -10,6 +10,7 @@ import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { BrowseScreen } from "../browse-screen";
 import { syncCatalog, useCatalogStore } from "../catalog";
 import { DetailScreen } from "../detail-screen";
 import { useEmojiText } from "../emoji-text";
@@ -34,7 +35,7 @@ const custom = (
   });
 
 /** The emoji service of one account; `switchOnSave` lets the person switch before the deck is saved. */
-function server({ switchOnSave = false } = {}) {
+function server({ switchOnSave = false, deck = [] as string[] } = {}) {
   let switched = false;
   const calls: string[] = [];
   const service = {
@@ -70,7 +71,10 @@ function server({ switchOnSave = false } = {}) {
         categories: [],
       };
     },
-    getDeck: async () => ({ items: [], isDefault: true }),
+    getDeck: async () => ({
+      items: deck.map((item) => ({ emoji: item })),
+      isDefault: !deck.length,
+    }),
     listRecentEmoji: async () => ({ items: [] }),
     getEmoji: async () => ({
       emoji: { emoji: custom("neko", { aliases: ["ねこ"] }), license: "CC0" },
@@ -202,6 +206,18 @@ describe("DetailScreen", () => {
     await waitFor(() => expect(calls).toContain("deck::neko:"));
     expect(screen.getByTestId("emoji-pin")).toBeOnTheScreen();
     expect(said).not.toHaveBeenCalled();
+  });
+});
+
+describe("the deck", () => {
+  it("saves the order the person gave it", async () => {
+    const calls = server({ deck: ["😀", "🎉", "🍙"] });
+    await show(<BrowseScreen />);
+    await fireEvent.press(screen.getByText("マイデッキ"));
+    fireEvent(await screen.findByTestId("emoji-deck-😀"), "accessibilityAction", {
+      nativeEvent: { actionName: "later" },
+    });
+    await waitFor(() => expect(calls).toContain("deck:🎉,😀,🍙"));
   });
 });
 

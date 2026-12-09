@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import { Button } from "../button";
 import { Page } from "../page";
+import { moved, Sortable } from "../sortable";
 import { SwipeableRow } from "../swipeable-row";
 import { TabPages, TabSwipe, Tabs, useIsCurrentPage } from "../tabs";
 
@@ -158,5 +159,45 @@ describe("SwipeableRow", () => {
     );
     const actionable = screen.getByTestId("row");
     expect(actionable.props.accessibilityActions).toEqual([{ name: "delete", label: "削除" }]);
+  });
+});
+
+describe("Sortable", () => {
+  const items = ["あ", "い", "う"];
+
+  it("moves an item one place by its accessibility actions, never past either end", async () => {
+    const onReorder = jest.fn();
+    await render(
+      <Sortable testID="list" items={items} getKey={(item) => item} onReorder={onReorder}>
+        {(item) => <Text>{item}</Text>}
+      </Sortable>,
+    );
+    const names = (key: string) =>
+      screen
+        .getByTestId(`list-${key}`)
+        .props.accessibilityActions.map((action: { name: string }) => action.name);
+    expect(names("あ")).toEqual(["later"]);
+    expect(names("い")).toEqual(["earlier", "later"]);
+    expect(names("う")).toEqual(["earlier"]);
+    fireEvent(screen.getByTestId("list-う"), "accessibilityAction", {
+      nativeEvent: { actionName: "earlier" },
+    });
+    expect(onReorder).toHaveBeenCalledWith(["あ", "う", "い"], { from: 2, to: 1 });
+  });
+
+  it("offers no moves while it is disabled", async () => {
+    await render(
+      <Sortable testID="list" items={items} getKey={(item) => item} onReorder={() => {}} disabled>
+        {(item) => <Text>{item}</Text>}
+      </Sortable>,
+    );
+    expect(screen.getByTestId("list-い").props.accessibilityActions).toEqual([]);
+  });
+});
+
+describe("moved", () => {
+  it("takes an item out and puts it at its new place", () => {
+    expect(moved(["a", "b", "c", "d"], 0, 2)).toEqual(["b", "c", "a", "d"]);
+    expect(moved(["a", "b", "c", "d"], 3, 0)).toEqual(["d", "a", "b", "c"]);
   });
 });

@@ -99,6 +99,9 @@ export function useReroll() {
   };
 }
 
+/** How many badges a showcase holds. */
+export const SHOWCASE_SIZE = 5;
+
 /** Putting a badge on the profile (or taking it off) and wearing its title. */
 export function useBadgeChoices() {
   const queryClient = useQueryClient();
@@ -112,8 +115,19 @@ export function useBadgeChoices() {
       asAccount((account) =>
         account.api.service(quest.BadgeService).setShowcase({ badgeKeys: keys }),
       ),
+    // A new order of the badges already shown shows at once; adding one waits for the answer.
+    onMutate: (keys) =>
+      queryClient.setQueryData<{ showcase: quest.Badge[] }>(questKeys.userBadges(""), (data) => {
+        if (!data) return data;
+        const byKey = new Map(data.showcase.map((badge) => [badge.key, badge]));
+        const showcase = keys.flatMap((key) => byKey.get(key) ?? []);
+        return showcase.length === keys.length ? { ...data, showcase } : data;
+      }),
     onSuccess: changed,
-    onError,
+    onError: (error) => {
+      changed();
+      onError(error);
+    },
   });
   const title = useMutation({
     mutationFn: (key: string) =>
