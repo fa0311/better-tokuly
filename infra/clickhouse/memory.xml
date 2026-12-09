@@ -1,12 +1,13 @@
-<!-- Sized for one small machine (docs/operate/hardware.md). ClickHouse reads its container's memory limit
-     (mem_limit in compose.yaml) as the machine's RAM, so the ratio follows that limit. -->
+<!-- Sized for the reference server (docs/operate/hardware.md); small.xml holds what a small machine changes.
+     ClickHouse reads its container's memory limit (mem_limit in compose.yaml) as the machine's RAM, so the
+     ratio follows that limit. -->
 <clickhouse>
     <max_server_memory_usage_to_ram_ratio>0.75</max_server_memory_usage_to_ram_ratio>
 
     <!-- The defaults are sized for a dedicated server (5 GB each). -->
-    <mark_cache_size>67108864</mark_cache_size>
-    <index_mark_cache_size>33554432</index_mark_cache_size>
-    <primary_index_cache_size>33554432</primary_index_cache_size>
+    <mark_cache_size>268435456</mark_cache_size>
+    <index_mark_cache_size>67108864</index_mark_cache_size>
+    <primary_index_cache_size>67108864</primary_index_cache_size>
     <uncompressed_cache_size>0</uncompressed_cache_size>
     <vector_similarity_index_cache_size>0</vector_similarity_index_cache_size>
     <text_index_postings_cache_size>33554432</text_index_postings_cache_size>

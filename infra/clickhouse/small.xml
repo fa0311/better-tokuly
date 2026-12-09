@@ -1,0 +1,6 @@
+<!-- A small machine's caches (compose.small.yaml mounts this after memory.xml, whose values it replaces). -->
+<clickhouse>
+    <mark_cache_size>67108864</mark_cache_size>
+    <index_mark_cache_size>33554432</index_mark_cache_size>
+    <primary_index_cache_size>33554432</primary_index_cache_size>
+</clickhouse>

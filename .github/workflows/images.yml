@@ -63,6 +63,8 @@ jobs:
           tools/init-env.sh
           # A low-zoom world and a few city blocks at street level: the check needs tiles to exist, not a real map.
           sed -i 's/^TOKULY_MAP_WORLD_MAXZOOM=.*/TOKULY_MAP_WORLD_MAXZOOM=6/; s/^TOKULY_MAP_REGIONS=.*/TOKULY_MAP_REGIONS=139.695,35.655,139.705,35.665/' .env
+          # One architecture runs the small machine's values, the other the defaults.
+          if [ "$ARCH" = arm64 ]; then echo 'COMPOSE_FILE=compose.yaml:compose.small.yaml' >> .env; fi
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
