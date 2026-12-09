@@ -153,7 +153,7 @@ describe("the footprints screen", () => {
     // 125 cells: Lv.6 (5·25 = 125), a townie.
     expect(await screen.findByText("6")).toBeTruthy();
     expect(screen.getByText("まちの探検家")).toBeTruthy();
-    expect(screen.getByText("東京都を 0.24% 開拓した!")).toBeTruthy();
+    expect(screen.getByText("東京都を 0.24% 開拓した！")).toBeTruthy();
     expect(await screen.findByTestId("footprints-rank-u2")).toBeTruthy();
     // Only the account's own numbers are asked for.
     expect(asked).toContainEqual({ userId: "" });
@@ -200,7 +200,7 @@ describe("the footprints screen", () => {
     const asked = footprintsOf();
     await show(<FootprintsScreen userId="u2" />);
     expect(await screen.findByText("みおのあしあと")).toBeTruthy();
-    expect(screen.getByText("125 マス開拓中!")).toBeTruthy();
+    expect(screen.getByText("125 マス開拓中！")).toBeTruthy();
     expect(await screen.findByTestId("footprint-map")).toBeTruthy();
     expect(asked).toContainEqual({ userId: "u2" });
     expect(
@@ -215,7 +215,7 @@ describe("a friend who keeps their cells", () => {
   it("shows their numbers without a map", async () => {
     footprintsOf({ cellsWithheld: true });
     await show(<FootprintsScreen userId="u2" />);
-    expect(await screen.findByText("125 マス開拓中!")).toBeTruthy();
+    expect(await screen.findByText("125 マス開拓中！")).toBeTruthy();
     await waitFor(() => expect(screen.queryByTestId("footprint-map")).toBeNull());
   });
 });

@@ -85,7 +85,7 @@ async fn a_hangout_is_created_and_friends_are_invited() {
     // The invitation: a notification, a realtime event, an entry under "invitations".
     let notification = ctx.notifications(&first).await.pop().unwrap();
     assert_eq!((notification.kind.as_str(), notification.actor_id), ("spaces.invited", Some(owner.id)));
-    assert_eq!(notification.title.ja, "taroがたまり場に招待したよ!");
+    assert_eq!(notification.title.ja, "taroがたまり場に招待したよ！");
     assert_eq!(notification.data["hangout_id"], hangout.id);
     assert_eq!(notification.path, format!("/hangouts/{}", hangout.id));
     assert!(ctx.events(&mut first_events).await.iter().any(|event| matches!(
@@ -409,7 +409,7 @@ async fn the_voice_room_shows_who_is_inside() {
     let told = ctx.notifications(&eager).await;
     assert_eq!(told.iter().map(|n| n.kind.as_str()).collect::<Vec<_>>(), ["spaces.invited", "spaces.hangout_joined"]);
     let notification = told.last().unwrap();
-    assert_eq!(notification.title.ja, "taroがたまり場にいるよ!");
+    assert_eq!(notification.title.ja, "taroがたまり場にいるよ！");
     assert_eq!(notification.actor_id, Some(owner.id), "so that muting the friend silences it too");
     assert!(!notification.urgent, "quiet hours apply");
     assert_eq!(notification.collapse_key.as_deref(), Some(format!("spaces:hangout:{}", hangout.id).as_str()));

@@ -11,7 +11,7 @@ import { planTimeZone } from "../dates";
 import { type PlanDraft, takePlanDraft } from "../draft";
 import { PLAN_FIELD_OF_REASON, PlanFields } from "./plan-form";
 
-/** `/plans/new`: a new plan, empty or started from somewhere else ("あそぼ!", a day of the calendar). */
+/** `/plans/new`: a new plan, empty or started from somewhere else ("あそぼ！", a day of the calendar). */
 export function PlanNewScreen() {
   const { t } = useTranslation("plans");
   const navigate = useNavigate();

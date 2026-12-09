@@ -146,7 +146,7 @@ impl School {
         }
     }
 
-    /// "がんばれ!" from `from` to their friend `to`, who must be studying
+    /// "がんばれ！" from `from` to their friend `to`, who must be studying
     /// where `from` can see it.
     pub(crate) async fn cheer(&self, from: Uuid, to: Uuid) -> AppResult<StudyCheer> {
         let core = &self.core;
@@ -192,7 +192,7 @@ impl School {
             let request = NotificationRequest::new(
                 to,
                 KIND_CHEER,
-                Localized::new("がんばれ!", "You've got this!"),
+                Localized::new("がんばれ！", "You've got this!"),
                 Localized::new(
                     format!("{}さんが応援しています📣", sender.display_name),
                     format!("{} is cheering you on 📣", sender.display_name),

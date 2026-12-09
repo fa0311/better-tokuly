@@ -1,13 +1,13 @@
 export default {
   document: {
-    title: "Tokuly — 友達と位置情報共有を楽しもう!",
+    title: "Tokuly — ともだちと位置情報共有を楽しもう！",
     description:
       "位置情報共有、チャット、ノート、動画、ライブ、ショートがひとつになったアプリ。Your now to your friends.",
     notFound: "ページが見つかりません",
     home: "ホームへ",
   },
   appName: "Tokuly",
-  tagline: "友達と位置情報共有を楽しもう!",
+  tagline: "ともだちと位置情報共有を楽しもう！",
   taglineEn: "Your now to your friends.",
   nav: {
     map: "マップ",
@@ -94,7 +94,7 @@ export default {
     next: "つぎへ",
     done: "完了",
     copy: "コピー",
-    copied: "コピーしました!",
+    copied: "コピーしました！",
     share: "シェアする",
     more: "もっと見る",
     signOut: "ログアウト",
@@ -105,7 +105,7 @@ export default {
     endOfList: "最後まで読み切りました",
     offline: "オフラインです",
     reconnecting: "再接続中...",
-    notLoaded: "うまく読み込めなかった… つながったらもう一度ためしてね!",
+    notLoaded: "うまく読み込めなかった… つながったらもう一度ためしてね！",
   },
   reorder: {
     hint: "ドラッグか矢印キーで並べかえ",

@@ -87,7 +87,7 @@ async fn an_upload_becomes_a_short_with_the_cover_frame_its_creator_chose() {
     let request = CreateShortRequest {
         channel_id: channel.summary.id.clone(),
         asset_id: asset.id.clone(),
-        caption: format!("はじめてのショート! #{tag}"),
+        caption: format!("はじめてのショート！ #{tag}"),
         visibility: Visibility::VISIBILITY_PUBLIC.into(),
         cover: buffa::MessageField::some(CoverInput {
             cover: Some(cover_input::Cover::OffsetMs(1500)),

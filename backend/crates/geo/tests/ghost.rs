@@ -560,7 +560,7 @@ async fn a_check_in_story_does_not_name_a_tagged_friend_who_hides() {
     let request = CheckInRequest {
         r#where: Some(Where::Position(Box::new(lat_lng(spot)))),
         with_user_ids: vec![ren.id.to_string(), kai.id.to_string()],
-        message: "みんなで!".into(),
+        message: "みんなで！".into(),
         ..Default::default()
     };
     let _: CheckInResponse = ctx.places("CheckIn", &aoi, &request).await.unwrap();

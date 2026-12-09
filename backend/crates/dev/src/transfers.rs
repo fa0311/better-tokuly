@@ -125,9 +125,9 @@ impl Dev {
         let notice = NotificationRequest::new(
             to_id,
             "dev.bot_transfer_offered",
-            Localized::new("ボットを引き継いでほしいみたい!", "Someone wants to hand you a bot"),
+            Localized::new("ボットを引き継いでほしいみたい！", "Someone wants to hand you a bot"),
             Localized::new(
-                format!("{from}さんがボット「{bot_name}」をあなたに引き継ごうとしているよ。受け取るか決めてね!"),
+                format!("{from}さんがボット「{bot_name}」をあなたに引き継ごうとしているよ。受け取るか決めてね！"),
                 format!("{from} offers you their bot \"{bot_name}\". Accept or decline it."),
             ),
             "/developers/bots",

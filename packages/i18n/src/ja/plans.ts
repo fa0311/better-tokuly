@@ -50,7 +50,7 @@ export default {
       title: "ひまな人",
       all: "ぜんぶ見る",
       set: "ひま！",
-      setHint: "ともだちに知らせる",
+      setHint: "みんなに知らせる",
       mine: "ひま中",
       answers: "あそぼ！{{count}}件",
       empty: "今はみんな忙しいみたい",

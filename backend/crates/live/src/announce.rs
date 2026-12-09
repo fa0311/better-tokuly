@@ -82,7 +82,7 @@ impl Live {
             kind,
             Localized::same(channel.name.clone()),
             Localized::new(
-                format!("ライブ配信が始まったよ!「{}」", stream.title),
+                format!("ライブ配信が始まったよ！「{}」", stream.title),
                 format!("Live now: {}", stream.title),
             ),
             stream.path(),

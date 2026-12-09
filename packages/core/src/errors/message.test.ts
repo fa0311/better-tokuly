@@ -127,7 +127,7 @@ describe("errorMessage", () => {
 
   it("says how long a refused recording may be", () => {
     expect(errorMessage(i18n, new AssetFailedError("MEDIA_TOO_LONG", 600))).toBe(
-      "長すぎるよ!10分までにしてもう一度ためしてね",
+      "長すぎるよ！10分までにしてもう一度ためしてね",
     );
     expect(errorMessage(i18n, new AssetFailedError("MEDIA_TOO_LONG"))).toBe(
       i18n.t("MEDIA_TOO_LONG", { ns: "errors" }),

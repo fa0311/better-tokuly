@@ -57,7 +57,7 @@ export function useCircleName() {
   return (circle: social.Circle) => (isCloseFriends(circle) ? t("closeFriends") : circle.name);
 }
 
-/** `/circles`: 親しい友達 first, then the viewer's own lists, which can be reordered and deleted. */
+/** `/circles`: 親しいともだち first, then the viewer's own lists, which can be reordered and deleted. */
 export function CirclesScreen() {
   const { t } = useTranslation("circles");
   const queryClient = useQueryClient();

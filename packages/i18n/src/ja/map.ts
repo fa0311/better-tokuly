@@ -138,7 +138,7 @@ export default {
   },
   gathering: {
     label: "{{count}}人が集合中: {{names}}",
-    count: "{{count}}人が集合中!",
+    count: "{{count}}人が集合中！",
     members: "いっしょにいるメンバー",
     since: "{{duration}}まえから",
     here: "{{duration}}",
@@ -383,7 +383,7 @@ export default {
     endsIn: "あと{{time}}",
     views: "{{count}}人が見た",
     copy: "コピー",
-    copied: "コピーしました!",
+    copied: "コピーしました！",
     sendInChat: "チャットで送る",
     chatTitle: "いまの場所のリンク",
     revoke: "共有をやめる",

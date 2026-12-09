@@ -156,7 +156,7 @@ async fn a_ban_removes_and_keeps_out() {
     // A public community stays readable, like for any passer-by; what they wrote stays.
     assert_eq!(ctx.get_thread(Some(&member), &thread.id).await.unwrap().author.id, member.id.to_string());
     let post =
-        CreateReplyRequest { thread_id: thread.id.clone(), body: "まだ書ける?".into(), ..Default::default() };
+        CreateReplyRequest { thread_id: thread.id.clone(), body: "まだ書ける？".into(), ..Default::default() };
     assert_eq!(ctx.reason(BOARD, "CreateReply", Some(&member), &post).await, "NOT_A_MEMBER");
 
     // Someone who never joined can be banned ahead of time.

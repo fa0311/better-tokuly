@@ -29,7 +29,7 @@ export interface BoxCard {
   /** The owner's prompt line. */
   prompt: string;
   handle: string;
-  /** The line above the link ("ここから質問してね!"). */
+  /** The line above the link ("ここから質問してね！"). */
   callToAction: string;
   url: string;
   withQr: boolean;

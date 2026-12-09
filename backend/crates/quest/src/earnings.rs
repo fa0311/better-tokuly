@@ -195,7 +195,7 @@ impl Quest {
         if profile.level > level_before {
             // Every fifth level is news for the friends' feed.
             for level in (level_before + 1..=profile.level).filter(|level| level % FEED_LEVEL_STEP == 0) {
-                let summary = Localized::new(format!("レベル{level}になりました!"), format!("Reached level {level}"));
+                let summary = Localized::new(format!("レベル{level}になりました！"), format!("Reached level {level}"));
                 let entry = ActivityEntry::new(
                     user_id,
                     "quest.level_up",

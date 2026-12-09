@@ -351,9 +351,9 @@ pub(crate) fn short_data(row: &ShortRow, channel: &ChannelRow) -> serde_json::Va
 fn activity_entry(row: &ShortRow, channel: &ChannelRow) -> outbound::ActivityEntry {
     let caption = text::excerpt(&row.caption, 60);
     let summary = if caption.is_empty() {
-        outbound::Localized::new("ショートを投稿したよ!", "posted a short")
+        outbound::Localized::new("ショートを投稿したよ！", "posted a short")
     } else {
-        outbound::Localized::new(format!("ショートを投稿したよ!「{caption}」"), format!("posted a short: {caption}"))
+        outbound::Localized::new(format!("ショートを投稿したよ！「{caption}」"), format!("posted a short: {caption}"))
     };
     // Friends are inside the public, followers and friends audiences; the
     // feed cannot tell who is in a circle, so those entries are the owner's.
@@ -399,7 +399,7 @@ async fn notify_mentions_in(
             "shorts.mention",
             outbound::Localized::same(channel.name.clone()),
             outbound::Localized::new(
-                format!("ショートであなたをメンションしたよ!「{caption}」"),
+                format!("ショートであなたをメンションしたよ！「{caption}」"),
                 format!("mentioned you in a short: {caption}"),
             ),
             row.path(),

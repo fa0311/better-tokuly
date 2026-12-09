@@ -97,13 +97,25 @@ export function HubScreen() {
                 />
               </div>
               <div className="mt-2 flex gap-2">
-                <Button
-                  className="flex-1"
-                  icon={<Share2 className="size-4" />}
-                  onClick={() => setSharing(true)}
-                >
-                  {t("hub.share")}
-                </Button>
+                {/* A closed box is not shared: nobody could ask it anything. */}
+                {open ? (
+                  <Button
+                    className="flex-1"
+                    icon={<Share2 className="size-4" />}
+                    onClick={() => setSharing(true)}
+                  >
+                    {t("hub.share")}
+                  </Button>
+                ) : (
+                  <Button
+                    className="flex-1"
+                    data-testid="ask-start"
+                    loading={setOpen.isPending}
+                    onClick={() => setOpen.mutate(true)}
+                  >
+                    {t("hub.startTaking")}
+                  </Button>
+                )}
                 <Link
                   to="/ask/settings"
                   className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"

@@ -433,7 +433,7 @@ test.describe("explore", () => {
     await befriend(request, friend, friendOfFriend);
 
     await page.goto("/search");
-    const people = page.getByRole("region", { name: "もしかして、友達!?" });
+    const people = page.getByRole("region", { name: "もしかして、ともだち！？" });
     const card = people.getByRole("listitem").filter({ hasText: friendOfFriend.displayName });
     await expect(card).toBeVisible();
     await expect(card.getByRole("link")).toHaveAttribute("href", `/u/${friendOfFriend.handle}`);
@@ -504,7 +504,7 @@ test.describe("quick search", () => {
 
     await page.keyboard.press("ControlOrMeta+k");
     const toast = page.locator("[data-sonner-toast]", {
-      hasText: "うまく読み込めなかった… つながったらもう一度ためしてね!",
+      hasText: "うまく読み込めなかった… つながったらもう一度ためしてね！",
     });
     await expect(toast).toBeVisible();
     await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);

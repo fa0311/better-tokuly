@@ -70,20 +70,20 @@ test("a channel is created, posted into from the composer and followed", async (
   await page.getByRole("button", { name: "チャンネルをつくる" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "名前" }).fill(name);
-  await dialog.getByRole("textbox", { name: "説明" }).fill("ゲームの話をしよう!");
+  await dialog.getByRole("textbox", { name: "説明" }).fill("ゲームの話をしよう！");
   await dialog.getByRole("button", { name: "色 #4d9dff" }).click();
   await dialog.getByRole("button", { name: "つくる", exact: true }).click();
-  await expect(page.getByText("チャンネルができたよ!")).toBeVisible();
+  await expect(page.getByText("チャンネルができたよ！")).toBeVisible();
   await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
-  await expect(page.getByText("ゲームの話をしよう!")).toBeVisible();
+  await expect(page.getByText("ゲームの話をしよう！")).toBeVisible();
   await expect(page.getByText("まだノートがないよ")).toBeVisible();
 
   // Posting from the channel page puts the note into the channel.
   const text = `e2e チャンネルのノート ${tag()}`;
   await page.getByRole("button", { name: "このチャンネルに投稿" }).first().click();
-  await page.getByTestId("composer").getByRole("textbox", { name: "今何してる?" }).fill(text);
+  await page.getByTestId("composer").getByRole("textbox", { name: "今何してる？" }).fill(text);
   await dialog.getByRole("button", { name: "ノートする" }).click();
-  await expect(page.getByText("ノートしたよ!", { exact: true })).toBeVisible();
+  await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
   const posted = card(page.getByTestId("channel-timeline"), text);
   await expect(posted).toBeVisible();
   await expect(posted.getByRole("link", { name: `チャンネル: ${name}` })).toBeVisible();
@@ -116,7 +116,7 @@ test("moderators pin and take out notes, and the owner names moderators and arch
   await page.goto(`/notes/channels/${channel.id}`);
   await expect(card(page, keep.text)).toBeVisible({ timeout: 20_000 });
   await channelNote(page, keep.text).getByRole("button", { name: "ピン留め", exact: true }).click();
-  await expect(page.getByText("ピン留めしたよ!")).toBeVisible();
+  await expect(page.getByText("ピン留めしたよ！")).toBeVisible();
   const pinned = page.getByRole("region", { name: "ピン留め" });
   await expect(card(pinned, keep.text)).toBeVisible();
 
@@ -139,7 +139,7 @@ test("moderators pin and take out notes, and the owner names moderators and arch
   await dialog.getByRole("tab", { name: "モデレーター" }).click();
   await dialog.getByRole("textbox", { name: "ユーザー名で追加" }).fill(`@${helper.handle}`);
   await dialog.getByRole("button", { name: "追加" }).click();
-  await expect(page.getByText("モデレーターに追加したよ!")).toBeVisible();
+  await expect(page.getByText("モデレーターに追加したよ！")).toBeVisible();
   await expect(dialog.getByText(`@${helper.handle}`)).toBeVisible();
   await dialog.getByRole("tab", { name: "アーカイブ" }).click();
   await dialog.getByRole("button", { name: "アーカイブする" }).click();
@@ -187,7 +187,7 @@ test("a note goes into a clip from its menu and the clip lists it", async ({
   await sheet.getByRole("textbox", { name: "名前" }).fill(name);
   await sheet.getByRole("switch").click();
   await sheet.getByRole("button", { name: "つくる", exact: true }).click();
-  await expect(page.getByText(`「${name}」に追加したよ!`)).toBeVisible();
+  await expect(page.getByText(`「${name}」に追加したよ！`)).toBeVisible();
   await expect(sheet.getByRole("button", { name: new RegExp(name), pressed: true })).toBeVisible();
   await page.keyboard.press("Escape");
 

@@ -2,6 +2,6 @@
 source: crates/admin/src/notices.rs
 expression: mail.text
 ---
-アカウントの停止が解除されました。またTokulyにログインできます!
+アカウントの停止が解除されました。またTokulyにログインできます！
 
 これからもコミュニティルールを守って、Tokulyを楽しんでくださいね。

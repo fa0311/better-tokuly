@@ -183,7 +183,7 @@ describe("a day", () => {
     // 08:00 to 09:30 Tokyo time, then the café.
     expect(screen.getByText(/08:00–09:30/)).toBeTruthy();
     expect(screen.getByText(/10:00–11:00/)).toBeTruthy();
-    expect(screen.getByText("1人のともだちと会ったよ!")).toBeTruthy();
+    expect(screen.getByText("1人のともだちと会ったよ！")).toBeTruthy();
   });
 
   it("saves the memo as the account, keeping its photos", async () => {
@@ -258,7 +258,7 @@ describe("deleting history", () => {
     await show(<DeleteHistoryScreen />);
     await fireEvent.press(screen.getByTestId("history-delete-scope-all"));
     await fireEvent.press(screen.getByTestId("history-delete-confirm"));
-    expect(screen.getByText("ちょっと待って!")).toBeTruthy();
+    expect(screen.getByText("ちょっと待って！")).toBeTruthy();
     expect(screen.getByText("ぜんぶ消すと、もとに戻せないよ。本当に消す？")).toBeTruthy();
     expect(screen.queryByTestId("history-delete-confirm")).toBeNull();
 

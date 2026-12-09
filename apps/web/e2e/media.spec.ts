@@ -103,7 +103,7 @@ test("a note's picture is taken with the camera, cropped and turned, then posted
     timeout: 60_000,
   });
   const text = `e2e カメラで撮った ${tag()}`;
-  await page.getByTestId("composer").getByRole("textbox", { name: "今何してる?" }).fill(text);
+  await page.getByTestId("composer").getByRole("textbox", { name: "今何してる？" }).fill(text);
   await page.getByRole("dialog").getByRole("button", { name: "ノートする" }).click();
   const posted = page.locator('[data-testid="note"]', { hasText: text });
   await expect(posted.getByRole("button", { name: /写真を開く/ }).locator("img")).toBeVisible();

@@ -265,7 +265,7 @@ async fn a_live_archive_becomes_a_video_through_the_rust_api() {
     .unwrap();
     let stream_id = uuid::Uuid::now_v7();
     let new = NewVideo {
-        description: "ライブ配信のアーカイブだよ!".into(),
+        description: "ライブ配信のアーカイブだよ！".into(),
         visibility: Visibility::VISIBILITY_PUBLIC,
         origin: VideoOrigin::VIDEO_ORIGIN_LIVE_ARCHIVE,
         origin_id: Some(stream_id),

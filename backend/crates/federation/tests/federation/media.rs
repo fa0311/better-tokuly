@@ -238,7 +238,7 @@ async fn a_report_goes_to_the_other_server_when_the_reporter_asks() {
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
     ctx.follow_accepted(&yui, &remote, "spammer").await;
-    let post = remote.note("spammer", "<p>買って!</p>");
+    let post = remote.note("spammer", "<p>買って！</p>");
     ctx.send(remote.signed("spammer", "/ap/inbox", &remote.activity("spammer", "Create", &post))).await;
     let note_id = ctx.timeline(&yui).await[0]["id"].as_str().unwrap().to_owned();
     let found =

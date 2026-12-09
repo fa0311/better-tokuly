@@ -291,7 +291,7 @@ impl School {
             let request = NotificationRequest::new(
                 *invitee,
                 KIND_ROOM_INVITE,
-                Localized::new("もくもく部屋に招待されました!", "You're invited to a study room"),
+                Localized::new("もくもく部屋に招待されました！", "You're invited to a study room"),
                 Localized::new(
                     format!("{}さんの「{}」で一緒に勉強しよう📚", host.display_name, room.title),
                     format!("Study with {} in \"{}\" 📚", host.display_name, room.title),

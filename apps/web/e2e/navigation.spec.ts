@@ -273,7 +273,7 @@ test("a toast on a phone leaves the page header and its controls free", async ({
   await page.goto("/friends");
   await page.getByRole("tab", { name: "招待" }).click();
   await page.getByRole("button", { name: "リンクをコピー" }).click();
-  const shown = page.locator("[data-sonner-toast]", { hasText: "コピーしました!" });
+  const shown = page.locator("[data-sonner-toast]", { hasText: "コピーしました！" });
   await expect(shown).toBeVisible();
 
   // Once it has slid in, it lies below the header (back, title, menu) and above the tab bar.

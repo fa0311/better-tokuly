@@ -99,7 +99,7 @@ export function parseNoteText(text: string): Segment[] {
     // A `#` glued to the end of a word (`a#b`, `C#`, `色#fff`) is part of that word.
     const startsHashtag =
       previous === undefined || (!isWord(previous) && previous !== "/" && previous !== "&");
-    // An `@` glued to Latin text is an address; Japanese is written without spaces, so `友達の@taro` mentions someone.
+    // An `@` glued to Latin text is an address; Japanese is written without spaces, so `ともだちの@taro` mentions someone.
     const startsMention =
       previous === undefined ||
       (!ASCII_ALPHANUMERIC.test(previous) && !["_", "/", "@", "＠"].includes(previous));

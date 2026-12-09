@@ -26,7 +26,7 @@ import { Heatmap } from "./heatmap";
 import { RowsSkeleton, SubjectPill, useNow } from "./parts";
 import { isBreak, serverNow } from "./timer";
 
-/** Sends "がんばれ!" to a friend who is studying. */
+/** Sends "がんばれ！" to a friend who is studying. */
 export function CheerButton({
   userId,
   name,

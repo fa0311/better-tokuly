@@ -25,7 +25,7 @@ const active = create(ask.RoundSchema, {
   poll: {
     id: "p12",
     position: 12,
-    question: { emoji: "🌟", text: { ja: "いちばん笑顔がすてきなのは?", en: "Best smile?" } },
+    question: { emoji: "🌟", text: { ja: "いちばん笑顔がすてきなのは？", en: "Best smile?" } },
     choices: friends,
     shufflesLeft: 2,
   },
@@ -95,13 +95,13 @@ describe("compliment polls", () => {
   it("picks a friend, and celebrates the round finished with its reward", async () => {
     const written = pollsOf(async () => active);
     await show(<PollsScreen />);
-    expect(await screen.findByText("いちばん笑顔がすてきなのは?")).toBeTruthy();
+    expect(await screen.findByText("いちばん笑顔がすてきなのは？")).toBeTruthy();
     expect(screen.getByText("12 / 12")).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("ひなたをえらぶ"));
     await waitFor(() =>
       expect(written).toEqual([{ name: "vote", request: { pollId: "p12", userId: "u1" } }]),
     );
-    expect(await screen.findByText("おつかれさま!")).toBeTruthy();
+    expect(await screen.findByText("おつかれさま！")).toBeTruthy();
     expect(screen.getByText("🪙 +10")).toBeTruthy();
     expect(screen.getByTestId("poll-countdown")).toBeTruthy();
   });
@@ -137,6 +137,6 @@ describe("compliment polls", () => {
     await waitFor(() => expect(written).toHaveLength(1));
     // The round it finished is the other account's: no celebration here.
     await new Promise((resolve) => setTimeout(resolve, 800));
-    expect(screen.queryByText("おつかれさま!")).toBeNull();
+    expect(screen.queryByText("おつかれさま！")).toBeNull();
   });
 });

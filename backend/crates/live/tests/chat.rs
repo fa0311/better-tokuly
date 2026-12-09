@@ -15,8 +15,8 @@ async fn members_write_guests_read_and_the_streamer_speaks_as_the_channel() {
     let stream = ctx.on_air(&alice, &channel, "おしゃべり").await;
     let mut topic = ctx.app.listen_topic(&stream.realtime_topic).await;
 
-    let hello = ctx.say(&bob, &stream, "  こんにちは!\n初見です ").await.unwrap();
-    assert_eq!(hello.text, "こんにちは! 初見です");
+    let hello = ctx.say(&bob, &stream, "  こんにちは！\n初見です ").await.unwrap();
+    assert_eq!(hello.text, "こんにちは！ 初見です");
     assert_eq!(
         (hello.kind, hello.role),
         (ChatMessageKind::CHAT_MESSAGE_KIND_TEXT.into(), ChatRole::CHAT_ROLE_VIEWER.into())
@@ -30,7 +30,7 @@ async fn members_write_guests_read_and_the_streamer_speaks_as_the_channel() {
     assert_eq!(pushed.id, hello.id);
 
     // The streamer writes as the channel: the account behind it is not shown.
-    let reply = ctx.say(&alice, &stream, "いらっしゃい!").await.unwrap();
+    let reply = ctx.say(&alice, &stream, "いらっしゃい！").await.unwrap();
     assert_eq!(reply.role, ChatRole::CHAT_ROLE_OWNER);
     let author = reply.author.as_option().unwrap();
     assert!(!author.user.is_set());
@@ -344,7 +344,7 @@ async fn moderators_delete_pin_and_restrict() {
     // A ban replaces the timeout; the streamer's acts are not signed with their account.
     let ban = ctx.restrict(&alice, &channel, &troll, 0, false).await.unwrap();
     assert!(!ban.expires_at.is_set() && !ban.moderator.is_set());
-    assert_eq!(ctx.say(&troll, &stream, "まだ?").await.unwrap_err().reason, "CHAT_BANNED");
+    assert_eq!(ctx.say(&troll, &stream, "まだ？").await.unwrap_err().reason, "CHAT_BANNED");
     let listing = ListChatRestrictionsRequest { channel_id: channel_id.clone(), ..Default::default() };
     let restrictions: ListChatRestrictionsResponse =
         ctx.call(CHAT, "ListChatRestrictions", Some(&moderator), &listing).await.unwrap();
@@ -500,7 +500,7 @@ async fn blocked_people_are_kept_apart_in_chat() {
     assert_eq!(ctx.chat(None, &stream).await.len(), 2);
     // The streamer blocks Bob: the stream is gone for him, chat included.
     ctx.block(&alice, &bob).await;
-    assert_eq!(ctx.say(&bob, &stream, "あれ?").await.unwrap_err().reason, "STREAM_NOT_FOUND");
+    assert_eq!(ctx.say(&bob, &stream, "あれ？").await.unwrap_err().reason, "STREAM_NOT_FOUND");
     let list = ListChatMessagesRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
     assert_eq!(ctx.reason(CHAT, "ListChatMessages", Some(&bob), &list).await, "STREAM_NOT_FOUND");
 }
@@ -607,17 +607,17 @@ async fn polls_take_one_vote_per_viewer_and_close_by_themselves() {
         ..Default::default()
     };
     assert_eq!(
-        ctx.reason(POLLS, "CreatePoll", Some(&bob), &create("好き?", &["はい", "いいえ"], 60)).await,
+        ctx.reason(POLLS, "CreatePoll", Some(&bob), &create("好き？", &["はい", "いいえ"], 60)).await,
         "NOT_A_MODERATOR"
     );
-    assert_eq!(ctx.reason(POLLS, "CreatePoll", Some(&alice), &create("好き?", &["はい"], 60)).await, "POLL_INVALID");
+    assert_eq!(ctx.reason(POLLS, "CreatePoll", Some(&alice), &create("好き？", &["はい"], 60)).await, "POLL_INVALID");
     assert_eq!(
-        ctx.reason(POLLS, "CreatePoll", Some(&alice), &create("好き?", &["はい", "いいえ"], 5)).await,
+        ctx.reason(POLLS, "CreatePoll", Some(&alice), &create("好き？", &["はい", "いいえ"], 5)).await,
         "POLL_INVALID"
     );
     let mut topic = ctx.app.listen_topic(&stream.realtime_topic).await;
     let created: CreatePollResponse = ctx
-        .call(POLLS, "CreatePoll", Some(&alice), &create("次のゲームは?", &["マイクラ", "スプラ", "雑談"], 60))
+        .call(POLLS, "CreatePoll", Some(&alice), &create("次のゲームは？", &["マイクラ", "スプラ", "雑談"], 60))
         .await
         .unwrap();
     let poll = created.poll.as_option().unwrap().clone();

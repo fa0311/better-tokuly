@@ -72,7 +72,7 @@ service FriendService {
   // their friend list privacy lets see it.
   // Errors: NOT_FRIENDS, FRIEND_LIST_PRIVATE.
   rpc ListBestFriends(ListBestFriendsRequest) returns (ListBestFriendsResponse);
-  // "もしかして、友達!?" — friends of friends, contacts, and people met via invites.
+  // "もしかして、ともだち!?" — friends of friends, contacts, and people met via invites.
   rpc ListSuggestions(ListSuggestionsRequest) returns (ListSuggestionsResponse);
   // Hides a suggested user from the caller's suggestions for good.
   // Errors: USER_NOT_FOUND.
@@ -974,7 +974,7 @@ message DismissFollowSuggestionResponse {}
 // ───────────────────────────── Circles ─────────────────────────────
 
 // Circles: lists of people to share with. Everyone has one built-in
-// "close friends" circle (親しい友達) and can make custom ones.
+// "close friends" circle (親しいともだち) and can make custom ones.
 //
 // Members are drawn from the owner's friends and followers: a circle is an
 // audience for what the owner shares, and only people who already have a
@@ -1030,7 +1030,7 @@ service CircleService {
 
 enum CircleKind {
   CIRCLE_KIND_UNSPECIFIED = 0;
-  // The one built-in list (親しい友達). Cannot be renamed or deleted.
+  // The one built-in list (親しいともだち). Cannot be renamed or deleted.
   CIRCLE_KIND_CLOSE_FRIENDS = 1;
   CIRCLE_KIND_CUSTOM = 2;
 }

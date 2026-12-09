@@ -142,7 +142,7 @@ export function FriendListPanel() {
         </div>
       ) : (
         <>
-          {/* Who is free right now, and "ひま!" for oneself. */}
+          {/* Who is free right now, and "ひま！" for oneself. */}
           <FreeFriendsStrip bare quiet className="pb-3" />
           <div className="space-y-2 pb-2">
             <TextField

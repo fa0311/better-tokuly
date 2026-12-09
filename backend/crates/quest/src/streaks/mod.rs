@@ -675,11 +675,11 @@ impl Quest {
             order.friend_id,
             "quest.streak_restored",
             Localized::new(
-                format!("{name}さんがストリークを復活させました!"),
+                format!("{name}さんがストリークを復活させました！"),
                 format!("{name} brought your streak back!"),
             ),
             Localized::new(
-                format!("🔥 {restored}日連続に戻りました。今日もつなごう!"),
+                format!("🔥 {restored}日連続に戻りました。今日もつなごう！"),
                 format!("🔥 Back to {restored} days. Keep it going today!"),
             ),
             "/quest/streaks",
@@ -850,8 +850,8 @@ impl Quest {
                     let notice = NotificationRequest::new(
                         user,
                         "quest.streak_expiring",
-                        Localized::new(format!("⌛ {name}さんとのストリークがもうすぐ途切れちゃう!"), format!("⌛ Your streak with {name} is about to end!")),
-                        Localized::new(format!("🔥 {}日連続。今日のうちにメッセージやスタンプを送ろう!", days.count), format!("🔥 {} days in a row. Send a message or a stamp before the day is over!", days.count)),
+                        Localized::new(format!("⌛ {name}さんとのストリークがもうすぐ途切れちゃう！"), format!("⌛ Your streak with {name} is about to end!")),
+                        Localized::new(format!("🔥 {}日連続。今日のうちにメッセージやスタンプを送ろう！", days.count), format!("🔥 {} days in a row. Send a message or a stamp before the day is over!", days.count)),
                         "/quest/streaks",
                     )
                     .actor(friend)

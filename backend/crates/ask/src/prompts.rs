@@ -677,7 +677,7 @@ mod tests {
         PromptRow {
             id: new_id(),
             owner_id: owner,
-            text: "私の第一印象は?".into(),
+            text: "私の第一印象は？".into(),
             emoji: "👀".into(),
             created_at: now(),
             closes_at: now() + Duration::hours(1),
@@ -697,7 +697,7 @@ mod tests {
             owner_id: owner,
             responder_id: None,
             signed: false,
-            text: "やさしそう!".into(),
+            text: "やさしそう！".into(),
             image: None,
             held: false,
             seen_at: None,

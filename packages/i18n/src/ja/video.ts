@@ -7,7 +7,7 @@ export default {
     save: "保存する",
     close: "閉じる",
     copy: "コピー",
-    copied: "コピーしました!",
+    copied: "コピーしました！",
   },
   meTiles: { studio: "スタジオ", history: "再生履歴", playlists: "再生リスト" },
   age: {
@@ -43,8 +43,8 @@ export default {
     followersHint: "フォロワーとともだちだけが見られます",
     friends: "ともだち限定",
     friendsHint: "あなたのともだちだけが見られます",
-    closeFriends: "親しい友達",
-    closeFriendsHint: "親しい友達リストの人だけが見られます",
+    closeFriends: "親しいともだち",
+    closeFriendsHint: "親しいともだちリストの人だけが見られます",
     circle: "サークル",
     circleHint: "えらんだサークルの人だけが見られます（サークルの名前は見えないよ）",
     private: "非公開",
@@ -152,7 +152,7 @@ export default {
       friendsOrLink: "ともだちと、リンクを知っている人が見られます",
       private: "非公開の動画です",
       followers: "フォロワー限定の動画です",
-      closeFriends: "親しい友達だけの動画です",
+      closeFriends: "親しいともだちだけの動画です",
       circle: "サークル限定の動画です",
     },
     owner: {
@@ -527,7 +527,7 @@ export default {
         VIDEO_TOO_LARGE: "ファイルが大きすぎます。",
         MEDIA_TOO_LONG: "動画が長すぎます。",
         DAILY_TRANSCODE_LIMIT_EXCEEDED:
-          "今日変換できる動画の長さの上限に達したよ。また明日ためしてね!",
+          "今日変換できる動画の長さの上限に達したよ。また明日ためしてね！",
       },
     },
     editor: {

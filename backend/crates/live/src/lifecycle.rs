@@ -174,7 +174,7 @@ impl Live {
                 "live.started",
                 audience,
                 Localized::new(
-                    format!("ライブ配信を始めたよ!「{}」", stream.title),
+                    format!("ライブ配信を始めたよ！「{}」", stream.title),
                     format!("Went live: {}", stream.title),
                 ),
             )

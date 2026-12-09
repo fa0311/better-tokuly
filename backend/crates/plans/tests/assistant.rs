@@ -138,7 +138,7 @@ async fn whoever_wrote_a_plans_title_or_place_stays_its_author_per_field() {
         &ctx,
         ren,
         UpdatePlanRequest {
-            plan_id: id.clone(), title: Some("体育祭の打ち上げ!".into()), ..Default::default()
+            plan_id: id.clone(), title: Some("体育祭の打ち上げ！".into()), ..Default::default()
         },
     )
     .await;

@@ -712,7 +712,7 @@ impl Shorts {
             short.owner_id,
             "shorts.milestone",
             outbound::Localized::new(
-                format!("ショートが{count}回再生されたよ!"),
+                format!("ショートが{count}回再生されたよ！"),
                 format!("Your short reached {count} views!"),
             ),
             outbound::Localized::same(caption),

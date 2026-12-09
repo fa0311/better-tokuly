@@ -506,7 +506,7 @@ impl AntennaIndex {
 /// Collapsed per antenna.
 fn antenna_notice(watch: &Watch, note: &NoteRow) -> NotificationRequest {
     let title = Localized::new(
-        format!("アンテナ「{}」に新しいノートが届いたよ!", watch.name),
+        format!("アンテナ「{}」に新しいノートが届いたよ！", watch.name),
         format!("New notes in your antenna \"{}\"", watch.name),
     );
     let excerpt = text::excerpt(&note.text, 80);
@@ -904,7 +904,7 @@ mod tests {
     fn words_are_folded_for_width_and_case() {
         assert_eq!(fold("  ＴＯＫＵＬＹ\u{3000} ｶﾞｯｺｳ "), "tokuly ガッコウ");
         let matcher = Matcher::build(vec![spec(&[&["Tokuly"]], &[], Source::Everyone)]);
-        assert_eq!(matches(&matcher, "ｔｏｋｕｌｙ最高!"), vec![0]);
+        assert_eq!(matches(&matcher, "ｔｏｋｕｌｙ最高！"), vec![0]);
         assert_eq!(matches(&matcher, "TOKULY"), vec![0]);
         assert!(matches(&matcher, "toku ly").is_empty());
     }

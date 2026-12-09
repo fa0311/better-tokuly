@@ -361,7 +361,7 @@ describe("friends' timetables", () => {
     mockParams = { userId: "u-aoi" };
     await show(<FriendScreen />);
     expect(await screen.findByTestId("school-friend-day-failed")).toBeTruthy();
-    expect(screen.queryByText("授業はありません。ゆっくりしよう!")).toBeNull();
+    expect(screen.queryByText("授業はありません。ゆっくりしよう！")).toBeNull();
   });
 
   it("says so when the friend does not share it", async () => {

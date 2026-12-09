@@ -1028,7 +1028,7 @@ async fn a_cheer_is_a_quiet_nudge_between_friends() {
     let _: CheerStudyResponse = ctx.ok(STUDY, "CheerStudy", &fan, &cheer(&friend)).await;
     let notified = ctx.notifications_for(friend.id, "school.cheer").await;
     assert_eq!(notified.len(), 1);
-    assert_eq!((notified[0].actor_id, notified[0].data["title"]["ja"].as_str()), (Some(fan.id), Some("がんばれ!")));
+    assert_eq!((notified[0].actor_id, notified[0].data["title"]["ja"].as_str()), (Some(fan.id), Some("がんばれ！")));
 
     let list = ListStudyCheersRequest { session_id: session.id.clone(), ..Default::default() };
     let cheers: ListStudyCheersResponse = ctx.ok(STUDY, "ListStudyCheers", &friend, &list).await;

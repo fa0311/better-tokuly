@@ -4,9 +4,9 @@ import { localized, parseMutedWords, wrapText } from "./model";
 import { noteServerTime, serverNow } from "./server-clock";
 
 describe("localized", () => {
-  const text = { ja: "一番おしゃれな人は?", en: "Who has the best style?" } as never;
+  const text = { ja: "一番おしゃれな人は？", en: "Who has the best style?" } as never;
   it("picks the language the app is shown in", () => {
-    expect(localized(text, "ja")).toBe("一番おしゃれな人は?");
+    expect(localized(text, "ja")).toBe("一番おしゃれな人は？");
     expect(localized(text, "en-US")).toBe("Who has the best style?");
   });
   it("falls back to the other language, and to nothing", () => {
@@ -54,18 +54,18 @@ describe("parsePendingAsk", () => {
 
   it("reads a fresh entry", () => {
     expect(
-      parsePendingAsk(stored({ handle: "alice", text: "好きな色は?", at: now - 60_000 }), now),
-    ).toEqual({ handle: "alice", text: "好きな色は?" });
+      parsePendingAsk(stored({ handle: "alice", text: "好きな色は？", at: now - 60_000 }), now),
+    ).toEqual({ handle: "alice", text: "好きな色は？" });
   });
   it("forgets an entry after a quarter of an hour, and one from the future", () => {
     expect(
-      parsePendingAsk(stored({ handle: "alice", text: "まだ?", at: now - 14 * 60_000 }), now),
+      parsePendingAsk(stored({ handle: "alice", text: "まだ？", at: now - 14 * 60_000 }), now),
     ).not.toBeNull();
     expect(
-      parsePendingAsk(stored({ handle: "alice", text: "まだ?", at: now - 16 * 60_000 }), now),
+      parsePendingAsk(stored({ handle: "alice", text: "まだ？", at: now - 16 * 60_000 }), now),
     ).toBeNull();
     expect(
-      parsePendingAsk(stored({ handle: "alice", text: "まだ?", at: now + 1000 }), now),
+      parsePendingAsk(stored({ handle: "alice", text: "まだ？", at: now + 1000 }), now),
     ).toBeNull();
   });
   it("has nothing to bring back when nothing was written", () => {

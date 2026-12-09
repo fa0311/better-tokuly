@@ -86,12 +86,12 @@ async fn a_counted_badge_unlocks_when_its_threshold_is_crossed() {
     assert!(first_friend.owned);
     assert_eq!(
         (first_friend.family.as_str(), first_friend.name.as_option().unwrap().ja.as_str()),
-        ("friends", "はじめての友達")
+        ("friends", "はじめてのともだち")
     );
 
     let notices = ctx.notifications(&alice, "quest.badge").await;
     assert!(notices.iter().any(|notice| notice["data"]["badge_key"] == "first_friend"
-        && notice["title"]["ja"] == "バッジをゲット!"
+        && notice["title"]["ja"] == "バッジをゲット！"
         && notice["path"] == "/quest/badges/first_friend"));
     // What signing up brings is pushed to open clients but is no notification:
     // a new account's inbox stays empty until something happens.
@@ -119,7 +119,7 @@ async fn a_counted_badge_unlocks_when_its_threshold_is_crossed() {
         ctx.notifications(&alice, "quest.badge")
             .await
             .iter()
-            .any(|notice| notice["body"]["ja"] == "🤝 友達の輪（ブロンズ）")
+            .any(|notice| notice["body"]["ja"] == "🤝 ともだちの輪（ブロンズ）")
     );
 
     // The catalogue shows what is owned and how far the next tier is.
@@ -258,7 +258,7 @@ async fn other_domains_award_badges_through_the_public_function() {
         ),
         (Some("quest.badge"), Some("friends"), Some("bug_hunter"))
     );
-    assert_eq!(activities[0].data["summary"]["ja"], "称号「バグハンター」をゲット!");
+    assert_eq!(activities[0].data["summary"]["ja"], "称号「バグハンター」をゲット！");
 
     let unknown_badge = badges::award(&ctx.app.core, alice.id, "no_such_badge").await.unwrap_err();
     assert_eq!(unknown_badge.reason, "BADGE_NOT_FOUND");

@@ -139,7 +139,7 @@ async fn a_suspension_changes_nothing_a_recipient_sees_of_anonymous_items() {
     ctx.deliver().await;
     ctx.answer(&owner, &signed_answered.id, "こたえ", AnswerAudience::ANSWER_AUDIENCE_PUBLIC).await;
     let from_other = ctx.ask(&other, &owner, "ほかの人の質問").await;
-    let prompt = post_prompt(&ctx, &owner, "私の第一印象は?").await;
+    let prompt = post_prompt(&ctx, &owner, "私の第一印象は？").await;
     let signed_prompt = post_prompt(&ctx, &owner, "名前つきで答えてね").await;
     let response = respond(&ctx, &sender, &prompt, "匿名の回答", false, None).await.unwrap();
     publish(&ctx, &owner, &response).await;
@@ -233,7 +233,7 @@ async fn a_deleted_account_leaves_what_it_sent_anonymously_exactly_as_it_was() {
     let picture = ready_image(core, sender.id, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await.unwrap();
     let pictured = AskQuestionRequest {
         user: owner.id.to_string(),
-        text: "この写真どう?".into(),
+        text: "この写真どう？".into(),
         image_asset_id: picture.id.to_string(),
         ..Default::default()
     };
@@ -243,7 +243,7 @@ async fn a_deleted_account_leaves_what_it_sent_anonymously_exactly_as_it_was() {
     ctx.answer(&owner, &answered.id, "こたえ", AnswerAudience::ANSWER_AUDIENCE_PUBLIC).await;
     let prompt = post_prompt(&ctx, &owner, "写真で答えてね").await;
     let second_picture = ready_image(core, sender.id, AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE).await.unwrap();
-    let response = respond(&ctx, &sender, &prompt, "これ!", false, Some(second_picture.id)).await.unwrap();
+    let response = respond(&ctx, &sender, &prompt, "これ！", false, Some(second_picture.id)).await.unwrap();
     publish(&ctx, &owner, &response).await;
     ctx.vote_for(&sender, &owner).await;
 
@@ -343,15 +343,15 @@ async fn a_prompt_response_can_carry_a_picture() {
     let core = &ctx.app.core;
     let picture = ready_image(core, sender.id, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await.unwrap();
     let first = post_prompt(&ctx, &owner, "写真で答えてね").await;
-    let second = post_prompt(&ctx, &owner, "もう一枚!").await;
+    let second = post_prompt(&ctx, &owner, "もう一枚！").await;
 
     assert_eq!(
-        respond(&ctx, &sender, &first, "これ!", false, Some(picture.id)).await.unwrap_err().reason,
+        respond(&ctx, &sender, &first, "これ！", false, Some(picture.id)).await.unwrap_err().reason,
         "IMAGES_NOT_ALLOWED",
         "pictures are off until the owner turns them on"
     );
     ctx.update_settings(&owner, UpdateSettingsRequest { allow_images: Some(true), ..Default::default() }).await;
-    let sent = respond(&ctx, &sender, &first, "これ!", false, Some(picture.id)).await.unwrap();
+    let sent = respond(&ctx, &sender, &first, "これ！", false, Some(picture.id)).await.unwrap();
     assert!(sent.anonymous);
     assert_eq!(sent.image.as_option().expect("the picture").asset_id, picture.id.to_string());
     let received = ctx

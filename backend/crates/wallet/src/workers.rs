@@ -152,7 +152,7 @@ impl Wallet {
         let notice = match received {
             Received::Transfer { from, net } => {
                 let amount = format_coins(net);
-                let title = Localized::new("コインを受け取りました!", "You received coins!");
+                let title = Localized::new("コインを受け取りました！", "You received coins!");
                 let (body, collapse) = match from {
                     Some(from) => {
                         let sender = tokuly_identity::summary(&self.core, from).await?;
@@ -201,9 +201,9 @@ impl Wallet {
                 NotificationRequest::new(
                     user_id,
                     "wallet.received",
-                    Localized::new("コインが届きました!", "Coins added!"),
+                    Localized::new("コインが届きました！", "Coins added!"),
                     Localized::new(
-                        format!("運営から +{amount}コインが{ja_balance}に追加されたよ!"),
+                        format!("運営から +{amount}コインが{ja_balance}に追加されたよ！"),
                         format!("Tokuly staff added {amount} coins to your {en_balance}."),
                     ),
                     path,

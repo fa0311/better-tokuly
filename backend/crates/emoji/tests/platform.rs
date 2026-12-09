@@ -208,7 +208,7 @@ async fn emoji_can_be_reported_and_an_upheld_report_disables_them() {
         .handle_event(content_removed(SubjectType::SUBJECT_TYPE_NOTE, &id, "ちがうもの", &moderator))
         .await
         .unwrap();
-    ctx.emoji.handle_event(content_removed(kind, &Uuid::now_v7().to_string(), "だれ?", &moderator)).await.unwrap();
+    ctx.emoji.handle_event(content_removed(kind, &Uuid::now_v7().to_string(), "だれ？", &moderator)).await.unwrap();
     assert!(catalog::exists(&ctx.app.core, &name).await.unwrap());
 
     let before = ctx.notification_kinds(&author).await;

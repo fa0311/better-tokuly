@@ -122,9 +122,9 @@ async fn a_late_request_quotes_the_comment_as_it_reads_now() {
     assert!(bodies(&ctx, &carol).await.is_empty());
 
     // A request about that version or a later one is left as it is.
-    let current = about_comment("engagement.reply", &carol, &bob, comment, "ごめんね!", Some(edited_at));
+    let current = about_comment("engagement.reply", &carol, &bob, comment, "ごめんね！", Some(edited_at));
     ctx.deliver_to_inbox(&current).await;
-    assert_eq!(bodies(&ctx, &carol).await, [("engagement.reply".to_owned(), "ごめんね!".to_owned())]);
+    assert_eq!(bodies(&ctx, &carol).await, [("engagement.reply".to_owned(), "ごめんね！".to_owned())]);
 }
 
 #[tokio::test]
@@ -166,7 +166,7 @@ fn edited_with_owner(
     event.data["owner_notice"] = serde_json::json!({
         "user_id": owner.id,
         "kind": "engagement.comment",
-        "title": { "ja": "bobがコメントしたよ!", "en": "bob commented" },
+        "title": { "ja": "bobがコメントしたよ！", "en": "bob commented" },
     });
     event
 }
@@ -186,7 +186,7 @@ async fn an_owner_who_was_mentioned_keeps_a_notification_when_the_mention_goes()
     assert_eq!(inbox.len(), 1, "the owner still hears about the comment");
     assert_eq!(
         (inbox[0].kind.as_str(), inbox[0].title.as_str(), inbox[0].body.as_str()),
-        ("engagement.comment", "bobがコメントしたよ!", "みて")
+        ("engagement.comment", "bobがコメントしたよ！", "みて")
     );
     assert!(bodies(&ctx, &carol).await.is_empty(), "anyone else's mention goes");
 

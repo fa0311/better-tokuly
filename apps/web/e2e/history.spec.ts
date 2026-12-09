@@ -191,16 +191,16 @@ test("a memo is saved with the day and marks it on the calendar", async ({ page,
   await page.goto(`/history/${today()}`);
 
   const memo = page.getByRole("region", { name: "この日のメモ" });
-  await memo.getByRole("textbox", { name: "この日のメモ" }).fill("カフェで新作を飲んだ!");
+  await memo.getByRole("textbox", { name: "この日のメモ" }).fill("カフェで新作を飲んだ！");
   await memo.getByRole("button", { name: "メモを保存" }).click();
-  await expect(page.getByText("メモを保存したよ!")).toBeVisible();
+  await expect(page.getByText("メモを保存したよ！")).toBeVisible();
 
   await page.reload();
   await expect(
     page
       .getByRole("region", { name: "この日のメモ" })
       .getByRole("textbox", { name: "この日のメモ" }),
-  ).toHaveValue("カフェで新作を飲んだ!");
+  ).toHaveValue("カフェで新作を飲んだ！");
 
   await page.goto("/history");
   await expect(page.getByTestId("history-calendar").locator("[data-active]")).toContainText("📝");
@@ -213,7 +213,7 @@ test("deleting a day's history empties the day", async ({ page, request, me }) =
 
   await page.getByRole("button", { name: "メニュー" }).click();
   await page.getByRole("menuitem", { name: "この日の履歴を削除" }).click();
-  const confirm = page.getByRole("dialog", { name: "この日の履歴を削除する?" });
+  const confirm = page.getByRole("dialog", { name: "この日の履歴を削除する？" });
   await expect(confirm.getByText("削除すると元にもどせません")).toBeVisible();
   await confirm.getByRole("button", { name: "削除する" }).click();
 
@@ -240,14 +240,14 @@ test("everything can be deleted at once, footprints included", async ({ page, re
   await page.getByRole("button", { name: "メニュー" }).click();
   await page.getByRole("menuitem", { name: "履歴を削除…" }).click();
 
-  const confirm = page.getByRole("dialog", { name: "履歴を削除する?" });
+  const confirm = page.getByRole("dialog", { name: "履歴を削除する？" });
   await confirm.getByRole("tab", { name: "ぜんぶ" }).click();
   await confirm.getByRole("switch", { name: /あしあとも消す/ }).click();
   const first = confirm.getByRole("button", { name: "ぜんぶ削除する" });
   await first.click();
 
   // Everything asks once more. Escape steps back to the first question, nothing sent.
-  const sure = page.getByRole("dialog", { name: "ちょっと待って!" });
+  const sure = page.getByRole("dialog", { name: "ちょっと待って！" });
   await expect(sure.getByText("ぜんぶ消すと、もとに戻せないよ。本当に消す？")).toBeVisible();
   await expect(sure.getByRole("button", { name: "ぜんぶ消す" })).not.toBeFocused();
   await page.keyboard.press("Escape");

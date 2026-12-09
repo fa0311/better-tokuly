@@ -527,7 +527,7 @@ mod tests {
             owner_id: owner,
             asker_id: None,
             signed: false,
-            text: "好きな食べ物は?".into(),
+            text: "好きな食べ物は？".into(),
             image: None,
             folder: INBOX,
             read_at: None,
@@ -552,7 +552,7 @@ mod tests {
 
     fn answered(mut question: QuestionRow, audience: i16) -> QuestionRow {
         question.folder = ANSWERED;
-        question.answer_text = "ラーメン!".into();
+        question.answer_text = "ラーメン！".into();
         question.answer_audience = audience;
         question.answered_at = Some(now());
         question.like_count = 3;
@@ -593,7 +593,7 @@ mod tests {
         question.sent_by_viewer = true;
         let seen = renderer(Some(sender)).render(&question);
         assert_eq!(seen.sent_state, SentState::SENT_STATE_ANSWERED);
-        assert_eq!(seen.answer.as_option().unwrap().text, "ラーメン!");
+        assert_eq!(seen.answer.as_option().unwrap().text, "ラーメン！");
     }
 
     #[test]

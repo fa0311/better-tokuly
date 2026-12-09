@@ -122,25 +122,25 @@ pub(super) fn applause(
     let people = people(others);
     let title = match (reaction.kind == EMOJI, subject.key.is_comment(), others.is_none()) {
         (true, _, true) => Localized::new(
-            format!("{actor_name}が{}でリアクションしたよ!", reaction.emoji),
+            format!("{actor_name}が{}でリアクションしたよ！", reaction.emoji),
             format!("{actor_name} reacted {}", reaction.emoji),
         ),
         (true, _, false) => Localized::new(
-            format!("{actor_name}と他{count}人がリアクションしたよ! {}", reaction.emoji),
+            format!("{actor_name}と他{count}人がリアクションしたよ！ {}", reaction.emoji),
             format!("{actor_name} and {count} {people} reacted {}", reaction.emoji),
         ),
         (false, true, true) => {
-            Localized::new(format!("{actor_name}がコメントにいいねしたよ!"), format!("{actor_name} liked your comment"))
+            Localized::new(format!("{actor_name}がコメントにいいねしたよ！"), format!("{actor_name} liked your comment"))
         }
         (false, true, false) => Localized::new(
-            format!("{actor_name}と他{count}人がコメントにいいねしたよ!"),
+            format!("{actor_name}と他{count}人がコメントにいいねしたよ！"),
             format!("{actor_name} and {count} {people} liked your comment"),
         ),
         (false, false, true) => {
-            Localized::new(format!("{actor_name}がいいねしたよ!"), format!("{actor_name} liked your post"))
+            Localized::new(format!("{actor_name}がいいねしたよ！"), format!("{actor_name} liked your post"))
         }
         (false, false, false) => Localized::new(
-            format!("{actor_name}と他{count}人がリアクションしたよ!"),
+            format!("{actor_name}と他{count}人がリアクションしたよ！"),
             format!("{actor_name} and {count} {people} reacted to your post"),
         ),
     };
@@ -233,7 +233,7 @@ mod tests {
         let first = applause(owner, actor, "アリス", &note, &like, Others::Exact(0), None);
         assert_eq!(
             (first.kind.as_str(), first.title.ja.as_str(), first.body.ja.as_str()),
-            (KIND_LIKE, "アリスがいいねしたよ!", "今日のランチ")
+            (KIND_LIKE, "アリスがいいねしたよ！", "今日のランチ")
         );
         assert_eq!(first.collapse_key.as_deref(), Some(format!("engagement.like:3:{}", note.key.id).as_str()));
         assert_eq!((first.actor_id, first.user_id, first.path.as_str()), (Some(actor), owner, "/notes/abc"));
@@ -242,7 +242,7 @@ mod tests {
         let party = Stored { kind: EMOJI, emoji: "🎉".into() };
         assert_eq!(applause(owner, actor, "Alice", &note, &party, Others::Exact(0), None).title.en, "Alice reacted 🎉");
         let grouped = applause(owner, actor, "アリス", &note, &party, Others::Exact(2), None);
-        assert_eq!(grouped.title.ja, "アリスと他2人がリアクションしたよ! 🎉");
+        assert_eq!(grouped.title.ja, "アリスと他2人がリアクションしたよ！ 🎉");
         assert_eq!(
             applause(owner, actor, "Alice", &note, &party, Others::Exact(1), None).title.en,
             "Alice and 1 other reacted 🎉"
@@ -262,10 +262,10 @@ mod tests {
         );
         assert_eq!(
             applause(owner, actor, "アリス", &comment, &like, Others::Exact(4), None).title.ja,
-            "アリスと他4人がコメントにいいねしたよ!"
+            "アリスと他4人がコメントにいいねしたよ！"
         );
         let crowd = applause(owner, actor, "アリス", &note, &party, Others::More, None);
-        assert_eq!(crowd.title.ja, "アリスと他99+人がリアクションしたよ! 🎉");
+        assert_eq!(crowd.title.ja, "アリスと他99+人がリアクションしたよ！ 🎉");
         assert_eq!((crowd.data["others"].as_i64(), crowd.data["others_more"].as_bool()), (Some(99), Some(true)));
     }
 }

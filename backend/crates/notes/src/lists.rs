@@ -153,7 +153,7 @@ async fn lock_list_follows(tx: &mut Transaction<'_, Postgres>, user_id: Uuid) ->
 pub(crate) fn list_added_notice(owner: &UserSummary, list: &ListRow, recipient: Uuid) -> NotificationRequest {
     let name = display_name(owner);
     let title = Localized::new(
-        format!("{name}さんがあなたをリスト「{}」に追加したよ!", list.name),
+        format!("{name}さんがあなたをリスト「{}」に追加したよ！", list.name),
         format!("{name} added you to the list \"{}\"", list.name),
     );
     let body = Localized::new(
@@ -761,8 +761,8 @@ mod tests {
 
     #[test]
     fn names_and_descriptions_are_checked() {
-        let input = ListInput::parse("  友達\nリスト ", " よろしく ", true).unwrap();
-        assert_eq!(input, ListInput { name: "友達 リスト".into(), description: "よろしく".into(), public: true });
+        let input = ListInput::parse("  ともだち\nリスト ", " よろしく ", true).unwrap();
+        assert_eq!(input, ListInput { name: "ともだち リスト".into(), description: "よろしく".into(), public: true });
         assert_eq!(ListInput::parse("   ", "", false).unwrap_err().reason, "INVALID_NAME");
         assert_eq!(ListInput::parse(&"あ".repeat(51), "", false).unwrap_err().reason, "INVALID_NAME");
         assert!(ListInput::parse(&"あ".repeat(50), &"い".repeat(200), false).is_ok());

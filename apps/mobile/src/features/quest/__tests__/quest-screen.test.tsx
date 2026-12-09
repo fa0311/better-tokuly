@@ -148,7 +148,7 @@ describe("the quest screen", () => {
     await waitFor(() => expect(screen.getByText("受け取りずみ")).toBeTruthy());
     await waitFor(() => expect(screen.getByTestId("quest-coins").props.children).toBe("🪙 110"));
     expect(api.claims).toEqual(["m1"]);
-    expect(said).toHaveBeenCalledWith("ミッション クリア!", "10コインと 20 XPをゲット!");
+    expect(said).toHaveBeenCalledWith("ミッション クリア！", "10コインと 20 XPをゲット！");
   });
 
   it("reads the balance and the mission again when a claim's answer is lost", async () => {

@@ -490,7 +490,7 @@ impl Video {
                 "video.published",
                 outbound::Localized::same(channel.name.clone()),
                 outbound::Localized::new(
-                    format!("新しい動画を公開したよ!「{}」", video.title),
+                    format!("新しい動画を公開したよ！「{}」", video.title),
                     format!("New video: {}", video.title),
                 ),
                 video.path(),

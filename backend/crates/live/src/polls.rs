@@ -327,8 +327,8 @@ mod tests {
 
     #[test]
     fn polls_need_a_question_two_to_five_distinct_options_and_a_sane_duration() {
-        let (question, options) = validate("  好きな  季節は? ", &["春", " 夏 ", "秋", "冬"], 60).unwrap();
-        assert_eq!(question, "好きな 季節は?");
+        let (question, options) = validate("  好きな  季節は？ ", &["春", " 夏 ", "秋", "冬"], 60).unwrap();
+        assert_eq!(question, "好きな 季節は？");
         assert_eq!(options, vec!["春", "夏", "秋", "冬"]);
         let reason = |q: &str, o: &[&str], d: i32| validate(q, o, d).unwrap_err().reason;
         assert_eq!(reason("", &["a", "b"], 60), "POLL_INVALID");

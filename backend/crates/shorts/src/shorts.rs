@@ -859,15 +859,15 @@ impl Shorts {
         }
         let (ja, en) = match error {
             "SHORT_TOO_LONG" => (
-                format!("ショートは{}秒までだよ。短くしてもう一度投稿してね!", self.cfg.max_duration_seconds),
+                format!("ショートは{}秒までだよ。短くしてもう一度投稿してね！", self.cfg.max_duration_seconds),
                 format!("Shorts can be up to {} seconds long. Trim it and post again.", self.cfg.max_duration_seconds),
             ),
             "SHORT_NOT_VERTICAL" => (
-                "横長すぎる動画はショートにできないよ。縦長の動画で試してみてね!".to_owned(),
+                "横長すぎる動画はショートにできないよ。縦長の動画で試してみてね！".to_owned(),
                 "This video is too wide for a short. Try a vertical one.".to_owned(),
             ),
             _ => (
-                "ショートを処理できなかったよ。別のファイルで試してみてね!".to_owned(),
+                "ショートを処理できなかったよ。別のファイルで試してみてね！".to_owned(),
                 "Your short could not be processed. Try uploading another file.".to_owned(),
             ),
         };

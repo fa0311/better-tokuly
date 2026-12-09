@@ -449,7 +449,7 @@ async fn real_boundaries_attribute_cells_and_new_prefectures_are_news() {
     ride(&ctx, &aoi, yokohama, 300.0, minutes_ago(10)).await;
     let news = ctx.notifications_for(aoi.id, "geo.new_region").await;
     assert_eq!(news.len(), 1);
-    assert_eq!(news[0].data["title"]["ja"], "神奈川県に初上陸!🎉");
+    assert_eq!(news[0].data["title"]["ja"], "神奈川県に初上陸！🎉");
     assert_eq!(news[0].data["title"]["en"], "First time in Kanagawa Prefecture! 🎉");
     let activity = ctx.activities_of(aoi.id, "geo.new_region").await;
     assert_eq!(activity.len(), 1);

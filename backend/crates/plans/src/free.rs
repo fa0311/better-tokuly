@@ -4,7 +4,7 @@
 //! this weekend or custom), an audience (all friends, best friends or chosen
 //! friends) and optionally a note and a rough area. Friends in the audience
 //! see it in their "who is free" list and on the owner's profile, and answer
-//! "あそぼ!" in one tap. Setting a status notifies nobody, except the friends
+//! "あそぼ！" in one tap. Setting a status notifies nobody, except the friends
 //! who asked to be told about this person ("alerts"), once per window.
 //!
 //! The audience is checked whenever a status is read, so an ended friendship
@@ -35,7 +35,7 @@ const MAX_NOTE: usize = 60;
 const MAX_AREA_NAME: usize = 40;
 const MAX_CHOSEN: usize = 50;
 const MAX_ANSWER: usize = 100;
-/// "あそぼ!" answers one person may send the same friend in a minute.
+/// "あそぼ！" answers one person may send the same friend in a minute.
 const ANSWERS_PER_FRIEND: u32 = 10;
 /// Most friends one user can ask to be told about.
 const MAX_ALERTS: i64 = 200;
@@ -513,7 +513,7 @@ impl Plans {
         Ok((self.free_statuses_for_viewer(&visible, viewer).await?, info))
     }
 
-    /// "あそぼ!": `user_id` answers `owner`'s status.
+    /// "あそぼ！": `user_id` answers `owner`'s status.
     pub(crate) async fn answer_free_status(
         &self,
         user_id: Uuid,

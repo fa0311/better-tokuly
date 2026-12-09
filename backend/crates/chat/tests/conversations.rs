@@ -120,7 +120,7 @@ async fn a_message_request_waits_until_it_is_accepted() {
     };
     assert_eq!(ctx.send(&stranger, &with_photo).await.unwrap_err().reason, "REQUEST_PENDING");
     ctx.text(&stranger, &conversation.id, "はじめまして！").await;
-    ctx.text(&stranger, &conversation.id, "友達の友達です").await;
+    ctx.text(&stranger, &conversation.id, "ともだちのともだちです").await;
     assert_eq!(ctx.conversation(&stranger, &conversation.id).await.conversation.viewer.request_messages_left, 1);
 
     // The request announces itself once and stays out of the inbox and the badge.

@@ -34,7 +34,7 @@ env:
 # The first start asks whether the reminder may come; "later" still starts the timer,
 # which then says to keep the app open.
 - extendedWaitUntil:
-    visible: "止まる前にお知らせしてもいい\\?|Can we ping you before it stops\\?"
+    visible: "止まる前にお知らせしてもいい？|Can we ping you before it stops\\?"
     timeout: 15000
 - takeScreenshot: 44-study-timer-reminder
 - tapOn: "あとで|Not now"

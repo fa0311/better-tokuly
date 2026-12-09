@@ -194,9 +194,9 @@ impl StampReviewService for Stamp {
                     let notice = NotificationRequest::new(
                         user_id,
                         "stamp.creator.trusted",
-                        Localized::new("認定クリエイターになったよ!", "You are now a trusted creator!"),
+                        Localized::new("認定クリエイターになったよ！", "You are now a trusted creator!"),
                         Localized::new(
-                            "これからは審査なしでスタンプを公開できるよ!",
+                            "これからは審査なしでスタンプを公開できるよ！",
                             "Your stamp packs are now published without review.",
                         ),
                         "/stamps/studio",

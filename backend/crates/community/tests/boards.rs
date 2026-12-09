@@ -142,7 +142,7 @@ async fn threads_carry_text_images_a_stamp_and_tags() {
     let request = CreateThreadRequest {
         channel_id: general.id.clone(),
         title: "  ランクいこう  ".into(),
-        body: format!("今夜どう? @{} @{} @{}", friend.handle, outsider.handle, author.handle),
+        body: format!("今夜どう？ @{} @{} @{}", friend.handle, outsider.handle, author.handle),
         asset_ids: images.clone(),
         stamp_id: stamp.clone(),
         tags: vec!["#Ranked".into(), "夜".into()],
@@ -824,7 +824,7 @@ async fn polls_show_results_after_voting() {
     let general = ctx.general(&owner, &community).await;
     let request = CreateThreadRequest {
         channel_id: general.id.clone(),
-        title: "お昼どうする?".into(),
+        title: "お昼どうする？".into(),
         poll: PollInput {
             options: vec!["ラーメン".into(), "カレー".into(), "うどん".into()], ..Default::default()
         }
@@ -906,7 +906,7 @@ async fn polls_can_take_several_choices_and_a_deadline() {
     let general = ctx.general(&owner, &community).await;
     let request = CreateThreadRequest {
         channel_id: general.id.clone(),
-        title: "行ける日は?".into(),
+        title: "行ける日は？".into(),
         poll: PollInput {
             options: vec!["土".into(), "日".into(), "月".into()],
             multiple_choice: true,

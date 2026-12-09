@@ -58,7 +58,7 @@ fn remote_data(interaction: Uuid, edited_at: Option<DateTime<Utc>>) -> serde_jso
 /// elsewhere (which name no interaction).
 fn others_about(to: &TestUser, from: &TestUser, note_id: Uuid) -> [NotificationRequest; 2] {
     [
-        NotificationRequest::new(to.id, "engagement.comment", Localized::same("コメント"), Localized::same("いいね!"), "/notes/1")
+        NotificationRequest::new(to.id, "engagement.comment", Localized::same("コメント"), Localized::same("いいね！"), "/notes/1")
             .actor(from.id)
             .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
             .data(serde_json::json!({ "comment_id": Uuid::now_v7(), "parent_id": null, "edited_at": null })),
@@ -112,7 +112,7 @@ async fn a_post_deleted_or_narrowed_elsewhere_takes_only_its_own_notifications()
     assert_eq!(
         bodies(&ctx, &owner).await,
         [
-            ("engagement.comment".to_owned(), "いいね!".to_owned()),
+            ("engagement.comment".to_owned(), "いいね！".to_owned()),
             ("note.remote_like".into(), "@bob@elsewhere.example".into())
         ],
         "the reply's excerpt is gone, the rest about the note stays"
@@ -147,7 +147,7 @@ async fn a_push_still_queued_for_a_withdrawn_reply_is_not_sent() {
     );
     let sent = stub.requests_to("/push/owner");
     assert_eq!(sent.len(), 1);
-    assert_eq!(device.decrypt(&sent[0].body)["notification"]["body"], "いいね!");
+    assert_eq!(device.decrypt(&sent[0].body)["notification"]["body"], "いいね！");
 }
 
 #[tokio::test]

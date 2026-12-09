@@ -57,7 +57,7 @@ async function expectUnread(request: APIRequestContext, as: Account, count: numb
   await expect.poll(() => unreadOf(request, as), { timeout: 20_000 }).toBe(count);
 }
 
-/** A new account called `name` sends `to` a friend request: one "友達リクエスト" entry in `to`'s inbox. */
+/** A new account called `name` sends `to` a friend request: one "ともだちリクエスト" entry in `to`'s inbox. */
 async function friendRequestFrom(
   request: APIRequestContext,
   name: string,
@@ -224,16 +224,16 @@ test("the inbox shows who did what, newest first, and the navigation counts what
 
   await page.goto("/notifications");
   await expect(page.getByRole("heading", { name: "お知らせ", exact: true })).toBeVisible();
-  const rows = row(page, "友達リクエストが届いたよ");
+  const rows = row(page, "ともだちリクエストが届いたよ");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("soraさんから友達リクエストが届いたよ");
-  await expect(rows.nth(1)).toContainText("haruさんから友達リクエストが届いたよ");
+  await expect(rows.nth(0)).toContainText("soraさんからともだちリクエストが届いたよ");
+  await expect(rows.nth(1)).toContainText("haruさんからともだちリクエストが届いたよ");
   await expect(rows.nth(0).getByText("未読", { exact: true })).toBeAttached();
   await expect(page.getByRole("heading", { name: "今日" })).toBeVisible();
 
   await expect(navBadge(page)).toHaveText("2");
   await expect(page.getByRole("tab", { name: /未読/ })).toContainText("2");
-  await expect(page.getByRole("tab", { name: /友達/ })).toContainText("2");
+  await expect(page.getByRole("tab", { name: /ともだち/ })).toContainText("2");
 });
 
 test("an empty inbox says so and points to finding friends", async ({ page, me: _me }) => {
@@ -292,10 +292,10 @@ test("a selfie reaction on my moment arrives in the inbox and opens the moment",
   );
   await expect
     .poll(async () => (await inboxOf(request, me)).map((entry) => entry.title))
-    .toContain("aoiさんがリアクションしたよ!");
+    .toContain("aoiさんがリアクションしたよ！");
 
   await page.goto("/notifications");
-  await row(page, "aoiさんがリアクションしたよ!").getByRole("link").click();
+  await row(page, "aoiさんがリアクションしたよ！").getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`));
   await expect(page.getByTestId("moment-reaction-list").getByText("aoi")).toBeVisible();
 });
@@ -309,11 +309,11 @@ test("a new notification pops up as a toast wherever you are, and the toast open
   await live(page);
   const haru = await friendRequestFrom(request, "haru", me);
 
-  const toast = toasts(page).filter({ hasText: "haruさんから友達リクエストが届いたよ" });
+  const toast = toasts(page).filter({ hasText: "haruさんからともだちリクエストが届いたよ" });
   await expect(toast).toBeVisible();
   await expect(navBadge(page)).toHaveText("1");
 
-  await pressInToast(toast.getByRole("button", { name: /友達リクエスト/ }));
+  await pressInToast(toast.getByRole("button", { name: /ともだちリクエスト/ }));
   await expect(page).toHaveURL(new RegExp(`/u/${haru.handle}$`));
   await expectUnread(request, me, 0);
   await expect(navBadge(page)).toHaveCount(0);
@@ -330,15 +330,15 @@ test("a toast whose opening code cannot load says so, stays, and opens when tapp
   const letThrough = await failToLoadPart(page, "notifications", "inbox-actions.ts");
   const haru = await friendRequestFrom(request, "haru", me);
 
-  const toast = toasts(page).filter({ hasText: "haruさんから友達リクエストが届いたよ" });
-  await pressInToast(toast.getByRole("button", { name: /友達リクエスト/ }));
+  const toast = toasts(page).filter({ hasText: "haruさんからともだちリクエストが届いたよ" });
+  await pressInToast(toast.getByRole("button", { name: /ともだちリクエスト/ }));
   await expect(
-    toasts(page).filter({ hasText: "通信できなかったよ。接続を確認してね!" }),
+    toasts(page).filter({ hasText: "通信できなかったよ。接続を確認してね！" }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/me$/);
 
   await letThrough();
-  await pressInToast(toast.getByRole("button", { name: /友達リクエスト/ }));
+  await pressInToast(toast.getByRole("button", { name: /ともだちリクエスト/ }));
   await expect(page).toHaveURL(new RegExp(`/u/${haru.handle}$`));
 });
 
@@ -352,7 +352,7 @@ test("the open inbox updates by itself instead of showing a toast", async ({
   await live(page);
 
   await friendRequestFrom(request, "haru", me);
-  await expect(row(page, "haruさんから友達リクエストが届いたよ")).toBeVisible();
+  await expect(row(page, "haruさんからともだちリクエストが届いたよ")).toBeVisible();
   await expect(navBadge(page)).toHaveText("1");
   await expect(toasts(page)).toHaveCount(0);
 });
@@ -383,7 +383,7 @@ test("a page of the inbox read before a notification does not take the count bac
 
   holding = false;
   for (const fulfill of held.splice(0).reverse()) await fulfill();
-  await expect(row(page, "haruさんから友達リクエストが届いたよ")).toBeVisible();
+  await expect(row(page, "haruさんからともだちリクエストが届いたよ")).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(navBadge(page)).toHaveText("1");
 });
@@ -392,7 +392,7 @@ test("everything can be marked read at once", async ({ page, request, me }) => {
   await twoRequests(request, me);
 
   await page.goto("/notifications");
-  await expect(row(page, "友達リクエストが届いたよ")).toHaveCount(2);
+  await expect(row(page, "ともだちリクエストが届いたよ")).toHaveCount(2);
   await page.getByRole("button", { name: "ぜんぶ既読にする" }).click();
   await expect(page.getByText("2件を既読にしたよ")).toBeVisible();
   await expect(page.getByRole("listitem").getByText("未読", { exact: true })).toHaveCount(0);
@@ -445,7 +445,7 @@ test("read entries, or all of them, are cleared after a confirmation", async ({
   await markReadThroughApi(request, me, haru);
 
   await page.goto("/notifications");
-  await expect(row(page, "友達リクエストが届いたよ")).toHaveCount(2);
+  await expect(row(page, "ともだちリクエストが届いたよ")).toHaveCount(2);
 
   await page.getByRole("button", { name: "その他" }).click();
   await page.getByRole("menuitem", { name: "既読のお知らせを削除" }).click();
@@ -479,7 +479,7 @@ test("the tabs filter by unread and by category", async ({ page, request, me }) 
   await markReadThroughApi(request, me, haru);
 
   await page.goto("/notifications");
-  await expect(row(page, "友達リクエストが届いたよ")).toHaveCount(2);
+  await expect(row(page, "ともだちリクエストが届いたよ")).toHaveCount(2);
 
   await page.getByRole("tab", { name: /未読/ }).click();
   await expect(page).toHaveURL(/tab=unread/);
@@ -489,8 +489,8 @@ test("the tabs filter by unread and by category", async ({ page, request, me }) 
   await page.getByRole("tab", { name: /チャット/ }).click();
   await expect(page.getByText("「チャット・通話」のお知らせはないよ")).toBeVisible();
 
-  await page.getByRole("tab", { name: /友達/ }).click();
-  await expect(row(page, "友達リクエストが届いたよ")).toHaveCount(2);
+  await page.getByRole("tab", { name: /ともだち/ }).click();
+  await expect(row(page, "ともだちリクエストが届いたよ")).toHaveCount(2);
 
   // The chosen tab is part of the address, so it survives a reload (and going back).
   await page.getByRole("tab", { name: /未読/ }).click();
@@ -542,7 +542,7 @@ test("older entries load as you scroll", async ({ page, request, me }) => {
   await expectUnread(request, me, total);
 
   await page.goto("/notifications");
-  const rows = row(page, "友達リクエストが届いたよ");
+  const rows = row(page, "ともだちリクエストが届いたよ");
   await expect(rows).toHaveCount(20);
   await rows.last().scrollIntoViewIfNeeded();
   await expect(rows).toHaveCount(total);
@@ -562,7 +562,7 @@ test("the inbox leads to the settings and back", async ({ page, me: _me }) => {
 test("category switches are saved", async ({ page, request, me }) => {
   await page.goto("/notifications/settings");
   const chatPush = page.getByRole("switch", { name: "チャット・通話をプッシュ通知する" });
-  const socialInbox = page.getByRole("switch", { name: "友達をお知らせに残す" });
+  const socialInbox = page.getByRole("switch", { name: "ともだちをお知らせに残す" });
   await expect(chatPush).toBeChecked();
   await expect(socialInbox).toBeChecked();
   // Account and security notices always stay in the inbox.

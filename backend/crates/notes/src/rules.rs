@@ -14,7 +14,7 @@ pub const RULES_VERSION: i32 = 1;
 /// `(title, body)`, each as `(Japanese, English)`.
 const RULES: &[((&str, &str), (&str, &str))] = &[
     (
-        ("思いやりを持って投稿しよう!", "Be kind"),
+        ("思いやりを持って投稿しよう！", "Be kind"),
         (
             "悪口・いやがらせ・差別的な投稿はやめよう。画面の向こうにいるのは、あなたと同じ人だよ。",
             "No insults, harassment or hate. There is a person just like you on the other side of the screen.",
@@ -30,7 +30,7 @@ const RULES: &[((&str, &str), (&str, &str))] = &[
     (
         ("写真や動画は許可をもらってから", "Ask before you post someone"),
         (
-            "友達が写っている写真や動画は、本人に聞いてから投稿しよう。刺激の強い内容には注意書き(CW)をつけてね。",
+            "ともだちが写っている写真や動画は、本人に聞いてから投稿しよう。刺激の強い内容には注意書き(CW)をつけてね。",
             "Ask the people in your photos and videos before posting them, and put a content warning on sensitive material.",
         ),
     ),
@@ -112,7 +112,7 @@ mod tests {
         assert_eq!(ja.len(), RULES.len());
         assert_eq!(en.len(), RULES.len());
         assert!(ja.iter().chain(&en).all(|rule| !rule.title.is_empty() && !rule.body.is_empty()));
-        assert_eq!(ja[0].title, "思いやりを持って投稿しよう!");
+        assert_eq!(ja[0].title, "思いやりを持って投稿しよう！");
         assert_eq!(en[0].title, "Be kind");
         // Japanese first: no stated preference reads Japanese.
         assert_eq!(rules("")[0].title, ja[0].title);

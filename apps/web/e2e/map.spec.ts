@@ -451,12 +451,12 @@ test("two friends in the same spot become a gathering marker with a member list"
 
   await openMap(page);
   const marker = page.getByTestId("gathering-pin");
-  await expect(marker).toContainText("2人が集合中!");
+  await expect(marker).toContainText("2人が集合中！");
   await expect(pinOf(page, hina)).toHaveCount(0);
 
   await marker.click();
   const sheet = page.getByTestId("gathering-sheet");
-  await expect(sheet.getByRole("heading", { name: "2人が集合中!" })).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "2人が集合中！" })).toBeVisible();
   await expect(sheet.getByText("Hina", { exact: true })).toBeVisible();
   await expect(sheet.getByText("Kai", { exact: true })).toBeVisible();
 });

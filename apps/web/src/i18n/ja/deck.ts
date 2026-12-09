@@ -69,7 +69,7 @@ export default {
     noAntennas: "アンテナがまだないよ",
     noAntennasBody: "ノートの「アンテナ」で作れるよ！",
     noChats: "チャットがまだないよ",
-    noChatsBody: "友達とおしゃべりを始めてみよう！",
+    noChatsBody: "ともだちとおしゃべりを始めてみよう！",
     noCommunities: "参加しているコミュニティがないよ",
     noCommunitiesBody: "気になるコミュニティに参加してみよう！",
     communityGone: "このコミュニティは見つからないよ",

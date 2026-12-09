@@ -423,7 +423,7 @@ mod tests {
         AnnouncementRow {
             id: Uuid::now_v7(),
             category: AnnouncementCategory::ANNOUNCEMENT_CATEGORY_UPDATE as i32,
-            title_ja: "スタンプが作れるようになりました!".into(),
+            title_ja: "スタンプが作れるようになりました！".into(),
             title_en: String::new(),
             summary_ja: String::new(),
             summary_en: String::new(),
@@ -475,8 +475,8 @@ mod tests {
     #[test]
     fn summary_is_the_written_one_or_an_excerpt_of_the_body() {
         assert_eq!(row().to_public("ja").summary, "新機能 スタンプをスタジオで作れます。");
-        let written = AnnouncementRow { summary_ja: "スタンプ機能を追加!".into(), ..row() };
-        assert_eq!(written.to_public("ja").summary, "スタンプ機能を追加!");
+        let written = AnnouncementRow { summary_ja: "スタンプ機能を追加！".into(), ..row() };
+        assert_eq!(written.to_public("ja").summary, "スタンプ機能を追加！");
     }
 
     #[test]
@@ -540,7 +540,7 @@ mod tests {
     fn notification_texts_leave_english_empty_without_a_translation() {
         let (title, summary) = row().notification_texts();
         assert!(title.en.is_empty() && summary.en.is_empty());
-        assert_eq!(title.pick("en"), "スタンプが作れるようになりました!", "recipients fall back to Japanese");
+        assert_eq!(title.pick("en"), "スタンプが作れるようになりました！", "recipients fall back to Japanese");
         let translated = AnnouncementRow { title_en: "Stamps!".into(), body_en: "Create stamps.".into(), ..row() };
         let (title, summary) = translated.notification_texts();
         assert_eq!((title.pick("en"), summary.pick("en")), ("Stamps!", "Create stamps."));

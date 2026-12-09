@@ -95,7 +95,7 @@ describe("the ranking", () => {
     await show(<RankingScreen />);
     expect(await screen.findByText("12月シーズン")).toBeTruthy();
     expect(screen.getByText("2位 / 2人")).toBeTruthy();
-    expect(screen.getByText("いまバッジ圏内!このままキープしよう!")).toBeTruthy();
+    expect(screen.getByText("いまバッジ圏内！このままキープしよう！")).toBeTruthy();
     expect(await screen.findByText("あおい")).toBeTruthy();
     expect(screen.getByText("🥇")).toBeTruthy();
     expect(screen.getByText("じぶん")).toBeTruthy();

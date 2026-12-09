@@ -308,7 +308,7 @@ mod tests {
         assert_eq!(channel_name("   ").unwrap_err().reason, "CHANNEL_NAME_INVALID");
         assert_eq!(channel_name("a\u{7}b").unwrap_err().reason, "CHANNEL_NAME_INVALID");
         assert_eq!(title(&"x".repeat(101)).unwrap_err().reason, "TITLE_INVALID");
-        assert_eq!(title(" 初投稿! ").unwrap(), "初投稿!");
+        assert_eq!(title(" 初投稿！ ").unwrap(), "初投稿！");
         assert!(description("line one\nline two").is_ok());
         assert_eq!(description(&"d".repeat(5001)).unwrap_err().reason, "DESCRIPTION_TOO_LONG");
     }

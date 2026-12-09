@@ -63,7 +63,7 @@ export function FriendsScreen() {
   );
 }
 
-/** The way to the viewer's circles (親しい友達 and custom lists) from the friends list. */
+/** The way to the viewer's circles (親しいともだち and custom lists) from the friends list. */
 function CirclesLink() {
   const { t } = useTranslation("circles");
   return (

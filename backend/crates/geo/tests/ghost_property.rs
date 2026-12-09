@@ -179,7 +179,7 @@ impl World {
                 ctx,
                 &self.aoi,
                 "geo.v1.PlaceService/CheckIn",
-                json!({ "position": point_json(aois), "withUserIds": [self.ren.id], "message": "いまここ!" }),
+                json!({ "position": point_json(aois), "withUserIds": [self.ren.id], "message": "いまここ！" }),
             )
             .await;
             assert!(checked["error"].is_null(), "{checked}");

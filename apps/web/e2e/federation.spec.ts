@@ -88,7 +88,7 @@ test("an account elsewhere is found, followed, and its post reaches the followin
 
     await page.goto("/notes?tab=following");
     const post = page.getByTestId("remote-note").first();
-    await expect(post).toContainText("ほかのサーバーからやっほー!");
+    await expect(post).toContainText("ほかのサーバーからやっほー！");
     await expect(post).toContainText("ほかのサーバー");
     await expect(post).toContainText(`@bob@${fediverse.host}`);
     await expect(post).not.toContainText("alert");
@@ -170,7 +170,7 @@ test("a like from elsewhere counts on the note, and staff can suspend its server
     const { note } = await rpc<{ note: { id: string } }>(
       request,
       "tokuly.notes.v1.NoteService/CreateNote",
-      { text: "ほかのサーバーにも届くかな?", visibility: "VISIBILITY_PUBLIC" },
+      { text: "ほかのサーバーにも届くかな？", visibility: "VISIBILITY_PUBLIC" },
       me,
     );
     const noteUrl = `${new URL(baseURL ?? "").origin}/ap/notes/${note.id}`;

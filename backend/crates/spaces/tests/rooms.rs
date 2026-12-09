@@ -250,7 +250,7 @@ async fn a_scheduled_room_is_announced_and_started() {
     let to_other = ctx.notifications(&other_friend).await;
     assert_eq!(to_other.len(), 1);
     assert_eq!(to_other[0].kind, "spaces.started");
-    assert_eq!(to_other[0].title.ja, "taroがルームを始めたよ!");
+    assert_eq!(to_other[0].title.ja, "taroがルームを始めたよ！");
     assert!(ctx.notifications(&stranger).await.is_empty());
     assert!(ctx.notifications(&host).await.is_empty());
     // The event arriving twice tells nobody twice.

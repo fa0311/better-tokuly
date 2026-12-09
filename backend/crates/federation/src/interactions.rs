@@ -292,22 +292,22 @@ fn notice(actor: &RemoteActor, incoming: &Incoming<'_>, user_id: Uuid, interacti
     let (kind, title, body) = match incoming.kind {
         Kind::Like => (
             "note.remote_like",
-            Localized::new(format!("{name}さんがいいねしたよ!"), format!("{name} liked your note")),
+            Localized::new(format!("{name}さんがいいねしたよ！"), format!("{name} liked your note")),
             Localized::same(address.clone()),
         ),
         Kind::Announce => (
             "note.remote_boost",
-            Localized::new(format!("{name}さんがブーストしたよ!"), format!("{name} boosted your note")),
+            Localized::new(format!("{name}さんがブーストしたよ！"), format!("{name} boosted your note")),
             Localized::same(address.clone()),
         ),
         Kind::Reply => (
             "note.remote_reply",
-            Localized::new(format!("{name}さんから返信がきたよ!"), format!("{name} replied to your note")),
+            Localized::new(format!("{name}さんから返信がきたよ！"), format!("{name} replied to your note")),
             quoted,
         ),
         Kind::Mention => (
             "note.remote_mention",
-            Localized::new(format!("{name}さんがメンションしたよ!"), format!("{name} mentioned you")),
+            Localized::new(format!("{name}さんがメンションしたよ！"), format!("{name} mentioned you")),
             quoted,
         ),
     };

@@ -149,7 +149,7 @@ async fn likes_and_comments_are_counted_on_the_posts() {
     let owner = ctx.app.user("Owner").await;
     let community = ctx.public(&owner).await;
     let general = ctx.general(&owner, &community).await;
-    let thread = ctx.thread(&owner, &general, "いいね!", "x").await;
+    let thread = ctx.thread(&owner, &general, "いいね！", "x").await;
     let reply = ctx.reply(&owner, &thread, "返信").await;
     let event = ctx.event(&owner, &community).await;
     use SubjectType::*;

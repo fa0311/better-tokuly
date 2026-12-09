@@ -109,7 +109,7 @@ export default {
   },
   explore: {
     hashtags: "盛り上がってるタグ",
-    people: "もしかして、友達!?",
+    people: "もしかして、ともだち！？",
     packs: "人気のスタンプ",
     more: "もっと見る",
     add: "追加",

@@ -178,7 +178,7 @@ async fn group_subjects_take_several_emoji_per_person() {
     let cfg = EngagementConfig { reactions_per_person: 2, ..test_config() };
     let ctx = start_with(cfg).await;
     let (owner, bob) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await);
-    let thread = ctx.thread(&owner, "週末どうする?");
+    let thread = ctx.thread(&owner, "週末どうする？");
     let (_, neko) = ctx.custom_emoji("neko", false).await;
 
     ctx.react(&bob, thread.subject_ref(), emoji("✅")).await;
@@ -402,9 +402,9 @@ async fn the_owner_hears_of_reactions_grouped_per_subject() {
     let collapse = format!("engagement.like:{}:{}", note.kind as i32, note.id);
     assert!(notices.iter().all(|notice| notice["collapse_key"] == collapse.as_str()));
     let titles: Vec<&str> = notices.iter().map(|notice| notice["title"]["ja"].as_str().unwrap()).collect();
-    assert_eq!(titles[0], "アリスがいいねしたよ!");
-    assert_eq!(titles[1], "ボブと他1人がリアクションしたよ! 🎉");
-    assert_eq!(titles[2], format!("キャロルと他2人がリアクションしたよ! {neko}"));
+    assert_eq!(titles[0], "アリスがいいねしたよ！");
+    assert_eq!(titles[1], "ボブと他1人がリアクションしたよ！ 🎉");
+    assert_eq!(titles[2], format!("キャロルと他2人がリアクションしたよ！ {neko}"));
     let last = &notices[2]["data"];
     assert_eq!((last["emoji"].as_str(), last["others"].as_i64()), (Some(neko.as_str()), Some(2)));
     assert!(last["emoji_image_url"].as_str().is_some_and(|url| !url.is_empty()));
@@ -530,6 +530,6 @@ async fn the_owner_is_not_told_about_people_they_blocked_or_muted() {
     ctx.react(&alice, note.subject_ref(), like()).await;
     let notices = ctx.notifications(owner.id, "engagement.like").await;
     let last = notices.last().expect("a notification");
-    assert_eq!(last["title"]["ja"], "アリスがいいねしたよ!");
+    assert_eq!(last["title"]["ja"], "アリスがいいねしたよ！");
     assert_eq!(last["data"]["others"], 0);
 }

@@ -104,7 +104,7 @@ export function ConversationList({
         className="min-h-0 flex-1 px-2 pb-32 md:pb-4"
         data-testid="conversation-list"
       >
-        {/* Who is free right now: "あそぼ!" starts right where the conversations are. */}
+        {/* Who is free right now: "あそぼ！" starts right where the conversations are. */}
         {filter === "inbox" && !searching && <FreeFriendsStrip bare quiet className="px-2 pb-3" />}
         {list.isPending ? (
           <div className="flex flex-col gap-2 px-2">

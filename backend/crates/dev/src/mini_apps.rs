@@ -44,7 +44,7 @@ pub const SCOPES: &[(&str, &str, &str)] = &[
     ),
     (
         "friends",
-        "あなたがその都度選んだ友達の表示名とアイコンを見る（友達リストは見えません）",
+        "あなたがその都度選んだともだちの表示名とアイコンを見る（ともだちリストは見えません）",
         "See the display name and picture of the friends you pick each time (never your friend list)",
     ),
     (

@@ -24,8 +24,8 @@ describe("captionParts", () => {
   });
 
   it("leaves names that name nobody, and unknown tags, as text", () => {
-    expect(captionParts("@nobody #x は?", [], [])).toEqual([
-      { kind: "text", text: "@nobody #x は?" },
+    expect(captionParts("@nobody #x は？", [], [])).toEqual([
+      { kind: "text", text: "@nobody #x は？" },
     ]);
   });
 

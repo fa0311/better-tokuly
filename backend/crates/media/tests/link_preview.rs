@@ -24,7 +24,7 @@ const ARTICLE: &str = r#"<!doctype html><html><head>
 <meta charset="utf-8">
 <title>ignored in favour of og:title</title>
 <meta property="og:title" content="今日のおでかけ &amp; ごはん">
-<meta property="og:description" content="友達と位置情報共有を楽しもう!">
+<meta property="og:description" content="ともだちと位置情報共有を楽しもう！">
 <meta property="og:site_name" content="Example Times">
 <meta property="og:image" content="/images/cover.jpg">
 <meta property="og:image:width" content="1200">
@@ -110,7 +110,7 @@ fn respond(path: &str) -> Vec<u8> {
         "/empty" => http("200 OK", &[HTML], b"<html><body><p>nothing to see</p></body></html>"),
         "/missing" => http("404 Not Found", &[HTML], b"<title>Not found</title>"),
         "/sjis" => {
-            let (body, _, _) = encoding_rs::SHIFT_JIS.encode("<html><head><title>渋谷で集合中!</title></head></html>");
+            let (body, _, _) = encoding_rs::SHIFT_JIS.encode("<html><head><title>渋谷で集合中！</title></head></html>");
             http("200 OK", &[("Content-Type", "text/html; charset=Shift_JIS")], &body)
         }
         "/huge" => {
@@ -173,7 +173,7 @@ async fn open_graph_metadata_is_fetched_and_cached() {
     let found = preview(&h, &alice, &format!("  {url}#comments ")).await.expect("preview");
     assert_eq!(found.url, url, "normalised: trimmed, without fragment");
     assert_eq!(found.title, "今日のおでかけ & ごはん");
-    assert_eq!(found.description, "友達と位置情報共有を楽しもう!");
+    assert_eq!(found.description, "ともだちと位置情報共有を楽しもう！");
     assert_eq!(found.site_name, "Example Times");
     let core = &h.app.core;
     assert_eq!(
@@ -226,7 +226,7 @@ async fn redirects_charsets_and_size_limits() {
     assert_eq!(site.hits(), before + 4);
 
     // Pages that are not UTF-8.
-    assert_eq!(preview(&h, &alice, &site.url("/sjis")).await.expect("shift_jis page").title, "渋谷で集合中!");
+    assert_eq!(preview(&h, &alice, &site.url("/sjis")).await.expect("shift_jis page").title, "渋谷で集合中！");
 
     // Only the first megabyte is read.
     let huge = preview(&h, &alice, &site.url("/huge")).await.expect("title within the cap");

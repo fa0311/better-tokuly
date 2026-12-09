@@ -30,7 +30,7 @@ function notesOf() {
     service: () => ({
       editNote: async (request: unknown) => {
         sent.push(request);
-        return { note: create(notes.NoteSchema, { id: "n1", text: "おはよう!" }) };
+        return { note: create(notes.NoteSchema, { id: "n1", text: "おはよう！" }) };
       },
       listNoteEdits: async () => ({
         edits: [{ version: 1, text: "おはよ", replacedAt: fromDate(new Date()) }],
@@ -65,12 +65,12 @@ describe("editing a note", () => {
     const onClose = jest.fn();
     await show(<EditNoteSheet note={note} onClose={onClose} />);
     expect(screen.getByTestId("note-edit-save").props.accessibilityState?.disabled).toBe(true);
-    await fireEvent.changeText(screen.getByTestId("note-edit-text"), "おはよう!");
+    await fireEvent.changeText(screen.getByTestId("note-edit-text"), "おはよう！");
     await fireEvent.press(screen.getByTestId("note-edit-save"));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
       noteId: "n1",
-      text: "おはよう!",
+      text: "おはよう！",
       attachmentDetails: [{ assetId: "a1", altText: "ねこ", sensitive: false }],
     });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -80,7 +80,7 @@ describe("editing a note", () => {
     const sent = notesOf();
     const onClose = jest.fn();
     await show(<EditNoteSheet note={note} onClose={onClose} />);
-    await fireEvent.changeText(screen.getByTestId("note-edit-text"), "おはよう!");
+    await fireEvent.changeText(screen.getByTestId("note-edit-text"), "おはよう！");
     mockActive = false;
     await fireEvent.press(screen.getByTestId("note-edit-save"));
     await waitFor(() => expect(sent).toHaveLength(1));

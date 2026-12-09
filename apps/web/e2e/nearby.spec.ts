@@ -129,7 +129,7 @@ test("a position the server cannot confirm is explained, and retrying with a fre
   });
   await page.getByRole("button", { name: "近くの人をさがす" }).click();
   const notice = page.getByTestId("nearby-unverified");
-  await expect(notice).toContainText("今いる場所を確認できなかったよ!位置情報をオンにしてね");
+  await expect(notice).toContainText("今いる場所を確認できなかったよ！位置情報をオンにしてね");
 
   // The device has a fix again (it moved a step): the retry sends it first and the search starts.
   await page.evaluate(() => {
@@ -191,7 +191,7 @@ test("approximate location is called out before asking the server", async ({
   await shareHere(page);
   await openNearby(page);
   const notice = page.getByTestId("nearby-unverified");
-  await expect(notice).toContainText("正確な位置情報をオンにしてね!");
+  await expect(notice).toContainText("正確な位置情報をオンにしてね！");
   await expect(notice.getByRole("button", { name: "もう一度" })).toBeVisible();
   await page.context().close();
 });

@@ -1,4 +1,4 @@
-//! `FreeService`: the "ひま" status, its audiences, "あそぼ!" and alerts.
+//! `FreeService`: the "ひま" status, its audiences, "あそぼ！" and alerts.
 mod common;
 
 use chrono::{Duration, Utc};
@@ -267,9 +267,9 @@ async fn asobo_answers_a_status_in_one_tap() {
 
     let mut mikas_phone = ctx.app.listen_user(mika.id).await;
     let request =
-        AnswerFreeStatusRequest { user_id: mika.id.to_string(), message: "行く行く!".into(), ..Default::default() };
+        AnswerFreeStatusRequest { user_id: mika.id.to_string(), message: "行く行く！".into(), ..Default::default() };
     let answered: AnswerFreeStatusResponse = ctx.call(FREE, "AnswerFreeStatus", yui, &request).await.unwrap();
-    assert_eq!(answered.answer.as_option().unwrap().message, "行く行く!");
+    assert_eq!(answered.answer.as_option().unwrap().message, "行く行く！");
     let answered_status = answered.status.as_option().unwrap();
     assert_eq!((answered_status.id.clone(), answered_status.answered_by_me), (status.id.clone(), true));
     // What the client needs to open a chat (the friend) or start a plan (a draft for the two).
@@ -284,7 +284,7 @@ async fn asobo_answers_a_status_in_one_tap() {
     assert_eq!(nudges.len(), 1);
     assert_eq!(nudges[0].data["collapse_key"], serde_json::json!(format!("plans.nudge:{}", yui.id)));
     assert_eq!(nudges[0].actor_id, Some(yui.id));
-    assert_eq!(nudges[0].data["body"]["ja"], serde_json::json!("行く行く!"));
+    assert_eq!(nudges[0].data["body"]["ja"], serde_json::json!("行く行く！"));
     match next_push(&mut mikas_phone).await {
         Some(Push::FreeAnswer(answer)) => assert_eq!(answer.user.as_option().unwrap().id, yui.id.to_string()),
         other => panic!("expected the answer to be pushed, got {other:?}"),
@@ -293,7 +293,7 @@ async fn asobo_answers_a_status_in_one_tap() {
     // Answering again replaces the message without notifying again.
     let again = AnswerFreeStatusRequest {
         user_id: mika.id.to_string(),
-        message: "やっぱり17時から!".into(),
+        message: "やっぱり17時から！".into(),
         ..Default::default()
     };
     let _: AnswerFreeStatusResponse = ctx.call(FREE, "AnswerFreeStatus", yui, &again).await.unwrap();
@@ -317,7 +317,7 @@ async fn asobo_answers_a_status_in_one_tap() {
         .collect();
     assert_eq!(who.len(), 2);
     assert!(
-        who.contains(&(yui.id.to_string(), "やっぱり17時から!".to_owned()))
+        who.contains(&(yui.id.to_string(), "やっぱり17時から！".to_owned()))
             && who.contains(&(sota.id.to_string(), String::new()))
     );
     assert_eq!(status_of(&ctx, mika, mika).await.unwrap().answer_count, 2);
@@ -368,8 +368,8 @@ async fn friends_who_asked_are_told_once_per_window() {
     .await;
     let first = told().await;
     assert_eq!(first.len(), 1);
-    assert_eq!(first[0].data["title"]["ja"], serde_json::json!("Mikaさんがひましてるよ!"));
-    assert_eq!(first[0].data["body"]["ja"], serde_json::json!("今日ひま!「ひま〜」"));
+    assert_eq!(first[0].data["title"]["ja"], serde_json::json!("Mikaさんがひましてるよ！"));
+    assert_eq!(first[0].data["body"]["ja"], serde_json::json!("今日ひま！「ひま〜」"));
     assert_eq!(first[0].actor_id, Some(mika.id));
     // Only those who asked are told.
     assert!(ctx.notifications_for(sota.id, "plans.friend_free").await.is_empty());
@@ -505,7 +505,7 @@ async fn the_profile_shows_the_status_to_its_audience() {
         let cards = ctx.cards(viewer, mika).await;
         assert_eq!(cards.len(), 1);
         assert_eq!(cards[0].kind, "plans.free");
-        assert_eq!(cards[0].text.as_option().unwrap().ja, "今ひま!「だれかあそぼ」");
+        assert_eq!(cards[0].text.as_option().unwrap().ja, "今ひま！「だれかあそぼ」");
         assert_eq!(cards[0].text.as_option().unwrap().en, "Free now: “だれかあそぼ”");
         assert_eq!((cards[0].path.as_str(), cards[0].data["status_id"].as_str()), ("/plans/free", status.id.as_str()));
     }

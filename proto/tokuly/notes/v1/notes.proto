@@ -2025,7 +2025,7 @@ enum StoryAudience {
   STORY_AUDIENCE_UNSPECIFIED = 0;
   // Every friend of the owner.
   STORY_AUDIENCE_FRIENDS = 1;
-  // Only the friends the owner picked for this story ("親しい友達").
+  // Only the friends the owner picked for this story ("親しいともだち").
   STORY_AUDIENCE_CLOSE_FRIENDS = 2;
 }
 

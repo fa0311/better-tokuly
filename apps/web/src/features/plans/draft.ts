@@ -4,7 +4,7 @@ import { create } from "zustand";
 export type { PlanDraft };
 
 /**
- * A plan somebody started from elsewhere — answering "あそぼ!", a day of the
+ * A plan somebody started from elsewhere — answering "あそぼ！", a day of the
  * calendar, a friend's profile. The create page takes it once and empties it.
  */
 const useDraft = create<{ draft: PlanDraft | null }>(() => ({ draft: null }));

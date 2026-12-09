@@ -23,7 +23,7 @@ async fn rules_are_shown_to_everyone_and_agreed_to_by_version() {
     let rules: GetNoteRulesResponse = ctx.note("GetNoteRules", None, &GetNoteRulesRequest::default()).await.unwrap();
     assert_eq!(rules.version, RULES_VERSION);
     assert!(rules.rules.len() >= 5 && rules.rules.iter().all(|rule| !rule.title.is_empty() && !rule.body.is_empty()));
-    assert_eq!(rules.rules[0].title, "思いやりを持って投稿しよう!", "the test client asks for Japanese");
+    assert_eq!(rules.rules[0].title, "思いやりを持って投稿しよう！", "the test client asks for Japanese");
     assert!(!rules.agreed && rules.agreed_version == 0 && rules.agreed_at.as_option().is_none());
 
     let user = ctx.app.user("newcomer").await;
@@ -64,8 +64,8 @@ async fn a_note_is_posted_with_everything_that_follows_from_it() {
     let alice = ctx.member("alice").await;
     let tag = unique("spring");
 
-    let note = ctx.post(&alice, &format!("  今何してる? #{tag} #Tokuly\r\n散歩中!  ")).await;
-    assert_eq!(note.text, format!("今何してる? #{tag} #Tokuly\n散歩中!"), "text is trimmed and line endings unified");
+    let note = ctx.post(&alice, &format!("  今何してる？ #{tag} #Tokuly\r\n散歩中!  ")).await;
+    assert_eq!(note.text, format!("今何してる？ #{tag} #Tokuly\n散歩中!"), "text is trimmed and line endings unified");
     assert_eq!(note.author.id, alice.id.to_string());
     assert_eq!(note.visibility, Visibility::VISIBILITY_PUBLIC, "the default of the default_note_visibility setting");
     assert_eq!(note.hashtags, vec![tag.clone(), "tokuly".to_owned()]);
@@ -257,7 +257,7 @@ async fn notes_carry_media_a_stamp_a_place_and_a_content_warning() {
 
     // One video, alone.
     let video = ctx.note_video(&alice).await;
-    let clip = ctx.post_with(&alice, "見て!", |r| r.asset_ids = vec![video.clone()]).await;
+    let clip = ctx.post_with(&alice, "見て！", |r| r.asset_ids = vec![video.clone()]).await;
     assert_eq!(clip.attachments.len(), 1);
     assert!(clip.attachments[0].video.as_option().is_some_and(|video| !video.hls_url.is_empty()));
 
@@ -524,7 +524,7 @@ async fn mentions_are_resolved_stored_and_notified_to_people_who_may_see_the_not
 
     // Someone answered and mentioned in the same note hears about it once.
     let original = ctx.post(&bob, "bob's note").await;
-    ctx.reply(&alice, &original, &format!("@{} はい!", bob.handle)).await;
+    ctx.reply(&alice, &original, &format!("@{} はい！", bob.handle)).await;
     assert_eq!(ctx.notifications_for(bob.id, "notes.reply").await.len(), 1);
     assert_eq!(ctx.notifications_for(bob.id, "notes.mention").await.len(), 2);
 }

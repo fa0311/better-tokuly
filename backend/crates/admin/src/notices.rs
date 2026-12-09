@@ -78,7 +78,7 @@ pub(crate) fn content_removed(user_id: Uuid, subject: (i32, Uuid), title: &str, 
 pub(crate) fn report_resolved(reporter_id: Uuid, case_id: Uuid, action_taken: bool) -> NotificationRequest {
     let body = if action_taken {
         Localized::new(
-            "通報いただいた内容を確認し、対応しました。Tokulyを安心して楽しめる場所にするご協力に感謝します!",
+            "通報いただいた内容を確認し、対応しました。Tokulyを安心して楽しめる場所にするご協力に感謝します！",
             "We reviewed what you reported and took action. Thanks for helping keep Tokuly safe!",
         )
     } else {
@@ -90,7 +90,7 @@ pub(crate) fn report_resolved(reporter_id: Uuid, case_id: Uuid, action_taken: bo
     NotificationRequest::new(
         reporter_id,
         KIND_REPORT_RESOLVED,
-        Localized::new("通報ありがとうございます!", "Thanks for your report!"),
+        Localized::new("通報ありがとうございます！", "Thanks for your report!"),
         body,
         INBOX_PATH,
     )
@@ -205,7 +205,7 @@ pub(crate) fn suspension_lifted_mail(locale: &str) -> Mail {
         Mail::from_paragraphs(
             "【Tokuly】アカウントの停止が解除されました",
             &[
-                "アカウントの停止が解除されました。またTokulyにログインできます!".to_owned(),
+                "アカウントの停止が解除されました。またTokulyにログインできます！".to_owned(),
                 "これからもコミュニティルールを守って、Tokulyを楽しんでくださいね。".to_owned(),
             ],
         )
@@ -271,7 +271,7 @@ mod tests {
         let n = announcement(
             Uuid::now_v7(),
             id,
-            Localized::new("新機能!", "New!"),
+            Localized::new("新機能！", "New!"),
             Localized::same("s"),
             Some("https://x/i.webp"),
         );

@@ -193,7 +193,7 @@ impl ProfileExtension for InRoomCard {
             Venue::Space(space_id) => ProfileCard {
                 kind: CARD_IN_ROOM.to_owned(),
                 title: LocalizedText {
-                    ja: "ルームにいるよ!".into(),
+                    ja: "ルームにいるよ！".into(),
                     en: "In a room right now".into(),
                     ..Default::default()
                 }
@@ -216,7 +216,7 @@ impl ProfileExtension for InRoomCard {
             Venue::Hangout(hangout_id) => ProfileCard {
                 kind: CARD_IN_ROOM.to_owned(),
                 title: LocalizedText {
-                    ja: "たまり場にいるよ!".into(),
+                    ja: "たまり場にいるよ！".into(),
                     en: "In a hangout right now".into(),
                     ..Default::default()
                 }

@@ -308,7 +308,7 @@ fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) 
     let mut lines = Vec::new();
     if let Some((name, count)) = most_bumped {
         let text = Localized::new(
-            format!("一番バンプした友達は{name}さん！({count}回)"),
+            format!("一番バンプしたともだちは{name}さん！({count}回)"),
             format!("You bumped {name} the most ({count} times)!"),
         );
         lines.push(highlight(H::RECAP_HIGHLIGHT_TYPE_MOST_BUMPED_FRIEND, text, count, locale));
@@ -316,7 +316,7 @@ fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) 
     if data.new_friend_count > 0 {
         let n = data.new_friend_count;
         let text = Localized::new(
-            format!("新しい友達が{n}人できました！"),
+            format!("新しいともだちが{n}人できました！"),
             if n == 1 { "You made a new friend!".to_owned() } else { format!("You made {n} new friends!") },
         );
         lines.push(highlight(H::RECAP_HIGHLIGHT_TYPE_NEW_FRIENDS, text, n, locale));
@@ -865,8 +865,8 @@ mod tests {
         assert_eq!(
             texts,
             vec![
-                "一番バンプした友達はさくらさん！(2回)",
-                "新しい友達が1人できました！",
+                "一番バンプしたともだちはさくらさん！(2回)",
+                "新しいともだちが1人できました！",
                 "1つの新しい地域に足をのばしました！",
                 "1か所の場所でログを残しました！",
                 "一番アクティブだったのは10月2日！(4件)",

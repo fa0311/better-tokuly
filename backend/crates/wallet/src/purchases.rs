@@ -372,9 +372,9 @@ impl Wallet {
         let mut notice = NotificationRequest::new(
             user_id,
             "wallet.purchase",
-            Localized::new("コインを購入しました!", "Coins purchased!"),
+            Localized::new("コインを購入しました！", "Coins purchased!"),
             Localized::new(
-                format!("{}コインがウォレットに追加されたよ!", format_coins(total)),
+                format!("{}コインがウォレットに追加されたよ！", format_coins(total)),
                 format!("{} coins were added to your wallet.", format_coins(total)),
             ),
             "/wallet",

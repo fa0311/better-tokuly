@@ -2,4 +2,4 @@
 source: crates/admin/src/notices.rs
 expression: mail.html
 ---
-<p>アカウントの停止が解除されました。またTokulyにログインできます!</p><p>これからもコミュニティルールを守って、Tokulyを楽しんでくださいね。</p>
+<p>アカウントの停止が解除されました。またTokulyにログインできます！</p><p>これからもコミュニティルールを守って、Tokulyを楽しんでくださいね。</p>

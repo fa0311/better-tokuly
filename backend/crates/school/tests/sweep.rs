@@ -262,7 +262,7 @@ async fn the_class_reminder_comes_before_the_first_class_for_those_who_asked() {
     let notified = ctx.notifications_for(me.id, "school.class_soon").await;
     assert_eq!(
         (notified[0].data["title"]["ja"].as_str(), notified[0].data["data"]["period"].as_i64(), notified[0].actor_id),
-        (Some("もうすぐ授業!"), Some(1), None)
+        (Some("もうすぐ授業！"), Some(1), None)
     );
 
     // Tuesday's first class is the second period.

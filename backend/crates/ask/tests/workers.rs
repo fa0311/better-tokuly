@@ -220,10 +220,10 @@ async fn a_deleted_upload_leaves_the_text_and_takes_an_image_only_answer_away() 
     let _: AnswerQuestionResponse =
         ctx.call(BOX, "AnswerQuestion", &owner, &answer(&image_only, "", first.id)).await.unwrap();
     let _: AnswerQuestionResponse =
-        ctx.call(BOX, "AnswerQuestion", &owner, &answer(&with_text, "これ!", second.id)).await.unwrap();
+        ctx.call(BOX, "AnswerQuestion", &owner, &answer(&with_text, "これ！", second.id)).await.unwrap();
     let pictured = AskQuestionRequest {
         user: owner.id.to_string(),
-        text: "この写真どう?".into(),
+        text: "この写真どう？".into(),
         signed: true,
         image_asset_id: third.id.to_string(),
         ..Default::default()
@@ -269,12 +269,12 @@ async fn a_deleted_upload_leaves_the_text_and_takes_an_image_only_answer_away() 
         .unwrap();
     let kept = kept.question.as_option().unwrap().answer.as_option().unwrap().clone();
     assert!(kept.image.is_unset());
-    assert_eq!(kept.text, "これ!");
+    assert_eq!(kept.text, "これ！");
     // And the question loses its picture.
     let inbox = ctx.inbox(&owner, QuestionFolder::QUESTION_FOLDER_INBOX).await;
     let question = inbox.iter().find(|q| q.id == pictured.question.as_option().unwrap().id).unwrap();
     assert!(question.image.is_unset());
-    assert_eq!(question.text, "この写真どう?");
+    assert_eq!(question.text, "この写真どう？");
 }
 
 #[tokio::test]
@@ -306,7 +306,7 @@ async fn the_purge_counts_from_the_day_something_was_removed() {
     let picture = ready_image(&ctx.app.core, asker.id, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await.unwrap();
     let request = RespondToPromptRequest {
         prompt_id: prompt.id.clone(),
-        text: "これ!".into(),
+        text: "これ！".into(),
         image_asset_id: picture.id.to_string(),
         ..Default::default()
     };

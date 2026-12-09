@@ -68,7 +68,7 @@ test("a place is created by dragging a pin, renamed and deleted", async ({ page,
   await page.getByRole("button", { name: "☕" }).click();
   await page.getByRole("button", { name: "この場所を登録する" }).click();
 
-  await expect(page.getByText("場所を登録したよ!")).toBeVisible();
+  await expect(page.getByText("場所を登録したよ！")).toBeVisible();
   await expect(page).toHaveURL(/\/places\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "ひみつ基地", level: 1 })).toBeVisible();
   const [created] = await myPlaces(request, me);
@@ -89,11 +89,11 @@ test("a place is created by dragging a pin, renamed and deleted", async ({ page,
   await page.getByRole("button", { name: "メニュー" }).click();
   await page.getByRole("menuitem", { name: "削除する" }).click();
   await page
-    .getByRole("dialog", { name: "「ひみつ基地2号」を削除する?" })
+    .getByRole("dialog", { name: "「ひみつ基地2号」を削除する？" })
     .getByRole("button", { name: "削除する" })
     .click();
   await expect(page).toHaveURL(/\/places$/);
-  await expect(page.getByText("じぶんの場所を作ろう!")).toBeVisible();
+  await expect(page.getByText("じぶんの場所を作ろう！")).toBeVisible();
   expect(await myPlaces(request, me)).toHaveLength(0);
 });
 
@@ -130,12 +130,12 @@ test("a spot the server noticed is suggested, and accepting it makes it a place"
   expect(reported.acceptedCount).toBe(samples.length);
 
   await page.goto("/places");
-  const suggestions = page.getByRole("region", { name: "よく行く場所を登録しますか?" });
-  await expect(suggestions.getByText(/ここ、「.+のよく行く場所」かも\?/)).toBeVisible();
+  const suggestions = page.getByRole("region", { name: "よく行く場所を登録しますか？" });
+  await expect(suggestions.getByText(/ここ、「.+のよく行く場所」かも？/)).toBeVisible();
   await expect(suggestions.getByText(/3回・合計 \d+分/)).toBeVisible();
   await suggestions.getByRole("button", { name: "登録する" }).click();
 
-  await expect(page.getByText(/「.+のよく行く場所」を登録したよ!/)).toBeVisible();
+  await expect(page.getByText(/「.+のよく行く場所」を登録したよ！/)).toBeVisible();
   // It is a place of mine now, at that spot, and no longer a suggestion.
   await expect(
     page
@@ -169,7 +169,7 @@ test("a suggestion can be put off", async ({ page, request, me }) => {
   await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples }, me);
 
   await page.goto("/places");
-  const suggestions = page.getByRole("region", { name: "よく行く場所を登録しますか?" });
+  const suggestions = page.getByRole("region", { name: "よく行く場所を登録しますか？" });
   await suggestions.getByRole("button", { name: "あとで" }).click();
   await expect(suggestions).toHaveCount(0);
   await page.reload();
@@ -277,15 +277,15 @@ test("a place page opens from search, and checking in, saving and reacting work 
   // The credit the place-name data asks for is next to the address.
   await expect(page.getByText("Place names ©")).toBeVisible();
   await expect(page.getByText("ごはん")).toBeVisible();
-  await expect(page.getByText("まだ行ってないよ。着いたらチェックインしてみよう!")).toBeVisible();
+  await expect(page.getByText("まだ行ってないよ。着いたらチェックインしてみよう！")).toBeVisible();
 
   // Check in with a few words.
   await page.getByRole("button", { name: "チェックイン" }).click();
   const dialog = page.getByRole("dialog", { name: "チェックイン" });
   await expect(dialog.getByText(name)).toBeVisible();
   await dialog.getByRole("textbox", { name: "ひとこと" }).fill("たこ焼きなう");
-  await dialog.getByRole("button", { name: "チェックイン!" }).click();
-  await expect(page.getByText("チェックインしたよ!")).toBeVisible();
+  await dialog.getByRole("button", { name: "チェックイン！" }).click();
+  await expect(page.getByText("チェックインしたよ！")).toBeVisible();
   await expect(
     page.getByRole("region", { name: "じぶんの訪問" }).getByText("1回行ったよ"),
   ).toBeVisible();
@@ -305,9 +305,9 @@ test("a place page opens from search, and checking in, saving and reacting work 
   // A public place is a subject: it takes reactions and comments.
   const talk = page.getByRole("region", { name: "リアクションとコメント" });
   await expect(talk).toBeVisible();
-  await talk.getByLabel("コメントを書く…").fill("ここのたこ焼きすき!");
+  await talk.getByLabel("コメントを書く…").fill("ここのたこ焼きすき！");
   await talk.getByRole("button", { name: "コメント", exact: true }).click();
-  await expect(talk.getByTestId("comment-text")).toHaveText("ここのたこ焼きすき!");
+  await expect(talk.getByTestId("comment-text")).toHaveText("ここのたこ焼きすき！");
 
   await page.goto("/places?tab=saved");
   await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
@@ -325,8 +325,8 @@ test("checking in here uses the current position and lands in today's history", 
     "aria-pressed",
     "true",
   );
-  await dialog.getByRole("button", { name: "チェックイン!" }).click();
-  await expect(page.getByText("チェックインしたよ!")).toBeVisible();
+  await dialog.getByRole("button", { name: "チェックイン！" }).click();
+  await expect(page.getByText("チェックインしたよ！")).toBeVisible();
 
   const { visits } = await rpc<{ visits?: { checkIn?: boolean; center?: Point }[] }>(
     request,

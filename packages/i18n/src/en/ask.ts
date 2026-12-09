@@ -10,6 +10,7 @@ export default {
     openHint: "While this is off, nobody can send you a question",
     closedLead: "Open your box and let people ask you things!",
     share: "Share",
+    startTaking: "Start taking questions",
     settings: "Settings",
     inbox: "Inbox",
     inboxLead: "Answer what arrived",

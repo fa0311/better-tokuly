@@ -793,9 +793,9 @@ fn published_notification(
 ) -> outbound::NotificationRequest {
     let caption = crate::text::excerpt(&short.caption, 60);
     let body = if caption.is_empty() {
-        outbound::Localized::new("新しいショートを投稿したよ!", "posted a new short")
+        outbound::Localized::new("新しいショートを投稿したよ！", "posted a new short")
     } else {
-        outbound::Localized::new(format!("新しいショートを投稿したよ!「{caption}」"), format!("New short: {caption}"))
+        outbound::Localized::new(format!("新しいショートを投稿したよ！「{caption}」"), format!("New short: {caption}"))
     };
     let mut request = outbound::NotificationRequest::new(
         user_id,

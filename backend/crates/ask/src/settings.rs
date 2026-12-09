@@ -12,7 +12,7 @@ const SIGNED_IN: i16 = AskerAudience::ASKER_AUDIENCE_SIGNED_IN as i16;
 const FRIENDS: i16 = AskerAudience::ASKER_AUDIENCE_FRIENDS as i16;
 
 /// The line a box shows when its owner wrote none.
-pub(crate) const DEFAULT_BOX_PROMPT: (&str, &str) = ("なんでも質問してね!", "Ask me anything!");
+pub(crate) const DEFAULT_BOX_PROMPT: (&str, &str) = ("なんでも質問してね！", "Ask me anything!");
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub(crate) struct SettingsRow {

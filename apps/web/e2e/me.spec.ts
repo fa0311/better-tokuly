@@ -135,7 +135,7 @@ test("a hub card whose code cannot load says so in its place, and shows once tri
   await page.goto("/me");
   const main = page.getByRole("main");
   await expect(
-    main.getByText("うまく読み込めなかった… つながったらもう一度ためしてね!"),
+    main.getByText("うまく読み込めなかった… つながったらもう一度ためしてね！"),
   ).toBeVisible();
   await expect(main.getByRole("link", { name: "ともだち" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
@@ -144,7 +144,7 @@ test("a hub card whose code cannot load says so in its place, and shows once tri
   await main.getByRole("button", { name: "もう一度" }).click();
   await expect(page.getByTestId("me-hub").getByRole("link", { name: "クエスト" })).toBeVisible();
   await expect(
-    main.getByText("うまく読み込めなかった… つながったらもう一度ためしてね!"),
+    main.getByText("うまく読み込めなかった… つながったらもう一度ためしてね！"),
   ).toHaveCount(0);
 });
 

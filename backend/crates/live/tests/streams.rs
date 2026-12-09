@@ -24,7 +24,7 @@ async fn a_stream_is_created_edited_and_deleted() {
     let game = unique("マイクラ");
     let request = CreateStreamRequest {
         channel_id: channel.summary.id.clone(),
-        title: "  初めてのライブ!  ".into(),
+        title: "  初めてのライブ！  ".into(),
         description: "みんな来てね".into(),
         tags: vec!["#雑談".into(), "初見歓迎".into()],
         category: VideoCategory::VIDEO_CATEGORY_GAMING.into(),
@@ -36,7 +36,7 @@ async fn a_stream_is_created_edited_and_deleted() {
     };
     let stream = ctx.create_stream(&alice, &request).await.unwrap();
     let summary = card(&stream);
-    assert_eq!(summary.title, "初めてのライブ!");
+    assert_eq!(summary.title, "初めてのライブ！");
     assert_eq!(summary.short_id.len(), 11);
     assert_eq!(summary.status, StreamStatus::STREAM_STATUS_UPCOMING);
     assert_eq!(summary.visibility, Visibility::VISIBILITY_PUBLIC);
@@ -59,7 +59,7 @@ async fn a_stream_is_created_edited_and_deleted() {
     assert!(!seen.studio.is_set() && !seen.viewer.is_set());
     // A public upcoming stream is searchable.
     let doc = ctx.search_docs(&summary.id).await.pop().unwrap().expect("a search document");
-    assert_eq!((doc["kind"].as_str(), doc["title"].as_str()), (Some("live"), Some("初めてのライブ!")));
+    assert_eq!((doc["kind"].as_str(), doc["title"].as_str()), (Some("live"), Some("初めてのライブ！")));
     assert_eq!(doc["path"], format!("/live/{}", summary.short_id));
     assert!(doc["tags"].as_array().unwrap().iter().any(|tag| tag == game.as_str()));
 

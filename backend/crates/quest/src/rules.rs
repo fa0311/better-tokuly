@@ -63,7 +63,7 @@ pub struct SourceDef {
 
 /// Every XP source, in display order.
 pub const SOURCES: &[SourceDef] = &[
-    SourceDef { source: Source::Friends, key: "friends", name: t("友達", "Friends"), emoji: "🤝", daily_cap: 100 },
+    SourceDef { source: Source::Friends, key: "friends", name: t("ともだち", "Friends"), emoji: "🤝", daily_cap: 100 },
     SourceDef { source: Source::Chat, key: "chat", name: t("チャット", "Chat"), emoji: "💬", daily_cap: 40 },
     SourceDef {
         source: Source::Stamps, key: "stamps", name: t("スタンプ", "Stamps"), emoji: "🎨", daily_cap: 20
@@ -301,12 +301,12 @@ pub const RULES: &[Rule] = &[
     Rule::event("friends.added", "social.friend.accepted", payloads::friend_accepted)
         .earns(S::Friends, 20)
         .counts(&[One(M::FriendsAdded)])
-        .text("友達になる", "Make a friend"),
+        .text("ともだちになる", "Make a friend"),
     Rule::event("friends.bump", "social.bump.created", payloads::bump)
         .earns(S::Friends, 15)
         .counts(&[One(M::Bumps)])
         .towards_friend()
-        .text("友達とバンプする", "Bump a friend"),
+        .text("ともだちとバンプする", "Bump a friend"),
     Rule::event("friends.intro", "social.intro.created", payloads::intro)
         .earns(S::Friends, 30)
         .counts(&[One(M::Intros)])
@@ -316,17 +316,17 @@ pub const RULES: &[Rule] = &[
         .earns(S::Friends, 3)
         .counts(&[One(M::MapReactions)])
         .towards_friend()
-        .text("マップで友達にリアクションする", "React to a friend on the map"),
+        .text("マップでともだちにリアクションする", "React to a friend on the map"),
     Rule::event("friends.buzz", "notify.requested", payloads::notification)
         .kind("social.buzz")
         .earns(S::Friends, 1)
         .towards_friend()
-        .text("近くの友達をブルブルさせる", "Buzz a friend nearby"),
+        .text("近くのともだちをブルブルさせる", "Buzz a friend nearby"),
     Rule::event("friends.knock", "notify.requested", payloads::notification)
         .kind("social.knock")
         .earns(S::Friends, 1)
         .towards_friend()
-        .text("友達にノックする", "Knock on a friend"),
+        .text("ともだちにノックする", "Knock on a friend"),
     // ── chat ──
     Rule::tracked("chat.message", "chat.message.send", payloads::chat_message)
         .earns(S::Chat, 2)
@@ -436,7 +436,7 @@ pub const RULES: &[Rule] = &[
 /// streak days. Listed with the rules so clients can show it.
 pub const STREAK_DAY_KEY: &str = "streaks.day";
 pub const STREAK_DAY_XP: i32 = 5;
-pub const STREAK_DAY_TEXT: Text = t("友達とのストリークを1日つなぐ", "Keep a streak with a friend going for a day");
+pub const STREAK_DAY_TEXT: Text = t("ともだちとのストリークを1日つなぐ", "Keep a streak with a friend going for a day");
 
 /// The rules of a topic on a feed.
 pub fn rules_for<'a>(feed: Feed, topic: &'a str) -> impl Iterator<Item = &'static Rule> + 'a {

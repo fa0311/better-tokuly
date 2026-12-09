@@ -19,7 +19,7 @@ fn comment_on(to: &TestUser, from: &TestUser, note_id: Uuid, comment_id: Uuid) -
     NotificationRequest::new(
         to.id,
         "engagement.comment",
-        Localized::new("コメントが来たよ!", "New comment"),
+        Localized::new("コメントが来たよ！", "New comment"),
         Localized::same("ひどいこと書いてやる"),
         format!("/notes/{note_id}?comment={comment_id}"),
     )
@@ -236,7 +236,7 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
     let answered = NotificationRequest::new(
         alice.id,
         "ask.answered",
-        Localized::same("bobさんが質問に答えたよ!"),
+        Localized::same("bobさんが質問に答えたよ！"),
         Localized::same("the answer text"),
         format!("/ask/q/{question}"),
     )
@@ -247,7 +247,7 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
     let asked = NotificationRequest::new(
         bob.id,
         "ask.question",
-        Localized::same("質問が届いたよ!"),
+        Localized::same("質問が届いたよ！"),
         Localized::same("?"),
         "/ask",
     )

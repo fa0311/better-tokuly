@@ -11,7 +11,7 @@ import { useTranslation } from "#/lib/use-translation";
 /**
  * Runs while someone is signed in: keeps loaded plans, polls, counters and
  * free statuses current from the realtime connection, and says so at once
- * when a friend answers "あそぼ!" to the person's own status.
+ * when a friend answers "あそぼ！" to the person's own status.
  */
 export default function PlansBackground() {
   const queryClient = useQueryClient();

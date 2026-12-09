@@ -1020,7 +1020,7 @@ impl Live {
                 "live.moderator",
                 outbound::Localized::same(channel.name.clone()),
                 outbound::Localized::new(
-                    format!("「{}」のライブチャットのモデレーターになったよ!", channel.name),
+                    format!("「{}」のライブチャットのモデレーターになったよ！", channel.name),
                     format!("You are now a chat moderator of {}", channel.name),
                 ),
                 channel.path(),
@@ -1041,7 +1041,7 @@ mod tests {
 
     #[test]
     fn chat_text_is_one_trimmed_line_of_limited_length() {
-        assert_eq!(validate_text("  こんにちは!\n元気?  ", MAX_TEXT).unwrap(), "こんにちは! 元気?");
+        assert_eq!(validate_text("  こんにちは！\n元気？  ", MAX_TEXT).unwrap(), "こんにちは！ 元気？");
         assert_eq!(validate_text(&"あ".repeat(200), MAX_TEXT).unwrap().chars().count(), 200);
         for bad in ["", "   ", "\n\t", &"あ".repeat(201), "bell\u{7}"] {
             assert_eq!(validate_text(bad, MAX_TEXT).unwrap_err().reason, "MESSAGE_INVALID", "{bad:?}");

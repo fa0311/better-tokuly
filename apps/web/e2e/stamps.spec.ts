@@ -1111,7 +1111,7 @@ test("a creator is told a pack sold without being told who bought it", async ({
 
   // The inbox shows a neutral face, and nothing of the buyer.
   await open(page, "/notifications");
-  const entry = page.getByRole("link").filter({ hasText: "スタンプが売れたよ!" });
+  const entry = page.getByRole("link").filter({ hasText: "スタンプが売れたよ！" });
   await expect(entry.getByRole("img", { name: "だれか" })).toBeVisible();
   await expect(entry).not.toContainText(buyer.displayName);
   await expect(entry).not.toContainText(buyer.handle);

@@ -19,12 +19,12 @@ async fn a_request_notifies_the_recipient_and_is_idempotent() {
     let mut bob_devices = ctx.app.listen_user(bob.id).await;
 
     let mut request = request_to(bob.id);
-    request.message = "  よろしく!  ".into();
+    request.message = "  よろしく！  ".into();
     let sent: SendFriendRequestResponse = ctx.friends("SendFriendRequest", &alice, &request).await.unwrap();
     assert_eq!(sent.relationship, Relationship::RELATIONSHIP_REQUEST_SENT);
     let pending = sent.request.as_option().unwrap();
     assert_eq!((id_of(pending.from.as_option().unwrap()), id_of(pending.to.as_option().unwrap())), (alice.id, bob.id));
-    assert_eq!(pending.message, "よろしく!");
+    assert_eq!(pending.message, "よろしく！");
     assert_eq!(pending.source, FriendSource::FRIEND_SOURCE_PROFILE);
 
     // Realtime push, domain event and a notification for Bob.
@@ -38,7 +38,7 @@ async fn a_request_notifies_the_recipient_and_is_idempotent() {
     let notices = ctx.notifications_for(bob.id, "social.friend_request").await;
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].data["actor_id"], serde_json::json!(alice.id));
-    assert_eq!(notices[0].data["body"]["ja"], "ありすさんから友達リクエストが届いたよ!");
+    assert_eq!(notices[0].data["body"]["ja"], "ありすさんからともだちリクエストが届いたよ！");
 
     // Asking again returns the same request and tells nobody.
     let again = ctx.request(&alice, &bob).await;

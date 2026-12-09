@@ -249,7 +249,7 @@ async fn votes_cast_together_are_each_counted_once() {
     let general = ctx.general(&owner, &community).await;
     let request = CreateThreadRequest {
         channel_id: general.id.clone(),
-        title: "どれにする?".into(),
+        title: "どれにする？".into(),
         poll: PollInput { options: vec!["a".into(), "b".into(), "c".into()], ..Default::default() }.into(),
         ..Default::default()
     };

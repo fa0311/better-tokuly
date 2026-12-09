@@ -553,13 +553,13 @@ x
     #[test]
     fn webvtt_is_normalized() {
         let source = "\u{feff}WEBVTT - made by hand\r\n\r\nNOTE a comment\r\nover two lines\r\n\r\nSTYLE\r\n::cue { color: red }\r\n\r\n\
-                      intro\r\n00:05.000 --> 00:07.500 line:0 align:start\r\n<v とく>こんにちは!\r\n二行目\r\n\r\n\
+                      intro\r\n00:05.000 --> 00:07.500 line:0 align:start\r\n<v とく>こんにちは！\r\n二行目\r\n\r\n\
                       00:00:01.000 --> 00:00:02.000 bad{settings}\r\nfirst\r\n";
         let parsed = parse(source.as_bytes()).unwrap();
         assert_eq!(parsed.format, FORMAT_VTT);
         assert_eq!(
             parsed.to_vtt(),
-            "WEBVTT\n\n00:01.000 --> 00:02.000\nfirst\n\n00:05.000 --> 00:07.500 line:0 align:start\n<v とく>こんにちは!\n二行目\n"
+            "WEBVTT\n\n00:01.000 --> 00:02.000\nfirst\n\n00:05.000 --> 00:07.500 line:0 align:start\n<v とく>こんにちは！\n二行目\n"
         );
     }
 

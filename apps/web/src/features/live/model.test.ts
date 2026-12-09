@@ -32,12 +32,12 @@ describe("clip range", () => {
 describe("alert text", () => {
   it("fills the placeholders", () => {
     expect(
-      fillAlertTemplate("{name} が {coins} コイン! {message} ({count})", {
+      fillAlertTemplate("{name} が {coins} コイン！ {message} ({count})", {
         name: "ミナ",
         coins: "500",
         message: "がんばれ",
         count: "3",
       }),
-    ).toBe("ミナ が 500 コイン! がんばれ (3)");
+    ).toBe("ミナ が 500 コイン！ がんばれ (3)");
   });
 });

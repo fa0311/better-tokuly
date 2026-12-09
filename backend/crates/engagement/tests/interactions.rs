@@ -97,7 +97,7 @@ async fn one_reaction_per_user_moves_the_counters() {
     let notices = ctx.notifications(owner.id, "engagement.like").await;
     let from_bob: Vec<_> = notices.iter().filter(|notice| notice["actor_id"] == serde_json::json!(bob.id)).collect();
     assert_eq!(from_bob.len(), 1);
-    assert_eq!(from_bob[0]["title"]["ja"], "Bobがいいねしたよ!");
+    assert_eq!(from_bob[0]["title"]["ja"], "Bobがいいねしたよ！");
     assert_eq!(from_bob[0]["body"]["ja"], "夏の思い出");
     assert_eq!(from_bob[0]["collapse_key"], format!("engagement.like:5:{}", video.id));
     let from_carol: Vec<_> =

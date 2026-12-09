@@ -52,8 +52,8 @@ pub(crate) fn started(recipient: Uuid, host: &UserSummary, space: &SpaceRow) -> 
     let request = NotificationRequest::new(
         recipient,
         KIND_STARTED,
-        Localized::new(format!("{name}がルームを始めたよ!"), format!("{name} started a room")),
-        Localized::new(format!("「{}」をのぞいてみよう!", space.title), format!("“{}” — drop in!", space.title)),
+        Localized::new(format!("{name}がルームを始めたよ！"), format!("{name} started a room")),
+        Localized::new(format!("「{}」をのぞいてみよう！", space.title), format!("“{}” — drop in!", space.title)),
         space_path(space.id),
     )
     .actor(space.host_id)
@@ -67,9 +67,9 @@ pub(crate) fn reminder(recipient: Uuid, host: &UserSummary, space: &SpaceRow) ->
     let request = NotificationRequest::new(
         recipient,
         KIND_REMINDER,
-        Localized::new("ルームが始まったよ!", "The room is starting!"),
+        Localized::new("ルームが始まったよ！", "The room is starting!"),
         Localized::new(
-            format!("{name}の「{}」が今スタート!", space.title),
+            format!("{name}の「{}」が今スタート！", space.title),
             format!("{name}'s “{}” just went live", space.title),
         ),
         space_path(space.id),
@@ -84,8 +84,8 @@ pub(crate) fn time_to_start(space: &SpaceRow) -> NotificationRequest {
     let request = NotificationRequest::new(
         space.host_id,
         KIND_REMINDER,
-        Localized::new("ルームの時間だよ!", "It's time for your room!"),
-        Localized::new(format!("「{}」を始めよう!", space.title), format!("Start “{}” now", space.title)),
+        Localized::new("ルームの時間だよ！", "It's time for your room!"),
+        Localized::new(format!("「{}」を始めよう！", space.title), format!("Start “{}” now", space.title)),
         space_path(space.id),
     )
     .collapse(format!("spaces:nudge:{}", space.id));
@@ -103,7 +103,7 @@ pub(crate) fn room_invitation(
     let request = NotificationRequest::new(
         recipient,
         KIND_INVITED,
-        Localized::new(format!("{name}がルームに招待したよ!"), format!("{name} invited you to a room")),
+        Localized::new(format!("{name}がルームに招待したよ！"), format!("{name} invited you to a room")),
         Localized::new(format!("「{}」", space.title), format!("“{}”", space.title)),
         space_path(space.id),
     )
@@ -124,8 +124,8 @@ pub(crate) fn hangout_invitation(
     NotificationRequest::new(
         recipient,
         KIND_INVITED,
-        Localized::new(format!("{name}がたまり場に招待したよ!"), format!("{name} invited you to a hangout")),
-        Localized::new(format!("「{label}」に参加しよう!"), format!("Join “{label}”")),
+        Localized::new(format!("{name}がたまり場に招待したよ！"), format!("{name} invited you to a hangout")),
+        Localized::new(format!("「{label}」に参加しよう！"), format!("Join “{label}”")),
         hangout_path(hangout.id),
     )
     .actor(inviter_id)
@@ -145,8 +145,8 @@ pub(crate) fn hangout_joined(
     NotificationRequest::new(
         recipient,
         KIND_HANGOUT_JOINED,
-        Localized::new(format!("{name}がたまり場にいるよ!"), format!("{name} is in the hangout")),
-        Localized::new(format!("「{label}」で話そう!"), format!("Come talk in “{label}”")),
+        Localized::new(format!("{name}がたまり場にいるよ！"), format!("{name} is in the hangout")),
+        Localized::new(format!("「{label}」で話そう！"), format!("Come talk in “{label}”")),
         hangout_path(hangout.id),
     )
     .actor(who_id)
@@ -160,7 +160,7 @@ pub(crate) fn started_activity(space: &SpaceRow) -> ActivityEntry {
         space.host_id,
         ACTIVITY_STARTED,
         ActivityAudience::Public,
-        Localized::new(format!("ルーム「{}」を始めたよ!", space.title), format!("Started a room: “{}”", space.title)),
+        Localized::new(format!("ルーム「{}」を始めたよ！", space.title), format!("Started a room: “{}”", space.title)),
     )
     .subject(SubjectType::SUBJECT_TYPE_SPACE, space.id)
     .path(space_path(space.id))
@@ -244,7 +244,7 @@ mod tests {
         let recipient = new_id();
         let started = started(recipient, &user("たろう"), &space);
         assert_eq!(started.kind, "spaces.started");
-        assert_eq!(started.title.ja, "たろうがルームを始めたよ!");
+        assert_eq!(started.title.ja, "たろうがルームを始めたよ！");
         assert_eq!(started.body.en, "“放課後トーク” — drop in!");
         assert_eq!(started.actor_id, Some(space.host_id));
         assert_eq!(started.path, format!("/spaces/{}", space.id));
@@ -285,8 +285,8 @@ mod tests {
         let who = new_id();
         let joined = hangout_joined(new_id(), &user("はなこ"), who, &hangout);
         assert_eq!(joined.kind, "spaces.hangout_joined");
-        assert_eq!(joined.title.ja, "はなこがたまり場にいるよ!");
-        assert_eq!(joined.body.ja, "「🛋️ いつメン」で話そう!");
+        assert_eq!(joined.title.ja, "はなこがたまり場にいるよ！");
+        assert_eq!(joined.body.ja, "「🛋️ いつメン」で話そう！");
         assert_eq!(joined.collapse_key.as_deref(), Some(format!("spaces:hangout:{}", hangout.id).as_str()));
         assert_eq!(joined.path, format!("/hangouts/{}", hangout.id));
         let invited = hangout_invitation(new_id(), &user("はなこ"), who, &hangout);

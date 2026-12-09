@@ -37,10 +37,10 @@ async fn notes_and_stories_resolve_as_subjects_for_those_who_may_see_them() {
     let note_type = SubjectType::SUBJECT_TYPE_NOTE;
 
     let image = ctx.note_image(&alice).await;
-    let public = ctx.post_with(&alice, "見て見て!\nこれすごい", |r| r.asset_ids = vec![image]).await;
+    let public = ctx.post_with(&alice, "見て見て！\nこれすごい", |r| r.asset_ids = vec![image]).await;
     let info = subjects.resolve(note_type, &public.id, None).await.unwrap();
     assert_eq!((info.id, info.owner_id), (id(&public.id), alice.id));
-    assert_eq!(info.title, "見て見て! これすごい");
+    assert_eq!(info.title, "見て見て！ これすごい");
     assert_eq!(info.path, format!("/notes/{}", public.id));
     assert!(info.image_url.is_some() && info.interactions_enabled);
 

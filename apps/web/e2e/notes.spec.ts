@@ -131,10 +131,10 @@ test("the rules are agreed to before the first note, which then lands in the tim
   await dialog.getByRole("button", { name: "同意してはじめる" }).click();
 
   const text = `e2e はじめてのノート ${tag()}`;
-  await composer(page).getByRole("textbox", { name: "今何してる?" }).fill(text);
+  await composer(page).getByRole("textbox", { name: "今何してる？" }).fill(text);
   await dialog.getByRole("button", { name: "ノートする" }).click();
 
-  await expect(page.getByText("ノートしたよ!", { exact: true })).toBeVisible();
+  await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
   await expect(card(page, text)).toBeVisible();
   const rules = await rpc<{ agreed?: boolean }>(request, `${NOTES}/GetNoteRules`, {}, me);
   expect(rules.agreed).toBe(true);
@@ -310,7 +310,7 @@ test("the home tab mixes notes with what else friends did", async ({ page, me, r
   await expect(feed.locator('[data-testid="note"]', { hasText: text })).toBeVisible();
   // Not a note: the two becoming friends, as a compact card that leads to the profile.
   await expect(
-    feed.locator('[data-testid="feed-card"]', { hasText: "友達になったよ" }).first(),
+    feed.locator('[data-testid="feed-card"]', { hasText: "ともだちになったよ" }).first(),
   ).toBeVisible();
 
   // Everyone's public notes, and nothing but notes.
@@ -416,7 +416,7 @@ test("likes, renotes, quotes and replies move the counters, live for everyone lo
   const renote = action(focus, "リノート");
   await renote.click();
   await page.getByRole("menuitem", { name: "リノートする" }).click();
-  await expect(page.getByText("リノートしたよ!")).toBeVisible();
+  await expect(page.getByText("リノートしたよ！")).toBeVisible();
   await expect(renote).toHaveAttribute("aria-pressed", "true");
   await expect(renote).toHaveText("1");
   await renote.click();
@@ -430,7 +430,7 @@ test("likes, renotes, quotes and replies move the counters, live for everyone lo
   await expect(composer(page)).toContainText(text);
   await composer(page).getByRole("textbox").fill(quote);
   await page.getByRole("dialog").getByRole("button", { name: "ノートする" }).click();
-  await expect(page.getByText("ノートしたよ!", { exact: true })).toBeVisible();
+  await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "引用 1" }).click();
   const quoted = page.getByTestId("quotes").locator('[data-testid="note"]', { hasText: quote });
   await expect(quoted.getByTestId("quote")).toContainText(text);
@@ -439,7 +439,7 @@ test("likes, renotes, quotes and replies move the counters, live for everyone lo
   const reply = `e2e 返信だよ ${tag()}`;
   await page.getByTestId("reply-box").getByRole("textbox").fill(reply);
   await page.getByRole("button", { name: "返信を送る" }).click();
-  await expect(page.getByText("返信したよ!")).toBeVisible();
+  await expect(page.getByText("返信したよ！")).toBeVisible();
   await page.getByRole("tab", { name: "返信 1" }).click();
   await expect(
     page.getByTestId("replies").locator('[data-testid="note"]', { hasText: reply }),
@@ -515,9 +515,9 @@ test("a note carries a picture, which opens full screen", async ({
     timeout: 60_000,
   });
   const text = `e2e 写真つき ${tag()}`;
-  await composer(page).getByRole("textbox", { name: "今何してる?" }).fill(text);
+  await composer(page).getByRole("textbox", { name: "今何してる？" }).fill(text);
   await page.getByRole("dialog").getByRole("button", { name: "ノートする" }).click();
-  await expect(page.getByText("ノートしたよ!", { exact: true })).toBeVisible();
+  await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
 
   const posted = card(page, text);
   const open = posted.getByRole("button", { name: /写真を開く/ });
@@ -561,7 +561,7 @@ test("the composer completes hashtags and keeps an unfinished note as a draft", 
     page.getByRole("button", { name: "ノートを書く", exact: true }).last(),
   ).toBeVisible();
   await page.keyboard.press("n");
-  const field = composer(page).getByRole("textbox", { name: "今何してる?" });
+  const field = composer(page).getByRole("textbox", { name: "今何してる？" });
   await field.pressSequentially(`たべた #${prefix}`);
   const option = page.getByRole("option", { name: new RegExp(`#${hashtag}`) });
   await expect(option).toBeVisible();
@@ -572,11 +572,11 @@ test("the composer completes hashtags and keeps an unfinished note as a draft", 
   await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(page.getByText("下書きに保存したよ")).toBeVisible();
   await openComposer(page);
-  await expect(composer(page).getByRole("textbox", { name: "今何してる?" })).toHaveValue(
+  await expect(composer(page).getByRole("textbox", { name: "今何してる？" })).toHaveValue(
     `たべた #${hashtag} `,
   );
   await page.getByRole("button", { name: "すてる" }).click();
-  await expect(composer(page).getByRole("textbox", { name: "今何してる?" })).toHaveValue("");
+  await expect(composer(page).getByRole("textbox", { name: "今何してる？" })).toHaveValue("");
 });
 
 test("a note is pinned to the profile and its audience changed", async ({ page, me, request }) => {
@@ -588,7 +588,7 @@ test("a note is pinned to the profile and its audience changed", async ({ page, 
   await page.goto(`/u/${me.handle}`);
   await card(page, pinned).getByRole("button", { name: "メニュー" }).click();
   await page.getByRole("menuitem", { name: "プロフィールに固定" }).click();
-  await expect(page.getByText("プロフィールに固定したよ!")).toBeVisible();
+  await expect(page.getByText("プロフィールに固定したよ！")).toBeVisible();
   // The pinned note leads the profile, marked as such.
   await expect(page.getByTestId("note").first()).toContainText(pinned);
   await expect(page.getByTestId("note").first()).toContainText("固定されたノート");
@@ -767,7 +767,7 @@ test("a note is shared with followers, a circle or named people from the compose
     await choose(audience);
     await audience.getByRole("button", { name: "これでOK" }).click();
     await composer.getByRole("button", { name: "ノートする", exact: true }).click();
-    await expect(page.getByText("ノートしたよ!")).toBeVisible();
+    await expect(page.getByText("ノートしたよ！")).toBeVisible();
   };
 
   const forFollowers = `e2e フォロワー限定 ${tag()}`;
@@ -816,13 +816,13 @@ test("markup is rendered, and a poll is voted in and shows its result", async ({
   await page.goto("/notes?tab=home");
   await openComposer(page);
   await composer(page)
-    .getByRole("textbox", { name: "今何してる?" })
+    .getByRole("textbox", { name: "今何してる？" })
     .fill(`**太字${word}** と \`code\``);
   await composer(page).getByRole("button", { name: "アンケート" }).click();
   await composer(page).getByRole("textbox", { name: "選択肢1" }).fill("いぬ");
   await composer(page).getByRole("textbox", { name: "選択肢2" }).fill("ねこ");
   await page.getByRole("dialog").getByRole("button", { name: "ノートする", exact: true }).click();
-  await expect(page.getByText("ノートしたよ!", { exact: true })).toBeVisible();
+  await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
   const posted = card(page, `太字${word}`).first();
   await expect(posted.locator("strong", { hasText: `太字${word}` })).toBeVisible();
   await expect(posted.locator("code", { hasText: "code" })).toBeVisible();
@@ -835,7 +835,7 @@ test("markup is rendered, and a poll is voted in and shows its result", async ({
   await other.goto("/notes?tab=home");
   const theirs = card(other, `太字${word}`).first();
   await theirs.getByTestId("poll").getByRole("button", { name: "ねこ" }).click();
-  await expect(other.getByText("投票したよ!")).toBeVisible();
+  await expect(other.getByText("投票したよ！")).toBeVisible();
   await expect(theirs.getByTestId("poll")).toContainText("100%");
   await expect(theirs.getByTestId("poll")).toContainText("1人が投票");
   await other.context().close();
@@ -864,7 +864,7 @@ test("a note is edited from its menu and keeps its history", async ({ page, me, 
   const second = `${first} (直した)`;
   await dialog.getByRole("textbox").fill(second);
   await dialog.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("編集したよ!")).toBeVisible();
+  await expect(page.getByText("編集したよ！")).toBeVisible();
   const edited = card(page, "(直した)");
   await expect(edited).toContainText("編集済み");
   await edited.getByRole("button", { name: "メニュー" }).click();
@@ -881,21 +881,21 @@ test("a scheduled note waits in the drafts and can be posted now", async ({
   const text = `e2e 予約のノート ${tag()}`;
   await page.goto("/notes?tab=home");
   await openComposer(page);
-  await composer(page).getByRole("textbox", { name: "今何してる?" }).fill(text);
+  await composer(page).getByRole("textbox", { name: "今何してる？" }).fill(text);
   await composer(page).getByRole("button", { name: "予約投稿" }).click();
   const tomorrow = new Date(Date.now() + 86_400_000 - new Date().getTimezoneOffset() * 60_000)
     .toISOString()
     .slice(0, 16);
   await composer(page).locator('input[type="datetime-local"]').fill(tomorrow);
   await page.getByRole("dialog").getByRole("button", { name: "予約する" }).click();
-  await expect(page.getByText("予約したよ!")).toBeVisible();
+  await expect(page.getByText("予約したよ！")).toBeVisible();
 
   await page.goto("/notes/drafts");
   await page.getByRole("tab", { name: "予約" }).click();
   const row = page.getByTestId("draft").filter({ hasText: text });
   await expect(row).toContainText("投稿予定");
   await row.getByRole("button", { name: "投稿する" }).click();
-  await expect(page.getByText("ノートしたよ!", { exact: true })).toBeVisible();
+  await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
   await page.goto(`/u/${me.handle}`);
   await expect(card(page, text)).toBeVisible();
 });

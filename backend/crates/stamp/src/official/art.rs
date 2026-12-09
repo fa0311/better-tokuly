@@ -418,9 +418,9 @@ fn moods(resting_mouth: Mouth) -> Vec<Mood> {
 
 /// Display names of the moods, per character.
 const MARU_NAMES: [&str; 8] =
-    ["にこにこ", "わーい!", "だいすき", "えーん", "ぷんぷん", "びっくり!", "おやすみ", "おっけー!"];
+    ["にこにこ", "わーい！", "だいすき", "えーん", "ぷんぷん", "びっくり！", "おやすみ", "おっけー！"];
 const NYANKO_NAMES: [&str; 8] =
-    ["にゃー", "にゃはは", "すきにゃ", "しょんぼり", "ぷんすか", "にゃっ!?", "ねむねむ", "おっけーにゃ"];
+    ["にゃー", "にゃはは", "すきにゃ", "しょんぼり", "ぷんすか", "にゃっ！？", "ねむねむ", "おっけーにゃ"];
 
 fn stamps(resting_mouth: Mouth, names: [&'static str; 8], draw: fn(&Look) -> (Scene, Color)) -> Vec<StampDesign> {
     moods(resting_mouth)
@@ -439,14 +439,14 @@ pub fn packs() -> Vec<PackDesign> {
         PackDesign {
             key: "maru-moods",
             name: "まるのきもち",
-            description: "まるい顔の「まる」が、きょうの気分を伝えるよ!毎日の会話にどうぞ。",
+            description: "まるい顔の「まる」が、きょうの気分を伝えるよ！毎日の会話にどうぞ。",
             tags: &["公式", "かわいい", "きもち", "まる"],
             stamps: stamps(Mouth::Smile, MARU_NAMES, maru),
         },
         PackDesign {
             key: "nyanko-moods",
             name: "にゃんこのきもち",
-            description: "のんびり屋の「にゃんこ」のスタンプ。うれしい時も、ねむい時も、にゃー!",
+            description: "のんびり屋の「にゃんこ」のスタンプ。うれしい時も、ねむい時も、にゃー！",
             tags: &["公式", "かわいい", "ねこ", "きもち"],
             stamps: stamps(Mouth::Kitty, NYANKO_NAMES, nyanko),
         },

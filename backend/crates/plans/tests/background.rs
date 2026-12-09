@@ -69,7 +69,7 @@ async fn reminders_go_out_the_day_before_and_shortly_before() {
     for reminded in [mika, yui, sota] {
         let notices = ctx.notifications_for(reminded.id, "plans.reminder").await;
         assert_eq!(notices.len(), 1, "{}", reminded.handle);
-        assert_eq!(notices[0].data["title"]["ja"], serde_json::json!("明日は「🎆 花火」!"));
+        assert_eq!(notices[0].data["title"]["ja"], serde_json::json!("明日は「🎆 花火」！"));
         assert_eq!(notices[0].data["collapse_key"], serde_json::json!(format!("plans.reminder:{}", plan.id)));
         assert_eq!(notices[0].data["subject"], serde_json::json!([SubjectType::SUBJECT_TYPE_PLAN as i32, plan.id]));
     }
@@ -83,8 +83,8 @@ async fn reminders_go_out_the_day_before_and_shortly_before() {
     assert_eq!(ctx.make_due("UPDATE plans SET sort_at = now() + interval '60 minutes', before_due_at = now() - interval '1 second' WHERE id = $1", &[plan_id]).await.soon_reminders, 1);
     let notices = ctx.notifications_for(sota.id, "plans.reminder").await;
     assert_eq!(notices.len(), 2);
-    assert_eq!(notices[1].data["title"]["ja"], serde_json::json!("もうすぐ「🎆 花火」!"));
-    assert_eq!(notices[1].data["body"]["ja"], serde_json::json!("あと1時間で始まるよ! 場所:河川敷"));
+    assert_eq!(notices[1].data["title"]["ja"], serde_json::json!("もうすぐ「🎆 花火」！"));
+    assert_eq!(notices[1].data["body"]["ja"], serde_json::json!("あと1時間で始まるよ！ 場所:河川敷"));
 
     // Changing the time schedules both again.
     let moved = UpdatePlanRequest {
@@ -261,7 +261,7 @@ async fn polls_remind_the_quiet_ones_and_close_at_their_deadline() {
     );
     let reminded = ctx.notifications_for(sota.id, "plans.poll_reminder").await;
     assert_eq!(reminded.len(), 1);
-    assert_eq!(reminded[0].data["title"]["ja"], serde_json::json!("日程調整の回答がまだだよ!"));
+    assert_eq!(reminded[0].data["title"]["ja"], serde_json::json!("日程調整の回答がまだだよ！"));
     assert_eq!(reminded[0].data["path"], serde_json::json!(format!("/plans/polls/{}", poll.short_id)));
     for quiet in [yui, mika] {
         assert!(ctx.notifications_for(quiet.id, "plans.poll_reminder").await.is_empty());
@@ -283,7 +283,7 @@ async fn polls_remind_the_quiet_ones_and_close_at_their_deadline() {
     );
     let told = ctx.notifications_for(mika.id, "plans.poll_closed").await;
     assert_eq!(told.len(), 1);
-    assert_eq!(told[0].data["body"]["ja"], serde_json::json!("「忘年会」日程を決めよう!"));
+    assert_eq!(told[0].data["body"]["ja"], serde_json::json!("「忘年会」日程を決めよう！"));
     let late = AnswerPollRequest { poll_id: poll.id.clone(), ..Default::default() };
     assert_eq!(ctx.refusal(POLLS, "AnswerPoll", sota, &late).await, "POLL_NOT_OPEN");
 
@@ -863,7 +863,7 @@ async fn the_export_holds_what_the_domain_knows_about_a_user() {
         .create_poll(
             mika,
             CreatePollRequest {
-                title: "いつ?".into(),
+                title: "いつ？".into(),
                 slots: vec![day],
                 invitee_ids: ids(&[yui]),
                 ..Default::default()

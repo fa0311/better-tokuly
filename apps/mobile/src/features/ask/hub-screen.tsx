@@ -4,6 +4,7 @@ import { askKeys } from "@tokuly/core/ask";
 import { type Href, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
@@ -91,7 +92,14 @@ export function HubScreen() {
                 onChange={(next) => void setOpen(next)}
               />
             </View>
-            <ShareBoxButton block />
+            {/* A closed box is not shared: nobody could ask it anything. */}
+            {isOpen ? (
+              <ShareBoxButton block />
+            ) : (
+              <Button testID="ask-start" block onPress={() => void setOpen(true)}>
+                {t("hub.startTaking")}
+              </Button>
+            )}
           </>
         )}
       </Card>

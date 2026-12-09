@@ -39,14 +39,14 @@ async fn a_gift_moves_coins_once_and_shows_up_highlighted() {
     let fee = i64::from(ctx.wallet.platform_fee_percent());
     let mut topic = ctx.app.listen_topic(&stream.realtime_topic).await;
 
-    let sent = ctx.gift(&bob, &stream, 500, " がんばれ! ", "gift-key-0001").await.unwrap();
+    let sent = ctx.gift(&bob, &stream, 500, " がんばれ！ ", "gift-key-0001").await.unwrap();
     let gift = sent.gift.as_option().unwrap();
-    assert_eq!((gift.coins, gift.tier, gift.message.as_str()), (500, 5, "がんばれ!"));
+    assert_eq!((gift.coins, gift.tier, gift.message.as_str()), (500, 5, "がんばれ！"));
     assert_eq!(gift.sender.as_option().unwrap().id, bob.id.to_string());
     assert_eq!(gift.net_coins, 0, "what the streamer nets is the streamer's business");
     assert_eq!(sent.balance, 500);
     let line = sent.message.as_option().unwrap();
-    assert_eq!((line.kind, line.text.as_str()), (ChatMessageKind::CHAT_MESSAGE_KIND_GIFT.into(), "がんばれ!"));
+    assert_eq!((line.kind, line.text.as_str()), (ChatMessageKind::CHAT_MESSAGE_KIND_GIFT.into(), "がんばれ！"));
     let carried = line.gift.as_option().unwrap();
     assert_eq!((carried.coins, carried.tier, carried.gift_id.as_str()), (500, 5, gift.id.as_str()));
     assert!(carried.highlighted_until.is_set());
@@ -102,7 +102,7 @@ async fn a_gift_moves_coins_once_and_shows_up_highlighted() {
     assert_eq!(ctx.app.events_by("live.gift.sent", bob.id).await.len(), 1);
 
     // The same key again: the same gift, nothing moves.
-    let again = ctx.gift(&bob, &stream, 500, "がんばれ!", "gift-key-0001").await.unwrap();
+    let again = ctx.gift(&bob, &stream, 500, "がんばれ！", "gift-key-0001").await.unwrap();
     assert_eq!(again.gift.as_option().unwrap().id, gift.id);
     assert_eq!(again.message.as_option().unwrap().id, line.id);
     assert_eq!(ctx.balance(&bob).await.0, 500);
@@ -554,19 +554,19 @@ async fn clips_follow_their_source_and_belong_to_their_creator() {
     let for_friends = video(&ctx, &alice, &channel, Visibility::VISIBILITY_FRIENDS).await;
     for user in [&carol, &alice] {
         assert_eq!(
-            ctx.reason(CLIPS, "CreateClip", Some(user), &cut(for_friends.short_id.clone(), "友達だけの", 0.0, 5.0))
+            ctx.reason(CLIPS, "CreateClip", Some(user), &cut(for_friends.short_id.clone(), "ともだちだけの", 0.0, 5.0))
                 .await,
             "CLIP_SOURCE_NOT_PUBLIC"
         );
     }
     let friends_stream = ctx
-        .on_air_with(&alice, &channel, "友達だけの配信", |r| {
+        .on_air_with(&alice, &channel, "ともだちだけの配信", |r| {
             r.visibility = Visibility::VISIBILITY_FRIENDS.into()
         })
         .await;
     let from_stream = CreateClipRequest {
         stream_id: card(&friends_stream).id.clone(),
-        title: "友達だけの".into(),
+        title: "ともだちだけの".into(),
         start_seconds: 0.0,
         duration_seconds: 5.0,
         ..Default::default()
@@ -749,7 +749,7 @@ async fn a_stream_is_clipped_while_on_air_within_its_dvr_window() {
         .unwrap();
     let cut = |stream_id: String, start: f64, duration: f64| CreateClipRequest {
         stream_id,
-        title: "いまの!".into(),
+        title: "いまの！".into(),
         start_seconds: start,
         duration_seconds: duration,
         ..Default::default()
@@ -929,7 +929,7 @@ async fn overlays_are_configured_by_the_owner_and_opened_with_their_token() {
     assert_eq!(ctx.reason(OVERLAYS, "GetOverlay", None, &open("not-a-token")).await, "OVERLAY_NOT_FOUND");
     assert!(!guards.may_subscribe(None, "overlay:not-a-token").await.unwrap());
     let stream = ctx.on_air(&alice, &channel, "オーバーレイの配信").await;
-    ctx.say(&bob, &stream, "うつってる?").await.unwrap();
+    ctx.say(&bob, &stream, "うつってる？").await.unwrap();
     let widget: GetOverlayResponse = ctx.call(OVERLAYS, "GetOverlay", None, &open(&chat_box.token)).await.unwrap();
     let shown = widget.overlay.as_option().unwrap();
     assert!(shown.token.is_empty() && shown.url.is_empty(), "the widget does not need its own secret back");
@@ -940,7 +940,7 @@ async fn overlays_are_configured_by_the_owner_and_opened_with_their_token() {
     // and travel in frames, the token is what opens the widget.
     assert!(widget.realtime_topic.starts_with("overlay:") && !widget.realtime_topic.contains(&chat_box.token));
     assert!(!guards.may_subscribe(None, &format!("overlay:{}", chat_box.token)).await.unwrap());
-    assert_eq!(widget.recent_messages.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), vec!["うつってる?"]);
+    assert_eq!(widget.recent_messages.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), vec!["うつってる？"]);
     assert!(guards.may_subscribe(None, &widget.realtime_topic).await.unwrap());
 
     // Each widget hears what concerns its kind.
@@ -984,7 +984,7 @@ async fn overlays_are_configured_by_the_owner_and_opened_with_their_token() {
             Some(&alice),
             &CreatePollRequest {
                 stream_id: card(&stream).id.clone(),
-                question: "どっち?".into(),
+                question: "どっち？".into(),
                 options: vec!["a".into(), "b".into()],
                 duration_seconds: 60,
                 ..Default::default()
@@ -997,9 +997,9 @@ async fn overlays_are_configured_by_the_owner_and_opened_with_their_token() {
         _ => None,
     })
     .await;
-    assert_eq!(poll.question, "どっち?");
+    assert_eq!(poll.question, "どっち？");
     let poll_widget: GetOverlayResponse = ctx.call(OVERLAYS, "GetOverlay", None, &open(&polls.token)).await.unwrap();
-    assert_eq!(poll_widget.poll.as_option().unwrap().question, "どっち?");
+    assert_eq!(poll_widget.poll.as_option().unwrap().question, "どっち？");
     let goal_widget: GetOverlayResponse = ctx.call(OVERLAYS, "GetOverlay", None, &open(&goal.token)).await.unwrap();
     assert_eq!(goal_widget.goal.as_option().unwrap().current, 300);
     // A gift that is not paid for yet is no progress.

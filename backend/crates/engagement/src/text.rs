@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn mentions_are_handles_after_an_at_sign() {
         assert_eq!(mention_handles("@Alice こんにちは @bob_2!"), ["alice", "bob_2"]);
-        assert_eq!(mention_handles("やあ＠carol、元気?"), ["carol"]);
+        assert_eq!(mention_handles("やあ＠carol、元気？"), ["carol"]);
         assert_eq!(mention_handles("@alice @ALICE @alice."), ["alice"]);
         assert_eq!(mention_handles("(@dave-x)"), ["dave-x"]);
     }
@@ -291,7 +291,7 @@ mod tests {
         ] {
             assert!(contains_link(text), "{text}");
         }
-        for text in ["version 1.2.3", "e.g. this", "おはよう。元気?", "3.com", "end of sentence.next", "a..com"]
+        for text in ["version 1.2.3", "e.g. this", "おはよう。元気？", "3.com", "end of sentence.next", "a..com"]
         {
             assert!(!contains_link(text), "{text}");
         }

@@ -90,7 +90,7 @@ async fn friends_in_the_same_spot_form_a_gathering_their_friends_can_see() {
     let notified = ctx.notifications_for(mio.id, "geo.gathering").await;
     assert_eq!(notified.len(), 1);
     let title = notified[0].data["title"]["ja"].as_str().unwrap();
-    assert!(title.contains("aoi") && title.contains("ren") && title.ends_with("集合中!"), "{title}");
+    assert!(title.contains("aoi") && title.contains("ren") && title.ends_with("集合中！"), "{title}");
     assert_eq!(notified[0].data["data"]["gathering_id"], gathering.id);
     // The two themselves see it too, without being notified about themselves.
     assert_eq!(

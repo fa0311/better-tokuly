@@ -120,7 +120,7 @@ describe("the import screen", () => {
     const written = servicesWith([completed]);
     await show(<ImportScreen />);
 
-    expect(await screen.findByText("新しく 1,234 マス・1か国・2都道府県を解放!")).toBeTruthy();
+    expect(await screen.findByText("新しく 1,234 マス・1か国・2都道府県を解放！")).toBeTruthy();
     expect(await screen.findByText("いつものカフェ")).toBeTruthy();
     fireEvent.press(screen.getByTestId("import-suggestion-accept"));
     await waitFor(() => expect(written.at(-1)?.name).toBe("create"));

@@ -12,7 +12,7 @@ describe("confirm()", () => {
     let answer: boolean | undefined;
     await act(async () => {
       void confirm({
-        title: "削除しますか?",
+        title: "削除しますか？",
         description: "もとに戻せません",
         confirmLabel: "削除する",
         danger: true,
@@ -21,12 +21,12 @@ describe("confirm()", () => {
         answer = yes;
       });
     });
-    expect(screen.getByText("削除しますか?")).toBeOnTheScreen();
+    expect(screen.getByText("削除しますか？")).toBeOnTheScreen();
     expect(screen.getByText("もとに戻せません")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("confirm-ok"));
     expect(answer).toBe(true);
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("削除しますか?")).toBeNull();
+    expect(screen.queryByText("削除しますか？")).toBeNull();
     expect(pendingConfirms()).toEqual([]);
   });
 
@@ -72,7 +72,7 @@ function Owned({ loading, onConfirm }: { loading?: boolean; onConfirm(): void })
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
-        title="退出しますか?"
+        title="退出しますか？"
         confirmLabel="退出する"
         loading={loading}
         onConfirm={onConfirm}

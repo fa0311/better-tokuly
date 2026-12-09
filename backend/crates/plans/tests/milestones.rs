@@ -67,8 +67,8 @@ async fn milestones_are_announced_to_each_on_their_own_day() {
     );
     let told = ctx.notifications_for(mika.id, "plans.milestone").await;
     assert_eq!(told.len(), 1);
-    assert_eq!(told[0].data["title"]["ja"], serde_json::json!("今日は100日記念日!"));
-    assert_eq!(told[0].data["body"]["ja"], serde_json::json!("Yuiさんと友達になって100日記念日! 🎉"));
+    assert_eq!(told[0].data["title"]["ja"], serde_json::json!("今日は100日記念日！"));
+    assert_eq!(told[0].data["body"]["ja"], serde_json::json!("Yuiさんとともだちになって100日記念日！ 🎉"));
     assert_eq!(
         (told[0].actor_id, told[0].data["data"]["milestone"].clone()),
         (Some(yui.id), serde_json::json!("d100"))
@@ -143,7 +143,7 @@ async fn milestones_are_announced_to_each_on_their_own_day() {
         assert_eq!(told.len(), 1);
         assert_eq!(
             told[0].data["body"]["ja"],
-            serde_json::json!(format!("{partner}さんと付き合って100日記念日! おめでとう 🎉"))
+            serde_json::json!(format!("{partner}さんと付き合って100日記念日！ おめでとう 🎉"))
         );
     }
 
@@ -165,7 +165,7 @@ async fn milestones_are_announced_to_each_on_their_own_day() {
     .await;
     let told = ctx.notifications_for(sota.id, "plans.milestone").await;
     assert_eq!(told.len(), 2);
-    assert_eq!(told[1].data["title"]["ja"], serde_json::json!("今日は200日記念日!"));
+    assert_eq!(told[1].data["title"]["ja"], serde_json::json!("今日は200日記念日！"));
 }
 
 #[tokio::test]
@@ -201,7 +201,7 @@ async fn a_countdown_is_announced_on_its_day() {
     let told = ctx.notifications_for(mika.id, "plans.countdown").await;
     assert_eq!(told.len(), 2);
     let titles: Vec<&str> = told.iter().map(|notice| notice.data["title"]["ja"].as_str().unwrap()).collect();
-    assert!(titles.contains(&"今日は「🎪 文化祭」!") && titles.contains(&"今日は「🎪 推しの誕生日」!"));
+    assert!(titles.contains(&"今日は「🎪 文化祭」！") && titles.contains(&"今日は「🎪 推しの誕生日」！"));
     // A one-off is done; a yearly one waits for next year.
     assert_eq!(
         count(&ctx, "SELECT count(*) FROM plan_countdowns WHERE id = $1 AND notify_due_at IS NULL", festival).await,

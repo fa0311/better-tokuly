@@ -30,8 +30,10 @@ Every feature, in every app and every domain, follows these.
 
 - **Parity.** Every feature of the original Tokuly is carried over. Look and implementation are free: this is a
   rebuild, not a clone.
-- **UI copy** is Japanese first, English second, in a casual, friendly, exclamatory voice (「友達と位置情報共有を
-  楽しもう!」).
+- **UI copy** is Japanese first, English second, in a casual, friendly, exclamatory voice (「ともだちと位置情報共有を
+  楽しもう！」). One word for friends, ともだち (never 友達), and the full-width ！ and ？ in Japanese sentences, so
+  screens read as written by one hand (`packages/i18n/src/copy.test.ts` checks the catalogues). A short label in a
+  narrow card is worded so that no single character is left alone on a line.
 - **Minors.** Accounts under 18 get privacy-protective defaults, decided from the age on the day the birthdate is
   given and stored, never recomputed: found and asked to be friends by friends of friends only, notes for followers,
   nearby discovery off. They may loosen them, but discovery and friend requests go no wider than friends of friends

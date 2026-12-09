@@ -483,9 +483,9 @@ impl EmojiAdminService for Emoji {
                     let notice = NotificationRequest::new(
                         user_id,
                         "emoji.trusted",
-                        Localized::new("認定絵文字クリエイターになったよ!", "You are now a trusted emoji creator!"),
+                        Localized::new("認定絵文字クリエイターになったよ！", "You are now a trusted emoji creator!"),
                         Localized::new(
-                            "これからは審査なしで絵文字を追加できるよ!",
+                            "これからは審査なしで絵文字を追加できるよ！",
                             "Your emoji now join the catalogue without review.",
                         ),
                         "/emoji/submissions",

@@ -1123,12 +1123,12 @@ impl Geo {
 /// The owner's notification when an import is done.
 fn completed_copy(row: &ImportRow) -> (Localized, Localized) {
     let cells = row.new_cell_count;
-    let title = Localized::new("インポートが終わったよ!", "Your import is done!");
+    let title = Localized::new("インポートが終わったよ！", "Your import is done!");
     let body = match (cells, row.new_country_count) {
         (0, _) => Localized::new("新しいマスはなかったよ。", "No new hexes this time."),
-        (cells, 0) => Localized::new(format!("新しく {cells} マスを解放!"), format!("{cells} new hexes uncovered!")),
+        (cells, 0) => Localized::new(format!("新しく {cells} マスを解放！"), format!("{cells} new hexes uncovered!")),
         (cells, countries) => Localized::new(
-            format!("新しく {cells} マス・{countries} か国を解放!"),
+            format!("新しく {cells} マス・{countries} か国を解放！"),
             format!("{cells} new hexes in {countries} new countries!"),
         ),
     };

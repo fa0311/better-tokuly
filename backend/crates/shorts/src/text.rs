@@ -86,7 +86,7 @@ pub fn parse(text: &str) -> Parsed {
         // A `#` glued to the end of a word (`C#`, `色#fff`) belongs to that word.
         let starts_hashtag = previous.is_none_or(|p| !is_word(p) && p != '/' && p != '&');
         // An `@` glued to Latin text is an address (`mail@example.com`).
-        // Japanese is written without spaces, so `友達の@taro` does mention someone.
+        // Japanese is written without spaces, so `ともだちの@taro` does mention someone.
         let starts_mention =
             previous.is_none_or(|p| !p.is_ascii_alphanumeric() && !matches!(p, '_' | '/' | '@' | '＠'));
         if matches!(c, '#' | '＃') && starts_hashtag {
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn length_counts_what_people_see() {
-        assert_eq!(char_count("踊ってみた!"), 6);
+        assert_eq!(char_count("踊ってみた！"), 6);
         assert_eq!(char_count("👨‍👩‍👧‍👦🇯🇵"), 2);
         assert!(fits(&"あ".repeat(500), MAX_CAPTION_CHARS));
         assert!(!fits(&"あ".repeat(501), MAX_CAPTION_CHARS));
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn mentions_need_a_plausible_handle_and_no_address_around_them() {
-        let parsed = parse("@Taro と友達の@hana_chan に感謝 mail@example.com @ab @someone@example.com");
+        let parsed = parse("@Taro とともだちの@hana_chan に感謝 mail@example.com @ab @someone@example.com");
         assert_eq!(parsed.handles, ["taro", "hana_chan"]);
         assert_eq!(parse("＠taro @taro").handles, ["taro"]);
     }

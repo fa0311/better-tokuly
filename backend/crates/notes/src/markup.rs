@@ -512,7 +512,7 @@ mod tests {
 
     #[test]
     fn plain_text_is_one_paragraph_with_its_line_breaks() {
-        assert_eq!(p("今何してる?"), "P(今何してる?)");
+        assert_eq!(p("今何してる？"), "P(今何してる？)");
         assert_eq!(p("一行目\n二行目"), "P(一行目⏎二行目)");
         assert_eq!(p("one\n\n\ntwo"), "P(one) P(two)");
         assert_eq!(p(""), "");
@@ -567,7 +567,7 @@ mod tests {
     fn mentions_hashtags_and_emoji_follow_the_text_rules() {
         assert_eq!(p("@taro_1 さん #春 :blobcat:"), "P({@taro_1} さん {#春|春} {:blobcat:})");
         assert_eq!(p("mail@example.com C#"), "P(mail@example.com C#)");
-        assert_eq!(p("友達の@hanako"), "P(友達の{@hanako})");
+        assert_eq!(p("ともだちの@hanako"), "P(ともだちの{@hanako})");
         assert_eq!(p("#ＡＢＣ"), "P({#abc|ＡＢＣ})");
         assert_eq!(
             p("10:30:00"),
@@ -579,7 +579,7 @@ mod tests {
 
     #[test]
     fn effects_are_the_safe_set_only() {
-        assert_eq!(p("$[tada やった!]"), "P($[1 やった!])");
+        assert_eq!(p("$[tada やった！]"), "P($[1 やった！])");
         assert_eq!(p("$[x2 $[rainbow 大きい]]"), "P($[9 $[7 大きい]])");
         assert_eq!(p("$[position.x=100 ずれる]"), "P($[position.x=100 ずれる])");
         assert_eq!(p("$[blur 見えない]"), "P($[blur 見えない])");

@@ -494,9 +494,9 @@ async fn day_memos_keep_text_and_photos() {
     };
 
     let set: SetDayMemoResponse =
-        ctx.history("SetDayMemo", &aoi, &memo("  渋谷でラーメン食べた!  ", &[photo.id])).await.unwrap();
+        ctx.history("SetDayMemo", &aoi, &memo("  渋谷でラーメン食べた！  ", &[photo.id])).await.unwrap();
     let stored = set.memo.as_option().unwrap();
-    assert_eq!(stored.text, "渋谷でラーメン食べた!");
+    assert_eq!(stored.text, "渋谷でラーメン食べた！");
     assert_eq!(stored.photos.len(), 1);
     assert_eq!(stored.photos[0].asset_id, photo.id.to_string());
     assert!(stored.updated_at.as_option().is_some());
@@ -509,7 +509,7 @@ async fn day_memos_keep_text_and_photos() {
         .history("GetDay", &aoi, &GetDayRequest { date: date.clone(), time_zone: zone.clone(), ..Default::default() })
         .await
         .unwrap();
-    assert_eq!(day.memo.as_option().unwrap().text, "渋谷でラーメン食べた!");
+    assert_eq!(day.memo.as_option().unwrap().text, "渋谷でラーメン食べた！");
     let summary = day.summary.as_option().unwrap();
     assert!(summary.has_memo);
     assert_eq!(summary.thumbnail.as_option().unwrap().asset_id, photo.id.to_string());

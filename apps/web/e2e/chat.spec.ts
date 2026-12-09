@@ -1002,7 +1002,7 @@ test("a map whose code cannot load says so in the dialog, and shows once the dev
   await page.getByRole("menuitem", { name: "位置情報" }).click();
   const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByText("うまく読み込めなかった… つながったらもう一度ためしてね!"),
+    dialog.getByText("うまく読み込めなかった… つながったらもう一度ためしてね！"),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
 

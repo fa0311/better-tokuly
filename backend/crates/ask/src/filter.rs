@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn separators_between_characters_do_not_hide_a_word() {
         assert!(held(&["死ね"], "死 ね"));
-        assert!(held(&["死ね"], "死・ね!!"));
+        assert!(held(&["死ね"], "死・ね！！"));
         assert!(held(&["死ね"], "死🔥ね"));
     }
 
@@ -144,11 +144,11 @@ mod tests {
             assert!(filter.matches(&prepare(abusive)), "{abusive}");
         }
         for fine in [
-            "好きな食べ物は?",
-            "部活なにやってる?",
+            "好きな食べ物は？",
+            "部活なにやってる？",
             "What's your favourite subject?",
-            "テスト勉強してる?",
-            "今日の放課後ひま?",
+            "テスト勉強してる？",
+            "今日の放課後ひま？",
         ] {
             assert!(!filter.matches(&prepare(fine)), "{fine}");
         }

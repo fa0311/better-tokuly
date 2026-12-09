@@ -150,7 +150,7 @@ test.describe("mini apps", () => {
       {
         conversationId,
         clientId: crypto.randomUUID(),
-        text: `みんなで割り勘しよ!\n${new URL(baseURL ?? "").origin}/miniapps/${appId}`,
+        text: `みんなで割り勘しよ！\n${new URL(baseURL ?? "").origin}/miniapps/${appId}`,
       },
       yui,
     );
@@ -163,12 +163,12 @@ test.describe("mini apps", () => {
 
     // The sample asks who the person is as it starts: once, and only for what it declared.
     const consent = page.getByRole("dialog");
-    await expect(consent).toContainText("「割り勘」に許可する?");
+    await expect(consent).toContainText("「割り勘」に許可する？");
     await expect(consent.getByTestId("mini-app-scopes")).toContainText("表示名とアイコン");
     await page.screenshot({ path: testInfo.outputPath("consent.png") });
     await consent.getByRole("button", { name: "許可する" }).click();
     const frame = frameOf(page);
-    await expect(frame.locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん!`);
+    await expect(frame.locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん！`);
     // Where a card would go is held back for now (see the share sheet below).
     let nameConversation: () => void = () => undefined;
     const conversationNamed = new Promise<void>((resolve) => {
@@ -179,15 +179,15 @@ test.describe("mini apps", () => {
       await route.continue();
     });
     await page.reload();
-    await expect(frameOf(page).locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん!`);
+    await expect(frameOf(page).locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん！`);
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     // Friends: only the ones the person picks.
-    await frameOf(page).getByRole("button", { name: "友達をえらぶ" }).click();
+    await frameOf(page).getByRole("button", { name: "ともだちをえらぶ" }).click();
     const picker = page.getByRole("dialog");
-    await expect(picker).toContainText("友達をえらぼう");
+    await expect(picker).toContainText("ともだちをえらぼう");
     const kidRow = picker.getByRole("button", { name: /kid/ });
-    await expect(kidRow).toContainText("この友達はミニアプリにわたせないよ");
+    await expect(kidRow).toContainText("このともだちはミニアプリにわたせないよ");
     await expect(kidRow).toBeDisabled();
     await picker.getByRole("button", { name: /yui/ }).click();
     await page.screenshot({ path: testInfo.outputPath("picker.png") });
@@ -226,11 +226,11 @@ test.describe("mini apps", () => {
     await expect(share).toContainText("「割り勘」がこのカードを「yui」に送ろうとしています。");
     await page.screenshot({ path: testInfo.outputPath("share.png") });
     await share.getByRole("button", { name: "送る" }).click();
-    await expect(frameOf(page).locator("#status")).toHaveText("チャットに送ったよ!");
+    await expect(frameOf(page).locator("#status")).toHaveText("チャットに送ったよ！");
     // A page the frame navigates to still finds Tokuly (no referrer there).
     await frameOf(page).getByRole("link", { name: "最初からやりなおす" }).click();
     await expect(frameOf(page).locator("#total")).toHaveValue("12000");
-    await expect(frameOf(page).locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん!`);
+    await expect(frameOf(page).locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん！`);
     await expect
       .poll(async () => {
         const { messages = [] } = await rpc<{ messages?: { text: string }[] }>(
@@ -284,7 +284,7 @@ test.describe("mini apps", () => {
     await expect(consent).toBeVisible();
     await expect(frameOf(page).locator("#status")).toHaveText("");
     grantGoes();
-    await expect(frameOf(page).locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん!`);
+    await expect(frameOf(page).locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん！`);
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     // The first send reaches the server, but its answer is lost; the second is the same message.
@@ -302,7 +302,7 @@ test.describe("mini apps", () => {
     await expect.poll(() => sends).toBe(1);
     await expect(share).toBeVisible();
     await send.click();
-    await expect(frameOf(page).locator("#status")).toHaveText("チャットに送ったよ!");
+    await expect(frameOf(page).locator("#status")).toHaveText("チャットに送ったよ！");
     const { messages = [] } = await rpc<{ messages?: { text: string }[] }>(
       request,
       `${MESSAGES}/ListMessages`,

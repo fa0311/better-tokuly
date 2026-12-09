@@ -765,7 +765,7 @@ export default {
       realtime: "リアルタイム",
       identity: "アカウント",
       media: "メディア",
-      social: "友達・つながり",
+      social: "ともだち・つながり",
       geo: "位置情報・地図",
       stamp: "スタンプ",
       wallet: "コイン",

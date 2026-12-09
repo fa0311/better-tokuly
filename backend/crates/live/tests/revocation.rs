@@ -49,8 +49,8 @@ async fn a_stream_narrowed_to_friends_lets_the_others_go() {
     let streamer = ctx.app.user("streamer").await;
     let friend = ctx.app.user("friend").await;
     ctx.befriend(&streamer, &friend).await;
-    let channel = ctx.channel(&streamer, "友達だけ").await;
-    let stream = ctx.stream(&streamer, &channel, "あとで友達限定").await;
+    let channel = ctx.channel(&streamer, "ともだちだけ").await;
+    let stream = ctx.stream(&streamer, &channel, "あとでともだち限定").await;
     let topic = stream.realtime_topic.clone();
 
     let mut friends = gateway.client(Some(&friend.token)).await;

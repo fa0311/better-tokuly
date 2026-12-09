@@ -52,7 +52,7 @@ pub fn excerpt(text: &str, max: usize) -> String {
 ///
 /// An `@` glued to Latin text is an address (`mail@example.com`), and
 /// `@name@example.com` is an account on another service; neither is a
-/// mention. Japanese is written without spaces, so `友達の@taro` is one.
+/// mention. Japanese is written without spaces, so `ともだちの@taro` is one.
 pub fn mentioned_handles(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     let mut handles: Vec<String> = Vec::new();
@@ -171,7 +171,7 @@ mod tests {
     #[test]
     fn mentions_are_found_and_addresses_are_not() {
         assert_eq!(mentioned_handles("@Taro と @hanako-1 へ"), vec!["taro", "hanako-1"]);
-        assert_eq!(mentioned_handles("友達の@taro、＠jiro"), vec!["taro", "jiro"]);
+        assert_eq!(mentioned_handles("ともだちの@taro、＠jiro"), vec!["taro", "jiro"]);
         assert!(mentioned_handles("mail@example.com").is_empty());
         assert!(mentioned_handles("@name@example.com").is_empty());
         assert!(mentioned_handles("@ab @_abc").is_empty());

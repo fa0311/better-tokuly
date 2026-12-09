@@ -837,7 +837,7 @@ async fn staff_manage_the_question_bank() {
         ..Default::default()
     };
     let add = AddPollQuestionRequest {
-        text: text("給食をおいしそうに食べる人は?", "Who enjoys school lunch the most?").into(),
+        text: text("給食をおいしそうに食べる人は？", "Who enjoys school lunch the most?").into(),
         emoji: "🍛".into(),
         ..Default::default()
     };

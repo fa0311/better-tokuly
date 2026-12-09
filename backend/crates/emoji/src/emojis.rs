@@ -401,7 +401,7 @@ async fn joined_catalog(
         && let Some(author_id) = emoji.author_id
     {
         let summary = Localized::new(
-            format!("絵文字 {} を作ったよ!", emoji.shortcode()),
+            format!("絵文字 {} を作ったよ！", emoji.shortcode()),
             format!("made the emoji {}", emoji.shortcode()),
         );
         let mut entry = ActivityEntry::new(author_id, "emoji.added", ActivityAudience::Public, summary)
@@ -551,9 +551,9 @@ pub async fn approve(tx: &mut Tx<'_>, fx: &mut Effects, emoji: &EmojiRow, modera
         tx,
         &approved,
         "emoji.approved",
-        Localized::new("絵文字が承認されたよ!", "Your emoji was approved!"),
+        Localized::new("絵文字が承認されたよ！", "Your emoji was approved!"),
         Localized::new(
-            format!("{} がみんなに使えるようになったよ!", approved.shortcode()),
+            format!("{} がみんなに使えるようになったよ！", approved.shortcode()),
             format!("{} is now available to everyone.", approved.shortcode()),
         ),
         approved.path(),

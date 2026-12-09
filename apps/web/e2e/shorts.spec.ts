@@ -306,7 +306,7 @@ test("a creator posts a vertical video with a caption; a subscribed friend finds
   await befriend(request, me, friend);
   await rpc(request, `${CHANNELS}/Subscribe`, { channelId: channel.id }, friend);
   const tag = `bunkasai${suffix()}`;
-  const caption = `文化祭のダンス! ${suffix()}`;
+  const caption = `文化祭のダンス！ ${suffix()}`;
 
   await page.goto("/shorts/new");
   await page.getByTestId("short-file").setInputFiles(testVideo);
@@ -381,7 +381,7 @@ test("swiping goes to the next short; only the one on screen plays and at most t
 
   // After the last one, the feed says that this was all that is new.
   await next(page);
-  await expect(page.getByText("新しいショートは全部見たよ! ✨")).toBeVisible();
+  await expect(page.getByText("新しいショートは全部見たよ！ ✨")).toBeVisible();
   await expect.poll(async () => (await videos(page)).playing).toBe(0);
 
   // The sound switch is remembered.
@@ -421,7 +421,7 @@ test("a viewer likes with a double tap, saves and comments while the short keeps
 }) => {
   const { owner } = await makeCreator(request);
   const short = await makeShort(request, owner, `いいねしてね ${suffix()}`);
-  const text = `かわいい! ${suffix()}`;
+  const text = `かわいい！ ${suffix()}`;
 
   await page.goto(`/shorts/${short.shortId}`);
   await expectPlaying(page, short);
@@ -441,7 +441,7 @@ test("a viewer likes with a double tap, saves and comments while the short keeps
   // Saved: the count moves and the short is on the saved page.
   const save = slide.getByTestId("short-save");
   await save.click();
-  await expect(page.getByText("保存したよ! 🔖")).toBeVisible();
+  await expect(page.getByText("保存したよ！ 🔖")).toBeVisible();
   await expect(save).toHaveAttribute("aria-pressed", "true");
   await expect(save).toContainText("1");
 
@@ -491,7 +491,7 @@ test("“not interested” takes a short out of the feed, and undo brings it bac
   await page.getByRole("menuitem", { name: "興味なし" }).click();
   await expect(slideOf(page, newer)).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText("新しいショートは全部見たよ! ✨")).toBeVisible();
+  await expect(page.getByText("新しいショートは全部見たよ！ ✨")).toBeVisible();
   await page.getByRole("button", { name: "見たショートももう一度" }).click();
   await expectPlaying(page, older);
   await expect(slideOf(page, newer)).toHaveCount(0);
@@ -531,7 +531,7 @@ test("a hashtag page lists the short, and a short opened from it swipes on throu
 test("a short opened by its link starts on that short", async ({ page, me: _me, request }) => {
   const { owner, channel } = await makeCreator(request);
   await makeShort(request, owner, `まえ ${suffix()}`);
-  const wanted = await makeShort(request, owner, `これ! ${suffix()}`);
+  const wanted = await makeShort(request, owner, `これ！ ${suffix()}`);
   await makeShort(request, owner, `あと ${suffix()}`);
 
   await page.goto(`/shorts/${wanted.shortId}`);
@@ -612,15 +612,15 @@ test("the creator edits, pins and deletes a short; it shows on the channel and t
   await expect(row.getByTestId("my-short-status")).toHaveText("公開中");
   await row.getByRole("button", { name: "このショートの操作" }).click();
   await page.getByRole("menuitem", { name: "チャンネルに固定" }).click();
-  await expect(page.getByText("チャンネルに固定したよ! 📌")).toBeVisible();
+  await expect(page.getByText("チャンネルに固定したよ！ 📌")).toBeVisible();
 
   await row.getByRole("link", { name: "編集する" }).click();
-  await expect(page.getByTestId("edit-status")).toHaveText("公開中だよ!");
+  await expect(page.getByTestId("edit-status")).toHaveText("公開中だよ！");
   await page.getByLabel("キャプション").fill(edited);
   await page.getByRole("combobox", { name: "公開範囲" }).click();
   await page.getByRole("option", { name: /リンク限定/ }).click();
   await page.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("保存したよ!", { exact: true })).toBeVisible();
+  await expect(page.getByText("保存したよ！", { exact: true })).toBeVisible();
 
   // Unlisted shorts are not on the channel; public ones are, pinned first.
   await rpc(
@@ -712,7 +712,7 @@ test("after blocking a creator, their shorts are gone from the feed already load
   await page.goBack();
   await page.goBack();
   await expect(page).toHaveURL(/\/shorts\?tab=following$/);
-  await expect(page.getByText("新しいショートは全部見たよ! ✨")).toBeVisible();
+  await expect(page.getByText("新しいショートは全部見たよ！ ✨")).toBeVisible();
   await expect(slideOf(page, short)).toHaveCount(0);
 });
 
@@ -739,7 +739,7 @@ test("friends-only and private shorts stay out of reach of others, by link and i
 
   // Not in the following feed of a subscriber who is not a friend…
   await page.goto("/shorts?tab=following");
-  await expect(page.getByText("新しいショートは全部見たよ! ✨")).toBeVisible();
+  await expect(page.getByText("新しいショートは全部見たよ！ ✨")).toBeVisible();
   await page.getByRole("button", { name: "見たショートももう一度" }).click();
   await expect(page.getByText("まだショートがないよ")).toBeVisible();
   // …nor anywhere in their for-you feed.

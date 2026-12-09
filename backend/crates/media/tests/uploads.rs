@@ -614,7 +614,7 @@ async fn subtitles_and_lottie_stamps() {
     let h = start().await;
     let alice = h.app.user("alice").await;
 
-    let vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nこんにちは!\n".as_bytes().to_vec();
+    let vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nこんにちは！\n".as_bytes().to_vec();
     let subtitle = h.upload(&alice, AssetPurpose::ASSET_PURPOSE_SUBTITLE, "ja.vtt", "", vtt).await;
     assert_eq!((subtitle.status, subtitle.content_type.as_str()), (AssetStatus::ASSET_STATUS_READY.into(), "text/vtt"));
     let srt = b"1\r\n00:00:00,000 --> 00:00:02,000\r\nhello\r\n".to_vec();

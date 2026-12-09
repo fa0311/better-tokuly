@@ -113,7 +113,7 @@ describe("badges", () => {
     server();
     await show(<BadgesScreen />);
     expect((await screen.findByTestId("quest-badge-count")).props.children).toBe("2 / 3 こ");
-    expect(screen.getByText("ゲットするまでひみつ!")).toBeTruthy();
+    expect(screen.getByText("ゲットするまでひみつ！")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("badge-chatter_gold"));
     expect(router.push).toHaveBeenCalledWith("/quest/badges/chatter_gold");
   });

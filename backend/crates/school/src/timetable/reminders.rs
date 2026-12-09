@@ -49,7 +49,7 @@ fn notification(user_id: Uuid, calendar: &Calendar, class: &ResolvedClass) -> No
     NotificationRequest::new(
         user_id,
         KIND_CLASS_SOON,
-        Localized::new("もうすぐ授業!", "Class starts soon"),
+        Localized::new("もうすぐ授業！", "Class starts soon"),
         Localized::new(
             format!("{}限 {name}{room_ja} {starts}〜", class.period),
             format!("Period {}: {name} at {starts}{room_en}", class.period),
