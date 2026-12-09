@@ -1,5 +1,3 @@
-import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { Popover } from "@base-ui/react/popover";
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { emoji as emojiApi } from "@tokuly/api";
 import {
@@ -19,10 +17,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { useStandsOnBottom } from "#/lib/bottom-sheets";
+import { Popover } from "#/components/ui/popover";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
-import { useMediaQuery } from "#/lib/media-query";
+import { useWideScreen } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 import { useDeck, useRecentEmoji } from "./api";
 import { useCatalog } from "./catalog";
@@ -106,9 +104,7 @@ export function EmojiPicker({
 }: EmojiPickerProps) {
   const { t } = useTranslation("emoji");
   const [open, setOpenState] = useState(false);
-  const wide = useMediaQuery("(min-width: 640px)");
-  const popup = useRef<HTMLDivElement>(null);
-  const sheet = useStandsOnBottom(popup);
+  const wide = useWideScreen();
   const setOpen = (next: boolean) => {
     setOpenState(next);
     onOpenChange?.(next);
@@ -124,59 +120,21 @@ export function EmojiPicker({
       }}
     />
   );
-
-  if (wide) {
-    return (
-      <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger render={trigger} />
-        <Popover.Portal>
-          <Popover.Positioner
-            side={side}
-            align="center"
-            sideOffset={8}
-            collisionPadding={10}
-            className="z-50 outline-none"
-          >
-            <Popover.Popup
-              ref={popup}
-              aria-label={t("picker.title")}
-              data-testid="emoji-picker"
-              className={cn(
-                "sticker-lg flex h-[26rem] max-h-[var(--available-height)] w-[22.5rem] origin-[var(--transform-origin)] flex-col overflow-hidden rounded-[1.5rem] bg-surface outline-none",
-                "transition-[transform,opacity] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
-              )}
-            >
-              {panel}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-    );
-  }
   return (
-    <BaseDialog.Root open={open} onOpenChange={setOpen}>
-      <BaseDialog.Trigger render={trigger} />
-      <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-overlay transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-        <BaseDialog.Popup
-          ref={sheet}
-          // Focus goes to the sheet, not into its search box: that would raise the keyboard over the emoji.
-          initialFocus={popup}
-          data-testid="emoji-picker"
-          className={cn(
-            "sticker-lg fixed inset-x-0 bottom-0 z-50 flex h-[min(28rem,70dvh)] flex-col overflow-hidden rounded-t-[2rem] bg-surface pb-safe outline-none",
-            "transition-transform duration-300 ease-out-soft data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
-          )}
-        >
-          <BaseDialog.Title className="sr-only">{t("picker.title")}</BaseDialog.Title>
-          <span
-            aria-hidden
-            className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-surface-3"
-          />
-          {panel}
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger={trigger}
+      title={t("picker.title")}
+      side={side}
+      align="center"
+      focusPanel={!wide}
+      data-testid="emoji-picker"
+      className="h-[26rem] w-[22.5rem] rounded-[1.5rem]"
+      sheetClassName="h-[min(28rem,70dvh)]"
+    >
+      {panel}
+    </Popover>
   );
 }
 

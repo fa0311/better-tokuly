@@ -1,37 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./support";
+import { dragDown, expect, test } from "./support";
 
 // Every overlay closes by a tap outside it, Escape, its close control, the back button (without
 // leaving the page under it) and, as a sheet on a phone, by being dragged down
 // (`docs/develop/ui.md`, "Sheets, dialogs and menus").
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 640;
-
-/**
- * A finger dragging the element down from its top edge, slowly, by more than half its height
- * (or by `distance` pixels): what dismisses a sheet without relying on the speed of a flick.
- */
-export async function dragDown(page: Page, target: Locator, distance?: number): Promise<void> {
-  const box = await target.boundingBox();
-  if (!box) throw new Error("nothing to drag");
-  distance ??= Math.min(box.height * 0.6 + 20, (page.viewportSize()?.height ?? 800) - box.y - 20);
-  const x = box.x + box.width / 2;
-  const startY = box.y + 12;
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
-    cdp.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
-    });
-  await touch("touchStart", startY);
-  const steps = 12;
-  for (let step = 1; step <= steps; step++) {
-    await touch("touchMove", startY + (distance * step) / steps);
-    await page.waitForTimeout(16);
-  }
-  await touch("touchEnd", startY + distance);
-  await cdp.detach();
-}
 
 /** A tap on what is behind the overlay, near the top of the screen. */
 async function tapOutside(page: Page): Promise<void> {
@@ -134,4 +108,36 @@ test("a select closes by back without leaving the page", async ({ page, me: _ })
   await page.goBack();
   await expect(list).toBeHidden();
   await expect(page).toHaveURL(/\/settings\/account$/);
+});
+
+test("a picker closes by a tap outside, Escape, back and dragging down", async ({
+  page,
+  me: _,
+}) => {
+  await page.goto("/emoji/my-deck");
+  const picker = page.getByTestId("emoji-picker");
+  const open = async () => {
+    await page.getByRole("button", { name: "追加" }).click();
+    await expect(picker).toBeVisible();
+    await page.waitForTimeout(400);
+  };
+
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+
+  await open();
+  await tapOutside(page);
+  await expect(picker).toBeHidden();
+
+  if (isPhone(page)) {
+    await open();
+    await dragDown(page, picker);
+    await expect(picker).toBeHidden();
+  }
+
+  await open();
+  await page.goBack();
+  await expect(picker).toBeHidden();
+  await expect(page).toHaveURL(/\/emoji\/my-deck$/);
 });

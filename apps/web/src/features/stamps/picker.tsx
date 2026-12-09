@@ -1,5 +1,3 @@
-import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { Popover } from "@base-ui/react/popover";
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -8,9 +6,8 @@ import { stampKeys } from "@tokuly/core/stamps";
 import { Clock, Heart, Plus, Scissors, Store } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { useStandsOnBottom } from "#/lib/bottom-sheets";
+import { Popover } from "#/components/ui/popover";
 import { cn } from "#/lib/cn";
-import { useMediaQuery } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient, useLibrary, usePack } from "./api";
 import { PersonalStampMaker } from "./editor/stamp-maker";
@@ -44,10 +41,6 @@ export interface StampPickerProps {
 export function StampPicker({ onPick, trigger, keepOpen }: StampPickerProps) {
   const { t } = useTranslation("stamps");
   const [open, setOpen] = useState(false);
-  const wide = useMediaQuery("(min-width: 640px)");
-  // Focus goes to the panel, not into its search box: on a phone that would raise the keyboard over the stamps.
-  const popup = useRef<HTMLDivElement>(null);
-  const sheet = useStandsOnBottom(popup);
   const panel = open && (
     <PickerPanel
       onPick={(picked) => {
@@ -57,59 +50,22 @@ export function StampPicker({ onPick, trigger, keepOpen }: StampPickerProps) {
       onLeave={() => setOpen(false)}
     />
   );
-
-  if (wide) {
-    return (
-      <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger render={trigger} />
-        <Popover.Portal>
-          <Popover.Positioner
-            side="top"
-            align="end"
-            sideOffset={10}
-            collisionPadding={12}
-            className="z-50 outline-none"
-          >
-            <Popover.Popup
-              ref={popup}
-              initialFocus={popup}
-              aria-label={t("picker.title")}
-              data-testid="stamp-picker"
-              className={cn(
-                "sticker-lg flex h-[27rem] max-h-[var(--available-height)] w-[23.5rem] origin-[var(--transform-origin)] flex-col overflow-hidden rounded-[1.75rem] bg-surface outline-none",
-                "transition-[transform,opacity] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
-              )}
-            >
-              {panel}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-    );
-  }
   return (
-    <BaseDialog.Root open={open} onOpenChange={setOpen}>
-      <BaseDialog.Trigger render={trigger} />
-      <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-overlay transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-        <BaseDialog.Popup
-          ref={sheet}
-          initialFocus={popup}
-          data-testid="stamp-picker"
-          className={cn(
-            "sticker-lg fixed inset-x-0 bottom-0 z-50 flex h-[min(30rem,68dvh)] flex-col overflow-hidden rounded-t-[2rem] bg-surface pb-safe outline-none",
-            "transition-transform duration-300 ease-out-soft data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
-          )}
-        >
-          <BaseDialog.Title className="sr-only">{t("picker.title")}</BaseDialog.Title>
-          <span
-            aria-hidden
-            className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-surface-3"
-          />
-          {panel}
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger={trigger}
+      title={t("picker.title")}
+      side="top"
+      align="end"
+      sideOffset={10}
+      focusPanel
+      data-testid="stamp-picker"
+      className="h-[27rem] w-[23.5rem]"
+      sheetClassName="h-[min(30rem,68dvh)]"
+    >
+      {panel}
+    </Popover>
   );
 }
 

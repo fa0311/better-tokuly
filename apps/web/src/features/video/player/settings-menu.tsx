@@ -1,6 +1,14 @@
 import type { video } from "@tokuly/api";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Popover } from "#/components/ui/popover";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import type { MediaState } from "./engine";
@@ -18,13 +26,45 @@ export interface SettingsMenuProps {
   onLevel(level: number): void;
   onTrack(trackId: string | null): void;
   onClose(): void;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** The gear button that opens it. */
+  trigger: ReactElement<Record<string, unknown>>;
+  /** The player: the menu is drawn inside it, so it is still there in fullscreen. */
+  container: RefObject<HTMLElement | null>;
 }
 
 /**
- * The gear menu: speed, quality and subtitles. It is drawn inside the player
- * (not in a portal), so it is still there in fullscreen.
+ * The gear menu: speed, quality and subtitles, a panel by the gear (a sheet on phones). It is drawn
+ * inside the player, so it is still there in fullscreen.
  */
 export function SettingsMenu({
+  open,
+  onOpenChange,
+  trigger,
+  container,
+  ...props
+}: SettingsMenuProps) {
+  const { t } = useTranslation("video");
+  return (
+    <Popover
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={trigger}
+      container={container}
+      title={t("player.settings")}
+      side="top"
+      align="end"
+      data-testid="player-settings"
+      className="w-60 rounded-2xl border-0 bg-black/90 text-white shadow-none backdrop-blur"
+      sheetClassName="bg-black/90 text-white backdrop-blur"
+    >
+      {open && <SettingsPanels {...props} />}
+    </Popover>
+  );
+}
+
+function SettingsPanels({
   state,
   subtitles,
   trackId,
@@ -33,7 +73,7 @@ export function SettingsMenu({
   onLevel,
   onTrack,
   onClose,
-}: SettingsMenuProps) {
+}: Omit<SettingsMenuProps, "open" | "onOpenChange" | "trigger" | "container">) {
   const { t } = useTranslation("video");
   const [panel, setPanel] = useState<Panel>("main");
   const root = useRef<HTMLDivElement>(null);
@@ -63,16 +103,13 @@ export function SettingsMenu({
   return (
     <div
       ref={root}
-      role="dialog"
-      aria-label={t("player.settings")}
-      data-testid="player-settings"
-      // media-chrome leaves a slotted dialog without pointer events: this one takes them.
-      className="pointer-events-auto absolute right-2 bottom-16 z-10 flex max-h-[calc(100%-5rem)] w-60 max-w-[calc(100%-1rem)] flex-col overflow-y-auto rounded-2xl bg-black/90 p-1.5 text-sm font-bold backdrop-blur"
+      // media-chrome leaves what is slotted into it without pointer events: this takes them.
+      className="pointer-events-auto flex min-h-0 flex-col overflow-y-auto p-1.5 text-sm font-bold"
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        // Escape on a page of the menu goes back to its first page; there, the menu closes.
+        if (event.key !== "Escape" || panel === "main") return;
         event.stopPropagation();
-        if (panel === "main") onClose();
-        else setPanel("main");
+        setPanel("main");
       }}
     >
       {panel === "main" ? (
