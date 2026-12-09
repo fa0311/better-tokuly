@@ -1,0 +1,300 @@
+/**
+ * The card a page of this server shows when its link is pasted into another
+ * product (Open Graph and Twitter tags in the server-rendered `<head>`).
+ *
+ * What a link names is the server's answer for a visitor without an account
+ * (`EngagementService.ResolveLinks`, the same answer link cards inside the
+ * app draw): a thing everyone may see gives its title, picture and author;
+ * anything else (hidden, friends-only, deleted, blocked, not a thing at all,
+ * the API not answering) gives the site's own card, and nothing else in the
+ * answer differs.
+ */
+
+/** What the API said the page's link names, for a visitor without an account. */
+export interface PageThing {
+  /** The subject type's name in the strings (`subjects.<kind>`). */
+  kind: string;
+  title: string;
+  /** A media address of this server, or empty. */
+  imageUrl: string;
+  /** `@handle` of who it is by, where the thing has a byline. */
+  handle?: string;
+}
+
+export interface PageCard {
+  title: string;
+  description: string;
+  /** Absolute. */
+  image: string;
+  /** Absolute: the page itself. */
+  url: string;
+  type: "website" | "article" | "profile" | "video.other";
+  /** A large picture when the card has one of the thing itself. */
+  large: boolean;
+  /** Not for search results: the page shows nothing to a visitor without an account. */
+  noindex: boolean;
+  /** The thing's own card (not the site's): the page also offers it as oEmbed. */
+  own: boolean;
+}
+
+/** The site's own picture: the card of every page that names nothing public. */
+export const SITE_IMAGE = "/screenshots/wide-map.png";
+
+const TYPES: Record<string, PageCard["type"]> = {
+  user: "profile",
+  channel: "profile",
+  note: "article",
+  news: "article",
+  video: "video.other",
+  short: "video.other",
+  live: "video.other",
+  clip: "video.other",
+};
+
+/**
+ * Paths that can name a thing with a public page: only these are asked
+ * about, so a page load of anything else costs the API nothing.
+ */
+const THING_PATH =
+  /^\/(?:@[^/]+|(?:u|c|g|notes|watch|shorts|live|clip|playlist|places|plans|news|stamps)\/[^/]+)/;
+
+/** Invitations: a card of their own, the same for every code. */
+const INVITE_PATH = /^\/(?:invite|join)\/[^/]+/;
+
+export const namesAThing = (pathname: string): boolean => THING_PATH.test(pathname);
+export const isInvite = (pathname: string): boolean => INVITE_PATH.test(pathname);
+
+const absolute = (url: string, origin: string): string => {
+  try {
+    return new URL(url, origin).href;
+  } catch {
+    return new URL(SITE_IMAGE, origin).href;
+  }
+};
+
+export interface Site {
+  /** The public origin of this server (`https://tokuly.example`). */
+  origin: string;
+  /** The site's title and description, in the visitor's language. */
+  title: string;
+  description: string;
+  /** "Tokuly": `og:site_name`. */
+  name: string;
+}
+
+/** The card of a page: the thing's when the API named one everyone may see, else the site's. */
+export function pageCard(
+  pathname: string,
+  site: Site,
+  thing?: PageThing & { kindLabel: string },
+  inviteTitle?: string,
+): PageCard {
+  const url = absolute(pathname, site.origin);
+  if (!thing) {
+    return {
+      title: inviteTitle ?? site.title,
+      description: site.description,
+      image: absolute(SITE_IMAGE, site.origin),
+      url,
+      type: "website",
+      large: true,
+      // A page that names nothing public shows a visitor the sign-in form.
+      noindex: namesAThing(pathname),
+      own: false,
+    };
+  }
+  const by = thing.handle ? `@${thing.handle}` : "";
+  return {
+    title: `${thing.title || thing.kindLabel} · ${site.name}`,
+    description: [thing.kindLabel, by].filter(Boolean).join(" · "),
+    image: absolute(thing.imageUrl || SITE_IMAGE, site.origin),
+    url,
+    type: TYPES[thing.kind] ?? "website",
+    large: Boolean(thing.imageUrl) && thing.kind !== "user",
+    noindex: false,
+    own: true,
+  };
+}
+
+/** The `<link>` that tells a product where the page's oEmbed answer is. */
+export function pageCardLinks(card: PageCard) {
+  if (!card.own) return [];
+  const origin = new URL(card.url).origin;
+  return [
+    {
+      rel: "alternate",
+      type: "application/json+oembed",
+      href: `${origin}/oembed?url=${encodeURIComponent(card.url)}`,
+      title: card.title,
+    },
+  ];
+}
+
+/**
+ * The oEmbed answer (https://oembed.com, type `link`) of a page that names a
+ * thing everyone may see; `undefined` for anything else.
+ */
+export function oembedOf(card: PageCard, siteName: string, handle?: string) {
+  if (!card.own) return undefined;
+  const origin = new URL(card.url).origin;
+  return {
+    version: "1.0",
+    type: "link",
+    title: card.title,
+    ...(handle ? { author_name: `@${handle}`, author_url: `${origin}/u/${handle}` } : {}),
+    provider_name: siteName,
+    provider_url: origin,
+    thumbnail_url: card.image,
+  };
+}
+
+/** The `<meta>` tags of a card, for a route's `head`. */
+export function pageCardMeta(card: PageCard, siteName: string) {
+  return [
+    { property: "og:title", content: card.title },
+    { property: "og:description", content: card.description },
+    { property: "og:image", content: card.image },
+    { property: "og:url", content: card.url },
+    { property: "og:type", content: card.type },
+    { property: "og:site_name", content: siteName },
+    { name: "twitter:card", content: card.large ? "summary_large_image" : "summary" },
+    { name: "twitter:title", content: card.title },
+    { name: "twitter:description", content: card.description },
+    { name: "twitter:image", content: card.image },
+    ...(card.noindex ? [{ name: "robots", content: "noindex" }] : []),
+  ];
+}
+
+const KINDS: Record<string, string> = {
+  SUBJECT_TYPE_USER: "user",
+  SUBJECT_TYPE_CHANNEL: "channel",
+  SUBJECT_TYPE_NOTE: "note",
+  SUBJECT_TYPE_VIDEO: "video",
+  SUBJECT_TYPE_SHORT: "short",
+  SUBJECT_TYPE_LIVE_STREAM: "live",
+  SUBJECT_TYPE_CLIP: "clip",
+  SUBJECT_TYPE_PLAYLIST: "playlist",
+  SUBJECT_TYPE_STAMP_PACK: "stampPack",
+  SUBJECT_TYPE_PLACE: "place",
+  SUBJECT_TYPE_NEWS_ARTICLE: "news",
+  SUBJECT_TYPE_COMMUNITY: "community",
+  SUBJECT_TYPE_COMMUNITY_THREAD: "thread",
+  SUBJECT_TYPE_COMMUNITY_EVENT: "event",
+};
+
+/** Reads `ResolveLinks`' JSON answer for one link; `undefined` unless it names a thing the caller may see. */
+export function thingOf(answer: unknown): PageThing | undefined {
+  const target = (answer as { targets?: unknown[] } | null)?.targets?.[0] as
+    | {
+        subject?: {
+          subject?: { type?: string };
+          available?: boolean;
+          title?: string;
+          imageUrl?: string;
+        };
+        owner?: { handle?: string };
+      }
+    | undefined;
+  const preview = target?.subject;
+  const kind = KINDS[preview?.subject?.type ?? ""];
+  if (!preview?.available || !kind) return undefined;
+  return {
+    kind,
+    title: preview.title ?? "",
+    imageUrl: preview.imageUrl ?? "",
+    handle: target?.owner?.handle || undefined,
+  };
+}
+
+/** How long the server waits for the API before it sends the site's card. */
+const TIMEOUT_MS = 1500;
+/** Answers are kept this long: a link pasted into a group chat is fetched by many at once. */
+const KEPT_MS = 60_000;
+const KEPT_MAX = 2000;
+const kept = new Map<string, { at: number; thing: PageThing | undefined }>();
+
+/**
+ * Asks the API, as a visitor without an account, what `url` (a page of this
+ * server) names. Never throws: no answer is the site's card.
+ */
+export async function loadPageThing(
+  api: string,
+  url: string,
+  visitorAddress?: string,
+): Promise<PageThing | undefined> {
+  const held = kept.get(url);
+  if (held && Date.now() - held.at < KEPT_MS) return held.thing;
+  let thing: PageThing | undefined;
+  try {
+    const response = await fetch(`${api}/tokuly.engagement.v1.EngagementService/ResolveLinks`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        // The API counts guests by address where it trusts this server as a proxy.
+        ...(visitorAddress ? { "x-forwarded-for": visitorAddress } : {}),
+      },
+      body: JSON.stringify({ urls: [url] }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) return undefined;
+    thing = thingOf(await response.json());
+  } catch {
+    return undefined;
+  }
+  if (kept.size >= KEPT_MAX) kept.clear();
+  kept.set(url, { at: Date.now(), thing });
+  return thing;
+}
+
+type Env = Record<string, string | undefined>;
+
+/** Where this server reaches the API from inside (not through the public address). */
+export const serverApiUrl = (env: Env): string =>
+  (env.TOKULY_API_INTERNAL_URL || env.TOKULY_DEV_API_URL || "http://127.0.0.1:8081").replace(
+    /\/$/,
+    "",
+  );
+
+/** The public origin of this server: what the operator set, else what the request came to. */
+export function publicOrigin(env: Env, requestUrl: string): string {
+  try {
+    if (env.TOKULY_PUBLIC_URL) return new URL(env.TOKULY_PUBLIC_URL).origin;
+  } catch {
+    // A malformed setting: fall back to the request.
+  }
+  return new URL(requestUrl).origin;
+}
+
+/**
+ * `/robots.txt`: crawlers may read the pages that can show something without
+ * an account (what they show is the API's answer for a guest), and nothing
+ * else. `TOKULY_CRAWLERS=off` closes the whole site to them.
+ */
+export function robotsTxt(env: Env): string {
+  if ((env.TOKULY_CRAWLERS ?? "").trim().toLowerCase() === "off")
+    return "User-agent: *\nDisallow: /\n";
+  const open = [
+    "/u/",
+    "/c/",
+    "/g/",
+    "/notes/",
+    "/watch/",
+    "/shorts/",
+    "/live/",
+    "/clip/",
+    "/playlist/",
+    "/places/",
+    "/news/",
+    "/stamps/",
+    "/invite/",
+    "/join/",
+    "/docs/",
+  ];
+  return [
+    "User-agent: *",
+    ...open.map((path) => `Allow: ${path}`),
+    "Allow: /$",
+    "Disallow: /",
+    "",
+  ].join("\n");
+}

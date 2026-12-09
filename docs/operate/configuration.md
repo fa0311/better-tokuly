@@ -72,6 +72,22 @@ in two places:
   `{ servers { trusted_proxies static <ranges…> } }`.
 - Tokuly: the same ranges, besides the defaults, in `TOKULY_TRUSTED_PROXIES` and `TOKULY_RT_TRUSTED_PROXIES`.
 
+## Links pasted elsewhere, and crawlers
+
+A link to a page of your server pasted into another product (LINE, X, Discord, a search engine) shows a card: the
+title, the picture and the author of the thing when everyone may see it (a public note, video, short, stream, clip,
+playlist, profile, channel, community, place), and the site's own card for everything else. The web reads this from
+the API as a visitor without an account, so nothing that needs an account, a friendship or a membership is ever in
+it, and a hidden thing answers like one that does not exist. The same card is at `/oembed?url=<page>` for products
+that ask for oEmbed.
+
+- `TOKULY_API_INTERNAL_URL` (web): where the web reaches the API inside the stack; `compose.yaml` sets it. The API
+  must be configured with the same `TOKULY_PUBLIC_URL` the pages are served on. If the web cannot reach the API,
+  every page shows the site's card.
+- `/robots.txt` lets crawlers read the kinds of page that can show something without an account and nothing else
+  (not the API, chat, settings, the map). `TOKULY_CRAWLERS=off` closes the whole site to them: use it for a server
+  meant for one school or one group of friends.
+
 ## Tokuly links open the app
 
 A link to a page of your server (`https://<your domain>/chat/<id>`, `/u/<handle>`, `/invite/<code>`, a note, a video,
