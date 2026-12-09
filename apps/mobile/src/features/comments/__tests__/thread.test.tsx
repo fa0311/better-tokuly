@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm, pendingConfirms } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CommentThread } from "../thread";
 
@@ -41,6 +42,10 @@ function server({ enabled = true } = {}) {
     createComment: async (request: unknown) => {
       sent.push({ method: "createComment", request });
       return { comment: comment("c9", ME, "x", { status: engagement.CommentStatus.PUBLISHED }) };
+    },
+    deleteComment: async (request: unknown) => {
+      sent.push({ method: "deleteComment", request });
+      return {};
     },
     setReaction: async (request: unknown) => {
       sent.push({ method: "setReaction", request });
@@ -103,6 +108,17 @@ describe("CommentThread", () => {
     await act(async () => fireEvent.press(await screen.findByTestId("comment-more-c1")));
     expect(screen.getByTestId("sheet-report")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-delete")).toBeNull();
+  });
+
+  it("asks before deleting one's own reply, in the app's own question", async () => {
+    const { sent } = server();
+    await show(<CommentThread subject={SUBJECT} />);
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-replies-c1")));
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-more-r1")));
+    await act(() => fireEvent.press(screen.getByTestId("sheet-delete")));
+    expect(pendingConfirms().at(-1)).toMatchObject({ description: "ありがとう", danger: true });
+    await answerNextConfirm(true);
+    expect(sent).toContainEqual({ method: "deleteComment", request: { commentId: "r1" } });
   });
 
   it("says comments are off and offers no field", async () => {

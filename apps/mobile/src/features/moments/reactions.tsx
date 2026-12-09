@@ -12,8 +12,9 @@ import { Image } from "expo-image";
 import { Sticker } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, Modal, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
 import { UserFace } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
 import { pickFromLibrary } from "#/features/media/pick";
 import type { LocalMedia } from "#/features/media/posts";
@@ -205,7 +206,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
       await work(account, abort.signal);
     } catch (error) {
       if (!(error instanceof AccountChanged) && !abort.signal.aborted) {
-        Alert.alert(t("react.failed"), errorMessage(error));
+        toast.error(t("react.failed"), { description: errorMessage(error) });
       }
     } finally {
       controller.current = null;
@@ -312,14 +313,14 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
       ensureActive(account);
       if (!result) return;
       if ("denied" in result) {
-        Alert.alert(t("composer.photoPermission"));
+        toast.error(t("composer.photoPermission"));
         return;
       }
       const file = result.media[0];
       if (!file) return;
       void runForAccount(account, (active, signal) => uploadAndReact(active, signal, emoji, file));
     } catch (error) {
-      if (!(error instanceof AccountChanged)) Alert.alert(t("composer.captureFailed"));
+      if (!(error instanceof AccountChanged)) toast.error(t("composer.captureFailed"));
     }
   };
 

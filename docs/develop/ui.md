@@ -144,7 +144,8 @@ an icon, a description or a third choice.
   never asks anything; a question is a `ConfirmDialog`.
 - An error that belongs to a field or a screen is shown there (`ErrorNote`), not as a toast.
 
-Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`).
+Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app
+never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 
 ## Gestures
 
