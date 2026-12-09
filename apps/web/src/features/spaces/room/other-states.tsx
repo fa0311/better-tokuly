@@ -10,7 +10,7 @@ import { Card } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
-import { ReportButton, SubjectMoreButton } from "#/features/engagement";
+import { MoreAction, ReportButton } from "#/features/engagement";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -37,7 +37,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
       title={t("scheduled.title")}
       back="/spaces"
       actions={
-        <SubjectMoreButton
+        <MoreAction
           subject={subjectOf(space)}
           title={t("share.title", { title: space.title })}
           label={space.title}
@@ -132,12 +132,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
       title={t(cancelled ? "ended.cancelledTitle" : "ended.title")}
       back="/spaces"
       actions={
-        <SubjectMoreButton
-          subject={subjectOf(space)}
-          label={space.title}
-          share={false}
-          report={!host}
-        />
+        <MoreAction subject={subjectOf(space)} label={space.title} share={false} report={!host} />
       }
     >
       <Card className="flex flex-col gap-4" data-testid="ended-room">

@@ -107,8 +107,9 @@ type. Two features can be built side by side without touching the same file.
 - a person or a channel: the identity components (`#/components/identity`, [`ui.md`](../../docs/develop/ui.md#people-and-other-named-things));
 - text people wrote: `<EmojiText>`; a composer: `<EmojiSuggestBar>`; choosing an emoji:
   `<EmojiPicker>` (`unicodeOnly` where the RPC takes no `:shortcode:`), all from `features/emoji`;
-- sharing: `<ShareButton subject>`; a menu of your own: `useSubjectMenu(subject)`; a header
-  without a menu: `<SubjectMoreButton>` (`features/engagement`);
+- like, comment, share, save and more on content: `ContentActions` and its actions; the share and
+  report entries for a menu of your own: `useSubjectMenu(subject)`; a header without a menu:
+  `<MoreAction>` (`features/engagement`, [`ui.md`](../../docs/develop/ui.md#actions-on-content));
 - pictures, videos and files people add: `useAddMedia(rules)` (`features/media`; the sheet, the
   camera and the editor, [`ui.md`](../../docs/develop/ui.md#adding-media)), never a file input of your own;
 - a permission (position, camera, microphone, notifications): `askPermission` / `usePermission` /

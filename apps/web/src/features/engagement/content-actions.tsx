@@ -31,7 +31,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { recordShare, useBookmark, useEngagement, useReact, useUnreact } from "./api";
 import { useBurst } from "./burst";
 import { openCollectionChooser } from "./collection-chooser-host";
-import { appLink, copyText, useShareToChat } from "./share-button";
+import { appLink, copyLink, useShareToChat } from "./sharing";
 import { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";
 
 /**
@@ -383,14 +383,6 @@ export function ShareAction({
       : await recordShare(queryClient, subject, SHARE_TARGET[way]);
     return path ? appLink(path) : url;
   };
-  const copy = async () => {
-    try {
-      if (await copyText(await link("copy"))) toast.success(t("share.copied"));
-      else toast.error(t("share.copyFailed"));
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "engagement" }));
-    }
-  };
   const shareOut = async () => {
     try {
       await navigator.share({ url: await link("system"), title });
@@ -410,7 +402,11 @@ export function ShareAction({
         toChat.open();
       },
     },
-    { label: t("share.copy"), icon: <Link2 />, onSelect: () => void copy() },
+    {
+      label: t("share.copy"),
+      icon: <Link2 />,
+      onSelect: () => void copyLink(() => link("copy"), t),
+    },
     ...(canShare
       ? [{ label: t("share.other"), icon: <Upload />, onSelect: () => void shareOut() }]
       : []),
