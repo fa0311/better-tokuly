@@ -12,6 +12,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { ListRow, Skeleton } from "#/components/ui/page";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys, preferencesClient } from "../api";
 import { formatWhen, useNow } from "../when";
@@ -173,7 +174,7 @@ function MuteDialog({ mutedIds, onClose }: { mutedIds: ReadonlySet<string>; onCl
         <Search className="size-5 shrink-0 text-ink-faint" />
         <input
           // The dialog exists to type a name into this field.
-          autoFocus
+          ref={focusOnOpen}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("muted.dialog.placeholder")}

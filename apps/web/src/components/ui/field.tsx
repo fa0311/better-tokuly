@@ -5,6 +5,7 @@ import {
   useId,
 } from "react";
 import { cn } from "#/lib/cn";
+import { focusOnOpen } from "#/lib/focus";
 
 const control =
   "w-full rounded-control border-2 border-line bg-surface px-4 text-[15px] text-ink placeholder:text-ink-faint " +
@@ -57,6 +58,7 @@ export interface TextFieldProps
   trailing?: ReactNode;
 }
 
+/** `autoFocus` focuses the field as it appears without moving the page (`focusOnOpen`). */
 export function TextField({
   label,
   hint,
@@ -64,6 +66,7 @@ export function TextField({
   className,
   trailing,
   id,
+  autoFocus,
   ...props
 }: TextFieldProps) {
   const generated = useId();
@@ -72,6 +75,7 @@ export function TextField({
     <FieldShell label={label} hint={hint} error={error} className={className} id={fieldId}>
       <div className="relative">
         <input
+          ref={autoFocus ? focusOnOpen : undefined}
           id={fieldId}
           className={cn(control, "h-12", trailing && "pr-12")}
           aria-invalid={error ? true : undefined}
@@ -90,12 +94,22 @@ export interface TextAreaProps
   extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "className">,
     FieldShellProps {}
 
-export function TextArea({ label, hint, error, className, id, ...props }: TextAreaProps) {
+/** `autoFocus` focuses the field as it appears without moving the page (`focusOnOpen`). */
+export function TextArea({
+  label,
+  hint,
+  error,
+  className,
+  id,
+  autoFocus,
+  ...props
+}: TextAreaProps) {
   const generated = useId();
   const fieldId = id ?? generated;
   return (
     <FieldShell label={label} hint={hint} error={error} className={className} id={fieldId}>
       <textarea
+        ref={autoFocus ? focusOnOpen : undefined}
         id={fieldId}
         className={cn(control, "min-h-24 resize-y py-3 leading-relaxed")}
         aria-invalid={error ? true : undefined}

@@ -52,7 +52,7 @@ export function ChatComposer({
   useImperativeHandle(ref, () => ({
     insert(mention) {
       setText((current) => (current.startsWith(mention) ? current : mention + current));
-      requestAnimationFrame(() => input.current?.focus());
+      requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
     },
   }));
 

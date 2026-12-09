@@ -1,9 +1,10 @@
 import type { search } from "@tokuly/api";
 import { MAX_QUERY_LENGTH } from "@tokuly/core/search";
 import { Search, X } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
+import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { SEARCH_BOX_ATTRIBUTE } from "./palette";
 import {
@@ -67,6 +68,10 @@ export function SearchBox({
     openSuggestion(suggestion);
   };
   const expanded = open && suggestions.length > 0;
+  // The explore page exists to be typed into.
+  useEffect(() => {
+    if (autoFocus) focusOnOpen(input.current);
+  }, [autoFocus]);
 
   return (
     <SuggestionRoot
@@ -99,8 +104,6 @@ export function SearchBox({
             onBlur={() => setOpen(false)}
             placeholder={t("box.placeholder")}
             maxLength={MAX_QUERY_LENGTH}
-            // The explore page exists to be typed into.
-            autoFocus={autoFocus}
             enterKeyHint="search"
             autoCapitalize="none"
             autoComplete="off"

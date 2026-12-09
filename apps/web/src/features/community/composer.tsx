@@ -69,7 +69,7 @@ export function PostTextArea({
     onChange(text);
     setCaret(at);
     requestAnimationFrame(() => {
-      field.current?.focus();
+      field.current?.focus({ preventScroll: true });
       field.current?.setSelectionRange(at, at);
     });
   };

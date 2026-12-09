@@ -56,7 +56,7 @@ export function CaptionField({
     setCaret(next.caret);
     // After the field has the new text, the caret goes behind what was inserted.
     requestAnimationFrame(() => {
-      field.current?.focus();
+      field.current?.focus({ preventScroll: true });
       field.current?.setSelectionRange(next.caret, next.caret);
     });
   };

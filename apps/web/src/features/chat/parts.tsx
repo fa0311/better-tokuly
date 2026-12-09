@@ -2,6 +2,7 @@ import { Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
 import { useMediaQuery } from "#/lib/media-query";
+import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 
 /** Small building blocks shared by the chat screens. */
@@ -33,8 +34,8 @@ export function SearchField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        // biome-ignore lint/a11y/noAutofocus: a search the person just opened is where they want to type.
-        autoFocus={autoFocus}
+        // A search the person just opened is where they want to type.
+        ref={autoFocus ? focusOnOpen : undefined}
         className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-faint"
         autoCapitalize="none"
         autoComplete="off"

@@ -6,6 +6,7 @@ import { Search, X } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
+import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "./emoji";
 
@@ -104,8 +105,8 @@ export function SearchBox({
       <Search className="size-5 shrink-0 text-ink-faint" aria-hidden />
       <input
         type="search"
-        // biome-ignore lint/a11y/noAutofocus: only where the caller arrived to type.
-        autoFocus={autoFocus}
+        // Only where the caller arrived to type.
+        ref={autoFocus ? focusOnOpen : undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
