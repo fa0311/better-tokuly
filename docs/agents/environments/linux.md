@@ -44,6 +44,9 @@ Copy this section into each delegate's brief.
 - Browser tests from a worktree run against its production build, as CI's do:
   `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`). The development
   server (`dev.sh web-here`) is for looking at changes; its first page load is often slower than tests wait.
+- Against the shared API, a worktree's build gets pictures and video from the shared web's origin (:53000), which
+  sends no CORS headers: specs that read media (video playback, a canvas's pixels, a Lottie stamp) fail there.
+  Run those against the shared web (`TOKULY_WEB_URL=http://localhost:53000`) or a pair of your own (`api-here`).
 - A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the
   config: `waiting for one` names the holders) and runs with four workers; `--workers` lowers that. Budget the
   wait in the `timeout` around it, and run only the specs your change touches. Production builds take turns too.
