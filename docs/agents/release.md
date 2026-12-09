@@ -38,7 +38,9 @@ release notes, above GitHub's generated list of changes. `release.yml` refuses a
 ## What a release carries
 
 The server images in the GitHub Container Registry, the self-host kit, and the apps people install: the
-Android APK and Tokuly Studio for Linux, Windows and macOS. The repository variable `APP_SERVER_URL`, when
+Android APK and Tokuly Studio for Linux, Windows and macOS. The server comes first: the images are published
+and the Release is made even when an app's build fails; run that job again and add its file with
+`gh release upload` (and `SHA256SUMS` again). The repository variable `APP_SERVER_URL`, when
 set, is the server the apps offer at first launch (https only).
 
 ## The Android release key

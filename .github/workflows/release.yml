@@ -256,7 +256,10 @@ jobs:
     name: GitHub Release
     needs: [version, images, android, studio]
     # Skipped with the images already; said here too, so a dry run can never publish.
-    if: needs.version.outputs.dry-run == 'false'
+    # The server comes first: the Release is made once the images are out, with the apps that
+    # were built. An app whose build failed is added by hand after its job was run again
+    # (`gh release upload`, then SHA256SUMS again).
+    if: ${{ !cancelled() && needs.version.outputs.dry-run == 'false' && needs.images.result == 'success' }}
     permissions:
       contents: write # create the GitHub Release and upload its files
     runs-on: ubuntu-latest
