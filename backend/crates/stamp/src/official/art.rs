@@ -687,7 +687,7 @@ pub fn packs() -> Vec<PackDesign> {
     packs.extend(super::political_history::packs());
     packs.extend(super::pastime_drawings::packs());
     packs.extend(super::daily_pictures::packs());
-    packs.extend(super::character_sheets::packs());
+    packs.extend(super::characters::packs());
     packs
 }
 
