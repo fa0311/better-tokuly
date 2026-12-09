@@ -71,7 +71,11 @@ On the web these are `#/components/profile` (`ProfileLayout`, `ProfileCounts` an
 `ProfileMoreButton`, `ProfileOwnerOnly`, `ProfileLinks` and `ProfileLink`, `ProfileActionLink`, `ProfileTab`
 and `ProfileTabs`); a feature adds to a person's profile through `#/seams/profile` (`stat`, `own`, `link`,
 `menu`, `tab` and the rest), never a button beside the main action, and a channel tab (`ChannelTab`) is a
-`ProfileTab` too. `e2e/profile.spec.ts` walks the own profile, a stranger's, a friend's, a
+`ProfileTab` too. The app has the same components under the same names in its
+`#/components/profile` (`ProfileHeader` is the top of `ProfileLayout`, for a screen that scrolls a list: a
+channel's videos, a community's board), the same `RelationButton` in `#/components/relation-button`, and
+the same seam slots (`stat`, `own`, `link`, `card`, `menu` as entries of the more sheet, `tab`);
+じぶん is the own profile with the hub in place of the links and the tabs. `e2e/profile.spec.ts` walks the own profile, a stranger's, a friend's, a
 channel and a community.
 
 ## Navigation

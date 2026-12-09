@@ -1,0 +1,232 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { create, identity, social } from "@tokuly/api";
+import type { ReactNode } from "react";
+import { Text } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { relationLabel } from "#/components/relation-button";
+import { currentAccount, isActive } from "#/features/session/account";
+import { api } from "#/lib/api";
+import i18n from "#/lib/i18n";
+import { answerNextConfirm, said } from "#/testing/overlays";
+import { testQueryClient } from "#/testing/query";
+import { ProfileScreen } from "../profile-screen";
+
+jest.mock("#/lib/api", () => {
+  const api = jest.fn();
+  return { api, profileClient: () => api().service(), authClient: jest.fn(), apiWith: jest.fn() };
+});
+jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
+  Stack: { Screen: () => null },
+}));
+// The profile's own parts, with one feature of each kind the seam takes.
+jest.mock("#/generated/seams/profile", () => {
+  const { View: Box } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: [
+      jest.requireActual("#/features/friends/profile").default,
+      [
+        {
+          id: "test-link",
+          slot: "link",
+          order: 10,
+          Component: () => <Box testID="feature-link" />,
+        },
+        {
+          id: "test-tab",
+          slot: "tab",
+          order: 10,
+          label: "notes:profile.tabs.notes",
+          Component: () => <Box testID="feature-tab" />,
+        },
+        {
+          id: "test-menu",
+          slot: "menu",
+          order: 10,
+          label: "notelists:profile.addToList",
+          shown: ({ isSelf }: { isSelf: boolean }) => !isSelf,
+          onSelect: jest.fn(),
+        },
+      ],
+    ],
+  };
+});
+
+const FOLLOW_CARD = {
+  kind: "social.follow",
+  data: { follower_count: "3", following_count: "4", following: "NONE", follows_you: "false" },
+};
+
+function profileOf(relationship: identity.Relationship) {
+  return create(identity.ProfileSchema, {
+    user: { id: "u2", handle: "hana", displayName: "はな" },
+    relationship,
+    bio: "ねこがすき",
+    stats: { friendCount: 7, introCount: 2, profileViewCount: 12n, bumpCount: 5 },
+    cards: [FOLLOW_CARD],
+  });
+}
+
+/**
+ * The profile service answering with `profile`, and the social services:
+ * what they were sent; `switchFirst` answers each write only after the person
+ * switched to another account.
+ */
+function serve(profile: identity.Profile, { switchFirst = false } = {}) {
+  let switched = false;
+  const sent: { name: string; request: unknown }[] = [];
+  const write =
+    <T,>(name: string, answer: T) =>
+    (request: unknown) => {
+      sent.push({ name, request });
+      if (switchFirst) switched = true;
+      return Promise.resolve(answer);
+    };
+  const client = {
+    service: () => ({
+      getProfile: async () => ({ profile }),
+      sendFriendRequest: write("sendFriendRequest", {
+        relationship: identity.Relationship.REQUEST_SENT,
+      }),
+      removeFriend: write("removeFriend", {}),
+      blockUser: write("blockUser", {}),
+      follow: write("follow", { state: social.FollowState.FOLLOWING }),
+      unfollow: write("unfollow", {}),
+      listOutgoingRequests: async () => ({ requests: [] }),
+      listFriends: async () => ({ friends: [] }),
+    }),
+  };
+  jest.mocked(api).mockReturnValue(client as never);
+  jest
+    .mocked(currentAccount)
+    .mockReturnValue({ sessionId: "s1", userId: "u1", api: client as never });
+  jest.mocked(isActive).mockImplementation(() => !switched);
+  return sent;
+}
+
+async function show(children: ReactNode) {
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>{children}</QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+}
+
+const sheetLabels = () =>
+  within(screen.getByTestId("action-sheet"))
+    .getAllByRole("button")
+    .map((button) => within(button).queryByText(/./)?.props.children);
+
+describe("the one profile layout", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  it("shows the owner プロフィールを編集, their own numbers, and only sharing in the more sheet", async () => {
+    serve(profileOf(identity.Relationship.SELF));
+    await show(<ProfileScreen handle="hana" />);
+    expect(await screen.findByTestId("profile-edit")).toHaveTextContent("プロフィールを編集");
+    expect(screen.queryByTestId("friend-button")).toBeNull();
+    expect(screen.queryByTestId("follow-button")).toBeNull();
+    const own = screen.getByTestId("profile-owner-only");
+    expect(own).toHaveTextContent(/あなただけに見えています/);
+    expect(own).toHaveTextContent(/12\s*閲覧/);
+    expect(screen.getByTestId("profile-counts")).toHaveTextContent(/7\s*ともだち/);
+    expect(screen.getByTestId("profile-followers")).toHaveTextContent(/3/);
+    expect(screen.getByTestId("feature-link")).toBeOnTheScreen();
+    expect(screen.getByTestId("feature-tab")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("profile-more"));
+    expect(sheetLabels()).toEqual(["シェアする"]);
+  });
+
+  it("offers a stranger ともだちになる with a quiet フォロー, and keeps the rest in the more sheet", async () => {
+    const sent = serve(profileOf(identity.Relationship.NONE));
+    await show(<ProfileScreen handle="hana" />);
+    const friend = await screen.findByTestId("friend-button");
+    expect(friend).toHaveTextContent("ともだちになる");
+    expect(screen.getByTestId("follow-button")).toHaveTextContent("フォロー");
+    expect(screen.queryByTestId("profile-owner-only")).toBeNull();
+    expect(screen.queryByText(/閲覧/)).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("profile-more"));
+    expect(sheetLabels()).toEqual(["リストに追加", "シェアする", "ブロック", "通報する"]);
+
+    await fireEvent.press(friend);
+    await waitFor(() => expect(sent.map((each) => each.name)).toEqual(["sendFriendRequest"]));
+    expect(await screen.findByText("申請中")).toBeOnTheScreen();
+    expect(said).toHaveBeenCalled();
+  });
+
+  it("makes メッセージ a friend's main action, and asks before removing them", async () => {
+    const sent = serve(profileOf(identity.Relationship.FRIENDS));
+    await show(<ProfileScreen handle="hana" />);
+    expect(await screen.findByTestId("profile-message")).toHaveTextContent("メッセージ");
+    expect(screen.queryByTestId("friend-button")).toBeNull();
+    await fireEvent.press(screen.getByTestId("profile-more"));
+    expect(sheetLabels()).toEqual([
+      "リストに追加",
+      "シェアする",
+      "ともだちから削除",
+      "ブロック",
+      "通報する",
+    ]);
+    await fireEvent.press(screen.getByTestId("sheet-remove"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(sent.map((each) => each.name)).toEqual(["removeFriend"]));
+  });
+
+  it("does not tell the next account about a request answered after a switch", async () => {
+    const sent = serve(profileOf(identity.Relationship.NONE), { switchFirst: true });
+    await show(<ProfileScreen handle="hana" />);
+    await fireEvent.press(await screen.findByTestId("friend-button"));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(said).not.toHaveBeenCalled();
+    expect(screen.getByTestId("friend-button")).toHaveTextContent("ともだちになる");
+  });
+
+  it("puts the hub of じぶん where the links and the tabs would be", async () => {
+    serve(profileOf(identity.Relationship.SELF));
+    await show(<ProfileScreen handle="hana" hub={<Text testID="hub">{"hub"}</Text>} />);
+    expect(await screen.findByTestId("hub")).toBeOnTheScreen();
+    expect(screen.queryByTestId("feature-link")).toBeNull();
+    expect(screen.queryByTestId("feature-tab")).toBeNull();
+    expect(screen.getByTestId("profile-edit")).toBeOnTheScreen();
+  });
+});
+
+describe("the one button for every tie", () => {
+  const t = (key: string) => i18n.t(key, { ns: "common" });
+  it("has the web's words in every state", () => {
+    expect([
+      relationLabel(t, "friend", "none"),
+      relationLabel(t, "friend", "none", true),
+      relationLabel(t, "friend", "requested"),
+      relationLabel(t, "friend", "active"),
+      relationLabel(t, "follow", "none", true),
+      relationLabel(t, "follow", "mutual"),
+      relationLabel(t, "subscribe", "none"),
+      relationLabel(t, "subscribe", "active"),
+      relationLabel(t, "join", "none"),
+      relationLabel(t, "join", "none", true),
+      relationLabel(t, "join", "active"),
+    ]).toEqual([
+      "ともだちになる",
+      "承認する",
+      "申請中",
+      "ともだち",
+      "フォローバック",
+      "相互フォロー",
+      "登録",
+      "登録済み",
+      "参加",
+      "参加を申請",
+      "参加中",
+    ]);
+  });
+});

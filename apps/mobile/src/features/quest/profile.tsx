@@ -84,5 +84,5 @@ function QuestCard({ profile, isSelf }: ProfileSectionProps) {
 
 /** Under the numbers of a profile: the person's level, title, streak and showcase. */
 export default [
-  { id: "quest", slot: "content", order: 5, Component: QuestCard },
+  { id: "quest", slot: "card", order: 5, Component: QuestCard },
 ] satisfies ProfileSection[];

@@ -6,7 +6,10 @@ import { useMe } from "#/features/session/store";
 import { useBadges } from "#/seams/badges";
 import { HUB_ENTRIES } from "#/seams/hub";
 
-/** The own profile, with the hub under it: the way into every area that has no tab. */
+/**
+ * じぶん: the own profile in the one profile layout, and under it the hub, the
+ * way into every area that has no tab. Signing out is in the settings.
+ */
 export default function Me() {
   // The labels are read below in the language of this render.
   useTranslation();
@@ -15,7 +18,7 @@ export default function Me() {
   return (
     <ProfileScreen
       handle={me?.user?.handle ?? ""}
-      footer={
+      hub={
         <Section>
           {HUB_ENTRIES.map((entry) => (
             <Row

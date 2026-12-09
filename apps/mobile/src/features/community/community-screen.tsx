@@ -11,7 +11,6 @@ import {
   timeoutUntilMs,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
-import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import { CalendarDays, PenLine, Settings2, UsersRound } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -20,10 +19,16 @@ import { FlatList, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Row, Section, Spinner } from "#/components/page";
+import {
+  ProfileBio,
+  ProfileCount,
+  ProfileCounts,
+  ProfileHandle,
+  ProfileHeader,
+} from "#/components/profile";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
-import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { realtime } from "#/lib/realtime";
@@ -31,7 +36,7 @@ import { useTheme } from "#/lib/theme";
 import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./board";
 import { itemsOf, NS, useAnnouncements, useChannels, useCommunity } from "./data";
 import { MembershipButton } from "./membership";
-import { CommunityIcon, useMemberCount } from "./parts";
+import { CommunityIcon } from "./parts";
 
 type Tab = "boards" | "news" | "about";
 
@@ -92,49 +97,53 @@ export function CommunityScreen({ handle }: { handle: string }) {
   );
 }
 
-/** Banner, icon, name, what it is and the caller's membership. */
+/** The community in the one profile layout: banner, icon, name, what it is, and the caller's membership as the main action. */
 function Header({ community: c }: { community: community.Community }) {
   const { t, i18n } = useTranslation(NS);
-  const members = useMemberCount();
-  const banner = mediaUrl(imageUrl(c.banner, 400));
   const category = categoryOf(c.category);
   const timedOut = timeoutUntilMs(c.viewer, Date.now());
   return (
-    <View className="gap-3 pb-4">
-      {banner ? (
-        <Image source={banner} style={{ width: "100%", aspectRatio: 3 }} contentFit="cover" />
-      ) : (
-        <View className="h-16 bg-surface-2" />
-      )}
-      <View className="-mt-10 gap-3 px-4">
-        <CommunityIcon community={c} size="lg" />
-        <View className="gap-1">
+    <View className="pb-4">
+      <ProfileHeader
+        banner={{ url: imageUrl(c.banner, 400), color: c.icon?.dominantColor }}
+        face={<CommunityIcon community={c} size="xl" />}
+        name={
           <Text testID="community-name" className="text-2xl font-black text-ink">
             {c.name}
           </Text>
-          <Text className="text-sm text-ink-soft">
-            {`${category.emoji} ${t(`category.${category.key}`)} · ${members(c.memberCount)} · ${t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}`}
+        }
+        handle={<ProfileHandle text={`+${c.handle}`} />}
+        facts={
+          <Text className="text-sm font-bold text-ink-soft">
+            {`${category.emoji} ${t(`category.${category.key}`)} · ${t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}`}
           </Text>
-        </View>
-        {c.description !== "" && (
-          <Text numberOfLines={4} className="text-sm leading-5 text-ink">
-            {c.description}
-          </Text>
-        )}
-        <MembershipButton community={c} />
-        {timedOut > 0 && (
-          <Text className="rounded-control bg-sun/30 px-3 py-2 text-xs font-bold text-ink">
-            {t("timeout.you", {
-              time: new Date(timedOut).toLocaleString(i18n.language, {
-                month: "numeric",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              }),
-            })}
-          </Text>
-        )}
-      </View>
+        }
+        bio={c.description !== "" ? <ProfileBio>{c.description}</ProfileBio> : undefined}
+        counts={
+          <ProfileCounts>
+            <ProfileCount
+              value={c.memberCount}
+              label={t("profile.members")}
+              onPress={() => router.push(`/g/${c.handle}/members`)}
+            />
+          </ProfileCounts>
+        }
+        primary={<MembershipButton community={c} block />}
+        about={
+          timedOut > 0 ? (
+            <Text className="rounded-control bg-sun/30 px-3 py-2 text-xs font-bold text-ink">
+              {t("timeout.you", {
+                time: new Date(timedOut).toLocaleString(i18n.language, {
+                  month: "numeric",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                }),
+              })}
+            </Text>
+          ) : undefined
+        }
+      />
     </View>
   );
 }

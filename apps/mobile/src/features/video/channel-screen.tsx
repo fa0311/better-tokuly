@@ -1,7 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { toMillis, video } from "@tokuly/api";
 import { formatCount, imageUrl } from "@tokuly/core/video";
-import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,8 +8,9 @@ import { Linking, Pressable, Text, useWindowDimensions, View } from "react-nativ
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
+import { Tabs } from "#/components/tabs";
 import { webScreenHref } from "#/features/web/handoff";
-import { mediaUrl } from "#/lib/config";
 import { useChannelPage, useChannelPlaylists, useChannelVideos } from "./data";
 import { PlaylistRow } from "./playlist-row";
 import { SubscribeButton } from "./subscribe-button";
@@ -69,7 +69,7 @@ export function ChannelScreen({ handle }: { handle: string }) {
           }))
         : [{ kind: "about" }];
   const active = tab === "videos" ? videos : tab === "playlists" ? playlists : null;
-  const banner = mediaUrl(imageUrl(channel.banner, width));
+  const banner = imageUrl(channel.banner, width);
   const isOwner = channel.viewer?.isOwner ?? false;
 
   return (
@@ -87,63 +87,58 @@ export function ChannelScreen({ handle }: { handle: string }) {
         onEndReached={() => active?.hasNextPage && void active.fetchNextPage()}
         ListHeaderComponent={
           <View className="gap-3 pb-3">
-            {banner ? (
-              <Image source={banner} style={{ width, height: width / 4 }} contentFit="cover" />
-            ) : null}
-            <View className="flex-row items-center gap-3 px-4 pt-2">
-              {/* The channel's own page: its face and name are not links to it. */}
-              <UserFace link={false} channel={summary} size="lg" />
-              <View className="flex-1 gap-0.5">
-                <UserName testID="channel-name" link={false} channel={summary} size="xl" />
-                <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
-                  @{summary.handle} ·{" "}
-                  {t("channel.subscribers", {
-                    count: Number(summary.subscriberCount),
-                    formatted: formatCount(i18n.language, summary.subscriberCount),
-                  })}{" "}
-                  ·{" "}
-                  {t("channel.videoCount", {
-                    count: Number(channel.videoCount),
-                    formatted: formatCount(i18n.language, channel.videoCount),
-                  })}
-                </Text>
-              </View>
-            </View>
-            <View className="px-4">
-              {isOwner ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onPress={() =>
-                    router.push(webScreenHref(`/studio/channels/${summary.id}`) as never)
-                  }
-                >
-                  {t("channel.edit")}
-                </Button>
-              ) : (
-                <SubscribeButton
-                  channel={summary}
-                  subscribed={channel.viewer?.subscribed ?? false}
-                  notificationLevel={channel.viewer?.notificationLevel}
+            <ProfileHeader
+              banner={{
+                url: banner,
+                color: channel.banner?.dominantColor || summary.icon?.dominantColor,
+              }}
+              // The channel's own page: its face and name are not links to it.
+              face={<UserFace link={false} channel={summary} size="xl" outlined />}
+              name={<UserName testID="channel-name" link={false} channel={summary} size="xl" />}
+              handle={<ProfileHandle text={`@${summary.handle}`} />}
+              counts={
+                <ProfileCounts>
+                  <ProfileCount
+                    testID="subscriber-count"
+                    value={formatCount(i18n.language, summary.subscriberCount)}
+                    label={t("channel.subscribersLabel")}
+                  />
+                  <ProfileCount
+                    value={formatCount(i18n.language, channel.videoCount)}
+                    label={t("channel.videosLabel")}
+                  />
+                </ProfileCounts>
+              }
+              primary={
+                isOwner ? (
+                  <Button
+                    testID="channel-edit"
+                    block
+                    onPress={() =>
+                      router.push(webScreenHref(`/studio/channels/${summary.id}`) as never)
+                    }
+                  >
+                    {t("channel.edit")}
+                  </Button>
+                ) : (
+                  <SubscribeButton
+                    channel={summary}
+                    subscribed={channel.viewer?.subscribed ?? false}
+                    notificationLevel={channel.viewer?.notificationLevel}
+                    size="md"
+                    block
+                  />
+                )
+              }
+              tabs={
+                <Tabs
+                  testID="channel-tab"
+                  value={tab}
+                  onChange={setTab}
+                  items={TABS.map((key) => ({ value: key, label: t(`channel.tabs.${key}`) }))}
                 />
-              )}
-            </View>
-            <View className="flex-row gap-5 border-line border-b px-4">
-              {TABS.map((key) => (
-                <Pressable
-                  key={key}
-                  testID={`channel-tab-${key}`}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: tab === key }}
-                  onPress={() => setTab(key)}
-                  className={`pb-2 ${tab === key ? "border-ink border-b-2" : ""}`}
-                >
-                  <Text className={`font-black ${tab === key ? "text-ink" : "text-ink-soft"}`}>
-                    {t(`channel.tabs.${key}`)}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+              }
+            />
             {tab === "videos" ? (
               <View className="flex-row gap-2 px-4">
                 {SORTS.map((entry) => (

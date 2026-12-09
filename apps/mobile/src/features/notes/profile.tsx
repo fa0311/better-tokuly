@@ -2,16 +2,16 @@ import { notes } from "@tokuly/api";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Section } from "#/components/page";
+import { Spinner } from "#/components/page";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useDeletedNotes, useTimeline } from "./data";
-import { AddToListButton, ProfileLists } from "./lists/profile-lists";
+import { AddToListSheet, ProfileLists } from "./lists/profile-lists";
 import { NoteCard } from "./note-card";
 
 /** How many of a person's notes the profile shows before "see all". */
 const SHOWN = 3;
 
-/** The newest of a person's notes (pinned ones first), and the way to all of them. */
+/** The newest of a person's notes (pinned ones first), and the way to all of them: the ノート tab. */
 function ProfileNotes({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("notes");
   const { t: tm } = useTranslation("mobile");
@@ -35,9 +35,10 @@ function ProfileNotes({ user, isSelf }: ProfileSectionProps) {
       renote: entry.renote,
     })),
   ].slice(0, SHOWN);
-  if (timeline.isPending || timeline.isError) return null;
+  if (timeline.isPending) return <Spinner />;
+  if (timeline.isError) return null;
   return (
-    <Section title={t("profile.title")}>
+    <View className="overflow-hidden rounded-card bg-surface">
       {shown.length === 0 ? (
         <Text className="px-4 py-4 text-center text-sm text-ink-soft">
           {t(`profile.empty.notes.${isSelf ? "self" : "other"}`)}
@@ -57,22 +58,33 @@ function ProfileNotes({ user, isSelf }: ProfileSectionProps) {
       >
         <Text className="text-center font-black text-brand">{tm("notes.seeAll")}</Text>
       </Pressable>
-    </Section>
+    </View>
   );
 }
 
 export default [
   {
-    id: "notes-add-to-list",
-    slot: "action",
-    order: 40,
-    Component: ({ user, isSelf }) => <AddToListButton user={user} isSelf={isSelf} />,
+    id: "notes",
+    slot: "tab",
+    order: 10,
+    label: "notes:profile.tabs.notes",
+    Component: ProfileNotes,
   },
-  { id: "notes", slot: "content", order: 30, Component: ProfileNotes },
   {
     id: "notes-lists",
-    slot: "content",
-    order: 32,
+    slot: "tab",
+    order: 70,
+    label: "notelists:profile.listsTab",
     Component: ({ user }) => <ProfileLists user={user} />,
+  },
+  {
+    id: "notes-add-to-list",
+    slot: "menu",
+    order: 10,
+    label: "notelists:profile.addToList",
+    shown: ({ isSelf, user }) => !isSelf && !user.deleted,
+    Dialog: ({ user, open, onClose }) => (
+      <AddToListSheet user={user} open={open} onClose={onClose} />
+    ),
   },
 ] satisfies ProfileSection[];

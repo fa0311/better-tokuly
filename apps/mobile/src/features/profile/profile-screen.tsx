@@ -1,28 +1,55 @@
-import { useQuery } from "@tanstack/react-query";
-import { toDate } from "@tokuly/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { common, engagement, identity, toDate } from "@tokuly/api";
+import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { router } from "expo-router";
-import { Pencil } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { MessageCircle, Pencil } from "lucide-react-native";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Share, Text, View } from "react-native";
+import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
-import { nameOf, UserFace, UserHandle, UserName } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
-import { profileClient } from "#/lib/api";
+import { nameOf, UserFace, UserName } from "#/components/identity";
+import { EmptyState, Spinner } from "#/components/page";
+import {
+  ProfileBio,
+  ProfileCount,
+  ProfileCounts,
+  ProfileHandle,
+  ProfileLayout,
+  ProfileLinks,
+  ProfileMoreButton,
+  ProfileOwnerOnly,
+  ProfileTabs,
+} from "#/components/profile";
+import { toast } from "#/components/toast";
+import { ReportSheet } from "#/features/engagement/report-sheet";
+import {
+  FriendButton,
+  messageFriend,
+  ProfileFollowButton,
+  useFriendMenu,
+} from "#/features/friends/relation";
+import { api, profileClient } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { type ProfileSectionProps, ProfileSlotView } from "#/seams/profile";
+import {
+  type ProfileSectionProps,
+  ProfileSlotView,
+  profileTabs,
+  useProfileMenu,
+} from "#/seams/profile";
 
 /**
- * A person's profile: who they are, their status and bio,
- * how the viewer is connected to them, their numbers, and what the other
- * features show of them (`#/seams/profile`). `footer` holds the screen's own
- * actions (the own profile's hub).
+ * A person's profile in the one profile layout (`ProfileLayout`, as on the
+ * web): who they are, their numbers, one main action (プロフィールを編集 for
+ * oneself, メッセージ for a friend, else ともだちになる) with フォロー beside it,
+ * everything else in the more sheet, the owner's own numbers in their block,
+ * the features' links and cards (`#/seams/profile`), and their tabs. With a
+ * `hub` (じぶん) the hub takes the place of the links and the tabs.
  */
-export function ProfileScreen({ handle, footer }: { handle: string; footer?: ReactNode }) {
-  const { t, i18n } = useTranslation("profile");
-  const { colors } = useTheme();
+export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode }) {
+  const { t } = useTranslation("profile");
   const { data, isPending, isError } = useQuery({
     ...profileQuery(profileClient, handle),
     enabled: Boolean(handle),
@@ -30,80 +57,185 @@ export function ProfileScreen({ handle, footer }: { handle: string; footer?: Rea
   if (isPending) return <Spinner />;
   const profile = data?.profile;
   if (isError || !profile?.user) return <EmptyState emoji="🫥" title={t("notFound")} />;
+  return <PersonProfile profile={profile} user={profile.user} hub={hub} />;
+}
+
+function PersonProfile({
+  profile,
+  user,
+  hub,
+}: {
+  profile: identity.Profile;
+  user: common.UserSummary;
+  hub?: ReactNode;
+}) {
+  const { t, i18n } = useTranslation("profile");
+  const { t: tm } = useTranslation("mobile");
+  const { colors } = useTheme();
   const { isSelf, isFriend } = relationshipOf(profile);
-  const user = profile.user;
-  const friendsSince = toDate(profile.friendsSince);
+  const blocked = profile.relationship === identity.Relationship.BLOCKED;
   const stats = profile.stats;
   const section: ProfileSectionProps = { profile, user, isSelf, isFriend };
-  const numbers = stats
-    ? [
-        { label: t("stats.friends"), value: stats.friendCount },
-        { label: t("stats.intros"), value: stats.introCount },
-        { label: t("stats.bumps"), value: stats.bumpCount },
-        { label: t("stats.views"), value: Number(stats.profileViewCount) },
-      ]
-    : [];
-  return (
-    <Page testID={`profile-${user.handle}`}>
-      <View className="items-center gap-2 pt-4">
-        {/* The profile itself: its face and name are not links to it. */}
-        <UserFace link={false} user={user} size="xl" outlined />
-        <UserName link={false} user={{ ...user, bot: user.bot || profile.bot }} size="xl" />
-        <UserHandle user={user} className="font-bold text-ink-soft" />
-        {profile.status?.text || profile.status?.emoji ? (
-          <Text className="rounded-full bg-surface px-3 py-1 text-sm text-ink">
-            {profile.status.emoji} {profile.status.text}
-          </Text>
-        ) : null}
-      </View>
-      {profile.bio ? <Text className="text-center text-base text-ink">{profile.bio}</Text> : null}
-      {!isSelf && (
-        <View className="items-center gap-1">
-          {profile.bestFriend && (
-            <Text className="text-sm font-black text-pink">💖 {t("bestFriend")}</Text>
-          )}
-          {isFriend && friendsSince && (
-            <Text className="text-sm text-ink-soft">
-              {t("friendsSince", { date: friendsSince.toLocaleDateString(i18n.language) })}
-            </Text>
-          )}
-          {profile.mutualFriendCount > 0 && (
-            <Text className="text-sm text-ink-soft">
-              {t("mutual", { count: profile.mutualFriendCount })}
-            </Text>
-          )}
-        </View>
-      )}
-      <View testID="profile-actions" className="flex-row flex-wrap justify-center gap-2">
-        {isSelf && (
-          <Button
-            testID="profile-edit-action"
-            variant="secondary"
-            icon={<Pencil size={16} color={colors.ink} />}
-            onPress={() => router.push("/settings/profile")}
-          >
-            {t("actions.editProfile")}
-          </Button>
-        )}
-        <ProfileSlotView slot="action" {...section} />
-      </View>
-      {numbers.length > 0 && (
-        <Card className="flex-row py-3">
-          {numbers.map((cell) => (
-            <View key={cell.label} className="flex-1 items-center">
-              <Text className="text-lg font-black text-ink">{cell.value}</Text>
-              <Text className="text-xs font-bold text-ink-soft">{cell.label}</Text>
-            </View>
-          ))}
-        </Card>
-      )}
-      {stats && stats.daysSinceJoined > 0 && (
-        <Text className="text-center text-xs text-ink-faint">
-          {t("joined", { name: nameOf({ user }), count: stats.daysSinceJoined })}
-        </Text>
-      )}
-      <ProfileSlotView slot="content" {...section} />
-      {footer}
-    </Page>
+  const features = useProfileMenu(section);
+  const friend = useFriendMenu(user, profile.relationship);
+  const share = useShareProfile(user);
+  const [reporting, setReporting] = useState(false);
+  const tabs = hub || blocked ? [] : profileTabs(section);
+  const [tab, setTab] = useState<string>();
+  const open = tabs.find((each) => each.id === tab) ?? tabs[0];
+
+  const more: SheetAction[] = isSelf
+    ? share
+    : [
+        ...features.actions,
+        ...share,
+        ...friend.remove,
+        ...friend.block,
+        {
+          key: "report",
+          label: tm("comments.report"),
+          destructive: true,
+          onPress: () => setReporting(true),
+        },
+      ];
+
+  const primary = isSelf ? (
+    <Button
+      testID="profile-edit"
+      block
+      icon={<Pencil size={16} color={colors["on-brand"]} />}
+      onPress={() => router.push("/settings/profile")}
+    >
+      {t("actions.editProfile")}
+    </Button>
+  ) : blocked ? null : isFriend ? (
+    <Button
+      testID="profile-message"
+      block
+      icon={<MessageCircle size={16} color={colors["on-brand"]} />}
+      onPress={() => void messageFriend(user.id)}
+    >
+      {t("actions.message")}
+    </Button>
+  ) : (
+    <FriendButton user={user} relationship={profile.relationship} block />
   );
+
+  const friendsSince = toDate(profile.friendsSince);
+  const status = profile.status;
+  return (
+    <ProfileLayout
+      testID={`profile-${user.handle}`}
+      banner={{ url: profile.banner?.url, color: user.avatar?.dominantColor }}
+      // On じぶん the face and the name lead to the full profile.
+      face={<UserFace link={Boolean(hub)} user={user} size="xl" outlined />}
+      name={
+        <UserName link={Boolean(hub)} user={{ ...user, bot: user.bot || profile.bot }} size="xl" />
+      }
+      handle={
+        <ProfileHandle
+          text={`@${user.handle}${profile.extras?.pronouns ? `  ${profile.extras.pronouns}` : ""}`}
+        />
+      }
+      bio={profile.bio ? <ProfileBio>{profile.bio}</ProfileBio> : undefined}
+      counts={
+        <ProfileCounts>
+          {stats && <ProfileCount value={stats.friendCount} label={t("stats.friends")} />}
+          <ProfileSlotView slot="stat" {...section} />
+        </ProfileCounts>
+      }
+      primary={primary}
+      secondary={!isSelf && !blocked && <ProfileFollowButton profile={profile} />}
+      more={
+        <>
+          <ProfileMoreButton actions={more} title={nameOf({ user })} />
+          {features.dialogs}
+          <ReportSheet
+            subject={reporting ? { type: common.SubjectType.USER, id: user.id } : null}
+            onClose={() => setReporting(false)}
+          />
+        </>
+      }
+      about={
+        <>
+          {status?.text || status?.emoji ? (
+            <View className="self-start rounded-full bg-surface px-4 py-1.5">
+              <Text className="text-sm font-bold text-ink">
+                {status.emoji} {status.text}
+              </Text>
+            </View>
+          ) : null}
+          {!isSelf &&
+          (profile.bestFriend || (isFriend && friendsSince) || profile.mutualFriendCount > 0) ? (
+            <View className="gap-1">
+              {isFriend && friendsSince && (
+                <Text className="text-sm font-bold text-ink-soft">
+                  🤝 {t("friendsSince", { date: friendsSince.toLocaleDateString(i18n.language) })}
+                </Text>
+              )}
+              {profile.bestFriend && (
+                <Text className="text-sm font-bold text-ink-soft">💜 {t("bestFriend")}</Text>
+              )}
+              {profile.mutualFriendCount > 0 && (
+                <Text className="text-sm font-bold text-ink-soft">
+                  {t("mutual", { count: profile.mutualFriendCount })}
+                </Text>
+              )}
+            </View>
+          ) : null}
+        </>
+      }
+      links={
+        // On じぶん the hub below holds the way into each area.
+        !hub && !blocked ? (
+          <ProfileLinks>
+            <ProfileSlotView slot="link" {...section} />
+          </ProfileLinks>
+        ) : undefined
+      }
+      ownerOnly={
+        isSelf && stats ? (
+          <ProfileOwnerOnly>
+            <ProfileCount value={stats.introCount} label={t("stats.intros")} />
+            <ProfileCount value={Number(stats.profileViewCount)} label={t("stats.views")} />
+            <ProfileCount value={stats.bumpCount} label={t("stats.bumps")} />
+            <ProfileSlotView slot="own" {...section} />
+          </ProfileOwnerOnly>
+        ) : undefined
+      }
+      cards={
+        <>
+          <ProfileSlotView slot="card" {...section} />
+          {stats && stats.daysSinceJoined > 0 ? (
+            <Text className="text-sm font-bold text-ink-soft">
+              🎂 {t("joined", { name: nameOf({ user }), count: stats.daysSinceJoined })}
+            </Text>
+          ) : null}
+        </>
+      }
+      tabs={open ? <ProfileTabs tabs={tabs} value={open.id} onChange={setTab} /> : undefined}
+    >
+      {hub ?? (open && <open.Component {...section} />)}
+    </ProfileLayout>
+  );
+}
+
+/** シェアする for a profile: its link, recorded as a share, to the system's share sheet. */
+function useShareProfile(user: common.UserSummary): SheetAction[] {
+  const { t } = useTranslation("mobile");
+  const queryClient = useQueryClient();
+  if (user.deleted) return [];
+  const subject: Subject = { type: common.SubjectType.USER, id: user.id };
+  const share = async () => {
+    try {
+      const answer = await api()
+        .service(engagement.EngagementService)
+        .recordShare({ subject, target: engagement.ShareTarget.EXTERNAL });
+      void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
+      await Share.share({ url: answer.url, message: `${nameOf({ user })}\n${answer.url}` });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+  return [{ key: "share", label: t("actions.share"), onPress: () => void share() }];
 }
