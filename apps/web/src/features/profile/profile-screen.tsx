@@ -1,329 +1,294 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { common, identity, social, toDate } from "@tokuly/api";
-import { profileKeys, profileQuery, relationshipOf } from "@tokuly/core/profile";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { common, identity, toDate } from "@tokuly/api";
+import { profileQuery, relationshipOf } from "@tokuly/core/profile";
+import { MessageCircle, Music, Pencil } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
+import { BotMark, nameOf, UserLink, UserName } from "#/components/identity";
 import {
-  Ban,
-  LogOut,
-  MessageCircle,
-  Music,
-  Pencil,
-  Settings,
-  UserMinus,
-  UserPlus,
-} from "lucide-react";
-import { useEffect } from "react";
-import { toast } from "sonner";
-import { BotMark, UserLink, UserName } from "#/components/identity";
+  ProfileActionLink,
+  ProfileCount,
+  ProfileCounts,
+  ProfileLayout,
+  ProfileLinks,
+  ProfileMissing,
+  ProfileMoreButton,
+  ProfileOwnerOnly,
+  ProfileSkeleton,
+} from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
-import { Card } from "#/components/ui/card";
-import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
 import { EmojiText } from "#/features/emoji";
-import { ReportButton } from "#/features/engagement";
+import { useSubjectMenu } from "#/features/engagement";
+import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends";
 import { StoryRing } from "#/features/stories";
-import { api, profileClient } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { profileClient } from "#/lib/api";
 import { formatDistance } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
-import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
-import { type ProfileSectionProps, ProfileSlotView, ProfileStat } from "#/seams/profile";
-import { signOut as signOutOfApp } from "#/stores/session";
+import { type ProfileSectionProps, ProfileSlotView, useProfileMenu } from "#/seams/profile";
 
-const friendClient = () => api().service(social.FriendService);
-
-/** A person's profile: who they are, how you are connected, what you can do. */
-export function ProfileScreen({ handle }: { handle: string }) {
-  const { t, i18n } = useTranslation("profile");
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
+/**
+ * A person's profile: who they are, how the viewer is tied to them, what one
+ * can do, and what every feature shows of them (`#/seams/profile`), in the
+ * shared `ProfileLayout`. `hub` takes the place of their lists on the own
+ * profile at `/me`, which leads to the full page.
+ */
+export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode }) {
+  const { t } = useTranslation("profile");
   const { data, isPending, isError } = useQuery(profileQuery(profileClient, handle));
   const profile = data?.profile;
-  const user = profile?.user;
+  if (isPending) return <ProfileSkeleton />;
+  if (isError || !profile?.user) return <ProfileMissing emoji="🧭" title={t("notFound")} />;
+  return <PersonProfile profile={profile} user={profile.user} hub={hub} />;
+}
+
+function PersonProfile({
+  profile,
+  user,
+  hub,
+}: {
+  profile: identity.Profile;
+  user: common.UserSummary;
+  hub?: ReactNode;
+}) {
+  const { t, i18n } = useTranslation("profile");
   const { isSelf, isFriend } = relationshipOf(profile);
+  const blocked = profile.relationship === identity.Relationship.BLOCKED;
+  // What every feature's profile section is handed (`src/features/<area>/profile.tsx`).
+  const section: ProfileSectionProps = { profile, user, isSelf, isFriend };
 
   // Count the visit once per open profile (the server de-duplicates per day).
-  const userId = user?.id;
+  const userId = user.id;
   useEffect(() => {
-    if (userId && !isSelf)
+    if (!isSelf)
       void profileClient()
         .recordProfileView({ userId })
         .catch(() => {});
   }, [userId, isSelf]);
 
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: profileKeys.profile(handle) }),
-      queryClient.invalidateQueries({ queryKey: ["social"] }),
-    ]);
-  const onError = (error: unknown) => toast.error(errorMessage(error));
-
-  const addFriend = useMutation({
-    mutationFn: () =>
-      friendClient().sendFriendRequest({
-        target: { case: "userId", value: user!.id },
-        source: social.FriendSource.PROFILE,
-      }),
-    onSuccess: refresh,
-    onError,
-  });
-  const removeFriend = useMutation({
-    mutationFn: () => friendClient().removeFriend({ userId: user!.id }),
-    onSuccess: () => {
-      // What every feature loaded of theirs leaves the screen.
-      forgetUser(queryClient, user!.id);
-      return refresh();
-    },
-    onError,
-  });
-  const block = useMutation({
-    mutationFn: () => friendClient().blockUser({ userId: user!.id }),
-    onSuccess: () => {
-      forgetBlockedUser(queryClient, user!.id);
-      return navigate({ to: "/map" });
-    },
-    onError,
-  });
-  const signOut = async () => {
-    await signOutOfApp();
-    await navigate({ to: "/" });
-  };
-
-  if (isPending) {
-    return (
-      <Scroller>
-        <div className="relative mx-auto max-w-2xl p-4">
-          <FloatingBack />
-          <Skeleton className="h-40" />
-          <Skeleton className="mt-4 h-24" />
-        </div>
-      </Scroller>
-    );
-  }
-  if (isError || !profile || !user) {
-    return (
-      <Scroller className="relative">
-        <FloatingBack />
-        <EmptyState emoji="🧭" title={t("notFound")} />
-      </Scroller>
-    );
-  }
+  const subject = { type: common.SubjectType.USER, id: user.id };
+  const share = useSubjectMenu(subject, { title: nameOf({ user }), report: false });
+  const report = useSubjectMenu(subject, { label: `@${user.handle}`, share: false });
+  const friend = useFriendMenu(user, profile.relationship);
+  const features = useProfileMenu(section);
+  const more = isSelf
+    ? share.actions
+    : [...features.actions, ...share.actions, ...friend.remove, ...friend.block, ...report.actions];
 
   const stats = profile.stats;
-  const joined = toDate(profile.joinedAt);
   const friendsSince = toDate(profile.friendsSince);
-  const banner = profile.banner?.url;
-  const tint = user.avatar?.dominantColor ?? "var(--brand)";
-  // What every feature's profile section is handed (`src/features/<area>/profile.tsx`).
-  const section: ProfileSectionProps = { profile, user, isSelf, isFriend };
+  const status = profile.status;
+
+  const primary = isSelf ? (
+    <ProfileActionLink
+      link={{ to: "/settings/profile" }}
+      icon={<Pencil className="size-4" />}
+      testId="profile-edit"
+    >
+      {t("actions.editProfile")}
+    </ProfileActionLink>
+  ) : blocked ? null : isFriend ? (
+    <ProfileActionLink
+      link={{ to: "/chat", search: { user: user.id } }}
+      icon={<MessageCircle className="size-4" />}
+      testId="profile-message"
+    >
+      {t("actions.message")}
+    </ProfileActionLink>
+  ) : (
+    <FriendButton user={user} relationship={profile.relationship} />
+  );
+  const secondary =
+    isSelf || blocked ? null : <ProfileFollowButton profile={profile} user={user} />;
+  // While the person has stories to show, their face is ringed and plays them.
+  const avatar = (
+    <Avatar
+      user={user}
+      size="xl"
+      outlined
+      className="block [&>span]:size-28 [&>span]:rounded-[2rem]"
+    />
+  );
 
   return (
-    <Scroller className="pb-32 md:pb-10">
-      {/* The banner falls back to the avatar's main colour, like the original app. */}
-      <div className="relative">
-        <FloatingBack />
-        <div
-          className="h-40 w-full bg-cover bg-center md:h-52"
-          style={banner ? { backgroundImage: `url(${banner})` } : { background: tint }}
-        />
-      </div>
-      <div className="mx-auto -mt-14 max-w-2xl px-4">
-        {/* While the person has stories to show, their face is ringed and plays them. */}
-        <StoryRing user={user}>
-          <Avatar
-            user={user}
-            size="xl"
-            outlined
-            className="block [&>span]:size-28 [&>span]:rounded-[2rem]"
-          />
-        </StoryRing>
-        <h1 className="mt-3 flex text-2xl font-black">
-          <UserName user={user} link={false} />
-        </h1>
-        <p className="truncate font-bold text-ink-soft">
-          @{user.handle}
-          {profile.extras?.pronouns && (
-            <span className="ml-2 text-sm font-bold text-ink-faint">{profile.extras.pronouns}</span>
-          )}
-        </p>
-        {profile.bot && !user.bot && <BotMark className="mt-2" />}
-        {profile.bot && profile.botOwner && (
-          <p className="mt-2 text-sm font-bold">
-            <UserLink
-              user={profile.botOwner}
-              className="text-ink-soft underline-offset-4 hover:underline"
-            >
-              {t("botOwner", { handle: profile.botOwner.handle })}
-            </UserLink>
-          </p>
-        )}
-
-        {(profile.status?.emoji || profile.status?.text) && (
-          <p className="sticker-sm mt-4 inline-flex max-w-full items-center gap-2 rounded-full bg-surface px-4 py-1.5 text-sm font-bold">
-            <span>{profile.status.emoji}</span>
-            <span className="truncate">
-              <EmojiText text={profile.status.text} />
-            </span>
-          </p>
-        )}
-        {profile.bio && (
-          <p className="mt-4 leading-relaxed whitespace-pre-wrap">
-            <EmojiText text={profile.bio} />
-          </p>
-        )}
-
-        {/* What features say about the person right now (勉強中, the class that is on). */}
-        <ProfileSlotView slot="status" {...section} />
-
-        <div className="mt-5 flex flex-wrap gap-2">
-          {isSelf ? (
-            <>
-              <Link
-                to="/settings/profile"
-                className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                <Pencil aria-hidden className="size-4" />
-                {t("actions.editProfile")}
-              </Link>
-              <Link
-                to="/settings"
-                className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold text-ink"
-              >
-                <Settings aria-hidden className="size-4" />
-                {t("actions.settings")}
-              </Link>
-              <ProfileSlotView slot="action" {...section} />
-              <Button variant="secondary" icon={<LogOut className="size-4" />} onClick={signOut}>
-                {t("actions.signOut")}
-              </Button>
-            </>
-          ) : (
-            <>
-              {isFriend ? (
-                <Link
-                  to="/chat"
-                  search={{ user: user.id }}
-                  className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-                >
-                  <MessageCircle className="size-4" />
-                  {t("actions.message")}
-                </Link>
-              ) : profile.relationship === identity.Relationship.REQUEST_SENT ? (
-                <Button variant="secondary" disabled>
-                  {t("actions.requested")}
-                </Button>
-              ) : (
-                <Button
-                  icon={<UserPlus className="size-4" />}
-                  loading={addFriend.isPending}
-                  onClick={() => addFriend.mutate()}
-                >
-                  {profile.relationship === identity.Relationship.REQUEST_RECEIVED
-                    ? t("actions.accept")
-                    : t("actions.add")}
-                </Button>
-              )}
-              <ProfileSlotView slot="action" {...section} />
-              {isFriend && (
-                <Button
-                  variant="ghost"
-                  icon={<UserMinus className="size-4" />}
-                  onClick={() =>
-                    window.confirm(t("confirmRemove", { name: user.displayName })) &&
-                    removeFriend.mutate()
-                  }
-                >
-                  {t("actions.remove")}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                icon={<Ban className="size-4" />}
-                onClick={() =>
-                  window.confirm(t("confirmBlock", { name: user.displayName })) && block.mutate()
-                }
-              >
-                {t("actions.block")}
-              </Button>
-              <ReportButton
-                subject={{ type: common.SubjectType.USER, id: user.id }}
-                label={`@${user.handle}`}
-              />
-            </>
-          )}
-        </div>
-
-        {/* Cards of features: ひま right now, countdowns, highlights. */}
-        <ProfileSlotView slot="card" {...section} />
-
-        {profile.distanceMeters !== undefined && (
-          <p className="mt-5 rounded-2xl bg-lime px-4 py-3 font-black text-[#17122b] sticker-sm">
-            {t("distance", { distance: formatDistance(profile.distanceMeters) })}
-          </p>
-        )}
-
-        {stats && (
-          <Card className="mt-5 grid grid-cols-3 gap-y-4 text-center sm:grid-cols-6">
-            <ProfileStat value={stats.friendCount} label={t("stats.friends")} />
-            <ProfileStat value={stats.introCount} label={t("stats.intros")} />
-            <ProfileStat value={Number(stats.profileViewCount)} label={t("stats.views")} />
-            <ProfileStat value={stats.bumpCount} label={t("stats.bumps")} />
-            <ProfileSlotView slot="stat" {...section} />
-          </Card>
-        )}
-
-        {profile.nowPlaying?.title && (
-          <a
-            href={profile.nowPlaying.trackUrl || undefined}
-            target="_blank"
-            rel="noreferrer"
-            className="sticker mt-5 flex items-center gap-3 rounded-card bg-surface p-3"
+    <ProfileLayout
+      testId="profile-page"
+      banner={{ url: profile.banner?.url, color: user.avatar?.dominantColor }}
+      face={
+        hub ? (
+          // On じぶん the face and the name lead to the full profile.
+          <Link
+            to="/u/$handle"
+            params={{ handle: user.handle }}
+            aria-label={t("actions.view")}
+            className="inline-block rounded-[2rem]"
           >
-            {profile.nowPlaying.artworkUrl ? (
-              <img
-                src={profile.nowPlaying.artworkUrl}
-                alt=""
-                className="size-14 rounded-xl object-cover"
-              />
-            ) : (
-              <div className="grid size-14 place-items-center rounded-xl bg-mint text-[#17122b]">
-                <Music className="size-6" />
-              </div>
+            {avatar}
+          </Link>
+        ) : (
+          <StoryRing user={user}>{avatar}</StoryRing>
+        )
+      }
+      name={<UserName user={user} link={Boolean(hub)} />}
+      handle={
+        <>
+          <span className="truncate">@{user.handle}</span>
+          {profile.extras?.pronouns && (
+            <span className="text-sm text-ink-faint">{profile.extras.pronouns}</span>
+          )}
+        </>
+      }
+      facts={
+        profile.bot &&
+        (!user.bot || profile.botOwner) && (
+          <>
+            {!user.bot && <BotMark />}
+            {profile.botOwner && (
+              <UserLink
+                user={profile.botOwner}
+                className="text-sm font-bold text-ink-soft underline-offset-4 hover:underline"
+              >
+                {t("botOwner", { handle: profile.botOwner.handle })}
+              </UserLink>
             )}
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-black text-success">{t("nowPlaying")}</p>
-              <p className="truncate font-black">{profile.nowPlaying.title}</p>
-              <p className="truncate text-sm text-ink-soft">{profile.nowPlaying.artist}</p>
-            </div>
-          </a>
-        )}
-
-        <div className="mt-5 flex flex-col gap-1 text-sm font-bold text-ink-soft">
-          {joined && (
-            <p>🎂 {t("joined", { name: user.displayName, count: stats?.daysSinceJoined ?? 0 })}</p>
-          )}
-          {isFriend && friendsSince && (
-            <p>🤝 {t("friendsSince", { date: friendsSince.toLocaleDateString(i18n.language) })}</p>
-          )}
-          {profile.bestFriend && <p>💜 {t("bestFriend")}</p>}
-          {!isSelf && profile.mutualFriendCount > 0 && (
-            <p className="flex items-center gap-2">
-              <span className="flex -space-x-2">
-                {profile.mutualFriends.slice(0, 5).map((friend) => (
-                  <Avatar key={friend.id} user={friend} size="xs" />
-                ))}
+          </>
+        )
+      }
+      bio={profile.bio && <EmojiText text={profile.bio} />}
+      counts={
+        <ProfileCounts>
+          {stats && <ProfileCount value={stats.friendCount} label={t("stats.friends")} />}
+          <ProfileSlotView slot="stat" {...section} />
+        </ProfileCounts>
+      }
+      primary={primary}
+      secondary={secondary}
+      more={
+        <>
+          <ProfileMoreButton actions={more} />
+          {share.dialogs}
+          {report.dialogs}
+          {friend.dialogs}
+          {features.dialogs}
+        </>
+      }
+      about={
+        <>
+          {(status?.emoji || status?.text) && (
+            <p className="sticker-sm mt-4 inline-flex max-w-full items-center gap-2 rounded-full bg-surface px-4 py-1.5 text-sm font-bold">
+              <span>{status.emoji}</span>
+              <span className="truncate">
+                <EmojiText text={status.text} />
               </span>
-              {t("mutual", { count: profile.mutualFriendCount })}
             </p>
           )}
-        </div>
+          {/* What features say about the person right now (勉強中, the class that is on). */}
+          <ProfileSlotView slot="status" {...section} />
+          <Ties profile={profile} friendsSince={friendsSince} language={i18n.language} />
+        </>
+      }
+      links={
+        // On じぶん the hub below holds the way into each area.
+        !hub && (
+          <ProfileLinks>
+            <ProfileSlotView slot="link" {...section} />
+          </ProfileLinks>
+        )
+      }
+      ownerOnly={
+        isSelf &&
+        stats && (
+          <ProfileOwnerOnly>
+            <ProfileCount value={stats.introCount} label={t("stats.intros")} />
+            <ProfileCount value={Number(stats.profileViewCount)} label={t("stats.views")} />
+            <ProfileCount value={stats.bumpCount} label={t("stats.bumps")} />
+            <ProfileSlotView slot="own" {...section} />
+          </ProfileOwnerOnly>
+        )
+      }
+      cards={
+        <>
+          {/* Cards of features: ひま right now, countdowns, highlights, the プロフ帳. */}
+          <ProfileSlotView slot="card" {...section} />
+          {profile.distanceMeters !== undefined && (
+            <p className="sticker-sm mt-5 rounded-2xl bg-lime px-4 py-3 font-black text-[#17122b]">
+              {t("distance", { distance: formatDistance(profile.distanceMeters) })}
+            </p>
+          )}
+          <NowPlaying profile={profile} />
+          {stats && stats.daysSinceJoined > 0 && (
+            <p className="mt-5 text-sm font-bold text-ink-soft">
+              🎂 {t("joined", { name: nameOf({ user }), count: stats.daysSinceJoined })}
+            </p>
+          )}
+        </>
+      }
+    >
+      {hub ??
+        // Nothing of a blocked person is shown, and the server would not hand it out.
+        (!blocked && <ProfileSlotView slot="content" {...section} />)}
+    </ProfileLayout>
+  );
+}
 
-        {/* Nothing of a blocked person is shown, and the server would not hand it out. */}
-        {profile.relationship !== identity.Relationship.BLOCKED && (
-          <ProfileSlotView slot="content" {...section} />
-        )}
+/** How the viewer and the person are tied: friends since, best friend, the friends they share. */
+function Ties({
+  profile,
+  friendsSince,
+  language,
+}: {
+  profile: identity.Profile;
+  friendsSince: Date | undefined;
+  language: string;
+}) {
+  const { t } = useTranslation("profile");
+  const { isSelf, isFriend } = relationshipOf(profile);
+  if (isSelf) return null;
+  const mutual = profile.mutualFriendCount > 0;
+  if (!(isFriend && friendsSince) && !profile.bestFriend && !mutual) return null;
+  return (
+    <div className="mt-4 flex flex-col gap-1 text-sm font-bold text-ink-soft">
+      {isFriend && friendsSince && (
+        <p>🤝 {t("friendsSince", { date: friendsSince.toLocaleDateString(language) })}</p>
+      )}
+      {profile.bestFriend && <p>💜 {t("bestFriend")}</p>}
+      {mutual && (
+        <p className="flex items-center gap-2">
+          <span className="flex -space-x-2">
+            {profile.mutualFriends.slice(0, 5).map((friend) => (
+              <Avatar key={friend.id} user={friend} size="xs" />
+            ))}
+          </span>
+          {t("mutual", { count: profile.mutualFriendCount })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** What the person listens to now (friends and themselves only: the server decides). */
+function NowPlaying({ profile }: { profile: identity.Profile }) {
+  const { t } = useTranslation("profile");
+  const playing = profile.nowPlaying;
+  if (!playing?.title) return null;
+  return (
+    <a
+      href={playing.trackUrl || undefined}
+      target="_blank"
+      rel="noreferrer"
+      className="sticker mt-5 flex items-center gap-3 rounded-card bg-surface p-3"
+    >
+      {playing.artworkUrl ? (
+        <img src={playing.artworkUrl} alt="" className="size-14 rounded-xl object-cover" />
+      ) : (
+        <div className="grid size-14 place-items-center rounded-xl bg-mint text-[#17122b]">
+          <Music className="size-6" />
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-black text-success">{t("nowPlaying")}</p>
+        <p className="truncate font-black">{playing.title}</p>
+        <p className="truncate text-sm text-ink-soft">{playing.artist}</p>
       </div>
-    </Scroller>
+    </a>
   );
 }

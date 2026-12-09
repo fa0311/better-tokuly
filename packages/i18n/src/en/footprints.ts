@@ -166,5 +166,6 @@ export default {
   profile: {
     explored: "Footprints: {{percent}} explored",
     countries: "Footprints: {{count}} countries visited",
+    link: "Footprints",
   },
 } as const;

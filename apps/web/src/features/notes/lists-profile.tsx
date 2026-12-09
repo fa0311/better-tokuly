@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { listKeys } from "@tokuly/core/notes";
-import { Check, ListPlus, Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
@@ -14,30 +14,26 @@ import { listClient, resetListTimeline, storeList, useLists } from "./lists-api"
 import { LISTS_NS, ListEditor } from "./lists-editor";
 import { ListCard } from "./lists-screen";
 
-/** "リストに追加" among a profile's actions: puts the person on one or more of the viewer's lists. */
-export function AddToListButton({ user, isSelf }: { user: common.UserSummary; isSelf: boolean }) {
+/** "リストに追加" from a profile's more menu: puts the person on one or more of the viewer's lists. */
+export function AddToListDialog({
+  user,
+  open,
+  onOpenChange,
+}: {
+  user: common.UserSummary;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+}) {
   const { t } = useTranslation("notelists");
-  const [open, setOpen] = useState(false);
-  if (isSelf || user.deleted) return null;
-  const name = nameOf({ user });
   return (
-    <>
-      <Button
-        variant="secondary"
-        icon={<ListPlus className="size-4" />}
-        onClick={() => setOpen(true)}
-      >
-        {t("profile.addToList")}
-      </Button>
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t("profile.addTitle", { name })}
-        description={t("profile.addLead")}
-      >
-        {open && <ListChoices user={user} />}
-      </Dialog>
-    </>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("profile.addTitle", { name: nameOf({ user }) })}
+      description={t("profile.addLead")}
+    >
+      {open && <ListChoices user={user} />}
+    </Dialog>
   );
 }
 

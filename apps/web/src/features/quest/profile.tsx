@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { localized, profileQuest } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
+import { ProfileLink } from "#/components/profile";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
@@ -93,7 +94,22 @@ function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
   );
 }
 
+/** The person's quest page, among the profile's links, once they show their quest. */
+function QuestLink({ profile, user }: ProfileSectionProps) {
+  const { t } = useTranslation("quest");
+  if (!profileQuest(profile).shown) return null;
+  return (
+    <ProfileLink
+      emoji="🏅"
+      label={t("profile.link")}
+      link={{ to: "/quest/u/$handle", params: { handle: user.handle } }}
+      testId="profile-link-quest"
+    />
+  );
+}
+
 export default [
   { id: "quest", slot: "status", order: 30, Component: QuestStatus },
+  { id: "quest-link", slot: "link", order: 20, Component: QuestLink },
   { id: "quest-showcase", slot: "card", order: 40, Component: QuestShowcase },
 ] satisfies ProfileSection[];

@@ -45,6 +45,29 @@ two versions drift apart and the difference is what people notice.
 - Anything that can be tapped is at least 44 px in both directions and looks pressable; anything that cannot
   does not look like a button, a chip or a link.
 
+## Profiles
+
+- **One layout for every profile.** A person (`/u/<handle>`), a channel (`/c/<handle>`) and a community
+  (`/g/<handle>`) keep their own pages and share `ProfileLayout`: the banner with the way back, the face,
+  the name with its marks, the handle, facts and the bio, the numbers everyone may see, then the actions,
+  what is going on now, the links, the owner's block, cards, and tabs with the page below them.
+- **One main action**, full width on a phone: メッセージ for a friend, else ともだちになる; 登録 for a
+  channel; 参加 for a community; プロフィールを編集 (チャンネルを編集) for the owner. At most two quieter
+  actions beside it (フォロー for a person; the staff's ways in for a community), and **everything else in
+  the more menu**: the features' entries (リストに追加), sharing, ともだちから削除, ブロック and 通報する,
+  each danger asked with `ConfirmDialog`.
+- **What is the owner's business stays theirs**: views of a profile, invites, bumps and how much of the map
+  they explored are shown only on their own profile, in the one block that says so (`ProfileOwnerOnly`).
+- **Pages of other areas about the person** (質問箱, クエスト, クリップ, あしあと, a creator's stamps) are
+  linked from one row, `ProfileLinks`; on じぶん the hub below holds them instead.
+- Signing out is in the settings, not on the own profile.
+
+On the web these are `#/components/profile` (`ProfileLayout`, `ProfileCounts` and `ProfileCount`,
+`ProfileMoreButton`, `ProfileOwnerOnly`, `ProfileLinks` and `ProfileLink`, `ProfileActionLink`); a feature
+adds to a person's profile through `#/seams/profile` (`stat`, `own`, `link`, `menu` and the rest), never a
+button beside the main action. `e2e/profile.spec.ts` walks the own profile, a stranger's, a friend's, a
+channel and a community.
+
 ## Navigation
 
 - **The primary items are the same in both apps**, in the same order, with the same names and icons.

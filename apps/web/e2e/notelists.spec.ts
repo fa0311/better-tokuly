@@ -51,10 +51,14 @@ test("a list is made, filled from a profile and read as a timeline", async ({
 
   // From the author's profile: リストに追加.
   await page.goto(`/u/${author.handle}`);
-  await page.getByRole("button", { name: "リストに追加" }).click();
+  await page.getByTestId("profile-more").click();
+  await page.getByRole("menuitem", { name: "リストに追加" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "追加: 推したち" }).click();
   await expect(page.getByRole("dialog").getByText("追加したよ")).toBeVisible();
+  // Closed by Escape, the dialog leaves its history entry: wait for that before going on.
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/u/${author.handle}$`));
 
   await page.goto("/notes/lists");
   await page.getByTestId("note-list").filter({ hasText: "推したち" }).click();

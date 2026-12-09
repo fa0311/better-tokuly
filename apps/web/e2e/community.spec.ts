@@ -185,7 +185,7 @@ test("create a community, post a thread with a poll; a friend joins by invite co
   await page.getByRole("button", { name: "コミュニティをつくる！" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/g/${handle}$`));
-  await expect(page.getByRole("heading", { name: "放課後ねこ部", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "放課後ねこ部", level: 1 })).toBeVisible();
   await expect(page.getByText("オーナー").first()).toBeVisible();
   await expect(page.getByText("#ねこ")).toBeVisible();
 
@@ -463,8 +463,9 @@ test("someone I block leaves a thread I had open, without a reload", async ({
   // From their reply to their profile, and blocked there (it leads to the map).
   await theirs.getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`/u/${member.handle}`));
-  page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: "ブロック", exact: true }).click();
+  await page.getByTestId("profile-more").click();
+  await page.getByRole("menuitem", { name: "ブロック" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "ブロックする" }).click();
   await expect(page).toHaveURL(/\/map/);
 
   // Back to the thread in the same page: what was loaded of theirs is not shown again,

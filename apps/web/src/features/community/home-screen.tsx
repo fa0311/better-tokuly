@@ -1,15 +1,14 @@
 import { isMember } from "@tokuly/core/community";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { Facts, Rules } from "./about";
 import { NS, useAnnouncements } from "./api";
 import { Boards } from "./boards";
 import { useCurrentCommunity } from "./context";
 import { EventsTab } from "./events";
-import { CommunityHeader } from "./header";
+import { CommunityProfile } from "./header";
 import { HOME_TABS, type HomeSearch } from "./home-search";
 import { MembersTab } from "./members";
 import { ThreadCard } from "./thread-card";
@@ -28,43 +27,41 @@ export function HomeScreen({
   // The directory is for members; everything else follows the community.
   const tabs = HOME_TABS.filter((each) => each !== "members" || isMember(c));
   return (
-    <Page title={<EmojiText text={c.name} />} back="/communities" wide>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0">
-          <CommunityHeader community={c} />
-          <Tabs
-            className="mt-4"
-            items={tabs.map((value) => ({ value, label: t(`tabs.${value}`) }))}
-            value={tab}
-            onChange={(next) => onSearchChange(next === "boards" ? {} : { tab: next })}
-          />
-          <div className="mt-3">
-            {tab === "boards" && (
-              <Boards
-                community={c}
-                search={search}
-                onSearchChange={(next) => onSearchChange({ ...next, tab: undefined })}
-              />
-            )}
-            {tab === "events" && <EventsTab community={c} />}
-            {tab === "news" && <AnnouncementsTab />}
-            {tab === "members" && isMember(c) && <MembersTab community={c} />}
-            {tab === "about" && (
-              <div className="flex flex-col gap-4">
-                <Rules community={c} />
-                <Facts community={c} />
-              </div>
-            )}
-          </div>
-        </div>
-        {tab !== "about" && (
-          <aside className="hidden flex-col gap-4 lg:flex">
+    <CommunityProfile
+      community={c}
+      tabs={
+        <Tabs
+          items={tabs.map((value) => ({ value, label: t(`tabs.${value}`) }))}
+          value={tab}
+          onChange={(next) => onSearchChange(next === "boards" ? {} : { tab: next })}
+        />
+      }
+      aside={
+        tab !== "about" && (
+          <>
             <Rules community={c} />
             <Facts community={c} />
-          </aside>
-        )}
-      </div>
-    </Page>
+          </>
+        )
+      }
+    >
+      {tab === "boards" && (
+        <Boards
+          community={c}
+          search={search}
+          onSearchChange={(next) => onSearchChange({ ...next, tab: undefined })}
+        />
+      )}
+      {tab === "events" && <EventsTab community={c} />}
+      {tab === "news" && <AnnouncementsTab />}
+      {tab === "members" && isMember(c) && <MembersTab community={c} />}
+      {tab === "about" && (
+        <div className="flex flex-col gap-4">
+          <Rules community={c} />
+          <Facts community={c} />
+        </div>
+      )}
+    </CommunityProfile>
   );
 }
 

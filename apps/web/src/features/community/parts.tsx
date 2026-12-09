@@ -72,6 +72,8 @@ const ICON_SIZES = {
   sm: { box: "size-9 rounded-xl text-sm", pixels: 36 },
   md: { box: "size-12 rounded-2xl text-lg", pixels: 48 },
   lg: { box: "size-20 rounded-[1.4rem] text-3xl", pixels: 80 },
+  /** A profile's face (`ProfileLayout`), as large as a person's. */
+  xl: { box: "size-28 rounded-[2rem] text-5xl", pixels: 112 },
 } as const;
 
 /** A community's icon: its picture, or the emoji of its category. */

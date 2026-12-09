@@ -61,7 +61,7 @@ type. Two features can be built side by side without touching the same file.
 | `hub.tsx` | `HubTile[]` | the area's way in: a tile on the hub (`/me`), in the launcher and the quick search |
 | `hub-card.tsx` | a component | a widget on the hub page instead of the tile |
 | `nav.ts` | `NavClaim` | which primary item (map, chat, notes, watch) is lit on the area's routes |
-| `profile.tsx` | `ProfileSection[]` | what the area shows on a profile, by slot |
+| `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot: a number, the owner's own number, a link to its page about them, a more-menu entry, a card, a list |
 | `badges.ts` | `BadgeSource` | the area's badge, from its queries |
 | `settings-section.ts` | `SettingsSection` | a row of `/settings` |
 | `deck-column.ts` | `DeckColumnKind[]` | the area's views as columns of the deck (`/deck`, wide screens) |

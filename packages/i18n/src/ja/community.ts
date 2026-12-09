@@ -663,7 +663,7 @@ export default {
       inviteRevoked: "招待を無効にした",
     },
   },
-  profile: { title: "参加中のコミュニティ" },
+  profile: { title: "参加中のコミュニティ", members: "メンバー" },
   errors: {
     NAME_INVALID: "なまえは1〜50文字で入力してね",
     HANDLE_INVALID: "ハンドルは3〜24文字の a-z、0-9、_、- で入力してね",

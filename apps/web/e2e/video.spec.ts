@@ -875,14 +875,14 @@ test("a viewer subscribes on the channel page and chooses notifications; the own
 
   await page.goto(`/c/${channel.handle}`);
   await expect(page.getByTestId("channel-name")).toHaveText(channel.name);
-  await expect(page.getByTestId("subscriber-count")).toHaveText("登録者 0人");
+  await expect(page.getByTestId("subscriber-count")).toHaveText("0 登録者");
   await expect(
     page.getByTestId("video-card").filter({ hasText: video.title }).first(),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "登録", exact: true }).click();
   await expect(page.getByText(`「${channel.name}」を登録しました！`)).toBeVisible();
-  await expect(page.getByTestId("subscriber-count")).toHaveText("登録者 1人");
+  await expect(page.getByTestId("subscriber-count")).toHaveText("1 登録者");
 
   // Every upload, please.
   await page.getByRole("button", { name: `「${channel.name}」の登録と通知` }).click();

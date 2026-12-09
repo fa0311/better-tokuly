@@ -264,6 +264,8 @@ export default {
   channel: {
     subscribers: "{{formatted}} subscribers",
     videoCount: "{{formatted}} videos",
+    subscribersLabel: "subscribers",
+    videosLabel: "videos",
     edit: "Edit channel",
     seeAll: "See all",
     notFound: "Channel not found",

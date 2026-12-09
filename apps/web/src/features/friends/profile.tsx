@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
+import { ProfileCount } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
-import { ProfileStat } from "#/seams/profile";
-import { FollowButton } from "./follow-button";
 import { summaryFromProfile, useFollowSummary } from "./follow-data";
 
 /** The profile's follow numbers and relation: the card's values first, then the live summary. */
@@ -12,16 +11,7 @@ function useProfileFollows({ profile, user }: ProfileSectionProps) {
   return useFollowSummary(user.id, summaryFromProfile(profile)).data;
 }
 
-/** フォローする / フォロー中 / リクエスト済み / フォローバック. */
-function FollowAction(props: ProfileSectionProps) {
-  const summary = useProfileFollows(props);
-  if (props.isSelf || !summary) return null;
-  return (
-    <FollowButton user={props.user} relation={summary.relation} locked={summary.locked} size="md" />
-  );
-}
-
-/** Two cells of the numbers card: followers and following, each opening its list. */
+/** Two of the header's numbers: followers and following, each opening its list. */
 function FollowStats(props: ProfileSectionProps) {
   const { t } = useTranslation("follows");
   const summary = useProfileFollows(props);
@@ -29,22 +19,18 @@ function FollowStats(props: ProfileSectionProps) {
   const handle = props.user.handle;
   return (
     <>
-      <Link
-        to="/u/$handle/followers"
-        params={{ handle }}
-        className="rounded-2xl hover:bg-surface-2"
-        data-testid="profile-followers"
-      >
-        <ProfileStat value={summary.followerCount} label={t("stats.followers")} />
-      </Link>
-      <Link
-        to="/u/$handle/following"
-        params={{ handle }}
-        className="rounded-2xl hover:bg-surface-2"
-        data-testid="profile-following"
-      >
-        <ProfileStat value={summary.followingCount} label={t("stats.following")} />
-      </Link>
+      <ProfileCount
+        value={summary.followerCount}
+        label={t("stats.followers")}
+        link={{ to: "/u/$handle/followers", params: { handle } }}
+        testId="profile-followers"
+      />
+      <ProfileCount
+        value={summary.followingCount}
+        label={t("stats.following")}
+        link={{ to: "/u/$handle/following", params: { handle } }}
+        testId="profile-following"
+      />
     </>
   );
 }
@@ -104,7 +90,6 @@ function FollowContext(props: ProfileSectionProps) {
 }
 
 export default [
-  { id: "friends-follow", slot: "action", order: 5, Component: FollowAction },
   { id: "friends-follow-context", slot: "status", order: 5, Component: FollowContext },
   { id: "friends-follow-stats", slot: "stat", order: 5, Component: FollowStats },
 ] satisfies ProfileSection[];

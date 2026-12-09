@@ -12,95 +12,97 @@ import {
   refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
-import {
-  Bell,
-  CheckCheck,
-  Clock,
-  DoorOpen,
-  MoreHorizontal,
-  Settings,
-  ShieldAlert,
-  UserPlus,
-} from "lucide-react";
+import { Bell, CheckCheck, Clock, DoorOpen, Settings, ShieldAlert, UserPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import {
+  ProfileCount,
+  ProfileCounts,
+  ProfileLayout,
+  ProfileMoreButton,
+} from "#/components/profile";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import type { MenuAction } from "#/components/ui/menu";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, communityClient, NS } from "./api";
-import {
-  CommunityIcon,
-  MemberCount,
-  Notice,
-  RoleChip,
-  TagList,
-  useWhen,
-  VisibilityChip,
-} from "./parts";
+import { CommunityIcon, Notice, RoleChip, TagList, useWhen, VisibilityChip } from "./parts";
 import { useShareMenu } from "./share";
 
 const S = community.MembershipStatus;
 const V = community.CommunityVisibility;
 const P = community.Permission;
 
-/** The top of a community's front page: what it is, and the viewer's way in (or their own settings). */
-export function CommunityHeader({ community: c }: { community: community.Community }) {
+/**
+ * A community's page in the one profile layout: what it is, the viewer's tie
+ * to it (参加) and the staff's ways in, then `tabs` and the page below them.
+ */
+export function CommunityProfile({
+  community: c,
+  tabs,
+  aside,
+  children,
+}: {
+  community: community.Community;
+  tabs?: ReactNode;
+  aside?: ReactNode;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation(NS);
-  const banner = imageUrl(c.banner, 640);
+  const membership = useMembership(c);
   const category = categoryOf(c.category);
   return (
-    <section className="sticker overflow-hidden rounded-card bg-surface">
-      <div
-        className="h-28 bg-brand-soft sm:h-40"
-        style={
-          banner
-            ? {
-                backgroundImage: `url("${banner}")`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-              }
-            : undefined
-        }
-      />
-      <div className="px-4 pb-4 sm:px-5">
-        <div className="-mt-10 flex items-end gap-3">
-          <CommunityIcon community={c} size="lg" />
-          <div className="ml-auto flex items-center gap-2 pb-1">
-            <MembershipControls community={c} />
-          </div>
-        </div>
-        <h2 className="mt-3 text-2xl font-black leading-tight">
-          <EmojiText text={c.name} />
-        </h2>
-        <p className="text-sm font-bold text-ink-faint">+{c.handle}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+    <ProfileLayout
+      testId="community-page"
+      wide
+      banner={{ url: imageUrl(c.banner, 1280) ?? undefined, color: "var(--brand-soft)" }}
+      face={<CommunityIcon community={c} size="xl" />}
+      name={<EmojiText text={c.name} />}
+      handle={<span className="truncate">+{c.handle}</span>}
+      facts={
+        <>
           <Chip>
             <span aria-hidden>{category.emoji}</span>
             {t(`category.${category.key}`)}
           </Chip>
           <VisibilityChip visibility={c.visibility} />
           {c.viewer && <RoleChip role={c.viewer.role} />}
-          <MemberCount count={c.memberCount} />
           {c.schoolName && <Chip>🏫 {c.schoolName}</Chip>}
-        </div>
-        {c.description && (
-          <p className="mt-3 whitespace-pre-wrap break-words text-[15px] leading-relaxed">
-            <EmojiText text={c.description} />
-          </p>
-        )}
-        <TagList tags={c.tags} className="mt-3" />
-        <StandingNotice community={c} />
-      </div>
-    </section>
+        </>
+      }
+      bio={c.description && <EmojiText text={c.description} />}
+      counts={
+        <ProfileCounts>
+          <ProfileCount value={c.memberCount} label={t("profile.members")} />
+        </ProfileCounts>
+      }
+      primary={membership.primary}
+      secondary={membership.secondary}
+      more={
+        <>
+          <ProfileMoreButton actions={membership.more} />
+          {membership.dialogs}
+        </>
+      }
+      about={
+        <>
+          <TagList tags={c.tags} className="mt-3" />
+          <StandingNotice community={c} />
+        </>
+      }
+      tabs={tabs}
+      aside={aside}
+    >
+      {children}
+    </ProfileLayout>
   );
 }
 
@@ -134,29 +136,6 @@ function StandingNotice({ community: c }: { community: community.Community }) {
       </Notice>
     );
   return null;
-}
-
-/** The viewer's tie to a community, its controls, and the more menu, in one row. */
-export function MembershipControls({ community: c }: { community: community.Community }) {
-  const { t } = useTranslation(NS);
-  const membership = useMembership(c);
-  return (
-    <>
-      {membership.secondary}
-      {membership.primary}
-      {membership.more.length > 0 && (
-        <Menu
-          trigger={
-            <Button variant="secondary" size="icon-sm" aria-label={t("more")}>
-              <MoreHorizontal className="size-5" />
-            </Button>
-          }
-          actions={membership.more}
-        />
-      )}
-      {membership.dialogs}
-    </>
-  );
 }
 
 /**

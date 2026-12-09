@@ -89,6 +89,11 @@ export default {
     subscribe: { none: "登録", active: "登録済み" },
     join: { none: "参加", ask: "参加を申請", requested: "申請中", active: "参加中" },
   },
+  profile: {
+    more: "その他",
+    ownerOnly: "あなただけに見えています",
+    links: "ほかのページ",
+  },
   identity: {
     verified: "認証済み",
     bot: "Bot",

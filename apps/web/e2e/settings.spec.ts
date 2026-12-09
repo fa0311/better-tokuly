@@ -142,12 +142,12 @@ test("the settings home lists every section and opens each of them", async ({ pa
 
 test("a row whose strings cannot load shows no raw keys, and its words come once they arrive", async ({
   page,
-  me,
+  me: _me,
 }) => {
   // The licenses' strings fail to arrive, as when the connection drops right as settings open.
   const letThrough = await failToLoadStrings(page, "licenses");
-  await page.goto(`/u/${me.handle}`);
-  await page.getByRole("link", { name: "設定" }).click();
+  await page.goto("/me");
+  await page.getByRole("main").getByRole("link", { name: "設定" }).click();
   const sections = page.getByRole("navigation", { name: "設定" });
   await expect(sections.getByRole("link", { name: /^プロフィール/ })).toBeVisible();
 

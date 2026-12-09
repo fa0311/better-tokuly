@@ -52,6 +52,7 @@ export default {
   creator: {
     title: "クリエイター",
     profile: "プロフィールを見る",
+    profileLink: "スタンプ",
     empty: "公開中のパックはまだないよ",
     notFound: "クリエイターが見つかりません",
   },
