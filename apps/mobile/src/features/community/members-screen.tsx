@@ -5,7 +5,7 @@ import { Search } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, TextInput, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
@@ -124,7 +124,7 @@ function MemberRow({ member }: { member: community.Member }) {
       onPress={() => user && router.push(`/u/${user.handle}`)}
       className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
     >
-      <Avatar user={user} />
+      <UserFace link={false} user={user} />
       <View className="flex-1 gap-0.5">
         <Text numberOfLines={1} className="text-base font-black text-ink">
           {user?.deleted ? t("post.deletedUser") : user?.displayName || user?.handle}

@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
@@ -56,7 +56,7 @@ export function FriendsScreen() {
               className="flex-row items-center gap-3 rounded-card bg-surface p-3"
               style={sticker(colors, "sm")}
             >
-              <Avatar user={item.user} />
+              <UserFace link={false} user={item.user} />
               <View className="flex-1 gap-1">
                 <Text className="font-black text-ink" numberOfLines={1}>
                   {item.user?.displayName}

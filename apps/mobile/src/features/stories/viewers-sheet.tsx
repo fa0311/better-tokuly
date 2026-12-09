@@ -3,7 +3,7 @@ import { toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import i18n from "#/lib/i18n";
@@ -44,7 +44,7 @@ export function ViewersSheet({
             onEndReached={() => viewers.hasNextPage && void viewers.fetchNextPage()}
             renderItem={({ item }) => (
               <View className="flex-row items-center gap-3 px-5 py-2.5">
-                <Avatar user={item.user} size="md" />
+                <UserFace link={false} user={item.user} size="md" />
                 <View className="flex-1">
                   <Text className="font-black text-ink" numberOfLines={1}>
                     {item.user?.displayName}

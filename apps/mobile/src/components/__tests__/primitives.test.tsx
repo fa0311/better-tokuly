@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet, Text } from "react-native";
-import { Avatar } from "../avatar";
 import { Button } from "../button";
 import { Page } from "../page";
 import { Tabs } from "../tabs";
@@ -31,14 +30,6 @@ describe("Button", () => {
     await fireEvent.press(screen.getByTestId("go"));
     expect(onPress).not.toHaveBeenCalled();
     expect(screen.queryByText(START)).toBeNull();
-  });
-});
-
-describe("Avatar", () => {
-  it("leaves the tile's colour to its class when there is no picture", async () => {
-    await render(<Avatar user={{ id: "u1", displayName: "Aoi", handle: "aoi", deleted: false }} />);
-    const tile = screen.getByText("A").parent?.parent;
-    expect(StyleSheet.flatten(tile?.props.style)).not.toHaveProperty("backgroundColor");
   });
 });
 

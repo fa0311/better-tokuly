@@ -6,8 +6,8 @@ import { ArrowRight, ChevronDown, ChevronUp, HandCoins, Plus, Undo2 } from "luci
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -184,7 +184,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
                         className="gap-2 rounded-2xl bg-surface-2 px-3 py-2.5"
                       >
                         <View className="flex-row items-center gap-1.5">
-                          <Avatar user={people.get(transfer.fromUserId)} size="xs" />
+                          <UserFace link={false} user={people.get(transfer.fromUserId)} size="xs" />
                           <Text numberOfLines={1} className="shrink text-sm font-bold text-ink">
                             {name(transfer.fromUserId)}
                           </Text>
@@ -193,7 +193,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
                             color={colors["ink-faint"]}
                             accessibilityLabel={t("plans:split.to")}
                           />
-                          <Avatar user={people.get(transfer.toUserId)} size="xs" />
+                          <UserFace link={false} user={people.get(transfer.toUserId)} size="xs" />
                           <Text numberOfLines={1} className="shrink text-sm font-bold text-ink">
                             {name(transfer.toUserId)}
                           </Text>
@@ -237,7 +237,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
                 {showBalances &&
                   currencySplit.balances.map((balance) => (
                     <View key={balance.userId} className="flex-row items-center gap-2">
-                      <Avatar user={people.get(balance.userId)} size="xs" />
+                      <UserFace link={false} user={people.get(balance.userId)} size="xs" />
                       <View className="flex-1">
                         <Text numberOfLines={1} className="text-sm font-bold text-ink">
                           {name(balance.userId)}

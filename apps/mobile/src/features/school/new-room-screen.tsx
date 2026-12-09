@@ -5,8 +5,8 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { Page, Row, Section } from "#/components/page";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
@@ -56,7 +56,7 @@ export function NewRoomScreen() {
         {invitees.map((user) => (
           <Row
             key={user.id}
-            icon={<Avatar user={user} size="sm" />}
+            icon={<UserFace link={false} user={user} size="sm" />}
             label={user.displayName || `@${user.handle}`}
             onPress={() => setPicking(true)}
           />

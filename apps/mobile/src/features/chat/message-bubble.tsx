@@ -6,8 +6,8 @@ import * as WebBrowser from "expo-web-browser";
 import { Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import {
   MessageMiniAppCard,
@@ -235,7 +235,9 @@ export function MessageBubble({
       className={`flex-row gap-2 px-3 ${first ? "mt-2" : "mt-0.5"} ${mine ? "justify-end" : ""}`}
     >
       {!mine && group && (
-        <View style={{ width: 32 }}>{first && <Avatar user={message.sender} size="sm" />}</View>
+        <View style={{ width: 32 }}>
+          {first && <UserFace link={false} user={message.sender} size="sm" />}
+        </View>
       )}
       <View className={`max-w-[78%] gap-1 ${mine ? "items-end" : "items-start"}`}>
         {!mine && group && first && (

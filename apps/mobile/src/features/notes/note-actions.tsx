@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Share, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { nameOf } from "#/components/identity";
 import { useEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
@@ -246,7 +247,7 @@ function MoreSheet({
   if (renoter && renoter.id !== me?.user?.id)
     actions.push({
       key: "hide-renotes",
-      label: t("mutes.hideRenotes", { name: renoter.displayName || renoter.handle }),
+      label: t("mutes.hideRenotes", { name: nameOf({ user: renoter }) }),
       onPress: () => void hideRenotes(renoter.id),
     });
   if (mine) {

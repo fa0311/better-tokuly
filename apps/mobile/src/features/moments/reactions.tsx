@@ -14,7 +14,7 @@ import { Sticker } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Modal, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { CameraScreen } from "#/features/media/camera-screen";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
@@ -129,7 +129,7 @@ export function MomentReactionFace({
             style={{ width: size, height: size }}
           />
         ) : (
-          <Avatar user={reaction.user} size={size > 36 ? "md" : "sm"} />
+          <UserFace link={false} user={reaction.user} size={size > 36 ? "md" : "sm"} />
         )}
       </View>
       {showBadge ? <ReactionFaceBadge reaction={reaction} /> : null}

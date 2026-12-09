@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { Pin, Repeat, Users } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
@@ -38,7 +38,7 @@ export function CountdownCard({ countdown }: { countdown: plans.Countdown }) {
           {mine && countdown.sharing === plans.CountdownSharing.CHOSEN && (
             <Users size={16} color={ink} accessibilityLabel={t("countdown.shared")} />
           )}
-          {!mine && <Avatar user={countdown.owner} size="xs" />}
+          {!mine && <UserFace link={false} user={countdown.owner} size="xs" />}
         </View>
       </View>
       <Text numberOfLines={2} className="mt-1 font-black" style={{ color: ink }}>

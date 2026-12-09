@@ -7,9 +7,9 @@ import { Send, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
@@ -150,7 +150,7 @@ function Comments({ plan }: { plan: plans.Plan }) {
                 testID={`comment-${comment.id}`}
                 className="flex-row gap-3 border-b border-line px-4 py-3"
               >
-                <Avatar user={author} size="sm" />
+                <UserFace link={false} user={author} size="sm" />
                 <View className="flex-1 gap-0.5">
                   <Text className="text-xs font-black text-ink-soft">
                     {who} · {compactAge(i18n, toMillis(comment.createdAt))}

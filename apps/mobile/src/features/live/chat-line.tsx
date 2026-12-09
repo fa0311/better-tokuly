@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import { Swords } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { ChannelFace } from "./parts";
 
@@ -26,7 +26,7 @@ const ROLE_KEYS: Partial<Record<live.ChatRole, string>> = {
 function AuthorFace({ message }: { message: live.ChatMessage }) {
   const channel = message.author?.channel;
   if (channel) return <ChannelFace channel={channel} size="xs" />;
-  return <Avatar user={message.author?.user} size="xs" />;
+  return <UserFace link={false} user={message.author?.user} size="xs" />;
 }
 
 /** The author's name with the badge of their standing on the channel (spelled out, not only coloured). */
@@ -76,7 +76,7 @@ export function GiftBubble({
         className="h-8 max-w-40 flex-row items-center gap-1.5 rounded-full border-2 border-ink pr-3 pl-1"
         style={{ backgroundColor: colors.background }}
       >
-        <Avatar user={message.author?.user} size="xs" />
+        <UserFace link={false} user={message.author?.user} size="xs" />
         <Text numberOfLines={1} className="text-xs font-black" style={{ color: colors.text }}>
           🪙 {coins}
         </Text>
@@ -89,7 +89,7 @@ export function GiftBubble({
       style={{ backgroundColor: colors.background }}
     >
       <View className="flex-row items-center gap-2 px-3 py-2">
-        <Avatar user={message.author?.user} size="sm" />
+        <UserFace link={false} user={message.author?.user} size="sm" />
         <View className="min-w-0 flex-1">
           <Text numberOfLines={1} className="text-[13px] font-black" style={{ color: colors.text }}>
             {authorName(message)}

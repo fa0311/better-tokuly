@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone } from "./data";
 
@@ -49,7 +49,7 @@ export function Faces({ users, size = "sm" }: { users: common.UserSummary[]; siz
           accessibilityLabel={user.displayName}
           onPress={() => router.push(`/u/${user.handle}`)}
         >
-          <Avatar user={user} size={size} />
+          <UserFace link={false} user={user} size={size} />
         </Pressable>
       ))}
     </View>

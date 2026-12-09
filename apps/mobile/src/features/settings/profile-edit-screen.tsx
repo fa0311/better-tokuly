@@ -7,8 +7,8 @@ import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Linking, Platform, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { fromPicker } from "#/features/media/pick";
@@ -154,7 +154,7 @@ function ProfileImages({ me }: { me: identity.Me }) {
         )}
       </View>
       <View className="-mt-8 px-4">
-        <Avatar user={me.user} size="xl" outlined />
+        <UserFace link={false} user={me.user} size="xl" outlined />
       </View>
       <View className="flex-row flex-wrap gap-2 p-4">
         <Button

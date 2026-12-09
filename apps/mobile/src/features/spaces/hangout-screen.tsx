@@ -7,8 +7,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -152,7 +152,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
                       className="rounded-[22px] p-1"
                       style={{ backgroundColor: speaking ? colors.lime : "transparent" }}
                     >
-                      <Avatar user={member.user} size="lg" outlined />
+                      <UserFace link={false} user={member.user} size="lg" outlined />
                       {muted && (
                         <View className="absolute -right-1 -bottom-1 size-6 items-center justify-center rounded-full border-2 border-ink bg-surface">
                           <MicOff size={13} color={colors["ink-soft"]} />
@@ -184,7 +184,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
                   onPress={() => member.user && router.push(`/u/${member.user.handle}`)}
                   className="flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
                 >
-                  <Avatar user={member.user} size="sm" />
+                  <UserFace link={false} user={member.user} size="sm" />
                   <Text numberOfLines={1} className="flex-1 text-base font-bold text-ink">
                     {nameOf(member.user)}
                   </Text>

@@ -13,8 +13,8 @@ import { router } from "expo-router";
 import { type ComponentProps, lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useAccountTimeZone } from "#/features/history/data";
@@ -156,7 +156,7 @@ function FriendFootprints({ userId }: { userId: string }) {
     <Page testID="footprints" refresh={refresh}>
       {user && (
         <View className="flex-row items-center gap-3 rounded-card bg-surface p-4">
-          <Avatar user={user} size="lg" outlined />
+          <UserFace link={false} user={user} size="lg" outlined />
           <View className="min-w-0 flex-1">
             <Text numberOfLines={1} className="text-lg font-black text-ink">
               {t("friend.title", { name })}
@@ -500,7 +500,7 @@ function BoardRow({ entry, self }: { entry: geo.LeaderboardEntry; self: boolean 
       <Text className="w-8 text-center text-lg font-black text-ink">
         {MEDALS[entry.rank - 1] ?? entry.rank}
       </Text>
-      <Avatar user={user} size="md" />
+      <UserFace link={false} user={user} size="md" />
       <View className="min-w-0 flex-1">
         <Text numberOfLines={1} className="font-bold text-ink">
           {user.displayName}

@@ -7,7 +7,7 @@ import { AtSign, Lock, Pin, Repeat2, Star, UserRoundCheck, UsersRound } from "lu
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { nameOf, UserByline, UserFace, UserName } from "#/components/identity";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { SERVER_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
@@ -102,7 +102,7 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
         <View className="ml-12 flex-row items-center gap-1.5">
           <Repeat2 color={colors.success} size={14} />
           <Text className="text-xs font-bold text-ink-soft" numberOfLines={1}>
-            {t("card.renotedBy", { name: renote.user.displayName || renote.user.handle })}
+            {t("card.renotedBy", { name: nameOf({ user: renote.user }) })}
           </Text>
         </View>
       )}
@@ -112,43 +112,32 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
           <Text className="text-xs font-bold text-ink-soft">{t("card.pinned")}</Text>
         </View>
       )}
-      <View className="flex-row gap-3">
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => author && openProfile(author.handle)}
-          hitSlop={4}
-        >
-          <Avatar user={author} size="md" />
-        </Pressable>
-        <View className="min-w-0 flex-1 gap-1.5">
-          <View className="flex-row items-center gap-1.5">
-            <Text className="shrink font-black text-ink" numberOfLines={1}>
-              {author?.displayName || author?.handle}
-            </Text>
-            <Text className="shrink text-sm text-ink-faint" numberOfLines={1}>
-              @{author?.handle}
-            </Text>
+      <UserByline
+        user={author}
+        meta={
+          <>
             <AudienceMark note={note} />
             <Text className="ml-auto text-xs text-ink-faint">
               {noteAge(posted)}
               {note.editedAt ? ` · ${t("card.edited")}` : ""}
             </Text>
-          </View>
-          {note.replyTo?.author && (
-            <Text className="text-xs text-ink-soft" numberOfLines={1}>
-              {t("card.replyingTo")}{" "}
-              <Text
-                className="font-bold text-brand"
-                onPress={() => openProfile(note.replyTo!.author!.handle)}
-              >
-                @{note.replyTo.author.handle}
-              </Text>
+          </>
+        }
+      >
+        {note.replyTo?.author && (
+          <Text className="text-xs text-ink-soft" numberOfLines={1}>
+            {t("card.replyingTo")}{" "}
+            <Text
+              className="font-bold text-brand"
+              onPress={() => openProfile(note.replyTo!.author!.handle)}
+            >
+              @{note.replyTo.author.handle}
             </Text>
-          )}
-          <NoteBody note={note} />
-          <NoteActions note={note} renoter={renote?.user} />
-        </View>
-      </View>
+          </Text>
+        )}
+        <NoteBody note={note} />
+        <NoteActions note={note} renoter={renote?.user} />
+      </UserByline>
     </Pressable>
   );
 });
@@ -223,10 +212,8 @@ function QuoteEmbed({ quote }: { quote: notes.QuotedNote }) {
       className="gap-1.5 rounded-2xl border border-line p-3 active:bg-surface-2"
     >
       <View className="flex-row items-center gap-2">
-        <Avatar user={note.author} size="xs" />
-        <Text className="shrink font-black text-ink" numberOfLines={1}>
-          {note.author?.displayName || note.author?.handle}
-        </Text>
+        <UserFace link={false} user={note.author} size="xs" />
+        <UserName link={false} user={note.author} />
         <Text className="text-xs text-ink-faint">{noteAge(toMillis(note.createdAt))}</Text>
       </View>
       {note.contentWarning ? (

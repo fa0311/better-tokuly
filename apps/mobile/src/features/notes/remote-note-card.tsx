@@ -6,7 +6,7 @@ import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Linking, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { askToForward } from "#/features/federation/forward";
 import { openRemoteProfile } from "#/features/federation/remote-account";
 import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
@@ -61,13 +61,7 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
       className="gap-2 border-b border-line bg-surface px-4 py-3"
     >
       <View className="flex-row gap-3">
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => openRemoteProfile(origin.address)}
-          hitSlop={4}
-        >
-          <Avatar user={note.author} size="md" />
-        </Pressable>
+        <UserFace user={note.author} size="md" onPress={() => openRemoteProfile(origin.address)} />
         <View className="min-w-0 flex-1 gap-1.5">
           <Pressable
             accessibilityRole="link"

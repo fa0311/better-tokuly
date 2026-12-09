@@ -7,8 +7,8 @@ import { router } from "expo-router";
 import { ChevronRight, LockKeyhole } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -147,7 +147,7 @@ function MomentCard({ moment, onPress }: { moment: moments.Moment; onPress(): vo
       className="gap-3 rounded-card bg-surface p-4 active:bg-surface-2"
     >
       <View className="flex-row items-center gap-3">
-        <Avatar user={author} />
+        <UserFace link={false} user={author} />
         <View className="min-w-0 flex-1 gap-0.5">
           <Text numberOfLines={1} className="font-black text-ink">
             {author?.displayName || author?.handle || t("friends.someone")}

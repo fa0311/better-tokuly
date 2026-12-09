@@ -18,8 +18,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Calendar } from "react-native-calendars";
 import type { MarkedDates } from "react-native-calendars/src/types";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { sticker, useTheme } from "#/lib/theme";
@@ -189,7 +189,7 @@ export function CalendarScreen() {
                 {entry.kind === plans.CalendarEntryKind.PLAN &&
                   entry.rsvp !== plans.Rsvp.UNSPECIFIED && <RsvpChip rsvp={entry.rsvp} />}
                 {entry.user && entry.kind !== plans.CalendarEntryKind.PLAN && (
-                  <Avatar user={entry.user} size="sm" />
+                  <UserFace link={false} user={entry.user} size="sm" />
                 )}
                 {entry.path ? <ChevronRight size={16} color={colors["ink-faint"]} /> : null}
               </Pressable>

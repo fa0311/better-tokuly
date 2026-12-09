@@ -5,8 +5,8 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { ErrorNote, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -56,7 +56,7 @@ export function StudyingFriends() {
               accessibilityLabel={name}
               onPress={() => friend.user && router.push(`/u/${friend.user.handle}`)}
             >
-              <Avatar user={friend.user} />
+              <UserFace link={false} user={friend.user} />
             </Pressable>
             <View className="flex-1 gap-0.5">
               <Text numberOfLines={1} className="font-bold text-ink">

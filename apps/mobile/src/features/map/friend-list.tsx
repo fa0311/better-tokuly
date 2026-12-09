@@ -6,9 +6,9 @@ import { Battery, BatteryCharging, Plus, Search, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { UserFace } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
 import { sticker, useTheme } from "#/lib/theme";
 import { friendName } from "./data";
@@ -90,7 +90,13 @@ export function FriendList({
         onPress={() => onPick(userId)}
         className="min-h-14 flex-row items-center gap-3 rounded-control px-2 py-2 active:bg-surface-2"
       >
-        <Avatar user={friend?.user} size="md" outlined online={Boolean(online[userId])} />
+        <UserFace
+          link={false}
+          user={friend?.user}
+          size="md"
+          outlined
+          online={Boolean(online[userId])}
+        />
         <View className="min-w-0 flex-1">
           <Text numberOfLines={1} className="font-bold text-ink">
             {friendName(friend)}

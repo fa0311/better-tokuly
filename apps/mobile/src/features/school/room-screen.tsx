@@ -26,9 +26,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -477,7 +477,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
                   onPress={() => setMember(item)}
                   className={`flex-row items-center gap-3 rounded-2xl px-3 py-2.5 ${self ? "border-2 border-ink bg-surface" : "bg-surface-2"}`}
                 >
-                  <Avatar user={item.user} outlined />
+                  <UserFace link={false} user={item.user} outlined />
                   <View className="flex-1 gap-0.5">
                     <View className="flex-row items-center gap-1.5">
                       <Text numberOfLines={1} className="shrink font-bold text-ink">

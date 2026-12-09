@@ -29,8 +29,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
 import { IconButton } from "#/components/icon-button";
+import { UserFace } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
@@ -454,7 +454,8 @@ export function MapScreen() {
                     }
                     className="active:opacity-70"
                   >
-                    <Avatar
+                    <UserFace
+                      link={false}
                       user={panelUser}
                       size="md"
                       outlined

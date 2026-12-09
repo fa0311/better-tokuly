@@ -27,7 +27,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -290,7 +290,7 @@ function Overlay({ entry }: { entry: FeedEntry }) {
       </View>
       <View pointerEvents="box-none" className="absolute right-20 bottom-6 left-4 gap-2">
         <View className="flex-row items-center gap-2">
-          {entry.friend ? <Avatar user={entry.friend} size="xs" /> : null}
+          {entry.friend ? <UserFace link={false} user={entry.friend} size="xs" /> : null}
           {channel?.handle ? (
             <Pressable
               testID="short-channel"

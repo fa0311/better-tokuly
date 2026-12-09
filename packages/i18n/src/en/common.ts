@@ -69,6 +69,11 @@ export default {
     dropped: "Dropped at position {{position}}",
     cancelled: "Reordering cancelled",
   },
+  identity: {
+    verified: "Verified",
+    bot: "Bot",
+    deleted: "Deleted account",
+  },
   time: {
     now: "NOW",
     justNow: "just now",

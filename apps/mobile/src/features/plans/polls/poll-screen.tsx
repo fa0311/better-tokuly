@@ -14,9 +14,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Share, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useNow } from "#/features/map/clock";
@@ -222,7 +222,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
         </View>
         {poll.description ? <Text className="leading-6 text-ink">{poll.description}</Text> : null}
         <View className="flex-row items-center gap-2">
-          <Avatar user={poll.creator} size="xs" />
+          <UserFace link={false} user={poll.creator} size="xs" />
           <Text className="text-sm font-bold text-ink-faint">
             {t("plans:poll.by", { name: nameOf(poll.creator) })}
           </Text>
@@ -300,7 +300,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
               key={participant.user?.id}
               className="flex-row items-center gap-3 rounded-2xl px-2 py-1.5"
             >
-              <Avatar user={participant.user} size="sm" />
+              <UserFace link={false} user={participant.user} size="sm" />
               <View className="flex-1">
                 <Text numberOfLines={1} className="font-bold text-ink">
                   {nameOf(participant.user)}

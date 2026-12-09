@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { BellOff, Pin } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { useLinkedMiniApp } from "#/features/miniapps/card";
 import { useTheme } from "#/lib/theme";
 import { BotMark } from "./bot";
@@ -29,7 +29,7 @@ export function ConversationAvatar({
         deleted: false,
       }
     : peerOf(conversation, myId);
-  return <Avatar user={user} size={size} />;
+  return <UserFace link={false} user={user} size={size} />;
 }
 
 /** One conversation in a list: who, the newest message, when, and how much is unread. */

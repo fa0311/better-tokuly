@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Avatar, type AvatarSize } from "#/components/avatar";
+import { type FaceSize, UserFace } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import i18n from "#/lib/i18n";
 import { useSaveTo } from "./data";
@@ -48,10 +48,11 @@ export function ChannelAvatar({
   size = "sm",
 }: {
   channel: common.ChannelSummary | undefined;
-  size?: AvatarSize;
+  size?: FaceSize;
 }) {
   return (
-    <Avatar
+    <UserFace
+      link={false}
       size={size}
       user={
         channel && {

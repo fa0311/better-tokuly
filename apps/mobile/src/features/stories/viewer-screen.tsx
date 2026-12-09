@@ -23,7 +23,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
@@ -313,7 +313,7 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
             ))}
           </View>
           <View className="flex-row items-center gap-2">
-            <Avatar user={reel.user} size="sm" />
+            <UserFace link={false} user={reel.user} size="sm" />
             <Text className="font-black text-white" numberOfLines={1}>
               {mine ? t("tray.mine") : reel.user?.displayName}
             </Text>

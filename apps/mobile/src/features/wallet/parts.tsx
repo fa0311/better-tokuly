@@ -20,7 +20,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { Row, Section } from "#/components/page";
 import { type ColorName, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useSpendingLimit } from "./data";
@@ -203,7 +203,7 @@ export function EntrySheet({
       <View testID="wallet-entry-sheet" className="mb-2 rounded-2xl bg-surface-2 px-4 py-1">
         {counterpart && (
           <View className="flex-row items-center gap-3 border-b border-line py-3">
-            <Avatar user={counterpart} size="sm" />
+            <UserFace link={false} user={counterpart} size="sm" />
             <Text className="flex-1 text-sm text-ink-soft">{t("entry.with")}</Text>
             <Text className="font-bold text-ink">{counterpart.displayName}</Text>
           </View>

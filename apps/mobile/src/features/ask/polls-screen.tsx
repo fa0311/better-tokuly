@@ -17,8 +17,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -215,7 +215,7 @@ function PollView({
                 sticker(colors, state === "picked" ? "md" : "sm"),
               ]}
             >
-              <Avatar user={user} size="lg" outlined />
+              <UserFace link={false} user={user} size="lg" outlined />
               <Text
                 numberOfLines={2}
                 className="text-center text-base font-black"

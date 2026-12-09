@@ -3,7 +3,7 @@ import { extraText, hitExtra, isKind, kindSlug } from "@tokuly/core/search";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 
 /** Text with the runs that matched the query in the brand colour (never markup). */
@@ -54,7 +54,8 @@ export function HitRow({ hit, onPress }: { hit: search.SearchHit; onPress(): voi
       className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
     >
       {person ? (
-        <Avatar
+        <UserFace
+          link={false}
           user={hit.owner ?? { id: hit.id, displayName: hit.title, handle, deleted: false }}
           size="md"
         />

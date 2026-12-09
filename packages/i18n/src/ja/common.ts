@@ -69,6 +69,11 @@ export default {
     dropped: "{{position}}番目に置いたよ",
     cancelled: "並べかえをやめたよ",
   },
+  identity: {
+    verified: "認証済み",
+    bot: "Bot",
+    deleted: "退会したユーザー",
+  },
   time: {
     now: "NOW",
     justNow: "たった今",
