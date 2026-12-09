@@ -7018,7 +7018,7 @@ export enum StoryAudience {
   FRIENDS = 1,
 
   /**
-   * Only the friends the owner picked for this story ("親しい友達").
+   * Only the friends the owner picked for this story ("親しいともだち").
    *
    * @generated from enum value: STORY_AUDIENCE_CLOSE_FRIENDS = 2;
    */

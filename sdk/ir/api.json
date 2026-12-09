@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "generator": "sdk/ir/generate.py",
-  "descriptorSha256": "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d",
+  "descriptorSha256": "d3c01463046b73e7e021210db14b3f5125e14a52a2e344d8cb32f1e8a362624b",
   "summary": {
     "fileCount": 29,
-    "messageCount": 3011,
-    "enumCount": 245,
+    "messageCount": 3018,
+    "enumCount": 247,
     "serviceCount": 123,
-    "rpcCount": 1156,
+    "rpcCount": 1158,
     "nonUnaryRpcCount": 4
   },
   "files": {
@@ -51,7 +51,7 @@
         "tokuly/common/v1/options.proto",
         "tokuly/identity/v1/identity.proto"
       ],
-      "messageCount": 104,
+      "messageCount": 106,
       "serviceCount": 6
     },
     "tokuly/ask/v1/ask.proto": {
@@ -75,7 +75,7 @@
         "tokuly/common/v1/common.proto",
         "tokuly/common/v1/options.proto"
       ],
-      "messageCount": 26,
+      "messageCount": 28,
       "serviceCount": 1
     },
     "tokuly/chat/v1/chat.proto": {
@@ -136,7 +136,7 @@
         "tokuly/common/v1/common.proto",
         "tokuly/common/v1/options.proto"
       ],
-      "messageCount": 101,
+      "messageCount": 104,
       "serviceCount": 6
     },
     "tokuly/federation/v1/federation.proto": {
@@ -9675,6 +9675,123 @@
       "nestedEnums": [],
       "mapEntry": false
     },
+    "tokuly.admin.v1.StorageUsage": {
+      "name": "StorageUsage",
+      "fullName": "tokuly.admin.v1.StorageUsage",
+      "file": "tokuly/admin/v1/admin.proto",
+      "fields": [
+        {
+          "name": "bucket",
+          "jsonName": "bucket",
+          "number": 1,
+          "cardinality": "optional",
+          "kind": "string",
+          "proto3Optional": false
+        },
+        {
+          "name": "kind",
+          "jsonName": "kind",
+          "number": 2,
+          "cardinality": "optional",
+          "kind": "string",
+          "proto3Optional": false
+        },
+        {
+          "name": "bytes",
+          "jsonName": "bytes",
+          "number": 3,
+          "cardinality": "optional",
+          "kind": "int64",
+          "proto3Optional": false
+        },
+        {
+          "name": "objects",
+          "jsonName": "objects",
+          "number": 4,
+          "cardinality": "optional",
+          "kind": "int64",
+          "proto3Optional": false
+        },
+        {
+          "name": "growth_bytes_per_day",
+          "jsonName": "growthBytesPerDay",
+          "number": 5,
+          "cardinality": "optional",
+          "kind": "int64",
+          "proto3Optional": true,
+          "oneofIndex": 0
+        },
+        {
+          "name": "measured_at",
+          "jsonName": "measuredAt",
+          "number": 6,
+          "cardinality": "optional",
+          "kind": "message",
+          "proto3Optional": false,
+          "typeName": "google.protobuf.Timestamp",
+          "mapEntry": false
+        }
+      ],
+      "oneofs": [
+        "_growth_bytes_per_day"
+      ],
+      "nestedTypes": [],
+      "nestedEnums": [],
+      "mapEntry": false
+    },
+    "tokuly.admin.v1.ServerAlert": {
+      "name": "ServerAlert",
+      "fullName": "tokuly.admin.v1.ServerAlert",
+      "file": "tokuly/admin/v1/admin.proto",
+      "fields": [
+        {
+          "name": "name",
+          "jsonName": "name",
+          "number": 1,
+          "cardinality": "optional",
+          "kind": "string",
+          "proto3Optional": false
+        },
+        {
+          "name": "severity",
+          "jsonName": "severity",
+          "number": 2,
+          "cardinality": "optional",
+          "kind": "string",
+          "proto3Optional": false
+        },
+        {
+          "name": "summary",
+          "jsonName": "summary",
+          "number": 3,
+          "cardinality": "optional",
+          "kind": "string",
+          "proto3Optional": false
+        },
+        {
+          "name": "description",
+          "jsonName": "description",
+          "number": 4,
+          "cardinality": "optional",
+          "kind": "string",
+          "proto3Optional": false
+        },
+        {
+          "name": "started_at",
+          "jsonName": "startedAt",
+          "number": 5,
+          "cardinality": "optional",
+          "kind": "message",
+          "proto3Optional": false,
+          "typeName": "google.protobuf.Timestamp",
+          "mapEntry": false
+        }
+      ],
+      "oneofs": [],
+      "nestedTypes": [],
+      "nestedEnums": [],
+      "mapEntry": false
+    },
     "tokuly.admin.v1.GetServerStatsResponse": {
       "name": "GetServerStatsResponse",
       "fullName": "tokuly.admin.v1.GetServerStatsResponse",
@@ -9738,6 +9855,36 @@
           "kind": "message",
           "proto3Optional": false,
           "typeName": "google.protobuf.Timestamp",
+          "mapEntry": false
+        },
+        {
+          "name": "alerts",
+          "jsonName": "alerts",
+          "number": 7,
+          "cardinality": "repeated",
+          "kind": "message",
+          "proto3Optional": false,
+          "typeName": "tokuly.admin.v1.ServerAlert",
+          "mapEntry": false
+        },
+        {
+          "name": "alert_source",
+          "jsonName": "alertSource",
+          "number": 8,
+          "cardinality": "optional",
+          "kind": "enum",
+          "proto3Optional": false,
+          "typeName": "tokuly.admin.v1.AlertSource",
+          "mapEntry": false
+        },
+        {
+          "name": "storage",
+          "jsonName": "storage",
+          "number": 9,
+          "cardinality": "repeated",
+          "kind": "message",
+          "proto3Optional": false,
+          "typeName": "tokuly.admin.v1.StorageUsage",
           "mapEntry": false
         }
       ],
@@ -15523,6 +15670,44 @@
       "oneofs": [
         "event"
       ],
+      "nestedTypes": [],
+      "nestedEnums": [],
+      "mapEntry": false
+    },
+    "tokuly.media.v1.CutOutSubjectRequest": {
+      "name": "CutOutSubjectRequest",
+      "fullName": "tokuly.media.v1.CutOutSubjectRequest",
+      "file": "tokuly/media/v1/media.proto",
+      "fields": [
+        {
+          "name": "image",
+          "jsonName": "image",
+          "number": 1,
+          "cardinality": "optional",
+          "kind": "bytes",
+          "proto3Optional": false
+        }
+      ],
+      "oneofs": [],
+      "nestedTypes": [],
+      "nestedEnums": [],
+      "mapEntry": false
+    },
+    "tokuly.media.v1.CutOutSubjectResponse": {
+      "name": "CutOutSubjectResponse",
+      "fullName": "tokuly.media.v1.CutOutSubjectResponse",
+      "file": "tokuly/media/v1/media.proto",
+      "fields": [
+        {
+          "name": "mask",
+          "jsonName": "mask",
+          "number": 1,
+          "cardinality": "optional",
+          "kind": "bytes",
+          "proto3Optional": false
+        }
+      ],
+      "oneofs": [],
       "nestedTypes": [],
       "nestedEnums": [],
       "mapEntry": false
@@ -38887,6 +39072,95 @@
           "cardinality": "optional",
           "kind": "int64",
           "proto3Optional": false
+        }
+      ],
+      "oneofs": [],
+      "nestedTypes": [],
+      "nestedEnums": [],
+      "mapEntry": false
+    },
+    "tokuly.engagement.v1.ResolveLinksRequest": {
+      "name": "ResolveLinksRequest",
+      "fullName": "tokuly.engagement.v1.ResolveLinksRequest",
+      "file": "tokuly/engagement/v1/engagement.proto",
+      "fields": [
+        {
+          "name": "urls",
+          "jsonName": "urls",
+          "number": 1,
+          "cardinality": "repeated",
+          "kind": "string",
+          "proto3Optional": false
+        }
+      ],
+      "oneofs": [],
+      "nestedTypes": [],
+      "nestedEnums": [],
+      "mapEntry": false
+    },
+    "tokuly.engagement.v1.ResolveLinksResponse": {
+      "name": "ResolveLinksResponse",
+      "fullName": "tokuly.engagement.v1.ResolveLinksResponse",
+      "file": "tokuly/engagement/v1/engagement.proto",
+      "fields": [
+        {
+          "name": "targets",
+          "jsonName": "targets",
+          "number": 1,
+          "cardinality": "repeated",
+          "kind": "message",
+          "proto3Optional": false,
+          "typeName": "tokuly.engagement.v1.LinkTarget",
+          "mapEntry": false
+        }
+      ],
+      "oneofs": [],
+      "nestedTypes": [],
+      "nestedEnums": [],
+      "mapEntry": false
+    },
+    "tokuly.engagement.v1.LinkTarget": {
+      "name": "LinkTarget",
+      "fullName": "tokuly.engagement.v1.LinkTarget",
+      "file": "tokuly/engagement/v1/engagement.proto",
+      "fields": [
+        {
+          "name": "url",
+          "jsonName": "url",
+          "number": 1,
+          "cardinality": "optional",
+          "kind": "string",
+          "proto3Optional": false
+        },
+        {
+          "name": "subject",
+          "jsonName": "subject",
+          "number": 2,
+          "cardinality": "optional",
+          "kind": "message",
+          "proto3Optional": false,
+          "typeName": "tokuly.engagement.v1.SubjectPreview",
+          "mapEntry": false
+        },
+        {
+          "name": "owner",
+          "jsonName": "owner",
+          "number": 3,
+          "cardinality": "optional",
+          "kind": "message",
+          "proto3Optional": false,
+          "typeName": "tokuly.common.v1.UserSummary",
+          "mapEntry": false
+        },
+        {
+          "name": "state",
+          "jsonName": "state",
+          "number": 4,
+          "cardinality": "optional",
+          "kind": "enum",
+          "proto3Optional": false,
+          "typeName": "tokuly.engagement.v1.SubjectState",
+          "mapEntry": false
         }
       ],
       "oneofs": [],
@@ -106212,6 +106486,29 @@
         }
       ]
     },
+    "tokuly.admin.v1.AlertSource": {
+      "name": "AlertSource",
+      "fullName": "tokuly.admin.v1.AlertSource",
+      "file": "tokuly/admin/v1/admin.proto",
+      "values": [
+        {
+          "name": "ALERT_SOURCE_UNSPECIFIED",
+          "number": 0
+        },
+        {
+          "name": "ALERT_SOURCE_NOT_CONFIGURED",
+          "number": 1
+        },
+        {
+          "name": "ALERT_SOURCE_REACHABLE",
+          "number": 2
+        },
+        {
+          "name": "ALERT_SOURCE_UNREACHABLE",
+          "number": 3
+        }
+      ]
+    },
     "tokuly.admin.v1.ServerSettingSource": {
       "name": "ServerSettingSource",
       "fullName": "tokuly.admin.v1.ServerSettingSource",
@@ -108228,6 +108525,37 @@
         },
         {
           "name": "SHARE_TARGET_EXTERNAL",
+          "number": 3
+        },
+        {
+          "name": "SHARE_TARGET_NOTE",
+          "number": 4
+        },
+        {
+          "name": "SHARE_TARGET_COMMUNITY",
+          "number": 5
+        }
+      ]
+    },
+    "tokuly.engagement.v1.SubjectState": {
+      "name": "SubjectState",
+      "fullName": "tokuly.engagement.v1.SubjectState",
+      "file": "tokuly/engagement/v1/engagement.proto",
+      "values": [
+        {
+          "name": "SUBJECT_STATE_UNSPECIFIED",
+          "number": 0
+        },
+        {
+          "name": "SUBJECT_STATE_UPCOMING",
+          "number": 1
+        },
+        {
+          "name": "SUBJECT_STATE_ON_AIR",
+          "number": 2
+        },
+        {
+          "name": "SUBJECT_STATE_ENDED",
           "number": 3
         }
       ]
@@ -114349,6 +114677,18 @@
           "requestType": "tokuly.media.v1.GetLinkPreviewRequest",
           "responseType": "tokuly.media.v1.GetLinkPreviewResponse",
           "deprecated": false
+        },
+        {
+          "name": "CutOutSubject",
+          "camelName": "cutOutSubject",
+          "fullName": "tokuly.media.v1.MediaService/CutOutSubject",
+          "path": "/tokuly.media.v1.MediaService/CutOutSubject",
+          "kind": "unary",
+          "clientStreaming": false,
+          "serverStreaming": false,
+          "requestType": "tokuly.media.v1.CutOutSubjectRequest",
+          "responseType": "tokuly.media.v1.CutOutSubjectResponse",
+          "deprecated": false
         }
       ]
     },
@@ -117932,6 +118272,18 @@
           "serverStreaming": false,
           "requestType": "tokuly.engagement.v1.GetShareStatsRequest",
           "responseType": "tokuly.engagement.v1.GetShareStatsResponse",
+          "deprecated": false
+        },
+        {
+          "name": "ResolveLinks",
+          "camelName": "resolveLinks",
+          "fullName": "tokuly.engagement.v1.EngagementService/ResolveLinks",
+          "path": "/tokuly.engagement.v1.EngagementService/ResolveLinks",
+          "kind": "unary",
+          "clientStreaming": false,
+          "serverStreaming": false,
+          "requestType": "tokuly.engagement.v1.ResolveLinksRequest",
+          "responseType": "tokuly.engagement.v1.ResolveLinksResponse",
           "deprecated": false
         }
       ]
@@ -126928,7 +127280,7 @@
           "serverStreaming": false,
           "requestType": "tokuly.stamp.v1.CutOutSubjectRequest",
           "responseType": "tokuly.stamp.v1.CutOutSubjectResponse",
-          "deprecated": false
+          "deprecated": true
         },
         {
           "name": "CreatePersonalStamp",
@@ -132909,6 +133261,21 @@
       "version": "v1"
     },
     {
+      "name": "ResolveLinks",
+      "camelName": "resolveLinks",
+      "fullName": "tokuly.engagement.v1.EngagementService/ResolveLinks",
+      "path": "/tokuly.engagement.v1.EngagementService/ResolveLinks",
+      "kind": "unary",
+      "clientStreaming": false,
+      "serverStreaming": false,
+      "requestType": "tokuly.engagement.v1.ResolveLinksRequest",
+      "responseType": "tokuly.engagement.v1.ResolveLinksResponse",
+      "deprecated": false,
+      "service": "tokuly.engagement.v1.EngagementService",
+      "domain": "engagement",
+      "version": "v1"
+    },
+    {
       "name": "GetReactionSettings",
       "camelName": "getReactionSettings",
       "fullName": "tokuly.engagement.v1.ReactionService/GetReactionSettings",
@@ -136308,6 +136675,21 @@
       "serverStreaming": false,
       "requestType": "tokuly.media.v1.CreateUploadRequest",
       "responseType": "tokuly.media.v1.CreateUploadResponse",
+      "deprecated": false,
+      "service": "tokuly.media.v1.MediaService",
+      "domain": "media",
+      "version": "v1"
+    },
+    {
+      "name": "CutOutSubject",
+      "camelName": "cutOutSubject",
+      "fullName": "tokuly.media.v1.MediaService/CutOutSubject",
+      "path": "/tokuly.media.v1.MediaService/CutOutSubject",
+      "kind": "unary",
+      "clientStreaming": false,
+      "serverStreaming": false,
+      "requestType": "tokuly.media.v1.CutOutSubjectRequest",
+      "responseType": "tokuly.media.v1.CutOutSubjectResponse",
       "deprecated": false,
       "service": "tokuly.media.v1.MediaService",
       "domain": "media",
@@ -142878,7 +143260,7 @@
       "serverStreaming": false,
       "requestType": "tokuly.stamp.v1.CutOutSubjectRequest",
       "responseType": "tokuly.stamp.v1.CutOutSubjectResponse",
-      "deprecated": false,
+      "deprecated": true,
       "service": "tokuly.stamp.v1.StampLibraryService",
       "domain": "stamp",
       "version": "v1"

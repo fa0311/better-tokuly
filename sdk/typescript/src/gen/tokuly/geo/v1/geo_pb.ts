@@ -3059,7 +3059,7 @@ export type StartImportRequest = Message<"tokuly.geo.v1.StartImportRequest"> & {
   assetId: string;
 
   /**
-   * 「友達にも見せる」: off by default.
+   * 「ともだちにも見せる」: off by default.
    *
    * @generated from field: bool shared = 2;
    */

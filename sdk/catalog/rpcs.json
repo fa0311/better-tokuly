@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "descriptorSha256": "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d",
+  "descriptorSha256": "d3c01463046b73e7e021210db14b3f5125e14a52a2e344d8cb32f1e8a362624b",
   "serviceCount": 123,
-  "methodCount": 1156,
+  "methodCount": 1158,
   "services": [
     {
       "name": "tokuly.admin.v1.AnnouncementService",
@@ -4496,6 +4496,18 @@
           "requestType": "tokuly.engagement.v1.GetShareStatsRequest",
           "responseType": "tokuly.engagement.v1.GetShareStatsResponse",
           "deprecated": false
+        },
+        {
+          "name": "ResolveLinks",
+          "camelName": "resolveLinks",
+          "fullName": "tokuly.engagement.v1.EngagementService/ResolveLinks",
+          "path": "/tokuly.engagement.v1.EngagementService/ResolveLinks",
+          "kind": "unary",
+          "clientStreaming": false,
+          "serverStreaming": false,
+          "requestType": "tokuly.engagement.v1.ResolveLinksRequest",
+          "responseType": "tokuly.engagement.v1.ResolveLinksResponse",
+          "deprecated": false
         }
       ]
     },
@@ -7475,6 +7487,18 @@
           "serverStreaming": false,
           "requestType": "tokuly.media.v1.GetLinkPreviewRequest",
           "responseType": "tokuly.media.v1.GetLinkPreviewResponse",
+          "deprecated": false
+        },
+        {
+          "name": "CutOutSubject",
+          "camelName": "cutOutSubject",
+          "fullName": "tokuly.media.v1.MediaService/CutOutSubject",
+          "path": "/tokuly.media.v1.MediaService/CutOutSubject",
+          "kind": "unary",
+          "clientStreaming": false,
+          "serverStreaming": false,
+          "requestType": "tokuly.media.v1.CutOutSubjectRequest",
+          "responseType": "tokuly.media.v1.CutOutSubjectResponse",
           "deprecated": false
         }
       ]
@@ -13118,7 +13142,7 @@
           "serverStreaming": false,
           "requestType": "tokuly.stamp.v1.CutOutSubjectRequest",
           "responseType": "tokuly.stamp.v1.CutOutSubjectResponse",
-          "deprecated": false
+          "deprecated": true
         },
         {
           "name": "CreatePersonalStamp",

@@ -3860,13 +3860,17 @@ export type ProfileStats = Message<"tokuly.identity.v1.ProfileStats"> & {
   friendCount: number;
 
   /**
-   * People who joined through this user's invite links ("intros").
+   * People who joined through this user's invite links ("intros"). The
+   * owner's own number: 0 for every other viewer.
    *
    * @generated from field: int32 intro_count = 2;
    */
   introCount: number;
 
   /**
+   * How often the profile was looked at. The owner's own number: 0 for every
+   * other viewer.
+   *
    * @generated from field: int64 profile_view_count = 3;
    */
   profileViewCount: bigint;
@@ -3877,6 +3881,8 @@ export type ProfileStats = Message<"tokuly.identity.v1.ProfileStats"> & {
   noteCount: number;
 
   /**
+   * Bumps with friends. The owner's own number: 0 for every other viewer.
+   *
    * @generated from field: int32 bump_count = 5;
    */
   bumpCount: number;
