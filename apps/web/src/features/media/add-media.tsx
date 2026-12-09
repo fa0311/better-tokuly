@@ -7,13 +7,16 @@ import { Dialog } from "#/components/ui/dialog";
 import { useTranslation } from "#/lib/use-translation";
 import { acceptOf, admits, aspectShape, type MediaRules, toolsFor } from "./rules";
 
+// Their code loads when first opened; the surface they open over stays as it is meanwhile.
 const GeneralCamera = onDemand(
   () => import("./camera").then((module) => module.GeneralCamera),
   "toast",
+  "nothing",
 );
 const MediaEditor = onDemand(
   () => import("./editor/media-editor").then((module) => module.MediaEditor),
   "toast",
+  "nothing",
 );
 
 export interface AddMediaOptions {
@@ -55,8 +58,8 @@ export function useAddMedia({
   const { t } = useTranslation("media");
   const [sheet, setSheet] = useState(false);
   const [camera, setCamera] = useState(false);
-  /** What waits for the editor, in order, and what is already done. */
-  const [editing, setEditing] = useState<{ queue: File[]; done: File[] } | null>(null);
+  /** What waits for the editor, in order. */
+  const [editing, setEditing] = useState<File[] | null>(null);
   const library = useRef<HTMLInputElement>(null);
   const anyFile = useRef<HTMLInputElement>(null);
   const capture = useRef<HTMLInputElement>(null);
@@ -71,8 +74,7 @@ export function useAddMedia({
     if (usable.length > room) toast.error(t("add.tooMany", { count: room }));
     const kept = usable.slice(0, room);
     if (!isFilled(kept)) return;
-    if (kept.some((file) => toolsFor(rules, file).length > 0))
-      setEditing({ queue: kept, done: [] });
+    if (kept.some((file) => toolsFor(rules, file).length > 0)) setEditing(kept);
     else onAdd(kept);
   };
 
@@ -116,7 +118,7 @@ export function useAddMedia({
       )}
       {editing && (
         <MediaEditor
-          files={editing.queue}
+          files={editing}
           rules={rules}
           onCancel={() => setEditing(null)}
           onDone={(files) => {

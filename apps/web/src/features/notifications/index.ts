@@ -15,5 +15,6 @@ import { onDemand } from "#/components/on-demand";
 export const PushCard = onDemand(
   () => import("./settings/push-card").then((module) => module.PushCard),
   "notice",
+  "spinner",
 );
 export { openTargetPath, resolveTargetPath, type Target, useOpenTargetPath } from "./target";

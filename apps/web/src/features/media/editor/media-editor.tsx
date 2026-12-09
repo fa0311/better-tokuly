@@ -34,18 +34,16 @@ export function MediaEditor({
   onCancel(): void;
 }) {
   const { t } = useTranslation("media");
+  // The surface opens the editor only with something to edit: the first such file is there.
   const [index, setIndex] = useState(() => nextEditable(files, rules, 0));
-  const [kept, setKept] = useState<File[]>(() => files.slice(0, nextEditable(files, rules, 0)));
+  const [kept, setKept] = useState<File[]>(() => files.slice(0, index));
   const file = files[index];
-
-  // Nothing (left) to edit: what was kept goes to the surface.
-  useEffect(() => {
-    if (!file) onDone(kept);
-  }, [file]);
 
   const finish = (result: File | null) => {
     const next = nextEditable(files, rules, index + 1);
     const done = [...kept, ...(result ? [result] : []), ...files.slice(index + 1, next)];
+    // Nothing left to edit: what was kept goes to the surface.
+    if (next >= files.length) return onDone(done);
     setKept(done);
     setIndex(next);
   };
@@ -67,12 +65,7 @@ export function MediaEditor({
           rules={rules}
           onDone={finish}
           onKeepRest={
-            index + 1 < files.length
-              ? () => {
-                  setKept([...kept, ...files.slice(index)]);
-                  setIndex(files.length);
-                }
-              : undefined
+            index + 1 < files.length ? () => onDone([...kept, ...files.slice(index)]) : undefined
           }
         />
       )}
