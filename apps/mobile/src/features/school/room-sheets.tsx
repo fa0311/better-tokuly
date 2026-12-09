@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
@@ -127,14 +127,14 @@ export function InviteSheet({
                     key={user.id}
                     testID={`room-uninvite-${user.handle}`}
                     accessibilityRole="button"
-                    accessibilityLabel={t("rooms.uninvite", { name: user.displayName })}
+                    accessibilityLabel={t("rooms.uninvite", { name: nameOf({ user }) })}
                     onPress={() => uninvite.mutate(user.id)}
                     className="h-8 flex-row items-center gap-1.5 rounded-full bg-brand-soft pr-2 pl-1"
                   >
                     <UserFace link={false} user={user} size="xs" />
-                    <Text numberOfLines={1} className="max-w-28 text-sm font-bold text-ink">
-                      {user.displayName}
-                    </Text>
+                    <View className="max-w-28">
+                      <UserName link={false} user={user} size="sm" className="font-bold text-ink" />
+                    </View>
                     <X size={14} color={colors["ink-soft"]} />
                   </Pressable>
                 ))}

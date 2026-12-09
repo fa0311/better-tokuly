@@ -6,7 +6,7 @@ import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Linking, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { askToForward } from "#/features/federation/forward";
 import { openRemoteProfile } from "#/features/federation/remote-account";
 import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
@@ -63,21 +63,21 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
       <View className="flex-row gap-3">
         <UserFace user={note.author} size="md" onPress={() => openRemoteProfile(origin.address)} />
         <View className="min-w-0 flex-1 gap-1.5">
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => openRemoteProfile(origin.address)}
-            className="flex-row items-center gap-1.5"
-          >
-            <Text className="shrink font-black text-ink" numberOfLines={1}>
-              {remoteEmojiText(note.author?.displayName || origin.address, origin.authorEmojis, 16)}
-            </Text>
+          <View className="flex-row items-center gap-1.5">
+            <UserName
+              user={note.author}
+              drawName={(name, size) =>
+                remoteEmojiText(name || origin.address, origin.authorEmojis, size)
+              }
+              onPress={() => openRemoteProfile(origin.address)}
+            />
             <Text className="shrink text-sm text-ink-faint" numberOfLines={1}>
               {origin.address}
             </Text>
             <Text className="ml-auto text-xs text-ink-faint">
               {noteAge(toMillis(note.createdAt))}
             </Text>
-          </Pressable>
+          </View>
           <Text className="self-start rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-black text-ink-soft">
             🌐 {t("remote.badge")}
           </Text>

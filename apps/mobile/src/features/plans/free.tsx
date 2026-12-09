@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { conversationClient } from "#/features/chat/data";
@@ -89,10 +89,8 @@ export function FreeStrip() {
             testID={`free-friend-${status.user?.handle}`}
             className="h-40 w-28 items-center gap-1 rounded-card bg-surface p-3"
           >
-            <UserFace link={false} user={status.user} size="md" />
-            <Text numberOfLines={1} className="text-sm font-black text-ink">
-              {status.user?.displayName || status.user?.handle}
-            </Text>
+            <UserFace user={status.user} size="md" />
+            <UserName user={status.user} size="sm" />
             <Text
               numberOfLines={1}
               className={`rounded-full px-2 text-[11px] font-black ${isFreeRunning(status, now) ? "bg-lime text-[#17122b]" : "text-ink-soft"}`}
@@ -277,9 +275,9 @@ function AnsweredSheet({ status, onClose }: { status: plans.FreeStatus | null; o
     <Sheet visible={status !== null} onClose={onClose} testID="free-answered">
       {status && user ? (
         <View className="items-center gap-2 px-2 pt-1">
-          <UserFace link={false} user={user} size="lg" />
+          <UserFace user={user} size="lg" />
           <Text className="text-center text-base font-black text-ink">
-            {t("free.sent", { name: user.displayName || user.handle })}
+            {t("free.sent", { name: nameOf({ user }) })}
           </Text>
           <Text className="text-lg font-black text-ink">{freeWhen(i18n, status, zone, now)}</Text>
           <Text className="text-sm font-bold text-ink-soft">

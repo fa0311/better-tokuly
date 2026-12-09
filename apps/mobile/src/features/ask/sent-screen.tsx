@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
@@ -86,7 +86,7 @@ function SentRow({ question }: { question: ask.Question }) {
           >
             <UserFace link={false} user={owner} size="xs" />
             <Text numberOfLines={1} className="shrink text-sm font-black text-ink">
-              {t("sent.to", { name: owner.displayName })}
+              {t("sent.to", { name: nameOf({ user: owner }) })}
             </Text>
           </Pressable>
         )}

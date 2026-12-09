@@ -8,7 +8,7 @@ import { ChevronRight, LockKeyhole } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -137,10 +137,10 @@ function MomentCard({ moment, onPress }: { moment: moments.Moment; onPress(): vo
       accessibilityRole="button"
       accessibilityLabel={
         moment.locked
-          ? t("friends.lockedCard", { name: author?.displayName ?? author?.handle ?? "" })
+          ? t("friends.lockedCard", { name: nameOf({ user: author }) })
           : moment.mine
             ? t("friends.ownCard")
-            : t("friends.openCard", { name: author?.displayName ?? author?.handle ?? "" })
+            : t("friends.openCard", { name: nameOf({ user: author }) })
       }
       disabled={moment.locked}
       onPress={onPress}
@@ -149,9 +149,13 @@ function MomentCard({ moment, onPress }: { moment: moments.Moment; onPress(): vo
       <View className="flex-row items-center gap-3">
         <UserFace link={false} user={author} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text numberOfLines={1} className="font-black text-ink">
-            {author?.displayName || author?.handle || t("friends.someone")}
-          </Text>
+          {author ? (
+            <UserName link={false} user={author} />
+          ) : (
+            <Text numberOfLines={1} className="font-black text-ink">
+              {t("friends.someone")}
+            </Text>
+          )}
           <View className="flex-row items-center gap-2">
             {posted && !moment.locked && (
               <Text className="text-xs text-ink-faint">

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { nameOf } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { NS, saveDeck, useDeck, useEmojiDetail } from "./data";
@@ -41,7 +42,7 @@ export function DetailScreen({ name }: { name: string }) {
   const facts: [string, string][] = [
     [t("fields.aliasesShort"), entry.aliases.join("、") || t("detail.none")],
     [t("fields.category"), entry.category || t("browse.uncategorized")],
-    [t("detail.author"), data.author?.displayName || data.author?.handle || t("detail.noAuthor")],
+    [t("detail.author"), nameOf({ user: data.author }) || t("detail.noAuthor")],
     [t("fields.licenseShort"), data.license || t("detail.none")],
   ];
   if (emoji.addedAt)

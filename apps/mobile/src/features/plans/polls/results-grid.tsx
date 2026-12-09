@@ -1,9 +1,9 @@
 import { plans } from "@tokuly/api";
-import { ANSWER_MARK, nameOf, slotLabel } from "@tokuly/core/plans";
+import { ANSWER_MARK, slotLabel } from "@tokuly/core/plans";
 import { Crown } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { CHOICES } from "./answer-panel";
 
@@ -63,10 +63,8 @@ export function ResultsGrid({ poll, zone }: { poll: plans.Poll; zone: string }) 
                 </View>
                 {answered.map((participant) => (
                   <View key={participant.user?.id} className="w-14 items-center justify-center">
-                    <UserFace link={false} user={participant.user} size="xs" />
-                    <Text numberOfLines={1} className="max-w-14 text-[11px] font-bold text-ink">
-                      {nameOf(participant.user)}
-                    </Text>
+                    <UserFace user={participant.user} size="xs" />
+                    <UserName user={participant.user} size="xs" className="font-bold text-ink" />
                   </View>
                 ))}
               </View>

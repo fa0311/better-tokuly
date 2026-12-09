@@ -1,12 +1,12 @@
 import { spaces, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { insideOf, nameOf } from "@tokuly/core/spaces";
+import { insideOf } from "@tokuly/core/spaces";
 import { lightFormat } from "date-fns";
 import { router } from "expo-router";
 import { Headphones, Radio } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -98,9 +98,7 @@ export function SpaceCard({ space, testID }: { space: spaces.Space; testID?: str
       )}
       <View className="flex-row items-center gap-3">
         <Faces users={space.stage.length ? space.stage.map((p) => p.user) : [space.host]} />
-        <Text numberOfLines={1} className="flex-1 text-sm font-bold text-ink-soft">
-          {nameOf(space.host)}
-        </Text>
+        <UserName link={false} user={space.host} size="sm" className="font-bold text-ink-soft" />
         {live ? (
           <View className="flex-row items-center gap-1">
             <Headphones size={14} color={colors["ink-soft"]} />
@@ -118,10 +116,10 @@ export function SpaceCard({ space, testID }: { space: spaces.Space; testID?: str
         <Text className="rounded-full bg-lime/40 px-3 py-1 text-xs font-black text-ink self-start">
           {space.friendsInside.length > 1
             ? t("card.friendsInside", {
-                name: nameOf(friend),
+                name: nameOf({ user: friend }),
                 count: space.friendsInside.length,
               })
-            : t("card.friendInside", { name: nameOf(friend) })}
+            : t("card.friendInside", { name: nameOf({ user: friend }) })}
         </Text>
       )}
     </Pressable>

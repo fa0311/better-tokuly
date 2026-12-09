@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
+import { nameOf } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
 import { Counter, showAskError } from "./parts";
@@ -26,7 +27,7 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const owner = box.owner!;
-  const name = owner.displayName;
+  const name = nameOf({ user: owner });
 
   // A box that stops hiding its askers while one is writing signs nothing by itself (`signature`).
   const [beganAnonymous] = useState(box.anonymousAvailable);

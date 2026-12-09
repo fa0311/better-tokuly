@@ -8,7 +8,6 @@ import {
   expenseProblem,
   formatMoney,
   hasRemainder,
-  nameOf,
   planKeys,
   readExpense,
   type SplitMethodKey,
@@ -20,7 +19,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { ErrorNote } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -161,7 +160,9 @@ function ExpenseForm({
               >
                 <UserFace link={false} user={user} size="xs" />
                 <Text className="text-sm font-black text-ink">
-                  {user.id === myId ? t("split.form.me", { name: nameOf(user) }) : nameOf(user)}
+                  {user.id === myId
+                    ? t("split.form.me", { name: nameOf({ user: user }) })
+                    : nameOf({ user: user })}
                 </Text>
               </Pressable>
             );
@@ -194,7 +195,7 @@ function ExpenseForm({
                   testID={`expense-person-${user.id}`}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: on }}
-                  accessibilityLabel={nameOf(user)}
+                  accessibilityLabel={nameOf({ user: user })}
                   onPress={() => toggle(user)}
                   className="flex-1 flex-row items-center gap-2.5"
                 >
@@ -206,14 +207,12 @@ function ExpenseForm({
                     {on && <Check size={16} strokeWidth={3} color={INK_ON_BRIGHT} />}
                   </View>
                   <UserFace link={false} user={user} size="xs" />
-                  <Text numberOfLines={1} className="shrink font-bold text-ink">
-                    {nameOf(user)}
-                  </Text>
+                  <UserName link={false} user={user} size="md" className="font-bold text-ink" />
                 </Pressable>
                 {on && draft.method === "exact" && (
                   <TextInput
                     testID={`expense-exact-${user.id}`}
-                    accessibilityLabel={t("split.form.exactFor", { name: nameOf(user) })}
+                    accessibilityLabel={t("split.form.exactFor", { name: nameOf({ user: user }) })}
                     keyboardType="decimal-pad"
                     placeholder="0"
                     placeholderTextColor={colors["ink-faint"]}
@@ -225,7 +224,7 @@ function ExpenseForm({
                 {on && draft.method === "shares" && (
                   <TextInput
                     testID={`expense-weight-${user.id}`}
-                    accessibilityLabel={t("split.form.weightFor", { name: nameOf(user) })}
+                    accessibilityLabel={t("split.form.weightFor", { name: nameOf({ user: user }) })}
                     keyboardType="number-pad"
                     value={draft.weights[user.id] ?? "1"}
                     onChangeText={(value) =>

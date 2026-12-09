@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserRow } from "#/components/identity";
 import { Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -58,7 +58,7 @@ function MutedUserRow({ entry }: { entry: notify.MutedUser }) {
   const unmute = () => {
     setBusy(true);
     unmuteUser(queryClient, user.id)
-      .then((done) => done && Alert.alert(t("muted.toast.unmuted", { name: user.displayName })))
+      .then((done) => done && Alert.alert(t("muted.toast.unmuted", { name: nameOf({ user }) })))
       .catch((error) => Alert.alert(errorMessage(error, { namespace: "notifications" })))
       .finally(() => setBusy(false));
   };
@@ -77,29 +77,17 @@ function MutedUserRowBody({
 }) {
   const { t } = useTranslation("notifications");
   return (
-    <View
-      testID={`muted-user-${user.handle}`}
-      className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3"
-    >
-      <UserFace link={false} user={user} size="md" />
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-black text-ink">
-          {user.displayName}
-        </Text>
-        <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
-          @{user.handle}
-        </Text>
-      </View>
+    <UserRow testID={`muted-user-${user.handle}`} user={user}>
       <Button
         testID={`unmute-${user.handle}`}
         size="sm"
         variant="secondary"
         loading={busy}
-        accessibilityLabel={t("muted.unmuteOf", { name: user.displayName })}
+        accessibilityLabel={t("muted.unmuteOf", { name: nameOf({ user }) })}
         onPress={onUnmute}
       >
         {t("muted.unmute")}
       </Button>
-    </View>
+    </UserRow>
   );
 }

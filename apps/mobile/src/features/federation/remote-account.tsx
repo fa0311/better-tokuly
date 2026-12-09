@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Linking, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { askToForward } from "./forward";
@@ -40,8 +40,10 @@ export const openRemoteProfile = (address: string) =>
 const asUser = (account: federation.RemoteAccount) => ({
   id: account.actorUrl,
   handle: account.address.replace(/^@/, ""),
+  // biome-ignore lint/plugin: the remote account's name, shown by the identity components below.
   displayName: account.displayName || account.address,
   deleted: false,
+  bot: account.bot,
   avatar: account.avatar,
 });
 
@@ -191,10 +193,11 @@ export function RemoteAccountView({
   );
   const names = (
     <View className="min-w-0 flex-1">
-      <Text className="font-black text-ink" numberOfLines={1}>
-        {remoteEmojiText(account.displayName || account.address, account.emojis, 16)}
-        {account.bot ? `  🤖 ${t("account.bot")}` : ""}
-      </Text>
+      <UserName
+        user={asUser(account)}
+        drawName={(name, size) => remoteEmojiText(name, account.emojis, size)}
+        link={false}
+      />
       <Text className="text-sm text-ink-soft" numberOfLines={1}>
         🌐 {account.address}
       </Text>

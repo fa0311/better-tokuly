@@ -1,8 +1,9 @@
 import { plans, toDate } from "@tokuly/api";
-import { deadlineText, nameOf, slotText } from "@tokuly/core/plans";
+import { deadlineText, slotText } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { nameOf } from "#/components/identity";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { Chip } from "../parts";
 
@@ -51,7 +52,7 @@ export function PollCard({ poll, zone }: { poll: plans.Poll; zone: string }) {
             answered: poll.answeredCount,
             total: poll.participantCount,
           })}
-          {poll.mine ? "" : ` · ${nameOf(poll.creator)}`}
+          {poll.mine ? "" : ` · ${nameOf({ user: poll.creator })}`}
         </Text>
         {best && (
           <Text numberOfLines={1} className="mt-0.5 text-sm font-bold text-ink">

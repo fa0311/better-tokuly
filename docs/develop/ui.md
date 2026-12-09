@@ -22,6 +22,9 @@ two versions drift apart and the difference is what people notice.
   row is the only target and it goes where the row says; the name and the picture are then not links of their
   own.
 - A deleted account is plain text with the deleted look, never a link.
+- In the app the components are `UserFace`, `UserName`, `UserHandle`, `UserRow` and `UserByline`, with
+  `VerifiedMark`, `BotMark` and `nameOf` for a sentence or a label (`apps/mobile/src/components/identity`).
+  `apps/mobile/lint/no-display-name.grit` fails a feature that reads `displayName`.
 - Anything that can be tapped is at least 44 px in both directions and looks pressable; anything that cannot
   does not look like a button, a chip or a link.
 

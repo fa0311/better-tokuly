@@ -77,6 +77,35 @@
     {
       "includes": ["apps/web/src/**", "!apps/web/src/**/*.test.ts", "!apps/web/src/**/*.test.tsx"],
       "plugins": ["./apps/web/lint/no-bare-import.grit"]
+    },
+    {
+      "includes": [
+        "apps/mobile/src/features/**",
+        "!apps/mobile/src/features/**/__tests__/**",
+        "!apps/mobile/src/features/settings/profile-edit-screen.tsx"
+      ],
+      "plugins": ["./apps/mobile/lint/no-display-name.grit"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@tokuly/core/plans": {
+                    "importNames": ["nameOf"],
+                    "message": "A person is shown by `UserName` and named in a sentence by `nameOf` from `#/components/identity`."
+                  },
+                  "@tokuly/core/spaces": {
+                    "importNames": ["nameOf"],
+                    "message": "A person is shown by `UserName` and named in a sentence by `nameOf` from `#/components/identity`."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { leaderboardClient, useLocalized } from "./data";
@@ -200,7 +200,7 @@ function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string
     <Pressable
       testID={entry.me ? "ranking-me" : `ranking-${user?.handle}`}
       accessibilityLabel={t("ranking.rowLabel", {
-        name: user?.displayName ?? "",
+        name: nameOf({ user }),
         rank: entry.rank,
         value: Number(entry.value).toLocaleString(),
         unit,
@@ -212,9 +212,7 @@ function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string
       <Text className="w-8 text-center text-lg font-black text-ink">{rankMark(entry.rank)}</Text>
       <UserFace link={false} user={user} size="sm" />
       <View className="flex-1 gap-1">
-        <Text numberOfLines={1} className="font-black text-ink">
-          {user?.displayName}
-        </Text>
+        <UserName link={false} user={user} />
         <View className="flex-row flex-wrap items-center gap-1">
           <LevelPill level={entry.level} />
           {title ? <TitlePill title={title} /> : null}

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
-import { countdownParts, formatDay, nameOf, planKeys, todayYmd } from "@tokuly/core/plans";
+import { countdownParts, formatDay, planKeys, todayYmd } from "@tokuly/core/plans";
 import { profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { Pencil, Pin, PinOff, Repeat, Trash2 } from "lucide-react-native";
@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -185,9 +185,9 @@ function LoadedCountdown({ countdown }: { countdown: plans.Countdown }) {
         </View>
       ) : (
         <View className="flex-row items-center justify-center gap-2">
-          <UserFace link={false} user={countdown.owner} size="xs" />
+          <UserFace user={countdown.owner} size="xs" />
           <Text className="text-sm font-bold text-ink-soft">
-            {t("plans:countdown.sharedBy", { name: nameOf(countdown.owner) })}
+            {t("plans:countdown.sharedBy", { name: nameOf({ user: countdown.owner }) })}
           </Text>
         </View>
       )}

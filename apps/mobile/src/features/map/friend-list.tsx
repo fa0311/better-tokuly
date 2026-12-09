@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
 import { sticker, useTheme } from "#/lib/theme";
 import { friendName } from "./data";
@@ -52,7 +52,7 @@ export function FriendList({
     const friend = friends[userId];
     return [
       friend?.nickname ?? "",
-      friend?.user?.displayName ?? "",
+      nameOf({ user: friend?.user }),
       friend?.user?.handle ?? "",
     ].some((value) => value.normalize("NFKC").toLowerCase().includes(needle));
   };

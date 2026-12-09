@@ -5,7 +5,6 @@ import {
   forgetPlan,
   formatDay,
   isHostLike,
-  nameOf,
   openItemCount,
   planTimeText,
   todayYmd,
@@ -28,6 +27,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
+import { nameOf } from "#/components/identity";
 import { Page, Row, Section, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -225,7 +225,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         )}
         {plan.description ? <Text className="leading-6 text-ink">{plan.description}</Text> : null}
         <Text className="text-sm font-bold text-ink-faint">
-          {t("plans:plan.hostedBy", { name: nameOf(host?.user) })}
+          {t("plans:plan.hostedBy", { name: nameOf({ user: host?.user }) })}
         </Text>
       </View>
 

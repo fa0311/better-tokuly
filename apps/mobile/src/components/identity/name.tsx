@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useEmojiText } from "#/features/emoji/emoji-text";
@@ -28,6 +29,11 @@ export interface UserNameProps extends IdentityProps {
   onLongPress?: () => void;
   /** Runs just before the profile opens: a sheet the name is in closes first. */
   onOpen?: () => void;
+  /**
+   * Draws the name's custom emoji instead of this server's catalogue: an account on another server
+   * names its own (`features/federation`).
+   */
+  drawName?: (name: string, size: number) => ReactNode;
   /** Lines the name may take; one by default. */
   numberOfLines?: number;
   testID?: string;
@@ -45,6 +51,7 @@ export function UserName({
   onPress,
   onLongPress,
   onOpen,
+  drawName,
   numberOfLines = 1,
   testID,
   ...who
@@ -67,7 +74,7 @@ export function UserName({
         className={`${text} shrink ${className}`}
         style={color ? { color } : undefined}
       >
-        {emojiText(identity.name, px)}
+        {drawName ? drawName(identity.name, px) : emojiText(identity.name, px)}
       </Text>
       {identity.verified && <VerifiedMark size={px} />}
       {identity.bot && <BotMark size={px} />}

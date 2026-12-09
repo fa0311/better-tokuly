@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -205,7 +205,7 @@ function PollView({
               key={user.id}
               testID={`poll-choice-${index}`}
               accessibilityRole="button"
-              accessibilityLabel={t("polls.pick", { name: user.displayName })}
+              accessibilityLabel={t("polls.pick", { name: nameOf({ user }) })}
               accessibilityState={{ disabled: locked, selected: state === "picked" }}
               disabled={locked}
               onPress={() => vote(user)}
@@ -216,13 +216,16 @@ function PollView({
               ]}
             >
               <UserFace link={false} user={user} size="lg" outlined />
-              <Text
-                numberOfLines={2}
-                className="text-center text-base font-black"
-                style={{ color: INK_ON_BRIGHT }}
-              >
-                {state === "picked" ? `🔥 ${user.displayName}` : user.displayName}
-              </Text>
+              <View className="max-w-full flex-row items-center gap-1">
+                {state === "picked" && <Text className="text-base">🔥</Text>}
+                <UserName
+                  link={false}
+                  user={user}
+                  numberOfLines={2}
+                  className="text-center font-black"
+                  color={INK_ON_BRIGHT}
+                />
+              </View>
             </Pressable>
           );
         })}

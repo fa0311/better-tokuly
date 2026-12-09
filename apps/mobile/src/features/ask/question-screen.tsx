@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { nameOf } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -73,7 +74,7 @@ function QuestionView({ question }: { question: ask.Question }) {
         ))}
       {answer?.audience === ask.AnswerAudience.PRIVATE && question.sentByMe && owner && (
         <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-          🔒 {t("question.privateNote", { name: owner.displayName })}
+          🔒 {t("question.privateNote", { name: nameOf({ user: owner }) })}
         </Text>
       )}
 
@@ -85,7 +86,7 @@ function QuestionView({ question }: { question: ask.Question }) {
             onPress={() => router.push(`/ask/u/${owner.handle}`)}
             icon={<Text>💌</Text>}
           >
-            {t("question.askToo", { name: owner.displayName })}
+            {t("question.askToo", { name: nameOf({ user: owner }) })}
           </Button>
           {answer && (
             <Button

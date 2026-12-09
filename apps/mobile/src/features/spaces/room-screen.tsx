@@ -1,13 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import {
-  answerSpace,
-  isModerator,
-  nameOf,
-  onStage,
-  patchSpace,
-  sortStage,
-} from "@tokuly/core/spaces";
+import { answerSpace, isModerator, onStage, patchSpace, sortStage } from "@tokuly/core/spaces";
 import { router, Stack } from "expo-router";
 import { Ellipsis, Hand, LogOut, Mic, MicOff, Pin, Smile } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
@@ -16,6 +9,7 @@ import { Alert, Linking, Pressable, ScrollView, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { nameOf, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { sticker, useTheme } from "#/lib/theme";
@@ -284,9 +278,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
                 className="flex-row items-center gap-3 rounded-2xl bg-surface px-3 py-2"
               >
                 <Text className="text-lg">✋</Text>
-                <Text numberOfLines={1} className="flex-1 text-sm font-bold text-ink">
-                  {nameOf(participant.user)}
-                </Text>
+                <UserName user={participant.user} size="sm" className="font-bold text-ink" />
                 <Button
                   size="sm"
                   testID="hand-bring-up"
@@ -297,7 +289,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
                           spaceId,
                           userId: participant.user?.id ?? "",
                         }),
-                      t("toast.onStage", { name: nameOf(participant.user) }),
+                      t("toast.onStage", { name: nameOf({ user: participant.user }) }),
                     )
                   }
                 >

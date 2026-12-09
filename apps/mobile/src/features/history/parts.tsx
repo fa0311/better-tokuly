@@ -1,9 +1,8 @@
 import type { common, geo } from "@tokuly/api";
 import { visitEmoji, visitName, visitTimes } from "@tokuly/core/history";
-import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
 import { UserFace } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone } from "./data";
@@ -43,14 +42,7 @@ export function Faces({ users, size = "sm" }: { users: common.UserSummary[]; siz
   return (
     <View className="flex-row flex-wrap gap-1">
       {users.map((user) => (
-        <Pressable
-          key={user.id}
-          accessibilityRole="button"
-          accessibilityLabel={user.displayName}
-          onPress={() => router.push(`/u/${user.handle}`)}
-        >
-          <UserFace link={false} user={user} size={size} />
-        </Pressable>
+        <UserFace key={user.id} user={user} size={size} />
       ))}
     </View>
   );

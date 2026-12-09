@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { ErrorNote, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -45,7 +45,7 @@ export function StudyingFriends() {
         const seconds =
           friend.studiedSeconds +
           (running ? Math.max(0, Math.floor((now - dataUpdatedAt) / 1000)) : 0);
-        const name = friend.user?.displayName ?? "";
+        const name = nameOf({ user: friend.user });
         return (
           <View
             key={friend.sessionId}

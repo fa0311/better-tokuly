@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { CodePrompt } from "./code-prompt";
@@ -55,12 +55,8 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
         >
           <UserFace link={false} user={account.user} size="md" />
           <View className="min-w-0 flex-1">
-            <Text numberOfLines={1} className="font-black text-ink">
-              {account.user?.displayName}
-            </Text>
-            <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
-              @{account.user?.handle}
-            </Text>
+            <UserName link={false} user={account.user} />
+            <UserHandle user={account.user} className="font-bold text-ink-soft" />
           </View>
           {account.active ? (
             <Text className="rounded-full bg-mint/20 px-3 py-1 text-xs font-black text-success">

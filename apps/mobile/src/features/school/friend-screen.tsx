@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -41,7 +41,7 @@ export function FriendScreen() {
   const friend = useFriendTimetables().data?.find((item) => item.user?.id === userId)?.user;
   const { ms: now, date: today } = useAccountNow(30_000);
   const day = useDay(today, userId);
-  const name = friend?.displayName || t("friends.someone");
+  const name = nameOf({ user: friend }) || t("friends.someone");
 
   const copy = useMutation({
     mutationFn: (fromTerm: string) =>
@@ -97,7 +97,7 @@ export function FriendScreen() {
         ) : (
           <>
             <View className="flex-row items-center gap-3">
-              <UserFace link={false} user={friend} size="sm" />
+              <UserFace user={friend} size="sm" />
               <Text className="flex-1 text-lg font-black text-ink" numberOfLines={1}>
                 {t("friends.timetableOf", { name })}
               </Text>

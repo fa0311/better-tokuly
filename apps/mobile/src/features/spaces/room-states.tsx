@@ -1,13 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces, toMillis } from "@tokuly/api";
-import { answerSpace, type Exit, minutesOf, nameOf } from "@tokuly/core/spaces";
+import { answerSpace, type Exit, minutesOf } from "@tokuly/core/spaces";
 import { router } from "expo-router";
 import { Bell, BellRing } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { EmptyState } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -59,9 +59,9 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
           </Text>
         )}
         <View className="flex-row items-center gap-3">
-          <UserFace link={false} user={space.host} outlined />
+          <UserFace user={space.host} outlined />
           <View>
-            <Text className="text-base font-black text-ink">{nameOf(space.host)}</Text>
+            <UserName user={space.host} />
             <Text className="text-xs text-ink-soft">{t("role.host")}</Text>
           </View>
         </View>

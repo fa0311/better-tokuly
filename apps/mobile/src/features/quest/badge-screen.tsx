@@ -1,11 +1,11 @@
 import { errorReason, toMillis } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
 import { formatDay, formatShare, fraction, isHiddenSecret, tierKey } from "@tokuly/core/quest";
-import { router, Stack } from "expo-router";
+import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -180,17 +180,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
         ) : (
           <View className="rounded-card bg-surface p-2" style={sticker(colors)}>
             {data.friendOwners.map((friend) => (
-              <Pressable
-                key={friend.id}
-                accessibilityRole="button"
-                onPress={() => router.push(`/u/${friend.handle}`)}
-                className="flex-row items-center gap-3 rounded-2xl px-3 py-2 active:bg-surface-2"
-              >
-                <UserFace link={false} user={friend} size="sm" />
-                <Text numberOfLines={1} className="flex-1 font-bold text-ink">
-                  {friend.displayName}
-                </Text>
-              </Pressable>
+              <UserRow key={friend.id} user={friend} size="sm" />
             ))}
             {data.friendOwnerCount > data.friendOwners.length && (
               <Text className="px-3 py-2 text-sm font-bold text-ink-soft">

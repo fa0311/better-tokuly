@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
@@ -29,7 +29,7 @@ export function MomentDetailScreen() {
   const moment = query.data;
   const waitingForUnlockCheck =
     Boolean(moment && !moment.locked && !moment.mine) && today.data?.unlocked !== true;
-  const authorName = moment?.author?.displayName || moment?.author?.handle;
+  const authorName = nameOf({ user: moment?.author });
   const detailTitle =
     moment && !moment.locked && authorName
       ? t("card.by", { name: authorName })
@@ -84,11 +84,15 @@ export function MomentDetailScreen() {
   return (
     <Page testID="moment-detail">
       <View className="flex-row items-center gap-3 rounded-card bg-surface p-4">
-        <UserFace link={false} user={moment.author} size="lg" />
+        <UserFace user={moment.author} size="lg" />
         <View className="min-w-0 flex-1 gap-1">
-          <Text numberOfLines={1} className="text-lg font-black text-ink">
-            {moment.author?.displayName || moment.author?.handle || t("friends.someone")}
-          </Text>
+          {moment.author ? (
+            <UserName user={moment.author} size="lg" />
+          ) : (
+            <Text numberOfLines={1} className="text-lg font-black text-ink">
+              {t("friends.someone")}
+            </Text>
+          )}
           {posted && <Text className="text-xs text-ink-soft">{posted}</Text>}
           <Text className="text-xs font-bold text-brand">
             {latenessText(i18n, moment.lateSeconds)}

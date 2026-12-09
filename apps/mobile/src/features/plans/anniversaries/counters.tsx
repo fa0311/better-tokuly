@@ -1,12 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
-import {
-  anniversaryEmoji,
-  anniversaryTitle,
-  inDaysText,
-  nameOf,
-  planKeys,
-} from "@tokuly/core/plans";
+import { anniversaryEmoji, anniversaryTitle, inDaysText, planKeys } from "@tokuly/core/plans";
 import { localized } from "@tokuly/core/quest";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { router } from "expo-router";
@@ -16,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Spinner } from "#/components/page";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
@@ -84,7 +78,7 @@ function AnniversaryCard({ anniversary }: { anniversary: plans.Anniversary }) {
       </View>
       <View className="flex-1">
         <Text numberOfLines={1} className="font-black" style={{ color: ink }}>
-          {t("anniv.with", { name: nameOf(anniversary.partner) })}
+          {t("anniv.with", { name: nameOf({ user: anniversary.partner }) })}
         </Text>
         <Text numberOfLines={1} className="text-sm font-bold opacity-80" style={{ color: ink }}>
           {anniversaryTitle(i18n, anniversary)}
@@ -165,9 +159,12 @@ export function BirthdaysSection() {
             >
               <UserFace link={false} user={birthday.user} size="sm" />
               <View className="flex-1">
-                <Text numberOfLines={1} className="font-bold text-ink">
-                  {nameOf(birthday.user)}
-                </Text>
+                <UserName
+                  link={false}
+                  user={birthday.user}
+                  size="md"
+                  className="font-bold text-ink"
+                />
                 <Text className="text-sm text-ink-soft">
                   🎂 {dayText(birthday.month, birthday.day)}
                 </Text>

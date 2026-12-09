@@ -7,7 +7,6 @@ import {
   checklistActions,
   checklistItems,
   mergeChecklist,
-  nameOf,
   openItemCount,
   otherChecklistKind,
   planKeys,
@@ -20,7 +19,7 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -205,10 +204,14 @@ function Checklist({ plan }: { plan: plans.Plan }) {
                 </Text>
                 {claimer ? (
                   <View className="max-w-28 flex-row items-center gap-1.5 rounded-full bg-surface-2 py-1 pr-2.5 pl-1">
-                    <UserFace link={false} user={claimer} size="xs" />
-                    <Text numberOfLines={1} className="shrink text-xs font-black text-ink">
-                      {item.claimedByUserId === myId ? t("plans:checklist.mine") : nameOf(claimer)}
-                    </Text>
+                    <UserFace user={claimer} size="xs" />
+                    {item.claimedByUserId === myId ? (
+                      <Text numberOfLines={1} className="shrink text-xs font-black text-ink">
+                        {t("plans:checklist.mine")}
+                      </Text>
+                    ) : (
+                      <UserName user={claimer} size="xs" />
+                    )}
                   </View>
                 ) : (
                   allowed &&

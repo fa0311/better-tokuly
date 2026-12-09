@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, type plans, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { canEditExpense, canWork, formatMoney, myNet, nameOf, planKeys } from "@tokuly/core/plans";
+import { canEditExpense, canWork, formatMoney, myNet, planKeys } from "@tokuly/core/plans";
 import { ArrowRight, ChevronDown, ChevronUp, HandCoins, Plus, Undo2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -46,7 +46,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
     plan.participants.map((participant) => [participant.user?.id ?? "", participant.user]),
   );
   const name = (userId: string) =>
-    userId === myId ? t("plans:split.you") : nameOf(people.get(userId));
+    userId === myId ? t("plans:split.you") : nameOf({ user: people.get(userId) });
   const money = (amount: bigint, currency: string) => formatMoney(amount, currency, i18n.language);
   const allowed = canWork(plan);
   const refresh = () => {
@@ -184,7 +184,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
                         className="gap-2 rounded-2xl bg-surface-2 px-3 py-2.5"
                       >
                         <View className="flex-row items-center gap-1.5">
-                          <UserFace link={false} user={people.get(transfer.fromUserId)} size="xs" />
+                          <UserFace user={people.get(transfer.fromUserId)} size="xs" />
                           <Text numberOfLines={1} className="shrink text-sm font-bold text-ink">
                             {name(transfer.fromUserId)}
                           </Text>
@@ -193,7 +193,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
                             color={colors["ink-faint"]}
                             accessibilityLabel={t("plans:split.to")}
                           />
-                          <UserFace link={false} user={people.get(transfer.toUserId)} size="xs" />
+                          <UserFace user={people.get(transfer.toUserId)} size="xs" />
                           <Text numberOfLines={1} className="shrink text-sm font-bold text-ink">
                             {name(transfer.toUserId)}
                           </Text>
@@ -237,7 +237,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
                 {showBalances &&
                   currencySplit.balances.map((balance) => (
                     <View key={balance.userId} className="flex-row items-center gap-2">
-                      <UserFace link={false} user={people.get(balance.userId)} size="xs" />
+                      <UserFace user={people.get(balance.userId)} size="xs" />
                       <View className="flex-1">
                         <Text numberOfLines={1} className="text-sm font-bold text-ink">
                           {name(balance.userId)}
