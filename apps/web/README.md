@@ -198,7 +198,11 @@ type. Two features can be built side by side without touching the same file.
 - `pnpm --filter @tokuly/web typecheck` and `test`; `vite build` must succeed, and after it
   `pnpm --filter @tokuly/web size --check`: what a route's first page downloads stays within
   `startup-budget.json`. Anything outside a route's `component` (`validateSearch`, `beforeLoad`,
-  `head`) is in every page's download, so take it from a small module, never a screen. Changes to
+  `head`) is in every page's download, so take it from a small module, never a screen. The same
+  goes for what the signed-in layout (`routes/_app.tsx`) imports: a screen it shows to few (a gate's
+  page) loads with `onDemand`, and what only one route needs from a feature that the layout also
+  uses is imported from its file, not through the feature's index (the build puts what two entries
+  share of an index in one chunk, with everything those exports import). Changes to
   `packages/` also need `pnpm --filter "./packages/*" test` and `typecheck`.
 - `pnpm lint:web` (Biome) must be clean; `pnpm format:web` fixes what can be fixed.
 - Every feature has browser tests in `e2e/<area>.spec.ts` that sign up their own accounts, arrange

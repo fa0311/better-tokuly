@@ -7,7 +7,10 @@ import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
-import { DeviceAccountsOnLogin, enterAccount, usePasskeysAvailable } from "#/features/settings";
+import { enterAccount, usePasskeysAvailable } from "#/features/settings";
+// Straight from its file: through the feature's index it would ride in the chunk the signed-in
+// layout loads for its gates, and bring the people rows (and the emoji picker) to every page.
+import { DeviceAccountsOnLogin } from "#/features/settings/accounts/device-accounts-on-login";
 import { api, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { parseRedirect } from "#/lib/redirect";

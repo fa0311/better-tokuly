@@ -4,9 +4,9 @@
  * production build (`vite build` first): the scripts and styles the server
  * puts in the page (TanStack Start's route manifest: the root's, then those
  * of every route down to the one opened), compressed with gzip. On top of
- * that, a signed-in page waits for the background features (`background.tsx`:
- * the chunks the layout's glob points to, with what they import), counted on
- * their own line. The hub page (`/me`) also counts its cards and the sources of
+ * that, a signed-in page waits for the signed-in layout's own chunks and the
+ * background features (`background.tsx`: the chunks the layout's glob points
+ * to, with what they import), counted together on their own line. The hub page (`/me`) also counts its cards and the sources of
  * the badges its tiles show (`features/<area>/hub-card.tsx`, `badges.ts`,
  * fetched with it). Chunks
  * a page imports while it runs (strings, a dialog) never hold up the first
@@ -16,7 +16,7 @@
  *   node scripts/startup-size.mjs --check    also fail when a number is over `startup-budget.json`
  *
  * The budget holds the load every page shares (the root), what a signed-in
- * page adds for the background features, and the heaviest single route. Raise it on purpose, in the PR that needs it, never to make
+ * page adds for its layout and the background features, and the heaviest single route. Raise it on purpose, in the PR that needs it, never to make
  * CI pass.
  *
  * The root carries the route tree: every route's definition (its path, search
@@ -34,7 +34,15 @@
  * questions, the dialog itself loads with the first one) and the shared `permissions` strings'
  * chunk names, which took the root to 256.1 kB; the root budget is 256.2 kB since.
  * The first run's gate in the signed-in layout (`features/settings/first-run/first-run-gate.tsx`; its
- * steps load only when shown) took the map to 1073.1 kB; the heaviest route's budget is 1073.5 kB since.
+ * steps load only when shown) took the map to 1073.1 kB; the heaviest route's budget was 1073.5 kB.
+ * The signed-in layout then carried 193 kB of its own, most of it for screens almost nobody sees:
+ * the birthdate question, the page of an account under 13 (with the account's deletion and its
+ * form library) and, through the settings feature's index, the accounts screen and the people rows
+ * of the login page. Those load when shown now; the layout carries 34 kB, the map is back at
+ * 1038.0 kB and its budget at 1040 kB. The line for a signed-in page used to leave out what the
+ * layout already loaded, so a chunk moving between the two changed the number without changing
+ * the download; it counts both now (261.7 kB, 328.5 kB before; budget 263 kB). The three parts
+ * loaded on demand are named in the root: 256.4 kB, budget 256.5 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -131,11 +139,16 @@ function globTargets(files) {
   return targets;
 }
 const backgroundTargets = globTargets(["background.tsx"]);
-const shell = new Set([...own("__root__").js, ...own("/_app").js]);
-const backgroundFiles = [...closure(backgroundTargets)].filter((file) => !shell.has(file));
-const background = {
-  files: backgroundFiles.length,
-  js: backgroundFiles.reduce((total, file) => total + gzipped(file), 0),
+// What a signed-in page loads on top of the root before it shows: the layout's own chunks and the
+// background features'. Counted together: a chunk both need is the same download whichever of the
+// two the build hangs it on.
+const rootFiles = new Set(own("__root__").js);
+const signedInFiles = [...new Set([...own("/_app").js, ...closure(backgroundTargets)])].filter(
+  (file) => !rootFiles.has(file),
+);
+const signedIn = {
+  files: signedInFiles.length,
+  js: signedInFiles.reduce((total, file) => total + gzipped(file), 0),
   css: 0,
 };
 
@@ -146,7 +159,7 @@ function withCards(id, row) {
   if (id !== HUB) return row;
   const page = new Set(chain(id).flatMap((at) => own(at).js));
   const cards = [...closure(globTargets(["hub-card.tsx", "badges.ts"]))].filter(
-    (file) => !page.has(file) && !backgroundFiles.includes(file),
+    (file) => !page.has(file) && !signedInFiles.includes(file),
   );
   return {
     ...row,
@@ -168,7 +181,7 @@ console.log(
 );
 for (const row of [
   { id: "every page (root)", ...root },
-  { id: "signed in: background features", ...background },
+  { id: "signed in: layout and background", ...signedIn },
   ...rows,
 ]) {
   console.log(`${row.id.padEnd(44)}${String(row.files).padStart(6)} ${kb(row.js)} ${kb(row.css)}`);
@@ -178,7 +191,7 @@ if (process.argv.includes("--check")) {
   const budget = JSON.parse(readFileSync(join(web, "startup-budget.json"), "utf8"));
   const over = [
     ["every page (root) js", root.js, budget.rootJsGzipKb],
-    ["signed in: background features js", background.js, budget.backgroundJsGzipKb],
+    ["signed in: layout and background js", signedIn.js, budget.signedInJsGzipKb],
     [`heaviest route (${heaviest.id}) js`, heaviest.js, budget.routeJsGzipKb],
   ].filter(([, bytes, limit]) => bytes / 1024 > limit);
   for (const [what, bytes, limit] of over) {

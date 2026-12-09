@@ -1,12 +1,15 @@
-import type { identity } from "@tokuly/api";
 import { isTooYoung, tooYoungUntil, watchTooYoung } from "@tokuly/core/session";
-import { type ReactNode, useEffect, useState } from "react";
-import { AuthLayout } from "#/components/auth-layout";
-import { Button } from "#/components/ui/button";
+import { type ReactNode, useEffect } from "react";
+import { onDemand } from "#/components/on-demand";
 import { api } from "#/lib/api";
-import { useTranslation } from "#/lib/use-translation";
-import { signOut, useMe } from "#/stores/session";
-import { DeletionDialog, DeletionScheduled } from "../your-data/deletion-card";
+import { useMe } from "#/stores/session";
+
+// The screen (with the account's deletion) loads only for an account it is shown to.
+const TooYoungScreen = onDemand(
+  () => import("./too-young-screen").then((module) => module.TooYoungScreen),
+  "notice",
+  "nothing",
+);
 
 /**
  * An account under 13 by the birthdate it gave sees only why it cannot use
@@ -35,44 +38,5 @@ export function TooYoungGate({ children }: { children: ReactNode }) {
     [until],
   );
   if (!me || !isTooYoung(me)) return children;
-  return <TooYoung me={me} />;
-}
-
-function TooYoung({ me }: { me: identity.Me }) {
-  const { t } = useTranslation("settings");
-  const [deleting, setDeleting] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-
-  return (
-    <AuthLayout title={t("tooYoung.title")} lead={t("tooYoung.lead")}>
-      <div className="flex flex-col gap-4" data-testid="too-young">
-        <p className="text-center text-6xl" aria-hidden>
-          🎂
-        </p>
-        <p className="text-center text-xs text-ink-soft">{t("tooYoung.birthdate")}</p>
-        {me.deletionScheduledAt ? (
-          <DeletionScheduled me={me} />
-        ) : (
-          <>
-            <p className="text-sm leading-relaxed">{t("tooYoung.deleteLead")}</p>
-            <Button variant="danger" block onClick={() => setDeleting(true)}>
-              {t("data.deletion.start")}
-            </Button>
-          </>
-        )}
-        <Button
-          variant="ghost"
-          block
-          loading={leaving}
-          onClick={() => {
-            setLeaving(true);
-            void signOut();
-          }}
-        >
-          {t("tooYoung.signOut")}
-        </Button>
-      </div>
-      {deleting && <DeletionDialog me={me} onClose={() => setDeleting(false)} />}
-    </AuthLayout>
-  );
+  return <TooYoungScreen me={me} />;
 }
