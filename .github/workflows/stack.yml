@@ -9,8 +9,7 @@ on:
   # Every night (04:00 JST), in case a base image moved.
   schedule:
     - cron: "0 19 * * *"
-  # Whenever something that ends up in an image changes, so `edge` follows main
-  # (a run that has started finishes; of the pushes that arrive meanwhile, the newest runs next).
+  # Whenever something that ends up in an image changes, so `edge` follows main.
   push:
     branches: [main]
     paths:
@@ -36,13 +35,13 @@ on:
       - .github/workflows/stack.yml
       - .github/workflows/images.yml
 
-# One run per branch at a time. On main the running one finishes and only the newest push
-# waits (the ones between are dropped): merges come faster than a run takes, and a run that is
-# always cancelled never publishes `edge`. Elsewhere (a manual run on a branch) a newer run
-# replaces it.
+# One run per branch at a time: a newer run replaces it, on main too. Every run builds and
+# checks the whole stack of its commit, so the newest run covers what the cancelled one would
+# have; `edge` follows main once the merges pause for the length of a run, and the nightly run
+# publishes it at the latest (docs/develop/testing.md#runs-nobody-needs).
 concurrency:
   group: stack-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 # Nothing for the workflow; the images job says what it needs.
 permissions: {}
