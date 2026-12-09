@@ -18,7 +18,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
-import { SubjectMoreButton } from "#/features/engagement";
+import { ContentActions, MoreAction, SaveAction, ShareAction } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playlistClient, videoKeys } from "../api";
@@ -142,6 +142,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   }
 
   const custom = playlist.kind === PlaylistKind.CUSTOM;
+  const playlistSubject = { type: common.SubjectType.PLAYLIST, id: playlist.id };
   const canReorder = playlist.isOwner && custom;
   const canRemove = playlist.isOwner && playlist.kind !== PlaylistKind.LIKED;
   const name = playlistTitle(playlist, t);
@@ -245,15 +246,19 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
                 </Button>
               </>
             )}
-            {custom && (
-              <SubjectMoreButton
-                subject={{ type: common.SubjectType.PLAYLIST, id: playlist.id }}
-                title={name}
-                label={name}
-                share={visibilityOption(playlist.visibility).value !== common.Visibility.PRIVATE}
-                report={!playlist.isOwner}
-              />
-            )}
+            {custom &&
+              visibilityOption(playlist.visibility).value !== common.Visibility.PRIVATE && (
+                <ContentActions>
+                  <ShareAction subject={playlistSubject} title={name} />
+                  <SaveAction subject={playlistSubject} />
+                  <MoreAction
+                    subject={playlistSubject}
+                    title={name}
+                    label={name}
+                    report={!playlist.isOwner}
+                  />
+                </ContentActions>
+              )}
           </div>
         </div>
       </header>
@@ -336,10 +341,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       </div>
 
       {custom && visibilityOption(playlist.visibility).value !== common.Visibility.PRIVATE && (
-        <CommentThread
-          subject={{ type: common.SubjectType.PLAYLIST, id: playlist.id }}
-          className="mt-8"
-        />
+        <CommentThread subject={playlistSubject} className="mt-8" />
       )}
 
       <PlaylistFormDialog

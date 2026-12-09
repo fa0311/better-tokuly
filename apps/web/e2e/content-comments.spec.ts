@@ -41,3 +41,39 @@ test("a public playlist takes comments with the same thread as a video; a privat
   await expect(page.getByRole("heading", { name: /ひみつ/ }).first()).toBeVisible();
   await expect(page.getByTestId("comment-thread")).toHaveCount(0);
 });
+
+test("a playlist has the shared action row: share, save and more with report", async ({
+  page,
+  me: _me,
+  request,
+}) => {
+  const owner = await createAccount(request, "lister");
+  const title = `まとめ ${suffix()}`;
+  const { playlist } = await rpc<{ playlist: { shortId: string } }>(
+    request,
+    `${PLAYLISTS}/CreatePlaylist`,
+    { title, visibility: "VISIBILITY_PUBLIC" },
+    owner,
+  );
+  await page.goto(`/playlist/${playlist.shortId}`);
+  const actions = page.getByTestId("content-actions");
+
+  // Save: a bookmark, the toast offers a collection.
+  const save = actions.getByRole("button", { name: "保存する" });
+  await save.click();
+  await expect(page.getByText("保存したよ!")).toBeVisible();
+  await expect(
+    actions.getByRole("button", { name: "保存済み (コレクションをえらぶ)" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // Share: the one share menu.
+  await actions.getByRole("button", { name: "シェアする" }).click();
+  await expect(page.getByRole("menuitem", { name: "チャットで送る" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "リンクをコピー" }).click();
+  await expect(page.getByText("リンクをコピーしたよ!")).toBeVisible();
+
+  // More: report lives there, share does not repeat.
+  await actions.getByRole("button", { name: "その他" }).click();
+  await expect(page.getByRole("menuitem", { name: "通報する" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "リンクをコピー" })).toHaveCount(0);
+});

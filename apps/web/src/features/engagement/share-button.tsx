@@ -27,7 +27,7 @@ const ShareToChat = onDemand(
 );
 
 /** The full address of a page of this app (see `SubjectMenuOptions.path`). */
-function appLink(path: string): string {
+export function appLink(path: string): string {
   return new URL(path, window.location.origin).href;
 }
 

@@ -86,6 +86,14 @@ layout differs by surface (a rail over a short, a row under a note); the parts d
 component and one sheet: `CommentThread` inline on a page, `CommentsSheet` over a stage that keeps playing
 (`features/comments`). Every kind of content whose subject takes comments shows them.
 
+The set is `ContentActions` of `features/engagement`, in this order: `LikeAction` (a heart, pink once given;
+`ReactionBar` where the content takes emoji), `CommentAction`, `ShareAction` (send in chat, copy link, the
+system's share sheet), `SaveAction` (a bookmark; a video adds watch later and playlists as entries) and
+`MoreAction` (the content's own entries, then report). A row under the content, a rail over a short; `onMedia`
+for a dark stage. Content whose like or save lives in its own domain (a note's like, a video's rating, a short's
+save) hands its state to the same component rather than drawing its own; a video's dislike is an entry of its
+more menu.
+
 ## Permissions and the first run
 
 - **Our explanation comes before the system's prompt**: what is asked, why, and what works without it. The

@@ -72,6 +72,7 @@ export default {
     noReactionsBody: "Whatever you like or react to with an emoji shows up here!",
   },
   more: "Share or report",
+  actions: { comments: "Comments", more: "More" },
   share: {
     label: "Share",
     chat: "Send in chat",

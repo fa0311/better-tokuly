@@ -22,10 +22,11 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
 import {
-  BookmarkButton,
+  ContentActions,
+  MoreAction,
   ReactionBar,
-  ReportButton,
-  ShareButton,
+  SaveAction,
+  ShareAction,
   useEngagement,
 } from "#/features/engagement";
 import { circlePolygon, GeoLayer, MapFrame, Pin, useIsDark, zoomForRadius } from "#/features/map";
@@ -498,12 +499,12 @@ function PlaceEngagement({
   if (!data) return null;
   return (
     <section className="flex flex-col gap-4" aria-label={t("place.talk")}>
-      <div className="flex flex-wrap items-center gap-2">
-        <ReactionBar subject={subject} />
-        <BookmarkButton subject={subject} />
-        <ShareButton subject={subject} title={name} />
-        {!mine && <ReportButton subject={subject} label={name} />}
-      </div>
+      <ContentActions>
+        <ReactionBar subject={subject} className="contents" />
+        <ShareAction subject={subject} title={name} />
+        <SaveAction subject={subject} />
+        <MoreAction subject={subject} title={name} label={name} report={!mine} />
+      </ContentActions>
       <CommentThread subject={subject} />
     </section>
   );

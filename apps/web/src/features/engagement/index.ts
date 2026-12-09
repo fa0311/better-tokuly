@@ -4,7 +4,7 @@
  *
  *   const subject = { type: common.SubjectType.VIDEO, id: video.id };   // UUID or short ID
  *
- *   <ReactionBar subject={subject} />                 // like + emoji reactions (Unicode and custom), live counts and pops, who reacted
+ *   <ReactionBar subject={subject} />                 // like (`LikeAction`) + emoji reactions (Unicode and custom), live counts and pops, who reacted
  *   <ReactionEmoji emoji={reaction.emoji} custom={…} />   // one emoji of a reaction, custom ones as their picture
  *   <BookmarkButton subject={subject} showCount />    // save; the collection chooser when already saved
  *   <ShareButton subject={subject} title={video.title} />   // send in chat, copy the link, the share sheet
@@ -14,6 +14,15 @@
  *
  *   const { data } = useEngagement(subject);          // counts and the viewer's own state; `null` = not visible
  *   useSubjectLive(subject);                          // keep them live while this component is on screen
+ *
+ * Actions on content (like, comment, share, save, more) are one set, in a
+ * row or a rail, on the page or over a dark stage (`onMedia`):
+ *
+ *   <ContentActions layout="rail" onMedia>
+ *     <LikeAction subject={subject} /> <CommentAction subject={subject} />
+ *     <ShareAction subject={subject} title={title} /> <SaveAction subject={subject} />
+ *     <MoreAction subject={subject} actions={own} report={!mine} />
+ *   </ContentActions>
  *
  * Lists need no batching code: every row asks for its own subject and the
  * requests of one moment travel together (`prefetchEngagement` warms a page
@@ -43,12 +52,25 @@ export {
 export { BookmarkButton, type BookmarkButtonProps } from "./bookmark-button";
 export { useBurst } from "./burst";
 export { openCollectionChooser } from "./collection-chooser-host";
+export {
+  ActionButton,
+  type ActionButtonProps,
+  type ActionLayout,
+  CommentAction,
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  type OwnLike,
+  type OwnSave,
+  SaveAction,
+  ShareAction,
+  type ShareWay,
+} from "./content-actions";
 export { EmojiPicker, type EmojiPickerProps } from "./emoji-picker";
 export { useSubjectLive, useSubjectTopic } from "./live";
 export { useOpenPath } from "./open-path";
 export {
   AddReactionButton,
-  LikeButton,
   ReactionBar,
   type ReactionBarProps,
   ReactionChips,

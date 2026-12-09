@@ -5,7 +5,7 @@ import { Heart, ImageDown, MessageCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
-import { compactCount, LikeButton } from "#/features/engagement";
+import { compactCount, LikeAction } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -98,7 +98,7 @@ export function QaCard({
                   </>
                 ) : (
                   <>
-                    <LikeButton subject={questionSubject(question.id)} />
+                    <LikeAction subject={questionSubject(question.id)} />
                     <Link
                       to="/ask/q/$questionId"
                       params={{ questionId: question.id }}

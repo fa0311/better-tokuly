@@ -72,6 +72,7 @@ export default {
     noReactionsBody: "いいねや絵文字でリアクションしたものが、ここにならぶよ!",
   },
   more: "シェア・通報",
+  actions: { comments: "コメント", more: "その他" },
   share: {
     label: "シェアする",
     chat: "チャットで送る",

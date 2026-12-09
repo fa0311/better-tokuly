@@ -8,16 +8,7 @@ import {
   relatedArticles,
   safeArticleUrl,
 } from "@tokuly/core/news";
-import {
-  BookOpen,
-  Dices,
-  ExternalLink,
-  Heart,
-  MessageCircle,
-  MoreHorizontal,
-  Share2,
-  Trash2,
-} from "lucide-react";
+import { BookOpen, Dices, ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -25,6 +16,14 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
+import {
+  CommentAction,
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  SaveAction,
+  ShareAction,
+} from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -86,15 +85,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
   }
 
   const url = safeArticleUrl(article.url);
-  const share = async () => {
-    const link = `${window.location.origin}/news/${article.id}`;
-    if (navigator.share) {
-      await navigator.share({ title: article.title, url: link }).catch(() => {});
-      return;
-    }
-    await navigator.clipboard.writeText(link);
-    toast.success(t("article.linkCopied"));
-  };
+  const subject = { type: common.SubjectType.NEWS_ARTICLE, id: article.id };
 
   return (
     <Page title={t("article.title")} back="/news" actions={<StaffMenu article={article} />}>
@@ -179,33 +170,25 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
             <BookOpen className="size-4" />
             {t("article.readers", { count: Number(article.clickCount) })}
           </span>
-          {article.likeCount > 0n && (
-            <span className="inline-flex items-center gap-1.5">
-              <Heart className="size-4" />
-              {Number(article.likeCount).toLocaleString()}
-            </span>
-          )}
-          {article.commentCount > 0n && (
-            <span className="inline-flex items-center gap-1.5">
-              <MessageCircle className="size-4" />
-              {Number(article.commentCount).toLocaleString()}
-            </span>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto"
-            icon={<Share2 className="size-4" />}
-            onClick={share}
-          >
-            {t("article.share")}
-          </Button>
         </div>
+        <ContentActions>
+          <LikeAction subject={subject} />
+          <CommentAction
+            subject={subject}
+            onOpen={() =>
+              document
+                .getElementById("article-comments")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+          />
+          <ShareAction subject={subject} title={article.title} path={`/news/${article.id}`} />
+          <SaveAction subject={subject} />
+          <MoreAction subject={subject} title={article.title} label={article.title} />
+        </ContentActions>
       </article>
-      <CommentThread
-        subject={{ type: common.SubjectType.NEWS_ARTICLE, id: article.id }}
-        className="mt-8"
-      />
+      <div id="article-comments" className="mt-8 scroll-mt-20">
+        <CommentThread subject={subject} />
+      </div>
       <Related article={article} />
     </Page>
   );

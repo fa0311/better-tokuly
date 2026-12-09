@@ -646,24 +646,23 @@ test("liking a video and saving it for later fill the built-in playlists", async
 }) => {
   const { video } = await makeCreator(request, `いいねテスト ${suffix()}`);
   await page.goto(`/watch/${video.shortId}`);
-  await expect(page.getByTestId("like-count")).toHaveText("0");
-
-  await page.getByRole("button", { name: "高評価" }).click();
-  await expect(page.getByRole("button", { name: "高評価" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(page.getByTestId("like-count")).toHaveText("1");
-  await page.getByRole("button", { name: "あとで見る" }).click();
+  // The shared action row: a heart for the like, saving offers watch later.
+  const actions = page.getByTestId("content-actions").first();
+  const like = actions.getByTestId("video-like");
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await expect(like).toHaveText("1");
+  await actions.getByRole("button", { name: "保存する" }).click();
+  await page.getByRole("menuitem", { name: "あとで見る" }).click();
   await expect(page.getByText("「あとで見る」に追加しました！")).toBeVisible();
 
   // Both stay after a reload…
   await page.reload();
-  await expect(page.getByRole("button", { name: "高評価" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(page.getByRole("button", { name: "あとで見るに追加済み" })).toBeVisible();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await actions.getByRole("button", { name: "保存する" }).click();
+  await expect(page.getByRole("menuitem", { name: "あとで見るに追加済み" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // …and the video is in "liked videos" and "watch later".
   await page.goto("/playlist/LL");
@@ -672,14 +671,12 @@ test("liking a video and saving it for later fill the built-in playlists", async
   await page.goto("/playlist/WL");
   await expect(page.getByTestId("video-card").filter({ hasText: video.title })).toBeVisible();
 
-  // A dislike takes the like back.
+  // A dislike, in the more menu, takes the like back.
   await page.goto(`/watch/${video.shortId}`);
-  await page.getByRole("button", { name: "低評価" }).click();
-  await expect(page.getByTestId("like-count")).toHaveText("0");
-  await expect(page.getByRole("button", { name: "高評価" })).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
+  await actions.getByRole("button", { name: "その他" }).click();
+  await page.getByRole("menuitem", { name: "低評価" }).click();
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await expect(like).toHaveText("");
 });
 
 test("videos are saved to a new playlist, reordered and played through it", async ({
@@ -693,7 +690,8 @@ test("videos are saved to a new playlist, reordered and played through it", asyn
 
   // Save the first video into a playlist made on the spot.
   await page.goto(`/watch/${creator.video.shortId}`);
-  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.getByTestId("content-actions").getByRole("button", { name: "保存する" }).click();
+  await page.getByRole("menuitem", { name: "保存", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "新しい再生リスト" }).click();
   await dialog.getByLabel("タイトル").fill(listName);
@@ -1207,7 +1205,8 @@ test("a video is reported from its card's menu and from the watch page, and sent
 
   // The watch page has the same entries behind its "more" button; the channel can be reported too.
   await page.goto(`/watch/${creator.video.shortId}`);
-  await page.getByRole("button", { name: "シェア・通報" }).click();
+  const actions = page.getByTestId("content-actions").first();
+  await actions.getByRole("button", { name: "シェアする" }).click();
   await page.getByRole("menuitem", { name: "チャットで送る" }).click();
   const sheet = page.getByRole("dialog", { name: "ともだちに送る" });
   await sheet.getByRole("button", { name: friend.displayName }).click();
