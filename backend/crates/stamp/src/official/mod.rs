@@ -18,12 +18,15 @@ use crate::{
 pub mod art;
 pub mod canvas;
 mod daily_food;
+mod daily_pictures;
 mod desk_companions;
 mod family_days;
 mod game;
 mod kuchiguse_bot;
 mod mofu;
 mod oshikatsu;
+mod pastime_drawings;
+mod political_history;
 mod school_life;
 mod small_animals;
 mod summer_night;
