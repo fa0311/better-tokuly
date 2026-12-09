@@ -153,11 +153,11 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
         {!cancelled && (
           <dl className="grid grid-cols-3 gap-2 text-center">
             {[
-              [t("ended.minutes"), t("ended.minutesValue", { count: minutes })],
-              [t("ended.peak"), space.peakListeners.toLocaleString()],
-              [t("ended.total"), space.totalListeners.toLocaleString()],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-2xl bg-surface-2 px-2 py-3">
+              ["minutes", t("ended.minutes"), t("ended.minutesValue", { count: minutes })],
+              ["peak", t("ended.peak"), space.peakListeners.toLocaleString()],
+              ["total", t("ended.total"), space.totalListeners.toLocaleString()],
+            ].map(([id, label, value]) => (
+              <div key={id} className="rounded-2xl bg-surface-2 px-2 py-3">
                 <dd className="text-xl font-black">{value}</dd>
                 <dt className="text-xs font-bold text-ink-faint">{label}</dt>
               </div>
