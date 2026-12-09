@@ -78,7 +78,6 @@ export default {
     invitePlaceholder: "https://…/invite/xxxx",
     open: "Open",
     myInvite: "Your invite link",
-    shareInvite: "Share invite link",
     shareMessage: "Be my friend on Tokuly! {{url}}",
     invitedBy: "{{name}} invited you!",
     inviteLead: "As friends you see each other's now on the map.",
