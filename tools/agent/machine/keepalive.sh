@@ -54,6 +54,43 @@ protect() {
   return 0
 }
 
+# A service's process vanishing is seen within a fifth of a second and everything running then is
+# written to logs/deaths/<time>-<service>.txt: whoever sent the signal is often still there, in the
+# command line of the agent's shell that ran it. A process one of the tools stopped (logs/kills.log
+# names its PID) is not a death. Tells the main look to start the service again at once.
+watched_pids() { # name pid, one per line
+  local p n pid
+  pid=$(postmaster_pid); [ -n "$pid" ] && echo "postgres $pid"
+  for p in "$RUN"/*.pid; do
+    n=${p##*/}; n=${n%.pid}
+    case "$n" in mediamtx-* | api-* | web-* | rustc-* | emulator | keepalive) continue ;; esac
+    pid=$(cat "$p" 2>/dev/null) && [ -n "$pid" ] && echo "$n $pid"
+  done
+}
+deathwatch() {
+  local -A seen
+  local n i=0 name pid file
+  mkdir -p "$LOGS/deaths"
+  while sleep 0.2; do
+    if [ $((i % 25)) -eq 0 ]; then
+      while read -r name pid; do [ -d "/proc/$pid" ] && seen[$name]=$pid; done < <(watched_pids)
+    fi
+    i=$((i + 1))
+    for name in "${!seen[@]}"; do
+      pid=${seen[$name]}
+      [ -d "/proc/$pid" ] && continue
+      unset "seen[$name]"
+      tail -20 "$LOGS/kills.log" 2>/dev/null | grep -q "pid $pid " && continue
+      file="$LOGS/deaths/$(date +%F-%H%M%S)-$name.txt"
+      { echo "$name pid $pid vanished at $(date '+%F %T.%N')"; echo "load $(cat /proc/loadavg)"; echo "--- memory.events"; cat /sys/fs/cgroup/memory.events
+        echo "memory.current $(cat /sys/fs/cgroup/memory.current)"; echo "--- processes (pid ppid sid age-s state command)"
+        ps -eo pid,ppid,sid,etimes,stat,args --sort=start_time | cut -c1-400; } >"$file" 2>&1
+      say "$name (pid $pid) vanished: everything running then is in $file"
+      echo "$name" >>"$RUN/keepalive.died"
+    done
+  done
+}
+
 declare -A fails last_start
 restart() { # name command...
   local name=$1; shift
@@ -61,7 +98,7 @@ restart() { # name command...
   if [ -n "${last_start[$name]:-}" ] && [ $((now - last_start[$name])) -lt "$COOLDOWN" ]; then return; fi
   last_start[$name]=$now
   say "starting $name again: $*"
-  if "$@" >>"$LOGS/keepalive-start.log" 2>&1; then say "$name: start command finished ($(context))"
+  if "$@" >>"$LOGS/keepalive-start.log" 2>&1 9>&-; then say "$name: start command finished ($(context))"
   else say "$name: start command FAILED, see logs/keepalive-start.log"; fi
 }
 # Two looks in a row without an answer (the first look after the start: one): a service that is
@@ -78,13 +115,16 @@ check() { # name up? command...
 }
 
 say "keepalive started (pid $$) from $HERE: looks every ${INTERVAL}s, starts what stays down again after ${COOLDOWN}s ($(context))"
-prev_oom=$(oom_kills); prev_big=$(big_processes); prev_pg=$(postmaster_pid)
+prev_oom=$(oom_kills); prev_big=$(big_processes)
+rm -f "$RUN/keepalive.died"
+deathwatch 9>&- &
+trap 'kill $(jobs -p) 2>/dev/null' EXIT
 tick=2 need=1
 while :; do
   sleep "$INTERVAL"
   tick=$((tick + 1))
 
-  # Every look: did the OOM killer run, and who vanished? Did the postmaster go away, and how?
+  # Every look: did the OOM killer run, and which large processes vanished?
   now_oom=$(oom_kills); now_big=$(big_processes)
   if [ "$now_oom" -gt "$prev_oom" ]; then
     gone=""
@@ -93,15 +133,13 @@ while :; do
     done <<<"$prev_big"
     say "OOM killer ran: oom_kill $prev_oom -> $now_oom; large processes (pid name MB) gone since the last look:${gone:- none seen} ($(context))"
   fi
-  if [ -n "$prev_pg" ] && ! kill -0 "$prev_pg" 2>/dev/null && [ "$(postmaster_pid)" = "$prev_pg" ]; then
-    if [ "$now_oom" -gt "$prev_oom" ]; then why="the OOM killer ran at the same time"
-    else why="the OOM killer did not run: killed with a signal by a process, or crashed (last lines of logs/postgres.log below)"; fi
-    say "postgres postmaster $prev_pg is gone: $why"; tail -3 "$LOGS/postgres.log" | cut -c1-200 | sed 's/^/    /'
-  fi
-  prev_oom=$now_oom; prev_big=$now_big; prev_pg=$(postmaster_pid)
+  prev_oom=$now_oom; prev_big=$now_big
 
-  [ $((tick % 3)) -eq 0 ] || continue
+  # A service seen going away is started again at the next look, without waiting for a second one.
+  urgent=0; [ -s "$RUN/keepalive.died" ] && { urgent=1; rm -f "$RUN/keepalive.died"; }
+  [ $((tick % 3)) -eq 0 ] || [ "$urgent" = 1 ] || continue
   [ "$tick" -gt 3 ] && need=2
+  [ "$urgent" = 1 ] && need=1
 
   protect
   # The infrastructure: one `up` brings back whatever is down (it leaves the rest alone).
