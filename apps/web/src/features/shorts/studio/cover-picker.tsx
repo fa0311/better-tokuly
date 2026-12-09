@@ -1,11 +1,11 @@
 import { clock } from "@tokuly/core/shorts";
 import { ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Slider } from "#/components/ui/slider";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { ChoiceChips } from "../sort-chips";
 import { captureFrames } from "./video-tools";
 
 const COVER: MediaRules = {

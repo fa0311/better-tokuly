@@ -510,7 +510,7 @@ test("a hashtag page lists the short, and a short opened from it swipes on throu
   await page.goto(`/shorts/tags/${tag}`);
   await expect(page.getByRole("heading", { name: `#${tag}` })).toBeVisible();
   await expect(page.getByTestId("hashtag-counts")).toContainText("ショート 2本");
-  await page.getByRole("button", { name: "新着" }).click();
+  await page.getByRole("radio", { name: "新着" }).click();
   const tiles = page.getByTestId("short-tile");
   await expect(tiles).toHaveCount(2);
 

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -20,7 +21,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { anniversaryClient, keys, useAnniversaries } from "../api";
 import { formatDay, todayYmd } from "../dates";
-import { ChoiceChips, SectionTitle } from "../parts";
+import { SectionTitle } from "../parts";
 import { localized } from "./model";
 import { markMomentSeen, momentSeen, TodayMoment } from "./today-moment";
 

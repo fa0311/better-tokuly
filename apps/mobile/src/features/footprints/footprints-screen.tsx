@@ -12,9 +12,10 @@ import { profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { type ComponentProps, lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { ChoiceChips } from "#/components/choice-chips";
 import { nameOf, UserFace, UserRow } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -414,24 +415,13 @@ function Leaderboard({ regions }: { regions: geo.Region[] }) {
         value={scope}
         onChange={setScope}
       />
-      <View className="flex-row flex-wrap gap-2">
-        {choices.map((choice) => (
-          <Pressable
-            key={choice.id}
-            testID={`footprints-board-${choice.id}`}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: choice.id === regionId }}
-            onPress={() => setRegionId(choice.id)}
-            className={`h-8 justify-center rounded-full px-3 ${choice.id === regionId ? "bg-ink" : "bg-surface"}`}
-          >
-            <Text
-              className={`text-sm font-black ${choice.id === regionId ? "text-surface" : "text-ink"}`}
-            >
-              {choice.name}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <ChoiceChips
+        testID="footprints-board"
+        label={t("leaderboard.title")}
+        options={choices.map((choice) => ({ value: choice.id, label: choice.name }))}
+        value={regionId}
+        onChange={setRegionId}
+      />
       <Card className="p-2">
         {board.isPending ? (
           <Spinner />

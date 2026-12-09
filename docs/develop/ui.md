@@ -167,7 +167,8 @@ In the app, the views a `Tabs` rail switches sit in `TabPages` (the platform's p
 and scrolls by itself; the view on screen and its neighbours are drawn, and `useIsCurrentPage()` keeps a
 neighbour from playing or marking anything seen) or, inside a scrolling `Page`, in `TabSwipe` (the view
 follows a sideways drag). A `Tabs` that chooses a sort, a filter of one list or a value in a form is not a
-view switch and does not swipe. Pagers are not nested: みる's section rail switches without a swipe, since
+view switch and does not swipe; below a tab rail such a choice is `ChoiceChips` (both apps), so a page
+never stacks two rails. Pagers are not nested: みる's section rail switches without a swipe, since
 the shorts feeds and the live lists under it swipe.
 
 A row's swipe is `SwipeableRow`: a swipe to the right takes its `left` action (mark read, pin), a swipe to the
@@ -249,7 +250,7 @@ a picture's pixels.
 
 The app is the web made native ([`product.md`](../product.md#rules)): the same areas, names, order, icons and
 states, laid out the phone's way. A primitive that one app has, the other has under the same name with the same
-behaviour (sheet, dialog and confirm, menu, tabs, toast, sortable, identity, skeleton, empty state), so a
+behaviour (sheet, dialog and confirm, menu, tabs, choice chips, toast, sortable, identity, skeleton, empty state), so a
 screen can be carried over by reading it. In the app, a sticker-outlined block is a `Card` (a quiet one a
 `Panel`), a label over a control is a `Field` (`TextField` is one), a number in a range is a `Slider`, and the
 end of a paged list is `LoadMore` (`loadMore(query)` for a list's `onEndReached`).

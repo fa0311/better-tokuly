@@ -263,8 +263,11 @@ test("celebrated levels are remembered per account, without naming regions, unti
 test("the profile's explored share leads to the footprints", async ({ page, request, me }) => {
   await report(request, me, walk(somewhereInTokyo(), 600, 1));
   await page.goto(`/u/${me.handle}`);
-  // The link says what it leads to and the number it shows.
-  await page.getByRole("link", { name: /^あしあと: \d+(\.\d+)?% 開拓$/ }).click();
+  // The owner's own block shows the share with its label, and it leads to the scratch map.
+  await page
+    .getByTestId("profile-owner-only")
+    .getByRole("link", { name: /^\d+(\.\d+)?% 探索$/ })
+    .click();
   await expect(page).toHaveURL(/\/footprints$/);
   await expect(page.getByTestId("footprint-headline")).toBeVisible();
 });

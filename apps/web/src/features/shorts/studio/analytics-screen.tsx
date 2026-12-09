@@ -5,6 +5,7 @@ import { imageUrl } from "@tokuly/core/shorts";
 import type { TFunction } from "i18next";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -15,7 +16,6 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient, shortKeys, useShort } from "../api";
-import { ChoiceChips } from "../sort-chips";
 import { type AnalyticsSearch, RANGES } from "./analytics-search";
 
 const { PlaybackSource } = shorts;

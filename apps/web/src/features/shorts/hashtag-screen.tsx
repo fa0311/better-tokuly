@@ -3,13 +3,13 @@ import { Link } from "@tanstack/react-router";
 import { errorReason, shorts } from "@tokuly/api";
 import { Flame, Hash } from "lucide-react";
 import { useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { compactCount } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "./api";
 import { ShortList } from "./short-tile";
-import { ChoiceChips } from "./sort-chips";
 
 const { HashtagSort } = shorts;
 

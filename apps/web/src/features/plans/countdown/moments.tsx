@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -17,7 +18,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { anniversaryClient, keys, useAnniversaries, useBirthdays, useCountdowns } from "../api";
 import { todayYmd } from "../dates";
 import { FriendPicker } from "../friend-picker";
-import { ChoiceChips, SectionTitle } from "../parts";
+import { SectionTitle } from "../parts";
 import { AnniversaryCard, CountdownCard } from "./countdown-card";
 import { CountdownDialog } from "./countdown-dialog";
 
