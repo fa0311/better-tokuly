@@ -1,8 +1,8 @@
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
 import { ChevronRight } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Animated, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -147,6 +147,67 @@ export function Spinner() {
   return (
     <View className="items-center py-8">
       <ActivityIndicator color={colors.brand} />
+    </View>
+  );
+}
+
+/**
+ * Where content is on its way, the shape of it, gently pulsing, as the web's `Skeleton`: a first
+ * load shows the screen's layout instead of a spinner on an empty page. `Spinner` stays for
+ * more of a list arriving under what is shown.
+ */
+export function Skeleton({ className = "h-4 w-full" }: { className?: string }) {
+  const opacity = useRef(new Animated.Value(0.5)).current;
+  useEffect(() => {
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.5, duration: 700, useNativeDriver: true }),
+      ]),
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [opacity]);
+  return (
+    <Animated.View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ opacity }}
+    >
+      <View className={`rounded-control bg-surface-3 ${className}`} />
+    </Animated.View>
+  );
+}
+
+/** A list's first load: rows of a face and two lines. */
+export function ListSkeleton({ rows = 5, testID }: { rows?: number; testID?: string }) {
+  return (
+    <View testID={testID} className="gap-5 p-4">
+      {Array.from({ length: rows }, (_, index) => (
+        <View key={index} className="flex-row gap-3">
+          <Skeleton className="h-11 w-11 rounded-full" />
+          <View className="flex-1 gap-2 pt-1">
+            <Skeleton className="h-3.5 w-1/3" />
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-2/3" />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A profile's first load: the banner, the face and the lines under it. */
+export function ProfileSkeleton() {
+  return (
+    <View testID="profile-skeleton" className="gap-3">
+      <Skeleton className="aspect-[3/1] w-full rounded-none" />
+      <View className="-mt-10 gap-3 px-4">
+        <Skeleton className="h-20 w-20 rounded-full" />
+        <Skeleton className="h-5 w-1/2" />
+        <Skeleton className="h-3.5 w-1/3" />
+        <Skeleton className="h-3.5 w-full" />
+      </View>
     </View>
   );
 }
