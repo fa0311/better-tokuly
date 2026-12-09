@@ -207,6 +207,28 @@ the system's share sheet. Content whose like or save lives in its own domain (a 
 save) hands its state to the same component rather than drawing its own; a video's dislike is an entry of its
 more menu.
 
+## Links to things
+
+- **A link to one of Tokuly's own things is a card of that thing**, under the text that holds it: a note, a
+  video, a short, a live stream, a place, a plan, a community, a profile and the rest (the kinds are the
+  server's table, [`engagement.md`](../domains/engagement.md#links-to-things)). The card shows what the
+  thing is, its picture, its title, who it is by where the thing has a byline (through the identity
+  components), and what is going on with it (a stream on air, ended). The first such link of a text gets
+  the card; the address stays in the text.
+- **The card follows who looks, never who sent the link.** What the viewer may not see, or what is gone,
+  is one card that says only that: no title, no picture, and no difference between the two.
+- A tap opens the thing inside the app. The card is one control: the name and the picture in it are not
+  links of their own.
+- Every text people write draws it: a chat message, a note and a reply, a comment, a community thread and
+  its replies, an event's and a plan's description, a profile's bio, an answer in the question box.
+- Links to other sites keep their preview (title, picture, site), and YouTube and Spotify play in place.
+
+On the web the card is `LinkCard` (one link) and `TextLinkCard` (the first such link of a text), from
+`features/engagement`; its code loads with the first text that has such a link. Which links to ask about
+is `firstOwnLink` (`@tokuly/core/links`); the batching and the card's content are
+`@tokuly/core/link-cards` (`linkTargetLoader`, `toLinkCard`).
+`e2e/link-cards.spec.ts` checks a card for someone who may see the thing and for someone who may not.
+
 ## Adding media
 
 - **One way to add media everywhere.** A surface that takes pictures, videos or files opens one sheet:

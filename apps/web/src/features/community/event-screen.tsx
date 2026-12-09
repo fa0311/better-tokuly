@@ -45,7 +45,7 @@ import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
-import { ReactionBar } from "#/features/engagement";
+import { ReactionBar, TextLinkCard } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -211,6 +211,7 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
               <EmojiText text={event.description} />
             </p>
           )}
+          <TextLinkCard text={event.description} className="mt-2" />
           {event.organizer && (
             <UserLink user={event.organizer} className="mt-4 flex items-center gap-2 text-sm">
               <Avatar user={event.organizer} size="sm" />

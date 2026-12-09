@@ -37,7 +37,7 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { CommentThread } from "#/features/comments";
-import { ReportDialog } from "#/features/engagement";
+import { ReportDialog, TextLinkCard } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { answerPlan, planClient, usePlan } from "../api";
@@ -295,6 +295,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
                 {plan.description}
               </p>
             )}
+            <TextLinkCard text={plan.description} className="mt-2" />
             <p className="mt-4 text-sm font-bold text-ink-faint">
               {t("plan.hostedBy", { name: nameOf({ user: host }) })}
             </p>

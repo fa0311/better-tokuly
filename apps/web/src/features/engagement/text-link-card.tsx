@@ -1,0 +1,38 @@
+import { type ReactNode, Suspense } from "react";
+import { onDemand } from "#/components/on-demand";
+import type { LinkCardProps } from "./link-card";
+
+// The card's code, and the link finder with it, load with the first text that names this app's address.
+const Card = onDemand(() => import("./link-card").then((module) => module.LinkCard), "nothing");
+const FirstLinkCard = onDemand(
+  () => import("./link-card").then((module) => module.FirstLinkCard),
+  "nothing",
+);
+
+/** `LinkCard` for one link, loaded when it is first drawn; `fallback` shows meanwhile. */
+export function LinkCard(props: LinkCardProps): ReactNode {
+  return (
+    <Suspense fallback={props.fallback ?? null}>
+      <Card {...props} />
+    </Suspense>
+  );
+}
+
+/**
+ * The card of the first link in `text` that points at one of this app's own
+ * things; `fallback` (or nothing) when the text has none. For every text
+ * people write: messages, notes, replies, comments, threads, plans, bios,
+ * answers.
+ */
+export function TextLinkCard({
+  text,
+  ...card
+}: { text: string } & Omit<LinkCardProps, "url">): ReactNode {
+  // Most texts hold no address of this app: those cost one string search and load nothing.
+  if (!text.includes(window.location.host)) return card.fallback ?? null;
+  return (
+    <Suspense fallback={card.fallback ?? null}>
+      <FirstLinkCard text={text} {...card} />
+    </Suspense>
+  );
+}

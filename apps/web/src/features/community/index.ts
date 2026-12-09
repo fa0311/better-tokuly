@@ -13,7 +13,6 @@
  * before it is opened.
  *
  *   <CommunityIcon community={community} size="sm" />   // its picture, or the emoji of its category
- *   <CommunityLinkCard handle="neko" onOpen={open} fallback={plainLink} />   // a `/g/…` link in chat, as the viewer may see it
  */
 
 export {
@@ -23,5 +22,4 @@ export {
   inviteHref,
   threadHref,
 } from "@tokuly/core/community";
-export { CommunityLinkCard } from "./link-card";
 export { CommunityIcon } from "./parts";

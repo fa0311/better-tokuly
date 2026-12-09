@@ -18,7 +18,7 @@ import {
 } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
-import { useSubjectMenu } from "#/features/engagement";
+import { TextLinkCard, useSubjectMenu } from "#/features/engagement";
 import { FriendButton, ProfileFollowButton, useFriendMenu } from "#/features/friends";
 import { StoryRing } from "#/features/stories";
 import { profileClient } from "#/lib/api";
@@ -177,7 +177,14 @@ function PersonProfile({
           </>
         )
       }
-      bio={profile.bio && <EmojiText text={profile.bio} />}
+      bio={
+        profile.bio && (
+          <>
+            <EmojiText text={profile.bio} />
+            <TextLinkCard text={profile.bio} className="mt-2" />
+          </>
+        )
+      }
       counts={
         <ProfileCounts>
           {stats && (

@@ -10,6 +10,9 @@
  *   const toChat = useShareToChat(subject, title);     // the same "send in chat" for a menu of your own
  *   <ReportDialog subject={subject} open={reporting} onOpenChange={setReporting} label={video.title} />
  *
+ *   <TextLinkCard text={comment.text} />              // the card of the first link to one of this app's things
+ *   <LinkCard url={url} fallback={preview} />         // the same for one link; `fallback` when it names no thing
+ *
  *   const { data } = useEngagement(subject);          // counts and the viewer's own state; `null` = not visible
  *   useSubjectLive(subject);                          // keep them live while this component is on screen
  *
@@ -64,6 +67,7 @@ export {
   type ShareWay,
 } from "./content-actions";
 export { EmojiPicker, type EmojiPickerProps } from "./emoji-picker";
+export type { LinkCardProps } from "./link-card";
 export { useSubjectLive, useSubjectTopic } from "./live";
 export { useOpenPath } from "./open-path";
 export {
@@ -79,3 +83,4 @@ export { ReportsList } from "./reports-list";
 export { useCopySubjectLink, useShareToChat } from "./sharing";
 export { GenericSubjectCard, registerSubjectCard, type SubjectCardProps } from "./subject-card";
 export { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";
+export { LinkCard, TextLinkCard } from "./text-link-card";

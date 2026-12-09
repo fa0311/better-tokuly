@@ -16,6 +16,16 @@ const TYPE_KEYS: Partial<Record<common.SubjectType, SubjectTypeKey>> = {
   [common.SubjectType.PLACE]: "place",
   [common.SubjectType.NEWS_ARTICLE]: "news",
   [common.SubjectType.REMOTE_ACCOUNT]: "user",
+  [common.SubjectType.CUSTOM_EMOJI]: "emoji",
+  [common.SubjectType.QUESTION]: "question",
+  [common.SubjectType.PLAN]: "plan",
+  [common.SubjectType.SPACE]: "space",
+  [common.SubjectType.COMMUNITY]: "community",
+  [common.SubjectType.COMMUNITY_THREAD]: "thread",
+  [common.SubjectType.COMMUNITY_REPLY]: "thread",
+  [common.SubjectType.COMMUNITY_EVENT]: "event",
+  [common.SubjectType.STUDY_ROOM]: "studyRoom",
+  [common.SubjectType.MOMENT]: "moment",
 };
 
 export type SubjectTypeKey =
@@ -33,6 +43,15 @@ export type SubjectTypeKey =
   | "stamp"
   | "place"
   | "news"
+  | "emoji"
+  | "question"
+  | "plan"
+  | "space"
+  | "community"
+  | "thread"
+  | "event"
+  | "studyRoom"
+  | "moment"
   | "other";
 
 /** The name of a subject type in the `engagement` strings (`subjects.<key>`), with a catch-all. */
@@ -56,5 +75,14 @@ export const SUBJECT_TYPE_EMOJI: Record<SubjectTypeKey, string> = {
   stamp: "🧸",
   place: "📍",
   news: "📰",
+  emoji: "😀",
+  question: "❓",
+  plan: "🗓️",
+  space: "🎙️",
+  community: "🏘️",
+  thread: "🧵",
+  event: "🎉",
+  studyRoom: "📚",
+  moment: "⏱️",
   other: "✨",
 };
