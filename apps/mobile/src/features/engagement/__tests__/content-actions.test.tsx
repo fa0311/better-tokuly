@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, engagement } from "@tokuly/api";
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Share } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -129,17 +130,46 @@ describe("ContentActions", () => {
     expect(sent).toEqual([]);
   });
 
-  it("records a share and opens the system sheet with the link", async () => {
+  it("offers the places a thing can go, and opens the system sheet with the recorded link", async () => {
     const { sent } = server();
     const share = jest
       .spyOn(Share, "share")
       .mockResolvedValue({ action: "sharedAction", activityType: undefined });
     await show(<ShareAction subject={SUBJECT} title="記事" testID="share" />);
     await act(() => fireEvent.press(screen.getByTestId("share")));
-    expect(sent).toEqual([expect.objectContaining({ method: "recordShare" })]);
-    expect(share).toHaveBeenCalledWith(
-      expect.objectContaining({ url: "https://tokuly.test/news/n1" }),
+    expect(await screen.findByText("チャットで送る")).toBeOnTheScreen();
+    expect(await screen.findByText("ノートに書く")).toBeOnTheScreen();
+    expect(await screen.findByText("コミュニティに投稿")).toBeOnTheScreen();
+    await act(() => fireEvent.press(screen.getByText("ほかのアプリでシェア")));
+    await waitFor(() =>
+      expect(share).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "https://tokuly.test/news/n1" }),
+      ),
     );
+    expect(sent).toEqual([
+      expect.objectContaining({
+        method: "recordShare",
+        request: expect.objectContaining({ target: engagement.ShareTarget.EXTERNAL }),
+      }),
+    ]);
+  });
+
+  it("opens the note composer with the link", async () => {
+    const { sent } = server();
+    await show(<ShareAction subject={SUBJECT} title="記事" testID="share" />);
+    await act(() => fireEvent.press(screen.getByTestId("share")));
+    await act(async () => fireEvent.press(await screen.findByText("ノートに書く")));
+    await waitFor(() =>
+      expect(jest.mocked(router.push)).toHaveBeenCalledWith(
+        `/notes/compose?text=${encodeURIComponent("https://tokuly.test/news/n1")}`,
+      ),
+    );
+    expect(sent).toEqual([
+      expect.objectContaining({
+        method: "recordShare",
+        request: expect.objectContaining({ target: engagement.ShareTarget.NOTE }),
+      }),
+    ]);
   });
 
   it("lists the content's own entries first, then report", async () => {

@@ -251,6 +251,7 @@ export default {
     mutedWord:
       "This contains a muted word, so others can't see it until the staff has reviewed it.",
   },
+  shareTo: { pick: "Which community?", none: "You are not in a community yet" },
   compose: {
     new: "New thread",
     threadTitle: "Start a thread",

@@ -94,7 +94,9 @@ export function useShortShareRecord(short: shorts.Short): (way: ShareWay) => Pro
         ? ShareTarget.CHAT
         : way === "copy"
           ? ShareTarget.COPY_LINK
-          : ShareTarget.SYSTEM;
+          : way === "note"
+            ? ShareTarget.NOTE
+            : ShareTarget.SYSTEM;
     const response = await shortClient().shareShort({ shortId: short.id, target });
     patchShortEverywhere(queryClient, short.id, (current) => ({
       ...current,

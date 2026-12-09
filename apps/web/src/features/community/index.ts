@@ -23,3 +23,4 @@ export {
   threadHref,
 } from "@tokuly/core/community";
 export { CommunityIcon } from "./parts";
+export { ShareToThread, type ShareToThreadProps } from "./share-to-thread";

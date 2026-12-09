@@ -202,13 +202,31 @@ component and one sheet: `CommentThread` inline on a page, `CommentsSheet` over 
 (`features/comments` in both apps). Every kind of content whose subject takes comments shows them.
 
 The set is `ContentActions` of `features/engagement`, in this order: `LikeAction` (a heart, pink once given;
-`ReactionBar` where the content takes emoji), `CommentAction`, `ShareAction` (send in chat, copy link, the
-system's share sheet), `SaveAction` (a bookmark; a video adds watch later and playlists as entries) and
+`ReactionBar` where the content takes emoji), `CommentAction`, `ShareAction` (the share sheet, below),
+`SaveAction` (a bookmark; a video adds watch later and playlists as entries) and
 `MoreAction` (the content's own entries, then report). A row under the content, a rail over a short; `onMedia`
-for a dark stage. Both apps use the same names (`features/engagement/content-actions.tsx`); the app's share is
-the system's share sheet. Content whose like or save lives in its own domain (a note's like, a video's rating, a short's
+for a dark stage. Both apps use the same names (`features/engagement/content-actions.tsx`).
+Content whose like or save lives in its own domain (a note's like, a video's rating, a short's
 save) hands its state to the same component rather than drawing its own; a video's dislike is an entry of its
 more menu.
+
+### Sharing
+
+- **"Share" is the same sheet on every thing, in both apps**: send to a chat, write in a note, post to a
+  community, copy the link, another app (the device's share sheet). A menu that has its own share entries
+  lists the same ones.
+- **Which kinds go where is one table**, `shareSurfaces` in `@tokuly/core/engagement` (`share.ts`): a plan,
+  a space or a study room goes to people only; a story, a moment or a comment to a chat or as a link; a
+  note is not offered into a note (that is a quote) nor a thread into a thread. A new kind or a new place
+  is a row or a column there, not a menu of its own.
+- **What arrives is the thing's link**, which the place draws as the thing's card (below): the receiver
+  sees what they may see, whoever sent it. The note and the thread open their composer with the link, so
+  the person adds their words and posts as usual.
+- Every share is counted for the thing, by where it went (`RecordShare`).
+
+On the web the entries are `useShareEntries` (`features/engagement/sharing.tsx`), which `ShareAction` and
+`useSubjectMenu` list; in the app `useShareSheet` (`features/engagement/share-sheet.tsx`), with the
+screens `/share-chat` and `/share-thread` for picking where.
 
 ## Links to things
 

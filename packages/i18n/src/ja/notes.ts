@@ -114,6 +114,8 @@ export default {
       linkCopy: "リンクをコピー",
       chat: "チャットで送信",
       external: "ほかのアプリ",
+      note: "ノートに書いた",
+      community: "コミュニティに投稿",
       other: "そのほか",
     },
   },
