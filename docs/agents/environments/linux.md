@@ -16,6 +16,10 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
 - Agents that write the product's code run on Mythos 5.2, as the lead does. Opus 5.5 at effort medium is for
   reviews and smaller jobs, Sonnet 5.5 for machine work and mechanical changes. A running agent keeps its model:
   change it at a boundary, when its current item is merged.
+- That rule follows Mythos's usage limit, which only the owner sees. The lead asks the owner how the limit
+  stands at the start of a session, before the first coding agent is started, and again before starting more
+  of them after a long run; when it is tight, coding agents go back to Opus 5.5 at effort medium and this
+  section is changed to say so.
 - 3 to 5 agents at once, reviewers included, and never a sixth "because a slot looked free". An agent itself
   costs 0.3 GB; what it runs costs the rest: a web build with its server and four test browsers about 3 GB, a
   development server 1.5 to 2 GB, a Rust build several GB at its peak, the emulator 4 GB. So count the heavy
