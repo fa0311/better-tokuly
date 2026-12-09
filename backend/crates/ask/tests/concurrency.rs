@@ -259,7 +259,8 @@ async fn answering_or_responding_twice_at_once_happens_once() {
 
     // One question, six answers at once.
     let question = ctx.ask(&sender, &owner, "好きな季節は？").await;
-    let answer = AnswerQuestionRequest { question_id: question.id.clone(), text: "夏！".into(), ..Default::default() };
+    let answer =
+        AnswerQuestionRequest { question_id: question.id.clone(), text: "夏！".into(), ..Default::default() };
     let answers =
         join_all((0..6).map(|_| ctx.call::<_, AnswerQuestionResponse>(BOX, "AnswerQuestion", &owner, &answer)));
     let answers = tokio::time::timeout(BURST, answers).await.expect("the answers did not finish");
@@ -282,7 +283,9 @@ async fn answering_or_responding_twice_at_once_happens_once() {
     let prompt = prompt.prompt.as_option().unwrap().clone();
     ctx.deliver().await;
     let respond =
-        RespondToPromptRequest { prompt_id: prompt.id.clone(), text: "やさしそう！".into(), ..Default::default() };
+        RespondToPromptRequest {
+            prompt_id: prompt.id.clone(), text: "やさしそう！".into(), ..Default::default()
+        };
     let responses =
         join_all((0..6).map(|_| ctx.call::<_, RespondToPromptResponse>(PROMPTS, "RespondToPrompt", &sender, &respond)));
     let responses = tokio::time::timeout(BURST, responses).await.expect("the responses did not finish");

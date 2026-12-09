@@ -267,7 +267,9 @@ async fn asobo_answers_a_status_in_one_tap() {
 
     let mut mikas_phone = ctx.app.listen_user(mika.id).await;
     let request =
-        AnswerFreeStatusRequest { user_id: mika.id.to_string(), message: "行く行く！".into(), ..Default::default() };
+        AnswerFreeStatusRequest {
+            user_id: mika.id.to_string(), message: "行く行く！".into(), ..Default::default()
+        };
     let answered: AnswerFreeStatusResponse = ctx.call(FREE, "AnswerFreeStatus", yui, &request).await.unwrap();
     assert_eq!(answered.answer.as_option().unwrap().message, "行く行く！");
     let answered_status = answered.status.as_option().unwrap();

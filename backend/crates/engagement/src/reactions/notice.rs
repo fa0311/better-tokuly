@@ -129,9 +129,10 @@ pub(super) fn applause(
             format!("{actor_name}と他{count}人がリアクションしたよ！ {}", reaction.emoji),
             format!("{actor_name} and {count} {people} reacted {}", reaction.emoji),
         ),
-        (false, true, true) => {
-            Localized::new(format!("{actor_name}がコメントにいいねしたよ！"), format!("{actor_name} liked your comment"))
-        }
+        (false, true, true) => Localized::new(
+            format!("{actor_name}がコメントにいいねしたよ！"),
+            format!("{actor_name} liked your comment"),
+        ),
         (false, true, false) => Localized::new(
             format!("{actor_name}と他{count}人がコメントにいいねしたよ！"),
             format!("{actor_name} and {count} {people} liked your comment"),

@@ -72,12 +72,14 @@ fn sentence(kind: i16, value: &str) -> LocalizedText {
             (format!("名前の最初の文字は「{value}」だよ"), format!("Their name starts with \u{201c}{value}\u{201d}."))
         }
         SCHOOL => (format!("{value}の人だよ"), format!("They go to {value}.")),
-        FRIEND_MONTHS if value == "0" => {
-            ("ともだちになってまだ1か月たってないよ".to_owned(), "You have been friends for less than a month.".to_owned())
-        }
-        FRIEND_MONTHS => {
-            (format!("ともだちになって{value}か月以上だよ"), format!("You have been friends for {value} months or more."))
-        }
+        FRIEND_MONTHS if value == "0" => (
+            "ともだちになってまだ1か月たってないよ".to_owned(),
+            "You have been friends for less than a month.".to_owned(),
+        ),
+        FRIEND_MONTHS => (
+            format!("ともだちになって{value}か月以上だよ"),
+            format!("You have been friends for {value} months or more."),
+        ),
         _ => (value.to_owned(), value.to_owned()),
     };
     LocalizedText { ja, en, ..Default::default() }

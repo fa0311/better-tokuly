@@ -6,7 +6,7 @@ const kinds = (text: string) =>
 
 describe("charCount", () => {
   it("counts what people see", () => {
-    expect(charCount("今何してる？")).toBe(6);
+    expect(charCount("今何してる?")).toBe(6);
     expect(charCount("👨‍👩‍👧‍👦🇯🇵")).toBe(2);
     expect(charCount("")).toBe(0);
   });
@@ -39,7 +39,7 @@ describe("parseNoteText", () => {
   });
 
   it("mentions follow Japanese text without a space", () => {
-    expect(kinds("ともだちの@taro")).toEqual(["text:ともだちの", "mention:@taro"]);
+    expect(kinds("友達の@taro")).toEqual(["text:友達の", "mention:@taro"]);
   });
 
   it("does not read hashtags or mentions inside links", () => {
@@ -81,7 +81,7 @@ describe("completion", () => {
       end: 7,
     });
     expect(completionAt("@ta", 3)).toEqual({ kind: "mention", query: "ta", start: 0, end: 3 });
-    expect(completionAt("ともだちの@ta", 6)).toEqual({
+    expect(completionAt("友達の@ta", 6)).toEqual({
       kind: "mention",
       query: "ta",
       start: 3,

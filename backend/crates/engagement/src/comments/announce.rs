@@ -370,7 +370,10 @@ mod tests {
 
     #[test]
     fn titles_name_the_sender_and_the_subject() {
-        assert_eq!(title_of(Reason::Comment, "アリス", "今日のランチ").ja, "アリスが「今日のランチ」にコメントしたよ！");
+        assert_eq!(
+            title_of(Reason::Comment, "アリス", "今日のランチ").ja,
+            "アリスが「今日のランチ」にコメントしたよ！"
+        );
         assert_eq!(title_of(Reason::Comment, "Alice", "").en, "Alice commented");
         assert_eq!(title_of(Reason::Reply, "Alice", "x").en, "Alice replied to your comment");
         assert_eq!(title_of(Reason::Mention, "アリス", "x").ja, "アリスがコメントであなたをメンションしたよ！");

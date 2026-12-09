@@ -433,7 +433,10 @@ pub const POOL: &[MissionDef] = &[
         10,
         "🫶",
         t("のべ10人に話しかけよう", "Reach out 10 times"),
-        t("今週、のべ10人のともだちに話しかけよう！", "Reach out to friends ten times this week (once per friend a day)!"),
+        t(
+            "今週、のべ10人のともだちに話しかけよう！",
+            "Reach out to friends ten times this week (once per friend a day)!",
+        ),
     )
     .at("/chat")
     .needs_friends(2),

@@ -117,7 +117,9 @@ async fn nothing_the_recipient_is_sent_names_an_anonymous_sender() {
                 BOX,
                 "AnswerQuestion",
                 &owner,
-                &AnswerQuestionRequest { question_id: id.clone(), text: "ラーメン！".into(), ..Default::default() },
+                &AnswerQuestionRequest {
+                    question_id: id.clone(), text: "ラーメン！".into(), ..Default::default()
+                },
             )
             .await,
         ),

@@ -43,8 +43,9 @@ async fn the_media_server_is_answered_through_the_hook() {
     let channel = ctx.channel(&alice, "フックch").await;
     ctx.befriend(&alice, &friend).await;
     let public = ctx.on_air(&alice, &channel, "公開").await;
-    let friends_only =
-        ctx.on_air_with(&alice, &channel, "ともだちだけ", |r| r.visibility = Visibility::VISIBILITY_FRIENDS.into()).await;
+    let friends_only = ctx
+        .on_air_with(&alice, &channel, "ともだちだけ", |r| r.visibility = Visibility::VISIBILITY_FRIENDS.into())
+        .await;
     let no_dvr = ctx.on_air_with(&alice, &channel, "巻き戻しなし", |r| r.dvr_enabled = Some(false)).await;
     let key = {
         let info: GetIngestInfoResponse = ctx
@@ -288,8 +289,9 @@ async fn the_live_topic_follows_the_streams_visibility() {
     ctx.befriend(&alice, &friend).await;
     let channel = ctx.channel(&alice, "トピックch").await;
     let public = ctx.on_air(&alice, &channel, "公開").await;
-    let friends_only =
-        ctx.on_air_with(&alice, &channel, "ともだちだけ", |r| r.visibility = Visibility::VISIBILITY_FRIENDS.into()).await;
+    let friends_only = ctx
+        .on_air_with(&alice, &channel, "ともだちだけ", |r| r.visibility = Visibility::VISIBILITY_FRIENDS.into())
+        .await;
     let guards = &ctx.app.core.topic_guards;
     assert!(guards.may_subscribe(None, &public.realtime_topic).await.unwrap(), "guests read public streams");
     assert!(guards.may_subscribe(Some(friend.id), &friends_only.realtime_topic).await.unwrap());

@@ -180,7 +180,9 @@ async fn friends_respond_once_and_an_anonymous_response_names_nobody() {
     let mut pushes = ctx.app.listen_user(owner.id).await;
     ctx.new_events().await;
     let request =
-        RespondToPromptRequest { prompt_id: prompt.id.clone(), text: "やさしそう！".into(), ..Default::default() };
+        RespondToPromptRequest {
+            prompt_id: prompt.id.clone(), text: "やさしそう！".into(), ..Default::default()
+        };
     let sent: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", &anonymous, &request).await.unwrap();
     let sent = sent.response.as_option().unwrap().clone();
     assert!(sent.anonymous && sent.sent_by_me && sent.responder.is_unset() && !sent.published);

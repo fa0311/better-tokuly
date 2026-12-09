@@ -63,7 +63,9 @@ pub struct SourceDef {
 
 /// Every XP source, in display order.
 pub const SOURCES: &[SourceDef] = &[
-    SourceDef { source: Source::Friends, key: "friends", name: t("ともだち", "Friends"), emoji: "🤝", daily_cap: 100 },
+    SourceDef {
+        source: Source::Friends, key: "friends", name: t("ともだち", "Friends"), emoji: "🤝", daily_cap: 100
+    },
     SourceDef { source: Source::Chat, key: "chat", name: t("チャット", "Chat"), emoji: "💬", daily_cap: 40 },
     SourceDef {
         source: Source::Stamps, key: "stamps", name: t("スタンプ", "Stamps"), emoji: "🎨", daily_cap: 20
