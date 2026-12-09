@@ -8177,6 +8177,7 @@ dependencies = [
  "connectrpc",
  "futures",
  "insta",
+ "opentelemetry",
  "protovalidate-buffa",
  "serde",
  "serde_json",

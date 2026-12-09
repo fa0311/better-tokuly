@@ -31,6 +31,7 @@ clap.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
 askama.workspace = true
+opentelemetry.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

@@ -59,7 +59,8 @@ model ([BiRefNet](https://github.com/ZhengPeng7/BiRefNet), run by ONNX Runtime) 
    run `docker compose up -d`.
 
 [`compose.gpu.yaml`](../../compose.gpu.yaml) reserves the GPU for the API and raises its memory limit for the model and
-CUDA. The `backend` image carries ONNX Runtime and the CUDA libraries; the model weights are downloaded on first use,
+CUDA; with the `monitoring` profile it also runs an exporter for the card, shown in the Infrastructure dashboard's
+GPU row ([`monitoring.md`](monitoring.md)). The `backend` image carries ONNX Runtime and the CUDA libraries; the model weights are downloaded on first use,
 checked against a pinned SHA-256 and kept in the `stamp-models` volume.
 
 `TOKULY_MEDIA_CUTOUT_DEVICE` is `gpu`, `cpu` or `off`. Without a GPU the editor cuts by colour; `cpu` runs a lighter model

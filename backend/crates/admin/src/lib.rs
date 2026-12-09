@@ -60,6 +60,7 @@ mod sanctions;
 mod settings_svc;
 mod staff;
 mod stats;
+mod storage;
 mod system_svc;
 mod users_svc;
 mod workers;

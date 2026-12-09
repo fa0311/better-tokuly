@@ -72,6 +72,7 @@ function Dashboard() {
             <ContentBlock content={data.content} />
             <QueuesBlock queues={data.queues} />
           </div>
+          <StorageBlock storage={data.storage} />
         </div>
       )}
     </ConsolePage>
@@ -298,6 +299,60 @@ function DependenciesBlock({ dependencies }: { dependencies: admin.DependencySta
           </li>
         ))}
       </ul>
+    </Section>
+  );
+}
+
+/**
+ * What the object store holds, by kind of key, with each kind's growth per day. Absent until
+ * the worker has measured once.
+ */
+function StorageBlock({ storage }: { storage: admin.StorageUsage[] }) {
+  const { t, i18n } = useTranslation("admin");
+  if (storage.length === 0) return null;
+  const total = storage.reduce((sum, row) => sum + row.bytes, 0n);
+  const growth = storage.some((row) => row.growthBytesPerDay !== undefined)
+    ? storage.reduce((sum, row) => sum + (row.growthBytesPerDay ?? 0n), 0n)
+    : undefined;
+  const perDay = (bytes: bigint) =>
+    t("dashboard.storage.perDay", {
+      sign: bytes < 0n ? "−" : "+",
+      size: byteSize(bytes < 0n ? -bytes : bytes, i18n.language),
+    });
+  const rows: BarDatum[] = storage.map((row) => {
+    const name = `${row.bucket}/${row.kind}`;
+    return {
+      key: name,
+      label: i18n.exists(`admin:dashboard.storage.kinds.${row.kind}`)
+        ? t(`dashboard.storage.kinds.${row.kind}`)
+        : row.kind,
+      value: Number(row.bytes),
+      display:
+        row.growthBytesPerDay === undefined
+          ? byteSize(row.bytes, i18n.language)
+          : `${byteSize(row.bytes, i18n.language)} (${perDay(row.growthBytesPerDay)})`,
+      detail: t("dashboard.storage.detail", { name, count: formatCount(row.objects) }),
+    };
+  });
+  return (
+    <Section
+      title={t("dashboard.storage.title")}
+      aside={
+        <span className="text-xs text-ink-faint">
+          {growth === undefined
+            ? t("dashboard.storage.total", { size: byteSize(total, i18n.language) })
+            : t("dashboard.storage.totalWithGrowth", {
+                size: byteSize(total, i18n.language),
+                growth: perDay(growth),
+              })}
+          {storage[0]?.measuredAt &&
+            ` · ${t("dashboard.storage.measuredAt", { time: formatDateTime(storage[0].measuredAt) })}`}
+        </span>
+      }
+    >
+      <div className="py-2">
+        <BarList label={t("dashboard.storage.title")} data={rows} />
+      </div>
     </Section>
   );
 }

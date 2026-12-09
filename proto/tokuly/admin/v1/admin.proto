@@ -1091,6 +1091,23 @@ message DependencyStatus {
   string detail = 4;
 }
 
+// What the object store holds under one kind of key, as the worker last
+// measured it.
+message StorageUsage {
+  // `media` (the public bucket: what is served) or `private` (uploads as
+  // they came, and files read through signed addresses).
+  string bucket = 1;
+  // The first part of the keys, e.g. `originals`, `video`, `img`, `anim`,
+  // `audio`, `file`; `other` for keys without one.
+  string kind = 2;
+  int64 bytes = 3;
+  int64 objects = 4;
+  // Bytes gained per day (negative: lost) since the measurement of the day
+  // before, or of the last earlier day. Unset while only one day is known.
+  optional int64 growth_bytes_per_day = 5;
+  google.protobuf.Timestamp measured_at = 6;
+}
+
 // Whether the server can ask the monitoring stack for its alerts.
 enum AlertSource {
   ALERT_SOURCE_UNSPECIFIED = 0;
@@ -1128,6 +1145,9 @@ message GetServerStatsResponse {
   // unless `alert_source` is `ALERT_SOURCE_REACHABLE`.
   repeated ServerAlert alerts = 7;
   AlertSource alert_source = 8;
+  // What the object store holds, by kind, largest first. Empty until the
+  // worker has measured once (and when measuring is turned off).
+  repeated StorageUsage storage = 9;
 }
 
 // One administrative action.

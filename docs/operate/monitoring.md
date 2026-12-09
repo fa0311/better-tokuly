@@ -17,21 +17,30 @@ monitoring, take the profile and the three addresses out.
 | Dashboard | Shows |
 |---|---|
 | Tokuly | the alerts that fire, requests, errors and latency per RPC, realtime connections, event lag and dead letters, jobs, federation delivery |
-| Infrastructure | the essentials of PostgreSQL, Valkey, NATS, ClickHouse, storage and LiveKit |
+| Infrastructure | the host (CPU, memory, traffic per service), its disks and what the media store holds by kind with its growth per day, the containers (memory against each limit, restarts, kills at the limit), the GPU, and the essentials of PostgreSQL, Valkey, NATS, ClickHouse, storage and LiveKit |
 | Postgres / Valkey / NATS | the exporter projects' own dashboards ([sources and licences](../../infra/grafana/dashboards/Infrastructure/NOTICE.md)) |
 
 - **Collection.** PostgreSQL, Valkey and NATS have exporters beside them; Prometheus scrapes ClickHouse and LiveKit
   directly. The backend and the storage service push OTLP to Prometheus (its OTLP receiver; no collector in between).
-  The host's memory and disks come from node-exporter, the containers' memory and restarts from cAdvisor, and the
-  blackbox exporter asks each service's health address and reads the HTTPS certificate.
+  The host's CPU, memory and disks come from node-exporter, the containers' memory, CPU, traffic and restarts from
+  cAdvisor, and the blackbox exporter asks each service's health address and reads the HTTPS certificate.
+- **GPU.** With [`compose.gpu.yaml`](../../compose.gpu.yaml) the profile also runs
+  [nvidia_gpu_exporter](https://github.com/utkuozdemir/nvidia_gpu_exporter), which reads `nvidia-smi`: utilisation,
+  memory, encoder and decoder load, temperature and power, beside what Tokuly's models hold and load
+  ([`hardware.md`](hardware.md#gpu)).
+- **Media storage.** The worker lists the object store every hour (`[admin] storage_usage_interval_minutes`; 0
+  turns it off) and reports bytes and objects per kind of key (`tokuly_storage_bytes`, `tokuly_storage_objects`:
+  `originals`, `video`, `img`, …). The staff console's dashboard shows the same numbers with each kind's growth per
+  day. Live recordings in progress and backups are files on the host: their disks are in the Disks row, the last
+  backup's size beside the media kinds.
 - **Exposure.** Grafana and Alertmanager listen on `127.0.0.1` only. Grafana is read-only: dashboards come from the
   files in [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish
   no ports. cAdvisor runs privileged and node-exporter sees the host's filesystem read-only: both need it to measure
   the machine.
 - **Elsewhere.** To send metrics to another backend (Grafana Cloud, Datadog, an OTel Collector), change the OTLP
   endpoints.
-- **Memory.** The profile adds about 2.2 GB of limits (1.6 GB with `compose.small.yaml`) outside the budget in
-  [`hardware.md`](hardware.md#memory); in use it stays under 1 GB.
+- **Memory.** The profile adds about 2.2 GB of limits (1.6 GB with `compose.small.yaml`, 64 MB more with the GPU
+  exporter) outside the budget in [`hardware.md`](hardware.md#memory); in use it stays under 1 GB.
 
 The `observability` profile is a different thing: a Grafana with traces, logs and metrics (Loki, Tempo, Prometheus) at
 http://localhost:3001. It needs `TOKULY_OTLP_ENDPOINT=http://observability:4317`.
