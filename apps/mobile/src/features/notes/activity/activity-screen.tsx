@@ -53,7 +53,6 @@ export function ActivityScreen({ tab: initial }: { tab: ActivityTab }) {
     <View testID="activity-screen" className="flex-1 bg-bg">
       <Stack.Screen
         options={{
-          title: t("activity.title"),
           headerRight: () =>
             tab === "mine" ? (
               <IconButton

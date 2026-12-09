@@ -11,7 +11,7 @@ import rows from "#/generated/seams/settings-rows";
  * rows from `src/features/<area>/settings-rows.ts`:
  *
  *   export default [
- *     { id: "accounts", group: "account", order: 10, icon: Users, label: () => i18n.t("mobile:settings.accounts"),
+ *     { id: "accounts", group: "account", order: 10, icon: Users, label: () => i18n.t("settings:sections.accounts.title"),
  *       onPress: () => router.push("/accounts") },
  *   ] satisfies SettingsRow[];
  *

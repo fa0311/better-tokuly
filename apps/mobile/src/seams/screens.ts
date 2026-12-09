@@ -18,8 +18,12 @@ import screens from "#/generated/seams/screens";
 export interface ScreenEntry {
   /** The route's path under `app/(app)/`, without the extension. */
   name: string;
-  /** Read on every render of the signed-in layout, so titles follow the language. */
-  options(): ScreenOptions;
+  /**
+   * Read on every render of the signed-in layout, so titles follow the language. A destination
+   * of `@tokuly/core/navigation` (a hub entry, a sub-page) declares no title: the navigation
+   * names it (`navLabelOf`).
+   */
+  options?(): ScreenOptions;
 }
 
 export type ScreenOptions = Exclude<

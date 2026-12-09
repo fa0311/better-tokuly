@@ -1,6 +1,8 @@
 import { MAX_PRIMARY_ITEMS, SETTINGS_GROUPS } from "@tokuly/core/navigation";
+import { navLabelOf } from "#/features/navigation/destinations";
 import { targetOf } from "#/features/notifications/target";
 import { SERVER_URL } from "#/lib/config";
+import i18n from "#/lib/i18n";
 import { HUB, waitingInHub } from "../hub";
 import { screenFor } from "../links";
 import { SCREENS } from "../screens";
@@ -22,12 +24,13 @@ describe("the features on the seams", () => {
     ]);
     // The same five as the web (`@tokuly/core/navigation`); a sixth area is a sub-page or a hub entry.
     expect(TABS.length).toBe(MAX_PRIMARY_ITEMS);
-    expect(TABS.map((tab) => tab.title())).toEqual([
-      "マップ",
-      "チャット",
-      "ノート",
-      "みる",
-      "じぶん",
+    // Named and drawn by the navigation, as on the web.
+    expect(TABS.map((tab) => [i18n.t(tab.item.label), tab.item.icon])).toEqual([
+      ["マップ", "MapPinned"],
+      ["チャット", "MessageCircle"],
+      ["ノート", "StickyNote"],
+      ["みる", "Clapperboard"],
+      ["じぶん", "UserRound"],
     ]);
   });
 
@@ -124,7 +127,6 @@ describe("the features on the seams", () => {
       "moments/friends/index",
       "moments/index",
       "moments/recap",
-      "more",
       "new-chat",
       "new-community",
       "news/[id]",
@@ -227,10 +229,27 @@ describe("the features on the seams", () => {
       "watch/library",
       "web",
     ]);
-    expect(SCREENS.find((screen) => screen.name === "new-chat")?.options()).toEqual({
+    expect(SCREENS.find((screen) => screen.name === "new-chat")?.options?.()).toEqual({
       title: "新しいチャット",
       presentation: "modal",
     });
+  });
+
+  it("a page of the navigation is titled by the navigation, never by its own string", () => {
+    // The hub's entry, the section's pill and the page's title are one word (#1452): あそぶ opens
+    // あそぶ, not 予定.
+    expect(navLabelOf("plans/index")).toBe("common:nav.plans");
+    expect(navLabelOf("notes/lists/index")).toBe("common:nav.noteLists");
+    expect(navLabelOf("notifications")).toBe("common:nav.notifications");
+    // A parent's own page takes the hub entry's name, not its first pill's.
+    expect(navLabelOf("school/index")).toBe("common:nav.school");
+    expect(navLabelOf("plans/[id]/index")).toBeUndefined();
+    // The library is the app's page of みる's header menu, no destination of its own.
+    expect(navLabelOf("watch/library")).toBeUndefined();
+    const own = SCREENS.filter(
+      (screen) => navLabelOf(screen.name) && "title" in (screen.options?.() ?? {}),
+    );
+    expect(own.map((screen) => screen.name)).toEqual([]);
   });
 
   it("the server's paths that have a screen here", () => {

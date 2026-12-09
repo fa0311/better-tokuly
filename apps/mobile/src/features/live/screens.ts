@@ -2,7 +2,7 @@ import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
 export default [
-  { name: "live/index", options: () => ({ title: i18n.t("live:browse.title") }) },
+  { name: "live/index" },
   // The watch screen draws its own back button over the picture.
   { name: "live/[id]", options: () => ({ headerShown: false }) },
   { name: "live/studio/new", options: () => ({ title: i18n.t("live:form.newTitle") }) },
