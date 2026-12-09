@@ -298,7 +298,7 @@ async fn fetch(dir: &Path, weights: &Weights) -> anyhow::Result<PathBuf> {
         file.write_all(&chunk)?;
     }
     file.sync_all()?;
-    let digest: String = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+    let digest = hex::encode(hash.finalize());
     if digest != weights.sha256 {
         let _ = tokio::fs::remove_file(&partial).await;
         anyhow::bail!("{} hashed to {digest}, not the pinned {}", weights.url, weights.sha256);
