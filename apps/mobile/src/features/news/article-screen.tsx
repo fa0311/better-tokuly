@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { HashtagLink } from "#/components/named-links";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { CommentThread } from "#/features/comments";
 import {
@@ -20,14 +21,7 @@ import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { NS, newsClient, recordClick } from "./data";
-import {
-  ArticlePicture,
-  FeedbackButtons,
-  newsHref,
-  PublishedAt,
-  SourceIcon,
-  TagChip,
-} from "./parts";
+import { ArticlePicture, FeedbackButtons, newsHref, PublishedAt, SourceIcon } from "./parts";
 
 /**
  * `/news/<id>`: what the app knows about an article — picture, source,
@@ -148,9 +142,9 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
       </View>
 
       {article.tags.length > 0 && (
-        <View accessibilityLabel={t("article.tags")} className="flex-row flex-wrap gap-2">
+        <View accessibilityLabel={t("article.tags")} className="flex-row flex-wrap gap-x-3 gap-y-1">
           {article.tags.map((tag) => (
-            <TagChip key={tag} tag={tag} />
+            <HashtagLink key={tag} testID={`news-tag-${tag}`} tag={tag} scope="news" />
           ))}
         </View>
       )}

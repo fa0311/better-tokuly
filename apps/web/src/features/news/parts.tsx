@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { feed, type Timestamp, toMillis } from "@tokuly/api";
 import { toggledFeedback } from "@tokuly/core/news";
 import { formatterLocale } from "@tokuly/i18n/language";
@@ -80,22 +79,6 @@ export function RandomPickChip({ className }: { className?: string }) {
       <Dices className="size-3.5" />
       {t("random.label")}
     </span>
-  );
-}
-
-/** A tag as a link to the list filtered by it. */
-export function TagLink({ tag, className }: { tag: string; className?: string }) {
-  return (
-    <Link
-      to="/news"
-      search={{ tag }}
-      className={cn(
-        "inline-flex h-7 max-w-full items-center rounded-full bg-surface-2 px-2.5 text-xs font-bold text-ink-soft hover:bg-surface-3 hover:text-ink",
-        className,
-      )}
-    >
-      <span className="truncate">#{tag}</span>
-    </Link>
   );
 }
 

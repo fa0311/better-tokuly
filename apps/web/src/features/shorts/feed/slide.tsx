@@ -5,6 +5,7 @@ import type { TFunction } from "i18next";
 import { Heart, Music2, Play, Shuffle, Volume2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { UserFace, UserLink, UserName } from "#/components/identity";
+import { SoundLink } from "#/components/named-links";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { SubscribeButton } from "#/features/video";
@@ -254,19 +255,18 @@ export function ShortSlide({
             </Link>
           )}
           {short.sound && (
-            <Link
-              to="/sound/$soundId"
-              params={{ soundId: short.sound.id }}
+            <SoundLink
+              soundId={short.sound.id}
               data-testid="short-sound"
-              className="mt-2 flex items-center gap-1.5 text-sm font-bold"
+              className="mt-2 flex items-center gap-1.5 text-sm font-bold text-current"
+              icon={<Music2 className="size-4 shrink-0" aria-hidden />}
             >
-              <Music2 className="size-4 shrink-0" aria-hidden />
               <span className="truncate">
                 <EmojiText
                   text={soundTitle(short.sound, (name) => t("sound.original", { name }))}
                 />
               </span>
-            </Link>
+            </SoundLink>
           )}
         </div>
         <ActionRail short={short} active={active} className="pointer-events-auto shrink-0" />

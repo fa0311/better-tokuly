@@ -4,6 +4,7 @@ import { common, type media, type notes, toMillis } from "@tokuly/api";
 import { EyeOff, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
 import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
+import { PlaceLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { ReactionChips, useOpenPath, useSubjectTopic } from "#/features/engagement";
@@ -315,9 +316,13 @@ export function NoteBody({
       )}
       {!embedded && note.quote && <QuoteEmbed quote={note.quote} />}
       {note.place?.name && (
-        <p className="flex w-fit max-w-full items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-black text-ink-soft">
-          <MapPin className="size-3.5 shrink-0 text-coral" />
-          <span className="truncate">{note.place.name}</span>
+        <p className="flex max-w-full text-sm">
+          <PlaceLink
+            placeId={note.place.placeId}
+            icon={<MapPin className="size-3.5 shrink-0 text-coral" />}
+          >
+            <span className="truncate">{note.place.name}</span>
+          </PlaceLink>
         </p>
       )}
     </div>

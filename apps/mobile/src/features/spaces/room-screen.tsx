@@ -11,6 +11,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserName } from "#/components/identity";
+import { HashtagLink } from "#/components/named-links";
 import { EmptyState, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { sticker, useTheme } from "#/lib/theme";
@@ -78,8 +79,13 @@ function RoomHeader({ space }: { space: spaces.Space }) {
       </View>
       <Text className="text-2xl leading-8 font-black text-ink">{space.title}</Text>
       {space.tags.length > 0 && (
-        <Text className="text-sm font-bold text-brand">
-          {space.tags.map((tag) => `#${tag}`).join("  ")}
+        <Text className="text-sm">
+          {space.tags.map((tag, index) => (
+            <Text key={tag}>
+              {index > 0 ? "  " : ""}
+              <HashtagLink tag={tag} scope="spaces" />
+            </Text>
+          ))}
         </Text>
       )}
       {pin && (pin.text || pin.url) && (

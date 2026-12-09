@@ -20,6 +20,7 @@ import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 import { UserFace, UserName } from "#/components/identity";
+import { SoundLink } from "#/components/named-links";
 import { toast } from "#/components/toast";
 import {
   ActionButton,
@@ -290,19 +291,16 @@ function Overlay({ entry }: { entry: FeedEntry }) {
           </Text>
         ) : null}
         {short.sound ? (
-          <Pressable
-            testID="short-sound-page"
-            accessibilityRole="link"
-            onPress={() =>
-              router.push({ pathname: "/shorts/sound/[id]", params: { id: short.sound!.id } })
-            }
-            className="flex-row items-center gap-1.5"
-          >
+          <View className="flex-row items-center gap-1.5">
             <Music color="white" size={14} />
-            <Text className="text-xs font-bold text-white" numberOfLines={1}>
-              {soundTitle(short.sound, (name) => t("sound.original", { name }))}
-            </Text>
-          </Pressable>
+            <SoundLink
+              testID="short-sound-page"
+              soundId={short.sound.id}
+              name={soundTitle(short.sound, (name) => t("sound.original", { name }))}
+              className="flex-shrink text-xs font-bold text-white"
+              numberOfLines={1}
+            />
+          </View>
         ) : null}
       </View>
     </>

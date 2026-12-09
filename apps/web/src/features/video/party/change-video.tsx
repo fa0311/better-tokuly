@@ -3,6 +3,7 @@ import type { video } from "@tokuly/api";
 import { Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
@@ -141,7 +142,13 @@ export function ChangeVideoDialog({
               <Thumbnail video={summary} sizes={112} className="w-28 shrink-0 rounded-xl" />
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-2 text-sm leading-snug font-bold">{summary.title}</p>
-                <p className="truncate text-xs text-ink-soft">{summary.channel?.name}</p>
+                {summary.channel && (
+                  <UserName
+                    channel={summary.channel}
+                    link={false}
+                    className="block truncate text-xs text-ink-soft"
+                  />
+                )}
               </div>
               <Button
                 size="sm"
