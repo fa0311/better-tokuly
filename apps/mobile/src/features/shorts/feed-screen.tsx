@@ -1,20 +1,27 @@
 import { contextOfSearch, type FeedContext, validateShortSearch } from "@tokuly/core/shorts";
 import { router } from "expo-router";
-import { Bookmark, Clapperboard, Plus } from "lucide-react-native";
+import { Bookmark, Clapperboard, Hash, MoreHorizontal, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
 import { DarkStage } from "#/components/stage";
 import { TabPages } from "#/components/tabs";
+import { useTheme } from "#/lib/theme";
 import { ShortsFeed } from "./feed";
 
 const TABS = ["forYou", "following", "friends"] as const;
 
-/** The shorts section: the three swipe feeds, with posting and the creator's own list one tap away. */
+/**
+ * The shorts section: the three swipe feeds, with posting and the creator's own
+ * list one tap away, and the saved shorts and popular tags in its menu, as on the web.
+ */
 export function ShortsTabScreen() {
   const { t } = useTranslation("shorts");
+  const { colors } = useTheme();
   const [tab, setTab] = useState<(typeof TABS)[number]>("forYou");
+  const [menu, setMenu] = useState(false);
   return (
     <DarkStage>
       <TabPages values={TABS} value={tab} onChange={setTab}>
@@ -47,11 +54,11 @@ export function ShortsTabScreen() {
             ))}
           </View>
           <IconButton
-            testID="shorts-saved"
+            testID="shorts-menu"
             look="glass"
-            label={t("bar.saved")}
-            icon={<Bookmark color="white" size={22} />}
-            onPress={() => router.push("/shorts/saved")}
+            label={t("bar.more")}
+            icon={<MoreHorizontal color="white" size={22} />}
+            onPress={() => setMenu(true)}
           />
           <IconButton
             testID="shorts-new"
@@ -62,6 +69,24 @@ export function ShortsTabScreen() {
           />
         </View>
       </View>
+      <ActionSheet
+        visible={menu}
+        onClose={() => setMenu(false)}
+        actions={[
+          {
+            key: "saved",
+            label: t("bar.saved"),
+            icon: <Bookmark size={20} color={colors.ink} />,
+            onPress: () => router.push("/shorts/saved"),
+          },
+          {
+            key: "tags",
+            label: t("bar.tags"),
+            icon: <Hash size={20} color={colors.ink} />,
+            onPress: () => router.push("/shorts/tags"),
+          },
+        ]}
+      />
     </DarkStage>
   );
 }

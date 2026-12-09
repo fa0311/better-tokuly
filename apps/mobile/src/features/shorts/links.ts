@@ -1,7 +1,15 @@
 import type { LinkTarget } from "#/seams/links";
 
-/** A shared short or a notification opens the post in the native player. */
+/**
+ * A shared short or a notification opens the post in the native player; the
+ * popular tags and a tag open their screens.
+ */
 export default [
+  { path: /^\/shorts\/tags\/?$/, screen: () => "/shorts/tags" },
+  {
+    path: /^\/shorts\/tags\/([^/]+)\/?$/,
+    screen: (match) => `/shorts/tag/${match[1]}`,
+  },
   {
     path: /^\/shorts\/(?!(?:mine|new|saved|shared|sound|studio|tag|tags|watch)\/?$)([A-Za-z0-9_-]+)\/?$/,
     screen: (match) => `/shorts/shared/${match[1]}`,

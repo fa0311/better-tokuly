@@ -163,7 +163,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/shorts/studio` | `shorts/mine` | partial |
 | `/shorts/studio/$shortId` | — | missing |
 | `/shorts/studio/analytics` | — | missing |
-| `/shorts/tags` | — | missing |
+| `/shorts/tags` | `shorts/tags`, from the shorts menu (保存・いいね, 人気のタグ) | same |
 | `/shorts/tags/$tag` | `shorts/tag/[tag]` | partial |
 | `/sound/$soundId` | `shorts/sound/[id]` | partial |
 | a creator's shorts (profile, channel tab) | the profile's ショート tab (the whole list, ぜんぶ見る to the channel) and the channel's ショート tab (新着, 人気; 投稿する for the owner) | same |

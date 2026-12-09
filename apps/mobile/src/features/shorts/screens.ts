@@ -12,6 +12,7 @@ export default [
   { name: "shorts/watch", options: playerOptions },
   { name: "shorts/shared/[id]", options: playerOptions },
   { name: "shorts/tag/[tag]", options: () => ({ title: "" }) },
+  { name: "shorts/tags", options: () => ({ title: i18n.t("shorts:tags.title") }) },
   { name: "shorts/sound/[id]", options: () => ({ title: i18n.t("shorts:sound.pageTitle") }) },
   {
     name: "shorts/new",
