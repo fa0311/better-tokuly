@@ -188,5 +188,5 @@ Search: documents of kind `news`.
 minimum) and `TOKULY_NEWS_*` (feeds, fetch interval/timeout/size, retention,
 random share, affinity half-life, tag keywords, ranker model). Defaults are
 in `tokuly.example.toml`. ONNX Runtime is loaded at run time through
-`TOKULY_NEWS_RANKER_ONNXRUNTIME`, the same library as the stamp cut-out
-(`TOKULY_STAMP_ONNXRUNTIME`): the GPU when CUDA can run, the CPU otherwise.
+`TOKULY_NEWS_RANKER_ONNXRUNTIME`, the same library as the cut-out
+(`TOKULY_MEDIA_CUTOUT_ONNXRUNTIME`): the GPU when CUDA can run, the CPU otherwise.

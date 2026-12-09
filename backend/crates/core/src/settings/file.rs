@@ -8,31 +8,54 @@ use super::schema::{Def, Kind, Registry};
 /// known setting with a value of its type is an error naming the key, so
 /// a typo never goes unnoticed.
 pub fn parse(registry: &Registry, text: &str, origin: &str) -> anyhow::Result<HashMap<String, String>> {
+    parse_with_warnings(registry, text, origin).map(|(values, _)| values)
+}
+
+/// [`parse`], and what to tell the operator: keys of settings that were renamed, which are read
+/// as the setting they are now.
+pub fn parse_with_warnings(
+    registry: &Registry,
+    text: &str,
+    origin: &str,
+) -> anyhow::Result<(HashMap<String, String>, Vec<String>)> {
     let table: toml::Table = toml::from_str(text).map_err(|e| anyhow::anyhow!("{origin}: {e}"))?;
     let mut values = HashMap::new();
+    let mut warnings = Vec::new();
     for (section, entries) in table {
         let Some(entries) = entries.as_table() else {
             anyhow::bail!(
                 "{origin}: `{section}` must be a section such as [core] or [media], with the setting inside it"
             );
         };
-        if registry.section(&section).is_none() {
+        if registry.section(&section).is_none() && !registry.renamed().iter().any(|r| r.section == section) {
             let known: Vec<&str> = registry.sections().iter().map(|s| s.name).collect();
             anyhow::bail!("{origin}: unknown section [{section}]{}", suggestion(&section, known.iter().copied()));
         }
         for (key, value) in entries {
-            let Some(def) = registry.get(&section, key) else {
-                anyhow::bail!(
+            let def = match (registry.get(&section, key), registry.renamed_to(&section, key)) {
+                (Some(def), _) => def,
+                (None, Some(def)) => {
+                    warnings.push(format!(
+                        "{origin}: [{section}] {key} is now [{}] {}; it is read as that (rename it there)",
+                        def.section, def.key
+                    ));
+                    // The setting's own key, when the file has both, wins.
+                    if values.contains_key(&def.id) {
+                        continue;
+                    }
+                    def
+                }
+                (None, None) => anyhow::bail!(
                     "{origin}: unknown setting [{section}] {key}{}",
                     suggestion(key, registry.keys_of(&section))
-                );
+                ),
             };
             let raw = from_toml(def, value).map_err(|e| anyhow::anyhow!("{origin}: {}: {e}", def.name()))?;
             let raw = def.check_value(&raw).map_err(|e| anyhow::anyhow!("{origin}: {}: {e}", def.name()))?;
             values.insert(def.id.clone(), raw);
         }
     }
-    Ok(values)
+    Ok((values, warnings))
 }
 
 /// A TOML value as the command line would take it, if it has the setting's type.
@@ -244,6 +267,26 @@ mod tests {
         assert_eq!(values["on"], "true");
         assert_eq!(values["hosts"], "h1,h2");
         assert_eq!(values["name"], "n");
+    }
+
+    #[test]
+    fn a_renamed_key_is_read_as_the_setting_it_is_now_with_a_warning() {
+        let r = registry()
+            .with_renamed(&[crate::settings::Renamed {
+                section: "old",
+                key: "most",
+                env: "TOKULY_OLD_MOST",
+                now: ("demo", "limit"),
+            }])
+            .unwrap();
+        let (values, warnings) = parse_with_warnings(&r, "[old]\nmost = 7\n", "t.toml").unwrap();
+        assert_eq!(values["limit"], "7");
+        assert!(warnings[0].contains("[old] most is now [demo] limit"), "{warnings:?}");
+        // The setting's own key wins over the old one.
+        let (values, _) = parse_with_warnings(&r, "[demo]\nlimit = 3\n[old]\nmost = 7\n", "t.toml").unwrap();
+        assert_eq!(values["limit"], "3");
+        // Other keys of the old section are still unknown.
+        assert!(parse(&r, "[old]\nleast = 1\n", "t.toml").is_err());
     }
 
     #[test]

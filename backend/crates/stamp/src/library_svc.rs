@@ -303,9 +303,11 @@ impl StampLibraryService for Stamp {
     ) -> ServiceResult<CutOutSubjectResponse> {
         handle(async {
             let (_, user_id) = Viewer::signed_in(&ctx)?;
-            // A model run on the GPU (or seconds of CPU): a few a minute is what an editor needs.
-            self.core.cache.rate_limit(&format!("stamp-cutout:{user_id}"), 20, Duration::from_secs(60)).await?;
-            let mask = self.cutout.cut_out(request.image.to_vec()).await?;
+            // Deprecated for `MediaService.CutOutSubject`: the same model, under the same limit.
+            let Some(media) = self.media.get() else {
+                return Err(AppError::unavailable("CUTOUT_UNAVAILABLE", "this server does not cut out pictures"));
+            };
+            let mask = media.cut_out(user_id, request.image.to_vec()).await?;
             ok(CutOutSubjectResponse { mask, ..Default::default() })
         })
         .await

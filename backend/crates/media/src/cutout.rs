@@ -1,10 +1,12 @@
-//! "背景を消す": the subject of a photo, cut out by a segmentation model.
+//! "背景を消す": the subject of a photo, cut out by a segmentation model, for
+//! every editor that offers it (a stamp, a profile picture, a photo in a note
+//! or a chat).
 //!
 //! The model is BiRefNet (MIT; `onnx-community/BiRefNet-ONNX`), a
 //! salient-object model that finds the subject of everyday photos — a pet, a
 //! dish, a thing, a person — on busy backgrounds too, with soft edges for fur
 //! and hair. It runs on ONNX Runtime, loaded at run time from
-//! `TOKULY_STAMP_ONNXRUNTIME`, on the device `TOKULY_STAMP_CUTOUT_DEVICE`
+//! `TOKULY_MEDIA_CUTOUT_ONNXRUNTIME`, on the device `TOKULY_MEDIA_CUTOUT_DEVICE`
 //! names: the GPU through CUDA (the full model in half precision, under a
 //! second a photo), or the CPU with the lighter BiRefNet_lite (tens of
 //! seconds and several GB a photo: for a server that has no GPU and can
@@ -13,14 +15,14 @@
 //!
 //! The weights are not in the repository: each model is fetched from its
 //! pinned URL on first use, checked against its pinned SHA-256 and kept in
-//! `TOKULY_STAMP_CUTOUT_MODELS`.
+//! `TOKULY_MEDIA_CUTOUT_MODELS`.
 use std::{
-    io::Write as _,
+    io::{Cursor, Write as _},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
-use image::{GrayImage, ImageFormat, RgbImage, imageops::FilterType};
+use image::{GrayImage, ImageFormat, ImageReader, Limits, RgbImage, imageops::FilterType};
 use ndarray::Array4;
 use ort::{
     environment::Environment,
@@ -31,7 +33,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::OnceCell;
 use tokuly_core::prelude::*;
 
-use crate::config::{CutoutDevice, StampConfig};
+use crate::config::{CutoutDevice, MediaConfig};
 
 /// The side of the square the model sees.
 const SIDE: u32 = 1024;
@@ -84,10 +86,10 @@ fn unavailable() -> AppError {
 }
 
 impl Cutout {
-    pub fn new(cfg: &StampConfig) -> Self {
+    pub fn new(cfg: &MediaConfig) -> Self {
         Self {
             device: cfg.cutout_device,
-            runtime: cfg.onnxruntime.clone(),
+            runtime: cfg.cutout_onnxruntime.clone(),
             models: cfg.cutout_models.clone(),
             engine: Arc::new(OnceCell::new()),
         }
@@ -97,7 +99,7 @@ impl Cutout {
     /// A failure is logged; requests then answer `CUTOUT_UNAVAILABLE`.
     pub async fn warm_up(&self) {
         if let Some(engine) = self.engine().await {
-            tracing::info!(device = ?engine.device, "stamp cut-out ready");
+            tracing::info!(device = ?engine.device, "cut-out ready");
         }
     }
 
@@ -110,7 +112,7 @@ impl Cutout {
                 match self.load().await {
                     Ok(engine) => Some(Arc::new(engine)),
                     Err(error) => {
-                        tracing::error!(error = %format!("{error:#}"), "stamp cut-out could not start");
+                        tracing::error!(error = %format!("{error:#}"), "cut-out could not start");
                         None
                     }
                 }
@@ -125,7 +127,7 @@ impl Cutout {
         let environment = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
             let environment = ort::init_from(&runtime)
                 .map_err(|e| anyhow::anyhow!("ONNX Runtime at {}: {e}", runtime.display()))?
-                .with_name("stamp-cutout")
+                .with_name("cutout")
                 .build()?;
             session_builder(&environment, device)?;
             Ok(environment)
@@ -144,12 +146,15 @@ impl Cutout {
     /// The mask of the subject of `picture` (JPEG, PNG or WebP, at most
     /// [`MAX_SIDE`] on a side), as an 8-bit greyscale PNG of the same size.
     pub async fn cut_out(&self, picture: Vec<u8>) -> AppResult<Vec<u8>> {
-        let image = decode(&picture)?;
+        // The header first (cheap, and before anything is allocated), then the model, then the
+        // pixels, off the async workers.
+        check(&picture)?;
         let engine = self.engine().await.ok_or_else(unavailable)?;
         tokio::task::spawn_blocking(move || {
+            let image = decode(&picture)?;
             let mut session = engine.session.lock().map_err(|_| unavailable())?;
             let mask = run(&mut session, &image).map_err(|error| {
-                tracing::error!(error = %format!("{error:#}"), "stamp cut-out failed");
+                tracing::error!(error = %format!("{error:#}"), "cut-out failed");
                 unavailable()
             })?;
             encode(&mask)
@@ -159,21 +164,45 @@ impl Cutout {
     }
 }
 
-/// The picture as RGB; refuses anything that is not a picture, or is too big.
-fn decode(bytes: &[u8]) -> AppResult<RgbImage> {
-    let format = image::guess_format(bytes).ok();
-    if !matches!(format, Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) {
-        bail!(invalid, "IMAGE_INVALID", "send a JPEG, PNG or WebP picture");
+/// Refuses what is not a JPEG, PNG or WebP picture, or declares more than [`MAX_SIDE`] pixels on
+/// a side, from its header alone: no pixel is decoded, so a small file that declares a huge
+/// picture costs nothing.
+fn check(bytes: &[u8]) -> AppResult<()> {
+    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| not_a_picture())?;
+    if !matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) {
+        return Err(not_a_picture());
     }
-    let image =
-        image::load_from_memory(bytes).map_err(|_| AppError::invalid("IMAGE_INVALID", "the picture cannot be read"))?;
+    let (width, height) = reader.into_dimensions().map_err(|_| unreadable())?;
     ensure!(
-        image.width() <= MAX_SIDE && image.height() <= MAX_SIDE,
+        width <= MAX_SIDE && height <= MAX_SIDE,
         invalid,
         "IMAGE_TOO_LARGE",
         "the picture may be at most {MAX_SIDE} pixels on a side"
     );
+    Ok(())
+}
+
+/// The picture as RGB, after [`check`]; the decoder is held to the same size, and to what such a
+/// picture needs in memory, whatever the header said.
+fn decode(bytes: &[u8]) -> AppResult<RgbImage> {
+    check(bytes)?;
+    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| unreadable())?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_SIDE);
+    limits.max_image_height = Some(MAX_SIDE);
+    // RGBA at the largest side, twice over for the decoder's own buffers.
+    limits.max_alloc = Some(2 * 4 * u64::from(MAX_SIDE) * u64::from(MAX_SIDE));
+    reader.limits(limits);
+    let image = reader.decode().map_err(|_| unreadable())?;
     Ok(image.to_rgb8())
+}
+
+fn not_a_picture() -> AppError {
+    AppError::invalid("IMAGE_INVALID", "send a JPEG, PNG or WebP picture")
+}
+
+fn unreadable() -> AppError {
+    AppError::invalid("IMAGE_INVALID", "the picture cannot be read")
 }
 
 /// The model's input: the picture stretched to the square, normalised, channels first.
@@ -222,7 +251,10 @@ async fn fetch(dir: &Path, weights: &Weights) -> anyhow::Result<PathBuf> {
         return Ok(path);
     }
     tokio::fs::create_dir_all(dir).await?;
-    tracing::info!(url = weights.url, "fetching the stamp cut-out model");
+    if let Some(kept) = adopt_former(dir, &path, weights.file).await {
+        return Ok(kept);
+    }
+    tracing::info!(url = weights.url, "fetching the cut-out model");
     let partial = dir.join(format!("{}.part", weights.file));
     let mut response = reqwest::get(weights.url).await?.error_for_status()?;
     // A volume Docker created before the image had this directory is root's: chown it to our uid.
@@ -241,6 +273,29 @@ async fn fetch(dir: &Path, weights: &Weights) -> anyhow::Result<PathBuf> {
     }
     tokio::fs::rename(&partial, &path).await?;
     Ok(path)
+}
+
+/// Weights kept where the stamp cut-out kept them (`models/stamp`, beside `models/cutout` in the
+/// same volume): moved here, or used where they are when they cannot be moved, rather than
+/// fetched again.
+async fn adopt_former(dir: &Path, path: &Path, file: &str) -> Option<PathBuf> {
+    if dir.file_name()? != "cutout" {
+        return None;
+    }
+    let former = dir.parent()?.join("stamp").join(file);
+    if !tokio::fs::try_exists(&former).await.unwrap_or(false) {
+        return None;
+    }
+    match tokio::fs::rename(&former, path).await {
+        Ok(()) => {
+            tracing::info!(from = %former.display(), to = %path.display(), "cut-out model moved");
+            Some(path.to_owned())
+        }
+        Err(error) => {
+            tracing::warn!(from = %former.display(), %error, "cut-out model used where it is");
+            Some(former)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -264,6 +319,63 @@ mod tests {
         assert_eq!(reason(decode(&png(1025, 10))), "IMAGE_TOO_LARGE");
     }
 
+    /// A PNG whose header declares `width` × `height` and holds no pixels: under a hundred bytes.
+    fn declared_png(width: u32, height: u32) -> Vec<u8> {
+        fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            let start = out.len();
+            out.extend_from_slice(kind);
+            out.extend_from_slice(data);
+            let crc = crc32(&out[start..]);
+            out.extend_from_slice(&crc.to_be_bytes());
+        }
+        fn crc32(bytes: &[u8]) -> u32 {
+            let mut crc = !0u32;
+            for byte in bytes {
+                crc ^= u32::from(*byte);
+                for _ in 0..8 {
+                    crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+                }
+            }
+            !crc
+        }
+        let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut header = Vec::new();
+        header.extend_from_slice(&width.to_be_bytes());
+        header.extend_from_slice(&height.to_be_bytes());
+        header.extend_from_slice(&[8, 2, 0, 0, 0]); // 8-bit RGB, no interlace
+        chunk(&mut out, b"IHDR", &header);
+        // An empty zlib stream: the reader wants image data before it says the size.
+        chunk(&mut out, b"IDAT", &[0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]);
+        chunk(&mut out, b"IEND", &[]);
+        out
+    }
+
+    #[tokio::test]
+    async fn weights_kept_for_the_stamp_cut_out_are_moved_not_fetched_again() {
+        let root = std::env::temp_dir().join(format!("tokuly-cutout-{}", std::process::id()));
+        let (old, new) = (root.join("stamp"), root.join("cutout"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("w.onnx"), b"weights").unwrap();
+        let weights = Weights { file: "w.onnx", url: "http://127.0.0.1:9/never", sha256: "" };
+        let path = fetch(&new, &weights).await.unwrap();
+        assert_eq!(path, new.join("w.onnx"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"weights");
+        assert!(!old.join("w.onnx").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_huge_picture_is_refused_from_its_header_before_anything_is_decoded() {
+        let bomb = declared_png(20_000, 20_000);
+        assert!(bomb.len() < 100);
+        assert_eq!(check(&bomb).err().map(|error| error.reason.into_owned()), Some("IMAGE_TOO_LARGE".to_owned()));
+        assert_eq!(reason(decode(&bomb)), "IMAGE_TOO_LARGE");
+        // Within the size, the same header passes the check (its missing pixels fail the decode).
+        assert!(check(&declared_png(640, 480)).is_ok());
+        assert_eq!(reason(decode(&declared_png(640, 480))), "IMAGE_INVALID");
+    }
+
     #[test]
     fn the_model_sees_a_normalised_square() {
         let white = RgbImage::from_pixel(300, 200, image::Rgb([255, 255, 255]));
@@ -279,18 +391,18 @@ mod tests {
     /// The real model, where the machine has it: `TOKULY_TEST_ONNXRUNTIME`
     /// (the library), `TOKULY_TEST_CUTOUT_MODELS` (a directory with, or for,
     /// the weights) and `TOKULY_TEST_CUTOUT_PHOTO` (a photo with one subject
-    /// in the middle). `cargo test -p tokuly-stamp cutout -- --ignored`.
+    /// in the middle). `cargo test -p tokuly-media cutout -- --ignored`.
     #[tokio::test]
     #[ignore = "needs ONNX Runtime and the model's weights"]
     async fn a_photo_comes_back_with_its_subject_kept_and_its_background_gone() {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
-        let cfg = StampConfig {
+        let cfg = MediaConfig {
             cutout_device: std::env::var("TOKULY_TEST_CUTOUT_DEVICE").map_or(CutoutDevice::Gpu, |device| {
                 <CutoutDevice as clap::ValueEnum>::from_str(&device, true).unwrap()
             }),
-            onnxruntime: var("TOKULY_TEST_ONNXRUNTIME").into(),
+            cutout_onnxruntime: var("TOKULY_TEST_ONNXRUNTIME").into(),
             cutout_models: var("TOKULY_TEST_CUTOUT_MODELS").into(),
-            ..StampConfig::default()
+            ..MediaConfig::default()
         };
         let mut photo = image::open(var("TOKULY_TEST_CUTOUT_PHOTO")).unwrap();
         photo = photo.resize(MAX_SIDE, MAX_SIDE, FilterType::Triangle);

@@ -29,7 +29,7 @@
 # to the web app on $P_WEB and the tiles on $P_TILES when they run.
 #
 # On Linux with an NVIDIA GPU, `install` also puts ONNX Runtime with CUDA in
-# $TOKULY_DEV_HOME/onnxruntime (with `uv`), for the stamp cut-out ("背景を消す").
+# $TOKULY_DEV_HOME/onnxruntime (with `uv`), for the cut-out ("背景を消す").
 set -euo pipefail
 
 DEV_HOME="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"
@@ -187,7 +187,7 @@ ONNXRUNTIME="$DEV_HOME/onnxruntime"
 install_onnxruntime() {
   [ "$PLATFORM" = linux-amd64 ] && command -v nvidia-smi >/dev/null || return 0
   [ -e "$ONNXRUNTIME/libonnxruntime.so.$ONNXRUNTIME_VERSION" ] && return 0
-  command -v uv >/dev/null || { echo "  WARNING: no uv, so no ONNX Runtime (the stamp cut-out stays off)"; return 0; }
+  command -v uv >/dev/null || { echo "  WARNING: no uv, so no ONNX Runtime (the cut-out stays off)"; return 0; }
   echo "  ONNX Runtime $ONNXRUNTIME_VERSION with CUDA"
   uv pip install -q --python 3.12 --target "$tmp/wheels" "onnxruntime-gpu[cuda,cudnn]==$ONNXRUNTIME_VERSION"
   rm -rf "${ONNXRUNTIME:?}"; mkdir -p "$ONNXRUNTIME"
@@ -426,11 +426,11 @@ export TOKULY_LIVEKIT_API_KEY="$LIVEKIT_KEY"
 export TOKULY_LIVEKIT_API_SECRET="$LIVEKIT_SECRET"
 export TOKULY_SECRET="\${TOKULY_SECRET:-dev-secret-dev-secret-dev-secret-dev-secret}"
 EOF
-  # The stamp cut-out, where `install` set up ONNX Runtime (else it is unavailable).
+  # The cut-out, where `install` set up ONNX Runtime (else it is unavailable).
   if [ -e "$ONNXRUNTIME/libonnxruntime.so" ]; then
     cat <<EOF
-export TOKULY_STAMP_ONNXRUNTIME="$ONNXRUNTIME/libonnxruntime.so"
-export TOKULY_STAMP_CUTOUT_MODELS="$DEV_HOME/models/stamp"
+export TOKULY_MEDIA_CUTOUT_ONNXRUNTIME="$ONNXRUNTIME/libonnxruntime.so"
+export TOKULY_MEDIA_CUTOUT_MODELS="$DEV_HOME/models/cutout"
 export LD_LIBRARY_PATH="$ONNXRUNTIME\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 EOF
   fi

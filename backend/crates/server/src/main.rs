@@ -256,6 +256,9 @@ async fn main() -> anyhow::Result<()> {
             for warning in resolved.layers.empty_env_warnings(&resolved.registry) {
                 eprintln!("tokuly: {warning}");
             }
+            for warning in &resolved.layers.renamed {
+                eprintln!("tokuly: {warning}");
+            }
             // Every value parsed as a start would (without the console and
             // without demanding the secret): a value clap refuses stops here too.
             settings::check_values(&argv, &resolved.state());
@@ -286,6 +289,9 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!(file = %file.display(), "settings file read");
     }
     for warning in state.layers.empty_env_warnings(&state.registry) {
+        tracing::warn!("settings: {warning}");
+    }
+    for warning in &state.layers.renamed {
         tracing::warn!("settings: {warning}");
     }
     for (section, reason) in &state.rejected_sections {

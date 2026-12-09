@@ -90,6 +90,16 @@ service MediaService {
   //
   // Errors: URL_INVALID, RATE_LIMITED.
   rpc GetLinkPreview(GetLinkPreviewRequest) returns (GetLinkPreviewResponse);
+
+  // Finds the subject of a picture (a person, a pet, a dish, a thing) and
+  // returns its mask, which an editor applies and the person touches up: the
+  // stamp maker, and the editor every surface opens after a picture is taken
+  // or chosen ("背景を消す").
+  //
+  // Errors: IMAGE_INVALID (not a JPEG, PNG or WebP picture), IMAGE_TOO_LARGE
+  // (over 1024 pixels on a side), CUTOUT_UNAVAILABLE (the server does not cut
+  // out; the editor keeps its own tools), RATE_LIMITED (more than 20 a minute).
+  rpc CutOutSubject(CutOutSubjectRequest) returns (CutOutSubjectResponse);
 }
 
 // What an upload is for. Determines size limits and the processing recipe.
@@ -397,4 +407,26 @@ message MediaEvent {
     // Processing progress or completion of one of the recipient's assets.
     Asset asset_updated = 1;
   }
+}
+
+message CutOutSubjectRequest {
+  // The picture, as JPEG, PNG or WebP, at most 1024 pixels on a side (the
+  // editor's working size).
+  bytes image = 1 [
+    (buf.validate.field).bytes = {
+      min_len: 1
+      max_len: 4000000
+    },
+    (tokuly.common.v1.reason) = "IMAGE_INVALID",
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "bytes.max_len"
+      reason: "IMAGE_TOO_LARGE"
+    }
+  ];
+}
+
+message CutOutSubjectResponse {
+  // The subject as an 8-bit greyscale PNG the size of the picture: 255 where
+  // the subject is, 0 for the background, in between along soft edges (hair, fur).
+  bytes mask = 1;
 }

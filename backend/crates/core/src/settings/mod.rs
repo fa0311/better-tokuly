@@ -29,7 +29,7 @@ use std::{
 
 use clap::{ArgMatches, Command, parser::ValueSource};
 use parking_lot::{Mutex, RwLock};
-pub use schema::{Check, Def, Kind, Process, Registry, SectionSpec};
+pub use schema::{Check, Def, Kind, Process, Registry, Renamed, SectionSpec};
 
 /// Where a setting's value comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +70,11 @@ pub struct Layers {
     /// clap is told not to read them), since an env file line `TOKULY_X=`
     /// means "nothing here" there.
     pub empty_env: BTreeSet<String>,
+    /// Settings given by the old variable of a renamed setting ([`Renamed`]),
+    /// which clap does not read: they reach it as defaults above the file.
+    pub renamed_env: HashMap<String, String>,
+    /// What to tell the operator about old names in use, in the file or the environment.
+    pub renamed: Vec<String>,
 }
 
 impl Layers {
@@ -103,6 +108,25 @@ impl Layers {
                 }
                 None => {}
             }
+        }
+        self.renamed_env.clear();
+        self.renamed.retain(|warning| !warning.starts_with("environment: "));
+        for renamed in registry.renamed() {
+            let Some(def) = registry.get(renamed.now.0, renamed.now.1) else { continue };
+            let Some(value) = lookup(renamed.env).filter(|v| !v.is_empty()) else { continue };
+            if lookup(&def.env).is_some() {
+                self.renamed.push(format!(
+                    "environment: {} is the old name of {}, which is set: {} is ignored (delete it)",
+                    renamed.env, def.env, renamed.env
+                ));
+                continue;
+            }
+            self.renamed.push(format!(
+                "environment: {} is now {}; it is read as that (rename the variable)",
+                renamed.env, def.env
+            ));
+            self.env.insert(def.id.clone(), value.clone());
+            self.renamed_env.insert(def.id.clone(), value);
         }
     }
 
@@ -153,6 +177,7 @@ pub fn apply(cmd: Command, registry: &Registry, layers: &Layers, with_cli: bool)
         let value = with_cli
             .then(|| layers.cli.get(&def.id))
             .flatten()
+            .or_else(|| layers.renamed_env.get(&def.id))
             .or_else(|| layers.file.get(&def.id))
             .or_else(|| layers.console.get(&def.id));
         match value {
@@ -485,6 +510,39 @@ mod tests {
         layers.read_env(&r, |name| (name == "TOKULY_DEMOSET_LIMIT").then(String::new));
         layers.file.insert("limit".into(), "7".into());
         assert_eq!(layers.effective(def(&r, "limit")), (Some("7"), Source::File));
+    }
+
+    /// An old variable of a renamed setting is read as the setting, below the command line and
+    /// above the file, and said; the new variable, when set too, wins.
+    #[test]
+    fn the_old_variable_of_a_renamed_setting_still_counts() {
+        let r = Arc::new(
+            Registry::new(vec![SectionSpec::new("demoset", Demo::augment_args)])
+                .unwrap()
+                .with_renamed(&[Renamed {
+                    section: "old",
+                    key: "most",
+                    env: "TOKULY_OLD_MOST",
+                    now: ("demoset", "limit"),
+                }])
+                .unwrap(),
+        );
+        let mut layers = Layers::default();
+        layers.read_env(&r, |name| (name == "TOKULY_OLD_MOST").then(|| "8".to_owned()));
+        layers.file.insert("limit".into(), "7".into());
+        assert_eq!(layers.effective(def(&r, "limit")), (Some("8"), Source::Env));
+        assert!(layers.renamed[0].contains("TOKULY_OLD_MOST is now TOKULY_DEMOSET_LIMIT"), "{:?}", layers.renamed);
+        layers.console.insert("token".into(), "t".into());
+        let matches = apply(<Cli as clap::CommandFactory>::command(), &r, &layers, false).get_matches_from(["t"]);
+        assert_eq!(Cli::from_arg_matches(&matches).unwrap().demo.limit, 8);
+
+        layers.read_env(&r, |name| match name {
+            "TOKULY_OLD_MOST" => Some("8".to_owned()),
+            "TOKULY_DEMOSET_LIMIT" => Some("9".to_owned()),
+            _ => None,
+        });
+        assert_eq!(layers.effective(def(&r, "limit")), (Some("9"), Source::Env));
+        assert!(layers.renamed_env.is_empty() && layers.renamed[0].contains("is ignored"), "{:?}", layers.renamed);
     }
 
     #[test]

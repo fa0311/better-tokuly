@@ -91,7 +91,7 @@ RUN /src/tools/ci/third-party-notices.sh /THIRD-PARTY-NOTICES.html
 # binary and its terms with it (README, "ライセンス").
 FROM mwader/static-ffmpeg:9.1 AS ffmpeg
 
-# ONNX Runtime for the stamp cut-out (backend/crates/stamp/src/cutout.rs), the build with the CUDA
+# ONNX Runtime for the cut-out (backend/crates/media/src/cutout.rs), the build with the CUDA
 # provider, and the CUDA and cuDNN libraries it loads: NVIDIA ships them as Python wheels, which
 # are the one place to get matching versions of all three. Only the shared libraries are kept.
 # Without a GPU handed to the container they stay unused (docs/operate/hardware.md, "GPU").
@@ -112,7 +112,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates tini \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /var/lib/tokuly --create-home tokuly \
- # Where the media server's recordings (worker) and the stamp cut-out's weights (api) are
+ # Where the media server's recordings (worker) and the cut-out's weights (api) are
  # mounted. Owned by our user so that a fresh volume mounted here is too.
  && install -d -o tokuly -g tokuly /recordings /var/lib/tokuly/models
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
@@ -124,7 +124,7 @@ COPY LICENSE docs/operate/third-party.md /usr/share/doc/tokuly/
 USER tokuly
 WORKDIR /var/lib/tokuly
 ENV TOKULY_LOG_FORMAT=json \
-    TOKULY_STAMP_ONNXRUNTIME=/usr/local/lib/onnxruntime/libonnxruntime.so \
+    TOKULY_MEDIA_CUTOUT_ONNXRUNTIME=/usr/local/lib/onnxruntime/libonnxruntime.so \
     TOKULY_NEWS_RANKER_ONNXRUNTIME=/usr/local/lib/onnxruntime/libonnxruntime.so
 ENTRYPOINT ["tini", "--", "tokuly"]
 CMD ["api"]

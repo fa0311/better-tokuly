@@ -190,7 +190,8 @@ services:
     mem_limit: 384m
     volumes:
       - ./config:/etc/tokuly:ro # as in x-backend, which this list replaces
-      # The stamp cut-out's weights, fetched once (on a GPU: compose.gpu.yaml).
+      # The cut-out's weights (models/cutout), fetched once (on a GPU: compose.gpu.yaml). The
+      # volume keeps its first name: weights an older server kept in models/stamp are moved over.
       - stamp-models:/var/lib/tokuly/models
     healthcheck:
       test: ["CMD", "tokuly", "healthcheck", "http://127.0.0.1:8081/readyz"]

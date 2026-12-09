@@ -51,7 +51,7 @@ The limits add up to more than the machine's RAM: the services never all peak to
 
 ## GPU
 
-The stamp editor's 「背景を消す」 cuts the subject (pet, dish, thing, person) out of a photo with a segmentation
+The media editor's 「背景を消す」 (in the stamp maker and after taking or choosing a picture anywhere) cuts the subject (pet, dish, thing, person) out of a photo with a segmentation
 model ([BiRefNet](https://github.com/ZhengPeng7/BiRefNet), run by ONNX Runtime) inside the API container.
 
 1. Install the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) on the host.
@@ -61,5 +61,5 @@ model ([BiRefNet](https://github.com/ZhengPeng7/BiRefNet), run by ONNX Runtime) 
 CUDA. The `backend` image carries ONNX Runtime and the CUDA libraries; the model weights are downloaded on first use,
 checked against a pinned SHA-256 and kept in the `stamp-models` volume.
 
-`TOKULY_STAMP_CUTOUT_DEVICE` is `gpu`, `cpu` or `off`. Without a GPU the editor cuts by colour; `cpu` runs a lighter model
+`TOKULY_MEDIA_CUTOUT_DEVICE` is `gpu`, `cpu` or `off`. Without a GPU the editor cuts by colour; `cpu` runs a lighter model
 at tens of seconds and several GB of memory per photo, for servers that can spare them.

@@ -1,7 +1,7 @@
-import { stamp } from "@tokuly/api";
+import { media } from "@tokuly/api";
 import { api } from "#/lib/api";
 
-const cutoutClient = () => api().service(stamp.StampLibraryService);
+const cutoutClient = () => api().service(media.MediaService);
 
 /**
  * The subject of `picture` as the server's cut-out model sees it: how likely

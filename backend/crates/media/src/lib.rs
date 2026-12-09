@@ -36,6 +36,7 @@ use tokuly_core::{
 
 pub mod assets;
 pub mod config;
+pub mod cutout;
 mod dot_lottie;
 pub mod events;
 mod holders;
@@ -74,6 +75,8 @@ pub struct MediaInner {
     /// Animations are decoded into memory frame by frame; processing one at
     /// a time keeps a burst of large GIFs from exhausting the worker.
     pub(crate) animation_slot: tokio::sync::Semaphore,
+    /// "背景を消す": the segmentation model, loaded when the server starts.
+    pub cutout: cutout::Cutout,
 }
 
 /// The media domain. Cheap to clone.
@@ -97,6 +100,7 @@ impl Media {
         let ffmpeg = Ffmpeg::new(cfg.ffmpeg_path.clone(), cfg.ffprobe_path.clone(), cfg.ffmpeg_threads);
         core.exporters.register(Arc::new(MediaExport { core: core.clone() }));
         let originals = store::OriginalStore::new(&core.cfg);
+        let cutout = cutout::Cutout::new(&cfg);
         Ok(Self(Arc::new(MediaInner {
             core,
             cfg,
@@ -105,7 +109,16 @@ impl Media {
             previews,
             streams,
             animation_slot: tokio::sync::Semaphore::new(1),
+            cutout,
         })))
+    }
+
+    /// The subject of `picture`, as the mask `CutOutSubject` returns, for
+    /// `user_id`: a model run on the GPU (or seconds of CPU), so a few a
+    /// minute, which is what an editor needs, whichever service asks.
+    pub async fn cut_out(&self, user_id: Uuid, picture: Vec<u8>) -> AppResult<Vec<u8>> {
+        self.core.cache.rate_limit(&format!("media:cutout:{user_id}"), 20, Duration::from_secs(60)).await?;
+        self.cutout.cut_out(picture).await
     }
 
     /// The settings in force now. The upload and transcoding limits are
@@ -119,6 +132,9 @@ impl Media {
     /// Registers this domain's RPC service on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::media::MediaServiceExt;
+        // The cut-out's model is large: fetched and loaded while the server starts, not on the first request.
+        let cutout = self.cutout.clone();
+        tokio::spawn(async move { cutout.warm_up().await });
         MediaServiceExt::register(Arc::new(self.clone()), router)
     }
 
