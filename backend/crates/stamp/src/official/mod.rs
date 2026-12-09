@@ -1,5 +1,6 @@
-//! The official packs that ship with Tokuly: drawn in code ([`art`]),
-//! rendered to WebP ([`canvas`]) and published by [`Stamp::seed_official_packs`].
+//! The official packs that ship with Tokuly: deterministic vector scenes and
+//! embedded generated art ([`art`]), normalized to WebP and published by
+//! [`Stamp::seed_official_packs`].
 use base64::Engine as _;
 use image::{ExtendedColorType, codecs::webp::WebPEncoder};
 use tokuly_core::{prelude::*, storage::Bucket};
@@ -16,6 +17,17 @@ use crate::{
 
 pub mod art;
 pub mod canvas;
+mod luna_family_pack;
+mod luna_game_pack;
+mod luna_oshikatsu_pack;
+mod luna_school_pack;
+mod luna_travel_pack;
+mod luna_visual_pack;
+mod luna_work_pack;
+mod raster_pack;
+mod sol_kuchiguse_bot;
+mod sol_pack;
+mod terra_pack;
 
 use art::{PackDesign, StampDesign};
 
@@ -48,9 +60,9 @@ fn encode_webp(rgba: &[u8], size: u32) -> AppResult<Vec<u8>> {
 
 /// Renders one design at every size it is served in. CPU-bound.
 fn render(design: StampDesign) -> AppResult<RenderedStamp> {
-    let stamp_webp = encode_webp(&design.scene.render(STAMP_SIZE), STAMP_SIZE)?;
-    let thumb_webp = encode_webp(&design.scene.render(THUMB_SIZE), THUMB_SIZE)?;
-    let hash = thumbhash::rgba_to_thumb_hash(HASH_SIZE as usize, HASH_SIZE as usize, &design.scene.render(HASH_SIZE));
+    let stamp_webp = encode_webp(&design.render(STAMP_SIZE), STAMP_SIZE)?;
+    let thumb_webp = encode_webp(&design.render(THUMB_SIZE), THUMB_SIZE)?;
+    let hash = thumbhash::rgba_to_thumb_hash(HASH_SIZE as usize, HASH_SIZE as usize, &design.render(HASH_SIZE));
     let thumbhash = base64::engine::general_purpose::STANDARD.encode(hash);
     Ok(RenderedStamp { design, stamp_webp, thumb_webp, thumbhash })
 }

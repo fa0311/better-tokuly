@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let rows = (pack.stamps.len() as u32).div_ceil(COLUMNS);
         let mut sheet = RgbaImage::from_pixel(COLUMNS * STAMP_SIZE, rows * STAMP_SIZE, Rgba([128, 128, 128, 255]));
         for (index, stamp) in pack.stamps.iter().enumerate() {
-            let pixels = stamp.scene.render(STAMP_SIZE);
+            let pixels = stamp.render(STAMP_SIZE);
             let picture = RgbaImage::from_raw(STAMP_SIZE, STAMP_SIZE, pixels).ok_or("render size mismatch")?;
             picture.save(dir.join(format!("{}-{}.png", pack.key, stamp.key)))?;
             let (column, row) = (index as u32 % COLUMNS, index as u32 / COLUMNS);

@@ -146,8 +146,10 @@ down or deleted.
   stuck orders never hold up the rest.
 - Official seeding — once at startup, `Stamp::seed_official_packs()` when
   `TOKULY_STAMP_SEED_OFFICIAL` is true; idempotent and safe from several
-  processes. Its art is rendered in code and stored in the media bucket under
-  `stamps/official/…` ([media](media.md#caches-and-cdns)).
+  processes. Official art may be deterministic vector scenes or embedded
+  generated raster assets; both are normalized to the same sizes and stored
+  in the media bucket under `stamps/official/…`
+  ([media](media.md#caches-and-cdns)).
 
 ## Registrations
 

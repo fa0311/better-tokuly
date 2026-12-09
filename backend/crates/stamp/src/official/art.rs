@@ -24,8 +24,32 @@ pub struct StampDesign {
     pub emoji: &'static str,
     pub keywords: &'static [&'static str],
     pub scene: Scene,
+    /// Optional generated raster art. Vector art remains the default, while
+    /// image-generated packs can use the same resize, thumbhash and WebP
+    /// pipeline as the built-in drawings.
+    pub raster: Option<&'static [u8]>,
     /// The character's main colour, reported as the image's dominant colour.
     pub color: Color,
+}
+
+impl StampDesign {
+    /// Renders either deterministic vector art or an embedded transparent
+    /// raster to the square canvas used by the official seed pipeline.
+    pub fn render(&self, size: u32) -> Vec<u8> {
+        let Some(bytes) = self.raster else {
+            return self.scene.render(size);
+        };
+        let source = image::load_from_memory(bytes).expect("embedded raster stamp is a valid image").into_rgba8();
+        let side = source.width().max(source.height()).max(1);
+        let width = (u64::from(source.width()) * u64::from(size)).div_ceil(u64::from(side)).max(1) as u32;
+        let height = (u64::from(source.height()) * u64::from(size)).div_ceil(u64::from(side)).max(1) as u32;
+        let resized = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
+        let mut canvas = image::RgbaImage::new(size, size);
+        let x = i64::from(size.saturating_sub(width) / 2);
+        let y = i64::from(size.saturating_sub(height) / 2);
+        image::imageops::overlay(&mut canvas, &resized, x, y);
+        canvas.into_raw()
+    }
 }
 
 const INK: Color = Color::rgb(0x4a3326);
@@ -360,6 +384,128 @@ fn nyanko(look: &Look) -> (Scene, Color) {
     (scene, CAT_CREAM)
 }
 
+const BUNNY_WHITE: Color = Color::rgb(0xfff8f2);
+const BUNNY_PINK: Color = Color::rgb(0xffb9c9);
+const BEAR_BROWN: Color = Color::rgb(0xb97b58);
+const BEAR_MUZZLE: Color = Color::rgb(0xf2cfaa);
+const SHIBA_TAN: Color = Color::rgb(0xe9a15c);
+const SHIBA_CREAM: Color = Color::rgb(0xffe7bd);
+const PENGUIN_BLUE: Color = Color::rgb(0x5b9fe3);
+const PENGUIN_BELLY: Color = Color::rgb(0xf5f3ed);
+const HIYOKO_YELLOW: Color = Color::rgb(0xffd84e);
+const HIYOKO_WING: Color = Color::rgb(0xf0b52f);
+const PANDA_WHITE: Color = Color::rgb(0xf4f1e8);
+const PANDA_BLACK: Color = Color::rgb(0x4b4544);
+
+#[derive(Clone, Copy)]
+enum Buddy {
+    Bunny,
+    Bear,
+    Shiba,
+    Penguin,
+    Hiyoko,
+    Panda,
+}
+
+/// Draws one of the additional mascot families. Keeping the face renderer
+/// shared makes the catalogue easy to extend while every pack retains the
+/// same readable eight-mood vocabulary.
+fn buddy(look: &Look, kind: Buddy) -> (Scene, Color) {
+    let face = Face { eye: pt(35.0, 51.0), mouth: pt(50.0, 68.0), cheek: pt(25.0, 62.0) };
+    let mut scene = Scene::new();
+    match kind {
+        Buddy::Bunny => {
+            for (ear, inner) in [
+                (
+                    Shape::Ellipse { center: pt(31.0, 22.0), rx: 10.0, ry: 24.0 },
+                    Shape::Ellipse { center: pt(31.0, 22.0), rx: 4.0, ry: 17.0 },
+                ),
+                (
+                    Shape::Ellipse { center: pt(69.0, 22.0), rx: 10.0, ry: 24.0 },
+                    Shape::Ellipse { center: pt(69.0, 22.0), rx: 4.0, ry: 17.0 },
+                ),
+            ] {
+                scene.paint_outlined(ear, BUNNY_WHITE, INK, OUTLINE);
+                scene.paint(inner, BUNNY_PINK);
+            }
+            scene.paint_outlined(
+                Shape::Ellipse { center: pt(50.0, 59.0), rx: 34.0, ry: 31.0 },
+                BUNNY_WHITE,
+                INK,
+                OUTLINE,
+            );
+        }
+        Buddy::Bear => {
+            scene.paint_outlined(Shape::Circle { center: pt(24.0, 31.0), radius: 13.0 }, BEAR_BROWN, INK, OUTLINE);
+            scene.paint_outlined(Shape::Circle { center: pt(76.0, 31.0), radius: 13.0 }, BEAR_BROWN, INK, OUTLINE);
+            scene.paint_outlined(
+                Shape::Ellipse { center: pt(50.0, 59.0), rx: 36.0, ry: 32.0 },
+                BEAR_BROWN,
+                INK,
+                OUTLINE,
+            );
+            scene.paint(Shape::Ellipse { center: pt(50.0, 68.0), rx: 17.0, ry: 11.0 }, BEAR_MUZZLE);
+        }
+        Buddy::Shiba => {
+            let left_ear = triangle(pt(18.0, 42.0), pt(25.0, 13.0), pt(45.0, 31.0), 2.0);
+            let right_ear = triangle(pt(82.0, 42.0), pt(75.0, 13.0), pt(55.0, 31.0), 2.0);
+            scene.paint_outlined(left_ear, SHIBA_TAN, INK, OUTLINE);
+            scene.paint_outlined(right_ear, SHIBA_TAN, INK, OUTLINE);
+            scene.paint(Shape::Ellipse { center: pt(26.0, 30.0), rx: 5.5, ry: 10.0 }, SHIBA_CREAM);
+            scene.paint(Shape::Ellipse { center: pt(74.0, 30.0), rx: 5.5, ry: 10.0 }, SHIBA_CREAM);
+            scene.paint_outlined(
+                Shape::Ellipse { center: pt(50.0, 59.0), rx: 36.0, ry: 31.0 },
+                SHIBA_TAN,
+                INK,
+                OUTLINE,
+            );
+            scene.paint(Shape::Ellipse { center: pt(50.0, 69.0), rx: 17.0, ry: 10.0 }, SHIBA_CREAM);
+        }
+        Buddy::Penguin => {
+            scene.paint_outlined(
+                Shape::Ellipse { center: pt(50.0, 57.0), rx: 34.0, ry: 39.0 },
+                PENGUIN_BLUE,
+                INK,
+                OUTLINE,
+            );
+            scene.paint(Shape::Ellipse { center: pt(50.0, 64.0), rx: 23.0, ry: 29.0 }, PENGUIN_BELLY);
+            scene.paint(Shape::Ellipse { center: pt(20.0, 61.0), rx: 9.0, ry: 18.0 }, PENGUIN_BLUE);
+            scene.paint(Shape::Ellipse { center: pt(80.0, 61.0), rx: 9.0, ry: 18.0 }, PENGUIN_BLUE);
+            scene.paint(triangle(pt(44.0, 64.0), pt(56.0, 64.0), pt(50.0, 71.0), 1.0), HIYOKO_WING);
+        }
+        Buddy::Hiyoko => {
+            scene.paint_outlined(Shape::Circle { center: pt(50.0, 57.0), radius: 34.0 }, HIYOKO_YELLOW, INK, OUTLINE);
+            scene.paint(Shape::Ellipse { center: pt(27.0, 65.0), rx: 10.0, ry: 5.0 }, HIYOKO_WING);
+            scene.paint(Shape::Ellipse { center: pt(73.0, 65.0), rx: 10.0, ry: 5.0 }, HIYOKO_WING);
+            scene.paint(triangle(pt(43.0, 18.0), pt(50.0, 8.0), pt(57.0, 18.0), 1.0), HIYOKO_WING);
+            scene.paint(triangle(pt(44.0, 64.0), pt(56.0, 64.0), pt(50.0, 71.0), 1.0), MARU_RED);
+        }
+        Buddy::Panda => {
+            scene.paint_outlined(Shape::Circle { center: pt(24.0, 31.0), radius: 13.0 }, PANDA_BLACK, INK, OUTLINE);
+            scene.paint_outlined(Shape::Circle { center: pt(76.0, 31.0), radius: 13.0 }, PANDA_BLACK, INK, OUTLINE);
+            scene.paint_outlined(
+                Shape::Ellipse { center: pt(50.0, 59.0), rx: 36.0, ry: 32.0 },
+                PANDA_WHITE,
+                INK,
+                OUTLINE,
+            );
+            for at in pair(pt(35.0, 51.0)) {
+                scene.paint(Shape::Ellipse { center: at, rx: 8.0, ry: 11.0 }, PANDA_BLACK);
+            }
+        }
+    }
+    paint_look(&mut scene, &face, look);
+    let color = match kind {
+        Buddy::Bunny => BUNNY_WHITE,
+        Buddy::Bear => BEAR_BROWN,
+        Buddy::Shiba => SHIBA_TAN,
+        Buddy::Penguin => PENGUIN_BLUE,
+        Buddy::Hiyoko => HIYOKO_YELLOW,
+        Buddy::Panda => PANDA_WHITE,
+    };
+    (scene, color)
+}
+
 /// A mood both characters come in.
 struct Mood {
     key: &'static str,
@@ -421,6 +567,16 @@ const MARU_NAMES: [&str; 8] =
     ["にこにこ", "わーい！", "だいすき", "えーん", "ぷんぷん", "びっくり！", "おやすみ", "おっけー！"];
 const NYANKO_NAMES: [&str; 8] =
     ["にゃー", "にゃはは", "すきにゃ", "しょんぼり", "ぷんすか", "にゃっ！？", "ねむねむ", "おっけーにゃ"];
+const BUNNY_NAMES: [&str; 8] =
+    ["ぴょん!", "げらげら", "らぶぴょん", "ぴえん", "むすっ", "びっくりぴょん", "ねむぴょん", "りょーかい!"];
+const BEAR_NAMES: [&str; 8] =
+    ["にっこり", "がおー!", "すきだよ", "しょんぼり", "むむむ", "ええっ!?", "すやぁ", "まかせて"];
+const SHIBA_NAMES: [&str; 8] = ["わん!", "わはは!", "すき!", "くぅーん", "わんわん!", "わお!?", "おやすみ", "了解です"];
+const PENGUIN_NAMES: [&str; 8] =
+    ["ごきげん", "ひゃっほー", "すきだよ", "さむい…", "むり!", "えっ!?", "ぬくぬく", "OKだよ"];
+const HIYOKO_NAMES: [&str; 8] =
+    ["ぴよ!", "ぴよぴよ", "だいすき", "ぴえーん", "ぷんぴよ", "ぴよっ!?", "すやすや", "了解ぴよ"];
+const PANDA_NAMES: [&str; 8] = ["にこっ", "たのしい!", "すきー", "しょん…", "むむっ", "なんと!", "おやすみ", "いいよ"];
 
 fn stamps(resting_mouth: Mouth, names: [&'static str; 8], draw: fn(&Look) -> (Scene, Color)) -> Vec<StampDesign> {
     moods(resting_mouth)
@@ -428,14 +584,14 @@ fn stamps(resting_mouth: Mouth, names: [&'static str; 8], draw: fn(&Look) -> (Sc
         .zip(names)
         .map(|(mood, name)| {
             let (scene, color) = draw(&mood.look);
-            StampDesign { key: mood.key, name, emoji: mood.emoji, keywords: mood.keywords, scene, color }
+            StampDesign { key: mood.key, name, emoji: mood.emoji, keywords: mood.keywords, scene, raster: None, color }
         })
         .collect()
 }
 
 /// Every official pack, in the order they should appear in the store.
 pub fn packs() -> Vec<PackDesign> {
-    vec![
+    let mut packs = vec![
         PackDesign {
             key: "maru-moods",
             name: "まるのきもち",
@@ -450,7 +606,61 @@ pub fn packs() -> Vec<PackDesign> {
             tags: &["公式", "かわいい", "ねこ", "きもち"],
             stamps: stamps(Mouth::Kitty, NYANKO_NAMES, nyanko),
         },
-    ]
+        PackDesign {
+            key: "usagi-moods",
+            name: "うさぎのきもち",
+            description: "ふわふわうさぎが、毎日の気持ちをぴょんっと届けるよ!",
+            tags: &["公式", "かわいい", "うさぎ", "きもち"],
+            stamps: stamps(Mouth::Smile, BUNNY_NAMES, |look| buddy(look, Buddy::Bunny)),
+        },
+        PackDesign {
+            key: "kuma-moods",
+            name: "くまのきもち",
+            description: "のんびりくまのリアクション。やさしく返したい時にどうぞ。",
+            tags: &["公式", "かわいい", "くま", "きもち"],
+            stamps: stamps(Mouth::Smile, BEAR_NAMES, |look| buddy(look, Buddy::Bear)),
+        },
+        PackDesign {
+            key: "shiba-moods",
+            name: "しばいぬのきもち",
+            description: "元気なしばいぬが、友達との会話を盛り上げるよ!",
+            tags: &["公式", "かわいい", "いぬ", "きもち"],
+            stamps: stamps(Mouth::Smile, SHIBA_NAMES, |look| buddy(look, Buddy::Shiba)),
+        },
+        PackDesign {
+            key: "penguin-moods",
+            name: "ペンギンのきもち",
+            description: "ひんやりペンギンの、ゆるくて使いやすいリアクション。",
+            tags: &["公式", "ゆるい", "ペンギン", "きもち"],
+            stamps: stamps(Mouth::Smile, PENGUIN_NAMES, |look| buddy(look, Buddy::Penguin)),
+        },
+        PackDesign {
+            key: "hiyoko-moods",
+            name: "ひよこのきもち",
+            description: "ちいさなひよこが、短いひとことをかわいく伝えるよ!",
+            tags: &["公式", "かわいい", "ひよこ", "きもち"],
+            stamps: stamps(Mouth::Smile, HIYOKO_NAMES, |look| buddy(look, Buddy::Hiyoko)),
+        },
+        PackDesign {
+            key: "panda-moods",
+            name: "ぱんだのきもち",
+            description: "白黒ぱんだの、落ち着いた毎日リアクション。",
+            tags: &["公式", "ゆるい", "ぱんだ", "きもち"],
+            stamps: stamps(Mouth::Smile, PANDA_NAMES, |look| buddy(look, Buddy::Panda)),
+        },
+    ];
+    packs.push(super::terra_pack::daily_food_pack());
+    packs.push(super::sol_pack::desk_companions_pack());
+    packs.push(super::sol_kuchiguse_bot::kuchiguse_bot_pack());
+    packs.push(super::raster_pack::mofu_pack());
+    packs.push(super::luna_family_pack::family_days_pack());
+    packs.push(super::luna_game_pack::game_pack());
+    packs.push(super::luna_oshikatsu_pack::oshikatsu_pack());
+    packs.push(super::luna_school_pack::school_life_pack());
+    packs.push(super::luna_work_pack::workday_messages_pack());
+    packs.push(super::luna_travel_pack::travel_days_pack());
+    packs.push(super::luna_visual_pack::small_animals_pack());
+    packs
 }
 
 #[cfg(test)]
@@ -462,7 +672,7 @@ mod tests {
     #[test]
     fn packs_are_small_complete_and_uniquely_keyed() {
         let packs = packs();
-        assert_eq!(packs.len(), 2);
+        assert!(packs.len() >= 8, "the built-in catalogue should have several character families");
         let pack_keys: HashSet<&str> = packs.iter().map(|p| p.key).collect();
         assert_eq!(pack_keys.len(), packs.len());
         for pack in &packs {
@@ -486,10 +696,15 @@ mod tests {
         for pack in packs() {
             let mut renders = HashSet::new();
             for stamp in &pack.stamps {
-                let pixels = stamp.scene.render(size);
+                let pixels = stamp.render(size);
                 let alpha = |x: u32, y: u32| pixels[((y * size + x) * 4 + 3) as usize];
                 assert_eq!(alpha(0, size - 1), 0, "{}/{}: the corner is empty", pack.key, stamp.key);
-                assert_eq!(alpha(size / 2, size / 2 + 4), 255, "{}/{}: the face is solid", pack.key, stamp.key);
+                assert!(
+                    pixels.chunks_exact(4).any(|pixel| pixel[3] >= 240),
+                    "{}/{}: the art has an opaque core",
+                    pack.key,
+                    stamp.key
+                );
                 renders.insert(pixels);
             }
             assert_eq!(renders.len(), pack.stamps.len(), "every mood of {} looks different", pack.key);

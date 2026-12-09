@@ -26,7 +26,7 @@
 //! | [`usage`] | the cross-domain API |
 //! | [`workers`], [`cleanup`] | background workers; what happens when accounts, uploads or content disappear |
 //! | [`subjects`] | subject resolvers (likes, comments, reports) and data export |
-//! | [`official`] | the built-in official packs, drawn in code |
+//! | [`official`] | the built-in official packs, drawn in code or embedded as generated art |
 use std::{ops::Deref, sync::Arc};
 
 use tokuly_core::Core;

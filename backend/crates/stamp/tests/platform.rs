@@ -297,6 +297,7 @@ async fn workers_consume_events_from_the_stream_and_seed_at_startup() {
     let leaver = ctx.app.user("leaver").await;
     ctx.personal(&leaver, "じぶんの").await;
     ctx.stamp.spawn_workers();
+    let expected_official_packs = tokuly_stamp::official::art::packs().len() as i64;
 
     // Published the way the outbox relay does it, the event reaches the durable consumer.
     let deleted = event("identity.user.deleted", serde_json::json!({ "user_id": leaver.id }));
@@ -324,7 +325,7 @@ async fn workers_consume_events_from_the_stream_and_seed_at_startup() {
                 .fetch_one(&core.db)
                 .await
                 .unwrap();
-        published == 2
+        published == expected_official_packs
     })
     .await;
     core.shutdown.cancel();
@@ -338,19 +339,23 @@ async fn the_official_packs_are_seeded_once() {
     ctx.stamp.seed_official_packs().await.unwrap();
     ctx.stamp.seed_official_packs().await.unwrap();
 
-    let seeded: Vec<(Uuid, String, i32)> = sqlx::query_as(
-        "SELECT id, name, stamp_count FROM stamp_packs WHERE official_key IS NOT NULL ORDER BY official_key",
+    let seeded: Vec<(Uuid, String, String, i32)> = sqlx::query_as(
+        "SELECT id, official_key, name, stamp_count FROM stamp_packs WHERE official_key IS NOT NULL ORDER BY official_key",
     )
     .fetch_all(&core.db)
     .await
     .unwrap();
-    assert_eq!(
-        seeded.iter().map(|(_, name, count)| (name.as_str(), *count)).collect::<Vec<_>>(),
-        vec![("まるのきもち", 8), ("にゃんこのきもち", 8)]
-    );
+    assert_eq!(seeded.iter().map(|(_, key, name, count)| (key.as_str(), name.as_str(), *count)).collect::<Vec<_>>(), {
+        let mut expected = tokuly_stamp::official::art::packs()
+            .into_iter()
+            .map(|pack| (pack.key, pack.name, pack.stamps.len() as i32))
+            .collect::<Vec<_>>();
+        expected.sort_by_key(|(key, _, _)| *key);
+        expected
+    });
 
     let user = ctx.app.user("user").await;
-    for (pack_id, _, _) in &seeded {
+    for (pack_id, _, _, _) in &seeded {
         let pack = ctx.get_pack(Some(&user), &pack_id.to_string()).await.unwrap();
         let summary = &pack.summary;
         assert_eq!(summary.status, PackStatus::PACK_STATUS_PUBLISHED);
@@ -380,7 +385,7 @@ async fn the_official_packs_are_seeded_once() {
         ..Default::default()
     };
     let official: ListStorePacksResponse = ctx.call("Store", "ListStorePacks", None, &shelf).await.unwrap();
-    assert!(official.packs.len() >= 2);
+    assert!(official.packs.len() >= tokuly_stamp::official::art::packs().len());
     assert_eq!(ctx.search_changes(&seeded[0].0.to_string()).await, vec![true]);
 }
 
