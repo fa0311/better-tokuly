@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { BellOff, Pin } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { UserFace, UserName } from "#/components/identity";
+import { type FaceSize, UserFace, UserName } from "#/components/identity";
 import { useLinkedMiniApp } from "#/features/miniapps/card";
 import { useTheme } from "#/lib/theme";
 import { listTime, previewText, titleOf } from "./text";
@@ -17,7 +17,7 @@ export function ConversationAvatar({
 }: {
   conversation: chat.Conversation;
   myId: string;
-  size?: "sm" | "md";
+  size?: FaceSize;
 }) {
   const user = isGroup(conversation)
     ? {

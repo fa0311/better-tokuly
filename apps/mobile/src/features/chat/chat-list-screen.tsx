@@ -1,27 +1,27 @@
 import { FlashList } from "@shopify/flash-list";
-import { useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import { isMuted, type ListFilter } from "@tokuly/core/chat";
+import type { ListFilter } from "@tokuly/core/chat";
 import { router, useNavigation } from "expo-router";
 import { Archive, ArchiveRestore, History, Pin, PinOff, SquarePen } from "lucide-react-native";
 import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
-import { toast } from "#/components/toast";
 import { PostsBanner } from "#/features/media/posts-banner";
 import { useMe } from "#/features/session/store";
 import { StoryTray } from "#/features/stories/tray";
-import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
+import { useConversationActions } from "./actions";
+import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
+import { useConversationMenu } from "./conversation-menu";
 import { ConversationRow } from "./conversation-row";
-import { markRead, setPreferences, useConversationList, useUnread } from "./data";
+import { useConversationList, useUnread } from "./data";
 import { titleOf } from "./text";
 
 const FILTERS: ListFilter[] = ["inbox", "requests", "archived"];
@@ -93,47 +93,17 @@ export function ChatListScreen() {
 
 function ConversationList({ filter }: { filter: ListFilter }) {
   const { t } = useTranslation("chat");
-  const queryClient = useQueryClient();
   const myId = useMe()?.user?.id ?? "";
   const list = useConversationList(filter);
   const refresh = usePullRefresh(() => list.refetch());
   const conversations = list.data?.pages.flatMap((page) => page.conversations) ?? [];
 
-  const run = (work: Promise<unknown>) =>
-    work.catch((error) => toast.error(errorMessage(error, { namespace: "chat" })));
+  const actions = useConversationActions();
 
-  // A long press: what the web's row menu offers that matters on the go.
+  // A long press: the web's row menu, and its questions.
   const [menuFor, setMenuFor] = useState<chat.Conversation | null>(null);
-  const viewer = menuFor?.viewer;
-  const id = menuFor?.id ?? "";
-  const actions: SheetAction[] = menuFor
-    ? [
-        ...((viewer?.unreadCount ?? 0) > 0
-          ? [
-              {
-                key: "read",
-                label: t("menu.markRead"),
-                onPress: () => void run(markRead(queryClient, id)),
-              },
-            ]
-          : []),
-        {
-          key: "pin",
-          label: viewer?.pinned ? t("menu.unpin") : t("menu.pin"),
-          onPress: () => void run(setPreferences(queryClient, id, { pinned: !viewer?.pinned })),
-        },
-        {
-          key: "mute",
-          label: isMuted(viewer) ? t("menu.unmute") : t("menu.mute"),
-          onPress: () => void run(setPreferences(queryClient, id, { muted: !isMuted(viewer) })),
-        },
-        {
-          key: "archive",
-          label: viewer?.archived ? t("menu.unarchive") : t("menu.archive"),
-          onPress: () => void run(setPreferences(queryClient, id, { archived: !viewer?.archived })),
-        },
-      ]
-    : [];
+  const [dialog, setDialog] = useState<ConversationDialog>(null);
+  const menu = useConversationMenu(menuFor, setDialog);
 
   // The swipes: pin to the right, archive to the left, as the menu's own entries.
   const pinAction = (conversation: chat.Conversation): SwipeAction => {
@@ -142,7 +112,7 @@ function ConversationList({ filter }: { filter: ListFilter }) {
       key: "pin",
       label: pinned ? t("menu.unpin") : t("menu.pin"),
       icon: pinned ? <PinOff size={20} color="white" /> : <Pin size={20} color="white" />,
-      onPress: () => void run(setPreferences(queryClient, conversation.id, { pinned: !pinned })),
+      onPress: () => void actions.setPinned(conversation, !pinned),
     };
   };
   const archiveAction = (conversation: chat.Conversation): SwipeAction => {
@@ -156,8 +126,7 @@ function ConversationList({ filter }: { filter: ListFilter }) {
       ) : (
         <Archive size={20} color="white" />
       ),
-      onPress: () =>
-        void run(setPreferences(queryClient, conversation.id, { archived: !archived })),
+      onPress: () => void actions.setArchived(conversation, !archived),
     };
   };
 
@@ -167,9 +136,10 @@ function ConversationList({ filter }: { filter: ListFilter }) {
       <ActionSheet
         visible={menuFor !== null}
         title={menuFor ? titleOf(menuFor, myId) : undefined}
-        actions={actions}
+        actions={menu}
         onClose={() => setMenuFor(null)}
       />
+      <ConversationDialogs dialog={dialog} myId={myId} onClose={() => setDialog(null)} />
       <FlashList
         data={conversations}
         keyExtractor={(conversation) => conversation.id}

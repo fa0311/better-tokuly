@@ -1,0 +1,64 @@
+appId: app.tokuly.mobile
+name: A group's info (members, add, make admin, mute, leave)
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/chat-group.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# The group's header opens its info: the members with their roles.
+- tapOn: { id: "tab-chats" }
+- extendedWaitUntil:
+    visible: { id: "conversation-houkago" }
+    timeout: 20000
+- tapOn: { id: "conversation-houkago" }
+- tapOn: { id: "conversation-info-open" }
+- extendedWaitUntil:
+    visible: { id: "conversation-info" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: { id: "${'member-' + output.ren}" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 01-group-info
+
+# A friend not in the group yet is added from the picker.
+- tapOn: { id: "members-add" }
+- tapOn: { id: "${'members-picker-' + output.mio}" }
+- tapOn: { id: "members-picker-confirm" }
+- extendedWaitUntil:
+    visible: { id: "${'member-' + output.mio}" }
+    timeout: 15000
+
+# The owner makes a member an admin from the row's menu.
+- tapOn: { id: "${'member-menu-' + output.ren}" }
+- tapOn: { id: "sheet-make-admin" }
+- extendedWaitUntil:
+    visible: "(管理者|Admin)"
+    timeout: 15000
+
+# Muted for an hour.
+- tapOn: { id: "info-muted" }
+- tapOn: { id: "sheet-mute-hour" }
+- extendedWaitUntil:
+    visible: { id: "info-muted", checked: true }
+    timeout: 10000
+- takeScreenshot: 02-group-managed
+
+# Leaving asks first, then goes back to the list, without the group.
+- scrollUntilVisible:
+    element: { id: "info-leave" }
+- tapOn: { id: "info-leave" }
+- tapOn: { id: "leave-conversation-ok" }
+- extendedWaitUntil:
+    visible: { id: "chat-list-screen" }
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible: { id: "conversation-houkago" }
+    timeout: 15000

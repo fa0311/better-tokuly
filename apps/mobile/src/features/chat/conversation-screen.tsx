@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, errorReason } from "@tokuly/api";
 import { abilitiesOf, canWrite, isGroup, peerOf, type Row } from "@tokuly/core/chat";
 import { router } from "expo-router";
-import { ChevronLeft, Phone, Sparkles } from "lucide-react-native";
+import { ChevronLeft, Info, MoreVertical, Phone, Sparkles } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
@@ -11,7 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
@@ -19,17 +19,13 @@ import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
+import { useConversationActions } from "./actions";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { Composer } from "./composer";
+import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
+import { useConversationMenu } from "./conversation-menu";
 import { ConversationAvatar } from "./conversation-row";
-import {
-  deleteMessage,
-  markRead,
-  respondToRequest,
-  toggleReaction,
-  useCapabilities,
-  useConversation,
-} from "./data";
+import { deleteMessage, markRead, toggleReaction, useCapabilities, useConversation } from "./data";
 import { useLive, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
 import { useMessageWindow } from "./message-window";
@@ -92,8 +88,11 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
       onConfirm: () => router.push(webScreenHref(`/chat/${conversation.id}`) as never),
     });
   const peer = peerOf(conversation, myId);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dialog, setDialog] = useState<ConversationDialog>(null);
+  const menu = useConversationMenu(conversation, setDialog);
   return (
-    <View className="flex-row items-center gap-2 border-b border-line bg-bg px-2 py-2">
+    <View className="flex-row items-center gap-1 border-b border-line bg-bg px-2 py-2">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("actions.back")}
@@ -102,12 +101,16 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
       >
         <ChevronLeft size={26} color={colors.ink} />
       </Pressable>
-      <View className="min-w-0 flex-1 flex-row items-center gap-2">
-        {isGroup(conversation) ? (
-          <ConversationAvatar conversation={conversation} myId={myId} size="sm" />
-        ) : (
-          <UserFace user={peer} size="sm" />
-        )}
+      <Pressable
+        testID="conversation-info-open"
+        accessibilityRole="button"
+        accessibilityLabel={t("info.open", { name: titleOf(conversation, myId) })}
+        onPress={() =>
+          router.push({ pathname: "/chat/[id]/info", params: { id: conversation.id } })
+        }
+        className="min-w-0 flex-1 flex-row items-center gap-2 rounded-2xl py-1 active:bg-surface-2"
+      >
+        <ConversationAvatar conversation={conversation} myId={myId} size="sm" />
         <View className="min-w-0 flex-1">
           {isGroup(conversation) ? (
             <Text
@@ -118,7 +121,7 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
               {titleOf(conversation, myId)}
             </Text>
           ) : (
-            <UserName testID="conversation-title" user={peer} />
+            <UserName testID="conversation-title" user={peer} link={false} />
           )}
           {typing.length > 0 ? (
             <Text
@@ -132,9 +135,13 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
             <Text className="text-xs font-bold text-ink-soft">
               {t("group.memberCount", { count: conversation.memberCount })}
             </Text>
+          ) : peer && !peer.deleted ? (
+            <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
+              @{peer.handle}
+            </Text>
           ) : null}
         </View>
-      </View>
+      </Pressable>
       <Pressable
         testID="conversation-assist"
         accessibilityRole="button"
@@ -145,6 +152,36 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
         <Sparkles size={22} color={colors.ink} />
       </Pressable>
       <CallButton conversation={conversation} />
+      <Pressable
+        testID="conversation-menu"
+        accessibilityRole="button"
+        accessibilityLabel={t("menu.conversation")}
+        onPress={() => setMenuOpen(true)}
+        className="p-2"
+      >
+        <MoreVertical size={22} color={colors.ink} />
+      </Pressable>
+      <ActionSheet
+        visible={menuOpen}
+        title={titleOf(conversation, myId)}
+        actions={[
+          {
+            key: "info",
+            label: t("panel.info"),
+            icon: <Info size={20} color={colors.ink} />,
+            onPress: () =>
+              router.push({ pathname: "/chat/[id]/info", params: { id: conversation.id } }),
+          },
+          ...menu,
+        ]}
+        onClose={() => setMenuOpen(false)}
+      />
+      <ConversationDialogs
+        dialog={dialog}
+        myId={myId}
+        onClose={() => setDialog(null)}
+        onGone={() => router.back()}
+      />
     </View>
   );
 }
@@ -214,6 +251,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [editing, setEditing] = useState<chat.Message | null>(null);
   const [menuFor, setMenuFor] = useState<chat.Message | null>(null);
   const [failed, setFailed] = useState<Outgoing | null>(null);
+  const conversationActions = useConversationActions();
 
   const id = conversation.id;
   const viewer = conversation.viewer;
@@ -405,7 +443,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               <Button
                 size="sm"
                 testID="request-accept"
-                onPress={() => void run(respondToRequest(queryClient, id, true))}
+                onPress={() => void conversationActions.respond(conversation, true)}
               >
                 {t("request.accept")}
               </Button>
@@ -413,7 +451,9 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                 size="sm"
                 variant="secondary"
                 onPress={() =>
-                  void run(respondToRequest(queryClient, id, false).then(() => router.back()))
+                  void conversationActions
+                    .respond(conversation, false)
+                    .then((done) => done && router.back())
                 }
               >
                 {t("request.decline")}

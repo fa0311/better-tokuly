@@ -1,0 +1,558 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { chat, type common, errorReason, media } from "@tokuly/api";
+import { chatKeys, isGroup, isMuted, manages, peerOf, putAnswer } from "@tokuly/core/chat";
+import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
+import { router } from "expo-router";
+import {
+  Camera,
+  Check,
+  Crown,
+  EyeOff,
+  LogOut,
+  MoreHorizontal,
+  Pencil,
+  Shield,
+  ShieldOff,
+  UserMinus,
+  UserPlus,
+  UserRound,
+} from "lucide-react-native";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Pressable, Text, View } from "react-native";
+import * as v from "valibot";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
+import { confirm } from "#/components/confirm";
+import { SwitchRow } from "#/components/form-rows";
+import { IconButton } from "#/components/icon-button";
+import {
+  identityOf,
+  nameOf,
+  profileHref,
+  UserFace,
+  UserHandle,
+  UserName,
+  UserRow,
+} from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
+import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
+import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
+import { FriendPicker } from "#/features/friends/friend-picker";
+import { useAddMedia } from "#/features/media/add-media";
+import type { LocalMedia } from "#/features/media/posts";
+import { type Account, isActive } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
+import { useMe } from "#/features/session/store";
+import { AVATAR_FRAME, fitToFrame } from "#/features/settings/profile-image";
+import { errorMessage, reasonText } from "#/lib/errors";
+import { useTheme } from "#/lib/theme";
+import { uploadAndProcess } from "#/lib/upload";
+import { useConversationActions } from "./actions";
+import { InviteBotButton } from "./bot";
+import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
+import { ConversationAvatar } from "./conversation-row";
+import { conversationClient, useCapabilities, useConversation } from "./data";
+import { useMembers } from "./members";
+import { titleOf } from "./text";
+
+/**
+ * Everything about a conversation itself, as the web's info panel: who it is
+ * with, the viewer's preferences for it, and for a group its name, icon and
+ * members with their roles; then hiding and leaving.
+ */
+export function ConversationInfoScreen({ conversationId }: { conversationId: string }) {
+  const { t } = useTranslation("chat");
+  const me = useMe()?.user;
+  const conversation = useConversation(conversationId);
+  if (!me) return null;
+  if (conversation.isError && !conversation.data)
+    return <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />;
+  if (!conversation.data) return <Spinner />;
+  return <Info conversation={conversation.data} me={me} />;
+}
+
+function Info({ conversation, me }: { conversation: chat.Conversation; me: common.UserSummary }) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const actions = useConversationActions();
+  const [dialog, setDialog] = useState<ConversationDialog>(null);
+  const viewer = conversation.viewer;
+  const group = isGroup(conversation);
+  const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
+
+  return (
+    <Page testID="conversation-info">
+      {group ? (
+        <GroupIdentity conversation={conversation} me={me} />
+      ) : (
+        <PeerIdentity conversation={conversation} myId={me.id} />
+      )}
+
+      {accepted && viewer && (
+        <Section>
+          <SwitchRow
+            testID="info-pinned"
+            label={t("info.pinned")}
+            hint={t("info.pinnedHint")}
+            value={viewer.pinned}
+            onChange={(pinned) => void actions.setPinned(conversation, pinned)}
+          />
+          <SwitchRow
+            testID="info-muted"
+            label={t("info.muted")}
+            hint={t("info.mutedHint")}
+            value={isMuted(viewer)}
+            onChange={(muted) =>
+              muted ? setDialog({ type: "mute", conversation }) : void actions.unmute(conversation)
+            }
+          />
+          <SwitchRow
+            testID="info-archived"
+            label={t("info.archived")}
+            hint={t("info.archivedHint")}
+            value={viewer.archived}
+            onChange={(archived) => void actions.setArchived(conversation, archived)}
+          />
+        </Section>
+      )}
+
+      {group && <Members conversation={conversation} me={me} />}
+
+      <Section>
+        <Row
+          testID="info-hide"
+          icon={<EyeOff size={20} color={colors.ink} />}
+          label={t("menu.hide")}
+          onPress={() => setDialog({ type: "hide", conversation })}
+        />
+        {group && (
+          <Row
+            testID="info-leave"
+            icon={<LogOut size={20} color={colors.danger} />}
+            label={t("menu.leave")}
+            danger
+            onPress={() => setDialog({ type: "leave", conversation })}
+          />
+        )}
+      </Section>
+
+      <ConversationDialogs
+        dialog={dialog}
+        myId={me.id}
+        onClose={() => setDialog(null)}
+        // Hidden or left: the conversation is gone, and so is the way back into it.
+        onGone={() => router.dismissTo("/chats")}
+      />
+    </Page>
+  );
+}
+
+/** The other person of a direct conversation, and the way to their profile. */
+function PeerIdentity({ conversation, myId }: { conversation: chat.Conversation; myId: string }) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const peer = peerOf(conversation, myId);
+  const href = profileHref(identityOf({ user: peer }));
+  return (
+    <View className="items-center gap-2">
+      <UserFace user={peer} size="xl" />
+      <UserName user={peer} size="xl" testID="info-title" />
+      <UserHandle user={peer} />
+      {href && (
+        <Button
+          testID="info-profile"
+          size="sm"
+          variant="secondary"
+          icon={<UserRound size={16} color={colors.ink} />}
+          onPress={() => router.push(href)}
+        >
+          {t("info.profile")}
+        </Button>
+      )}
+    </View>
+  );
+}
+
+/** A group's icon and name; the owner and admins change both. */
+function GroupIdentity({
+  conversation,
+  me,
+}: {
+  conversation: chat.Conversation;
+  me: common.UserSummary;
+}) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const canEdit = manages(conversation.viewer?.role);
+  const [saving, setSaving] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(conversation.name);
+  const [problem, setProblem] = useState<string>();
+
+  const update = (change: { name?: string; iconAssetId?: string }) =>
+    putAnswer(queryClient, conversation.id, () =>
+      conversationClient().updateGroup({ conversationId: conversation.id, ...change }),
+    );
+
+  // The icon is the account's that chose it: after a switch nothing is uploaded or changed.
+  const changeIcon = async (image: LocalMedia | null, account?: Account) => {
+    setSaving(true);
+    try {
+      let assetId = "";
+      if (image && account) {
+        const file = await fitToFrame(image, AVATAR_FRAME);
+        if (!isActive(account)) return;
+        const asset = await uploadAndProcess(
+          { ...file, name: "icon.jpg" },
+          { purpose: media.AssetPurpose.AVATAR, api: account.api },
+        );
+        if (!isActive(account)) return;
+        assetId = asset.id;
+      }
+      await asAccount(() => update({ iconAssetId: assetId }));
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "chat" }));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const icon = useAddMedia({
+    rules: { kinds: ["image"], max: 1, aspect: 1 },
+    onAdd: ([image], account) => void changeIcon(image, account),
+  });
+
+  // The name by `@tokuly/core/chat/rules`; a refusal of it lands under the field.
+  const rename = async () => {
+    const checked = v.safeParse(groupNameRule, name);
+    if (!checked.success) {
+      setProblem(reasonText(checked.issues[0].message, { namespace: "chat" }));
+      return;
+    }
+    setSaving(true);
+    try {
+      const answer = await asAccount(() => update({ name: checked.output }));
+      if (answer) setRenaming(false);
+    } catch (error) {
+      if (errorReason(error) === "GROUP_NAME_INVALID")
+        setProblem(errorMessage(error, { namespace: "chat" }));
+      else toast.error(errorMessage(error, { namespace: "chat" }));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View className="items-center gap-2">
+      {canEdit ? (
+        <Pressable
+          testID="group-icon"
+          accessibilityRole="button"
+          accessibilityLabel={t("group.chooseIcon")}
+          disabled={saving}
+          onPress={icon.open}
+          className={saving ? "opacity-60" : ""}
+        >
+          <ConversationAvatar conversation={conversation} myId={me.id} size="xl" />
+          <View className="absolute right-0 bottom-0 size-8 items-center justify-center rounded-full bg-ink">
+            <Camera size={16} color={colors.surface} />
+          </View>
+        </Pressable>
+      ) : (
+        <ConversationAvatar conversation={conversation} myId={me.id} size="xl" />
+      )}
+      {renaming ? (
+        <View className="w-full flex-row items-start gap-2">
+          <View className="min-w-0 flex-1">
+            <TextField
+              testID="group-rename"
+              label={t("group.name")}
+              value={name}
+              onChangeText={(text) => {
+                setName(text);
+                setProblem(undefined);
+              }}
+              maxLength={GROUP_NAME_MAX}
+              error={problem}
+              // The field appears because the person asked to rename.
+              autoFocus
+            />
+          </View>
+          <View className="pt-7">
+            <IconButton
+              testID="group-rename-save"
+              label={t("actions.save")}
+              disabled={saving}
+              icon={<Check size={20} color={colors.ink} />}
+              onPress={() => void rename()}
+            />
+          </View>
+        </View>
+      ) : (
+        <View className="max-w-full flex-row items-center gap-1.5">
+          <Text
+            testID="info-title"
+            numberOfLines={1}
+            className="shrink text-2xl font-black text-ink"
+          >
+            {titleOf(conversation, me.id)}
+          </Text>
+          {canEdit && (
+            <IconButton
+              testID="group-rename-open"
+              label={t("group.rename")}
+              icon={<Pencil size={18} color={colors["ink-soft"]} />}
+              onPress={() => {
+                setName(conversation.name);
+                setProblem(undefined);
+                setRenaming(true);
+              }}
+            />
+          )}
+        </View>
+      )}
+      <Text className="text-sm font-bold text-ink-soft">
+        {t("group.memberCount", { count: conversation.memberCount })}
+      </Text>
+      {canEdit && conversation.icon?.url && (
+        <Button
+          testID="group-icon-remove"
+          size="sm"
+          variant="ghost"
+          disabled={saving}
+          onPress={() => void changeIcon(null)}
+        >
+          {t("group.removeIcon")}
+        </Button>
+      )}
+      {icon.node}
+    </View>
+  );
+}
+
+/** The members of a group with their roles, and what the viewer's own role lets them do. */
+function Members({
+  conversation,
+  me,
+}: {
+  conversation: chat.Conversation;
+  me: common.UserSummary;
+}) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const capabilities = useCapabilities();
+  const members = useMembers(conversation.id);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [menuFor, setMenuFor] = useState<chat.Member | null>(null);
+  const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
+  const memberIds = rows.flatMap((member) => (member.user ? [member.user.id] : []));
+  const myRole = conversation.viewer?.role;
+  const room = capabilities.maxGroupMembers - conversation.memberCount;
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
+
+  /** One change as the account that asked; said once it is done, and only to that account. */
+  const run = async (work: () => Promise<unknown>, done: string) => {
+    try {
+      const answer = await asAccount(async () => {
+        await work();
+        return true;
+      });
+      if (!answer) return false;
+      await refresh();
+      toast.success(done);
+      return true;
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "chat" }));
+      return false;
+    }
+  };
+  const setRole = (member: chat.Member, role: chat.MemberRole, done: string) =>
+    run(
+      () =>
+        conversationClient().setMemberRole({
+          conversationId: conversation.id,
+          userId: member.user!.id,
+          role,
+        }),
+      done,
+    );
+  const remove = (member: chat.Member) =>
+    run(
+      () =>
+        putAnswer(queryClient, conversation.id, () =>
+          conversationClient().removeMember({
+            conversationId: conversation.id,
+            userId: member.user!.id,
+          }),
+        ),
+      t("toast.memberRemoved"),
+    );
+  const add = async (users: common.UserSummary[]) => {
+    const checked = v.safeParse(groupMembersRule<common.UserSummary>(room), users);
+    if (!checked.success) {
+      toast.error(reasonText(checked.issues[0].message, { namespace: "chat" }) ?? "");
+      return;
+    }
+    setBusy(true);
+    try {
+      const answer = await asAccount(() =>
+        putAnswer(queryClient, conversation.id, () =>
+          conversationClient().addMembers({
+            conversationId: conversation.id,
+            userIds: users.map((user) => user.id),
+          }),
+        ),
+      );
+      if (!answer) return;
+      toast.success(t("toast.membersAdded", { count: answer.added.length }));
+      setAdding(false);
+      void refresh();
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "chat" }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const menuOf = (member: chat.Member): SheetAction[] => {
+    const user = member.user;
+    if (!user || user.id === me.id) return [];
+    const name = nameOf({ user });
+    const entries: SheetAction[] = [];
+    if (myRole === chat.MemberRole.OWNER)
+      entries.push(
+        member.role === chat.MemberRole.ADMIN
+          ? {
+              key: "remove-admin",
+              label: t("members.removeAdmin"),
+              icon: <ShieldOff size={20} color={colors.ink} />,
+              onPress: () => void setRole(member, chat.MemberRole.MEMBER, t("toast.roleChanged")),
+            }
+          : {
+              key: "make-admin",
+              label: t("members.makeAdmin"),
+              icon: <Shield size={20} color={colors.ink} />,
+              onPress: () => void setRole(member, chat.MemberRole.ADMIN, t("toast.roleChanged")),
+            },
+        {
+          key: "hand-over",
+          label: t("members.handOver"),
+          icon: <Crown size={20} color={colors.ink} />,
+          onPress: () =>
+            void confirm({
+              title: t("members.handOverTitle", { name }),
+              description: t("members.handOverLead"),
+              confirmLabel: t("members.handOver"),
+              onConfirm: () => void setRole(member, chat.MemberRole.OWNER, t("toast.handedOver")),
+            }),
+        },
+      );
+    if (
+      myRole === chat.MemberRole.OWNER ||
+      (myRole === chat.MemberRole.ADMIN && member.role === chat.MemberRole.MEMBER)
+    )
+      entries.push({
+        key: "remove-member",
+        label: t("members.remove"),
+        icon: <UserMinus size={20} color={colors.danger} />,
+        destructive: true,
+        onPress: () =>
+          void confirm({
+            title: t("members.removeTitle", { name }),
+            description: t("members.removeLead"),
+            confirmLabel: t("members.remove"),
+            danger: true,
+            onConfirm: () => void remove(member),
+          }),
+      });
+    return entries;
+  };
+
+  return (
+    <View className="gap-2">
+      <View className="flex-row flex-wrap items-center gap-1">
+        <Text className="flex-1 px-1 text-xs font-black tracking-wider text-ink-soft uppercase">
+          {t("members.title", { count: conversation.memberCount })}
+        </Text>
+        {room > 0 && (
+          <>
+            <InviteBotButton
+              conversationId={conversation.id}
+              memberIds={memberIds}
+              onAdded={() => void refresh()}
+            />
+            <Button
+              testID="members-add"
+              size="sm"
+              variant="ghost"
+              icon={<UserPlus size={16} color={colors.ink} />}
+              onPress={() => setAdding(true)}
+            >
+              {t("members.add")}
+            </Button>
+          </>
+        )}
+      </View>
+      {members.isPending ? (
+        <Spinner />
+      ) : members.isError ? (
+        <Text className="px-1 text-sm font-bold text-danger">
+          {errorMessage(members.error, { namespace: "chat" })}
+        </Text>
+      ) : (
+        <View testID="member-list" className="overflow-hidden rounded-card bg-surface">
+          {rows.map((member) => {
+            if (!member.user) return null;
+            const menu = menuOf(member);
+            return (
+              <UserRow
+                key={member.user.id}
+                testID={`member-${member.user.handle}`}
+                user={member.user}
+                detail={member.user.id === me.id ? t("people.you") : undefined}
+                onLongPress={menu.length > 0 ? () => setMenuFor(member) : undefined}
+              >
+                {member.role === chat.MemberRole.OWNER && <Chip>{t("members.owner")}</Chip>}
+                {member.role === chat.MemberRole.ADMIN && <Chip>{t("members.admin")}</Chip>}
+                {menu.length > 0 && (
+                  <IconButton
+                    testID={`member-menu-${member.user.handle}`}
+                    label={t("members.manage", { name: nameOf({ user: member.user }) })}
+                    icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
+                    onPress={() => setMenuFor(member)}
+                  />
+                )}
+              </UserRow>
+            );
+          })}
+        </View>
+      )}
+      <LoadMore query={members} button />
+      <ActionSheet
+        visible={menuFor !== null}
+        title={menuFor ? nameOf({ user: menuFor.user }) : undefined}
+        actions={menuFor ? menuOf(menuFor) : []}
+        onClose={() => setMenuFor(null)}
+      />
+      <FriendPicker
+        visible={adding}
+        testID="members-picker"
+        title={t("members.addTitle")}
+        lead={t("members.addLead")}
+        initial={[]}
+        taken={memberIds}
+        limit={room}
+        busy={busy}
+        confirmLabel={(count) => t("members.addConfirm", { count })}
+        onConfirm={(users) => void add(users)}
+        onClose={() => setAdding(false)}
+      />
+    </View>
+  );
+}
