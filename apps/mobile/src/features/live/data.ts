@@ -3,9 +3,7 @@ import { live, social, type video, wallet } from "@tokuly/api";
 import { liveKeys, liveQueries } from "@tokuly/core/live";
 import { nextCursor } from "@tokuly/core/query";
 import { walletQueries } from "@tokuly/core/wallet";
-import { Share } from "react-native";
 import { api } from "#/lib/api";
-import { webLink } from "#/lib/config";
 
 /**
  * Live streams in the query cache. The keys, query options and cache edits
@@ -100,10 +98,4 @@ export function useCoins() {
     select: (balance) => balance.coins,
     staleTime: 10_000,
   });
-}
-
-/** Opens the system share sheet with the stream's link. */
-export async function shareStream(summary: live.StreamSummary): Promise<void> {
-  const url = webLink(`/live/${summary.shortId}`);
-  await Share.share({ url, message: `${summary.title}\n${url}` });
 }

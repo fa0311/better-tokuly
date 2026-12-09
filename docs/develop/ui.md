@@ -111,7 +111,8 @@ The set is `ContentActions` of `features/engagement`, in this order: `LikeAction
 `ReactionBar` where the content takes emoji), `CommentAction`, `ShareAction` (send in chat, copy link, the
 system's share sheet), `SaveAction` (a bookmark; a video adds watch later and playlists as entries) and
 `MoreAction` (the content's own entries, then report). A row under the content, a rail over a short; `onMedia`
-for a dark stage. Content whose like or save lives in its own domain (a note's like, a video's rating, a short's
+for a dark stage. Both apps use the same names (`features/engagement/content-actions.tsx`); the app's share is
+the system's share sheet. Content whose like or save lives in its own domain (a note's like, a video's rating, a short's
 save) hands its state to the same component rather than drawing its own; a video's dislike is an entry of its
 more menu.
 

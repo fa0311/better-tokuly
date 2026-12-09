@@ -287,7 +287,6 @@ export default {
     noSources: "リストもアンテナもまだないよ。リストはここからつくれるよ！",
     clips: "クリップ",
     react: "リアクション",
-    share: "シェアする",
     reportOnWeb: "通報する（Web）",
     defaultAudience: "いつもの公開範囲",
     leaveTitle: "書きかけのノート、どうする？",
@@ -323,6 +322,14 @@ export default {
     alertBody:
       "このあと開く「通話アカウント」でTokulyをオンにしてね。アプリを閉じていても電話みたいに着信するよ！",
     alertOk: "設定をひらく",
+  },
+  actions: {
+    like: "いいね",
+    share: "シェアする",
+    save: "保存する",
+    unsave: "保存をやめる",
+    more: "その他",
+    react: "リアクションする",
   },
   comments: {
     title: "コメント",

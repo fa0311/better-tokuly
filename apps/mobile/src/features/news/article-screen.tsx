@@ -1,15 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Code, common, errorReason, feed, isApiError } from "@tokuly/api";
 import { hostOf, newsQueries, relatedArticles, safeArticleUrl } from "@tokuly/core/news";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { BookOpen, Dices, ExternalLink, Heart, MessageCircle, Share2 } from "lucide-react-native";
-import { useEffect, useMemo, useRef } from "react";
+import { BookOpen, Dices, ExternalLink, type LucideIcon } from "lucide-react-native";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Share, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { CommentThread } from "#/features/comments";
+import {
+  ContentActions,
+  LikeAction,
+  SaveAction,
+  ShareAction,
+} from "#/features/engagement/content-actions";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -65,13 +71,10 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
   }
 
   const url = safeArticleUrl(article.url);
-  const share = () => {
-    Share.share({ message: `${article.title}\n${WEB_URL}/news/${article.id}` }).catch(() => {});
-  };
+  const subject = { type: common.SubjectType.NEWS_ARTICLE, id: article.id };
 
   return (
     <Page testID="news-article">
-      <ShareHeader onShare={share} />
       <ArticlePicture url={article.imageUrl} className="aspect-video w-full rounded-card" />
       <View className="min-w-0 flex-row flex-wrap items-center gap-x-2 gap-y-1">
         {article.source && (
@@ -157,45 +160,24 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
           Icon={BookOpen}
           text={t("article.readers", { count: Number(article.clickCount) })}
         />
-        {article.likeCount > 0n && (
-          <Counter Icon={Heart} text={Number(article.likeCount).toLocaleString()} />
-        )}
-        {article.commentCount > 0n && (
-          <Counter Icon={MessageCircle} text={Number(article.commentCount).toLocaleString()} />
-        )}
       </View>
-      <CommentThread subject={{ type: common.SubjectType.NEWS_ARTICLE, id: article.id }} />
+      <ContentActions className="-mx-2">
+        <LikeAction subject={subject} testID="news-like" />
+        <ShareAction
+          subject={subject}
+          title={article.title}
+          record={async () => `${WEB_URL}/news/${article.id}`}
+          testID="news-share"
+        />
+        <SaveAction subject={subject} testID="news-save" />
+      </ContentActions>
+      <CommentThread subject={subject} />
       <Related article={article} />
     </Page>
   );
 }
 
-/** The share button in the header; the same options from one render to the next. */
-function ShareHeader({ onShare }: { onShare(): void }) {
-  const { t } = useTranslation(NS);
-  const { colors } = useTheme();
-  const latest = useRef(onShare);
-  latest.current = onShare;
-  const options = useMemo(
-    () => ({
-      headerRight: () => (
-        <Pressable
-          testID="news-share"
-          accessibilityRole="button"
-          accessibilityLabel={t("article.share")}
-          onPress={() => latest.current()}
-          className="p-2"
-        >
-          <Share2 size={22} color={colors.ink} />
-        </Pressable>
-      ),
-    }),
-    [t, colors],
-  );
-  return <Stack.Screen options={options} />;
-}
-
-function Counter({ Icon, text }: { Icon: typeof Heart; text: string }) {
+function Counter({ Icon, text }: { Icon: LucideIcon; text: string }) {
   const { colors } = useTheme();
   return (
     <View className="flex-row items-center gap-1.5">

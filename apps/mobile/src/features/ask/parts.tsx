@@ -1,10 +1,8 @@
 import { ask, type common, engagement, toMillis } from "@tokuly/api";
 import { charCount, hasEngagement, questionSubject } from "@tokuly/core/ask";
-import { compactCount, type Subject } from "@tokuly/core/engagement";
 import { compactAge } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Heart, MessageCircle } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -12,7 +10,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
-import { useEngagement, useLike } from "#/features/engagement/data";
+import { CommentAction, ContentActions, LikeAction } from "#/features/engagement/content-actions";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
@@ -131,37 +129,6 @@ export function Counter({ text, max }: { text: string; max: number }) {
   );
 }
 
-/** The like of an answer on the Q&A page, with its count. */
-function LikeButton({ subject }: { subject: Subject }) {
-  const { t, i18n } = useTranslation("ask");
-  const { colors } = useTheme();
-  const like = useLike(subject);
-  const { data } = useEngagement(subject);
-  const liked = data?.viewerReaction?.kind === engagement.ReactionKind.LIKE;
-  const count = data?.likeCount ?? 0;
-  return (
-    <Pressable
-      testID="ask-like"
-      accessibilityRole="button"
-      accessibilityLabel={t("question.like", { count })}
-      accessibilityState={{ selected: liked }}
-      onPress={() => void like(!liked)}
-      className={`h-9 flex-row items-center gap-1.5 rounded-full px-3 ${liked ? "bg-pink/15" : ""}`}
-    >
-      <Heart
-        size={18}
-        color={liked ? colors.pink : colors["ink-soft"]}
-        fill={liked ? colors.pink : "transparent"}
-      />
-      {count > 0 && (
-        <Text className="text-sm font-black text-ink-soft">
-          {compactCount(count, i18n.language)}
-        </Text>
-      )}
-    </Pressable>
-  );
-}
-
 /**
  * One answered question as a card: the question on top (who asked, when),
  * the owner's answer below, and the like and comment count where the answer
@@ -178,7 +145,7 @@ export function QaCard({
   /** More controls at the end of the footer (the owner's menu). */
   extra?: ReactNode;
 }) {
-  const { t, i18n } = useTranslation("ask");
+  const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const answer = question.answer;
   const text = (
@@ -218,22 +185,15 @@ export function QaCard({
             {answer.stamp && <Stamp stamp={answer.stamp} />}
             <View className="min-h-9 flex-row flex-wrap items-center gap-1">
               {hasEngagement(question) && (
-                <>
-                  <LikeButton subject={questionSubject(question.id)} />
-                  <View
-                    accessibilityLabel={t("question.commentCount", {
-                      count: question.commentCount,
-                    })}
-                    className="h-9 flex-row items-center gap-1.5 px-2"
-                  >
-                    <MessageCircle size={18} color={colors["ink-soft"]} />
-                    {question.commentCount > 0 && (
-                      <Text className="text-sm font-black text-ink-soft">
-                        {compactCount(question.commentCount, i18n.language)}
-                      </Text>
-                    )}
-                  </View>
-                </>
+                <ContentActions>
+                  <LikeAction subject={questionSubject(question.id)} testID="ask-like" />
+                  <CommentAction
+                    subject={questionSubject(question.id)}
+                    count={question.commentCount}
+                    onOpen={link ? () => router.push(`/ask/q/${question.id}`) : undefined}
+                    testID="ask-comments"
+                  />
+                </ContentActions>
               )}
               <AudienceBadge audience={answer.audience} />
               <View className="flex-1" />

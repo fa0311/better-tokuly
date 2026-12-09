@@ -13,26 +13,26 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import {
-  Bookmark,
-  Heart,
-  MessageCircle,
-  Music,
-  Share2,
-  Volume2,
-  VolumeX,
-} from "lucide-react-native";
+import { Music, Volume2, VolumeX } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 import { UserFace, UserName } from "#/components/identity";
-import { CommentsSheet } from "#/features/comments";
+import { toast } from "#/components/toast";
+import {
+  ActionButton,
+  CommentAction,
+  ContentActions,
+  LikeAction,
+  SaveAction,
+  ShareAction,
+} from "#/features/engagement/content-actions";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
-import { feedClient, reportStay, useSaveShort, useShareShort } from "./data";
+import { feedClient, reportStay, useSaveShort, useShortShareLink } from "./data";
 
 /** Two taps closer than this are a double tap. */
 const DOUBLE_TAP_MS = 280;
@@ -43,7 +43,7 @@ export const useShortsSound = create<{ muted: boolean; toggle(): void }>((set) =
   toggle: () => set((state) => ({ muted: !state.muted })),
 }));
 
-function Action({
+function _Action({
   testID,
   label,
   icon,
@@ -221,73 +221,50 @@ function Overlay({ entry }: { entry: FeedEntry }) {
   const short = entry.short;
   const { t, i18n } = useTranslation("shorts");
   const { muted, toggle } = useShortsSound();
-  const [comments, setComments] = useState(false);
   const channel = short.channel;
   const subject = shortSubject(short);
-  const { data: counts } = useEngagement(subject);
-  const like = useLike(subject);
   const save = useSaveShort(short);
-  const share = useShareShort(short);
-  const liked = counts
-    ? counts.viewerReaction?.kind === engagement.ReactionKind.LIKE
-    : (short.viewer?.liked ?? false);
-  const likeCount = counts ? counts.likeCount : Number(short.likeCount);
-  const commentCount = counts ? counts.commentCount : Number(short.commentCount);
+  const shareLink = useShortShareLink(short);
   const parts = captionParts(short.caption, short.hashtags, short.mentions);
-  const count = (value: number) => compactCount(value, i18n.language);
+  const _count = (value: number) => compactCount(value, i18n.language);
   return (
     <>
-      <View pointerEvents="box-none" className="absolute right-3 bottom-24 items-center gap-4">
-        <Action
-          testID="short-like"
-          label={t("actions.like")}
-          icon={
-            <Heart
-              color={liked ? "#ff5c9d" : "white"}
-              fill={liked ? "#ff5c9d" : "transparent"}
-              size={28}
-            />
-          }
-          count={count(likeCount)}
-          onPress={() => void like(!liked)}
-        />
-        <Action
+      <ContentActions layout="rail" onMedia className="absolute right-3 bottom-24">
+        <LikeAction subject={subject} testID="short-like" />
+        <CommentAction
+          subject={subject}
+          off={!short.commentsEnabled}
+          count={Number(short.commentCount)}
           testID="short-comments"
-          label={t("actions.comments")}
-          icon={<MessageCircle color="white" size={28} />}
-          count={count(commentCount)}
-          onPress={() => setComments(true)}
         />
-        <Action
-          testID="short-save"
-          label={t(short.viewer?.saved ? "actions.unsave" : "actions.save")}
-          icon={
-            <Bookmark
-              color="white"
-              fill={short.viewer?.saved ? "white" : "transparent"}
-              size={26}
-            />
-          }
-          onPress={() =>
-            void save().catch((error) => Alert.alert(errorMessage(error, { namespace: "shorts" })))
-          }
-        />
-        <Action
+        <ShareAction
+          subject={subject}
+          title={short.caption}
+          record={shareLink}
+          count={Number(short.shareCount)}
+          showCount
           testID="short-share"
-          label={t("actions.share")}
-          icon={<Share2 color="white" size={28} />}
-          count={count(Number(short.shareCount))}
-          onPress={() =>
-            void share().catch((error) => Alert.alert(errorMessage(error, { namespace: "shorts" })))
-          }
         />
-        <Action
-          testID="short-sound"
+        <SaveAction
+          subject={subject}
+          own={{
+            saved: short.viewer?.saved ?? false,
+            count: Number(short.saveCount),
+            onChange: () =>
+              void save().catch((error) =>
+                toast.error(errorMessage(error, { namespace: "shorts" })),
+              ),
+          }}
+          showCount
+          testID="short-save"
+        />
+        <ActionButton
+          icon={muted ? VolumeX : Volume2}
           label={t(muted ? "player.unmute" : "player.mute")}
-          icon={muted ? <VolumeX color="white" size={26} /> : <Volume2 color="white" size={26} />}
           onPress={toggle}
+          testID="short-sound"
         />
-      </View>
+      </ContentActions>
       <View pointerEvents="box-none" className="absolute right-20 bottom-6 left-4 gap-2">
         <View className="flex-row items-center gap-2">
           {entry.friend ? <UserFace user={entry.friend} size="xs" /> : null}
@@ -328,11 +305,6 @@ function Overlay({ entry }: { entry: FeedEntry }) {
           </Pressable>
         ) : null}
       </View>
-      <CommentsSheet
-        subject={shortSubject(short)}
-        visible={comments}
-        onClose={() => setComments(false)}
-      />
     </>
   );
 }

@@ -12,7 +12,7 @@ import {
 } from "@tokuly/core/community";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
-import { Bell, Heart, ImagePlus, SendHorizontal, Sticker, X } from "lucide-react-native";
+import { Bell, ImagePlus, SendHorizontal, Sticker, X } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from "react-native";
@@ -20,6 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { nameOf } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { ContentActions, LikeAction } from "#/features/engagement/content-actions";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
@@ -238,20 +239,13 @@ function ThreadHead({ thread, member }: { thread: community.Thread; member: bool
         </Text>
       )}
       <View className="flex-row items-center gap-4 pt-1">
-        <Pressable
-          testID="thread-like"
-          accessibilityRole="button"
-          accessibilityState={{ selected: liked }}
-          onPress={() => void like(!liked)}
-          className="flex-row items-center gap-1.5 py-1"
-        >
-          <Heart
-            size={20}
-            color={liked ? colors.pink : colors["ink-soft"]}
-            fill={liked ? colors.pink : "transparent"}
+        <ContentActions>
+          <LikeAction
+            subject={subject}
+            own={{ liked, count: likes, onChange: (on) => void like(on) }}
+            testID="thread-like"
           />
-          <Text className="text-sm font-bold text-ink-soft">{likes}</Text>
-        </Pressable>
+        </ContentActions>
         <Text className="text-sm font-bold text-ink-soft">
           {t("thread.replies", { count: thread.replyCount })}
         </Text>

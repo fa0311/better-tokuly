@@ -288,7 +288,6 @@ export default {
     noSources: "No lists or antennas yet. You can make lists from here!",
     clips: "Clips",
     react: "React",
-    share: "Share",
     reportOnWeb: "Report (web)",
     defaultAudience: "Your usual audience",
     leaveTitle: "What about this note?",
@@ -324,6 +323,14 @@ export default {
     alertBody:
       "Switch Tokuly on under Calling accounts, which opens next. Calls then ring like phone calls, even with the app closed!",
     alertOk: "Open settings",
+  },
+  actions: {
+    like: "Like",
+    share: "Share",
+    save: "Save",
+    unsave: "Unsave",
+    more: "More",
+    react: "React",
   },
   comments: {
     title: "Comments",
