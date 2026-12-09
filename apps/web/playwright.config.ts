@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { e2eWorkers } from "./e2e/machine-gate";
 
 /**
  * Browser tests against a running stack: the web app at `TOKULY_WEB_URL`
@@ -19,6 +20,9 @@ export default defineConfig({
   testDir: "./e2e",
   outputDir: process.env.CI ? "test-results" : `test-results/${process.env.TOKULY_E2E_RUN}`,
   fullyParallel: true,
+  // On the shared development machine: a few slots for whole runs and fewer workers each.
+  globalSetup: "./e2e/machine-gate.ts",
+  workers: e2eWorkers(),
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],

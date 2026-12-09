@@ -53,6 +53,13 @@ pgrep -f 'memguard.sh' >/dev/null && ok "memguard running" || bad "memguard not 
 pgrep -f 'diskguard.sh' >/dev/null && ok "diskguard running" || bad "diskguard not running"
 pgrep -f 'machine/keepalive.sh' >/dev/null && ok "keepalive running (shared services, guards)" || bad "keepalive not running (see docs/agents/environments/linux.md)"
 
+# Browser tests wait for a machine-wide slot and run with bounded workers (a worktree older than the
+# gate has none: rebase it).
+repo=$(cd "$(dirname "$0")/../../.." && pwd)
+grep -q machine-gate "$repo/apps/web/playwright.config.ts" 2>/dev/null \
+  && ok "browser tests take a machine slot and bounded workers (apps/web/e2e/machine-gate.ts)" \
+  || bad "playwright.config.ts has no machine gate (apps/web/e2e/machine-gate.ts)"
+
 # The prepaid API key file: not used any more, but while it is on disk it stays
 # private and out of the repo.
 key="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/secrets/anthropic-api-key"
