@@ -257,7 +257,6 @@ export default {
     defaultAudience: "いつもの公開範囲",
     leaveTitle: "書きかけのノート、どうする？",
     keepWriting: "書きつづける",
-    seeAll: "ノートをぜんぶ見る",
   },
   spaces: {
     stageEmpty: "ステージにはまだだれもいないよ。ホストがもどるのを待ってるよ…",

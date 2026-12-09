@@ -10,7 +10,10 @@ export default [
   { path: /^\/watch\/(history|channels)$/, screen: (match) => `/watch/${match[1]}` },
   { path: /^\/watch\/playlists$/, screen: () => "/watch/library" },
   { path: /^\/watch\/([A-Za-z0-9_-]+)$/, screen: (match) => `/watch/${match[1]}` },
-  { path: /^\/c\/([^/]+)(?:\/[^/]+)?$/, screen: (match) => `/c/${match[1]}` },
+  {
+    path: /^\/c\/([^/]+)(?:\/([^/]+))?$/,
+    screen: (match) => `/c/${match[1]}${match[2] ? `?tab=${match[2]}` : ""}`,
+  },
   { path: /^\/studio\/?$/, screen: () => "/studio" },
   { path: /^\/studio\/upload$/, screen: () => "/studio/upload" },
   { path: /^\/playlist\/([^/]+)$/, screen: (match) => `/playlist/${match[1]}` },

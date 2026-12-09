@@ -1,8 +1,10 @@
 import { FlashList } from "@shopify/flash-list";
-import { toMillis, video } from "@tokuly/api";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { type shorts, shorts as shortsApi, toMillis, video } from "@tokuly/api";
 import { formatCount, imageUrl } from "@tokuly/core/video";
 import { router, Stack } from "expo-router";
-import { useState } from "react";
+import { Plus } from "lucide-react-native";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
@@ -10,15 +12,19 @@ import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
+import { listQuery } from "#/features/shorts/data";
+import { ShortTile, watch } from "#/features/shorts/grid";
 import { webScreenHref } from "#/features/web/handoff";
+import { useTheme } from "#/lib/theme";
 import { useChannelPage, useChannelPlaylists, useChannelVideos } from "./data";
 import { PlaylistRow } from "./playlist-row";
 import { SubscribeButton } from "./subscribe-button";
 import { VideoCard } from "./video-card";
 
 const { ChannelVideoSort, TrafficSource } = video;
+const { ChannelShortSort } = shortsApi;
 
-const TABS = ["videos", "playlists", "about"] as const;
+const TABS = ["videos", "shorts", "playlists", "about"] as const;
 type Tab = (typeof TABS)[number];
 
 const SORTS = [
@@ -27,26 +33,43 @@ const SORTS = [
   { sort: ChannelVideoSort.OLDEST, key: "oldest" },
 ] as const;
 
+const SHORT_SORTS = [
+  { sort: ChannelShortSort.LATEST, key: "latest" },
+  { sort: ChannelShortSort.POPULAR, key: "popular" },
+] as const;
+
+/** Shorts are tiles, three to a row. */
+const SHORTS_PER_ROW = 3;
+
 type Row =
   | { kind: "video"; video: video.VideoSummary }
+  | { kind: "shorts"; shorts: shorts.Short[] }
   | { kind: "playlist"; playlist: video.Playlist }
   | { kind: "about" };
 
 /**
- * `/c/<handle>`: the channel's banner, face and numbers, subscribe, and its
- * videos (newest, popular, oldest), public playlists and about tab. The
+ * `/c/<handle>` (`?tab=` opens a tab other than the videos): the channel's banner, face and numbers, subscribe, and its
+ * videos (newest, popular, oldest), shorts (newest, most viewed), public
+ * playlists and about tab. The
  * owner edits it in the studio on the web.
  */
-export function ChannelScreen({ handle }: { handle: string }) {
+export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: string }) {
   const { t, i18n } = useTranslation("video");
+  const { t: tShorts } = useTranslation("shorts");
   const { width } = useWindowDimensions();
   const page = useChannelPage(handle);
   const channel = page.data?.channel;
   const summary = channel?.summary;
-  const [tab, setTab] = useState<Tab>("videos");
+  const [tab, setTab] = useState<Tab>(TABS.find((key) => key === initial) ?? "videos");
   const [sort, setSort] = useState<video.ChannelVideoSort>(ChannelVideoSort.NEWEST);
   const videos = useChannelVideos(handle, tab === "videos" ? summary?.id : undefined, sort);
   const playlists = useChannelPlaylists(handle, tab === "playlists" ? summary?.id : undefined);
+  const [shortSort, setShortSort] = useState<shorts.ChannelShortSort>(ChannelShortSort.LATEST);
+  const shortContext = { kind: "channel", key: handle } as const;
+  const channelShorts = useInfiniteQuery({
+    ...listQuery(shortContext, { sort: shortSort }),
+    enabled: tab === "shorts",
+  });
 
   if (page.isPending) return <Spinner />;
   if (!channel || !summary)
@@ -62,13 +85,24 @@ export function ChannelScreen({ handle }: { handle: string }) {
           kind: "video",
           video: entry,
         }))
-      : tab === "playlists"
-        ? (playlists.data?.pages.flatMap((p) => p.playlists) ?? []).map((entry) => ({
-            kind: "playlist",
-            playlist: entry,
-          }))
-        : [{ kind: "about" }];
-  const active = tab === "videos" ? videos : tab === "playlists" ? playlists : null;
+      : tab === "shorts"
+        ? chunk(
+            channelShorts.data?.pages.flatMap((p) => p.entries.map((entry) => entry.short)) ?? [],
+          ).map((row) => ({ kind: "shorts", shorts: row }))
+        : tab === "playlists"
+          ? (playlists.data?.pages.flatMap((p) => p.playlists) ?? []).map((entry) => ({
+              kind: "playlist",
+              playlist: entry,
+            }))
+          : [{ kind: "about" }];
+  const active =
+    tab === "videos"
+      ? videos
+      : tab === "shorts"
+        ? channelShorts
+        : tab === "playlists"
+          ? playlists
+          : null;
   const banner = imageUrl(channel.banner, width);
   const isOwner = channel.viewer?.isOwner ?? false;
 
@@ -82,7 +116,9 @@ export function ChannelScreen({ handle }: { handle: string }) {
             ? row.video.id
             : row.kind === "playlist"
               ? row.playlist.id
-              : `${index}`
+              : row.kind === "shorts"
+                ? (row.shorts[0]?.id ?? `${index}`)
+                : `${index}`
         }
         onEndReached={() => active?.hasNextPage && void active.fetchNextPage()}
         ListHeaderComponent={
@@ -135,28 +171,32 @@ export function ChannelScreen({ handle }: { handle: string }) {
                   testID="channel-tab"
                   value={tab}
                   onChange={setTab}
-                  items={TABS.map((key) => ({ value: key, label: t(`channel.tabs.${key}`) }))}
+                  items={TABS.map((key) => ({
+                    value: key,
+                    label: key === "shorts" ? tShorts("channel.tab") : t(`channel.tabs.${key}`),
+                  }))}
                 />
               }
             />
             {tab === "videos" ? (
-              <View className="flex-row gap-2 px-4">
-                {SORTS.map((entry) => (
-                  <Pressable
-                    key={entry.key}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: sort === entry.sort }}
-                    onPress={() => setSort(entry.sort)}
-                    className={`h-8 justify-center rounded-full px-3 ${sort === entry.sort ? "bg-ink" : "bg-surface-2"}`}
-                  >
-                    <Text
-                      className={`text-sm font-bold ${sort === entry.sort ? "text-bg" : "text-ink"}`}
-                    >
-                      {t(`channel.sort.${entry.key}`)}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
+              <SortChips
+                items={SORTS.map((entry) => ({
+                  value: entry.sort,
+                  label: t(`channel.sort.${entry.key}`),
+                }))}
+                value={sort}
+                onChange={setSort}
+              />
+            ) : tab === "shorts" ? (
+              <SortChips
+                items={SHORT_SORTS.map((entry) => ({
+                  value: entry.sort,
+                  label: tShorts(`channel.sort.${entry.key}`),
+                }))}
+                value={shortSort}
+                onChange={setShortSort}
+                end={isOwner ? <PostShort label={tShorts("channel.post")} /> : null}
+              />
             ) : null}
           </View>
         }
@@ -165,6 +205,12 @@ export function ChannelScreen({ handle }: { handle: string }) {
             <Spinner />
           ) : tab === "videos" ? (
             <EmptyState emoji="📼" title={t("channel.noVideos")} />
+          ) : tab === "shorts" ? (
+            <EmptyState
+              emoji="⚡"
+              title={tShorts(isOwner ? "channel.emptyOwn" : "channel.empty")}
+              body={isOwner ? tShorts("channel.emptyOwnBody") : undefined}
+            />
           ) : (
             <EmptyState emoji="📂" title={t("channel.noPlaylists")} />
           )
@@ -172,6 +218,16 @@ export function ChannelScreen({ handle }: { handle: string }) {
         renderItem={({ item }) =>
           item.kind === "video" ? (
             <VideoCard summary={item.video} source={TrafficSource.CHANNEL} />
+          ) : item.kind === "shorts" ? (
+            <View className="flex-row px-0.5">
+              {item.shorts.map((short) => (
+                <ShortTile
+                  key={short.id}
+                  short={short}
+                  onPress={() => watch(shortContext, short)}
+                />
+              ))}
+            </View>
           ) : item.kind === "playlist" ? (
             <PlaylistRow playlist={item.playlist} />
           ) : (
@@ -180,6 +236,61 @@ export function ChannelScreen({ handle }: { handle: string }) {
         }
       />
     </View>
+  );
+}
+
+/** The shorts in rows of tiles. */
+function chunk(list: shorts.Short[]): shorts.Short[][] {
+  const rows: shorts.Short[][] = [];
+  for (let at = 0; at < list.length; at += SHORTS_PER_ROW)
+    rows.push(list.slice(at, at + SHORTS_PER_ROW));
+  return rows;
+}
+
+/** A tab's order (新着, 人気…), as chips, and what goes at the row's end. */
+function SortChips<T extends number>({
+  items,
+  value,
+  onChange,
+  end,
+}: {
+  items: { value: T; label: string }[];
+  value: T;
+  onChange(value: T): void;
+  end?: ReactNode;
+}) {
+  return (
+    <View className="flex-row items-center gap-2 px-4">
+      {items.map((item) => (
+        <Pressable
+          key={item.value}
+          accessibilityRole="button"
+          accessibilityState={{ selected: value === item.value }}
+          onPress={() => onChange(item.value)}
+          className={`h-8 justify-center rounded-full px-3 ${value === item.value ? "bg-ink" : "bg-surface-2"}`}
+        >
+          <Text className={`text-sm font-bold ${value === item.value ? "text-bg" : "text-ink"}`}>
+            {item.label}
+          </Text>
+        </Pressable>
+      ))}
+      {end ? <View className="ml-auto">{end}</View> : null}
+    </View>
+  );
+}
+
+/** The owner's way to post a short from their channel's shorts. */
+function PostShort({ label }: { label: string }) {
+  const { colors } = useTheme();
+  return (
+    <Button
+      testID="channel-post-short"
+      size="sm"
+      icon={<Plus size={16} color={colors["on-brand"]} />}
+      onPress={() => router.push("/shorts/new")}
+    >
+      {label}
+    </Button>
   );
 }
 

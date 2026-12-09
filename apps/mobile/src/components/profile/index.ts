@@ -12,4 +12,5 @@ export {
   ProfileOwnerOnly,
   type ProfileTab,
   ProfileTabs,
+  useProfileEnd,
 } from "./profile-layout";

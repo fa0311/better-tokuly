@@ -1,6 +1,14 @@
 import { Image } from "expo-image";
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react-native";
-import { type ComponentType, type ReactNode, useState } from "react";
+import {
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -108,21 +116,56 @@ export interface ProfileHeaderProps {
   tabs?: ReactNode;
 }
 
+/** How close to the end of a profile's page its open tab reads on. */
+const END_PX = 600;
+
+/** The open tab's way to hear that the page is near its end (`useProfileEnd`). */
+const ProfileEnd = createContext<{ current: (() => void) | null } | null>(null);
+
+/**
+ * For a tab of `ProfileLayout`, whose page scrolls as a whole: `onEnd` runs as
+ * the page nears its end (`loadMore(query)`), as a list's `onEndReached` would.
+ */
+export function useProfileEnd(onEnd: () => void) {
+  const end = useContext(ProfileEnd);
+  const latest = useRef(onEnd);
+  latest.current = onEnd;
+  useEffect(() => {
+    if (!end) return;
+    const call = () => latest.current();
+    end.current = call;
+    return () => {
+      if (end.current === call) end.current = null;
+    };
+  }, [end]);
+}
+
 /** `ProfileHeader` on a page that scrolls, the open tab's page (`children`) under it. */
 export function ProfileLayout({
   children,
   testID,
   ...header
 }: ProfileHeaderProps & { children?: ReactNode; testID?: string }) {
+  const end = useRef<(() => void) | null>(null);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView
         testID={testID}
         contentContainerClassName="gap-4 pb-12"
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={200}
+        onScroll={(event) => {
+          const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+          if (contentOffset.y + layoutMeasurement.height >= contentSize.height - END_PX)
+            end.current?.();
+        }}
       >
         <ProfileHeader {...header} />
-        {children ? <View className="gap-4 px-4">{children}</View> : null}
+        {children ? (
+          <ProfileEnd.Provider value={end}>
+            <View className="gap-4 px-4">{children}</View>
+          </ProfileEnd.Provider>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
