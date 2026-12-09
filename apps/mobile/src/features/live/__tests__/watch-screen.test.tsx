@@ -1,3 +1,5 @@
+import { clone } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, live } from "@tokuly/api";
@@ -70,12 +72,13 @@ const line = (id: string, text: string, userId: string) =>
   });
 
 /** The API of one account: the stream, its chat, the people it blocked, and what it sent. */
-function account(name: string) {
+function account(name: string, stream = STREAM) {
   const sent: { name: string; text: string }[] = [];
   let beats = 0;
   const object = {
     service: () => ({
-      getStream: async () => ({ stream: STREAM }),
+      getStream: async () => ({ stream }),
+      listComments: async () => ({ comments: [], commentsEnabled: true, page: {} }),
       listChatMessages: async () => ({ messages: [line("m1", "こんばんは", "yui")] }),
       listBlockedUsers: async () => ({ users: [{ id: "troll" }] }),
       reportWatching: async () => {
@@ -130,6 +133,8 @@ describe("WatchLiveScreen", () => {
     expect(mockTopics).toContain("live:s1");
     // The viewer count follows the heartbeat.
     expect(await screen.findByText("4人が視聴中")).toBeOnTheScreen();
+    // On air the chat is the conversation: no comments yet.
+    expect(screen.queryByTestId("live-comments")).toBeNull();
 
     await push({ case: "chatMessage", value: line("m22", "わこつ！", "rin") });
     await push({ case: "chatMessage", value: line("m333", "あらし", "troll") });
@@ -148,6 +153,19 @@ describe("WatchLiveScreen", () => {
     });
     expect(a.sent).toEqual([{ name: "a", text: "はじめまして" }]);
     expect(await screen.findByText("はじめまして")).toBeOnTheScreen();
+  });
+
+  it("takes comments on the recording once the stream has ended", async () => {
+    const ended = clone(live.StreamSchema, STREAM);
+    ended.playback = undefined;
+    if (ended.summary) {
+      ended.summary.status = live.StreamStatus.ENDED;
+      ended.summary.startedAt = timestampFromMs(1000);
+    }
+    signIn(account("a", ended), "session-a");
+    await open();
+    await fireEvent.press(await screen.findByTestId("live-comments"));
+    expect(await screen.findByTestId("comments-sheet")).toBeOnTheScreen();
   });
 
   describe("the heartbeat", () => {

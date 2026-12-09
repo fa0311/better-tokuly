@@ -102,7 +102,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/watch/history` | `watch/history` | unchecked |
 | `/watch/playlists` | `watch/library` | unchecked |
 | `/c/$handle` | `c/[handle]` | unchecked |
-| `/playlist/$playlistId` | `playlist/[id]` | unchecked |
+| `/playlist/$playlistId` | `playlist/[id]` (with the comments of a shared custom playlist) | unchecked |
 | `/studio` | `studio/index` | partial |
 | `/studio/upload` | `studio/upload` | same |
 | `/studio/videos/$videoId` | web screen | missing |
@@ -119,7 +119,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/live` | `live/index` | partial |
 | `/live/$streamId` on air | `live/[id]` | partial |
 | `/live/$streamId` upcoming | `live/[id]` | same |
-| `/live/$streamId` ended | `live/[id]` | partial |
+| `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording) | partial |
 | `/live/gifts` | web screen | missing |
 | `/live/clips/new`, `/clip/$clipId` | web screen | missing |
 | `/studio/live/new` | `live/studio/new` | partial |
@@ -144,7 +144,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/wallet/earnings` | web screen | missing |
 | `/wallet/payouts/$payoutId` | web screen | missing |
 | `/stamps`, `stamps/browse` | `stamps/index` | partial |
-| `/stamps/$packId` | `stamps/[packId]` | partial |
+| `/stamps/$packId` | `stamps/[packId]` (with a published pack's comments) | partial |
 | `/stamps/library` | `stamps/library` | partial |
 | `/stamps/creator/$userId` | web screen | missing |
 | `/stamps/studio`, `stamps/studio/$packId` | web screen | missing |

@@ -24,6 +24,7 @@ import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import {
+  CommentAction,
   ContentActions,
   LikeAction,
   MoreAction,
@@ -532,6 +533,10 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
       </View>
       <ContentActions className="flex-nowrap">
         <StreamLike stream={stream} />
+        {/* Live chat while on air; afterwards the recording is commented on like any video. */}
+        {summary.status === StreamStatus.ENDED && summary.startedAt ? (
+          <CommentAction subject={subject} testID="live-comments" />
+        ) : null}
         <ShareAction
           subject={subject}
           title={summary.title}

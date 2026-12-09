@@ -211,10 +211,12 @@ export function StampGrid({
   stamps,
   onPress,
   header,
+  footer,
 }: {
   stamps: stamp.Stamp[];
   onPress?(stamp: common.StampRef): void;
   header?: ReactNode;
+  footer?: ReactNode;
 }) {
   const { width } = useWindowDimensions();
   const cell = Math.floor((width - 24) / COLUMNS);
@@ -225,6 +227,7 @@ export function StampGrid({
       keyExtractor={(item, index) => item.stampRef?.id ?? `${index}`}
       contentContainerClassName="px-3 py-2"
       ListHeaderComponent={header ? <View>{header}</View> : undefined}
+      ListFooterComponent={footer ? <View>{footer}</View> : undefined}
       renderItem={({ item }) => (
         <Pressable
           testID={`stamp-${item.stampRef!.id}`}
