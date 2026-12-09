@@ -64,7 +64,6 @@ export {
   type OwnSave,
   SaveAction,
   ShareAction,
-  type ShareWay,
 } from "./content-actions";
 export { EmojiPicker, type EmojiPickerProps } from "./emoji-picker";
 export type { LinkCardProps } from "./link-card";
@@ -80,7 +79,13 @@ export {
 export { ReactionEmoji, type ReactionEmojiProps } from "./reaction-emoji";
 export { ReportButton, ReportDialog, type ReportDialogProps } from "./report-dialog";
 export { ReportsList } from "./reports-list";
-export { useCopySubjectLink, useShareToChat } from "./sharing";
+export {
+  type ShareOptions,
+  type ShareWay,
+  useCopySubjectLink,
+  useShareEntries,
+  useShareToChat,
+} from "./sharing";
 export { GenericSubjectCard, registerSubjectCard, type SubjectCardProps } from "./subject-card";
 export { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";
 export { LinkCard, TextLinkCard } from "./text-link-card";

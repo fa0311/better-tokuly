@@ -117,6 +117,8 @@ export default {
       linkCopy: "Link copied",
       chat: "Sent in chat",
       external: "Other apps",
+      note: "Written in a note",
+      community: "Posted to a community",
       other: "Other",
     },
   },

@@ -31,4 +31,11 @@ export {
   withReactionChange,
   withViewerReaction,
 } from "./model";
+export {
+  SHARE_SURFACES,
+  SHARE_TARGET,
+  type ShareSurface,
+  shareSurfaces,
+  withSharedLink,
+} from "./share";
 export { SUBJECT_TYPE_EMOJI, type SubjectTypeKey, subjectTypeKey } from "./subjects";

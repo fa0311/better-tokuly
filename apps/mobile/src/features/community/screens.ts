@@ -21,5 +21,9 @@ export default [
     name: "new-community",
     options: () => ({ title: i18n.t("community:create.title"), presentation: "modal" }),
   },
+  {
+    name: "share-thread",
+    options: () => ({ title: i18n.t("community:shareTo.pick"), presentation: "modal" }),
+  },
   { name: "g/join/[code]", options: () => ({ title: i18n.t("community:invite.action") }) },
 ] satisfies ScreenEntry[];

@@ -685,3 +685,47 @@ test("the picker leaves out sensitive emoji where the owner does not take them",
   await picker.getByRole("searchbox").fill(spicy.name);
   await expect(picker.getByRole("button", { name: spicy.code })).toHaveCount(0);
 });
+
+test("a note is posted to a community from its share menu, as its card", async ({
+  page,
+  me,
+  request,
+}) => {
+  const text = `e2e コミュニティに投稿するノート ${tag()}`;
+  const { noteId } = await friendWithNote(request, me, text);
+  const name = `シェア部 ${tag()}`;
+  await rpc(
+    request,
+    "tokuly.community.v1.CommunityService/CreateCommunity",
+    {
+      name,
+      handle: `e2e_${tag()}`,
+      description: "ブラウザテスト用のコミュニティ",
+      category: "COMMUNITY_CATEGORY_CLUB",
+      visibility: "COMMUNITY_VISIBILITY_PUBLIC",
+      joinQuestions: [],
+    },
+    me,
+  );
+
+  await page.goto(`/notes/${noteId}`);
+  await card(page, text).getByRole("button", { name: "シェアする" }).click();
+  // A note is not offered into a note: that is a quote, which the note has itself.
+  await expect(page.getByRole("menuitem", { name: "ノートに書く" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "コミュニティに投稿" }).click();
+  await page
+    .getByRole("dialog", { name: "どのコミュニティに投稿する？" })
+    .getByRole("button", { name })
+    .click();
+
+  // The thread composer opens with the note's link; the person adds a title and posts.
+  const composer = page.getByRole("dialog", { name: "スレッドを立てる" });
+  await expect(composer.getByLabel("本文")).toHaveValue(new RegExp(`/notes/${noteId}$`));
+  await composer.getByLabel("タイトル").fill("このノートみて");
+  await composer.getByRole("button", { name: "投稿する" }).click();
+
+  // The thread draws the link as the note's card, and the note counts the share.
+  await expect(page).toHaveURL(/\/g\/e2e_[^/]+\/t\//);
+  await expect(page.getByTestId("link-card").filter({ hasText: text })).toBeVisible();
+  await expect.poll(async () => (await engagementOf(request, noteId, me)).shareCount).toBe("1");
+});

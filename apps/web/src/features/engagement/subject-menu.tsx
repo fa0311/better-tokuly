@@ -1,10 +1,10 @@
 import type { Subject } from "@tokuly/core/engagement";
-import { Flag, Link2, MessageCircle } from "lucide-react";
+import { Flag } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { MenuAction } from "#/components/ui/menu";
 import { useTranslation } from "#/lib/use-translation";
 import { ReportDialog } from "./report-dialog";
-import { useCopySubjectLink, useShareToChat } from "./sharing";
+import { useShareEntries } from "./sharing";
 
 export interface SubjectMenuOptions {
   /** What is being shared, for the "send in chat" sheet ("動画: 文化祭ダイジェスト"). */
@@ -31,24 +31,18 @@ export interface SubjectMenuOptions {
  *   <Menu trigger={…} actions={[...own, ...more.actions]} />
  *   {more.dialogs}
  *
- * `dialogs` must be rendered once next to the menu: it holds the "send in
- * chat" sheet and the report dialog the actions open.
+ * `dialogs` must be rendered once next to the menu: it holds the share
+ * sheets and the report dialog the actions open.
  */
 export function useSubjectMenu(
   subject: Subject,
   { title, label, share = true, report = true, path }: SubjectMenuOptions = {},
 ): { actions: MenuAction[]; dialogs: ReactNode } {
   const { t } = useTranslation("engagement");
-  const copyLink = useCopySubjectLink(subject, path);
-  const toChat = useShareToChat(subject, title, path);
+  const shared = useShareEntries(subject, { title, path });
   const [reporting, setReporting] = useState(false);
   const actions: MenuAction[] = [
-    ...(share
-      ? [
-          { label: t("share.chat"), icon: <MessageCircle />, onSelect: toChat.open },
-          { label: t("share.copy"), icon: <Link2 />, onSelect: () => void copyLink() },
-        ]
-      : []),
+    ...(share ? shared.actions : []),
     ...(report
       ? [{ label: t("report.action"), icon: <Flag />, onSelect: () => setReporting(true) }]
       : []),
@@ -57,7 +51,7 @@ export function useSubjectMenu(
     actions,
     dialogs: (
       <>
-        {toChat.sheet}
+        {share && shared.sheets}
         {report && (
           <ReportDialog
             subject={subject}

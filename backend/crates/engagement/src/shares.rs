@@ -175,6 +175,11 @@ mod tests {
     #[test]
     fn a_share_needs_a_known_target() {
         assert_eq!(requested_target(ShareTarget::SHARE_TARGET_CHAT.into()).unwrap(), ShareTarget::SHARE_TARGET_CHAT);
+        assert_eq!(requested_target(ShareTarget::SHARE_TARGET_NOTE.into()).unwrap(), ShareTarget::SHARE_TARGET_NOTE);
+        assert_eq!(
+            requested_target(ShareTarget::SHARE_TARGET_COMMUNITY.into()).unwrap(),
+            ShareTarget::SHARE_TARGET_COMMUNITY
+        );
         assert_eq!(
             requested_target(ShareTarget::SHARE_TARGET_UNSPECIFIED.into()).unwrap_err().reason,
             "SHARE_TARGET_INVALID"
