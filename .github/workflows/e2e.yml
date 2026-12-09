@@ -324,11 +324,14 @@ jobs:
         env:
           EXPO_PUBLIC_TOKULY_URL: ${{ env.SERVER }}
           EXPO_PUBLIC_TOUCH_LOG: "1"
-          GRADLE_OPTS: -Xmx3g -Dorg.gradle.workers.max=2
+          GRADLE_OPTS: -Dorg.gradle.workers.max=2
+          # The heap of the build itself (the Gradle daemon; GRADLE_OPTS only sizes the launcher). The
+          # template's 2 GB no longer fits R8 over the whole app.
+          GRADLE_JVMARGS: -Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g
         run: |
           pnpm exec expo prebuild --platform android --no-install
           cd android
-          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --build-cache
+          ./gradlew "$GRADLE_JVMARGS" assembleRelease -PreactNativeArchitectures=x86_64 --build-cache
           mkdir -p "$RUNNER_TEMP/apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/tokuly.apk"
 
