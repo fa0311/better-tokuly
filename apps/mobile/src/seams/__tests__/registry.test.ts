@@ -29,7 +29,15 @@ describe("the seam registries", () => {
       "web",
     ]);
     expect(areasOf("tabs")).toEqual(["chat", "map", "notes", "profile", "shorts"]);
-    expect(areasOf("profile")).toEqual(["ask", "footprints", "friends", "notes", "plans", "quest"]);
+    expect(areasOf("profile")).toEqual([
+      "ask",
+      "footprints",
+      "friends",
+      "notes",
+      "plans",
+      "quest",
+      "shorts",
+    ]);
   });
 
   it("stop the build for a seam file they would leave out", () => {

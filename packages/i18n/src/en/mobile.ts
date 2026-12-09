@@ -258,7 +258,6 @@ export default {
     defaultAudience: "Your usual audience",
     leaveTitle: "What about this note?",
     keepWriting: "Keep writing",
-    seeAll: "See all notes",
   },
   spaces: {
     stageEmpty: "Nobody is on stage yet. Waiting for the host to come back…",

@@ -24,10 +24,43 @@ type Entry = notes.TimelineEntry & { note: notes.Note };
 /** Hints closer together than this lead to one look, not several. */
 const LOOK_GAP_MS = 2500;
 
-type Row = { kind: "pinned"; note: notes.Note } | { kind: "entry"; entry: Entry };
+export type TimelineRow = { kind: "pinned"; note: notes.Note } | { kind: "entry"; entry: Entry };
+type Row = TimelineRow;
 
-const rowKey = (row: Row) =>
+export const rowKey = (row: Row) =>
   row.kind === "pinned" ? `pinned:${row.note.id}` : entryKey(row.entry);
+
+/**
+ * The rows of a timeline's pages: the pinned notes first, then the entries. A note shows once:
+ * not again under its pinned copy, nor when a later page repeats it (notes posted meanwhile push
+ * rows down a page), and never once deleted.
+ */
+export function timelineRows(
+  pages: readonly { pinnedNotes?: notes.Note[]; entries: notes.TimelineEntry[] }[],
+  deleted: ReadonlySet<string>,
+): Row[] {
+  const pinned = (pages[0]?.pinnedNotes ?? []).filter((note) => !deleted.has(note.id));
+  const shown = new Set(pinned.map((note) => note.id));
+  const entries = pages
+    .flatMap((page) => page.entries)
+    .filter((entry): entry is Entry => {
+      const id = entry.note?.id;
+      if (!id || shown.has(id) || deleted.has(id)) return false;
+      shown.add(id);
+      return true;
+    });
+  return [
+    ...pinned.map((note): Row => ({ kind: "pinned", note })),
+    ...entries.map((entry): Row => ({ kind: "entry", entry })),
+  ];
+}
+
+/** One row of a timeline: a pinned note, a note from another server, or a note (maybe renoted). */
+export function TimelineRowView({ row }: { row: Row }) {
+  if (row.kind === "pinned") return <NoteCard note={row.note} pinned />;
+  if (row.entry.note.remote) return <RemoteNoteCard note={row.entry.note} />;
+  return <NoteCard note={row.entry.note} renote={row.entry.renote} />;
+}
 
 export interface TimelineProps {
   source: TimelineSource;
@@ -154,23 +187,9 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
     }
   };
 
-  // A note shows once: not again under its pinned copy, nor when a later page repeats it (notes
-  // posted meanwhile push rows down a page).
   const pages = timeline.data?.pages ?? [];
-  const pinned = (pages[0]?.pinnedNotes ?? []).filter((note) => !deleted.has(note.id));
-  const shown = new Set(pinned.map((note) => note.id));
-  const entries = pages
-    .flatMap((page) => page.entries)
-    .filter((entry): entry is Entry => {
-      const id = entry.note?.id;
-      if (!id || shown.has(id) || deleted.has(id)) return false;
-      shown.add(id);
-      return true;
-    });
-  const rows: Row[] = [
-    ...pinned.map((note): Row => ({ kind: "pinned", note })),
-    ...entries.map((entry): Row => ({ kind: "entry", entry })),
-  ];
+  const rows = timelineRows(pages, deleted);
+  const entries = rows.flatMap((row) => (row.kind === "entry" ? [row.entry] : []));
   const newestEntry = entries[0];
   const newestEntryKey = newestEntry ? entryKey(newestEntry) : undefined;
   const previousNewestEntry = useRef<string | undefined>(undefined);
@@ -210,15 +229,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
         ref={list}
         data={rows}
         keyExtractor={rowKey}
-        renderItem={({ item }) =>
-          item.kind === "pinned" ? (
-            <NoteCard note={item.note} pinned />
-          ) : item.entry.note.remote ? (
-            <RemoteNoteCard note={item.entry.note} />
-          ) : (
-            <NoteCard note={item.entry.note} renote={item.entry.renote} />
-          )
-        }
+        renderItem={({ item }) => <TimelineRowView row={item} />}
         ListHeaderComponent={header}
         ListEmptyComponent={<EmptyState {...empty} />}
         ListFooterComponent={timeline.isFetchingNextPage ? <Spinner /> : null}

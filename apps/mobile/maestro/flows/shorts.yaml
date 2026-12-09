@@ -122,3 +122,22 @@ env:
     commands:
       - runFlow: ../subflows/next-short.yaml
 - assertVisible: { id: "short-repeat" }
+
+# The creator's profile has a ショート tab with the whole list; ぜんぶ見る leads to the
+# channel's own ショート tab.
+- openLink: "tokuly://u/${output.creator}"
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: profile-tabs-shorts }
+- extendedWaitUntil:
+    visible: { id: "profile-shorts" }
+    timeout: 15000
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: profile-shorts-all }
+- extendedWaitUntil:
+    visible: { id: "channel-screen" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: { id: "short-tile-.*" }
+    timeout: 15000

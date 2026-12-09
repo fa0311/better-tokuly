@@ -60,7 +60,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/chat/calls` | `chat/calls` | unchecked |
 | `/friends` (friends, requests) | `friends` | partial |
 | `/friends/follow-requests` | — | missing |
-| `/u/$handle` | `u/[handle]` (the counts open their lists; フォローされています and the known followers, as on the web) | partial |
+| `/u/$handle` | `u/[handle]` (the counts open their lists; フォローされています and the known followers, as on the web; the tabs ノート, 返信, メディア, ショート, いいね and lists are whole lists read on as the page scrolls; no ログ tab yet) | partial |
 | `/u/$handle/followers`, `/following`, `/mutuals`, `/known-followers` | `u/[handle]/follows` (the four lists in one swipeable rail) | same |
 | `/notifications` (all, unread; read and delete by swipe) | `notifications`, behind the bell | partial |
 | `/notifications/settings` | `settings/notifications` | same |
@@ -166,7 +166,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/shorts/tags` | — | missing |
 | `/shorts/tags/$tag` | `shorts/tag/[tag]` | partial |
 | `/sound/$soundId` | `shorts/sound/[id]` | partial |
-| a creator's shorts (profile, channel tab) | — | missing |
+| a creator's shorts (profile, channel tab) | the profile's ショート tab (the whole list, ぜんぶ見る to the channel) and the channel's ショート tab (新着, 人気; 投稿する for the owner) | same |
 | `/stories/$storyId` | `stories/[userId]` | partial |
 | the story viewer | `stories/[userId]` | partial |
 | the story composer | `stories/new` | partial |

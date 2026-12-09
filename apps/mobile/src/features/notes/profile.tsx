@@ -1,75 +1,102 @@
 import { notes } from "@tokuly/api";
-import { router } from "expo-router";
+import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
-import { Spinner } from "#/components/page";
+import { View } from "react-native";
+import { LoadMore, loadMore } from "#/components/load-more";
+import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { useProfileEnd } from "#/components/profile";
+import { errorMessage } from "#/lib/errors";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useDeletedNotes, useTimeline } from "./data";
 import { AddToListSheet, ProfileLists } from "./lists/profile-lists";
-import { NoteCard } from "./note-card";
+import { rowKey, TimelineRowView, timelineRows } from "./timeline";
 
-/** How many of a person's notes the profile shows before "see all". */
-const SHOWN = 3;
+type ProfileNotesTab = "notes" | "replies" | "media" | "likes";
 
-/** The newest of a person's notes (pinned ones first), and the way to all of them: the ノート tab. */
-function ProfileNotes({ user, isSelf }: ProfileSectionProps) {
+const FILTERS: Record<ProfileNotesTab, notes.UserTimelineFilter> = {
+  notes: notes.UserTimelineFilter.NOTES,
+  replies: notes.UserTimelineFilter.WITH_REPLIES,
+  media: notes.UserTimelineFilter.MEDIA,
+  likes: notes.UserTimelineFilter.LIKES,
+};
+const EMPTY_EMOJI: Record<ProfileNotesTab, string> = {
+  notes: "📝",
+  replies: "📝",
+  media: "🖼️",
+  likes: "💗",
+};
+
+/**
+ * One notes tab of a profile, as the web's: the pinned notes and the person's
+ * notes, replies, media or likes, as far as the viewer may see them, read on
+ * as the profile's page nears its end.
+ */
+function ProfileNotes({
+  userId,
+  isSelf,
+  tab,
+}: {
+  userId: string;
+  isSelf: boolean;
+  tab: ProfileNotesTab;
+}) {
   const { t } = useTranslation("notes");
-  const { t: tm } = useTranslation("mobile");
-  const timeline = useTimeline({
-    kind: "user",
-    userId: user.id,
-    filter: notes.UserTimelineFilter.NOTES,
-  });
+  const timeline = useTimeline({ kind: "user", userId, filter: FILTERS[tab] });
   const deleted = useDeletedNotes();
-  const first = timeline.data?.pages[0];
-  const pinned = (first?.pinnedNotes ?? []).filter((note) => !deleted.has(note.id));
-  const latest = (first?.entries ?? []).filter(
-    (entry) => entry.note && !deleted.has(entry.note.id),
-  );
-  const shown = [
-    ...pinned.map((note) => ({ key: `pinned:${note.id}`, note, pinned: true, renote: undefined })),
-    ...latest.map((entry) => ({
-      key: entry.note!.id,
-      note: entry.note!,
-      pinned: false,
-      renote: entry.renote,
-    })),
-  ].slice(0, SHOWN);
+  useProfileEnd(() => loadMore(timeline));
   if (timeline.isPending) return <Spinner />;
-  if (timeline.isError) return null;
+  if (timeline.isError)
+    return <ErrorNote>{errorMessage(timeline.error, { namespace: "notes" })}</ErrorNote>;
+  const rows = timelineRows(timeline.data.pages, deleted);
+  if (rows.length === 0)
+    return (
+      <EmptyState
+        emoji={EMPTY_EMOJI[tab]}
+        title={t(`profile.empty.${tab}.${isSelf ? "self" : "other"}`)}
+      />
+    );
   return (
-    <View className="overflow-hidden rounded-card bg-surface">
-      {shown.length === 0 ? (
-        <Text className="px-4 py-4 text-center text-sm text-ink-soft">
-          {t(`profile.empty.notes.${isSelf ? "self" : "other"}`)}
-        </Text>
-      ) : (
-        <View testID="profile-notes">
-          {shown.map((row) => (
-            <NoteCard key={row.key} note={row.note} pinned={row.pinned} renote={row.renote} />
-          ))}
-        </View>
-      )}
-      <Pressable
-        testID="profile-notes-all"
-        accessibilityRole="button"
-        onPress={() => router.push(`/notes/user/${user.id}`)}
-        className="px-4 py-3 active:bg-surface-2"
-      >
-        <Text className="text-center font-black text-brand">{tm("notes.seeAll")}</Text>
-      </Pressable>
+    <View testID={`profile-notes-${tab}`} className="-mx-4">
+      {rows.map((row) => (
+        <TimelineRowView key={rowKey(row)} row={row} />
+      ))}
+      <LoadMore query={timeline} />
     </View>
   );
 }
 
+const NotesTab = ({ user, isSelf }: ProfileSectionProps) => (
+  <ProfileNotes key="notes" userId={user.id} isSelf={isSelf} tab="notes" />
+);
+const RepliesTab = ({ user, isSelf }: ProfileSectionProps) => (
+  <ProfileNotes key="replies" userId={user.id} isSelf={isSelf} tab="replies" />
+);
+const MediaTab = ({ user, isSelf }: ProfileSectionProps) => (
+  <ProfileNotes key="media" userId={user.id} isSelf={isSelf} tab="media" />
+);
+const LikesTab = ({ user, isSelf }: ProfileSectionProps) => (
+  <ProfileNotes key="likes" userId={user.id} isSelf={isSelf} tab="likes" />
+);
+
+/** A notes tab of the profile, for one of the person's timelines. */
+const notesTab = (
+  tab: ProfileNotesTab,
+  order: number,
+  Component: ComponentType<ProfileSectionProps>,
+): ProfileSection => ({
+  id: tab === "notes" ? "notes" : `notes-${tab}`,
+  slot: "tab",
+  order,
+  label: `notes:profile.tabs.${tab}`,
+  Component,
+});
+
+/** The person's notes as the profile's first tabs (ノート, 返信, メディア, いいね), their public lists, and "add to list". */
 export default [
-  {
-    id: "notes",
-    slot: "tab",
-    order: 10,
-    label: "notes:profile.tabs.notes",
-    Component: ProfileNotes,
-  },
+  notesTab("notes", 10, NotesTab),
+  notesTab("replies", 20, RepliesTab),
+  notesTab("media", 30, MediaTab),
+  notesTab("likes", 50, LikesTab),
   {
     id: "notes-lists",
     slot: "tab",
