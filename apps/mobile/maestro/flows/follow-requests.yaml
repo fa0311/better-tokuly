@@ -1,0 +1,25 @@
+appId: app.tokuly.mobile
+name: Approve a follow request to a locked account
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/follow-requests.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# Where the follow-request notification leads.
+- openLink: "tokuly://friends/follow-requests"
+- extendedWaitUntil:
+    visible: { id: "${'follow-request-' + output.fan}" }
+    timeout: 15000
+- takeScreenshot: follow-requests
+- tapOn: { id: "${'follow-approve-' + output.fan}" }
+- extendedWaitUntil:
+    notVisible: { id: "${'follow-request-' + output.fan}" }
+    timeout: 10000
+- assertVisible: "(届いているフォローリクエストはないよ|No follow requests waiting)"

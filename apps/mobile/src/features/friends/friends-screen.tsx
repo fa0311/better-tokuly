@@ -10,16 +10,20 @@ import { EmptyState, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
+import { FollowRequests, useFollowRequestCount } from "./follow-requests";
 import { RequestActions } from "./requests";
 
 type Tab = "friends" | "requests";
 
-/** Friends and the requests waiting on either side, with a way to add more. */
+/**
+ * Friends and the requests waiting on either side (friend and follow
+ * requests, as on the web), with a way to add more.
+ */
 export function FriendsScreen() {
   const { t } = useTranslation("friends");
   const [tab, setTab] = useState<Tab>("friends");
   const incoming = useIncomingRequests();
-  const waiting = incoming.data?.requests.length ?? 0;
+  const waiting = (incoming.data?.requests.length ?? 0) + useFollowRequestCount();
   return (
     <View className="flex-1 bg-bg" testID="friends-screen">
       <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
@@ -107,6 +111,12 @@ function RequestLists() {
   return (
     <FlashList
       data={rows}
+      ListFooterComponent={
+        <View className="mt-5 border-t-2 border-line pt-3">
+          <Text className="px-4 text-base font-black text-ink">{t("requests.followTitle")}</Text>
+          <FollowRequests />
+        </View>
+      }
       keyExtractor={(row) => `${row.kind}-${row.id}`}
       getItemType={(row) => row.kind}
       renderItem={({ item }) => {
