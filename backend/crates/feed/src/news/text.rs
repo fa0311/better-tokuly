@@ -111,14 +111,6 @@ pub fn html_to_text(input: &str) -> String {
     collapse(&text)
 }
 
-/// At most `max` characters, cut at a character boundary with an ellipsis.
-pub fn truncate(text: &str, max: usize) -> String {
-    match text.char_indices().nth(max) {
-        Some((cut, _)) => format!("{}…", text[..cut].trim_end()),
-        None => text.to_owned(),
-    }
-}
-
 /// The first `<img src>` of a piece of markup, as written. The whole body is
 /// read (a tokenizer, no tree: linear whatever the nesting), template
 /// contents left out.
@@ -228,14 +220,6 @@ mod tests {
     fn white_space_and_control_characters_are_normalized() {
         assert_eq!(html_to_text("  a\n\n b\t\tc\u{0007}d\u{3000}e\u{a0}f "), "a b c d e f");
         assert_eq!(collapse("\u{0000}x\r\ny"), "x y");
-    }
-
-    #[test]
-    fn truncation_respects_characters() {
-        assert_eq!(truncate("こんにちは世界", 5), "こんにちは…");
-        assert_eq!(truncate("short", 10), "short");
-        assert_eq!(truncate("word then cut", 5), "word…");
-        assert_eq!(truncate("", 3), "");
     }
 
     #[test]

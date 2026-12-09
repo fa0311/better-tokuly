@@ -7,11 +7,11 @@
 //! categories. Nothing beyond the feed document is ever fetched.
 use chrono::Duration;
 use feed_rs::model::{Entry, Feed as ParsedDocument, Link};
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, text::shorten};
 use url::Url;
 
 use super::{
-    text::{collapse, first_image, html_to_text, truncate},
+    text::{collapse, first_image, html_to_text},
     thumbnails::item_thumbnails,
 };
 
@@ -91,7 +91,7 @@ fn convert(document: ParsedDocument, thumbnails: Vec<Option<String>>, document_u
         })
         .unwrap_or_default();
     let info = FeedInfo {
-        title: truncate(&document.title.as_ref().map(|title| html_to_text(&title.content)).unwrap_or_default(), 100),
+        title: shorten(&document.title.as_ref().map(|title| html_to_text(&title.content)).unwrap_or_default(), 100),
         site_url: site.as_ref().map(|url| url.to_string()).unwrap_or_default(),
         favicon_url: favicon,
     };
@@ -141,7 +141,7 @@ fn web_url(raw: &str, base: &Url) -> Option<Url> {
 
 fn convert_entry(entry: Entry, thumbnail: Option<&str>, base: &Url, now: Time) -> Option<ParsedArticle> {
     let link = article_link(&entry.links, base)?;
-    let title = truncate(&html_to_text(&entry.title.as_ref()?.content), MAX_TITLE_CHARS);
+    let title = shorten(&html_to_text(&entry.title.as_ref()?.content), MAX_TITLE_CHARS);
     if title.is_empty() {
         return None;
     }
@@ -149,7 +149,7 @@ fn convert_entry(entry: Entry, thumbnail: Option<&str>, base: &Url, now: Time) -
         entry.summary.as_ref().map(|summary| summary.content.as_str()).filter(|text| !text.trim().is_empty());
     let content_html =
         entry.content.as_ref().and_then(|content| content.body.as_deref()).filter(|text| !text.trim().is_empty());
-    let summary = truncate(&html_to_text(summary_html.or(content_html).unwrap_or_default()), MAX_SUMMARY_CHARS);
+    let summary = shorten(&html_to_text(summary_html.or(content_html).unwrap_or_default()), MAX_SUMMARY_CHARS);
     let image_url =
         entry_image(&entry, thumbnail, content_html.or(summary_html), base).map(String::from).unwrap_or_default();
     let categories = entry
@@ -448,8 +448,8 @@ mod tests {
         let feed = parse(&format!(r#"<rss version="2.0"><channel><title>Big</title>{items}</channel></rss>"#));
         assert_eq!(feed.articles.len(), MAX_ENTRIES);
         let article = &feed.articles[0];
-        assert_eq!(article.title.chars().count(), MAX_TITLE_CHARS + 1);
-        assert!(article.summary.chars().count() <= MAX_SUMMARY_CHARS + 1 && article.summary.ends_with('…'));
+        assert_eq!(article.title.chars().count(), MAX_TITLE_CHARS);
+        assert!(article.summary.chars().count() <= MAX_SUMMARY_CHARS && article.summary.ends_with('…'));
     }
 
     #[test]

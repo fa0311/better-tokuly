@@ -5,7 +5,10 @@
 //! (and their lifting) are announced by email instead of a notification.
 use askama::Template;
 use chrono::{DateTime, Utc};
-use tokuly_core::outbound::{Localized, NotificationRequest};
+use tokuly_core::{
+    outbound::{Localized, NotificationRequest},
+    text::shorten,
+};
 use uuid::Uuid;
 
 pub(crate) const KIND_WARNING: &str = "system.warning";
@@ -21,16 +24,6 @@ const INBOX_PATH: &str = "/notifications";
 
 /// Longest content title quoted inside a notification.
 const QUOTED_TITLE_CHARS: usize = 40;
-
-/// Shortens `text` to `max` characters, marking the cut with an ellipsis.
-pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        return text.to_owned();
-    }
-    let mut cut: String = text.chars().take(max.saturating_sub(1)).collect();
-    cut.push('…');
-    cut
-}
 
 /// "You were warned" — inbox and push.
 pub(crate) fn warning(user_id: Uuid, reason: &str) -> NotificationRequest {
@@ -49,7 +42,7 @@ pub(crate) fn warning(user_id: Uuid, reason: &str) -> NotificationRequest {
 /// "Your content was taken down" — inbox and push. `title` is the content's
 /// title or excerpt and may be empty.
 pub(crate) fn content_removed(user_id: Uuid, subject: (i32, Uuid), title: &str, reason: &str) -> NotificationRequest {
-    let quoted = truncate_chars(title.trim(), QUOTED_TITLE_CHARS);
+    let quoted = shorten(title.trim(), QUOTED_TITLE_CHARS);
     let body = if quoted.is_empty() {
         Localized::new(
             format!("あなたの投稿はコミュニティルールに違反していたため削除されました。理由: {reason}"),
@@ -225,13 +218,6 @@ mod tests {
     use tokuly_proto::common::SubjectType;
 
     use super::*;
-
-    #[test]
-    fn truncation_counts_characters_and_marks_the_cut() {
-        assert_eq!(truncate_chars("短い", 5), "短い");
-        assert_eq!(truncate_chars("あいうえおかきくけこ", 5), "あいうえ…");
-        assert_eq!(truncate_chars("abcdef", 6), "abcdef");
-    }
 
     #[test]
     fn warning_goes_to_inbox_and_push_with_the_reason() {

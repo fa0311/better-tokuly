@@ -5,9 +5,10 @@
 //! well-formed kind, a title in both languages, an in-app path, bounded
 //! sizes); [`sanitize`] establishes them in one place.
 use sha2::{Digest as _, Sha256};
-use tokuly_core::outbound::{Localized, NotificationRequest};
-
-use crate::push::truncate_chars;
+use tokuly_core::{
+    outbound::{Localized, NotificationRequest},
+    text::shorten,
+};
 
 const MAX_KIND_LEN: usize = 64;
 const MAX_TITLE_CHARS: usize = 200;
@@ -75,8 +76,8 @@ fn is_app_path(path: &str) -> bool {
 /// Trims and bounds both languages, filling a missing one from the other so
 /// no reader ever sees an empty text when the other language has one.
 fn clean_text(text: &Localized, max_chars: usize) -> Localized {
-    let ja = truncate_chars(text.ja.trim(), max_chars);
-    let en = truncate_chars(text.en.trim(), max_chars);
+    let ja = shorten(text.ja.trim(), max_chars);
+    let en = shorten(text.en.trim(), max_chars);
     match (ja.is_empty(), en.is_empty()) {
         (true, false) => Localized::same(en),
         (false, true) => Localized::same(ja),

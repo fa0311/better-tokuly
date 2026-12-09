@@ -7,7 +7,7 @@
 //! hours, mutes) and about retries lives in `delivery.rs`, not here.
 use async_trait::async_trait;
 use sha2::{Digest as _, Sha256};
-use tokuly_core::{egress, keys::b64url, outbound::CallSignal, prelude::*};
+use tokuly_core::{egress, keys::b64url, outbound::CallSignal, prelude::*, text::shorten};
 use tokuly_proto::notify::PushChannelKind;
 
 pub mod apns;
@@ -210,7 +210,7 @@ impl Trim {
     }
 
     pub fn title(self, title: &str) -> String {
-        truncate_chars(title, if self.0 < Self::LAST_LEVEL { 120 } else { 60 })
+        shorten(title, if self.0 < Self::LAST_LEVEL { 120 } else { 60 })
     }
 
     pub fn body(self, body: &str) -> String {
@@ -219,7 +219,7 @@ impl Trim {
             3 => 150,
             _ => 60,
         };
-        truncate_chars(body, max_chars)
+        shorten(body, max_chars)
     }
 }
 
@@ -247,17 +247,6 @@ fn fitted(max_bytes: usize, build: impl Fn(Trim) -> serde_json::Value) -> (serde
         }
     }
     fitted
-}
-
-/// Shortens `text` to at most `max_chars` characters, ending with an ellipsis
-/// when something was cut.
-pub fn truncate_chars(text: &str, max_chars: usize) -> String {
-    if text.chars().count() <= max_chars {
-        return text.to_owned();
-    }
-    let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
-    out.push('…');
-    out
 }
 
 #[cfg(test)]
@@ -293,12 +282,5 @@ mod tests {
         assert_ne!(id, collapse_id("chat:other"));
         assert_eq!(id.len(), 32);
         assert!(id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
-    }
-
-    #[test]
-    fn truncation_counts_characters_not_bytes() {
-        assert_eq!(truncate_chars("こんにちは", 5), "こんにちは");
-        assert_eq!(truncate_chars("こんにちは", 3), "こん…");
-        assert_eq!(truncate_chars("", 3), "");
     }
 }

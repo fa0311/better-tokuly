@@ -16,12 +16,12 @@ use sad_web_push::{
     ContentEncoding, SubscriptionInfo, Urgency, VapidSignature, WebPushError, WebPushMessageBuilder, request_builder,
 };
 use serde_json::json;
-use tokuly_core::{egress, keys::b64url};
+use tokuly_core::{egress, keys::b64url, text::shorten};
 use tokuly_proto::notify::PushChannelKind;
 
 use super::{
     PushChannel, PushMessage, PushOutcome, PushTarget, Trim, collapse_id, fit_json, network_failure, read_response,
-    truncate_chars, vapid::Vapid,
+    vapid::Vapid,
 };
 use crate::config::NotifyConfig;
 
@@ -212,7 +212,7 @@ pub fn push_request<T: From<Vec<u8>> + From<&'static str>>(
 
 /// What a push service's answer means (RFC 8030 section 5 and vendor docs).
 pub fn classify(status: u16, detail: &str) -> PushOutcome {
-    let describe = || format!("push service answered {status}: {}", truncate_chars(detail.trim(), 200));
+    let describe = || format!("push service answered {status}: {}", shorten(detail.trim(), 200));
     match status {
         200..=299 => PushOutcome::Delivered,
         // The subscription expired or the user unsubscribed.

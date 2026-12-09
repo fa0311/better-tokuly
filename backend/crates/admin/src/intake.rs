@@ -1,8 +1,8 @@
 //! Report intake: turns `engagement.report.created` events into the
 //! moderation queue.
-use tokuly_core::{events::Event, prelude::*};
+use tokuly_core::{events::Event, prelude::*, text::shorten};
 
-use crate::{Admin, cases::normalize_category, events::ReportCreated, notices::truncate_chars};
+use crate::{Admin, cases::normalize_category, events::ReportCreated};
 
 /// Stored lengths are bounded here because the payload comes from another
 /// domain whose own limits may change.
@@ -18,9 +18,9 @@ impl Admin {
     pub(crate) async fn on_report_created(&self, event: &Event) -> AppResult<()> {
         let report: ReportCreated = event.data()?;
         let category = normalize_category(&report.category);
-        let title = truncate_chars(report.subject_title.trim(), SUBJECT_TITLE_MAX_CHARS);
-        let path = truncate_chars(report.subject_path.trim(), SUBJECT_PATH_MAX_CHARS);
-        let content = truncate_chars(report.reported_content.trim(), REPORTED_CONTENT_MAX_CHARS);
+        let title = shorten(report.subject_title.trim(), SUBJECT_TITLE_MAX_CHARS);
+        let path = shorten(report.subject_path.trim(), SUBJECT_PATH_MAX_CHARS);
+        let content = shorten(report.reported_content.trim(), REPORTED_CONTENT_MAX_CHARS);
 
         // Content that hides its author is reported without an owner; whoever
         // keeps it says who answers for it. Asked before the transaction, so
@@ -78,7 +78,7 @@ impl Admin {
         .bind(case_id)
         .bind(report.reporter_id)
         .bind(category)
-        .bind(truncate_chars(report.text.trim(), REPORT_TEXT_MAX_CHARS))
+        .bind(shorten(report.text.trim(), REPORT_TEXT_MAX_CHARS))
         .bind(event.occurred_at)
         .execute(&mut *tx)
         .await?;
