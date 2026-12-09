@@ -9,6 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { ErrorNote } from "#/components/page";
+import { DarkStage } from "#/components/stage";
 import i18n from "#/lib/i18n";
 import { trimFile } from "#/platform/trim";
 import type { LocalMedia } from "./posts";
@@ -103,62 +104,64 @@ export function TrimScreen({
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-black" testID="trim-screen">
-      <View className="gap-1 px-4 pt-2">
-        <Text className="text-lg font-black text-white">{t("media.trimTitle")}</Text>
-        <Text className="text-sm text-white/70">
-          {t("media.trimLead", { limit: durationLimit(i18n, maxSeconds) })}
-        </Text>
-      </View>
-      <View className="flex-1 py-3">
-        <View pointerEvents="none" style={{ flex: 1 }}>
-          <VideoView
-            player={player}
-            style={{ flex: 1 }}
-            contentFit="contain"
-            nativeControls={false}
-          />
+    <DarkStage testID="trim-screen">
+      <SafeAreaView className="flex-1">
+        <View className="gap-1 px-4 pt-2">
+          <Text className="text-lg font-black text-white">{t("media.trimTitle")}</Text>
+          <Text className="text-sm text-white/70">
+            {t("media.trimLead", { limit: durationLimit(i18n, maxSeconds) })}
+          </Text>
         </View>
-      </View>
-      <View className="gap-3 px-4 pb-4">
-        <Text testID="trim-range" className="text-center font-bold text-white">
-          {t("media.trimRange", {
-            from: clock(start),
-            to: clock(start + length),
-            length: clock(length),
-          })}
-        </Text>
-        <View
-          testID="trim-track"
-          className="h-14 justify-center rounded-xl bg-white/15"
-          onLayout={(event) => setTrack(event.nativeEvent.layout.width)}
-        >
-          <GestureDetector gesture={pan}>
-            <View
-              testID="trim-window"
-              accessibilityRole="adjustable"
-              accessibilityLabel={t("media.trimWindow")}
-              accessibilityValue={{ text: `${clock(start)} – ${clock(start + length)}` }}
-              accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-              onAccessibilityAction={(event) =>
-                nudge(event.nativeEvent.actionName === "increment" ? 1 : -1)
-              }
-              className="absolute h-14 rounded-xl border-4 border-sun bg-sun/25"
-              style={{ left: track * (start / duration), width: windowWidth }}
+        <View className="flex-1 py-3">
+          <View pointerEvents="none" style={{ flex: 1 }}>
+            <VideoView
+              player={player}
+              style={{ flex: 1 }}
+              contentFit="contain"
+              nativeControls={false}
             />
-          </GestureDetector>
+          </View>
         </View>
-        {failed && <ErrorNote>{t("media.trimFailed")}</ErrorNote>}
-        <View className="flex-row justify-end gap-3">
-          <Button variant="ghost" disabled={busy} onPress={onCancel}>
-            {t("media.trimCancel")}
-          </Button>
-          <Button testID="trim-done" loading={busy} onPress={() => void done()}>
-            {t("media.trimDone")}
-          </Button>
+        <View className="gap-3 px-4 pb-4">
+          <Text testID="trim-range" className="text-center font-bold text-white">
+            {t("media.trimRange", {
+              from: clock(start),
+              to: clock(start + length),
+              length: clock(length),
+            })}
+          </Text>
+          <View
+            testID="trim-track"
+            className="h-14 justify-center rounded-xl bg-white/15"
+            onLayout={(event) => setTrack(event.nativeEvent.layout.width)}
+          >
+            <GestureDetector gesture={pan}>
+              <View
+                testID="trim-window"
+                accessibilityRole="adjustable"
+                accessibilityLabel={t("media.trimWindow")}
+                accessibilityValue={{ text: `${clock(start)} – ${clock(start + length)}` }}
+                accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+                onAccessibilityAction={(event) =>
+                  nudge(event.nativeEvent.actionName === "increment" ? 1 : -1)
+                }
+                className="absolute h-14 rounded-xl border-4 border-sun bg-sun/25"
+                style={{ left: track * (start / duration), width: windowWidth }}
+              />
+            </GestureDetector>
+          </View>
+          {failed && <ErrorNote>{t("media.trimFailed")}</ErrorNote>}
+          <View className="flex-row justify-end gap-3">
+            <Button variant="ghost" disabled={busy} onPress={onCancel}>
+              {t("media.trimCancel")}
+            </Button>
+            <Button testID="trim-done" loading={busy} onPress={() => void done()}>
+              {t("media.trimDone")}
+            </Button>
+          </View>
         </View>
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </DarkStage>
   );
 }
 

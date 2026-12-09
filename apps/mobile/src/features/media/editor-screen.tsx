@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { DarkStage } from "#/components/stage";
 import type { LocalMedia } from "./posts";
 import { centerCrop } from "./rules";
 
@@ -91,84 +92,91 @@ export function PictureEditor({
   const shown = untouched ? picture : preview?.key === key ? preview.media : null;
 
   return (
-    <SafeAreaView className="flex-1 bg-black" testID="media-editor">
-      <View className="flex-row items-center justify-between px-4 py-2">
-        <Button variant="ghost" testID="media-editor-cancel" onPress={onCancel}>
-          {t("editor.cancel")}
-        </Button>
-        <Text className="font-black text-white">
-          {count > 1 ? t("editor.queue", { index: index + 1, count }) : t("editor.title")}
-        </Text>
-        <Button testID="media-editor-done" disabled={!shown} onPress={() => shown && onDone(shown)}>
-          {t("editor.done")}
-        </Button>
-      </View>
-      <View className="flex-1 items-center justify-center p-4">
-        {failed ? (
-          <Text className="text-center font-bold text-white">{t("editor.exportFailed")}</Text>
-        ) : shown ? (
-          <Image
-            testID="media-editor-preview"
-            accessibilityLabel={t("editor.stage")}
-            source={{ uri: shown.uri }}
-            contentFit="contain"
-            style={{ width: "100%", height: "100%" }}
-          />
-        ) : (
-          <ActivityIndicator color="white" />
-        )}
-      </View>
-      <View className="flex-row flex-wrap items-center justify-center gap-2 px-4 pb-2">
-        <Pressable
-          testID="media-editor-rotate"
-          accessibilityRole="button"
-          accessibilityLabel={t("editor.rotate")}
-          onPress={() => {
-            setFailed(false);
-            setRotation((rotation + 90) % 360);
-          }}
-          className="min-h-11 flex-row items-center gap-2 rounded-full bg-white/15 px-4"
-        >
-          <RotateCw color="white" size={20} />
-          <Text className="font-black text-white">{t("editor.rotate")}</Text>
-        </Pressable>
-        {aspect === undefined && (
-          <View
-            className="flex-row gap-1 rounded-full bg-white/15 p-1"
-            accessibilityRole="radiogroup"
-          >
-            {([false, true] as const).map((option) => (
-              <Pressable
-                key={String(option)}
-                testID={option ? "media-editor-square" : "media-editor-original"}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: square === option }}
-                onPress={() => {
-                  setFailed(false);
-                  setSquare(option);
-                }}
-                className={`min-h-9 justify-center rounded-full px-3 ${square === option ? "bg-white" : ""}`}
-              >
-                <Text className={`font-black ${square === option ? "text-black" : "text-white"}`}>
-                  {t(option ? "editor.aspect.square" : "editor.aspect.original")}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </View>
-      {aspect === undefined && (
-        <View className="flex-row justify-center gap-2 px-4 pb-4">
-          <Button variant="secondary" testID="media-editor-skip" onPress={onSkip}>
-            {t("editor.skip")}
+    // A black stage: its buttons take the dark theme, whatever the account's.
+    <DarkStage testID="media-editor">
+      <SafeAreaView className="flex-1">
+        <View className="flex-row items-center justify-between px-4 py-2">
+          <Button variant="ghost" testID="media-editor-cancel" onPress={onCancel}>
+            {t("editor.cancel")}
           </Button>
-          {onSkipRest && (
-            <Button variant="ghost" testID="media-editor-skip-rest" onPress={onSkipRest}>
-              {t("editor.skipRest")}
-            </Button>
+          <Text className="font-black text-white">
+            {count > 1 ? t("editor.queue", { index: index + 1, count }) : t("editor.title")}
+          </Text>
+          <Button
+            testID="media-editor-done"
+            disabled={!shown}
+            onPress={() => shown && onDone(shown)}
+          >
+            {t("editor.done")}
+          </Button>
+        </View>
+        <View className="flex-1 items-center justify-center p-4">
+          {failed ? (
+            <Text className="text-center font-bold text-white">{t("editor.exportFailed")}</Text>
+          ) : shown ? (
+            <Image
+              testID="media-editor-preview"
+              accessibilityLabel={t("editor.stage")}
+              source={{ uri: shown.uri }}
+              contentFit="contain"
+              style={{ width: "100%", height: "100%" }}
+            />
+          ) : (
+            <ActivityIndicator color="white" />
           )}
         </View>
-      )}
-    </SafeAreaView>
+        <View className="flex-row flex-wrap items-center justify-center gap-2 px-4 pb-2">
+          <Pressable
+            testID="media-editor-rotate"
+            accessibilityRole="button"
+            accessibilityLabel={t("editor.rotate")}
+            onPress={() => {
+              setFailed(false);
+              setRotation((rotation + 90) % 360);
+            }}
+            className="min-h-11 flex-row items-center gap-2 rounded-full bg-white/15 px-4"
+          >
+            <RotateCw color="white" size={20} />
+            <Text className="font-black text-white">{t("editor.rotate")}</Text>
+          </Pressable>
+          {aspect === undefined && (
+            <View
+              className="flex-row gap-1 rounded-full bg-white/15 p-1"
+              accessibilityRole="radiogroup"
+            >
+              {([false, true] as const).map((option) => (
+                <Pressable
+                  key={String(option)}
+                  testID={option ? "media-editor-square" : "media-editor-original"}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: square === option }}
+                  onPress={() => {
+                    setFailed(false);
+                    setSquare(option);
+                  }}
+                  className={`min-h-9 justify-center rounded-full px-3 ${square === option ? "bg-white" : ""}`}
+                >
+                  <Text className={`font-black ${square === option ? "text-black" : "text-white"}`}>
+                    {t(option ? "editor.aspect.square" : "editor.aspect.original")}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
+        {aspect === undefined && (
+          <View className="flex-row justify-center gap-2 px-4 pb-4">
+            <Button variant="secondary" testID="media-editor-skip" onPress={onSkip}>
+              {t("editor.skip")}
+            </Button>
+            {onSkipRest && (
+              <Button variant="ghost" testID="media-editor-skip-rest" onPress={onSkipRest}>
+                {t("editor.skipRest")}
+              </Button>
+            )}
+          </View>
+        )}
+      </SafeAreaView>
+    </DarkStage>
   );
 }
