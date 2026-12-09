@@ -37,12 +37,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { CommentsSheet } from "#/features/comments";
 import { webScreenHref } from "#/features/web/handoff";
 import { mediaUrl, webLink } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
-import { CommentsSheet } from "./comments-sheet";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
-import { Chapters, Description } from "./description";
+import { Chapters, Description, LinkedText } from "./description";
 import { usePlaybackReport } from "./playback";
 import { openSaveSheet } from "./save-sheet";
 import { SubscribeButton } from "./subscribe-button";
@@ -274,10 +274,19 @@ function Watch({
       </ScrollView>
       <CommentsSheet
         subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
-        enabled={item.commentsEnabled}
         visible={comments}
         onClose={() => setComments(false)}
-        onSeek={seek}
+        // A time in a comment (`3:15`) jumps the player there.
+        renderText={(text) => (
+          <LinkedText
+            text={text}
+            onSeek={(seconds) => {
+              setComments(false);
+              seek(seconds);
+            }}
+            className="text-base text-ink"
+          />
+        )}
       />
     </SafeAreaView>
   );

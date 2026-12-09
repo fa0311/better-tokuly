@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
 import {
   type Engagement,
@@ -9,18 +9,16 @@ import {
   toEngagement,
   withReactionChange,
 } from "@tokuly/core/engagement";
-import { nextCursor } from "@tokuly/core/query";
 import { Alert } from "react-native";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
 /**
- * Reactions and comments of anything with a subject (a short, for now). The
+ * Reactions of anything with a subject (comments are `#/features/comments`). The
  * rules are `@tokuly/core/engagement`; this is their wiring to the phone.
  */
 export const engagementClient = () => api().service(engagement.EngagementService);
 export const reactionClient = () => api().service(engagement.ReactionService);
-export const commentClient = () => api().service(engagement.CommentService);
 
 /** Counts and the viewer's own reactions; `null` when the subject is gone or hidden. */
 export function useEngagement(subject: Subject, enabled = true) {
@@ -59,43 +57,6 @@ export function useLike(subject: Subject): (like: boolean) => Promise<void> {
     } catch (error) {
       queryClient.setQueryData(key, before);
       Alert.alert(errorMessage(error, { namespace: "shorts" }));
-    }
-  };
-}
-
-/** Every order of a subject's thread; the order is the key's last part. */
-export const commentsKey = (subject: Subject) =>
-  ["engagement", "comments", "thread", subject.type, subject.id] as const;
-
-/** The comments on a subject, the top ones first unless `sort` says otherwise. */
-export function useComments(
-  subject: Subject,
-  enabled: boolean,
-  sort: engagement.CommentSort = engagement.CommentSort.UNSPECIFIED,
-) {
-  return useInfiniteQuery({
-    queryKey: [...commentsKey(subject), sort],
-    queryFn: ({ pageParam }) =>
-      commentClient().listComments({ subject, sort, page: { cursor: pageParam, limit: 30 } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled,
-  });
-}
-
-/** Writes a comment; the thread and the counts are read again. */
-export function useComment(subject: Subject): (text: string) => Promise<boolean> {
-  const queryClient = useQueryClient();
-  return async (text) => {
-    const comments = commentClient();
-    try {
-      await comments.createComment({ subject, text });
-      void queryClient.invalidateQueries({ queryKey: commentsKey(subject) });
-      void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
-      return true;
-    } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "shorts" }));
-      return false;
     }
   };
 }

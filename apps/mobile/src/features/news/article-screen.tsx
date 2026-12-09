@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Code, errorReason, feed, isApiError } from "@tokuly/api";
+import { Code, common, errorReason, feed, isApiError } from "@tokuly/api";
 import { hostOf, newsQueries, relatedArticles, safeArticleUrl } from "@tokuly/core/news";
 import { router, Stack } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Spinner } from "#/components/page";
+import { CommentThread } from "#/features/comments";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -163,6 +164,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
           <Counter Icon={MessageCircle} text={Number(article.commentCount).toLocaleString()} />
         )}
       </View>
+      <CommentThread subject={{ type: common.SubjectType.NEWS_ARTICLE, id: article.id }} />
       <Related article={article} />
     </Page>
   );

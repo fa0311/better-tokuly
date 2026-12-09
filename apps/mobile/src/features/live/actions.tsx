@@ -1,66 +1,10 @@
-import { engagement, type live } from "@tokuly/api";
-import type { Subject } from "@tokuly/core/engagement";
+import type { live } from "@tokuly/api";
 import { authorName, chatLineRights, mentionOf } from "@tokuly/core/live";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { chatClient } from "./data";
-
-const { ReportCategory } = engagement;
-
-/** The categories in the order they are offered; their names are `live:app.report.categories.<key>`. */
-const REPORT_CATEGORIES = [
-  ["SPAM", ReportCategory.SPAM],
-  ["HARASSMENT", ReportCategory.HARASSMENT],
-  ["HATE", ReportCategory.HATE],
-  ["SEXUAL", ReportCategory.SEXUAL],
-  ["VIOLENCE", ReportCategory.VIOLENCE],
-  ["SELF_HARM", ReportCategory.SELF_HARM],
-  ["ILLEGAL", ReportCategory.ILLEGAL],
-  ["IMPERSONATION", ReportCategory.IMPERSONATION],
-  ["COPYRIGHT", ReportCategory.COPYRIGHT],
-  ["OTHER", ReportCategory.OTHER],
-] as const;
-
-/**
- * Reports a stream or a chat line to the moderation team: pick what is
- * wrong, and it is sent (as the account that picked it; the client is taken
- * before anything is awaited).
- */
-export function ReportSheet({
-  subject,
-  onClose,
-}: {
-  /** What is reported; `null` closes the sheet. */
-  subject: Subject | null;
-  onClose(): void;
-}) {
-  const { t } = useTranslation("live");
-  const send = async (category: engagement.ReportCategory) => {
-    if (!subject) return;
-    const reports = api().service(engagement.ReportService);
-    try {
-      await reports.createReport({ subject, category, text: "" });
-      Alert.alert(t("app.report.sent"));
-    } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "live" }));
-    }
-  };
-  return (
-    <ActionSheet
-      visible={subject !== null}
-      title={t("app.report.title")}
-      onClose={onClose}
-      actions={REPORT_CATEGORIES.map(([key, category]) => ({
-        key,
-        label: t(`app.report.categories.${key}`),
-        onPress: () => void send(category),
-      }))}
-    />
-  );
-}
 
 /**
  * What can be done with one chat line: reply to its author, report it, and

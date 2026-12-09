@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { community } from "@tokuly/api";
+import { common, community } from "@tokuly/api";
 import {
   communityKeys,
   eventPhase,
@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName, UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { CommentThread } from "#/features/comments";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, eventClient, itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
@@ -27,7 +28,7 @@ const R = community.RsvpAnswer;
  * `/g/<handle>/e/<id>`: an event — when, where, what, who organises it and
  * how full it is — the member's answer (going, interested, not going; a
  * full event puts "going" on the waitlist), and who answered. Editing,
- * cancelling, check-in and comments stay on the web.
+ * cancelling and check-in stay on the web.
  */
 export function EventScreen({ handle, eventId }: { handle: string; eventId: string }) {
   const { t } = useTranslation(NS);
@@ -132,6 +133,9 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
           {c && <RsvpBar event={event} c={c} />}
         </View>
         {c && isMember(c) && <Attendees event={event} />}
+        <View className="px-4 pt-4">
+          <CommentThread subject={{ type: common.SubjectType.COMMUNITY_EVENT, id: event.id }} />
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
