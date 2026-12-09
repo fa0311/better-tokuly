@@ -1142,7 +1142,7 @@ test("what a visitor wrote stays in their tab: the next person to sign in on the
     const other = await second.newPage();
     await signInAs(other, me);
     await other.goto("/me");
-    await expect(other.getByRole("heading", { name: "じぶん" })).toBeVisible({ timeout: 45_000 });
+    await expect(other.getByTestId("me-hub")).toBeVisible({ timeout: 45_000 });
     await expect(other).toHaveURL(/\/me$/);
     await other.goto(`/ask/u/${owner.handle}`);
     await expect(other.getByPlaceholder("質問を書いてね")).toHaveValue("");

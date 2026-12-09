@@ -1218,6 +1218,6 @@ test("a video is reported from its card's menu and from the watch page, and sent
   await expect(page.getByText("1件のトークに送りました！")).toBeVisible();
 
   await page.goto(`/c/${creator.channel.handle}`);
-  await page.getByRole("button", { name: "シェア・通報" }).click();
+  await page.getByTestId("profile-more").click();
   await expect(page.getByRole("menuitem", { name: "通報する" })).toBeVisible();
 });

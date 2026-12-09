@@ -184,7 +184,8 @@ test("an edited profile shows at once in the app and on the profile page", async
   await page.getByLabel("なまえ").fill("あたらしい なまえ");
   await page.getByLabel("ひとこと").fill("ラーメンと散歩がすき！");
   await page.getByLabel("学校").fill("とくり高校");
-  await page.getByRole("button", { name: "保存する" }).click();
+  // The profile's own form comes first; the プロフ帳 below it has its own.
+  await page.getByRole("button", { name: "保存する" }).first().click();
   await expect(page.getByText("プロフィールを保存しました！")).toBeVisible();
 
   // No reload: the rest of the app reads the same signed-in account.
@@ -209,7 +210,7 @@ test("a handle that is taken, reserved or malformed is refused with the reason; 
   const other = await createAccount(request, "taken");
   await page.goto("/settings/profile");
   const handle = page.getByLabel("ハンドル");
-  const save = page.getByRole("button", { name: "保存する" });
+  const save = page.getByRole("button", { name: "保存する" }).first();
 
   await handle.fill(other.handle);
   await expect(page.getByText("このハンドルはもう使われています")).toBeVisible();
