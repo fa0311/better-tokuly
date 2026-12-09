@@ -383,3 +383,28 @@ tests:
             exp_annotations:
               summary: "Alerts are not delivered by discord"
               description: "Alertmanager failed to send notifications; `docker compose logs alertmanager` has the answer it got. The staff console and Alertmanager's page still list the alerts."
+
+  # Valkey not answering, and a host with 3% of its memory available.
+  - interval: 1m
+    input_series:
+      - series: 'redis_up'
+        values: "0x20"
+      - series: 'node_memory_MemAvailable_bytes'
+        values: "30x20"
+      - series: 'node_memory_MemTotal_bytes'
+        values: "1000x20"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ValkeyDown
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "Valkey does not answer"
+              description: "The exporter cannot reach Valkey: sign-in checks, rate limits and presence fail."
+      - eval_time: 15m
+        alertname: HostMemoryLow
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "The host has 3% of its memory available"
+              description: "The kernel starts killing processes when memory runs out. The Infrastructure dashboard shows which containers hold it."
