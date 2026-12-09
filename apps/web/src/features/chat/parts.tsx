@@ -1,8 +1,8 @@
 import { Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
-import { useMediaQuery } from "#/lib/media-query";
 import { focusOnOpen } from "#/lib/focus";
+import { useMediaQuery } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 
 /** Small building blocks shared by the chat screens. */
