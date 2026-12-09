@@ -918,6 +918,7 @@ impl SubjectResolver for FakeVideos {
             path: "/watch/dQw4w9WgXcQ".into(),
             image_url: None,
             interactions_enabled: true,
+            own_replies: false,
         }))
     }
 }
@@ -1396,6 +1397,7 @@ impl SubjectResolver for PrivateVideo {
             path: "/watch/private01".into(),
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }
@@ -1509,6 +1511,7 @@ impl ReportedSubjects for AlwaysShows {
             path: "/c/thread".into(),
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

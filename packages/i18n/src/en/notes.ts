@@ -229,6 +229,8 @@ export default {
     noReplies: "No replies yet",
     noRepliesBody: "Go ahead, say the first word!",
     remoteReplies: "{{count}} replies came from other servers; open them from your notifications",
+    earlierComments:
+      "Comments on notes are replies now. The comments written before can still be read here",
     noQuotes: "Nobody has quoted this yet",
     noQuotesBody: "Got something to say about it?",
     replyPlaceholder: "Reply to @{{handle}}…",

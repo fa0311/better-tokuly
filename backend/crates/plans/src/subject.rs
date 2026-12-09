@@ -29,6 +29,7 @@ impl SubjectResolver for Plans {
                 image_url: None,
                 // A cancelled plan stays readable, but the conversation is over.
                 interactions_enabled: access.plan.is_active(),
+                own_replies: false,
             })),
             Err(e) if e.is_not_found() => {
                 // Not in the plan (any more). The title is the one they saw
@@ -48,6 +49,7 @@ impl SubjectResolver for Plans {
                     path: plan_path(plan_id),
                     image_url: None,
                     interactions_enabled: false,
+                    own_replies: false,
                 }))
             }
             Err(e) => Err(e),

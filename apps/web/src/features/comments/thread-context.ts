@@ -14,6 +14,8 @@ export interface ThreadContextValue {
   subject: SubjectKey;
   /** The viewer owns the subject: pin, heart, hide, block. */
   canModerate: boolean;
+  /** The subject takes comments now; when it does not, nobody replies or edits (the server would refuse). */
+  open: boolean;
   /** The subject's own public author, for the creator badge. */
   subjectAuthor?: common.Author;
   video?: CommentVideoBridge;

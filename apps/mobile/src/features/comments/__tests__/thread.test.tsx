@@ -127,4 +127,13 @@ describe("CommentThread", () => {
     expect(await screen.findByTestId("comments-off")).toBeOnTheScreen();
     expect(screen.queryByTestId("comment-input")).toBeNull();
   });
+
+  it("keeps a note's earlier comments readable, with the page's word and no way to answer", async () => {
+    server({ enabled: false });
+    await show(<CommentThread subject={SUBJECT} closedNotice="前のコメントはここで読めるよ" />);
+    expect(await screen.findByText("かわいい！")).toBeOnTheScreen();
+    expect(screen.getByTestId("comments-off")).toHaveTextContent("前のコメントはここで読めるよ");
+    expect(screen.queryByTestId("comment-input")).toBeNull();
+    expect(screen.queryByTestId("comment-reply-c1")).toBeNull();
+  });
 });

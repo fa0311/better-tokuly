@@ -729,22 +729,19 @@ test.describe("moderation", () => {
     const author = await createAccount(request, "author");
     const reporter = await createAccount(request, "reader");
     await befriend(request, author, reporter);
-    const rules = await rpc<{ version: number }>(
-      request,
-      "tokuly.notes.v1.NoteService/GetNoteRules",
-      {},
-      author,
+    // A plan takes comments (a note would not: its comments are its replies).
+    const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(
+      new Date(Date.now() + 2 * 86_400_000),
     );
-    await rpc(
+    const { plan } = await rpc<{ plan: { id: string } }>(
       request,
-      "tokuly.notes.v1.NoteService/AgreeToNoteRules",
-      { version: rules.version },
-      author,
-    );
-    const { note } = await rpc<{ note: { id: string } }>(
-      request,
-      "tokuly.notes.v1.NoteService/CreateNote",
-      { text: `e2e: 今日のこと ${tag()}` },
+      "tokuly.plans.v1.PlanService/CreatePlan",
+      {
+        title: `e2e: ごはん ${tag()}`,
+        emoji: "🍜",
+        time: { startDate: day, timeZone: "Asia/Tokyo" },
+        inviteeIds: [reporter.userId],
+      },
       author,
     );
     const hurtful = `e2e: ひどいことば ${tag()}`;
@@ -752,7 +749,7 @@ test.describe("moderation", () => {
     const { comment } = await rpc<{ comment: { id: string } }>(
       request,
       `${COMMENTS}/CreateComment`,
-      { subject: { type: "SUBJECT_TYPE_NOTE", id: note.id }, text: hurtful },
+      { subject: { type: "SUBJECT_TYPE_PLAN", id: plan.id }, text: hurtful },
       author,
     );
     await rpc(

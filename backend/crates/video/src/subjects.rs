@@ -47,6 +47,7 @@ impl SubjectResolver for ChannelSubjects {
             path: channel.path(),
             image_url: channel.icon_url(),
             interactions_enabled: true,
+            own_replies: false,
         }))
     }
 
@@ -64,6 +65,7 @@ impl SubjectResolver for ChannelSubjects {
             path: channel.path(),
             image_url: channel.icon_url(),
             interactions_enabled: true,
+            own_replies: false,
         }))
     }
 }
@@ -88,6 +90,7 @@ impl SubjectResolver for VideoSubjects {
             image_url: video.thumbnail_url(),
             // Drafts have no audience to hear from.
             interactions_enabled: video.comments_enabled && video.is_published(),
+            own_replies: false,
         }))
     }
 
@@ -113,6 +116,7 @@ impl SubjectResolver for VideoSubjects {
             path: video.path(),
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 
@@ -149,6 +153,7 @@ impl SubjectResolver for PlaylistSubjects {
             path: playlist.path(),
             image_url: None,
             interactions_enabled: playlist.visibility != crate::access::PRIVATE,
+            own_replies: false,
         }))
     }
 

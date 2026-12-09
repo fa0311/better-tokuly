@@ -47,6 +47,7 @@ impl SubjectResolver for RoomSubjects {
             path: rooms::path(room.id),
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

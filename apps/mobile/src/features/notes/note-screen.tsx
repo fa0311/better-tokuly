@@ -6,8 +6,11 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
+import { CommentThread } from "#/features/comments";
+import { useEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
+import { noteSubject } from "./actions";
 import { composeHref } from "./compose-href";
 import { useDeletedNotes, useThread } from "./data";
 import { NoteCard } from "./note-card";
@@ -34,6 +37,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const myId = useMe()?.user?.id ?? "";
   const first = thread.data?.pages[0];
   const note = first?.note;
+  const earlierComments = useEngagement(noteSubject(noteId)).data?.commentCount ?? 0;
 
   if (thread.isPending) return <Spinner />;
   if (!note || deleted.has(note.id))
@@ -81,7 +85,19 @@ export function NoteScreen({ noteId }: { noteId: string }) {
         onEndReached={() => loadMore(thread)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
-        ListFooterComponent={thread.isFetchingNextPage ? <Spinner /> : null}
+        ListFooterComponent={
+          thread.isFetchingNextPage ? (
+            <Spinner />
+          ) : !thread.hasNextPage && earlierComments > 0 ? (
+            // A note's comments are its replies; those written before stay readable here until none are left.
+            <View className="px-4 pt-6 pb-4" testID="earlier-comments">
+              <CommentThread
+                subject={noteSubject(note.id)}
+                closedNotice={t("thread.earlierComments")}
+              />
+            </View>
+          ) : null
+        }
         viewabilityConfig={VIEWABILITY}
         onViewableItemsChanged={({ changed }) =>
           reportViewed(

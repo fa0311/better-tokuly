@@ -209,6 +209,7 @@ impl SubjectResolver for AppSubjects {
             path: format!("/apps/{}", app.id),
             image_url,
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

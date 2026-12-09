@@ -71,6 +71,7 @@ impl SubjectResolver for PlaceSubjects {
             path: format!("/places/{}", place.id),
             image_url: image_from_json(place.photo.as_ref()).map(|image| image.url),
             interactions_enabled: true,
+            own_replies: false,
         }))
     }
 }

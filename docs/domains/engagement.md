@@ -18,6 +18,17 @@ channel identity (see [Channel identities](#registrations)); it never reveals it
 for everyone but the author, and its notifications carry no actor. The same comment (text and stamp) cannot be
 posted twice in a row on one subject. A comment holds its image as `engagement:comment:<id>`.
 
+**What takes comments.** A comment thread is for content whose only conversation it is: videos, shorts, clips,
+playlists, a live stream's recording once it ended, places, news articles, stamp packs, questions, plans and community
+events. Content answered in a way of its own takes no comments, since a thread beside the replies would be one nobody
+reads: notes (a reply is a note), communities, community threads and replies (a reply is a post of the thread), and a
+live stream until it ends (the live chat). Its resolver says so with `own_replies`; `CreateComment` and
+`UpdateComment` then answer `OWN_REPLIES` (also for a reply to an older comment there), while reactions, bookmarks,
+shares and reports go on. Comments written there before stay listed, read-only (`comments_enabled` false), and can be
+deleted; the note page shows them under its replies until none are left. They are not turned into replies: a reply
+is a note with markup parsed by the notes domain, and neither domain may write the other's tables. Stories, moments,
+chat messages and live chat messages take no interactions at all (their reactions and replies are their own).
+
 **Visibility.** On top of the owning domain's resolver, a subject is hidden from anyone in a block (either
 direction) with its owner, except for reports. Blocks hide everything either of the two wrote on the other's subjects
 (`HIDDEN`, reason `BLOCKED_COMMENTER`) and remove it from the owner's review queue; unblocking restores nothing, the
@@ -70,7 +81,8 @@ to nobody.
   (`owner_id`; the nil UUID = nobody, e.g. official content: no notifications, no moderation rights), the `title`,
   `path` and `image_url` used in notifications, reports and list previews, and `interactions_enabled` (when false,
   comments and reactions are refused with `COMMENTS_DISABLED` / `INTERACTIONS_DISABLED` and existing comments are
-  listed for the owner only; bookmarks, shares and reports do not depend on it). `id` may be a UUID or a short ID;
+  listed for the owner only; bookmarks, shares and reports do not depend on it), and `own_replies` (the content is
+  answered with replies or a chat of its own: no comments, see [What takes comments](#behaviour)). `id` may be a UUID or a short ID;
   engagement stores the UUID you return.
 - `resolve_for_report(id, viewer)` (optional, defaults to `resolve`) is what `CreateReport` asks instead. A domain
   whose content can be withdrawn after it reached someone (an unsent chat message) answers here with what the viewer

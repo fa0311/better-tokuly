@@ -58,6 +58,8 @@ impl SubjectResolver for StreamSubjects {
             image_url: stream.thumbnail_url(),
             // A stream that was cancelled before it went on air has no audience to hear from.
             interactions_enabled: !stream.is_deleted() && !(stream.is_ended() && stream.started_at.is_none()),
+            // Until it ends, people talk in the live chat; the recording is commented on like a video.
+            own_replies: !stream.is_ended(),
         }))
     }
 
@@ -111,6 +113,7 @@ impl SubjectResolver for ClipSubjects {
             path: clip.path(),
             image_url: clip.thumbnail_url(),
             interactions_enabled: clip.is_ready(),
+            own_replies: false,
         }))
     }
 
@@ -158,6 +161,7 @@ impl SubjectResolver for ChatSubjects {
             image_url: None,
             // Chat lines are reported, not liked or commented on.
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

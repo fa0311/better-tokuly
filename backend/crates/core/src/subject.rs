@@ -28,6 +28,12 @@ pub struct SubjectInfo {
     pub image_url: Option<String>,
     /// Whether comments/reactions are currently accepted.
     pub interactions_enabled: bool,
+    /// The content is answered in a way of its own — a note's replies, the
+    /// posts of a thread, the chat of a stream on air — so engagement takes no
+    /// comments on it (`OWN_REPLIES`): a comment thread beside the replies
+    /// would be one nobody reads. Comments already there stay readable.
+    /// Reactions, bookmarks, shares and reports do not depend on it.
+    pub own_replies: bool,
 }
 
 #[async_trait]

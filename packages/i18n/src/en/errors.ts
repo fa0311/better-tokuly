@@ -292,6 +292,7 @@ export default {
   INTERACTIONS_DISABLED: "Reactions are off here right now",
   NOT_COMMENT_AUTHOR: "You can only edit your own comments",
   NOT_SUBJECT_OWNER: "Only the author can do this",
+  OWN_REPLIES: "This takes replies or chat, not comments",
   TIMESTAMP_INVALID: "That moment is not in the video",
   TOO_MANY_MENTIONS: "You can mention up to 10 people",
   UNSUPPORTED_SUBJECT: "This isn't supported yet",

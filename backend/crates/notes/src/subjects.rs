@@ -87,6 +87,7 @@ fn remote_info(post: &RemoteRow) -> SubjectInfo {
         path: post.url.clone(),
         image_url: None,
         interactions_enabled: false,
+        own_replies: false,
     }
 }
 
@@ -100,6 +101,8 @@ fn note_info(note: &NoteRow) -> SubjectInfo {
         // Likes and replies are the notes domain's own; what the generic
         // domains add on top (emoji reactions, bookmarks, shares) is welcome.
         interactions_enabled: true,
+        // A note's comments are its replies, which are notes.
+        own_replies: true,
     }
 }
 
@@ -148,6 +151,7 @@ fn story_info(story: &StoryRow) -> SubjectInfo {
         path: story_path(story.id),
         image_url: story.cover().map(|cover| cover.url).filter(|url| !url.is_empty()),
         interactions_enabled: false,
+        own_replies: false,
     }
 }
 

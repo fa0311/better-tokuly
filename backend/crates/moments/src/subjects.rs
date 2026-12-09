@@ -46,6 +46,7 @@ fn moment_info(moment: &MomentRow, locked: bool) -> SubjectInfo {
         path: moment_path(moment.id),
         image_url: None,
         interactions_enabled: false,
+        own_replies: false,
     }
 }
 
@@ -109,6 +110,7 @@ impl ReactionSubjects {
             path: moment_path(moment.id),
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         }
     }
 }

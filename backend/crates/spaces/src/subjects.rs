@@ -106,6 +106,7 @@ impl SubjectResolver for SpaceSubjects {
                 path: space_path(id),
                 image_url: None,
                 interactions_enabled: false,
+                own_replies: false,
             }));
         }
         let Some(viewer) = viewer else { return Ok(None) };
@@ -127,6 +128,7 @@ impl SubjectResolver for SpaceSubjects {
             path: hangout_path(id),
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

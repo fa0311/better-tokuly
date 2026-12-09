@@ -227,6 +227,7 @@ mod tests {
                 path: "/notes/abc".into(),
                 image_url: Some("https://media.test/a.webp".into()),
                 interactions_enabled: true,
+                own_replies: false,
             },
         };
         let like = Stored { kind: LIKE, emoji: String::new() };

@@ -320,6 +320,7 @@ impl SubjectResolver for CommentSubjects {
             // Only what is in public view can be liked; a hidden comment
             // can still be reported by those who see it.
             interactions_enabled: comment.is_published() && found.subject.info.interactions_enabled,
+            own_replies: false,
         }))
     }
 
@@ -360,6 +361,7 @@ impl SubjectResolver for UserSubjects {
             image_url: image_from_json(user.avatar.as_ref()).map(|image| image.url).filter(|url| !url.is_empty()),
             // An account is reported, saved or shared — not liked or commented on.
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }
@@ -430,6 +432,7 @@ mod tests {
                 path: "/p".into(),
                 image_url: None,
                 interactions_enabled: true,
+                own_replies: false,
             },
         };
         let user = Uuid::now_v7();

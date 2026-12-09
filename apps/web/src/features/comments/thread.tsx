@@ -44,6 +44,12 @@ export interface CommentThreadProps {
    * thread and its count, so the thread leaves its own heading out.
    */
   variant?: "page" | "sheet";
+  /**
+   * What the thread says when it takes no comments, instead of "comments are
+   * off": a page whose content is answered its own way and keeps the
+   * comments written before readable (a note's earlier comments).
+   */
+  closedNotice?: string;
   className?: string;
 }
 
@@ -61,6 +67,7 @@ export function CommentThread({
   video,
   defaultChannelId,
   variant = "page",
+  closedNotice,
   className,
 }: CommentThreadProps) {
   const { t, i18n } = useTranslation("comments");
@@ -128,7 +135,16 @@ export function CommentThread({
   useThreadRealtime(key, uuid, canModerate);
 
   return (
-    <ThreadContext value={{ subject: key, canModerate, subjectAuthor, video, defaultChannelId }}>
+    <ThreadContext
+      value={{
+        subject: key,
+        canModerate,
+        open: commentsEnabled,
+        subjectAuthor,
+        video,
+        defaultChannelId,
+      }}
+    >
       <section
         aria-label={t("title")}
         data-testid="comment-thread"
@@ -171,7 +187,7 @@ export function CommentThread({
         {!commentsEnabled && query.data && (
           <p className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
             <MessageSquareOff className="size-5 shrink-0" />
-            {canModerate ? t("disabledOwner") : t("disabled")}
+            {closedNotice ?? (canModerate ? t("disabledOwner") : t("disabled"))}
           </p>
         )}
         {commentsEnabled && query.data && me && <Composer />}

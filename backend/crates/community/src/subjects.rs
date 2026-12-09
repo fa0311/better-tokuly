@@ -71,6 +71,8 @@ impl Community {
             path: community.path(),
             image_url: community.icon_url(),
             interactions_enabled: access.ban.is_none(),
+            // A community is talked about in its threads.
+            own_replies: true,
         })
     }
 
@@ -96,6 +98,8 @@ impl Community {
             image_url: thread.image_url(),
             // A locked thread takes no comments; a hidden one nothing at all.
             interactions_enabled: thread.is_visible() && !thread.is_locked() && may_post,
+            // A thread is answered with replies (posts of this domain), not comments.
+            own_replies: true,
         })
     }
 
@@ -110,6 +114,8 @@ impl Community {
             path: reply.path(&access.community),
             image_url: reply.images().into_iter().next().map(|image| image.url).filter(|url| !url.is_empty()),
             interactions_enabled: reply.is_visible() && reply.thread_locked_at.is_none() && may_post,
+            // A reply is answered by another reply that quotes it.
+            own_replies: true,
         })
     }
 
@@ -123,6 +129,7 @@ impl Community {
             image_url: event.cover_url(),
             // Like answering the event: for members who are not timed out.
             interactions_enabled: !event.is_cancelled() && access.is_member() && access.timeout().is_none(),
+            own_replies: false,
         })
     }
 
@@ -136,6 +143,7 @@ impl Community {
             path,
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         };
         let uuid = Uuid::parse_str(id.trim()).ok();
         // (community, subject ID, owner, title, was hidden from others,
