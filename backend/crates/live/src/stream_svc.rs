@@ -495,7 +495,11 @@ impl LiveStreamService for Live {
                 }
             }
             let (rows, info) = page_by_position(kept, &page)?;
-            ok(ListSubscribedStreamsResponse { streams: streams::summaries(core, &rows).await?, page: info.into(), ..Default::default() })
+            ok(ListSubscribedStreamsResponse {
+                streams: streams::summaries(core, &rows).await?,
+                page: info.into(),
+                ..Default::default()
+            })
         })
         .await
     }
