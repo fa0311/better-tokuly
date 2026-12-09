@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { video } from "@tokuly/api";
+import { common, video } from "@tokuly/api";
 import { playlistTitle, videoKeys } from "@tokuly/core/video";
 import { Stack } from "expo-router";
 import { Play } from "lucide-react-native";
@@ -13,6 +13,7 @@ import { nameOf } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
+import { CommentThread } from "#/features/comments";
 import { errorMessage } from "#/lib/errors";
 import { movePlaylistItem, usePlaylist, usePlaylistItems, useSaveTo } from "./data";
 import { openVideo, VideoCard } from "./video-card";
@@ -21,7 +22,7 @@ const { PlaylistKind, TrafficSource } = video;
 
 /**
  * A playlist: its name and who made it, "play all", and its videos, each
- * played in the list. The owner takes videos out by holding them (liked
+ * played in the list, and the comments of a custom one others can see. The owner takes videos out by holding them (liked
  * videos leave by taking the like back) and puts their own playlists in order
  * by a video's grip; editing the playlist stays on the web.
  */
@@ -88,6 +89,15 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       ) : null}
     </View>
   );
+  // A custom playlist others can see is commented on, as on the web.
+  const footer =
+    found.kind === PlaylistKind.CUSTOM &&
+    found.visibility !== common.Visibility.PRIVATE &&
+    found.visibility !== common.Visibility.UNSPECIFIED ? (
+      <View className="px-4 pt-6 pb-10">
+        <CommentThread subject={{ type: common.SubjectType.PLAYLIST, id: found.id }} />
+      </View>
+    ) : null;
   const empty = items.isPending ? (
     <Spinner />
   ) : (
@@ -107,6 +117,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
           playlistId={found.id}
           rows={rows}
           header={header}
+          footer={footer}
           empty={empty}
           list={list}
           menuOf={menuOf}
@@ -125,6 +136,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
         onEndReached={() => items.hasNextPage && void items.fetchNextPage()}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
+        ListFooterComponent={footer}
         renderItem={({ item }) => (
           <VideoCard
             summary={item}
@@ -147,6 +159,7 @@ function SortablePlaylist({
   playlistId,
   rows,
   header,
+  footer,
   empty,
   list,
   menuOf,
@@ -156,6 +169,7 @@ function SortablePlaylist({
   playlistId: string;
   rows: video.PlaylistItem[];
   header: ReactNode;
+  footer: ReactNode;
   empty: ReactNode;
   list: string;
   menuOf(summary: video.VideoSummary): SheetAction[];
@@ -207,6 +221,7 @@ function SortablePlaylist({
           </Sortable>
         </>
       )}
+      {footer}
     </ScrollView>
   );
 }

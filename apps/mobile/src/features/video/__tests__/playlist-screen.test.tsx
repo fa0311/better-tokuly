@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, video } from "@tokuly/api";
+import { common, create, video } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -18,12 +18,25 @@ const clip = (id: string, title: string) =>
   create(video.PlaylistItemSchema, { video: { id, shortId: id, title } });
 
 /** A playlist of three videos, of `kind`, owned by the viewer or not; every move it was sent. */
-function playlist(kind: video.PlaylistKind, isOwner: boolean) {
+function playlist(
+  kind: video.PlaylistKind,
+  isOwner: boolean,
+  visibility = common.Visibility.PRIVATE,
+) {
   const moves: Record<string, string>[] = [];
   const services = {
     getPlaylist: async () => ({
-      playlist: { id: "pl1", shortId: "pl1", name: "おきにいり", kind, isOwner, itemCount: 3 },
+      playlist: {
+        id: "pl1",
+        shortId: "pl1",
+        name: "おきにいり",
+        kind,
+        isOwner,
+        itemCount: 3,
+        visibility,
+      },
     }),
+    listComments: async () => ({ comments: [], commentsEnabled: true, page: {} }),
     listPlaylistItems: async () => ({
       items: [clip("a", "ひとつめ"), clip("b", "ふたつめ"), clip("c", "みっつめ")],
     }),
@@ -94,5 +107,17 @@ describe("PlaylistScreen order", () => {
     playlist(video.PlaylistKind.LIKED, true);
     await show();
     expect(screen.queryByTestId("playlist-items-a")).toBeNull();
+  });
+
+  it("takes comments on a playlist others can see, as on the web", async () => {
+    playlist(video.PlaylistKind.CUSTOM, false, common.Visibility.PUBLIC);
+    await show();
+    expect(await screen.findByTestId("comment-thread")).toBeOnTheScreen();
+  });
+
+  it("keeps a private playlist without comments", async () => {
+    playlist(video.PlaylistKind.CUSTOM, false);
+    await show();
+    expect(screen.queryByTestId("comment-thread")).toBeNull();
   });
 });

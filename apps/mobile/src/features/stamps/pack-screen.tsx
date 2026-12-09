@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { stamp } from "@tokuly/api";
+import { common, stamp } from "@tokuly/api";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { CommentThread } from "#/features/comments";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { NS, setInstalled, usePack } from "./data";
@@ -15,7 +16,7 @@ import { creatorName, PackCover, PriceTag } from "./parts";
 import { StampGrid } from "./picker";
 
 /**
- * A pack and its stamps. A free pack (or one already bought) is added to the
+ * A pack, its stamps and, once published, its comments. A free pack (or one already bought) is added to the
  * picker or taken out here; a paid one is bought with coins on the web
  * screen, as the wallet is the web's for now.
  */
@@ -43,6 +44,13 @@ export function PackScreen({ packId }: { packId: string }) {
         stamps={stamps.filter((item) => item.stampRef)}
         header={
           summary && <Header pack={summary} description={description} empty={stamps.length === 0} />
+        }
+        footer={
+          summary?.status === stamp.PackStatus.PUBLISHED && (
+            <View className="pt-4">
+              <CommentThread subject={{ type: common.SubjectType.STAMP_PACK, id: summary.id }} />
+            </View>
+          )
         }
       />
     </SafeAreaView>
