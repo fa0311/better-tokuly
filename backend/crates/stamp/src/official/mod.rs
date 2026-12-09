@@ -24,6 +24,7 @@ mod game;
 mod kuchiguse_bot;
 mod mofu;
 mod oshikatsu;
+mod political_history;
 mod school_life;
 mod small_animals;
 mod summer_night;
