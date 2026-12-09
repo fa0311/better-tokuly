@@ -17,6 +17,7 @@ use crate::{
 
 pub mod art;
 pub mod canvas;
+mod characters;
 mod daily_food;
 mod daily_pictures;
 mod desk_companions;
