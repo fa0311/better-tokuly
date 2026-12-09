@@ -8,6 +8,7 @@ import type { LinkTarget } from "#/seams/links";
  */
 export default [
   { path: /^\/notes$/, screen: () => "/notes" },
+  { path: /^\/activity\/?$/, screen: () => "/activity" },
   { path: /^\/notes\/drafts$/, screen: () => "/notes/drafts" },
   { path: /^\/notes\/clips$/, screen: () => "/notes/clips" },
   { path: /^\/notes\/clips\/([^/]+)$/, screen: (match) => `/notes/clips/${match[1]}` },

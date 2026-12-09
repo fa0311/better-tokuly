@@ -2,6 +2,8 @@ import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
 export default [
+  // Titled by the screen.
+  { name: "activity", options: () => ({ title: "" }) },
   { name: "notes/[id]", options: () => ({ title: i18n.t("notes:thread.title") }) },
   {
     name: "notes/compose",

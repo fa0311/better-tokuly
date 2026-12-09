@@ -1,0 +1,26 @@
+appId: app.tokuly.mobile
+name: The log lists the own note by day, then the friends and reports tabs
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/activity.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+- openLink: "tokuly://activity"
+- extendedWaitUntil:
+    visible: { id: "activity-mine" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "(今日|Today)"
+    timeout: 15000
+- takeScreenshot: activity
+- tapOn: { id: "activity-tab-friends" }
+- assertVisible: { id: "activity-tab-friends" }
+- tapOn: { id: "activity-tab-reports" }
+- assertVisible: "(通報したものはないよ|You haven't reported anything)"

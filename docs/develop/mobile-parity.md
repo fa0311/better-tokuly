@@ -44,7 +44,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notifications/settings` | `settings/notifications` | same |
 | `/quest/settings` | — | missing |
 | `/me` | the profile tab with the hub under it (the same sections and entries) | same |
-| `/activity` | web screen | missing |
+| `/activity` | `activity` (じぶん, ともだち, 通報履歴; delete, clear, the kinds others see), from the notes menu | same |
 | `/history` (calendar, visits, nights, stats) | `history` | partial |
 | `/history/$date` | `history/[date]` | partial |
 
@@ -90,7 +90,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/announcements`, `/announcements/$announcementId` | web screen | missing |
 | `/fediverse/$address` | `fediverse/[address]` | same |
 | the federation settings | `settings/federation` | partial |
-| `/activity`, `/recap` | web screen | missing |
+| `/recap` | web screen | missing |
 
 ## Videos, studio, playlists, watch parties
 
