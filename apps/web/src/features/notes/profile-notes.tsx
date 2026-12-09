@@ -7,7 +7,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { ActivityRow } from "./feed/activity-card";
 import { useUserActivity } from "./feed/api";
 import { dayLabel, groupByDay } from "./feed/days";
-import { ComposeButton, ScrollScope } from "./shell";
+import { ComposeButton } from "./shell";
 import { Timeline } from "./timeline";
 
 type ProfileTab = "notes" | "replies" | "media" | "likes" | "activity";
@@ -52,18 +52,16 @@ export function ProfileNotes({ userId, isSelf }: ProfileNotesProps) {
       {tab === "activity" ? (
         <ProfileActivity userId={userId} />
       ) : (
-        <ScrollScope scrollId="profile">
-          <Timeline
-            key={tab}
-            source={{ kind: "user", userId, filter: FILTERS[tab] }}
-            empty={
-              <EmptyState
-                emoji={tab === "likes" ? "💗" : tab === "media" ? "🖼️" : "📝"}
-                title={t(`profile.empty.${tab}.${who}`)}
-              />
-            }
-          />
-        </ScrollScope>
+        <Timeline
+          key={tab}
+          source={{ kind: "user", userId, filter: FILTERS[tab] }}
+          empty={
+            <EmptyState
+              emoji={tab === "likes" ? "💗" : tab === "media" ? "🖼️" : "📝"}
+              title={t(`profile.empty.${tab}.${who}`)}
+            />
+          }
+        />
       )}
       {isSelf && <ComposeButton />}
     </section>

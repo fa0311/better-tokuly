@@ -5,6 +5,7 @@ import { Clapperboard, Pencil } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { SubjectMoreButton } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
@@ -43,14 +44,14 @@ export function ChannelLayout({ handle }: { handle: string }) {
 
   if (page.isPending) {
     return (
-      <div className="relative h-full overflow-y-auto" aria-busy>
+      <Scroller className="relative" aria-busy>
         <FloatingBack />
         <Skeleton className="h-32 w-full rounded-none md:h-48" />
         <div className="mx-auto max-w-6xl px-4 pt-4">
           <Skeleton className="h-24" />
           <Skeleton className="mt-4 h-10 w-80 max-w-full" />
         </div>
-      </div>
+      </Scroller>
     );
   }
   if (page.isError || !channel || !summary) {
@@ -70,7 +71,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
   const banner = channel.banner?.url;
 
   return (
-    <div className="h-full overflow-y-auto pb-32 md:pb-10" data-testid="channel-page">
+    <Scroller className="pb-32 md:pb-10" data-testid="channel-page">
       <div className="relative">
         <FloatingBack />
         <div
@@ -181,7 +182,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
           <Outlet />
         </div>
       </div>
-    </div>
+    </Scroller>
   );
 }
 

@@ -348,7 +348,7 @@ function Playground({ code }: { code: string }) {
     setCaret(position);
     requestAnimationFrame(() => {
       const field = document.getElementById(fieldId) as HTMLTextAreaElement | null;
-      field?.focus();
+      field?.focus({ preventScroll: true });
       field?.setSelectionRange(position, position);
     });
   };

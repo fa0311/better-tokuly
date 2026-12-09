@@ -17,12 +17,12 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { useScroller } from "#/components/ui/scroller";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { freshPage, useDeletedNotes, useTimeline } from "./api";
 import { NoteCard } from "./note-card";
 import { RemoteNoteCard } from "./remote-note-card";
-import { useScroller } from "./shell";
 import { onTimelineHint } from "./timeline-hints";
 
 /** What a page holding a timeline can ask of it. */
@@ -249,9 +249,11 @@ const ROW_GAP = 10;
 function VirtualRows({ entries, storeKey }: { entries: notes.TimelineEntry[]; storeKey: string }) {
   // The virtualizer changes without changing identity; the compiler's memoization would freeze the rows.
   "use no memo";
-  const { element: scroller, scrollId } = useScroller();
+  const { element: scroller, id: scrollId } = useScroller();
   const list = useRef<HTMLDivElement>(null);
-  const [margin, setMargin] = useState(0);
+  // Unknown until measured: the virtualizer waits for it, or it would keep the restored place for a list starting at 0
+  // and move the page down by the margin once it is known.
+  const [margin, setMargin] = useState<number | null>(null);
   const keys = entries.map(entryKey);
   const restored = useElementScrollRestoration({ id: scrollId });
   const [saved] = useState(() => {
@@ -269,7 +271,9 @@ function VirtualRows({ entries, storeKey }: { entries: notes.TimelineEntry[]; st
           scroller.getBoundingClientRect().top +
           scroller.scrollTop,
       );
-      setMargin((current) => (Math.abs(current - offset) > 1 ? offset : current));
+      setMargin((current) =>
+        current === null || Math.abs(current - offset) > 1 ? offset : current,
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -283,7 +287,8 @@ function VirtualRows({ entries, storeKey }: { entries: notes.TimelineEntry[]; st
     estimateSize: () => 180,
     overscan: 4,
     gap: ROW_GAP,
-    scrollMargin: margin,
+    enabled: margin !== null,
+    scrollMargin: margin ?? 0,
     getItemKey: (index) => keys[index] ?? index,
     initialOffset: restored?.scrollY,
     initialMeasurementsCache: saved,

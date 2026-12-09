@@ -55,7 +55,7 @@ export function DraftsScreen() {
   });
 
   return (
-    <NotesPage title={t("drafts.title")} back="/notes" scrollId="notes-drafts">
+    <NotesPage title={t("drafts.title")} back="/notes">
       <Tabs
         items={[
           { value: "all", label: t("drafts.all") },

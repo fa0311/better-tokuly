@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { live } from "@tokuly/api";
 import { ArrowDown } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Scroller } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { ChatLine } from "./chat-line";
@@ -100,9 +101,10 @@ export function ChatList({
 
   return (
     <div className={cn("relative min-h-0", className)}>
-      <div
+      <Scroller
+        name="live-chat"
         ref={scroller}
-        className="h-full overflow-y-auto overscroll-contain"
+        className="overscroll-contain"
         role="log"
         aria-label={t("chat.title")}
         data-testid="chat-list"
@@ -139,7 +141,7 @@ export function ChatList({
             })}
           </div>
         )}
-      </div>
+      </Scroller>
       {away && messages.length > 0 && (
         <button
           type="button"

@@ -27,6 +27,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { useSubjectMenu } from "#/features/engagement";
@@ -238,7 +239,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <Scroller className="min-h-0 flex-1">
         <div className="mx-auto grid max-w-5xl gap-6 px-4 pt-5 pb-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="flex min-w-0 flex-col gap-4">
             <div>
@@ -408,7 +409,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
             </section>
           </div>
         </div>
-      </div>
+      </Scroller>
 
       <ReactionLayer spaceId={spaceId} />
 

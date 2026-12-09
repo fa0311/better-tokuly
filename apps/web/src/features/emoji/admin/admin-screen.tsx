@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { EmptyState } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { useTranslation } from "#/lib/use-translation";
@@ -23,7 +24,7 @@ export function AdminScreen({ search }: { search: AdminSearch }) {
   const tab = search.tab ?? "queue";
 
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller>
       <header className="glass sticky top-0 z-20 border-b-2 border-line">
         <div className="flex h-14 items-center gap-2 px-4">
           <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("admin.title")}</h1>
@@ -46,7 +47,7 @@ export function AdminScreen({ search }: { search: AdminSearch }) {
           <EmptyState emoji="🔐" title={t("admin.gateTitle")} body={t("admin.gateBody")} />
         )}
       </div>
-    </div>
+    </Scroller>
   );
 }
 

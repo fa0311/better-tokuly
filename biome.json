@@ -110,6 +110,10 @@
           }
         }
       }
+    },
+    {
+      "includes": ["apps/web/src/**", "!apps/web/src/components/ui/scroller.tsx"],
+      "plugins": ["./apps/web/lint/no-page-scroller.grit"]
     }
   ]
 }

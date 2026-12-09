@@ -1,4 +1,6 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
+import { useRef } from "react";
+import { revealTabbedView } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 
 export interface TabItem<T extends string> {
@@ -11,7 +13,8 @@ export interface TabItem<T extends string> {
 /**
  * A pill-shaped segmented control for switching views within a page: Base UI
  * `Tabs` (WAI-ARIA tabs: the arrow keys move between them, Enter or Space
- * chooses). The view each tab shows is the page's own, not a tab panel.
+ * chooses). The view each tab shows is the page's own, not a tab panel; a
+ * new view starts at its top (`revealTabbedView`).
  */
 export function Tabs<T extends string>({
   items,
@@ -24,15 +27,21 @@ export function Tabs<T extends string>({
   onChange(value: T): void;
   className?: string;
 }) {
+  const list = useRef<HTMLDivElement>(null);
   return (
     <BaseTabs.Root
       value={value}
       // Only a person's choice: Base UI also reports the tab it falls back to by itself.
-      onValueChange={(next, details) => details.reason === "none" && onChange(next as T)}
+      onValueChange={(next, details) => {
+        if (details.reason !== "none") return;
+        if (list.current) revealTabbedView(list.current);
+        onChange(next as T);
+      }}
       // No box of its own: the list lays out in the page as the tablist always has.
       className="contents"
     >
       <BaseTabs.List
+        ref={list}
         className={cn(
           "scrollbar-none inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-surface-2 p-1",
           className,

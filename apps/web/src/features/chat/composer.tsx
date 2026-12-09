@@ -127,7 +127,7 @@ export function Composer({
     const element = input.current;
     if (!element) return;
     if (caretAfterInsert.current !== null) {
-      element.focus();
+      element.focus({ preventScroll: true });
       element.setSelectionRange(caretAfterInsert.current, caretAfterInsert.current);
       caretAfterInsert.current = null;
     }
@@ -145,12 +145,12 @@ export function Composer({
   const editingId = editing?.id;
   useEffect(() => {
     setText(editing ? editing.text : loadDraft(me.id, conversation.id));
-    if (editingId) input.current?.focus();
+    if (editingId) input.current?.focus({ preventScroll: true });
     // Only switching into or out of editing resets the field.
   }, [editingId]);
 
   useEffect(() => {
-    if (replyTo) input.current?.focus();
+    if (replyTo) input.current?.focus({ preventScroll: true });
   }, [replyTo]);
 
   const stopTyping = () => {
@@ -229,7 +229,7 @@ export function Composer({
     );
     if (described.length < settled.length) toast.error(t("composer.photoUnreadable"));
     setFiles((current) => [...current, ...described]);
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
   };
   const adding = useAddMedia({
     rules: {
@@ -291,7 +291,7 @@ export function Composer({
     setText("");
     saveDraft(me.id, conversation.id, "");
     typedAt.current = 0;
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

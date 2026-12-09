@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { EmptyState, FloatingBack } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -178,7 +179,7 @@ export function PartyScreen({ code }: { code: string }) {
     );
   }
   return (
-    <div className="relative grid h-full place-items-center overflow-y-auto p-4 pb-32 md:pb-4">
+    <Scroller className="relative grid place-items-center p-4 pb-32 md:pb-4">
       <FloatingBack />
       <PartyPreviewCard preview={preview.data}>
         <Button
@@ -191,6 +192,6 @@ export function PartyScreen({ code }: { code: string }) {
           {t("party.preview.join")}
         </Button>
       </PartyPreviewCard>
-    </div>
+    </Scroller>
   );
 }

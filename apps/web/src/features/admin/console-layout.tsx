@@ -2,6 +2,7 @@ import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { EmptyState } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { ADMIN_NAMESPACES, ADMIN_SECTIONS } from "#/seams/admin";
@@ -95,7 +96,7 @@ function ConsoleNav({ access }: { access: StaffAccess }) {
 function NotForYou() {
   const { t } = useTranslation("admin");
   return (
-    <div className="grid h-full place-items-center overflow-y-auto pb-24">
+    <Scroller className="grid place-items-center pb-24">
       <EmptyState
         emoji="🙅"
         title={t("gate.title")}
@@ -109,7 +110,7 @@ function NotForYou() {
           </Link>
         }
       />
-    </div>
+    </Scroller>
   );
 }
 

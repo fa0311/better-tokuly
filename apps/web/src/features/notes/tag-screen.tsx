@@ -19,7 +19,7 @@ export function TagScreen({ tag: raw }: { tag: string }) {
 
   if (!tag) {
     return (
-      <NotesPage title={t("tag.title")} back="/notes" scrollId="tag-invalid">
+      <NotesPage title={t("tag.title")} back="/notes">
         <EmptyState emoji="🤔" title={t("tag.invalid")} body={t("tag.invalidBody")} />
       </NotesPage>
     );
@@ -31,7 +31,6 @@ export function TagScreen({ tag: raw }: { tag: string }) {
     <NotesPage
       title={`#${tag}`}
       back="/notes"
-      scrollId={`tag-${tag}`}
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       aside={
         <div className="sticky top-20">

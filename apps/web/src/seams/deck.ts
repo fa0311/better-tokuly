@@ -43,10 +43,10 @@ export interface DeckColumnKind {
   /** At most one column of this kind on the deck (the map). */
   single?: boolean;
   /**
-   * What the column shows. It fills the column and scrolls by itself; the
-   * element that scrolls carries `data-deck-scroll`, so the keyboard reaches it.
-   * `columnId` is stable for as long as the column is on the deck (a name to
-   * remember its scroll position under).
+   * What the column shows. It fills the column and scrolls in a `Scroller`
+   * (`#/components/ui/scroller`), which the keyboard reaches and which keeps
+   * its position under the column's name. `columnId` is stable for as long as
+   * the column is on the deck.
    */
   Body: OnDemand<{ params: DeckParams; columnId: string }>;
   /**
@@ -78,7 +78,7 @@ export type DeckParams = Readonly<Record<string, string>>;
 export interface DeckDetailKind {
   /** The page's route ID, as the router names it (`"/_app/u/$handle"`). */
   route: string;
-  /** The page, filling the column and scrolling by itself (with `data-deck-scroll`). */
+  /** The page, filling the column and scrolling in its `Scroller`. */
   Body: OnDemand<{ params: DeckParams }>;
 }
 

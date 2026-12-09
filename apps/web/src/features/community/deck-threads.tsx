@@ -1,6 +1,7 @@
 import { community } from "@tokuly/api";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -44,7 +45,7 @@ export function ThreadsColumn({ params }: { params: DeckParams }) {
     (thread, index, all) => all.findIndex((other) => other.id === thread.id) === index,
   );
   return (
-    <div data-deck-scroll="" className="h-full overflow-y-auto p-2">
+    <Scroller className="p-2">
       {!c || threads.isPending ? (
         <Rows />
       ) : list.length === 0 ? (
@@ -57,7 +58,7 @@ export function ThreadsColumn({ params }: { params: DeckParams }) {
           <LoadMore query={threads} />
         </div>
       )}
-    </div>
+    </Scroller>
   );
 }
 

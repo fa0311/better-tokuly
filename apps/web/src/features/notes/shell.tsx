@@ -1,24 +1,13 @@
 import { Feather, RefreshCw } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BackButton, useDefaultBack } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { SCREEN_KEYS, useHotkeys } from "#/lib/hotkeys";
 import { useTranslation } from "#/lib/use-translation";
 import { useInDeckColumnDetail } from "#/seams/deck";
 import { type ComposeContext, openCompose } from "./compose-store";
-
-/** The scrolling element of a notes page (what a virtualised list measures against) and the name its scroll position is remembered under. */
-interface Scroller {
-  element: HTMLElement | null;
-  scrollId: string;
-}
-
-const ScrollerContext = createContext<Scroller>({ element: null, scrollId: "" });
-
-export function useScroller(): Scroller {
-  return useContext(ScrollerContext);
-}
 
 /** How far the page has to be dragged down before letting go refreshes it. */
 const PULL_THRESHOLD = 64;
@@ -108,8 +97,6 @@ export interface NotesPageProps {
   aside?: ReactNode;
   /** Re-reads what the page shows: wired to pull-to-refresh and to a button in the header. */
   onRefresh?(): Promise<unknown>;
-  /** Stable name of the page's scroll position, so going back returns to the same place. */
-  scrollId: string;
   children: ReactNode;
 }
 
@@ -125,7 +112,6 @@ export function NotesPage({
   toolbar,
   aside,
   onRefresh,
-  scrollId,
   children,
 }: NotesPageProps) {
   const { t } = useTranslation("notes");
@@ -159,89 +145,53 @@ export function NotesPage({
   };
 
   return (
-    <div
-      ref={setScroller}
-      data-scroll-restoration-id={scrollId}
-      data-testid="notes-scroller"
-      data-deck-scroll=""
-      className="relative h-full overflow-y-auto"
-    >
-      <ScrollerContext.Provider value={{ element: scroller, scrollId }}>
-        <header ref={setHeader} className="glass sticky top-0 z-20 border-b-2 border-line">
-          <div className={cn("mx-auto flex h-16 items-center gap-2 px-4", column)}>
-            {backTarget && !inColumn && <BackButton to={backTarget} />}
-            <h1 className="min-w-0 flex-1 truncate text-xl font-black">{title}</h1>
-            {actions}
-            {onRefresh && (
-              <button
-                type="button"
-                aria-label={t("shell.refresh")}
-                onClick={() => void refresh()}
-                className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-              >
-                <RefreshCw className={cn("size-5", (busy || pull.refreshing) && "animate-spin")} />
-              </button>
-            )}
-          </div>
-          {toolbar && <div className={cn("mx-auto px-4 pb-2.5", column)}>{toolbar}</div>}
-        </header>
-
-        {pull.distance > 0 && (
-          <div
-            aria-hidden
-            className="pointer-events-none sticky top-20 z-10 flex h-0 justify-center"
-          >
-            <span
-              className="sticker-sm grid size-10 place-items-center rounded-full bg-surface text-brand"
-              style={{
-                transform: `translateY(${pull.distance - 28}px) rotate(${pull.distance * 4}deg)`,
-                opacity: Math.min(1, pull.distance / PULL_THRESHOLD),
-              }}
+    <Scroller ref={setScroller} data-testid="notes-scroller" className="relative">
+      <header ref={setHeader} className="glass sticky top-0 z-20 border-b-2 border-line">
+        <div className={cn("mx-auto flex h-16 items-center gap-2 px-4", column)}>
+          {backTarget && !inColumn && <BackButton to={backTarget} />}
+          <h1 className="min-w-0 flex-1 truncate text-xl font-black">{title}</h1>
+          {actions}
+          {onRefresh && (
+            <button
+              type="button"
+              aria-label={t("shell.refresh")}
+              onClick={() => void refresh()}
+              className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
             >
-              {pull.refreshing ? <Spinner className="size-5" /> : <RefreshCw className="size-5" />}
-            </span>
-          </div>
-        )}
-
-        <div
-          className={cn(
-            "mx-auto px-3 pt-3 pb-32 sm:px-4 md:pb-10",
-            column,
-            aside && "lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-6",
+              <RefreshCw className={cn("size-5", (busy || pull.refreshing) && "animate-spin")} />
+            </button>
           )}
-        >
-          <div className={cn("min-w-0", aside && "mx-auto w-full max-w-2xl lg:mx-0 lg:max-w-none")}>
-            {children}
-          </div>
-          {aside && <aside className="hidden lg:block">{aside}</aside>}
         </div>
-      </ScrollerContext.Provider>
-    </div>
-  );
-}
+        {toolbar && <div className={cn("mx-auto px-4 pb-2.5", column)}>{toolbar}</div>}
+      </header>
 
-function scrollParent(element: HTMLElement): HTMLElement | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const overflow = getComputedStyle(node).overflowY;
-    if (overflow === "auto" || overflow === "scroll") return node;
-  }
-  return null;
-}
+      {pull.distance > 0 && (
+        <div aria-hidden className="pointer-events-none sticky top-20 z-10 flex h-0 justify-center">
+          <span
+            className="sticker-sm grid size-10 place-items-center rounded-full bg-surface text-brand"
+            style={{
+              transform: `translateY(${pull.distance - 28}px) rotate(${pull.distance * 4}deg)`,
+              opacity: Math.min(1, pull.distance / PULL_THRESHOLD),
+            }}
+          >
+            {pull.refreshing ? <Spinner className="size-5" /> : <RefreshCw className="size-5" />}
+          </span>
+        </div>
+      )}
 
-/**
- * Lets a timeline live on a page that is not a `NotesPage` (a profile): it
- * finds the element that scrolls around it and hands it to the lists inside.
- */
-export function ScrollScope({ scrollId, children }: { scrollId: string; children: ReactNode }) {
-  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
-  const [element, setElement] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (anchor) setElement(scrollParent(anchor));
-  }, [anchor]);
-  return (
-    <div ref={setAnchor}>
-      <ScrollerContext.Provider value={{ element, scrollId }}>{children}</ScrollerContext.Provider>
-    </div>
+      <div
+        className={cn(
+          "mx-auto px-3 pt-3 pb-32 sm:px-4 md:pb-10",
+          column,
+          aside && "lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-6",
+        )}
+      >
+        <div className={cn("min-w-0", aside && "mx-auto w-full max-w-2xl lg:mx-0 lg:max-w-none")}>
+          {children}
+        </div>
+        {aside && <aside className="hidden lg:block">{aside}</aside>}
+      </div>
+    </Scroller>
   );
 }
 

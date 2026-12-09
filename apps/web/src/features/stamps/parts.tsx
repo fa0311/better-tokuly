@@ -7,6 +7,7 @@ import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { focusOnOpen } from "#/lib/focus";
 import { useTranslation } from "#/lib/use-translation";
 import { StampImage } from "./stamp-image";
 
@@ -260,7 +261,7 @@ export function SearchField({
   const input = useRef<HTMLInputElement>(null);
   // Arriving with a search already typed, the cursor is in the box to keep typing.
   useEffect(() => {
-    if (autoFocus) input.current?.focus();
+    if (autoFocus) focusOnOpen(input.current);
   }, [autoFocus]);
   return (
     <form

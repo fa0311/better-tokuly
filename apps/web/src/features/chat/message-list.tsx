@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { chat } from "@tokuly/api";
 import type { Row } from "@tokuly/core/chat";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
 import { MessageItem } from "./message-item";
@@ -251,9 +252,10 @@ export function MessageList({
   });
 
   return (
-    <div
+    <Scroller
+      name="messages"
       ref={scroller}
-      className="h-full overflow-y-auto overscroll-contain"
+      className="overscroll-contain"
       data-testid="message-list"
       data-at-end={atEnd}
       data-ready={ready || undefined}
@@ -301,6 +303,6 @@ export function MessageList({
           );
         })}
       </div>
-    </div>
+    </Scroller>
   );
 }

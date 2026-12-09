@@ -39,6 +39,7 @@ import { useSubjectMenu } from "#/features/engagement";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { compactAge } from "#/lib/format";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
@@ -725,8 +726,8 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
               <field.Control>
                 {(text: string, change) => (
                   <textarea
-                    // biome-ignore lint/a11y/noAutofocus: the person just chose "edit".
-                    autoFocus
+                    // The person just chose "edit".
+                    ref={focusOnOpen}
                     value={text}
                     maxLength={COMMENT_INPUT_MAX}
                     aria-label={t("actions.edit")}

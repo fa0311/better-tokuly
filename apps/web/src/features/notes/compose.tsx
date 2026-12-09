@@ -50,6 +50,7 @@ import { StampImage, StampPicker } from "#/features/stamps";
 import { api, profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -333,7 +334,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     setCaret(next.caret);
     setActive(0);
     requestAnimationFrame(() => {
-      field.current?.focus();
+      field.current?.focus({ preventScroll: true });
       field.current?.setSelectionRange(next.caret, next.caret);
     });
   };
@@ -464,10 +465,12 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           <div className="flex gap-3">
             <Avatar user={user} />
             <textarea
-              ref={field}
+              ref={(node) => {
+                field.current = node;
+                focusOnOpen(node);
+              }}
               value={text}
               rows={3}
-              autoFocus
               aria-label={t("compose.placeholder")}
               placeholder={
                 context.replyTo ? t("compose.replyPlaceholder") : t("compose.placeholder")
@@ -496,7 +499,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               setTouched(true);
               setCaret(next.caret);
               requestAnimationFrame(() => {
-                field.current?.focus();
+                field.current?.focus({ preventScroll: true });
                 field.current?.setSelectionRange(next.caret, next.caret);
               });
             }}
@@ -812,8 +815,8 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: PlaceDraft): void; onCa
         <input
           value={name}
           maxLength={PLACE_NAME_MAX}
-          // biome-ignore lint/a11y/noAutofocus: the form opens to be typed into.
-          autoFocus
+          // The form opens to be typed into.
+          ref={focusOnOpen}
           placeholder={t("compose.placePlaceholder")}
           aria-label={t("compose.placePlaceholder")}
           onChange={(event) => setName(event.target.value)}

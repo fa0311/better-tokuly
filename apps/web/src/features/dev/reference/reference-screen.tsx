@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { Chip } from "#/components/ui/card";
 import { LogoMark } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { API_PATH } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -58,9 +59,9 @@ export function ReferenceLayout() {
         <aside className="hidden w-80 shrink-0 flex-col border-r-2 border-line lg:flex">
           <ServiceBrowser className="min-h-0 flex-1 overflow-y-auto p-3" />
         </aside>
-        <main className="min-w-0 flex-1 overflow-y-auto">
+        <Scroller className="min-w-0 flex-1">
           <Outlet />
-        </main>
+        </Scroller>
       </div>
     </div>
   );

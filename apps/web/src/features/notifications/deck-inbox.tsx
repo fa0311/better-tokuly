@@ -2,6 +2,7 @@ import { entriesOf } from "@tokuly/core/notifications";
 import { CheckCheck } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { useInbox, useUnread } from "./api";
@@ -19,7 +20,7 @@ export function InboxColumn() {
   const actions = useInboxActions();
   const newest = entriesOf(inbox.data)[0]?.id;
   return (
-    <div data-deck-scroll="" className="h-full overflow-y-auto">
+    <Scroller>
       <div className="glass sticky top-0 z-10 flex items-center gap-2 border-b-2 border-line px-2 py-2">
         <Tabs<ColumnTab>
           className="min-w-0 flex-1"
@@ -44,6 +45,6 @@ export function InboxColumn() {
       <div className="p-2">
         <InboxEntries tab={tab} categoryLabel="" />
       </div>
-    </div>
+    </Scroller>
   );
 }

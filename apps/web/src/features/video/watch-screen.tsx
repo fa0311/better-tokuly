@@ -7,6 +7,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserName } from "#/components/identity";
 import { BackRow, EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { CommentThread } from "#/features/comments";
 import {
   CommentAction,
@@ -141,7 +142,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
   const note = audienceNote(summary.visibility, item.allowLink, t);
 
   return (
-    <div ref={scroller} className="h-full overflow-y-auto pb-32 md:pb-10" data-testid="watch-page">
+    <Scroller ref={scroller} className="pb-32 md:pb-10" data-testid="watch-page">
       <BackRow />
       {/* The side column spans both rows; whatever height it adds goes to the second row, never under the player. */}
       <div className="mx-auto grid max-w-[1500px] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_23rem] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:px-6 lg:pt-4">
@@ -304,7 +305,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
         playlistId={search.list}
         position={() => player.current?.currentTime() ?? 0}
       />
-    </div>
+    </Scroller>
   );
 }
 

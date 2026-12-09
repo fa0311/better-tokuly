@@ -130,7 +130,9 @@ type. Two features can be built side by side without touching the same file.
   things you can press, `glass` for chrome above the map. Colours are the semantic tokens, never
   raw hex. Both themes must work: check `data-theme="dark"`.
 - Use the primitives in `components/ui` before writing new ones; extend them when a pattern
-  repeats. Non-map screens use `<Page>`. Toasts are `toast` from `sonner`. Overlays are
+  repeats. Non-map screens use `<Page>`. A page scrolls only in a `<Scroller>` (`<Page>` has
+  one; a full-height screen puts one around the list that scrolls), which the router restores
+  on back. Toasts are `toast` from `sonner`. Overlays are
   `Dialog`, `ConfirmDialog`, `Modal`, `Popover`, `Sheet`, `Menu`, `ContextActions` and
   `SelectField`; they close by back through `useBackToClose` (`#/lib/overlay-history`).
 - Motion comes from the theme's CSS animations or `motion`. Durations scale with `var(--dopa)`
@@ -143,7 +145,8 @@ type. Two features can be built side by side without touching the same file.
 - A component in its own chunk comes from `onDemand(load, whenFailed)` (`#/components/on-demand`),
   never `React.lazy`. Other split-off code loads through `loadNow` or `loadModule`
   (`#/lib/load-module`), never a bare `import()`. Both are lint rules (`lint/*.grit`): code that
-  fails to arrive must leave only its part off and load again.
+  fails to arrive must leave only its part off and load again. A screen-filling element that
+  scrolls outside `<Scroller>` is a lint rule too.
 
 **Text**
 

@@ -18,6 +18,7 @@ import { StampImage, StampPicker } from "#/features/stamps";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { focusOnOpen } from "#/lib/focus";
 import { isInputMethodKey } from "#/lib/input-method";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
@@ -178,7 +179,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
     setCaret(next.caret);
     setMentionIndex(0);
     requestAnimationFrame(() => {
-      field.current?.focus();
+      field.current?.focus({ preventScroll: true });
       field.current?.setSelectionRange(next.caret, next.caret);
     });
   };
@@ -238,10 +239,12 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
       <div className="relative min-w-0 flex-1">
         <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
           <textarea
-            ref={field}
+            ref={(node) => {
+              field.current = node;
+              // Opened on purpose by tapping "reply" or "edit".
+              if (autoFocus) focusOnOpen(node);
+            }}
             value={text}
-            // biome-ignore lint/a11y/noAutofocus: opened on purpose by tapping "reply" or "edit".
-            autoFocus={autoFocus}
             rows={1}
             maxLength={COMMENT_INPUT_MAX}
             placeholder={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
@@ -422,7 +425,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
             setText(next.text);
             setCaret(next.caret);
             requestAnimationFrame(() => {
-              field.current?.focus();
+              field.current?.focus({ preventScroll: true });
               field.current?.setSelectionRange(next.caret, next.caret);
             });
           }}

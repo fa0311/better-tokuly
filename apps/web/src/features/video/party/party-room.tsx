@@ -18,6 +18,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { BackButton, Skeleton, useDefaultBack } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -193,7 +194,7 @@ export function PartyRoomView({
 
   return (
     <div className="flex h-full flex-col lg:flex-row" data-testid="party-room">
-      <div className="flex min-w-0 flex-col lg:flex-1 lg:overflow-y-auto">
+      <Scroller className="flex h-auto min-w-0 flex-col overflow-visible lg:h-full lg:flex-1 lg:overflow-y-auto">
         <header className="flex h-14 shrink-0 items-center gap-2 px-3">
           {back && <BackButton to={back} />}
           <span className="sticker-sm grid size-9 shrink-0 place-items-center rounded-xl bg-pink text-white">
@@ -296,7 +297,7 @@ export function PartyRoomView({
           </div>
         </div>
         <p className="truncate px-4 py-2 text-sm font-black lg:hidden">{party.video?.title}</p>
-      </div>
+      </Scroller>
 
       <aside
         className={cn(
