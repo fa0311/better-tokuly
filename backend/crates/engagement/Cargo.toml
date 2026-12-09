@@ -36,6 +36,7 @@ anyhow.workspace = true
 parking_lot.workspace = true
 redis.workspace = true
 unicode-normalization.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 # A gateway and a WebSocket client, to see subscriptions end.

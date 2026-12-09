@@ -139,6 +139,20 @@ impl EngagementService for Engagement {
         .await
     }
 
+    async fn resolve_links(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ResolveLinksRequest>,
+    ) -> ServiceResult<ResolveLinksResponse> {
+        handle(async {
+            let viewer = ctx.maybe_user_id()?;
+            let request = request.to_owned_message();
+            let targets = Engagement::resolve_links(self, viewer, &ctx.client().ip, request.urls).await?;
+            ok(ResolveLinksResponse { targets, ..Default::default() })
+        })
+        .await
+    }
+
     async fn get_share_stats(
         &self,
         ctx: RequestContext,

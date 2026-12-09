@@ -75,11 +75,12 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
 
 ### Link previews
 
-- This instance's own pages are never fetched: the preview is
-  `embed_provider = "tokuly"` with `embed_id = <kind>/<id>`. A preview is
-  stored once and shown to everyone in the conversation, so the client asks
-  the owning domain with the viewer's own permissions; content the viewer may
-  not read previews as a plain link.
+- This instance's own pages are never fetched. A preview is stored once and
+  shown to everyone in the conversation, so it holds nothing of them
+  (`embed_provider = "tokuly"`); the client asks
+  `EngagementService.ResolveLinks` with the viewer's own permissions and
+  draws the card of the thing, or says that it cannot be shown
+  ([engagement](engagement.md#links-to-things)).
 - Pictures and site icons never point at the other site, so viewing a preview
   tells that site nothing: every preview points them at
   `{TOKULY_PUBLIC_URL}{TOKULY_API_PATH_PREFIX}/media/link-image/{image|icon}/…`,

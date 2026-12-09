@@ -20,7 +20,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use tokuly_core::{
     events::Event,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_engagement::{ChannelDirectory, Engagement, EngagementConfig, SubjectKey};
 use tokuly_proto::{
@@ -59,6 +59,8 @@ pub struct FakeSubject {
     /// Withdrawn by its owner after it reached people: it resolves only for
     /// a report (`resolve_for_report`), titled with what they received.
     pub withdrawn: bool,
+    /// What is going on with it (a stream on air, one its owner removed).
+    pub state: SubjectState,
 }
 
 impl FakeSubject {
@@ -109,6 +111,7 @@ impl FakeDomain {
             interactions_enabled: true,
             own_replies: false,
             withdrawn: false,
+            state: SubjectState::Timeless,
         };
         self.subjects.lock().insert(id, subject.clone());
         subject
@@ -164,6 +167,10 @@ impl SubjectResolver for FakeDomain {
             interactions_enabled: subject.interactions_enabled,
             own_replies: subject.own_replies,
         }))
+    }
+
+    async fn state(&self, id: Uuid) -> AppResult<SubjectState> {
+        Ok(self.subjects.lock().get(&id).map_or(SubjectState::Removed, |subject| subject.state))
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

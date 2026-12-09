@@ -1034,6 +1034,58 @@ service EngagementService {
   // Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT, NOT_SUBJECT_OWNER
   // (permission denied).
   rpc GetShareStats(GetShareStatsRequest) returns (GetShareStatsResponse);
+
+  // What links to this instance name, as the caller may see it: the thing
+  // behind `/notes/<id>`, `/watch/<id>`, `/u/<handle>` and so on, for the
+  // card clients draw under a text that links to it. Nothing is fetched;
+  // the domain that owns the thing answers with the caller's own access.
+  // One target per URL, in request order.
+  //
+  // Public. Errors: TOO_MANY_LINKS, RATE_LIMITED.
+  rpc ResolveLinks(ResolveLinksRequest) returns (ResolveLinksResponse);
+}
+
+message ResolveLinksRequest {
+  // Absolute URLs as written in a text. Any URL may be asked; one that is
+  // not a page of a thing on this instance comes back without a subject.
+  repeated string urls = 1 [
+    (buf.validate.field).repeated.max_items = 20,
+    (tokuly.common.v1.reason) = "TOO_MANY_LINKS"
+  ];
+}
+
+message ResolveLinksResponse {
+  repeated LinkTarget targets = 1;
+}
+
+// What is going on with a thing right now.
+enum SubjectState {
+  SUBJECT_STATE_UNSPECIFIED = 0;
+  // Announced, not started yet.
+  SUBJECT_STATE_UPCOMING = 1;
+  // Happening now (a stream on air, an open audio room).
+  SUBJECT_STATE_ON_AIR = 2;
+  // Over.
+  SUBJECT_STATE_ENDED = 3;
+}
+
+// The thing a link names.
+message LinkTarget {
+  // The URL as asked.
+  string url = 1;
+  // Unset when the URL is not a page of a thing on this instance: show it
+  // as any other link. Otherwise `subject.subject.type` says what kind of
+  // thing the link names. `subject.available` is false, with nothing else
+  // filled in and no ID, when the caller may not see the thing, it was
+  // deleted or never existed, or there is a block between the caller and
+  // its owner: the answer is the same for all of these, so a link tells
+  // nothing about what the caller may not see.
+  SubjectPreview subject = 2;
+  // Who the thing is by, where that is public: the person a profile link
+  // names, the author of a note, a story or a moment. Unset otherwise.
+  tokuly.common.v1.UserSummary owner = 3;
+  // Set for things that happen at a time (a live stream).
+  SubjectState state = 4;
 }
 
 message GetEngagementRequest {
