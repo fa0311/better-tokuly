@@ -76,6 +76,6 @@ export {
 export { ReactionEmoji, type ReactionEmojiProps } from "./reaction-emoji";
 export { ReportButton, ReportDialog, type ReportDialogProps } from "./report-dialog";
 export { ReportsList } from "./reports-list";
-export { copyText, useCopySubjectLink, useShareToChat } from "./sharing";
+export { useCopySubjectLink, useShareToChat } from "./sharing";
 export { GenericSubjectCard, registerSubjectCard, type SubjectCardProps } from "./subject-card";
 export { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";

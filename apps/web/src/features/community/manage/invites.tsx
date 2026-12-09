@@ -13,7 +13,7 @@ import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
-import { copyText } from "#/features/engagement";
+import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS, useInvites } from "../api";
@@ -44,8 +44,7 @@ export function InvitesSection({ community: c }: { community: community.Communit
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const copy = async (invite: community.Invite) => {
-    if (await copyText(linkOf(invite))) toast.success(t("share.copied"));
-    else toast.error(t("share.copyFailed"));
+    await copyAndSay(linkOf(invite), t("share.copied"));
   };
   return (
     <div className="flex flex-col gap-3">
@@ -250,8 +249,7 @@ function InviteQrDialog({
           <Button
             icon={<Copy className="size-4" />}
             onClick={async () => {
-              if (await copyText(link)) toast.success(t("share.copied"));
-              else toast.error(t("share.copyFailed"));
+              await copyAndSay(link, t("share.copied"));
             }}
           >
             {t("invite.copyLink")}

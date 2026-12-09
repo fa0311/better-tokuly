@@ -7,7 +7,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
-import { copyText } from "#/features/engagement";
+import { copyAndSay } from "#/lib/clipboard";
 import { loadNow } from "#/lib/load-module";
 import { useTranslation } from "#/lib/use-translation";
 import type { Card } from "./card-image";
@@ -71,8 +71,7 @@ export function ShareSheet({
     navigator.canShare({ files: [file()!] });
 
   const copy = async () => {
-    if (await copyText(card.url)) toast.success(t("share.copied"));
-    else toast.error(t("share.copyFailed"));
+    await copyAndSay(card.url, t("share.copied"));
   };
   const save = () => {
     if (!image) return;

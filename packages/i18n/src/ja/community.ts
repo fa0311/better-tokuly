@@ -57,7 +57,6 @@ export default {
   },
   share: {
     copied: "コピーしたよ！",
-    copyFailed: "コピーできませんでした",
   },
   discover: {
     my: "マイコミュニティ",

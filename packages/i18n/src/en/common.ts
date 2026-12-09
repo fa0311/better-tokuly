@@ -92,6 +92,7 @@ export default {
     done: "Done",
     copy: "Copy",
     copied: "Copied!",
+    copyFailed: "Could not copy",
     share: "Share",
     more: "Show more",
     signOut: "Sign out",

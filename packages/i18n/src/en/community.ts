@@ -57,7 +57,6 @@ export default {
   },
   share: {
     copied: "Copied!",
-    copyFailed: "Couldn't copy",
   },
   discover: {
     my: "My communities",

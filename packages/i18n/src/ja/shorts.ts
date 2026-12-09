@@ -66,7 +66,6 @@ export default {
     copy: "リンクをコピー",
     other: "ほかのアプリで共有",
     copied: "リンクをコピーしたよ！",
-    copyFailed: "コピーできませんでした",
   },
   menu: {
     notInterested: "興味なし",

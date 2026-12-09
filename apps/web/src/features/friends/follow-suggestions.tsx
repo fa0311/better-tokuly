@@ -22,8 +22,11 @@ const REASONS = [
 const known = (reason: string): reason is (typeof REASONS)[number] =>
   (REASONS as readonly string[]).includes(reason);
 
-/** おすすめアカウント: people to follow, each with why, follow and "not interested". */
-export function FollowSuggestions() {
+/**
+ * おすすめアカウント: people to follow, each with why, follow and "not interested".
+ * `link={false}` where their pages cannot be opened (the first run stands in place of the app).
+ */
+export function FollowSuggestions({ link = true }: { link?: boolean }) {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   const suggestions = useQuery({
@@ -59,6 +62,7 @@ export function FollowSuggestions() {
               key={suggestion.user.id}
               data-testid="follow-suggestion"
               user={suggestion.user}
+              link={link}
               note={<Reasons suggestion={suggestion} />}
               className="rounded-2xl px-3 py-2.5"
             >

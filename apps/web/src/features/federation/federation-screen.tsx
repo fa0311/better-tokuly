@@ -11,6 +11,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
+import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys, federationQueries, unavailableText } from "./data";
@@ -144,9 +145,8 @@ function AddressRow({ address }: { address: string }) {
   const { t } = useTranslation("federation");
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    await navigator.clipboard.writeText(address);
+    if (!(await copyAndSay(address, t("address.copied")))) return;
     setCopied(true);
-    toast.success(t("address.copied"));
     setTimeout(() => setCopied(false), 1500);
   };
   return (

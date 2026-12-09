@@ -1,5 +1,7 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
+import { copyText } from "#/lib/clipboard";
 import { useTranslation } from "#/lib/use-translation";
 
 /** An ID in monospace with a button that copies it. */
@@ -7,7 +9,7 @@ export function CopyableId({ value }: { value: string }) {
   const { t } = useTranslation("common");
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    await navigator.clipboard.writeText(value);
+    if (!(await copyText(value))) return void toast.error(t("actions.copyFailed"));
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };

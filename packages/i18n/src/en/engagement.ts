@@ -78,7 +78,6 @@ export default {
     copy: "Copy link",
     other: "Share to another app",
     copied: "Link copied!",
-    copyFailed: "Couldn't copy… try again",
   },
   report: {
     action: "Report",

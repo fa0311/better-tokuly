@@ -78,7 +78,6 @@ export default {
     qr: "Add a QR code",
     copy: "Copy link",
     copied: "Link copied!",
-    copyFailed: "Couldn't copy…",
     save: "Save image",
     saved: "Image saved!",
     shareImage: "Share image",

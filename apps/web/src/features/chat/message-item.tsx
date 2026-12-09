@@ -24,6 +24,7 @@ import { nameOf, UserFace, UserName } from "#/components/identity";
 import { ContextActions, Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { StampImage } from "#/features/stamps";
+import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { TranslationBlock, toggleTranslation, useIsTranslated } from "./assist";
@@ -127,8 +128,7 @@ function useMessageMenu(
       label: t("message.copy"),
       icon: <Copy />,
       onSelect: guarded(async () => {
-        await navigator.clipboard.writeText(message.text);
-        toast.success(t("toast.copied"));
+        await copyAndSay(message.text, t("toast.copied"));
       }),
     });
   if (can.edit)

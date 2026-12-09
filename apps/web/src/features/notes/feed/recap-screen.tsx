@@ -10,8 +10,8 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { copyText } from "#/features/engagement";
 import { dopamineFactor } from "#/lib/appearance";
+import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -432,8 +432,8 @@ function ShareSlide({ recap }: { recap: feed.Recap }) {
   const shareText = async () => {
     if (typeof navigator.share === "function") {
       await navigator.share({ title: recap.title, text }).catch(() => {});
-    } else if (await copyText(text)) {
-      toast.success(t("recap.copied"));
+    } else {
+      await copyAndSay(text, t("recap.copied"));
     }
   };
 

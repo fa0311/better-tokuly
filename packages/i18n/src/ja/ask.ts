@@ -78,7 +78,6 @@ export default {
     qr: "QRコードをのせる",
     copy: "リンクをコピー",
     copied: "リンクをコピーしたよ！",
-    copyFailed: "コピーできなかった…",
     save: "画像を保存",
     saved: "画像を保存したよ！",
     shareImage: "画像をシェア",

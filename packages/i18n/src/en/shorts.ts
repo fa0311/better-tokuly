@@ -66,7 +66,6 @@ export default {
     copy: "Copy link",
     other: "Share to another app",
     copied: "Link copied!",
-    copyFailed: "Couldn't copy the link",
   },
   menu: {
     notInterested: "Not interested",

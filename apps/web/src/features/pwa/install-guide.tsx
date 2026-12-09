@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { copyText } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { closeInstallGuide, useInstall, useInstallWay } from "./install";
@@ -161,12 +162,8 @@ function ConfirmArt() {
 function OpenInSafari() {
   const { t } = useTranslation("pwa");
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/`);
-      toast.success(t("guide.inApp.copied"));
-    } catch {
-      toast.error(t("guide.inApp.copyFailed"));
-    }
+    if (await copyText(`${window.location.origin}/`)) toast.success(t("guide.inApp.copied"));
+    else toast.error(t("guide.inApp.copyFailed"));
   };
   return (
     <section className="sticker mb-5 rounded-card bg-sun p-4 text-[#17122b]">
