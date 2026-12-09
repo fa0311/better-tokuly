@@ -80,7 +80,9 @@ there). Two features can be built side by side without touching the same file.
 | `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot (the web's): a number, the owner's own number, a link to its page about them, a more-sheet entry, a card, a tab |
 
 - The tab bar is the five primary items: マップ (where the app opens), チャット, ノート, みる, じぶん
-  (`src/seams/__tests__/seams.test.ts` holds the line). お知らせ is a bell (`NotificationsBell`) on the
+  (`src/seams/__tests__/seams.test.ts` holds the line), with the navigation's names and icons, in one
+  icon-only pill (`src/components/tab-bar.tsx`): floating over the map, docked under the other tabs. The
+  hub under じぶん is the web's tiles (`src/features/navigation/hub-sections.tsx`). お知らせ is a bell (`NotificationsBell`) on the
   map and on じぶん; じぶん's tab counts what waits behind its entries and the bell.
 - A section's sub-pages (`SUB_PAGES`) switch in one row of pills, `SectionSwitcher`
   (`src/features/navigation/`): the map's chrome, the notes tab and みる draw it themselves; every

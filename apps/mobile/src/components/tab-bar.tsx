@@ -6,13 +6,12 @@ import { UserFace } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
 
-/** The map's destinations, in the web app's floating, icon-only mobile chrome. */
-export function FloatingMapTabBar({
-  state,
-  descriptors,
-  emitter,
-  navigateToTab,
-}: BottomTabBarProps) {
+/**
+ * The primary items in the web's phone chrome: one icon-only pill, the same on every tab. Over
+ * the map it floats (the map shows around it); under every other tab it is docked on the page's
+ * colour and takes its own height, so nothing of a list or a composer is ever under it.
+ */
+export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const me = useMe();
@@ -30,18 +29,15 @@ export function FloatingMapTabBar({
 
   if (keyboardVisible) return null;
 
+  const floating = state.routes[state.index]?.name === "map";
   return (
     <View
       pointerEvents="box-none"
       style={[
-        StyleSheet.absoluteFill,
-        {
-          justifyContent: "flex-end",
-          alignItems: "center",
-          paddingHorizontal: 12,
-          paddingBottom: insets.bottom + 8,
-          zIndex: 30,
-        },
+        floating
+          ? [StyleSheet.absoluteFill, { justifyContent: "flex-end" as const, zIndex: 30 }]
+          : { paddingTop: 6, backgroundColor: colors.bg },
+        { alignItems: "center", paddingHorizontal: 12, paddingBottom: insets.bottom + 8 },
       ]}
     >
       <View
