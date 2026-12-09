@@ -5,7 +5,7 @@ import {
   PRIMARY_ITEMS,
   SUB_PAGES,
 } from "@tokuly/core/navigation";
-import { hrefOf, isNative, NATIVE_PATHS } from "../destinations";
+import { hrefOf, isNative, tabOf } from "../destinations";
 
 // Node's modules, without Node's types in this project (as `registry.test.ts` reads the seams).
 const fs = require("node:fs") as {
@@ -51,11 +51,6 @@ const DESTINATIONS = [
 ].flatMap((destination) => (destination ? [destination.path] : []));
 
 describe("where the app opens a destination", () => {
-  it("names only screens that exist", () => {
-    const missing = [...NATIVE_PATHS].filter((native) => !routes().has(native));
-    expect(missing).toEqual([]);
-  });
-
   it("opens every destination it has a screen for there, not on the web", () => {
     const onWebThoughNative = DESTINATIONS.filter(
       (destination) => routes().has(destination) && !isNative(destination),
@@ -63,10 +58,18 @@ describe("where the app opens a destination", () => {
     expect(onWebThoughNative).toEqual([]);
   });
 
+  it("opens a native destination on a route that exists", () => {
+    const missing = DESTINATIONS.filter(isNative)
+      .map((destination) => hrefOf(destination).replace(/[?#].*$/, ""))
+      .filter((route) => !routes().has(route));
+    expect(missing).toEqual([]);
+  });
+
   it("goes to the tabs at their own paths, and to the web for the rest", () => {
     expect(hrefOf("/chat")).toBe("/chats");
-    expect(hrefOf("/shorts")).toBe("/shorts");
+    expect(tabOf("/chat")).toBe("/chats");
+    expect(tabOf("/footprints")).toBeUndefined();
     expect(hrefOf("/footprints")).toBe("/footprints");
-    expect(hrefOf("/bookmarks")).toBe(`/web?path=${encodeURIComponent("/bookmarks")}`);
+    expect(hrefOf("/circles")).toBe(`/web?path=${encodeURIComponent("/circles")}`);
   });
 });

@@ -4,6 +4,7 @@ import Me from "../../../../app/(app)/(tabs)/me";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("react-i18next", () => ({
+  ...jest.requireActual("react-i18next"),
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ja" } }),
 }));
 jest.mock("#/features/profile/profile-screen", () => ({

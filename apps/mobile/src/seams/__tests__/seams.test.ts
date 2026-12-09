@@ -266,7 +266,8 @@ describe("the features on the seams", () => {
     );
     expect(screenFor("/quest")).toBe("/quest");
     expect(screenFor("/quest/badges/chatter_gold")).toBe("/quest/badges/chatter_gold");
-    expect(screenFor("/quest/streaks")).toBe(`/web?path=${encodeURIComponent("/quest/streaks")}`);
+    expect(screenFor("/quest/streaks")).toBe("/quest/streaks");
+    expect(screenFor("/quest/guide")).toBe(`/web?path=${encodeURIComponent("/quest/guide")}`);
     expect(screenFor("/settings/privacy")).toBe("/settings/privacy");
     expect(screenFor("/notifications/settings")).toBe("/settings/notifications");
     expect(screenFor("/settings/data")).toBe(`/web?path=${encodeURIComponent("/settings/data")}`);
@@ -279,7 +280,9 @@ describe("the features on the seams", () => {
     );
     // What only the web has opens in the app's web view, signed in.
     expect(screenFor("/developers")).toBe(`/web?path=${encodeURIComponent("/developers")}`);
-    expect(screenFor("/notes/channels")).toBe(`/web?path=${encodeURIComponent("/notes/channels")}`);
+    expect(screenFor("/notes/channels")).toBe("/notes/channels");
+    expect(screenFor("/notes/channels/c1")).toBe("/notes/channels/c1");
+    expect(screenFor("/notes/antennas")).toBe(`/web?path=${encodeURIComponent("/notes/antennas")}`);
     // What no feature claims opens on the web.
     expect(screenFor("/login")).toBeNull();
     expect(targetOf("/chat/c1?m=5")).toEqual({ type: "screen", href: "/chat/c1?m=5" });
@@ -295,8 +298,8 @@ describe("the features on the seams", () => {
       `/web?path=${encodeURIComponent("/wallet/earnings?range=30d#top")}`,
     );
     // A page a feature leaves to the web keeps them inside the page's own path, like any web-only one.
-    expect(screenFor("/notes/channels?tab=mine#top")).toBe(
-      `/web?path=${encodeURIComponent("/notes/channels?tab=mine#top")}`,
+    expect(screenFor("/notes/antennas?tab=mine#top")).toBe(
+      `/web?path=${encodeURIComponent("/notes/antennas?tab=mine#top")}`,
     );
     expect(screenFor("/live/gifts?month=2026-11")).toBe(
       `/web?path=${encodeURIComponent("/live/gifts?month=2026-11")}`,

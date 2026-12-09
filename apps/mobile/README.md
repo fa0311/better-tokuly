@@ -84,9 +84,10 @@ there). Two features can be built side by side without touching the same file.
   map and on じぶん; じぶん's tab counts what waits behind its entries and the bell.
 - A section's sub-pages (`SUB_PAGES`) switch in one row of pills, `SectionSwitcher`
   (`src/features/navigation/`): the map's chrome, the notes tab and みる draw it themselves; every
-  pushed screen that is a sub-page gets it from the signed-in layout (`SectionFrame`). A destination
-  the app has no screen for opens as a web screen, signed in (`destinations.ts`; its test checks the
-  list against the route files).
+  pushed screen that is a sub-page gets it from the signed-in layout (`SectionFrame`). Where a
+  destination opens is what the links seam says (`destinations.ts` asks `screenFor`), so the hub, the
+  switcher, a notification and a shared link agree; a path no feature claims opens as a web screen,
+  signed in. Its test checks every destination that has a route file opens there.
 - The hub under the own profile lists `HUB_ENTRIES` in their sections, with icon, tint and count.
 - The settings screen lists the eight `SETTINGS_GROUPS` as titled sections; a group the app has no
   screen for has a row that opens the web's page. Signing out is only there.
