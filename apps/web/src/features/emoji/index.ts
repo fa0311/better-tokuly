@@ -41,7 +41,7 @@ export {
 export { lookupEmoji, useCatalog } from "./catalog";
 export { Emoji, EmojiImage, type EmojiImageProps, type EmojiProps } from "./emoji";
 export { EmojiText, type EmojiTextProps } from "./emoji-text";
-export { EmojiPicker, EmojiPickerPanel, type EmojiPickerProps } from "./picker";
+export { EmojiPicker, EmojiPickerPanel, type EmojiPickerProps } from "./picker-entry";
 export { useEmojiSuggest } from "./suggest";
 export { completeShortcode, EmojiSuggestBar, type EmojiSuggestBarProps } from "./suggest-bar";
 export { recordEmojiUse } from "./use";

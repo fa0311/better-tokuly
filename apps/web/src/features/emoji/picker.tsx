@@ -100,10 +100,14 @@ export function EmojiPicker({
   side = "top",
   keepOpen,
   onOpenChange,
+  startsOpen = false,
   ...offer
-}: EmojiPickerProps) {
+}: EmojiPickerProps & {
+  /** Open from the start: the press that loaded the picker (`./picker-entry`) was the one to open it. */
+  startsOpen?: boolean;
+}) {
   const { t } = useTranslation("emoji");
-  const [open, setOpenState] = useState(false);
+  const [open, setOpenState] = useState(startsOpen);
   const wide = useWideScreen();
   const setOpen = (next: boolean) => {
     setOpenState(next);
