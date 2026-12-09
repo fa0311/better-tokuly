@@ -9,6 +9,7 @@ import type {
   WebSocketRoute,
 } from "@playwright/test";
 import { chat } from "@tokuly/api";
+import { keepAsIs } from "./media";
 import {
   type Account,
   backOnline,
@@ -29,9 +30,11 @@ const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 120_000 });
 
 // Calls, voice messages and POV use the camera and the microphone. Chrome's fake devices stand in for
-// them (a test pattern, a beep) and no permission prompt appears. Launch options replace the ones of
-// the configuration as a whole, so its flags are repeated here.
+// them (a test pattern, a beep) and no permission prompt appears; the browser reports both as allowed,
+// as it does once someone has allowed them. Launch options replace the ones of the configuration as
+// a whole, so its flags are repeated here.
 test.use({
+  permissions: ["geolocation", "notifications", "camera", "microphone"],
   launchOptions: {
     args: [
       "--use-angle=swiftshader",
@@ -451,6 +454,7 @@ test("a photo is attached, sent, and opens full screen", async ({ page, request,
   await openConversation(page, conversationId);
 
   await page.getByTestId("photo-input").setInputFiles(picture("sunset.png"));
+  await keepAsIs(page);
   await expect(page.getByTestId("attachment-chip")).toHaveCount(1);
   await send(page, "きれいだった！");
 
@@ -1121,6 +1125,7 @@ test("the photos shared in a conversation are collected in its gallery", async (
   await page
     .getByTestId("photo-input")
     .setInputFiles([picture("one.png"), picture("two.png", [60, 160, 90])]);
+  await keepAsIs(page, { several: true });
   await expect(page.getByTestId("attachment-chip")).toHaveCount(2);
   await page.getByRole("button", { name: "送信", exact: true }).click();
   await expect(

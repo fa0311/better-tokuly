@@ -239,21 +239,30 @@ export function contentBounds(bitmap: Bitmap, mask?: Uint8Array): Rect | null {
   return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
-/** Where a picture sits in the square frame: `scale` frame pixels per picture pixel, then the offset of its top-left corner. */
+/** Where a picture sits in the frame: `scale` frame pixels per picture pixel, then the offset of its top-left corner. */
 export interface Placement {
   scale: number;
   x: number;
   y: number;
 }
 
-/** Centres `content` (in picture pixels) in a square frame, as large as fits inside `margin`. */
-export function fitPlacement(content: Rect, frame: number, margin: number): Placement {
-  const room = Math.max(1, frame - margin * 2);
-  const scale = room / Math.max(content.width, content.height, 1);
+/** The size of a frame: a stamp's square, or a picture's own. */
+export interface FrameSize {
+  width: number;
+  height: number;
+}
+
+/** Centres `content` (in picture pixels) in a frame (a square of `frame` pixels, or a size), as large as fits inside `margin`. */
+export function fitPlacement(content: Rect, frame: number | FrameSize, margin: number): Placement {
+  const { width, height } = typeof frame === "number" ? { width: frame, height: frame } : frame;
+  const scale = Math.min(
+    Math.max(1, width - margin * 2) / Math.max(content.width, 1),
+    Math.max(1, height - margin * 2) / Math.max(content.height, 1),
+  );
   return {
     scale,
-    x: (frame - content.width * scale) / 2 - content.x * scale,
-    y: (frame - content.height * scale) / 2 - content.y * scale,
+    x: (width - content.width * scale) / 2 - content.x * scale,
+    y: (height - content.height * scale) / 2 - content.y * scale,
   };
 }
 

@@ -3,17 +3,17 @@ import { media } from "@tokuly/api";
 import { refreshHoldings } from "@tokuly/core/stamps";
 import { parseStampWords } from "@tokuly/core/stamps/rules";
 import { ImagePlus } from "lucide-react";
-import { type DragEvent, useEffect, useRef, useState } from "react";
+import { type DragEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { CutoutEditor, type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient } from "../api";
 import { EMPTY_META, nameFromFile, STAMP_META_FIELDS, StampMetaFields } from "../stamp-meta";
-import { CutoutEditor } from "./cutout-editor";
 
 /** A finished cut-out, uploaded and ready to become a stamp. */
 export interface MadeStamp {
@@ -120,11 +120,14 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
         <div className={cn(step !== "edit" && "hidden")}>
           <CutoutEditor
             file={file}
+            frame="stamp"
             onBack={() => setStep("pick")}
+            backLabel={t("editor.pickAnother")}
             onDone={(image) => {
               setCutout(image);
               setStep("details");
             }}
+            doneLabel={t("common:actions.next")}
           />
         </div>
       )}
@@ -176,16 +179,23 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
   );
 }
 
-/** The first step: a big target to tap (opens the file chooser or the camera roll) or to drop a picture on. */
+/** A stamp is made from one picture; the cut-out is the editor, so nothing is edited before it. */
+const STAMP_SOURCE: MediaRules = { kinds: ["image"], max: 1, tools: [] };
+
+/** The first step: a big target to tap (the add-media sheet: take one or choose one) or to drop a picture on. */
 function DropZone({ onPick }: { onPick(file: File | undefined): void }) {
   const { t } = useTranslation("stamps");
-  const input = useRef<HTMLInputElement>(null);
+  const media = useAddMedia({
+    rules: STAMP_SOURCE,
+    onAdd: (files) => onPick(files[0]),
+    testId: "stamp-source",
+  });
   const [over, setOver] = useState(false);
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setOver(false);
-    onPick(event.dataTransfer.files[0]);
+    media.add(event.dataTransfer.files);
   };
 
   // A picture copied elsewhere can be pasted straight in.
@@ -204,7 +214,7 @@ function DropZone({ onPick }: { onPick(file: File | undefined): void }) {
     <div className="flex flex-col gap-3">
       <button
         type="button"
-        onClick={() => input.current?.click()}
+        onClick={media.open}
         onDragOver={(event) => {
           event.preventDefault();
           setOver(true);
@@ -222,15 +232,7 @@ function DropZone({ onPick }: { onPick(file: File | undefined): void }) {
         <span className="text-lg font-black">{t("editor.pick")}</span>
         <span className="text-sm text-ink-soft">{t("editor.pickHint")}</span>
       </button>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label={t("editor.pick")}
-        onChange={(event) => onPick(event.target.files?.[0])}
-      />
+      {media.node}
       <p className="px-1 text-xs leading-relaxed text-ink-faint">{t("editor.pickTip")}</p>
     </div>
   );

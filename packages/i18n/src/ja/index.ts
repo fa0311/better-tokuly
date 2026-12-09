@@ -17,6 +17,7 @@ import friends from "./friends";
 import history from "./history";
 import live from "./live";
 import map from "./map";
+import media from "./media";
 import mobile from "./mobile";
 import moments from "./moments";
 import news from "./news";
@@ -43,6 +44,7 @@ export default {
   auth,
   accounts,
   map,
+  media,
   moments,
   friends,
   follows,

@@ -354,7 +354,7 @@ const stampTiles = (scope: Page | Locator) => scope.getByTestId("stamp-tile");
 
 /** Walks the cut-out editor from a chosen picture to the naming step, removing the background on the way. */
 async function cutOut(page: Page, file: TestFile): Promise<void> {
-  await page.locator('input[type="file"][accept="image/*"]').setInputFiles(file);
+  await page.getByTestId("stamp-source").setInputFiles(file);
   const dialog = page.getByRole("dialog", { name: "切り抜く" });
   await expect(dialog.getByTestId("cutout-stage")).toBeVisible();
   await dialog.getByRole("button", { name: "背景を消す" }).click();

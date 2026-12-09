@@ -1,13 +1,21 @@
 import type { moments } from "@tokuly/api";
 import { realmojiGlyph } from "@tokuly/core/moments";
-import { Circle, ImagePlus } from "lucide-react";
+import { ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import {
+  CameraPermission,
+  LiveVideo,
+  openCamera,
+  ShutterButton,
+  snap,
+  stopStream,
+  useCameraAccess,
+  useFilePicker,
+} from "#/features/media";
 import { useTranslation } from "#/lib/use-translation";
-import { openCamera, snap, stopStream } from "./camera";
 import { faceKey } from "./faces";
-import { LiveVideo } from "./live-video";
 
 /**
  * Takes one selfie for a RealMoji: the front camera, or a picture picked
@@ -46,31 +54,34 @@ export function SelfieDialog({
 function Selfie({ onShot }: { onShot(picture: File): void }) {
   const { t } = useTranslation("moments");
   const video = useRef<HTMLVideoElement | null>(null);
-  const picker = useRef<HTMLInputElement>(null);
+  const { access, allow, fail } = useCameraAccess();
+  const picker = useFilePicker({
+    accept: "image/*",
+    capture: "user",
+    onPick: ([file]) => file?.type.startsWith("image/") && onShot(file),
+    testId: "selfie-pick",
+  });
   const [stream, setStream] = useState<MediaStream | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
   const [live, setLive] = useState(false);
 
+  // The front camera opens once the browser allows it, after our explanation where it has not yet.
   useEffect(() => {
+    if (access !== "granted") return;
     let cancelled = false;
     let opened: MediaStream | undefined;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setUnavailable(true);
-      return;
-    }
     openCamera("user").then(
       (next) => {
         opened = next;
         if (cancelled) return stopStream(next);
         setStream(next);
       },
-      () => !cancelled && setUnavailable(true),
+      (error) => !cancelled && fail(error),
     );
     return () => {
       cancelled = true;
       stopStream(opened);
     };
-  }, []);
+  }, [access]);
 
   const shoot = async () => {
     if (!video.current) return;
@@ -78,18 +89,18 @@ function Selfie({ onShot }: { onShot(picture: File): void }) {
     if (blob) onShot(new File([blob], `realmoji-${Date.now()}.jpg`, { type: "image/jpeg" }));
   };
 
+  const pickButton = (
+    <Button variant="secondary" icon={<ImagePlus className="size-4" />} onClick={picker.open}>
+      {t("selfie.pick")}
+    </Button>
+  );
   return (
     <div className="flex flex-col items-center gap-4">
-      {unavailable || !stream ? (
+      {access === "ask" || access === "denied" || access === "missing" ? (
+        <CameraPermission access={access} onAllow={allow} alternatives={pickButton} />
+      ) : !stream ? (
         <div className="flex aspect-square w-full max-w-72 flex-col items-center justify-center gap-3 rounded-full bg-surface-2 p-6 text-center">
-          {unavailable && <p className="text-sm text-ink-soft">{t("selfie.unavailable")}</p>}
-          <Button
-            variant="secondary"
-            icon={<ImagePlus className="size-4" />}
-            onClick={() => picker.current?.click()}
-          >
-            {t("selfie.pick")}
-          </Button>
+          {pickButton}
         </div>
       ) : (
         <LiveVideo
@@ -102,29 +113,9 @@ function Selfie({ onShot }: { onShot(picture: File): void }) {
         />
       )}
       {stream && (
-        <button
-          type="button"
-          onClick={() => void shoot()}
-          disabled={!live}
-          aria-label={t("selfie.shoot")}
-          className="pressable sticker grid size-16 place-items-center rounded-full bg-surface text-ink disabled:opacity-40"
-        >
-          <Circle className="size-9" />
-        </button>
+        <ShutterButton onPress={() => void shoot()} disabled={!live} label={t("selfie.shoot")} />
       )}
-      <input
-        ref={picker}
-        type="file"
-        accept="image/*"
-        capture="user"
-        className="hidden"
-        data-testid="selfie-pick"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file?.type.startsWith("image/")) onShot(file);
-          event.target.value = "";
-        }}
-      />
+      {picker.node}
     </div>
   );
 }

@@ -124,7 +124,6 @@ export default {
     title: "Take a RealMoji",
     lead: 'Make a "{{face}}" face and snap!',
     shoot: "Take",
-    unavailable: "The camera isn't available. Pick a picture instead",
     pick: "Pick a picture",
   },
   library: {

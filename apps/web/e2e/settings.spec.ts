@@ -3,6 +3,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { create, identity } from "@tokuly/api";
+import { chooseFromLibrary, mediaEditor } from "./media";
 import {
   type Account,
   backOnline,
@@ -261,17 +262,22 @@ test("a picked picture is cropped, uploaded and becomes the avatar; it can be re
   me: _me,
 }) => {
   await page.goto("/settings/profile");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "アイコンを変える" }).click();
-  await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: png(600, 400) });
+  await chooseFromLibrary(
+    page,
+    () => page.getByRole("button", { name: "アイコンを変える" }).click(),
+    { name: "me.png", mimeType: "image/png", buffer: png(600, 400) },
+  );
 
-  const crop = page.getByRole("dialog", { name: "アイコンを切り抜く" });
+  // A profile picture is cropped to its square first, then could be cut out; it is used as it is.
+  const editor = mediaEditor(page);
   await expect(
-    crop.getByRole("application", { name: "切り抜く範囲" }).locator("img"),
+    editor.getByRole("application", { name: "編集する写真" }).locator("img"),
   ).toBeVisible();
   // Zoom in a little with the keyboard, as someone adjusting the frame would.
-  await crop.getByRole("slider", { name: "拡大" }).press("ArrowRight");
-  await crop.getByRole("button", { name: "これにする！" }).click();
+  await editor.getByRole("slider", { name: "拡大" }).press("ArrowRight");
+  await editor.getByRole("button", { name: "これでOK" }).click();
+  await expect(editor.getByRole("button", { name: "背景を消す" })).toBeVisible();
+  await editor.getByRole("button", { name: "これでOK" }).click();
   await expect(page.getByText("アイコンを変えました！")).toBeVisible({ timeout: 30_000 });
   const pictures = page.getByTestId("profile-images");
   await expect(pictures.locator('img[src*="/media/"]')).toBeVisible();
@@ -287,17 +293,17 @@ test("a picked picture is cropped, uploaded and becomes the avatar; it can be re
 
 test("a banner is cropped to a wide strip and shown on the profile", async ({ page, me }) => {
   await page.goto("/settings/profile");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "バナーを変える" }).click();
-  await (await chooser).setFiles({
-    name: "banner.png",
-    mimeType: "image/png",
-    buffer: png(900, 600),
-  });
-  await page
-    .getByRole("dialog", { name: "バナーを切り抜く" })
-    .getByRole("button", { name: "これにする！" })
-    .click();
+  await chooseFromLibrary(
+    page,
+    () => page.getByRole("button", { name: "バナーを変える" }).click(),
+    {
+      name: "banner.png",
+      mimeType: "image/png",
+      buffer: png(900, 600),
+    },
+  );
+  // A banner is only cropped: the crop is the whole edit.
+  await mediaEditor(page).getByRole("button", { name: "これでOK" }).click();
   await expect(page.getByText("バナーを変えました！")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("banner-preview")).toHaveCSS("background-image", /\/media\//);
 

@@ -44,6 +44,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { EmojiSuggestBar } from "#/features/emoji";
+import { useAddMedia, videoLimitOf } from "#/features/media";
 import { useSettings } from "#/features/settings";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { api, profileClient } from "#/lib/api";
@@ -163,12 +164,22 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const [active, setActive] = useState(0);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const field = useRef<HTMLTextAreaElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
   const uploads = useUploads({
     purpose: (kind) =>
       kind === "video" ? media.AssetPurpose.NOTE_VIDEO : media.AssetPurpose.NOTE_IMAGE,
     maxItems: MAX_IMAGES,
     videoAlone: true,
+  });
+  // A video comes alone: next to pictures only more pictures fit.
+  const attached = uploads.uploads.length;
+  const adding = useAddMedia({
+    rules: {
+      kinds: attached > 0 ? ["image"] : ["image", "video"],
+      max: uploads.canAdd ? MAX_IMAGES - attached : 0,
+      maxVideoSeconds: videoLimitOf(media.AssetPurpose.NOTE_VIDEO),
+    },
+    onAdd: uploads.add,
+    testId: "note-files",
   });
 
   const completion = completionAt(text, caret);
@@ -361,7 +372,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     const files = [...event.clipboardData.files];
     if (files.length === 0) return;
     event.preventDefault();
-    uploads.add(files);
+    adding.add(files);
   };
 
   const title = mustAgree
@@ -424,7 +435,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault();
-            uploads.add(event.dataTransfer.files);
+            adding.add(event.dataTransfer.files);
           }}
         >
           {context.replyTo && (
@@ -627,22 +638,11 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-1 border-t-2 border-line pt-3">
-            <input
-              ref={picker}
-              type="file"
-              accept="image/*,video/*"
-              multiple
-              hidden
-              data-testid="note-files"
-              onChange={(event) => {
-                uploads.add(event.target.files ?? []);
-                event.target.value = "";
-              }}
-            />
+            {adding.node}
             <ToolButton
               label={t("compose.addMedia")}
               disabled={!uploads.canAdd}
-              onClick={() => picker.current?.click()}
+              onClick={adding.open}
             >
               <ImagePlus className="size-5" />
             </ToolButton>

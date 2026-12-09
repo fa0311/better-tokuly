@@ -8,21 +8,30 @@ import {
   momentPhase,
   rememberPostedMoment,
 } from "@tokuly/core/moments";
-import { Circle, ImagePlus, MapPin, RefreshCcw, Send } from "lucide-react";
+import { ImagePlus, MapPin, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
+import {
+  CameraPermission,
+  type Facing,
+  LiveVideo,
+  openCamera,
+  ShutterButton,
+  snap,
+  useCameraAccess,
+  useFilePicker,
+} from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { momentClient, useToday } from "./api";
-import { type Facing, openCamera, openRig, type Rig, snap, stopRig } from "./camera";
-import { LiveVideo } from "./live-video";
+import { openRig, type Rig, stopRig } from "./camera";
 import { useNow } from "./use-now";
 
 interface Shot {
@@ -93,8 +102,19 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
   );
   const backVideo = useRef<HTMLVideoElement | null>(null);
   const frontVideo = useRef<HTMLVideoElement | null>(null);
-  const backPicker = useRef<HTMLInputElement>(null);
-  const frontPicker = useRef<HTMLInputElement>(null);
+  const { access, allow } = useCameraAccess();
+  const backPicker = useFilePicker({
+    accept: "image/*",
+    capture: "environment",
+    onPick: (files) => pick(files, "back"),
+    testId: "moment-pick-back",
+  });
+  const frontPicker = useFilePicker({
+    accept: "image/*",
+    capture: "user",
+    onPick: (files) => pick(files, "front"),
+    testId: "moment-pick-front",
+  });
   // The stream whose picture the preview shows: a shot is taken only from that one.
   const [playing, setPlaying] = useState<MediaStream | null>(null);
   const shown = rig?.kind === "dual" ? rig.back : rig?.kind === "single" ? rig.stream : null;
@@ -104,9 +124,10 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
   const live =
     shown !== null && playing === shown && (rig?.kind !== "single" || rig.facing === needFacing);
 
-  // The cameras run until both pictures are taken, and are let go with the screen.
+  // The cameras run until both pictures are taken, and are let go with the screen. They open only
+  // once the browser allows them, after our explanation where it has not yet.
   useEffect(() => {
-    if (done) return;
+    if (done || access !== "granted") return;
     let cancelled = false;
     openRig().then((next) => {
       if (cancelled) return stopRig(next);
@@ -119,7 +140,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
       openRigRef.current = null;
       setRig(null);
     };
-  }, [done]);
+  }, [done, access]);
 
   useEffect(() => {
     if (rig?.kind !== "single" || rig.facing === needFacing || done) return;
@@ -178,8 +199,8 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
     setRetakes((count) => Math.min(99, count + 1));
   };
 
-  const pick = (files: FileList | null, side: "back" | "front") => {
-    const file = files?.[0];
+  const pick = (files: File[], side: "back" | "front") => {
+    const file = files[0];
     if (!file?.type.startsWith("image/")) return;
     (side === "back" ? setBack : setFront)(keep(file));
   };
@@ -231,6 +252,23 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
               className="absolute top-3 left-3 aspect-[3/4] w-[30%] rounded-2xl border-[3px] border-ink object-cover shadow-pop-sm"
             />
           </>
+        ) : access !== "granted" && access !== "checking" ? (
+          <CameraPermission
+            access={access}
+            onAllow={allow}
+            className="size-full justify-center text-white [&_p]:text-white/80"
+            alternatives={
+              access !== "ask" && (
+                <Button
+                  variant="secondary"
+                  icon={<ImagePlus className="size-4" />}
+                  onClick={() => (back ? frontPicker : backPicker).open()}
+                >
+                  {back ? t("camera.pickFront") : t("camera.pickBack")}
+                </Button>
+              )
+            }
+          />
         ) : rig?.kind === "unavailable" ? (
           <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center text-white">
             <p className="text-5xl">📸</p>
@@ -238,7 +276,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
             <Button
               variant="secondary"
               icon={<ImagePlus className="size-4" />}
-              onClick={() => (back ? frontPicker : backPicker).current?.click()}
+              onClick={() => (back ? frontPicker : backPicker).open()}
             >
               {back ? t("camera.pickFront") : t("camera.pickBack")}
             </Button>
@@ -292,22 +330,20 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
         <div className="flex items-center justify-center gap-6">
           <button
             type="button"
-            onClick={() => (back ? frontPicker : backPicker).current?.click()}
+            onClick={() => (back ? frontPicker : backPicker).open()}
             aria-label={back ? t("camera.pickFront") : t("camera.pickBack")}
             className="grid size-11 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
           >
             <ImagePlus className="size-5" />
           </button>
-          <button
-            type="button"
-            onClick={() => void shoot()}
-            disabled={!live || rig?.kind === "unavailable"}
-            aria-label={t("camera.shoot")}
-            className="pressable sticker grid size-18 place-items-center rounded-full bg-surface text-ink disabled:opacity-40"
-            data-facing={singleFacing}
-          >
-            <Circle className="size-10" />
-          </button>
+          <span data-facing={singleFacing} className="contents">
+            <ShutterButton
+              size="lg"
+              onPress={() => void shoot()}
+              disabled={!live || rig?.kind === "unavailable"}
+              label={t("camera.shoot")}
+            />
+          </span>
           <span className="size-11" aria-hidden />
         </div>
       ) : (
@@ -363,30 +399,8 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
         </>
       )}
 
-      <input
-        ref={backPicker}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        data-testid="moment-pick-back"
-        onChange={(event) => {
-          pick(event.target.files, "back");
-          event.target.value = "";
-        }}
-      />
-      <input
-        ref={frontPicker}
-        type="file"
-        accept="image/*"
-        capture="user"
-        className="hidden"
-        data-testid="moment-pick-front"
-        onChange={(event) => {
-          pick(event.target.files, "front");
-          event.target.value = "";
-        }}
-      />
+      {backPicker.node}
+      {frontPicker.node}
     </div>
   );
 }

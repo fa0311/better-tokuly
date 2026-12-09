@@ -1,10 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Circle, ImagePlus, RefreshCcw, Send, Square, X } from "lucide-react";
+import { ImagePlus, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Tabs } from "#/components/ui/tabs";
+import {
+  CameraPermission,
+  openCamera,
+  ShutterButton,
+  SwitchCameraButton,
+  stopStream,
+  useCameraAccess,
+  useFilePicker,
+} from "#/features/media";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
@@ -60,13 +69,19 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
   const queryClient = useQueryClient();
   const { conversation } = useConversationContext();
   const preview = useRef<HTMLVideoElement>(null);
-  const fallback = useRef<HTMLInputElement>(null);
+  const { access, allow, fail } = useCameraAccess();
+  const fallback = useFilePicker({
+    accept: "image/*,video/*",
+    capture: "environment",
+    multiple: true,
+    onPick: (files) => void choose(files),
+    testId: "pov-file-input",
+  });
   const recorder = useRef<MediaRecorder | null>(null);
   const kept = useRef(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
   /** The preview shows a picture: before that there is nothing to take. */
   const [live, setLive] = useState(false);
-  const [unavailable, setUnavailable] = useState(!navigator.mediaDevices?.getUserMedia);
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [mode, setMode] = useState<"photo" | "video">("photo");
   const [recordingSince, setRecordingSince] = useState<number | null>(null);
@@ -75,36 +90,28 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
   const [caption, setCaption] = useState("");
   const full = shots.length >= MAX_SHOTS;
 
-  // The camera runs while the dialog is open, and is let go with it.
+  // The camera runs while the dialog is open, once the browser allows it (after our explanation
+  // where it has not yet), and is let go with it.
   useEffect(() => {
-    if (unavailable) return;
+    if (access !== "granted") return;
     let cancelled = false;
     let current: MediaStream | null = null;
-    const start = async () => {
-      try {
-        current = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facing },
-          audio: true,
-        });
-      } catch {
-        // No microphone (or it was refused): photos and silent videos still work.
-        current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
-      }
-      if (cancelled) {
-        for (const track of current.getTracks()) track.stop();
-        return;
-      }
-      setStream(current);
-      if (preview.current) preview.current.srcObject = current;
-    };
-    start().catch(() => !cancelled && setUnavailable(true));
+    openCamera(facing, { audio: true }).then(
+      (opened) => {
+        current = opened;
+        if (cancelled) return stopStream(opened);
+        setStream(opened);
+        if (preview.current) preview.current.srcObject = opened;
+      },
+      (error) => !cancelled && fail(error),
+    );
     return () => {
       cancelled = true;
-      for (const track of current?.getTracks() ?? []) track.stop();
+      stopStream(current);
       setStream(null);
       setLive(false);
     };
-  }, [facing, unavailable]);
+  }, [facing, access]);
 
   // Shots that were not sent are released when the dialog closes.
   const shotsRef = useRef(shots);
@@ -170,15 +177,14 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
     setRecordingSince(Date.now());
   };
 
-  const choose = async (files: FileList | null) => {
-    for (const file of Array.from(files ?? []).slice(0, MAX_SHOTS - shots.length)) {
+  const choose = async (files: File[]) => {
+    for (const file of files.slice(0, MAX_SHOTS - shots.length)) {
       if (!/^(image|video)\//.test(file.type)) {
         toast.error(t("pov.onlyMedia"));
         continue;
       }
       await add(file, file.name);
     }
-    if (fallback.current) fallback.current.value = "";
   };
 
   const submit = () => {
@@ -195,19 +201,27 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
   const recording = recordingSince !== null;
   return (
     <div className="flex flex-col gap-3">
-      {unavailable ? (
-        <div className="flex flex-col items-center gap-3 rounded-card bg-surface-2 p-6 text-center">
-          <p className="text-5xl">📸</p>
-          <p className="text-sm text-ink-soft">{t("pov.cameraUnavailable")}</p>
-          <Button
-            variant="secondary"
-            icon={<ImagePlus className="size-4" />}
-            disabled={full}
-            onClick={() => fallback.current?.click()}
-          >
-            {t("pov.openCamera")}
-          </Button>
-        </div>
+      {access !== "granted" ? (
+        access === "checking" ? null : (
+          <CameraPermission
+            access={access}
+            onAllow={allow}
+            microphone
+            className="rounded-card bg-surface-2"
+            alternatives={
+              access !== "ask" && (
+                <Button
+                  variant="secondary"
+                  icon={<ImagePlus className="size-4" />}
+                  disabled={full}
+                  onClick={fallback.open}
+                >
+                  {t("pov.openCamera")}
+                </Button>
+              )
+            }
+          />
+        )
       ) : (
         <>
           <div className="relative overflow-hidden rounded-card bg-black">
@@ -229,15 +243,11 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
                 {playTime(elapsed)} / {playTime(MAX_VIDEO_SECONDS)}
               </span>
             )}
-            <button
-              type="button"
-              aria-label={t("pov.flip")}
+            <SwitchCameraButton
               disabled={recording}
-              onClick={() => setFacing((current) => (current === "user" ? "environment" : "user"))}
-              className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/50 text-white disabled:opacity-40"
-            >
-              <RefreshCcw className="size-5" />
-            </button>
+              onPress={() => setFacing((current) => (current === "user" ? "environment" : "user"))}
+              className="absolute top-3 right-3"
+            />
           </div>
           <div className="flex items-center justify-between gap-3">
             <Tabs<"photo" | "video">
@@ -248,30 +258,21 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
                 { value: "video", label: t("pov.video") },
               ]}
             />
-            <button
-              type="button"
+            <ShutterButton
+              mode={mode}
+              recording={recording}
               disabled={!stream || !live || (full && !recording)}
-              aria-label={
+              label={
                 mode === "photo" ? t("pov.shoot") : recording ? t("pov.stop") : t("pov.record")
               }
-              onClick={() =>
+              onPress={() =>
                 mode === "photo" ? takePhoto() : recording ? recorder.current?.stop() : startVideo()
               }
-              className={cn(
-                "pressable sticker grid size-16 shrink-0 place-items-center rounded-full disabled:opacity-40",
-                mode === "video" ? "bg-live text-white" : "bg-surface text-ink",
-              )}
-            >
-              {recording ? (
-                <Square className="size-6 fill-current" />
-              ) : (
-                <Circle className={cn("size-9", mode === "video" && "fill-current")} />
-              )}
-            </button>
+            />
             <button
               type="button"
               disabled={full || recording}
-              onClick={() => fallback.current?.click()}
+              onClick={fallback.open}
               className="grid size-11 place-items-center rounded-full text-ink-soft hover:bg-surface-2 disabled:opacity-40"
               aria-label={t("pov.pick")}
             >
@@ -281,16 +282,7 @@ function Camera({ requestId, onDone }: { requestId: string; onDone(): void }) {
         </>
       )}
 
-      <input
-        ref={fallback}
-        type="file"
-        accept="image/*,video/*"
-        capture="environment"
-        multiple
-        className="hidden"
-        data-testid="pov-file-input"
-        onChange={(event) => void choose(event.target.files)}
-      />
+      {fallback.node}
 
       {shots.length > 0 && (
         <>

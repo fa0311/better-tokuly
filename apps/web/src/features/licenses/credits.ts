@@ -16,6 +16,7 @@ export const LICENSES = {
   ISC: "https://opensource.org/license/isc-license-txt",
   "Apache-2.0": "https://www.apache.org/licenses/LICENSE-2.0",
   "BSD-3-Clause": "https://opensource.org/license/bsd-3-clause",
+  "MPL-2.0": "https://mozilla.org/MPL/2.0/",
   "Unicode-3.0": "https://www.unicode.org/license.txt",
 } as const;
 
@@ -183,6 +184,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("Linkify", "linkifyjs", "https://linkify.js.org/", "MIT"),
         library("LiveKit", "livekit-client", "https://livekit.io/", "Apache-2.0"),
         library("Media Chrome", "media-chrome", "https://www.media-chrome.org/", "MIT"),
+        library("Mediabunny", "mediabunny", "https://mediabunny.dev/", "MPL-2.0"),
         library("MapLibre GL JS", "maplibre-gl", "https://maplibre.org/", "BSD-3-Clause"),
         library(
           "MapLibre Style Spec",
@@ -216,6 +218,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         ),
         library("React", "react", "https://react.dev/", "MIT"),
         library("React DOM", "react-dom", "https://react.dev/", "MIT"),
+        library("use-gesture", "@use-gesture/react", "https://use-gesture.netlify.app/", "MIT"),
         library(
           "react-easy-crop",
           "react-easy-crop",

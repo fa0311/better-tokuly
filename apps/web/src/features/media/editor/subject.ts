@@ -1,4 +1,7 @@
-import { libraryClient } from "../api";
+import { stamp } from "@tokuly/api";
+import { api } from "#/lib/api";
+
+const cutoutClient = () => api().service(stamp.StampLibraryService);
 
 /**
  * The subject of `picture` as the server's cut-out model sees it: how likely
@@ -12,7 +15,7 @@ export async function findSubject(picture: ImageData): Promise<Uint8Array> {
   if (!context) throw new Error("no canvas");
   context.putImageData(picture, 0, 0);
   const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 });
-  const { mask } = await libraryClient().cutOutSubject({
+  const { mask } = await cutoutClient().cutOutSubject({
     image: new Uint8Array(await jpeg.arrayBuffer()),
   });
   const bitmap = await createImageBitmap(new Blob([mask as BlobPart], { type: "image/png" }));

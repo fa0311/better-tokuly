@@ -1,26 +1,15 @@
 /**
  * The cameras of the browser for a moment: the back and the front at once
  * where the device can run both (most laptops with two cameras, some
- * phones), otherwise one after the other through the same camera.
+ * phones), otherwise one after the other through the same camera. Opening,
+ * letting go and taking a picture are the shared camera's (`#/features/media`).
  */
-
-export type Facing = "environment" | "user";
+import { type Facing, openCamera, stopStream } from "#/features/media";
 
 export type Rig =
   | { kind: "dual"; back: MediaStream; front: MediaStream }
   | { kind: "single"; stream: MediaStream; facing: Facing }
   | { kind: "unavailable" };
-
-export function openCamera(facing: Facing): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } },
-    audio: false,
-  });
-}
-
-export function stopStream(stream: MediaStream | undefined): void {
-  for (const track of stream?.getTracks() ?? []) track.stop();
-}
 
 export function stopRig(rig: Rig | null): void {
   if (rig?.kind === "dual") {
@@ -63,23 +52,4 @@ export async function openRig(): Promise<Rig> {
     }
   }
   return { kind: "single", stream: back, facing: "environment" };
-}
-
-/** The longest edge of a picture sent: the media server makes the renditions. */
-const MAX_EDGE = 2048;
-
-/** The frame the video shows now, as a JPEG (mirrored like the preview for a selfie). */
-export function snap(video: HTMLVideoElement, mirror: boolean): Promise<Blob | null> {
-  const scale = Math.min(1, MAX_EDGE / Math.max(video.videoWidth, video.videoHeight, 1));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(video.videoWidth * scale);
-  canvas.height = Math.round(video.videoHeight * scale);
-  const context = canvas.getContext("2d");
-  if (!context || !canvas.width) return Promise.resolve(null);
-  if (mirror) {
-    context.translate(canvas.width, 0);
-    context.scale(-1, 1);
-  }
-  context.drawImage(video, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
 }

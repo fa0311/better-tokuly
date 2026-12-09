@@ -2,32 +2,37 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type identity, media } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { Camera, Trash2 } from "lucide-react";
-import { type ChangeEvent, useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { EmojiText } from "#/features/emoji";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe } from "../data";
-import { AVATAR_FRAME, BANNER_FRAME } from "./crop";
-import { ImageCropDialog } from "./image-crop-dialog";
 
 type Slot = "avatar" | "banner";
 
+/** A profile picture is a square shown rounded, a banner a strip three times as wide. */
 const SLOTS = {
-  avatar: { frame: AVATAR_FRAME, purpose: media.AssetPurpose.AVATAR },
-  banner: { frame: BANNER_FRAME, purpose: media.AssetPurpose.BANNER },
-} as const;
+  avatar: {
+    purpose: media.AssetPurpose.AVATAR,
+    rules: { kinds: ["image"], max: 1, aspect: 1, round: true, facing: "user" },
+  },
+  banner: {
+    purpose: media.AssetPurpose.BANNER,
+    rules: { kinds: ["image"], max: 1, aspect: 3, tools: ["crop"] },
+  },
+} satisfies Record<Slot, { purpose: media.AssetPurpose; rules: MediaRules }>;
 
 /** The banner and avatar as they look on the profile, each with change / remove. */
 export function ProfileImages({ me }: { me: identity.Me }) {
   const { t } = useTranslation("settings");
   const queryClient = useQueryClient();
-  const [picked, setPicked] = useState<{ slot: Slot; file: File } | null>(null);
   // The slot stays set while the confirmation closes, so its text does not vanish mid-animation.
   const [removing, setRemoving] = useState<{ slot: Slot; open: boolean }>({
     slot: "avatar",
@@ -35,7 +40,6 @@ export function ProfileImages({ me }: { me: identity.Me }) {
   });
   const askRemove = (slot: Slot) => setRemoving({ slot, open: true });
   const closeRemove = () => setRemoving((current) => ({ ...current, open: false }));
-  const inputs = { avatar: useRef<HTMLInputElement>(null), banner: useRef<HTMLInputElement>(null) };
 
   const applied = (response: identity.UpdateProfileResponse) => {
     adoptMe(response.me);
@@ -43,18 +47,14 @@ export function ProfileImages({ me }: { me: identity.Me }) {
   };
 
   const upload = useMutation({
-    mutationFn: async ({ slot, image }: { slot: Slot; image: Blob }) => {
-      const asset = await uploadAndProcess(
-        new File([image], `${slot}.jpg`, { type: "image/jpeg" }),
-        { purpose: SLOTS[slot].purpose },
-      );
+    mutationFn: async ({ slot, image }: { slot: Slot; image: File }) => {
+      const asset = await uploadAndProcess(image, { purpose: SLOTS[slot].purpose });
       return accountClient().updateProfile(
         slot === "avatar" ? { avatarAssetId: asset.id } : { bannerAssetId: asset.id },
       );
     },
     onSuccess: (response, { slot }) => {
       applied(response);
-      setPicked(null);
       toast.success(t(`profile.${slot}.changed`));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
@@ -74,12 +74,19 @@ export function ProfileImages({ me }: { me: identity.Me }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
 
-  const pick = (slot: Slot) => (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // Reset so picking the same file again still fires a change.
-    event.target.value = "";
-    if (file) setPicked({ slot, file });
+  const pickers = {
+    avatar: useAddMedia({
+      rules: SLOTS.avatar.rules,
+      onAdd: ([image]) => image && upload.mutate({ slot: "avatar", image }),
+      testId: "avatar-file",
+    }),
+    banner: useAddMedia({
+      rules: SLOTS.banner.rules,
+      onAdd: ([image]) => image && upload.mutate({ slot: "banner", image }),
+      testId: "banner-file",
+    }),
   };
+  const uploading = upload.isPending ? upload.variables.slot : null;
 
   const user = me.user;
   const banner = me.banner?.url;
@@ -112,7 +119,8 @@ export function ProfileImages({ me }: { me: identity.Me }) {
             size="sm"
             variant="secondary"
             icon={<Camera className="size-4" />}
-            onClick={() => inputs.banner.current?.click()}
+            loading={uploading === "banner"}
+            onClick={pickers.banner.open}
           >
             {t("profile.banner.change")}
           </Button>
@@ -125,7 +133,8 @@ export function ProfileImages({ me }: { me: identity.Me }) {
             <button
               type="button"
               aria-label={t("profile.avatar.change")}
-              onClick={() => inputs.avatar.current?.click()}
+              onClick={pickers.avatar.open}
+              disabled={uploading === "avatar"}
               className="pressable sticker-sm absolute -right-2 -bottom-2 grid size-10 place-items-center rounded-full bg-brand text-on-brand"
             >
               <Camera className="size-5" />
@@ -151,38 +160,8 @@ export function ProfileImages({ me }: { me: identity.Me }) {
         )}
       </div>
 
-      <input
-        ref={inputs.avatar}
-        type="file"
-        accept="image/*"
-        hidden
-        aria-label={t("profile.avatar.file")}
-        onChange={pick("avatar")}
-      />
-      <input
-        ref={inputs.banner}
-        type="file"
-        accept="image/*"
-        hidden
-        aria-label={t("profile.banner.file")}
-        onChange={pick("banner")}
-      />
-
-      {picked && (
-        <ImageCropDialog
-          key={`${picked.slot}:${picked.file.name}:${picked.file.lastModified}`}
-          file={picked.file}
-          frame={SLOTS[picked.slot].frame}
-          title={t(`profile.${picked.slot}.cropTitle`)}
-          busy={upload.isPending}
-          onCancel={() => setPicked(null)}
-          onCropped={(image) => upload.mutate({ slot: picked.slot, image })}
-          onUnreadable={() => {
-            setPicked(null);
-            toast.error(t("profile.crop.unreadable"));
-          }}
-        />
-      )}
+      {pickers.avatar.node}
+      {pickers.banner.node}
       <ConfirmDialog
         open={removing.open}
         onOpenChange={(open) => !open && closeRemove()}

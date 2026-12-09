@@ -1,6 +1,7 @@
 import { media } from "@tokuly/api";
 import { AssetFailedError } from "../errors";
 import type { ClientSource } from "../query";
+import { learnRecordingLimit } from "./limits";
 
 type MediaClient = ClientSource<typeof media.MediaService>;
 
@@ -51,6 +52,7 @@ export async function uploadBytes<B extends Bytes<B>>(
     { ...request, sizeBytes: BigInt(body.size) },
     { signal },
   );
+  learnRecordingLimit(request.purpose, created.maxDurationSeconds);
   try {
     if (created.putUrl) {
       await put(created.putUrl, body, created.putHeaders, (loaded) =>

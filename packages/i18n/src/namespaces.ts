@@ -20,6 +20,7 @@ export const NAMESPACES = [
   "history",
   "live",
   "map",
+  "media",
   "mobile",
   "moments",
   "news",
