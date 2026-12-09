@@ -1,7 +1,8 @@
 # Builds the Docker images and checks the whole Compose stack end to end, on
 # amd64 and arm64 (see images.yml). When that passes on main, the images are
 # published to the GitHub Container Registry as `edge` — what
-# `docker compose up` pulls by default.
+# `docker compose up` pulls by default. A pull request that changes the
+# workflow, its scripts or `.env.example` runs the same checks without publishing.
 name: Stack
 
 on:
@@ -30,15 +31,42 @@ on:
       - config/**
       - .dockerignore
       - tools/init-env.sh
-      - tools/ci/smoke.sh
-      - tools/ci/stack-up.sh
-      - tools/ci/monitoring-check.sh
       - tools/alert-test.sh
-      - tools/ci/backup-roundtrip.sh
       - tools/backup.sh
       - tools/restore.sh
+      # Every script of tools/ci but the ones known to belong to other workflows: a script
+      # added for a new check is in without anyone listing it.
+      - tools/ci/**
+      - "!tools/ci/backend-packages.sh"
+      - "!tools/ci/test-archive.sh"
+      - "!tools/ci/domain-boundaries.py"
+      - "!tools/ci/doc-links.py"
+      - "!tools/ci/env-example.sh"
+      - "!tools/ci/maestro-*"
+      - "!tools/ci/migrations-upgrade.sh"
+      - "!tools/ci/native-stack.sh"
+      - "!tools/ci/registry-image.sh"
       - .github/workflows/stack.yml
       - .github/workflows/images.yml
+  # A pull request that changes how the stack is built or checked runs it once before it is
+  # merged: a step that never ran does not reach main. Nothing is published from it. What only
+  # a release does is tried with the manual run above (`rehearse-release`).
+  pull_request:
+    paths:
+      - .github/workflows/stack.yml
+      - .github/workflows/images.yml
+      - .env.example
+      - tools/init-env.sh
+      - tools/ci/**
+      - "!tools/ci/backend-packages.sh"
+      - "!tools/ci/test-archive.sh"
+      - "!tools/ci/domain-boundaries.py"
+      - "!tools/ci/doc-links.py"
+      - "!tools/ci/env-example.sh"
+      - "!tools/ci/maestro-*"
+      - "!tools/ci/migrations-upgrade.sh"
+      - "!tools/ci/native-stack.sh"
+      - "!tools/ci/registry-image.sh"
 
 # One run per branch at a time: a newer run replaces it, on main too. Every run builds and
 # checks the whole stack of its commit, so the newest run covers what the cancelled one would
@@ -53,6 +81,9 @@ permissions: {}
 
 jobs:
   images:
+    # A fork's pull request cannot write the build caches to the registry: its author asks for
+    # a run by hand on a branch of this repository.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read # check out the source
       packages: write # publish the images that passed (edge) and the build caches
