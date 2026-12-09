@@ -33,6 +33,7 @@ use crate::{
 
 pub mod animation;
 pub mod audio;
+pub mod encode;
 pub mod ffmpeg;
 pub mod file;
 pub mod hls;
@@ -61,6 +62,18 @@ impl ProcessError {
 
     pub fn transient(error: impl std::fmt::Display) -> Self {
         Self::Transient(AppError::internal(anyhow::anyhow!("{error}")))
+    }
+}
+
+impl ProcessError {
+    /// For callers outside the processing recipes, which only know
+    /// [`AppError`]: every kind is an internal error to them.
+    pub fn into_app_error(self) -> AppError {
+        match self {
+            Self::Transient(error) => error,
+            Self::Rejected { reason, detail } => AppError::internal(anyhow::anyhow!("{reason}: {detail}")),
+            Self::Cancelled => AppError::internal(anyhow::anyhow!("the work was cancelled")),
+        }
     }
 }
 

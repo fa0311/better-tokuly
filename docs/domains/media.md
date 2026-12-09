@@ -111,6 +111,10 @@ bounded per client, per site and per process.
 - `tokuly_media::create_asset_from_file` creates an asset from a server-made
   file (the shorts cover frame); `Media::process_now(asset_id)` and
   `Media::transcode_next()` run one job in place (tests and tools).
+- `Media::ffmpeg()` is the server's ffmpeg (`tokuly_media::Ffmpeg`), the one way to run it: probes, frame
+  grabs, stream copies, and `encode_cut` for a span that must be re-encoded (live clips). What a video is
+  encoded with is decided in `process/encode.rs` and nowhere else: a domain that needs a video encoded asks
+  for it there and never names an encoder or starts ffmpeg itself (`tools/ci/domain-boundaries.py` fails on it).
 - `Media::cut_out(user_id, picture)` is the cut-out under its per-account
   limit, for a domain that answers it itself (the stamp domain's deprecated
   `CutOutSubject`).

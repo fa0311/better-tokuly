@@ -163,9 +163,9 @@ tokuly_live::streams::current_of_channel(core, channel_id) -> AppResult<Option<S
 tokuly_live::access::can_watch(&viewer, &stream.facts()) -> bool
 ```
 
-`Live::new(core, identity, cfg, wallet)` runs in every process (it registers the topic guards of `live:` and `overlay:`
+`Live::new(core, identity, cfg, wallet, media.ffmpeg())` runs in every process (it registers the topic guards of `live:` and `overlay:`
 the gateway needs); `live.http_routes()` is mounted at `/hooks/live` on the API listener, served with connect info
-because the hook counts wrong secrets per peer address; the worker needs `ffmpeg` and `ffprobe`. Deployment (`compose.yaml`,
+because the hook counts wrong secrets per peer address; the worker needs `ffmpeg` and `ffprobe` (the media domain's, `TOKULY_MEDIA_FFMPEG_PATH`). Deployment (`compose.yaml`,
 `infra/mediamtx/mediamtx.yml`, the recordings volume shared with the worker) is in those files.
 
 ## Events
@@ -252,7 +252,7 @@ is public).
 - Job `live.archive` — joins the recording segments from going on air to the end, creates the asset and the video (same
   title, description, tags, audience; `VIDEO_ORIGIN_LIVE_ARCHIVE`), links the stream's clips to it, deletes the
   segments; resumable, FAILED keeps the recording for a retry.
-- Job `live.clip` — cuts a clip with ffmpeg and stores it as an asset.
+- Job `live.clip` — cuts a clip (a stream copy from a keyframe, or `Ffmpeg::encode_cut` of the media domain) and stores it as an asset.
 - Reconciler — follows MediaMTX, ends abandoned and over-long streams, samples viewers; one worker at a time (Valkey
   lock).
 - Polls (every second) — close polls whose time is up and push held-back vote counts.
@@ -280,5 +280,5 @@ Groups: MediaMTX API and secrets (`TOKULY_MEDIAMTX_API_URL`, `TOKULY_LIVE_HOOK_S
 both secrets 16+ characters and different, required when the API URL is set; without the URL streams can be managed
 but `GetIngestInfo` / `StartStream` answer `MEDIA_SERVER_NOT_CONFIGURED`), public ingest and playback URLs, recordings
 directory, reconcile cadence and reconnect grace, stream length, DVR window, recording and deleted-stream retention,
-per-channel stream and raid limits, announce batch size, ffmpeg paths. Keys and defaults are in
+per-channel stream and raid limits, announce batch size. Keys and defaults are in
 `tokuly.example.toml`.

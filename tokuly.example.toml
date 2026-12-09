@@ -1519,14 +1519,6 @@
 # (TOKULY_LIVE_ANNOUNCE_BATCH_SIZE; console; restart: api, worker)
 # announce_batch_size = 500
 
-# `ffmpeg` and `ffprobe` used for archives and clips.
-# (TOKULY_LIVE_FFMPEG_PATH; restart: api, worker)
-# ffmpeg_path = "ffmpeg"
-
-# The ffprobe executable used on recordings.
-# (TOKULY_LIVE_FFPROBE_PATH; restart: api, worker)
-# ffprobe_path = "ffprobe"
-
 [shorts]
 
 # Longest short, in seconds. An upload that turns out longer fails.
@@ -1600,10 +1592,6 @@
 # Shorts one account may keep saved.
 # (TOKULY_SHORTS_MAX_SAVES; console; restart: api, worker)
 # max_saves = 5000
-
-# The ffmpeg binary used to cut cover frames.
-# (TOKULY_SHORTS_FFMPEG_PATH; restart: api, worker)
-# ffmpeg_path = "ffmpeg"
 
 [spaces]
 

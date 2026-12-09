@@ -83,6 +83,7 @@ pub async fn start_with(cfg: ShortsConfig) -> Ctx {
             core.clone(),
             identity.clone(),
             cfg,
+            media.ffmpeg(),
             tokuly_testkit::test_run_prefix(),
         )
         .expect("shorts domain");

@@ -39,6 +39,7 @@ use async_trait::async_trait;
 use parking_lot::RwLock;
 use tokuly_core::{Core, prelude::*};
 use tokuly_identity::Identity;
+use tokuly_media::Ffmpeg;
 
 pub mod access;
 pub mod analytics;
@@ -91,6 +92,8 @@ pub struct ShortsInner {
     pub identity: Identity,
     pub cfg: ShortsConfig,
     pub(crate) signal_buffer_prefix: String,
+    /// The server's ffmpeg (the media domain's), for cover frames.
+    pub(crate) ffmpeg: Arc<Ffmpeg>,
     clips: RwLock<Option<Arc<dyn ClipDirectory>>>,
 }
 
@@ -110,8 +113,8 @@ impl Shorts {
     /// Builds the domain and plugs it into the shared registries: the
     /// subject resolver for shorts and the `shorts` section of the personal
     /// data export.
-    pub fn new(core: Core, identity: Identity, cfg: ShortsConfig) -> anyhow::Result<Self> {
-        Self::new_with_signal_buffer_prefix(core, identity, cfg, "")
+    pub fn new(core: Core, identity: Identity, cfg: ShortsConfig, ffmpeg: Arc<Ffmpeg>) -> anyhow::Result<Self> {
+        Self::new_with_signal_buffer_prefix(core, identity, cfg, ffmpeg, "")
     }
 
     /// Builds the domain with a prefix for buffered playback counters in
@@ -123,6 +126,7 @@ impl Shorts {
         core: Core,
         identity: Identity,
         cfg: ShortsConfig,
+        ffmpeg: Arc<Ffmpeg>,
         prefix: impl Into<String>,
     ) -> anyhow::Result<Self> {
         cfg.validate()?;
@@ -132,6 +136,7 @@ impl Shorts {
             identity,
             cfg,
             signal_buffer_prefix: prefix.into(),
+            ffmpeg,
             clips: RwLock::new(None),
         })))
     }
