@@ -43,7 +43,7 @@ fn world_politicians() -> PackDesign {
                 "会議",
                 "📋",
                 &["lincoln", "meeting", "リンカーン", "会議", "19世紀"],
-                include_bytes!("assets/political-history/world-politicians/lincoln.png"),
+                include_bytes!("assets/political-history-world/lincoln.webp"),
                 WORLD_INK,
             ),
             stamp(
@@ -51,7 +51,7 @@ fn world_politicians() -> PackDesign {
                 "議論",
                 "💬",
                 &["churchill", "discussion", "チャーチル", "議論", "20世紀"],
-                include_bytes!("assets/political-history/world-politicians/churchill.png"),
+                include_bytes!("assets/political-history-world/churchill.webp"),
                 WORLD_INK,
             ),
             stamp(
@@ -59,7 +59,7 @@ fn world_politicians() -> PackDesign {
                 "対話",
                 "🗨️",
                 &["gandhi", "dialogue", "ガンディー", "ガンジー", "対話", "20世紀"],
-                include_bytes!("assets/political-history/world-politicians/gandhi.png"),
+                include_bytes!("assets/political-history-world/gandhi.webp"),
                 WORLD_INK,
             ),
             stamp(
@@ -67,7 +67,7 @@ fn world_politicians() -> PackDesign {
                 "合意",
                 "🤝",
                 &["mandela", "agreement", "マンデラ", "合意", "20世紀"],
-                include_bytes!("assets/political-history/world-politicians/mandela.png"),
+                include_bytes!("assets/political-history-world/mandela.webp"),
                 WORLD_INK,
             ),
             stamp(
@@ -75,7 +75,7 @@ fn world_politicians() -> PackDesign {
                 "提案",
                 "💡",
                 &["eleanor", "roosevelt", "proposal", "エレノア・ルーズベルト", "提案", "20世紀"],
-                include_bytes!("assets/political-history/world-politicians/eleanor-roosevelt.png"),
+                include_bytes!("assets/political-history-world/eleanor-roosevelt.webp"),
                 WORLD_INK,
             ),
             stamp(
@@ -83,7 +83,7 @@ fn world_politicians() -> PackDesign {
                 "方針",
                 "🧭",
                 &["nkrumah", "direction", "エンクルマ", "方針", "20世紀"],
-                include_bytes!("assets/political-history/world-politicians/nkrumah.png"),
+                include_bytes!("assets/political-history-world/nkrumah.webp"),
                 WORLD_INK,
             ),
             stamp(
@@ -91,7 +91,7 @@ fn world_politicians() -> PackDesign {
                 "検討中",
                 "🤔",
                 &["havel", "review", "ハヴェル", "ハベル", "検討中", "20世紀"],
-                include_bytes!("assets/political-history/world-politicians/havel.png"),
+                include_bytes!("assets/political-history-world/havel.webp"),
                 WORLD_INK,
             ),
             stamp(
@@ -99,7 +99,7 @@ fn world_politicians() -> PackDesign {
                 "決定",
                 "✅",
                 &["ataturk", "decision", "アタテュルク", "決定", "20世紀"],
-                include_bytes!("assets/political-history/world-politicians/ataturk.png"),
+                include_bytes!("assets/political-history-world/ataturk.webp"),
                 WORLD_INK,
             ),
         ],
@@ -118,7 +118,7 @@ fn japanese_politics() -> PackDesign {
                 "相談",
                 "💬",
                 &["shotoku", "consult", "聖徳太子", "厩戸王", "相談", "飛鳥時代"],
-                include_bytes!("assets/political-history/japanese-politics/shotoku.png"),
+                include_bytes!("assets/political-history-japan/shotoku.webp"),
                 JAPAN_INK,
             ),
             stamp(
@@ -126,7 +126,7 @@ fn japanese_politics() -> PackDesign {
                 "確認",
                 "🔍",
                 &["hojo", "masako", "check", "北条政子", "確認", "鎌倉時代"],
-                include_bytes!("assets/political-history/japanese-politics/hojo-masako.png"),
+                include_bytes!("assets/political-history-japan/hojo-masako.webp"),
                 JAPAN_INK,
             ),
             stamp(
@@ -134,7 +134,7 @@ fn japanese_politics() -> PackDesign {
                 "取り決め",
                 "📜",
                 &["tokugawa", "ieyasu", "arrangement", "徳川家康", "取り決め", "江戸時代"],
-                include_bytes!("assets/political-history/japanese-politics/tokugawa-ieyasu.png"),
+                include_bytes!("assets/political-history-japan/tokugawa-ieyasu.webp"),
                 JAPAN_INK,
             ),
             stamp(
@@ -142,7 +142,7 @@ fn japanese_politics() -> PackDesign {
                 "調整",
                 "🤝",
                 &["sakamoto", "ryoma", "coordinate", "坂本龍馬", "調整", "幕末"],
-                include_bytes!("assets/political-history/japanese-politics/sakamoto-ryoma.png"),
+                include_bytes!("assets/political-history-japan/sakamoto-ryoma.webp"),
                 JAPAN_INK,
             ),
             stamp(
@@ -150,7 +150,7 @@ fn japanese_politics() -> PackDesign {
                 "議事録",
                 "📝",
                 &["ito", "hirobumi", "minutes", "伊藤博文", "議事録", "明治時代"],
-                include_bytes!("assets/political-history/japanese-politics/ito-hirobumi.png"),
+                include_bytes!("assets/political-history-japan/ito-hirobumi.webp"),
                 JAPAN_INK,
             ),
             stamp(
@@ -158,7 +158,7 @@ fn japanese_politics() -> PackDesign {
                 "資料",
                 "📄",
                 &["okuma", "shigenobu", "document", "大隈重信", "資料", "明治時代"],
-                include_bytes!("assets/political-history/japanese-politics/okuma-shigenobu.png"),
+                include_bytes!("assets/political-history-japan/okuma-shigenobu.webp"),
                 JAPAN_INK,
             ),
             stamp(
@@ -166,7 +166,7 @@ fn japanese_politics() -> PackDesign {
                 "意見",
                 "💭",
                 &["inukai", "tsuyoshi", "opinion", "犬養毅", "意見", "昭和時代"],
-                include_bytes!("assets/political-history/japanese-politics/inukai-tsuyoshi.png"),
+                include_bytes!("assets/political-history-japan/inukai-tsuyoshi.webp"),
                 JAPAN_INK,
             ),
             stamp(
@@ -174,7 +174,7 @@ fn japanese_politics() -> PackDesign {
                 "持ち帰り",
                 "📁",
                 &["ichikawa", "fusae", "followup", "市川房枝", "持ち帰り", "昭和時代"],
-                include_bytes!("assets/political-history/japanese-politics/ichikawa-fusae.png"),
+                include_bytes!("assets/political-history-japan/ichikawa-fusae.webp"),
                 JAPAN_INK,
             ),
         ],
@@ -193,7 +193,7 @@ fn imperial_dynasties() -> PackDesign {
                 "宮廷",
                 "🏛️",
                 &["suiko", "court", "推古天皇", "宮廷", "飛鳥時代"],
-                include_bytes!("assets/political-history/imperial-dynasties/empress-suiko.png"),
+                include_bytes!("assets/political-history-dynasties/empress-suiko.webp"),
                 COURT_INK,
             ),
             stamp(
@@ -201,7 +201,7 @@ fn imperial_dynasties() -> PackDesign {
                 "都",
                 "📍",
                 &["kanmu", "capital", "桓武天皇", "都", "平安京"],
-                include_bytes!("assets/political-history/imperial-dynasties/emperor-kanmu.png"),
+                include_bytes!("assets/political-history-dynasties/emperor-kanmu.webp"),
                 COURT_INK,
             ),
             stamp(
@@ -209,7 +209,7 @@ fn imperial_dynasties() -> PackDesign {
                 "時代",
                 "⌛",
                 &["meiji", "era", "明治天皇", "時代", "明治時代"],
-                include_bytes!("assets/political-history/imperial-dynasties/emperor-meiji.png"),
+                include_bytes!("assets/political-history-dynasties/emperor-meiji.webp"),
                 COURT_INK,
             ),
             stamp(
@@ -217,7 +217,7 @@ fn imperial_dynasties() -> PackDesign {
                 "年代",
                 "🗓️",
                 &["qin", "shihuang", "period", "秦の始皇帝", "始皇帝", "年代", "秦"],
-                include_bytes!("assets/political-history/imperial-dynasties/qin-shi-huang.png"),
+                include_bytes!("assets/political-history-dynasties/qin-shi-huang.webp"),
                 COURT_INK,
             ),
             stamp(
@@ -225,7 +225,7 @@ fn imperial_dynasties() -> PackDesign {
                 "王朝",
                 "📜",
                 &["wu", "zetian", "dynasty", "武則天", "則天武后", "王朝", "唐", "武周"],
-                include_bytes!("assets/political-history/imperial-dynasties/wu-zetian.png"),
+                include_bytes!("assets/political-history-dynasties/wu-zetian.webp"),
                 COURT_INK,
             ),
             stamp(
@@ -233,7 +233,7 @@ fn imperial_dynasties() -> PackDesign {
                 "史跡",
                 "🗺️",
                 &["ashoka", "heritage", "アショーカ王", "史跡", "マウリヤ朝"],
-                include_bytes!("assets/political-history/imperial-dynasties/ashoka.png"),
+                include_bytes!("assets/political-history-dynasties/ashoka.webp"),
                 COURT_INK,
             ),
             stamp(
@@ -241,7 +241,7 @@ fn imperial_dynasties() -> PackDesign {
                 "文化",
                 "🎨",
                 &["akbar", "culture", "アクバル", "文化", "ムガル帝国"],
-                include_bytes!("assets/political-history/imperial-dynasties/akbar.png"),
+                include_bytes!("assets/political-history-dynasties/akbar.webp"),
                 COURT_INK,
             ),
             stamp(
@@ -249,7 +249,7 @@ fn imperial_dynasties() -> PackDesign {
                 "年表",
                 "📆",
                 &["mansa", "musa", "timeline", "マンサ・ムーサ", "年表", "マリ帝国"],
-                include_bytes!("assets/political-history/imperial-dynasties/mansa-musa.png"),
+                include_bytes!("assets/political-history-dynasties/mansa-musa.webp"),
                 COURT_INK,
             ),
         ],
@@ -268,7 +268,7 @@ fn power_and_governance() -> PackDesign {
                 "検閲",
                 "📰",
                 &["censorship", "newspaper", "検閲", "新聞", "報道"],
-                include_bytes!("assets/political-history/power-governance/censorship.png"),
+                include_bytes!("assets/political-history-governance/censorship.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -276,7 +276,7 @@ fn power_and_governance() -> PackDesign {
                 "権力集中",
                 "🗃️",
                 &["centralization", "power", "権力集中", "権威主義", "統治"],
-                include_bytes!("assets/political-history/power-governance/concentration-of-power.png"),
+                include_bytes!("assets/political-history-governance/concentration-of-power.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -284,7 +284,7 @@ fn power_and_governance() -> PackDesign {
                 "史料比較",
                 "📑",
                 &["sources", "comparison", "史料比較", "一次史料", "資料"],
-                include_bytes!("assets/political-history/power-governance/compare-sources.png"),
+                include_bytes!("assets/political-history-governance/compare-sources.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -292,7 +292,7 @@ fn power_and_governance() -> PackDesign {
                 "権力分立",
                 "⚖️",
                 &["separation", "powers", "権力分立", "三権分立", "統治"],
-                include_bytes!("assets/political-history/power-governance/separation-of-powers.png"),
+                include_bytes!("assets/political-history-governance/separation-of-powers.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -300,7 +300,7 @@ fn power_and_governance() -> PackDesign {
                 "法の支配",
                 "📖",
                 &["law", "ruleoflaw", "法の支配", "法律", "判例"],
-                include_bytes!("assets/political-history/power-governance/rule-of-law.png"),
+                include_bytes!("assets/political-history-governance/rule-of-law.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -308,7 +308,7 @@ fn power_and_governance() -> PackDesign {
                 "議会",
                 "🏛️",
                 &["legislature", "parliament", "議会", "立法", "審議"],
-                include_bytes!("assets/political-history/power-governance/legislature.png"),
+                include_bytes!("assets/political-history-governance/legislature.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -316,7 +316,7 @@ fn power_and_governance() -> PackDesign {
                 "公文書",
                 "🗄️",
                 &["records", "archives", "公文書", "記録", "史料"],
-                include_bytes!("assets/political-history/power-governance/public-records.png"),
+                include_bytes!("assets/political-history-governance/public-records.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -324,7 +324,7 @@ fn power_and_governance() -> PackDesign {
                 "表現の自由",
                 "🗣️",
                 &["speech", "expression", "表現の自由", "言論", "報道"],
-                include_bytes!("assets/political-history/power-governance/freedom-of-expression.png"),
+                include_bytes!("assets/political-history-governance/freedom-of-expression.webp"),
                 ARCHIVE_INK,
             ),
         ],
@@ -343,7 +343,7 @@ fn dictatorships() -> PackDesign {
                 "歴史を学ぶ",
                 "📚",
                 &["stalin", "history", "dictatorship", "スターリン", "歴史", "ソ連", "20世紀"],
-                include_bytes!("assets/political-history/dictatorships/stalin-archive.png"),
+                include_bytes!("assets/political-history-dictatorships/stalin-archive.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -351,7 +351,7 @@ fn dictatorships() -> PackDesign {
                 "史料を見る",
                 "🗂️",
                 &["mussolini", "archive", "dictatorship", "ムッソリーニ", "史料", "イタリア", "20世紀"],
-                include_bytes!("assets/political-history/dictatorships/mussolini-archive.png"),
+                include_bytes!("assets/political-history-dictatorships/mussolini-archive.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -359,7 +359,7 @@ fn dictatorships() -> PackDesign {
                 "経緯を追う",
                 "🕰️",
                 &["franco", "chronology", "dictatorship", "フランコ", "経緯", "スペイン", "20世紀"],
-                include_bytes!("assets/political-history/dictatorships/franco-archive.png"),
+                include_bytes!("assets/political-history-dictatorships/franco-archive.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -367,7 +367,7 @@ fn dictatorships() -> PackDesign {
                 "検証する",
                 "🔎",
                 &["pinochet", "evidence", "dictatorship", "ピノチェト", "検証", "チリ", "20世紀"],
-                include_bytes!("assets/political-history/dictatorships/pinochet-archive.png"),
+                include_bytes!("assets/political-history-dictatorships/pinochet-archive.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -375,7 +375,7 @@ fn dictatorships() -> PackDesign {
                 "史実を確認",
                 "📋",
                 &["hitler", "history", "dictatorship", "ヒトラー", "ドイツ", "ホロコースト", "20世紀"],
-                include_bytes!("assets/political-history/dictatorships/hitler-archive.png"),
+                include_bytes!("assets/political-history-dictatorships/hitler-archive.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -383,7 +383,7 @@ fn dictatorships() -> PackDesign {
                 "背景を調べる",
                 "🔍",
                 &["mao", "history", "dictatorship", "毛沢東", "中国", "文化大革命", "20世紀"],
-                include_bytes!("assets/political-history/dictatorships/mao-archive.png"),
+                include_bytes!("assets/political-history-dictatorships/mao-archive.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -391,7 +391,7 @@ fn dictatorships() -> PackDesign {
                 "記録を読む",
                 "📖",
                 &["amin", "records", "dictatorship", "イディ・アミン", "アミン", "ウガンダ", "20世紀"],
-                include_bytes!("assets/political-history/dictatorships/amin-archive.png"),
+                include_bytes!("assets/political-history-dictatorships/amin-archive.webp"),
                 ARCHIVE_INK,
             ),
             stamp(
@@ -399,7 +399,7 @@ fn dictatorships() -> PackDesign {
                 "資料を読む",
                 "📑",
                 &["polpot", "documents", "dictatorship", "ポル・ポト", "カンボジア", "クメール・ルージュ", "20世紀"],
-                include_bytes!("assets/political-history/dictatorships/pol-pot-archive.png"),
+                include_bytes!("assets/political-history-dictatorships/pol-pot-archive.webp"),
                 ARCHIVE_INK,
             ),
         ],
@@ -418,7 +418,7 @@ fn revolutions() -> PackDesign {
                 "独立宣言",
                 "✒️",
                 &["american", "revolution", "declaration", "アメリカ独立革命", "独立宣言", "18世紀"],
-                include_bytes!("assets/political-history/revolutions/american-revolution.png"),
+                include_bytes!("assets/political-history-revolutions/american-revolution.webp"),
                 REVOLUTION_INK,
             ),
             stamp(
@@ -426,7 +426,7 @@ fn revolutions() -> PackDesign {
                 "人権宣言",
                 "📜",
                 &["french", "revolution", "rights", "フランス革命", "人権宣言", "1789年"],
-                include_bytes!("assets/political-history/revolutions/french-revolution.png"),
+                include_bytes!("assets/political-history-revolutions/french-revolution.webp"),
                 REVOLUTION_INK,
             ),
             stamp(
@@ -434,7 +434,7 @@ fn revolutions() -> PackDesign {
                 "奴隷制廃止",
                 "🗺️",
                 &["haitian", "revolution", "abolition", "ハイチ革命", "奴隷制廃止", "18世紀", "19世紀"],
-                include_bytes!("assets/political-history/revolutions/haitian-revolution.png"),
+                include_bytes!("assets/political-history-revolutions/haitian-revolution.webp"),
                 REVOLUTION_INK,
             ),
             stamp(
@@ -442,7 +442,7 @@ fn revolutions() -> PackDesign {
                 "憲法と土地",
                 "📖",
                 &["mexican", "revolution", "constitution", "メキシコ革命", "憲法", "土地改革", "20世紀"],
-                include_bytes!("assets/political-history/revolutions/mexican-revolution.png"),
+                include_bytes!("assets/political-history-revolutions/mexican-revolution.webp"),
                 REVOLUTION_INK,
             ),
             stamp(
@@ -450,7 +450,7 @@ fn revolutions() -> PackDesign {
                 "帝政の終わり",
                 "📰",
                 &["xinhai", "revolution", "republic", "辛亥革命", "清朝", "帝政", "1911年"],
-                include_bytes!("assets/political-history/revolutions/xinhai-revolution.png"),
+                include_bytes!("assets/political-history-revolutions/xinhai-revolution.webp"),
                 REVOLUTION_INK,
             ),
             stamp(
@@ -458,7 +458,7 @@ fn revolutions() -> PackDesign {
                 "二つの革命",
                 "🗓️",
                 &["russian", "revolution", "timeline", "ロシア革命", "二月革命", "十月革命", "1917年"],
-                include_bytes!("assets/political-history/revolutions/russian-revolution.png"),
+                include_bytes!("assets/political-history-revolutions/russian-revolution.webp"),
                 REVOLUTION_INK,
             ),
             stamp(
@@ -466,7 +466,7 @@ fn revolutions() -> PackDesign {
                 "移行の記録",
                 "📻",
                 &["carnation", "revolution", "portugal", "カーネーション革命", "ポルトガル", "移行", "1974年"],
-                include_bytes!("assets/political-history/revolutions/carnation-revolution.png"),
+                include_bytes!("assets/political-history-revolutions/carnation-revolution.webp"),
                 REVOLUTION_INK,
             ),
             stamp(
@@ -474,7 +474,7 @@ fn revolutions() -> PackDesign {
                 "体制の変化",
                 "📼",
                 &["iranian", "revolution", "regime", "イラン革命", "イスラーム革命", "体制の変化", "1979年"],
-                include_bytes!("assets/political-history/revolutions/iranian-revolution.png"),
+                include_bytes!("assets/political-history-revolutions/iranian-revolution.webp"),
                 REVOLUTION_INK,
             ),
         ],

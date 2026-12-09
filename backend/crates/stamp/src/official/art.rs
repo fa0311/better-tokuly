@@ -685,8 +685,8 @@ pub fn packs() -> Vec<PackDesign> {
     packs.push(super::travel_days::travel_days_pack());
     packs.push(super::small_animals::small_animals_pack());
     packs.extend(super::political_history::packs());
-    packs.extend(super::sol_vector_catalog::packs());
-    packs.extend(super::sol_raster_catalog::packs());
+    packs.extend(super::pastime_drawings::packs());
+    packs.extend(super::daily_pictures::packs());
     packs
 }
 
