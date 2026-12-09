@@ -94,5 +94,6 @@ export {
   useMap,
   useMapLayer,
 } from "./map-view";
+export { SharingOffer } from "./sharing-offer";
 export { StaticMapPreview, type StaticMapPreviewProps } from "./static-map-preview";
 export type { MapStyleId } from "./tiles";

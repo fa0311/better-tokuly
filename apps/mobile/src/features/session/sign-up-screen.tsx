@@ -4,6 +4,7 @@ import { Pressable, Switch, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ErrorNote, Page } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { startFirstRun } from "#/features/settings/first-run";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { clientInfo } from "#/platform/device";
@@ -89,6 +90,9 @@ export function SignUpScreen({
         addAccount: add,
         client: await clientInfo(),
       });
+      // A new account sees the first run before the app.
+      const userId = response.me?.user?.id;
+      if (userId) startFirstRun(userId);
       await enterAccount(response);
     } catch (e) {
       setError(errorMessage(e, { namespace: "accounts" }));

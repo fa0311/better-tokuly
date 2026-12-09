@@ -99,7 +99,8 @@
       "includes": [
         "apps/mobile/src/features/**",
         "!apps/mobile/src/features/**/__tests__/**",
-        "!apps/mobile/src/features/settings/profile-edit-screen.tsx"
+        "!apps/mobile/src/features/settings/profile-edit-screen.tsx",
+        "!apps/mobile/src/features/settings/first-run.tsx"
       ],
       "plugins": ["./apps/mobile/lint/no-display-name.grit"],
       "linter": {

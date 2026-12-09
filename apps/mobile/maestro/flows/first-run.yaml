@@ -1,0 +1,72 @@
+appId: app.tokuly.mobile
+name: The first run after sign-up, location granted and refused
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+# docs/develop/ui.md, "Permissions and the first run": one step a screen, each skippable, and the
+# location step asks the system only from its button.
+
+# Granted (the launch allows location).
+- runFlow: ../subflows/launch.yaml
+- runFlow: ../subflows/sign-up.yaml
+- extendedWaitUntil:
+    visible: { id: "first-run-profile" }
+    timeout: 30000
+- scrollUntilVisible:
+    element: { id: "first-run-next" }
+- tapOn: { id: "first-run-next" }
+- extendedWaitUntil:
+    visible: { id: "first-run-location" }
+    timeout: 15000
+- tapOn: { id: "sharing-turn-on" }
+- extendedWaitUntil:
+    visible: { id: "sharing-always" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "first-run-next" }
+- tapOn: { id: "first-run-next" }
+- extendedWaitUntil:
+    visible: { id: "first-run-notifications" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "first-run-skip" }
+- tapOn: { id: "first-run-skip" }
+- extendedWaitUntil:
+    visible: { id: "first-run-friends" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "first-run-next" }
+- tapOn: { id: "first-run-next" }
+- extendedWaitUntil:
+    visible: { id: "map-screen" }
+    timeout: 30000
+
+# Refused: the step shows the way to the settings, and the whole run can be put off.
+- runFlow:
+    file: ../subflows/launch.yaml
+    env: { LOCATION: deny }
+- runFlow: ../subflows/sign-up.yaml
+- extendedWaitUntil:
+    visible: { id: "first-run-profile" }
+    timeout: 30000
+- scrollUntilVisible:
+    element: { id: "first-run-skip" }
+- tapOn: { id: "first-run-skip" }
+- extendedWaitUntil:
+    visible: { id: "first-run-location" }
+    timeout: 15000
+- tapOn: { id: "sharing-turn-on" }
+- runFlow:
+    when:
+      visible: { id: "com.android.permissioncontroller:id/permission_deny_button" }
+    commands:
+      - tapOn: { id: "com.android.permissioncontroller:id/permission_deny_button" }
+- extendedWaitUntil:
+    visible: "(Open settings|設定をひらく)"
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "first-run-skip-all" }
+- tapOn: { id: "first-run-skip-all" }
+- extendedWaitUntil:
+    visible: { id: "map-screen" }
+    timeout: 30000

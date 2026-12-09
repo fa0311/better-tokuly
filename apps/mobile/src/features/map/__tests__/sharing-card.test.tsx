@@ -58,7 +58,7 @@ describe("SharingCard", () => {
     expect(await screen.findByTestId("sharing-always")).toBeOnTheScreen();
   });
 
-  it("stays undecided when the OS prompt is refused", async () => {
+  it("keeps the yes when the OS prompt is refused, and shows the way to the settings", async () => {
     jest
       .mocked(Location.requestForegroundPermissionsAsync)
       .mockResolvedValue(permission(false) as never);
@@ -67,8 +67,9 @@ describe("SharingCard", () => {
       .mockResolvedValue({ ...permission(false), canAskAgain: false } as never);
     await render(<SharingCard />);
     await fireEvent.press(screen.getByTestId("sharing-turn-on"));
-    await waitFor(() => expect(useSharing.getState().access?.foreground).toBe("denied"));
-    expect(useSharing.getState().choice).toBeNull();
+    await waitFor(() => expect(useSharing.getState().choice).toBe("on"));
+    expect(useSharing.getState().access?.foreground).toBe("denied");
+    expect(await screen.findByText("設定をひらく")).toBeOnTheScreen();
   });
 
   it("sends to the settings app when the permission was taken away while sharing", async () => {

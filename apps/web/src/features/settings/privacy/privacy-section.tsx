@@ -5,6 +5,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { AiMessageConsentSwitch } from "#/features/chat";
+import { SharingOffer } from "#/features/map";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useChangeSettings, useSettings } from "../data";
@@ -129,6 +130,10 @@ export function PrivacySection() {
         {audience("directMessagesFrom")}
         {audience("callsFrom")}
         <AiMessageConsentSwitch />
+      </Group>
+
+      <Group title={t("sharing.title")}>
+        <SharingOffer />
       </Group>
 
       <Group title={t("privacy.groups.map.title")} lead={t("privacy.groups.map.lead")} flush>
