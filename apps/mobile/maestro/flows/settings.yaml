@@ -37,7 +37,6 @@ env:
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: profile-save }
-- tapOn: "OK"
 - back
 - tapOn: { id: "settings-profile" }
 - assertVisible: "ramen and maps"
@@ -53,9 +52,9 @@ env:
 - tapOn: { id: "media-editor-rotate" }
 - tapOn: { id: "media-editor-done" }
 - extendedWaitUntil:
-    visible: "(Picture updated!|アイコンを変えました！)"
+    # The picture is set once the screen offers to remove it (the toast goes by itself).
+    visible: "(Remove picture|アイコンを削除)"
     timeout: 30000
-- tapOn: "OK"
 - back
 
 # Privacy: a choice and a switch save at once, and are still there when the screen opens again.
@@ -89,10 +88,8 @@ env:
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: push-pause-1h }
-- tapOn: "OK"
 - assertVisible: { id: "push-resume" }
 - tapOn: { id: "push-resume" }
-- tapOn: "OK"
 - back
 
 # Security: this phone among the signed-in devices; two-step verification starts with a key

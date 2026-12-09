@@ -21,7 +21,10 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: settings }
-- tapOn: { id: "settings-sign-out" }
+# Signing out is at the end of the settings, below the eight groups.
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: settings-sign-out }
 - tapOn: "(Sign out|ログアウト)"
 - extendedWaitUntil:
     visible: { id: "welcome-screen" }
