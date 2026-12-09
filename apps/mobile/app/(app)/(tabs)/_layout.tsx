@@ -8,7 +8,7 @@ import { useBadges } from "#/seams/badges";
 import { TABS } from "#/seams/tabs";
 
 /** The primary destinations, one tap away: the features' tabs (`#/seams/tabs`). */
-export const unstable_settings = { initialRouteName: "map" };
+export const unstable_settings = { anchor: "map" };
 
 const badgeText = (count = 0) => (count > 0 ? (count > 99 ? "99+" : count) : undefined);
 
@@ -19,6 +19,8 @@ export default function TabsLayout() {
   const badges = useBadges();
   return (
     <Tabs
+      // Back from any tab goes to the map, where the app opens.
+      backBehavior="initialRoute"
       tabBar={(props) =>
         props.state.routes[props.state.index]?.name === "map" ? (
           <FloatingMapTabBar {...props} />

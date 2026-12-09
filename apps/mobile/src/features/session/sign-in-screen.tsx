@@ -1,10 +1,13 @@
+import { router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ErrorNote, Page } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { authClient } from "#/lib/api";
+import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { clientInfo } from "#/platform/device";
 import { enterAccount } from "./session";
@@ -22,6 +25,8 @@ export function SignInScreen({ add = false }: { add?: boolean }) {
   const [needsTotp, setNeedsTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const toSignUp = `${t("signIn.noAccount")} ${t("signIn.toSignUp")}`;
 
   async function submit() {
     setBusy(true);
@@ -102,6 +107,28 @@ export function SignInScreen({ add = false }: { add?: boolean }) {
       >
         {t("signIn.submit")}
       </Button>
+      {!needsTotp && (
+        // As on the web: a forgotten password is reset there (the mail's link opens it), and
+        // whoever has no account yet goes on to sign up. Adding an account offers neither.
+        <View className="items-center gap-1">
+          <Button
+            testID="sign-in-forgot"
+            variant="ghost"
+            onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/reset-password`)}
+          >
+            {t("signIn.forgot")}
+          </Button>
+          {!add && (
+            <Button
+              testID="sign-in-to-sign-up"
+              variant="ghost"
+              onPress={() => router.replace("/sign-up")}
+            >
+              {toSignUp}
+            </Button>
+          )}
+        </View>
+      )}
     </Page>
   );
 }

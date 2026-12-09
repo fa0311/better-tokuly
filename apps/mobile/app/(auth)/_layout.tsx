@@ -6,7 +6,7 @@ import { useSessionStore } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 
-export const unstable_settings = { initialRouteName: SIGNED_OUT_HOME.slice(1) };
+export const unstable_settings = { anchor: SIGNED_OUT_HOME.slice(1) };
 
 /**
  * Signed out: welcome, sign-in, sign-up, and the server they are on. Someone
