@@ -1,0 +1,259 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { chat, create } from "@tokuly/api";
+import { router } from "expo-router";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { currentAccount, isActive } from "#/features/session/account";
+import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
+import { testQueryClient } from "#/testing/query";
+import { ConversationInfoScreen } from "../info-screen";
+
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+jest.mock("#/features/session/store", () => ({
+  useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
+}));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn(), dismissTo: jest.fn() },
+}));
+
+const user = (id: string, name: string) => ({ id, handle: id, displayName: name });
+
+function group(role: chat.MemberRole) {
+  return create(chat.ConversationSchema, {
+    id: "g1",
+    kind: chat.ConversationKind.GROUP,
+    name: "放課後メンバー",
+    memberCount: 3,
+    members: [user("me", "わたし"), user("aoi", "あおい"), user("ren", "れん")],
+    viewer: { requestState: chat.RequestState.ACCEPTED, role },
+  });
+}
+
+const direct = create(chat.ConversationSchema, {
+  id: "d1",
+  kind: chat.ConversationKind.DIRECT,
+  memberCount: 2,
+  members: [user("me", "わたし"), user("aoi", "あおい")],
+  viewer: { requestState: chat.RequestState.ACCEPTED, role: chat.MemberRole.MEMBER },
+});
+
+const MEMBERS = [
+  { user: user("me", "わたし"), role: chat.MemberRole.OWNER },
+  { user: user("aoi", "あおい"), role: chat.MemberRole.ADMIN },
+  { user: user("ren", "れん"), role: chat.MemberRole.MEMBER },
+];
+
+/**
+ * The server for one conversation: what was sent to it, by method. With
+ * `switchOnWrite`, every write is answered after the person switched accounts.
+ */
+function server(
+  conversation: chat.Conversation | Error,
+  options: { switchOnWrite?: boolean; members?: unknown[] | Error } = {},
+) {
+  let switched = false;
+  const sent: string[] = [];
+  const write =
+    (name: string, answer: object = {}) =>
+    async (request: object) => {
+      sent.push(
+        `${name} ${JSON.stringify(request, (_, value) => (typeof value === "bigint" ? String(value) : value))}`,
+      );
+      if (options.switchOnWrite) switched = true;
+      return answer;
+    };
+  const service = {
+    getConversation: async () => {
+      if (conversation instanceof Error) throw conversation;
+      return { conversation, readCursors: [] };
+    },
+    getCapabilities: async () => ({ capabilities: create(chat.CapabilitiesSchema) }),
+    getAssistSettings: async () => ({ settings: create(chat.AssistSettingsSchema) }),
+    getUnreadCounts: async () => ({}),
+    listMembers: async () => {
+      if (options.members instanceof Error) throw options.members;
+      return { members: options.members ?? MEMBERS, page: { nextCursor: "" } };
+    },
+    listFriends: async () => ({ friends: [{ user: user("mio", "みお") }] }),
+    updatePreferences: write("updatePreferences"),
+    setMemberRole: write("setMemberRole"),
+    removeMember: write("removeMember"),
+    addMembers: write("addMembers", { added: [user("mio", "みお")] }),
+    leaveConversation: write("leaveConversation"),
+    hideConversation: write("hideConversation"),
+    updateGroup: write("updateGroup"),
+  };
+  const client = { service: () => service };
+  jest.mocked(api).mockReturnValue(client as never);
+  jest
+    .mocked(currentAccount)
+    .mockReturnValue({ sessionId: "s1", userId: "me", api: client } as never);
+  jest.mocked(isActive).mockImplementation(() => !switched);
+  return sent;
+}
+
+async function show(id: string) {
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 320, height: 640 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <ConversationInfoScreen conversationId={id} />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+}
+
+afterEach(() => jest.clearAllMocks());
+
+describe("a group's info", () => {
+  it("shows the group, its members with their roles, and the owner's ways to manage them", async () => {
+    server(group(chat.MemberRole.OWNER));
+    await show("g1");
+    expect(await screen.findByText("放課後メンバー")).toBeTruthy();
+    expect(screen.getByText("メンバー（3）")).toBeTruthy();
+    expect(await screen.findByTestId("member-aoi")).toBeTruthy();
+    expect(screen.getByText("オーナー")).toBeTruthy();
+    expect(screen.getByText("管理者")).toBeTruthy();
+    // No menu on the viewer's own row; one on each of the others'.
+    expect(screen.queryByTestId("member-menu-me")).toBeNull();
+    expect(screen.getByTestId("member-menu-ren")).toBeTruthy();
+    expect(screen.getByTestId("group-rename-open")).toBeTruthy();
+    expect(screen.getByTestId("info-leave")).toBeTruthy();
+  });
+
+  it("lets a plain member manage nobody and rename nothing", async () => {
+    server(group(chat.MemberRole.MEMBER));
+    await show("g1");
+    expect(await screen.findByTestId("member-ren")).toBeTruthy();
+    expect(screen.queryByTestId("member-menu-ren")).toBeNull();
+    expect(screen.queryByTestId("group-rename-open")).toBeNull();
+  });
+
+  it("removes a member once asked, and says so", async () => {
+    const sent = server(group(chat.MemberRole.OWNER));
+    await show("g1");
+    await fireEvent.press(await screen.findByTestId("member-menu-ren"));
+    await fireEvent.press(screen.getByTestId("sheet-remove-member"));
+    await answerNextConfirm(true);
+    await waitFor(() =>
+      expect(sent).toEqual(['removeMember {"conversationId":"g1","userId":"ren"}']),
+    );
+    await waitFor(() => expect(said).toHaveBeenCalledWith("グループから外しました"));
+  });
+
+  it("makes a member an admin without asking", async () => {
+    const sent = server(group(chat.MemberRole.OWNER));
+    await show("g1");
+    await fireEvent.press(await screen.findByTestId("member-menu-ren"));
+    await fireEvent.press(screen.getByTestId("sheet-make-admin"));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        `setMemberRole {"conversationId":"g1","userId":"ren","role":${chat.MemberRole.ADMIN}}`,
+      ]),
+    );
+    await waitFor(() => expect(said).toHaveBeenCalledWith("役割を変更しました"));
+  });
+
+  it("adds friends who are not members yet", async () => {
+    const sent = server(group(chat.MemberRole.OWNER));
+    await show("g1");
+    await fireEvent.press(await screen.findByTestId("members-add"));
+    await fireEvent.press(await screen.findByTestId("members-picker-mio"));
+    await fireEvent.press(screen.getByTestId("members-picker-confirm"));
+    await waitFor(() =>
+      expect(sent).toEqual(['addMembers {"conversationId":"g1","userIds":["mio"]}']),
+    );
+    await waitFor(() => expect(said).toHaveBeenCalledWith("1人を追加しました！"));
+  });
+
+  it("renames the group, refusing an empty name before sending", async () => {
+    const sent = server(group(chat.MemberRole.OWNER));
+    await show("g1");
+    await fireEvent.press(await screen.findByTestId("group-rename-open"));
+    await fireEvent.changeText(screen.getByTestId("group-rename"), "   ");
+    await fireEvent.press(screen.getByTestId("group-rename-save"));
+    expect(await screen.findByText("グループ名は1〜50文字で入力してね")).toBeTruthy();
+    expect(sent).toEqual([]);
+    await fireEvent.changeText(screen.getByTestId("group-rename"), " 部活 ");
+    await fireEvent.press(screen.getByTestId("group-rename-save"));
+    await waitFor(() =>
+      expect(sent).toEqual(['updateGroup {"conversationId":"g1","name":"部活"}']),
+    );
+  });
+
+  it("mutes for as long as chosen", async () => {
+    const sent = server(group(chat.MemberRole.MEMBER));
+    await show("g1");
+    await fireEvent(await screen.findByTestId("info-muted"), "valueChange", true);
+    await fireEvent.press(screen.getByTestId("sheet-mute-forever"));
+    await waitFor(() =>
+      expect(sent).toEqual(['updatePreferences {"conversationId":"g1","muted":true}']),
+    );
+    await waitFor(() => expect(said).toHaveBeenCalledWith("通知をオフにしました"));
+  });
+
+  it("leaves the group once asked, and goes back to the list", async () => {
+    const sent = server(group(chat.MemberRole.MEMBER));
+    await show("g1");
+    await fireEvent.press(await screen.findByTestId("info-leave"));
+    expect(screen.getByText("放課後メンバーを退出する？")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("leave-conversation-ok"));
+    await waitFor(() => expect(sent).toEqual(['leaveConversation {"conversationId":"g1"}']));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/chats"));
+    expect(said).toHaveBeenCalledWith("グループを退出しました");
+  });
+
+  it("says why the members could not be read", async () => {
+    server(group(chat.MemberRole.MEMBER), { members: new Error("offline") });
+    await show("g1");
+    expect(await screen.findByText("放課後メンバー")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("member-list")).toBeNull());
+    expect(screen.queryByTestId("member-ren")).toBeNull();
+  });
+});
+
+describe("a direct conversation's info", () => {
+  it("shows the person and the way to their profile, and no members or leaving", async () => {
+    server(direct);
+    await show("d1");
+    await fireEvent.press(await screen.findByTestId("info-profile"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/u/[handle]",
+      params: { handle: "aoi" },
+    });
+    expect(screen.queryByTestId("member-list")).toBeNull();
+    expect(screen.queryByTestId("info-leave")).toBeNull();
+    expect(screen.getByTestId("info-hide")).toBeTruthy();
+  });
+});
+
+describe("a conversation that is gone", () => {
+  it("says so instead of the info", async () => {
+    server(new Error("not found"));
+    await show("g1");
+    expect(await screen.findByText("このトークはひらけません")).toBeTruthy();
+  });
+});
+
+describe("a change answered after an account switch", () => {
+  it("is not said to the next account, nor does it leave its screen", async () => {
+    const sent = server(group(chat.MemberRole.OWNER), { switchOnWrite: true });
+    await show("g1");
+    await fireEvent.press(await screen.findByTestId("info-leave"));
+    await fireEvent.press(screen.getByTestId("leave-conversation-ok"));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await fireEvent.press(await screen.findByTestId("member-menu-ren"));
+    await fireEvent.press(screen.getByTestId("sheet-make-admin"));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(said).not.toHaveBeenCalled();
+    expect(router.dismissTo).not.toHaveBeenCalled();
+  });
+});

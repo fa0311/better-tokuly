@@ -6,12 +6,12 @@ import screens from "#/generated/seams/screens";
  * Screens pushed over the tabs: how each one is presented (its title, a
  * modal, no header).
  *
- * Routes stay files (`app/(app)/chat/[id].tsx`, thin: they render a screen of
+ * Routes stay files (`app/(app)/chat/[id]/index.tsx`, thin: they render a screen of
  * the feature). A feature whose routes need more than the default header
  * default-exports their options from `src/features/<area>/screens.ts`:
  *
  *   export default [
- *     { name: "chat/[id]", options: () => ({ headerShown: false }) },
+ *     { name: "chat/[id]/index", options: () => ({ headerShown: false }) },
  *     { name: "new-chat", options: () => ({ title: i18n.t("mobile:chat.newChat"), presentation: "modal" }) },
  *   ] satisfies ScreenEntry[];
  */

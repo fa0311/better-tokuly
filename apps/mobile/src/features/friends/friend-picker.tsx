@@ -25,6 +25,7 @@ export function FriendPicker({
   taken = [],
   confirmLabel,
   busy,
+  limit,
   single,
   onConfirm,
   onClose,
@@ -35,8 +36,11 @@ export function FriendPicker({
   lead?: string;
   initial: common.UserSummary[];
   taken?: string[];
-  confirmLabel: string;
+  /** The button's words, or words for how many are picked (「2人を追加する」). */
+  confirmLabel: string | ((count: number) => string);
   busy?: boolean;
+  /** How many may be picked at most (the room left in a group): the others wait until one is let go. */
+  limit?: number;
   /** One friend at most: a tap picks them instead of the one picked before. */
   single?: boolean;
   onConfirm(chosen: common.UserSummary[]): void;
@@ -93,6 +97,7 @@ export function FriendPicker({
           ) : (
             people.map((user) => {
               const selected = picked.some((other) => other.id === user.id);
+              const full = !single && limit !== undefined && picked.length >= limit;
               return (
                 <UserRow
                   key={user.id}
@@ -101,6 +106,7 @@ export function FriendPicker({
                   size="sm"
                   choice={single ? "radio" : "checkbox"}
                   selected={selected}
+                  disabled={full && !selected}
                   onPress={() => toggle(user)}
                 >
                   {selected && <Check size={20} color={colors.brand} />}
@@ -118,7 +124,7 @@ export function FriendPicker({
             onConfirm(picked);
           }}
         >
-          {confirmLabel}
+          {typeof confirmLabel === "function" ? confirmLabel(picked.length) : confirmLabel}
         </Button>
       </View>
     </Sheet>

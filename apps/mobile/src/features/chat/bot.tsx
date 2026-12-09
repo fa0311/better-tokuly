@@ -1,17 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
-import { botHint, chatKeys } from "@tokuly/core/chat";
+import { botHint, chatKeys, putAnswer } from "@tokuly/core/chat";
 import { router } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
+import { Bot, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { BotMark, UserFace } from "#/components/identity";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { conversationClient } from "./data";
 
 /**
  * Tokuly Bot, the AI account of the server: it answers in its direct
@@ -137,5 +140,52 @@ export function TalkToBotCard() {
         />
       )}
     </View>
+  );
+}
+
+/**
+ * Adds Tokuly Bot to a group, beside 追加 in the members (as on the web): only
+ * where the bot works, the viewer's switch is on and it is not a member yet.
+ */
+export function InviteBotButton({
+  conversationId,
+  memberIds,
+  onAdded,
+}: {
+  conversationId: string;
+  memberIds: string[];
+  onAdded(): void;
+}) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const settings = useAssistSettings();
+  const invite = useMutation({
+    mutationFn: (botId: string) =>
+      asAccount(() =>
+        putAnswer(queryClient, conversationId, () =>
+          conversationClient().addMembers({ conversationId, userIds: [botId] }),
+        ),
+      ),
+    onSuccess: (answer) => {
+      if (answer === undefined) return;
+      toast.success(t("bot.invited"));
+      onAdded();
+    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
+  });
+  const bot = settings.data?.bot;
+  if (!bot || !settings.data?.botEnabled || memberIds.includes(bot.id)) return null;
+  return (
+    <Button
+      testID="invite-bot"
+      size="sm"
+      variant="ghost"
+      icon={<Bot size={16} color={colors.ink} />}
+      loading={invite.isPending}
+      onPress={() => invite.mutate(bot.id)}
+    >
+      {t("bot.invite")}
+    </Button>
   );
 }
