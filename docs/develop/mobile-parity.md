@@ -159,7 +159,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/shorts` (the three feeds) | `(tabs)/shorts` | partial |
 | `/shorts/$shortId` | `shorts/watch` | same |
 | `/shorts/new` | `shorts/new` | partial |
-| `/shorts/saved` | — | missing |
+| `/shorts/saved` | `shorts/saved` (保存, いいね) | same |
 | `/shorts/studio` | `shorts/mine` | partial |
 | `/shorts/studio/$shortId` | — | missing |
 | `/shorts/studio/analytics` | — | missing |

@@ -1,70 +1,69 @@
 import type { FeedContext } from "@tokuly/core/shorts";
-import { Bookmark, Heart } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
+import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
+import { TabPages, Tabs } from "#/components/tabs";
 import { useShortList } from "./data";
 import { ShortGrid, watch } from "./grid";
 
-type SavedTab = "saved" | "liked";
+const TABS = ["saved", "liked"] as const;
+type SavedTab = (typeof TABS)[number];
 
-/** The viewer's private saved and liked shorts, each opened in its own swipe list. */
+/** The viewer's private saved and liked shorts, each opened in its own swipe list, as on the web. */
 export function SavedShortsScreen() {
   const { t } = useTranslation("shorts");
   const [tab, setTab] = useState<SavedTab>("saved");
-  const context: FeedContext = { kind: tab };
-  const list = useShortList(context);
-  const items = list.data?.pages.flatMap((page) => page.entries.map((entry) => entry.short)) ?? [];
   return (
     <View className="flex-1 bg-bg" testID="shorts-saved-screen">
-      <View className="flex-row border-b border-line">
-        {(["saved", "liked"] as const).map((key) => {
-          const selected = key === tab;
-          return (
-            <Pressable
-              key={key}
-              testID={`shorts-saved-tab-${key}`}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              onPress={() => setTab(key)}
-              className={`flex-1 flex-row items-center justify-center gap-2 py-3 ${selected ? "border-b-2 border-accent" : ""}`}
-            >
-              {key === "saved" ? (
-                <Bookmark size={18} color={selected ? "#e84a83" : "#777"} />
-              ) : (
-                <Heart size={18} color={selected ? "#e84a83" : "#777"} />
-              )}
-              <Text className={`font-black ${selected ? "text-accent" : "text-ink-soft"}`}>
-                {t(`saved.tabs.${key}`)}
-              </Text>
-            </Pressable>
-          );
-        })}
+      <View className="px-4 pt-3 pb-2">
+        <Tabs
+          testID="shorts-saved-tab"
+          items={TABS.map((key) => ({ value: key, label: t(`saved.tabs.${key}`) }))}
+          value={tab}
+          onChange={setTab}
+        />
       </View>
-      {list.isPending ? (
-        <Spinner />
-      ) : list.isError ? (
-        <EmptyState
-          emoji="😵"
-          title={t("feed.gone")}
-          body={t("feed.goneBody")}
-          action={<Text onPress={() => void list.refetch()}>{t("feed.retry")}</Text>}
-        />
-      ) : (
-        <ShortGrid
-          shorts={items}
-          onPress={(short) => watch(context, short)}
-          onEnd={() => list.hasNextPage && !list.isFetchingNextPage && void list.fetchNextPage()}
-          empty={
-            <EmptyState
-              emoji={tab === "saved" ? "🔖" : "💜"}
-              title={t(tab === "saved" ? "saved.empty" : "saved.emptyLiked")}
-              body={t(tab === "saved" ? "saved.emptyBody" : "saved.emptyLikedBody")}
-            />
-          }
-        />
-      )}
+      <TabPages values={TABS} value={tab} onChange={setTab}>
+        {(page) => <SavedList kind={page} />}
+      </TabPages>
     </View>
+  );
+}
+
+function SavedList({ kind }: { kind: SavedTab }) {
+  const { t } = useTranslation("shorts");
+  const context: FeedContext = { kind };
+  const list = useShortList(context);
+  if (list.isPending) return <Spinner />;
+  if (list.isError)
+    return (
+      <EmptyState
+        emoji="😵"
+        title={t("feed.gone")}
+        body={t("feed.goneBody")}
+        action={
+          <Button size="sm" variant="secondary" onPress={() => void list.refetch()}>
+            {t("feed.retry")}
+          </Button>
+        }
+      />
+    );
+  const items = list.data.pages.flatMap((page) => page.entries.map((entry) => entry.short));
+  return (
+    <ShortGrid
+      shorts={items}
+      onPress={(short) => watch(context, short)}
+      onEnd={() => loadMore(list)}
+      empty={
+        <EmptyState
+          emoji={kind === "saved" ? "🔖" : "💜"}
+          title={t(kind === "saved" ? "saved.empty" : "saved.emptyLiked")}
+          body={t(kind === "saved" ? "saved.emptyBody" : "saved.emptyLikedBody")}
+        />
+      }
+    />
   );
 }
