@@ -13,8 +13,8 @@ env:
 
 # Places are under the own profile.
 - runFlow:
-    file: ../subflows/open-hub.yaml
-    env: { ENTRY: places }
+    file: ../subflows/open-section.yaml
+    env: { TAB: tab-map, SECTION: places }
 - extendedWaitUntil:
     visible: { id: "${'place-' + output.place}" }
     timeout: 15000
