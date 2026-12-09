@@ -1611,10 +1611,14 @@ message ProfileCard {
 
 message ProfileStats {
   int32 friend_count = 1;
-  // People who joined through this user's invite links ("intros").
+  // People who joined through this user's invite links ("intros"). The
+  // owner's own number: 0 for every other viewer.
   int32 intro_count = 2;
+  // How often the profile was looked at. The owner's own number: 0 for every
+  // other viewer.
   int64 profile_view_count = 3;
   int32 note_count = 4;
+  // Bumps with friends. The owner's own number: 0 for every other viewer.
   int32 bump_count = 5;
   // Percentage of the home country uncovered on the scratch map (0-100).
   double explored_percent = 6;

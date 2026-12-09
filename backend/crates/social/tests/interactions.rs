@@ -120,19 +120,22 @@ async fn two_friends_shaking_together_bump_once() {
     let friendship = details.friendship.as_option().unwrap();
     assert_eq!(friendship.bump_count, 1);
     assert!(friendship.last_bump_at.is_set());
-    let profile: GetProfileResponse = ctx
-        .app
-        .call(
-            "tokuly.identity.v1.ProfileService/GetProfile",
-            None,
-            &GetProfileRequest {
-                by: Some(get_profile_request::By::UserId(alice.id.to_string())),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(profile.profile.as_option().unwrap().stats.as_option().unwrap().bump_count, 1);
+    // The count is alice's own: she sees it on her profile, nobody else does.
+    for (viewer, expected) in [(Some(&alice), 1), (Some(&bob), 0), (None, 0)] {
+        let profile: GetProfileResponse = ctx
+            .app
+            .call(
+                "tokuly.identity.v1.ProfileService/GetProfile",
+                viewer,
+                &GetProfileRequest {
+                    by: Some(get_profile_request::By::UserId(alice.id.to_string())),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(profile.profile.as_option().unwrap().stats.as_option().unwrap().bump_count, expected);
+    }
 }
 
 #[tokio::test]

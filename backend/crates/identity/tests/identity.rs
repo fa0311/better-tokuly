@@ -1062,6 +1062,28 @@ async fn profile_views_leave_out_blocked_and_suspended_people() {
     assert_eq!(named, [friend.handle.as_str()], "only people the owner may see are named");
     assert_eq!(views.total, 2, "a blocked person's look is not even counted");
 
+    // The number of views is on the owner's profile only, never on what a visitor gets.
+    let view_count = |viewer: Option<TestUser>| {
+        let (app, owner) = (&app, owner.id);
+        async move {
+            let profile: GetProfileResponse = app
+                .call(
+                    "tokuly.identity.v1.ProfileService/GetProfile",
+                    viewer.as_ref(),
+                    &GetProfileRequest {
+                        by: Some(get_profile_request::By::UserId(owner.to_string())),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            profile.profile.as_option().unwrap().stats.as_option().unwrap().profile_view_count
+        }
+    };
+    assert!(view_count(Some(owner.clone())).await > 0);
+    assert_eq!(view_count(Some(friend.clone())).await, 0);
+    assert_eq!(view_count(None).await, 0);
+
     // Someone blocked after looking drops out of the list as well.
     blocks.0.lock().unwrap().push((friend.id, owner.id));
     let views: GetProfileViewsResponse = app
