@@ -687,6 +687,7 @@ pub fn packs() -> Vec<PackDesign> {
     packs.extend(super::political_history::packs());
     packs.extend(super::pastime_drawings::packs());
     packs.extend(super::daily_pictures::packs());
+    packs.extend(super::characters::packs());
     packs
 }
 
@@ -700,7 +701,7 @@ mod tests {
     fn packs_are_small_complete_and_uniquely_keyed() {
         let packs = packs();
         // What ships, as a number: a pack dropped by accident fails here.
-        assert_eq!(packs.len(), 58);
+        assert_eq!(packs.len(), 70);
         let pack_keys: HashSet<&str> = packs.iter().map(|p| p.key).collect();
         assert_eq!(pack_keys.len(), packs.len());
         for pack in &packs {

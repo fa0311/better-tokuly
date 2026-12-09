@@ -17,7 +17,16 @@ where
     F: Fn() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    for _ in 0..300 {
+    eventually_within(std::time::Duration::from_secs(30), what, check).await;
+}
+
+async fn eventually_within<F, Fut>(limit: std::time::Duration, what: &str, check: F)
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    let deadline = std::time::Instant::now() + limit;
+    while std::time::Instant::now() < deadline {
         if check().await {
             return;
         }
@@ -322,7 +331,9 @@ async fn workers_consume_events_from_the_stream_and_seed_at_startup() {
     })
     .await;
 
-    eventually("the official packs are published", || async {
+    // Every official pack is drawn, encoded and uploaded: 14 s for 58 packs in an unoptimized build here.
+    let started = std::time::Instant::now();
+    eventually_within(std::time::Duration::from_secs(120), "the official packs are published", || async {
         let published: i64 =
             sqlx::query_scalar("SELECT count(*) FROM stamp_packs WHERE official_key IS NOT NULL AND status = 3")
                 .fetch_one(&core.db)
@@ -331,6 +342,7 @@ async fn workers_consume_events_from_the_stream_and_seed_at_startup() {
         published == expected_official_packs
     })
     .await;
+    println!("{expected_official_packs} official packs published in {:?}", started.elapsed());
     core.shutdown.cancel();
 }
 

@@ -28,7 +28,10 @@ overrides:
   # only glob()/globSync() and minimatch()/Minimatch#match, unchanged in the new
   # majors. Drop each line once its parents depend on the patched major.
   "glob@>=9 <14.0.2": "^14.0.6"
-  "minimatch@>=7 <11.0.1": "^11.0.9"
+  "minimatch@>=7 <11.0.10": "^11.0.12"
+  # babel-plugin-istanbul (through jest-expo) still asks for test-exclude 6, whose glob 7 has an
+  # advisory and no fix; it only calls `new TestExclude(...).shouldInstrument()`, unchanged in 7.
+  "test-exclude@<7": "^7.0.2"
 
 # Single source of truth for dependency versions shared across the monorepo.
 # Reference with `"<pkg>": "catalog:"` in a package.json.
@@ -107,6 +110,7 @@ minimumReleaseAgeExclude:
   - "@tanstack/start-plugin-core@1.172.0"
   - lucide-react@1.77.0
   - tailwind-merge@3.7.1
+  - minimatch@11.0.12
 patchedDependencies:
   '@react-native-segmented-control/segmented-control@2.6.0': patches/@react-native-segmented-control__segmented-control@2.6.0.patch
   expo-modules-autolinking@58.1.0: patches/expo-modules-autolinking@58.1.0.patch
