@@ -10,7 +10,7 @@ import { onDemand } from "#/components/on-demand";
 
 export { FollowButton, ProfileFollowButton } from "./follow-button";
 export { FollowSuggestions } from "./follow-suggestions";
-export { FriendButton, friendState, useFriendMenu } from "./friend-button";
+export { FriendButton, useFriendMenu } from "./friend-button";
 
 /** My invite as a QR code, to copy or share. Its code (the QR encoder) loads where it is shown. */
 export const InviteCard = onDemand(

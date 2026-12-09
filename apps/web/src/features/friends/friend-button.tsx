@@ -2,12 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, identity, social } from "@tokuly/api";
 import { friendKeys, friendQueries } from "@tokuly/core/friends";
-import { profileKeys } from "@tokuly/core/profile";
+import { friendState, profileKeys } from "@tokuly/core/profile";
 import { Ban, MessageCircle, UserMinus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
-import { RelationButton, type RelationState } from "#/components/relation-button";
+import { RelationButton } from "#/components/relation-button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
 import { api } from "#/lib/api";
@@ -16,22 +16,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
 
 const friendClient = () => api().service(social.FriendService);
-
-/** A friendship as the shared button's state. */
-export function friendState(relationship: identity.Relationship): RelationState | undefined {
-  switch (relationship) {
-    case identity.Relationship.FRIENDS:
-      return "active";
-    case identity.Relationship.REQUEST_SENT:
-      return "requested";
-    case identity.Relationship.NONE:
-    case identity.Relationship.REQUEST_RECEIVED:
-      return "none";
-    default:
-      // SELF, BLOCKED, unknown: nothing to offer.
-      return undefined;
-  }
-}
 
 /**
  * ともだちになる / 承認する / 申請中 / ともだち for one person, as a

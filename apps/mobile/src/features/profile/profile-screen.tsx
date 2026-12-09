@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { common, identity, toDate } from "@tokuly/api";
+import { Code, common, errorReason, identity, isApiError, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { MessageCircle, Pencil } from "lucide-react-native";
@@ -9,7 +9,7 @@ import { Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { EmptyState, ProfileSkeleton } from "#/components/page";
+import { EmptyState, LoadFailed, ProfileSkeleton } from "#/components/page";
 import {
   ProfileBio,
   ProfileCount,
@@ -48,13 +48,18 @@ import {
  */
 export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode }) {
   const { t } = useTranslation("profile");
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     ...profileQuery(profileClient, handle),
     enabled: Boolean(handle),
   });
   if (isPending) return <ProfileSkeleton />;
+  // Offline or a server error is not "no such person": it says so and can be tried again.
+  const gone =
+    errorReason(error) === "USER_NOT_FOUND" || (isApiError(error) && error.code === Code.NotFound);
+  if (error && !data && !gone)
+    return <LoadFailed testID="profile-failed" error={error} retry={() => void refetch()} />;
   const profile = data?.profile;
-  if (isError || !profile?.user) return <EmptyState emoji="🫥" title={t("notFound")} />;
+  if (!profile?.user) return <EmptyState emoji="🫥" title={t("notFound")} />;
   return <PersonProfile profile={profile} user={profile.user} hub={hub} />;
 }
 
@@ -68,7 +73,7 @@ function PersonProfile({
   hub?: ReactNode;
 }) {
   const { t, i18n } = useTranslation("profile");
-  const { t: tm } = useTranslation("mobile");
+  const { t: te } = useTranslation("engagement");
   const { colors } = useTheme();
   const { isSelf, isFriend } = relationshipOf(profile);
   const blocked = profile.relationship === identity.Relationship.BLOCKED;
@@ -91,7 +96,7 @@ function PersonProfile({
         ...friend.block,
         {
           key: "report",
-          label: tm("comments.report"),
+          label: te("report.action"),
           destructive: true,
           onPress: () => setReporting(true),
         },
