@@ -37,7 +37,7 @@ jobs:
       # Generated from sdk/catalog + sdk/ir: prove the committed files are current.
       - run: python3 sdk/julia/gen/generate.py
       - run: git diff --exit-code -- sdk/julia/src
-      - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
+      - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
         with:
           version: '1.10'
       - name: Install the locked dependencies
@@ -45,7 +45,7 @@ jobs:
       - name: Contract-equivalent tests (against sdk/contract vectors)
         run: julia --project=sdk/julia sdk/julia/test/runtests.jl
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
