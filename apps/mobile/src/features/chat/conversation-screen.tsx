@@ -26,6 +26,7 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
+import { canCopy, copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
@@ -379,6 +380,16 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
     const message = menuFor;
     if (abilities.reply)
       actions.push({ key: "reply", label: t("message.reply"), onPress: () => setReplyTo(message) });
+    if (abilities.copy && canCopy())
+      actions.push({
+        key: "copy",
+        label: t("message.copy"),
+        onPress: () =>
+          void copyText(message.text).then(
+            () => toast.success(t("toast.copied")),
+            (error) => toast.error(errorMessage(error, { namespace: "chat" })),
+          ),
+      });
     if (abilities.edit)
       actions.push({ key: "edit", label: t("message.edit"), onPress: () => setEditing(message) });
     if (abilities.pin)
