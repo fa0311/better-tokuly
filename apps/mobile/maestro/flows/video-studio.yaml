@@ -30,7 +30,7 @@ env:
 # Choose the video from the library; the file's name is the first title, replaced here.
 - tapOn: { id: "studio-upload" }
 - tapOn: { id: "upload-pick" }
-- runFlow: ../subflows/pick-first-media.yaml
+- runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
     visible: { id: "upload-file" }
     timeout: 15000

@@ -21,14 +21,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { FullScreenModal } from "#/components/full-screen-modal";
 import { EmptyState, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
-import { CameraScreen } from "#/features/media/camera-screen";
+import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimits } from "#/features/media/limits";
-import { pickFromLibrary } from "#/features/media/pick";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
-import { useTrimmer } from "#/features/media/trim-screen";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -58,11 +55,9 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   const [settings, setSettings] = useState<ShortSettings>(DEFAULT_SETTINGS);
   const [notify, setNotify] = useState(true);
   const [sound, setSound] = useState<SoundChoice>({ kind: "own", title: "" });
-  const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
   const [posted, setPosted] = useState(false);
   const navigation = useNavigation();
-  const trimmer = useTrimmer();
   const token = tokenAtCaret(caption, caret);
   const suggestions = useHashtagSuggestions(token?.kind === "hashtag" ? token.query : "");
 
@@ -97,24 +92,11 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
     if (posted) router.replace("/shorts/mine");
   }, [posted]);
 
-  /** A video longer than the server takes is cut down first (or not taken). */
-  const take = async (picked: LocalMedia) => {
-    if (picked.duration && picked.duration > limit) {
-      const trimmed = await trimmer.trim(picked, limit);
-      if (!trimmed) return;
-      setVideo(trimmed);
-    } else setVideo(picked);
-  };
-  const pick = async () => {
-    try {
-      const result = await pickFromLibrary({ kinds: ["videos"], limit: 1 });
-      if (!result) return;
-      if ("denied" in result) return toast.error(tm("chat.photoDenied"));
-      if (result.media[0]) await take(result.media[0]);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "shorts" }));
-    }
-  };
+  // The camera and the library; a video longer than the server takes is cut down first (or not taken).
+  const adder = useAddMedia({
+    rules: { kinds: ["video"], max: 1, maxVideoSeconds: limit, tools: ["trim"] },
+    onAdd: ([picked]) => setVideo(picked),
+  });
 
   const post = async () => {
     if (!video || !channel?.summary) return;
@@ -213,7 +195,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
                 testID="short-pick"
                 variant="secondary"
                 icon={<Film color={colors.ink} size={18} />}
-                onPress={() => void pick()}
+                onPress={adder.openLibrary}
               >
                 {t("create.choose")}
               </Button>
@@ -221,7 +203,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
                 testID="short-record"
                 variant="secondary"
                 icon={<Camera color={colors.ink} size={18} />}
-                onPress={() => setCamera(true)}
+                onPress={adder.openCamera}
               >
                 {tm("shorts.record")}
               </Button>
@@ -302,18 +284,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
           {t("create.post")}
         </Button>
       </ScrollView>
-      {trimmer.element}
-      <FullScreenModal visible={camera} animation="slide" onClose={() => setCamera(false)}>
-        <CameraScreen
-          limitSeconds={limit}
-          photos={false}
-          onClose={() => setCamera(false)}
-          onCapture={(captured) => {
-            setCamera(false);
-            void take(captured);
-          }}
-        />
-      </FullScreenModal>
+      {adder.node}
     </SafeAreaView>
   );
 }

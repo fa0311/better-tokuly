@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, create } from "@tokuly/api";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { ImagePlus, SendHorizontal, Smile, Sticker, X } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +10,8 @@ import { ActionSheet } from "#/components/action-sheet";
 import { nameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
-import { fromPicker } from "#/features/media/pick";
+import { useAddMedia, useLimitsText } from "#/features/media/add-media";
+import type { LocalMedia } from "#/features/media/posts";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
 import { StampPicker } from "#/features/stamps/picker";
 import { WEB_URL } from "#/lib/config";
@@ -26,14 +26,13 @@ import { replyText } from "./text";
 /** A typing indicator is repeated this often while typing goes on (others drop it after 6 s). */
 const TYPING_EVERY_MS = 3_000;
 
-function photoOf(asset: ImagePicker.ImagePickerAsset): OutgoingPhoto {
-  const type = asset.mimeType ?? "image/jpeg";
+function photoOf(media: LocalMedia): OutgoingPhoto {
   return {
-    uri: asset.uri,
-    name: asset.fileName ?? `photo.${type === "image/png" ? "png" : "jpg"}`,
-    type,
-    width: asset.width,
-    height: asset.height,
+    uri: media.uri,
+    name: media.name,
+    type: media.contentType,
+    width: media.width,
+    height: media.height,
   };
 }
 
@@ -65,6 +64,7 @@ export function Composer({
 }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
+  const { t: tmedia } = useTranslation("media");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { maxTextLength, maxAttachments } = useCapabilities();
@@ -105,36 +105,17 @@ export function Composer({
     }
   };
 
-  const pickFrom = async (source: "library" | "camera") => {
-    const options: ImagePicker.ImagePickerOptions = {
-      mediaTypes: ["images"],
-      quality: 0.85,
-      exif: false,
-      // iPhone photos (HEIC) come as JPEG: the server decodes it and strips what it carries.
-      preferredAssetRepresentationMode:
-        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-    };
-    if (source === "camera") {
-      const permission = await fromPicker(ImagePicker.requestCameraPermissionsAsync);
-      if (!permission.granted) return toast.error(tm("chat.cameraDenied"));
-      const result = await fromPicker(() => ImagePicker.launchCameraAsync(options));
-      if (!result.canceled) setPhotos((held) => [...held, ...result.assets.map(photoOf)]);
-      return;
-    }
-    const permission = await fromPicker(ImagePicker.requestMediaLibraryPermissionsAsync);
-    if (!permission.granted) return toast.error(tm("chat.photoDenied"));
-    const result = await fromPicker(() =>
-      ImagePicker.launchImageLibraryAsync({
-        ...options,
-        allowsMultipleSelection: true,
-        selectionLimit: Math.max(1, maxAttachments - photos.length),
-      }),
-    );
-    if (!result.canceled)
-      setPhotos((held) => [...held, ...result.assets.map(photoOf)].slice(0, maxAttachments));
+  // Photos through the camera or the library, and the editor, as everywhere (useAddMedia).
+  const photoRules = {
+    kinds: ["image"] as const,
+    max: Math.max(0, maxAttachments - photos.length),
   };
-  const pick = (source: "library" | "camera") =>
-    pickFrom(source).catch((error: unknown) => toast.error(errorMessage(error)));
+  const adder = useAddMedia({
+    rules: photoRules,
+    onAdd: (added) =>
+      setPhotos((held) => [...held, ...added.map(photoOf)].slice(0, maxAttachments)),
+  });
+  const limits = useLimitsText(photoRules);
 
   const trimmed = text.trim();
   const canSend = editing ? trimmed.length > 0 : trimmed.length > 0 || photos.length > 0;
@@ -299,12 +280,24 @@ export function Composer({
       <ActionSheet
         visible={picking}
         onClose={() => setPicking(false)}
+        description={limits}
         actions={[
-          { key: "library", label: tm("chat.photoLibrary"), onPress: () => void pick("library") },
-          { key: "camera", label: tm("chat.camera"), onPress: () => void pick("camera") },
+          {
+            key: "camera",
+            label: tmedia("add.take"),
+            disabled: photoRules.max <= 0,
+            onPress: adder.openCamera,
+          },
+          {
+            key: "library",
+            label: tmedia("add.library"),
+            disabled: photoRules.max <= 0,
+            onPress: adder.openLibrary,
+          },
           { key: "miniApp", label: t("composer.miniApp"), onPress: () => setMiniApps(true) },
         ]}
       />
+      {adder.node}
       <MiniAppPicker
         visible={miniApps}
         onClose={() => setMiniApps(false)}

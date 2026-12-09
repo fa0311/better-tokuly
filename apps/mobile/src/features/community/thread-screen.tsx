@@ -340,7 +340,6 @@ function ReplyComposer({
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const { t: tm } = useTranslation("mobile");
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [pickingStamp, setPickingStamp] = useState(false);
@@ -424,17 +423,12 @@ function ReplyComposer({
           accessibilityRole="button"
           accessibilityLabel={t("compose.addImage")}
           disabled={photos.full}
-          onPress={async () => {
-            try {
-              if ((await photos.pick()) === "denied") toast.error(tm("chat.photoDenied"));
-            } catch (error) {
-              complain(error);
-            }
-          }}
+          onPress={photos.pick}
           className={`size-11 items-center justify-center ${photos.full ? "opacity-40" : ""}`}
         >
           <ImagePlus size={22} color={colors.brand} />
         </Pressable>
+        {photos.node}
         <Pressable
           testID="reply-add-stamp"
           accessibilityRole="button"

@@ -46,7 +46,6 @@ export function ComposeThreadScreen({ handle, channel }: { handle: string; chann
   const [poll, setPoll] = useState<ThreadPollDraft>();
   const photos = usePhotoUploads(MAX_IMAGES);
   const [sending, setSending] = useState(false);
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
 
   if (!c || channels.isPending) return <Spinner />;
@@ -148,17 +147,12 @@ export function ComposeThreadScreen({ handle, channel }: { handle: string; chann
           accessibilityRole="button"
           accessibilityLabel={t("compose.addImage")}
           disabled={photos.full}
-          onPress={async () => {
-            try {
-              if ((await photos.pick()) === "denied") toast.error(tm("chat.photoDenied"));
-            } catch (error) {
-              toast.error(errorMessage(error, { namespace: NS }));
-            }
-          }}
+          onPress={photos.pick}
           className={`rounded-full p-2.5 ${photos.full ? "opacity-40" : ""}`}
         >
           <ImagePlus color={colors.brand} size={22} />
         </Pressable>
+        {photos.node}
         <Pressable
           testID="compose-add-stamp"
           accessibilityRole="button"

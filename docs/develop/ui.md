@@ -216,6 +216,14 @@ and `useCameraAccess`, and what is not media (a subtitle, a theme) `useFilePicke
 (`lint/no-file-input.grit`). `e2e/media.spec.ts` takes, chooses, edits and sends on a note and a chat
 message.
 
+In the app these are `useAddMedia` (`features/media/add-media.tsx`: the sheet, the camera with its zoom stops,
+the editor, which turns and cuts to the frame, and the trimmer, given the surface's `MediaRules`), capturing the
+account that opened the sheet and dropping what comes back after another account took over; what is not media
+(an import) comes through `pickFile`. いまの瞬間 and its realmoji keep their own camera and use
+`pickFromLibrary`. Importing `expo-image-picker` or `expo-document-picker` anywhere else in `features/` fails
+the lint (`apps/mobile/lint/no-media-picker.grit`). The app's editor has no cut-out yet: it has no way to read
+a picture's pixels.
+
 ## Permissions and the first run
 
 - **Our explanation comes before the system's prompt**: what is asked, why, and what works without it. The

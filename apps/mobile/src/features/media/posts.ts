@@ -28,6 +28,9 @@ export interface LocalMedia {
   contentType: string;
   /** Videos: seconds, when the picker or the recorder knew it. */
   duration?: number;
+  /** Pictures: the size in pixels, when the picker or the editor knew it. */
+  width?: number;
+  height?: number;
 }
 
 export interface StoryDraft {

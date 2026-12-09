@@ -352,3 +352,36 @@ jest.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
     SwipeDirection: { LEFT: "left", RIGHT: "right" },
   };
 });
+
+// The camera is native (Nitro modules the test runner cannot load): a preview that is a view, a
+// back camera with three lenses and the permissions granted. A test that drives the camera
+// (taking a photo, recording) mocks it itself.
+jest.mock("react-native-vision-camera", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return {
+    Camera: (props: object) => React.createElement(View, { testID: "camera-preview", ...props }),
+    useCameraPermission: () => ({
+      hasPermission: true,
+      canRequestPermission: false,
+      requestPermission: async () => true,
+    }),
+    useMicrophonePermission: () => ({
+      hasPermission: true,
+      canRequestPermission: false,
+      requestPermission: async () => true,
+    }),
+    useCameraDevice: (position: string) => ({
+      position,
+      hasFlash: false,
+      hasTorch: false,
+      minZoom: 1,
+      maxZoom: 16,
+      zoomLensSwitchFactors: [2, 6],
+    }),
+    usePhotoOutput: () => ({
+      capturePhotoToFile: async () => ({ filePath: "/tmp/camera-photo.jpg" }),
+    }),
+    useVideoOutput: () => ({ createRecorder: async () => ({}) }),
+  };
+});

@@ -1,0 +1,16 @@
+appId: app.tokuly.mobile
+name: Add the newest item of the library through the add-media sheet, as it is
+---
+# The add-media sheet (when the surface opened it rather than the library itself).
+- runFlow:
+    when:
+      visible: { id: "sheet-library" }
+    commands:
+      - tapOn: { id: "sheet-library" }
+- runFlow: pick-first-media.yaml
+# A picture opens the editor: そのまま使う adds it untouched.
+- runFlow:
+    when:
+      visible: { id: "media-editor-skip" }
+    commands:
+      - tapOn: { id: "media-editor-skip" }

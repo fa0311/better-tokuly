@@ -13,7 +13,6 @@ import {
   usesSchool,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
-import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { ImagePlus } from "lucide-react-native";
 import { useState } from "react";
@@ -24,7 +23,8 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Section } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { fromPicker } from "#/features/media/pick";
+import { useAddMedia } from "#/features/media/add-media";
+import type { LocalMedia } from "#/features/media/posts";
 import { AVATAR_FRAME, fitToFrame } from "#/features/settings/profile-image";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -63,22 +63,11 @@ export function CreateCommunityScreen() {
     return t(`errors:${reason}`);
   };
 
-  const pickIcon = async () => {
-    const permission = await fromPicker(ImagePicker.requestMediaLibraryPermissionsAsync);
-    if (!permission.granted) return;
-    const picked = await fromPicker(() =>
-      ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.9,
-        exif: false,
-        preferredAssetRepresentationMode:
-          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      }),
-    );
-    const image = picked.canceled ? undefined : picked.assets[0];
-    if (!image) return;
+  const icon = useAddMedia({
+    rules: { kinds: ["image"], max: 1, aspect: 1 },
+    onAdd: ([image]) => void upload(image),
+  });
+  const upload = async (image: LocalMedia) => {
     setUploading(true);
     try {
       const file = await fitToFrame(image, AVATAR_FRAME);
@@ -136,7 +125,7 @@ export function CreateCommunityScreen() {
           testID="community-icon"
           accessibilityRole="button"
           accessibilityLabel={t("form.icon")}
-          onPress={() => void pickIcon()}
+          onPress={icon.open}
           className="size-20 items-center justify-center overflow-hidden rounded-3xl bg-surface"
           style={sticker(colors, "sm")}
         >
@@ -260,6 +249,7 @@ export function CreateCommunityScreen() {
       >
         {t("create.action")}
       </Button>
+      {icon.node}
     </Page>
   );
 }

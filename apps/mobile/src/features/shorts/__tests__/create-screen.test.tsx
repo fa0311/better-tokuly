@@ -17,6 +17,11 @@ jest.mock("expo-router", () => ({
 }));
 // The camera and the library are the device's.
 jest.mock("react-native-vision-camera", () => ({}));
+jest.mock("#/features/session/account", () => ({
+  ...jest.requireActual<object>("#/features/session/account"),
+  currentAccount: () => ({ sessionId: "s1", userId: "u1", api: {} }),
+  isActive: () => true,
+}));
 jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn(), trimVideo: jest.fn() }));
 jest.mock("#/features/media/posts", () => ({ submitPost: jest.fn() }));
 

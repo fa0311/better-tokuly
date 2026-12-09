@@ -3,17 +3,17 @@ import { errorReason, identity, media } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Linking, Platform, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace } from "#/components/identity";
 import { Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { fromPicker } from "#/features/media/pick";
+import { useAddMedia } from "#/features/media/add-media";
+import type { LocalMedia } from "#/features/media/posts";
 import {
   type Account,
   AccountChanged,
@@ -68,34 +68,20 @@ function ProfileImages({ me }: { me: identity.Me }) {
   const { colors } = useTheme();
   const query = useQueryClient();
   const change = useMutation({
-    mutationFn: async ({ slot, remove }: { slot: Slot; remove?: boolean }) => {
-      const account = currentAccount();
-      if (!account) return null;
+    mutationFn: async ({
+      slot,
+      remove,
+      image,
+      account,
+    }: {
+      slot: Slot;
+      remove?: boolean;
+      /** The picture, from the add-media sheet, chosen as `account`. */
+      image?: LocalMedia;
+      account: Account;
+    }) => {
       let assetId = "";
       if (!remove) {
-        const permission = await fromPicker(ImagePicker.requestMediaLibraryPermissionsAsync);
-        if (!permission.granted) {
-          void confirm({
-            title: t("mobile:chat.photoDenied"),
-            confirmLabel: t("mobile:sharing.openSettings"),
-            onConfirm: () => void Linking.openSettings(),
-          });
-          return null;
-        }
-        const picked = await fromPicker(() =>
-          ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ["images"],
-            // iOS crops to a square only: there the banner is shown as it is, centred.
-            allowsEditing: slot === "avatar" || Platform.OS === "android",
-            aspect: slot === "avatar" ? [1, 1] : [3, 1],
-            quality: 0.9,
-            exif: false,
-            // An uncropped iPhone photo would be HEIC, which the server does not decode.
-            preferredAssetRepresentationMode:
-              ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-          }),
-        );
-        const image = picked.canceled ? undefined : picked.assets[0];
         if (!image) return null;
         const file = await fitToFrame(image, slot === "avatar" ? AVATAR_FRAME : BANNER_FRAME);
         ensureActive(account);
@@ -125,13 +111,25 @@ function ProfileImages({ me }: { me: identity.Me }) {
       toast.error(errorMessage(error, { namespace: "settings" }));
     },
   });
+  // The picture comes through the add-media sheet and its editor, cut to the slot's frame there.
+  const addAvatar = useAddMedia({
+    rules: { kinds: ["image"], max: 1, aspect: AVATAR_FRAME.aspect, facing: "front" },
+    onAdd: ([image], account) => change.mutate({ slot: "avatar", image, account }),
+  });
+  const addBanner = useAddMedia({
+    rules: { kinds: ["image"], max: 1, aspect: BANNER_FRAME.aspect },
+    onAdd: ([image], account) => change.mutate({ slot: "banner", image, account }),
+  });
   const confirmRemove = (slot: Slot) =>
     void confirm({
       title: t(`settings:profile.${slot}.removeTitle`),
       description: t(`settings:profile.${slot}.removeBody`),
       confirmLabel: t("settings:profile.removeConfirm"),
       danger: true,
-      onConfirm: () => change.mutate({ slot, remove: true }),
+      onConfirm: () => {
+        const account = currentAccount();
+        if (account) change.mutate({ slot, remove: true, account });
+      },
     });
   const banner = me.banner?.url;
   return (
@@ -160,7 +158,7 @@ function ProfileImages({ me }: { me: identity.Me }) {
           size="sm"
           variant="secondary"
           disabled={change.isPending}
-          onPress={() => change.mutate({ slot: "avatar" })}
+          onPress={addAvatar.open}
         >
           {t("settings:profile.avatar.change")}
         </Button>
@@ -169,7 +167,7 @@ function ProfileImages({ me }: { me: identity.Me }) {
           size="sm"
           variant="secondary"
           disabled={change.isPending}
-          onPress={() => change.mutate({ slot: "banner" })}
+          onPress={addBanner.open}
         >
           {t("settings:profile.banner.change")}
         </Button>
@@ -194,6 +192,8 @@ function ProfileImages({ me }: { me: identity.Me }) {
           </Button>
         ) : null}
       </View>
+      {addAvatar.node}
+      {addBanner.node}
     </View>
   );
 }

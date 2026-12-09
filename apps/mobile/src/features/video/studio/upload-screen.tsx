@@ -7,13 +7,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { FullScreenModal } from "#/components/full-screen-modal";
 import { Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { CameraScreen } from "#/features/media/camera-screen";
+import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimits } from "#/features/media/limits";
-import { pickFromLibrary } from "#/features/media/pick";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -37,26 +35,18 @@ export function UploadScreen() {
   const [picked, setPicked] = useState<LocalMedia | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const take = (item: LocalMedia) => {
-    if (item.duration && item.duration > limit)
-      return toast.error(tm("videoStudio.tooLong", { limit: durationLimit(i18n, limit) }));
-    setPicked(item);
-    // The file's name is a first title, unless the person already wrote one.
-    setTitle((current) => current || titleFromFile(item.name));
-  };
-  const pick = async () => {
-    try {
-      const result = await pickFromLibrary({ kinds: ["videos"], limit: 1 });
-      if (!result) return;
-      if ("denied" in result) return toast.error(tm("chat.photoDenied"));
-      if (result.media[0]) take(result.media[0]);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "video" }));
-    }
-  };
+  // The camera and the library; a video longer than the server takes is not taken (no trimming
+  // three hours on a phone).
+  const adder = useAddMedia({
+    rules: { kinds: ["video"], max: 1, maxVideoSeconds: limit, tools: [] },
+    onAdd: ([item]) => {
+      setPicked(item);
+      // The file's name is a first title, unless the person already wrote one.
+      setTitle((current) => current || titleFromFile(item.name));
+    },
+  });
 
   const start = async () => {
     if (!picked || !channel?.summary) return;
@@ -129,7 +119,7 @@ export function UploadScreen() {
               testID="upload-pick"
               variant="secondary"
               icon={<Film color={colors.ink} size={18} />}
-              onPress={() => void pick()}
+              onPress={adder.openLibrary}
             >
               {t("studio.upload.choose")}
             </Button>
@@ -137,7 +127,7 @@ export function UploadScreen() {
               testID="upload-record"
               variant="secondary"
               icon={<Camera color={colors.ink} size={18} />}
-              onPress={() => setCamera(true)}
+              onPress={adder.openCamera}
             >
               {tm("videoStudio.record")}
             </Button>
@@ -179,17 +169,7 @@ export function UploadScreen() {
       </Button>
       <Text className="px-1 text-center text-xs text-ink-soft">{tm("videoStudio.startHint")}</Text>
 
-      <FullScreenModal visible={camera} animation="slide" onClose={() => setCamera(false)}>
-        <CameraScreen
-          limitSeconds={limit}
-          photos={false}
-          onClose={() => setCamera(false)}
-          onCapture={(captured) => {
-            setCamera(false);
-            take(captured);
-          }}
-        />
-      </FullScreenModal>
+      {adder.node}
     </Page>
   );
 }

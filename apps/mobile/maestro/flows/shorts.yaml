@@ -24,7 +24,7 @@ env:
 - tapOn: { id: "watch-section-shorts" }
 - tapOn: { id: "shorts-new" }
 - tapOn: { id: "short-pick" }
-- runFlow: ../subflows/pick-first-media.yaml
+- runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
     visible: { id: "short-video" }
     timeout: 15000

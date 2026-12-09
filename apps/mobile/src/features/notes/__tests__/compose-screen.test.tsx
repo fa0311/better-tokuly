@@ -4,6 +4,7 @@ import { Code, ConnectError, common, create, notes, stamp } from "@tokuly/api";
 import { shouldRetry } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { uploadFile } from "#/features/media/upload";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { ComposeScreen } from "../compose-screen";
@@ -20,6 +21,21 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn() }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "idempotency-1" }));
+// The photos' uploads: the account that took them, and the bytes kept while they go.
+const mockSignedIn = { sessionId: "s-alice", userId: "u-alice", api: {} };
+jest.mock("#/features/session/account", () => ({
+  ...jest.requireActual<object>("#/features/session/account"),
+  currentAccount: () => mockSignedIn,
+  isActive: () => true,
+}));
+jest.mock("#/features/media/upload", () => ({
+  uploadFile: jest.fn(async () => ({ id: "asset-cam" })),
+}));
+jest.mock("#/platform/transfer", () => ({
+  ...jest.requireActual<object>("#/platform/transfer"),
+  keepFile: async (_key: string, uri: string) => ({ uri, size: 1 }),
+  forgetFiles: jest.fn(),
+}));
 
 const FRIEND = create(common.UserSummarySchema, { id: "u-bob", handle: "bob", displayName: "Bob" });
 
@@ -118,6 +134,27 @@ describe("ComposeScreen", () => {
     await fireEvent.press(await screen.findByTestId("note-rules-agree"));
     expect(await screen.findByTestId("note-text")).toBeOnTheScreen();
     expect(alice.calls).toContainEqual({ method: "agreeToNoteRules", request: { version: 3 } });
+  });
+
+  it("posts a photo taken with the camera, uploaded as the account that took it", async () => {
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "いまの空");
+    await fireEvent.press(screen.getByTestId("note-add-photo"));
+    await fireEvent.press(screen.getByTestId("sheet-take"));
+    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent.press(await screen.findByTestId("media-editor-skip"));
+    await waitFor(() => expect(uploadFile).toHaveBeenCalled());
+    expect(jest.mocked(uploadFile).mock.calls[0]?.[0]).toBe(mockSignedIn);
+    await waitFor(() => expect(screen.getByTestId("note-post")).not.toBeDisabled());
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() =>
+      expect(alice.calls.find((call) => call.method === "createNote")?.request).toMatchObject({
+        text: "いまの空",
+        assetIds: ["asset-cam"],
+      }),
+    );
   });
 
   it("posts to the people picked, once, with the client of the account that tapped", async () => {

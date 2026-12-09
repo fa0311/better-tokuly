@@ -1,0 +1,12 @@
+// Every surface adds photos and videos through `useAddMedia` (`#/features/media/add-media`: the
+// sheet, the camera with zoom, the editor) and other files through `pickFile`
+// (`#/features/media/files`) (docs/develop/ui.md, "Adding media"). A feature that opens the
+// system's library or file chooser itself skips the limits, the editor and the account checks.
+language js
+
+or {
+  `"expo-image-picker"`,
+  `"expo-document-picker"`
+} as $module where {
+  register_diagnostic(span=$module, message="Photos and videos come through `useAddMedia` from `#/features/media/add-media`, other files through `pickFile` from `#/features/media/files`; a feature does not open the system's library, camera or file chooser itself.", severity="error")
+}
