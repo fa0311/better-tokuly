@@ -3,6 +3,7 @@ import { toDate } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -71,7 +72,7 @@ export function TrustedSubmitters() {
                     <Avatar user={entry.user} size="sm" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-bold">
-                        {entry.user.displayName}{" "}
+                        <UserName user={entry.user} link={false} />{" "}
                         <span className="font-normal text-ink-faint">@{entry.user.handle}</span>
                       </p>
                       <p className="truncate text-xs text-ink-soft">

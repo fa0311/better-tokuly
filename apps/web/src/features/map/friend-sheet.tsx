@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { common, geo, toMillis } from "@tokuly/api";
 import {
   BUMP_RADIUS_M,
@@ -25,6 +24,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
@@ -141,14 +141,13 @@ export function FriendSheet({ userId }: { userId: string }) {
       title={name}
       subtitle={`@${user.handle}`}
       leading={
-        <Link
-          to="/u/$handle"
-          params={{ handle: user.handle }}
+        <UserLink
+          user={user}
           aria-label={`${name} · ${t("actions.profile")}`}
           className="pressable shrink-0 rounded-2xl"
         >
           <Avatar user={user} size="md" outlined online={online} />
-        </Link>
+        </UserLink>
       }
       onBack={stack.length > 1 ? back : undefined}
       onClose={close}
@@ -326,14 +325,13 @@ export function FriendSheet({ userId }: { userId: string }) {
             label={t("actions.alert")}
             onClick={() => setAlertOpen(true)}
           />
-          <Link
-            to="/u/$handle"
-            params={{ handle: user.handle }}
+          <UserLink
+            user={user}
             className="pressable sticker-sm flex h-16 flex-col items-center justify-center gap-1 rounded-2xl bg-surface text-[11px] font-black"
           >
             <UserRound className="size-5" />
             {t("actions.profile")}
-          </Link>
+          </UserLink>
         </div>
         {!mutual && location?.position && (
           <p className="mt-1.5 text-[11px] leading-relaxed font-bold text-ink-faint">

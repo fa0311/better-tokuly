@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { engagement, isApiError, toMillis } from "@tokuly/api";
 import {
   compactCount,
@@ -11,11 +10,11 @@ import {
 } from "@tokuly/core/engagement";
 import { SmilePlus, UsersRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -258,16 +257,15 @@ export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose
             (reactor) =>
               reactor.user && (
                 <li key={`${reactor.user.id}:${reactor.reaction?.emoji ?? ""}`}>
-                  <Link
-                    to="/u/$handle"
-                    params={{ handle: reactor.user.handle }}
+                  <UserLink
+                    user={reactor.user}
                     onClick={onClose}
                     className="flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-surface-2"
                   >
                     <Avatar user={reactor.user} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-bold">
-                        <EmojiText text={reactor.user.displayName} />
+                        <UserName user={reactor.user} link={false} />
                       </span>
                       <span className="block truncate text-sm text-ink-soft">
                         @{reactor.user.handle} · {compactAge(toMillis(reactor.reactedAt))}
@@ -295,7 +293,7 @@ export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose
                         "💜"
                       )}
                     </span>
-                  </Link>
+                  </UserLink>
                 </li>
               ),
           )}

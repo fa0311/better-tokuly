@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { video } from "@tokuly/api";
 import { Eye, Pencil, Star } from "lucide-react";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserLink, UserName } from "#/components/identity";
 import { formatCount } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -52,14 +52,13 @@ export function ChannelHeading({
         </p>
       </div>
       <div className={cn("flex flex-wrap gap-2", compact && "max-sm:w-full")}>
-        <Link
-          to="/c/$handle"
-          params={{ handle: summary.handle }}
+        <UserLink
+          channel={summary}
           className="pressable sticker-sm inline-flex h-10 items-center gap-1.5 rounded-full bg-surface px-3 text-sm sm:px-4 font-bold"
         >
           <Eye className="size-4" />
           {t("studio.viewChannel")}
-        </Link>
+        </UserLink>
         <Link
           to="/studio/channels/$channelId"
           params={{ channelId: summary.id }}

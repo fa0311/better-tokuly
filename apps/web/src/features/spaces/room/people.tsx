@@ -1,7 +1,6 @@
-import { Link } from "@tanstack/react-router";
-import { type common, spaces } from "@tokuly/api";
+import { spaces } from "@tokuly/api";
 import type { Voices } from "@tokuly/core/spaces";
-import { isModerator, nameOf, onStage } from "@tokuly/core/spaces";
+import { isModerator, onStage } from "@tokuly/core/spaces";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -15,6 +14,7 @@ import {
   UserX,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -22,7 +22,6 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { spaceClient } from "../api";
-import { PersonName } from "../parts";
 import type { RoomAction } from "./actions";
 
 const Role = spaces.SpaceRole;
@@ -60,7 +59,7 @@ export function StageTile({
         data-testid="stage-person"
         data-speaking={speaking || undefined}
         data-mic={voices.open.has(id) ? "on" : undefined}
-        aria-label={t(`room.personLabel.${role}`, { name: nameOf(user) })}
+        aria-label={t(`room.personLabel.${role}`, { name: nameOf({ user: user }) })}
       >
         <span className="relative">
           {speaking && (
@@ -86,7 +85,7 @@ export function StageTile({
           )}
         </span>
         <span className="w-full truncate text-sm font-bold">
-          <PersonName user={user} />
+          <UserName user={user} link={false} />
         </span>
         <span
           className={cn(
@@ -125,7 +124,7 @@ export function AudienceTile({
         className="flex w-full flex-col items-center gap-1 rounded-2xl p-1.5 hover:bg-surface-2"
         data-testid="audience-person"
         data-mic={voices.open.has(participant.user?.id ?? "") ? "on" : undefined}
-        aria-label={t("room.personLabel.listener", { name: nameOf(participant.user) })}
+        aria-label={t("room.personLabel.listener", { name: nameOf({ user: participant.user }) })}
       >
         <span className="relative">
           <Avatar user={participant.user} outlined />
@@ -140,7 +139,7 @@ export function AudienceTile({
           )}
         </span>
         <span className="w-full truncate text-xs font-bold text-ink-soft">
-          <PersonName user={participant.user} />
+          <UserName user={participant.user} link={false} />
         </span>
       </button>
     </li>
@@ -175,7 +174,7 @@ export function PersonSheet({
 
   const spaceId = space.id;
   const userId = user.id;
-  const name = nameOf(user);
+  const name = nameOf({ user: user });
   const myRole = space.viewer?.role ?? Role.UNSPECIFIED;
   const live = space.state === spaces.SpaceState.LIVE;
   const self = userId === myId;
@@ -204,7 +203,7 @@ export function PersonSheet({
             <Avatar user={user} outlined />
             <span className="min-w-0">
               <span className="block truncate">
-                <PersonName user={user} />
+                <UserName user={user} link={false} />
               </span>
               <span className="block truncate text-sm font-bold text-ink-soft">
                 @{user.handle}・{t(`role.${roleKey(shown.role)}`)}
@@ -215,15 +214,10 @@ export function PersonSheet({
       >
         <ul className="flex flex-col gap-1">
           <li>
-            <Link
-              to="/u/$handle"
-              params={{ handle: user.handle }}
-              className={ROW}
-              onClick={onClose}
-            >
+            <UserLink user={user} className={ROW} onClick={onClose}>
               <UserRound className="size-5" />
               {t("person.profile")}
-            </Link>
+            </UserLink>
           </li>
           {mayModerate && !staged && (
             <>
@@ -369,30 +363,6 @@ function Row({
         {icon}
         {label}
       </button>
-    </li>
-  );
-}
-
-/** A plain row of a person in a list (invited, banned, gone), with a control at the end. */
-export function PersonRow({
-  user,
-  note,
-  trailing,
-}: {
-  user: common.UserSummary | undefined;
-  note?: ReactNode;
-  trailing?: ReactNode;
-}) {
-  return (
-    <li className="flex items-center gap-3 rounded-2xl px-2 py-2">
-      <Avatar user={user} outlined />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold">
-          <PersonName user={user} />
-        </span>
-        <span className="block truncate text-sm text-ink-soft">{note ?? `@${user?.handle}`}</span>
-      </span>
-      {trailing}
     </li>
   );
 }

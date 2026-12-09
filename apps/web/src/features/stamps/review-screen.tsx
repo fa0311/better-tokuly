@@ -1,5 +1,4 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type common, stamp, toDate } from "@tokuly/api";
 import { patchPack, stampKeys } from "@tokuly/core/stamps";
 import {
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -26,7 +26,6 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -202,17 +201,16 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
                 {t("official")}
               </span>
             ) : creator ? (
-              <Link
-                to="/u/$handle"
-                params={{ handle: creator.handle }}
+              <UserLink
+                user={creator}
                 className="inline-flex min-w-0 items-center gap-1.5 font-bold hover:underline"
               >
                 <Avatar user={creator} size="xs" />
                 <span className="truncate">
-                  <EmojiText text={creator.displayName} />
+                  <UserName user={creator} link={false} />
                 </span>
                 <span className="truncate text-ink-faint">@{creator.handle}</span>
-              </Link>
+              </UserLink>
             ) : (
               <span className="text-ink-faint">{t("deletedCreator")}</span>
             )}

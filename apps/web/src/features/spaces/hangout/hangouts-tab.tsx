@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { spaces } from "@tokuly/api";
-import { answerHangout, forgetHangout, insideOf, nameOf, spacesKeys } from "@tokuly/core/spaces";
+import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
 import { BellOff, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -135,7 +136,10 @@ function Invitation({ hangout }: { hangout: spaces.Hangout }) {
             <EmojiText text={hangout.name} />
           </span>
           <span className="block truncate text-sm font-bold text-ink-soft">
-            {t("hangouts.invitedBy", { name: nameOf(hangout.owner), count: hangout.memberCount })}
+            {t("hangouts.invitedBy", {
+              name: nameOf({ user: hangout.owner }),
+              count: hangout.memberCount,
+            })}
           </span>
         </span>
       </Link>

@@ -4,6 +4,7 @@ import { planKeys } from "@tokuly/core/plans/keys";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { onFramesLoading, realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -25,10 +26,10 @@ export default function PlansBackground() {
     // Whatever changed before the connection was up, or while it was down, was not announced.
     const offWelcome = rereadOnWelcome(queryClient, client, [planKeys.all]);
     const offEvents = onFramesLoading("plans", () =>
-      import("./frames").then(({ applyPlansEvent, nameOf }) => ({ event }) => {
+      import("./frames").then(({ applyPlansEvent }) => ({ event }) => {
         applyPlansEvent(queryClient, event);
         if (event.case !== "freeAnswer") return;
-        const text = t("free.answerToast", { name: nameOf(event.value.user) });
+        const text = t("free.answerToast", { name: nameOf({ user: event.value.user }) });
         toast(event.value.message ? `${text}「${event.value.message}」` : text, {
           icon: "🙌",
           action: {

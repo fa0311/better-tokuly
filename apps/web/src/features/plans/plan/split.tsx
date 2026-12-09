@@ -4,6 +4,7 @@ import { canEditExpense, canWork, formatMoney, myNet, planQueries } from "@tokul
 import { ArrowRight, ChevronDown, HandCoins, Plus, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -13,7 +14,7 @@ import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { keys, nameOf, planClient } from "../api";
+import { keys, planClient } from "../api";
 import { SectionTitle } from "../parts";
 import { ExpenseDialog } from "./expense-dialog";
 
@@ -39,7 +40,8 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
   const people = new Map<string, common.UserSummary | undefined>(
     plan.participants.map((participant) => [participant.user?.id ?? "", participant.user]),
   );
-  const name = (userId: string) => (userId === myId ? t("split.you") : nameOf(people.get(userId)));
+  const name = (userId: string) =>
+    userId === myId ? t("split.you") : nameOf({ user: people.get(userId) });
   const money = (amount: bigint, currency: string) => formatMoney(amount, currency, i18n.language);
   const allowed = canWork(plan);
   const refresh = () => {

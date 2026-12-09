@@ -4,6 +4,7 @@ import { liveQueries, RAID_POLICIES, raidPolicyKey } from "@tokuly/core/live";
 import { Plus, UserMinus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
@@ -13,7 +14,6 @@ import { SelectField } from "#/components/ui/select";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
-import { EmojiText } from "#/features/emoji";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -100,7 +100,7 @@ function Moderators({ channelId }: { channelId: string }) {
               <Avatar user={moderator.user} size="sm" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">
-                  <EmojiText text={moderator.user?.displayName ?? ""} />
+                  <UserName user={moderator.user} link={false} />
                 </span>
                 <span className="block truncate text-sm text-ink-soft">
                   @{moderator.user?.handle}
@@ -159,7 +159,7 @@ function Restrictions({ channelId }: { channelId: string }) {
               <Avatar user={restriction.user} size="sm" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">
-                  <EmojiText text={restriction.user?.displayName ?? ""} />
+                  <UserName user={restriction.user} link={false} />
                 </span>
                 <span className="block truncate text-sm text-ink-soft">
                   {restriction.expiresAt

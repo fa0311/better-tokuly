@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type common, identity, toMillis } from "@tokuly/api";
 import { Search, UserPlus, VolumeX } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -79,19 +79,19 @@ export function MutedUsersCard() {
                   <li key={user.id}>
                     <UserRow
                       user={user}
-                      subtitle={`@${user.handle} ・ ${t("muted.since", { when: formatWhen(toMillis(mutedAt), now) })}`}
-                      trailing={
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={unmute.isPending}
-                          onClick={() => unmute.mutate(user)}
-                          aria-label={t("muted.unmuteOf", { name: user.displayName })}
-                        >
-                          {t("muted.unmute")}
-                        </Button>
-                      }
-                    />
+                      detail={t("muted.since", { when: formatWhen(toMillis(mutedAt), now) })}
+                      outlined
+                    >
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={unmute.isPending}
+                        onClick={() => unmute.mutate(user)}
+                        aria-label={t("muted.unmuteOf", { name: user.displayName })}
+                      >
+                        {t("muted.unmute")}
+                      </Button>
+                    </UserRow>
                   </li>
                 ),
             )}
@@ -107,29 +107,6 @@ export function MutedUsersCard() {
         />
       )}
     </Card>
-  );
-}
-
-function UserRow({
-  user,
-  subtitle,
-  trailing,
-}: {
-  user: common.UserSummary;
-  subtitle: ReactNode;
-  trailing: ReactNode;
-}) {
-  return (
-    <ListRow
-      leading={
-        <Link to="/u/$handle" params={{ handle: user.handle }}>
-          <Avatar user={user} outlined />
-        </Link>
-      }
-      title={user.displayName}
-      subtitle={subtitle}
-      trailing={trailing}
-    />
   );
 }
 

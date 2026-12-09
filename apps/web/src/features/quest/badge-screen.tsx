@@ -14,11 +14,11 @@ import {
 import { Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
-import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone, zonedDate } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -232,7 +232,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
                 >
                   <Avatar user={friend} size="sm" />
                   <span className="min-w-0 flex-1 truncate font-bold">
-                    <EmojiText text={friend.displayName} />
+                    <UserName user={friend} link={false} />
                   </span>
                 </Link>
               </li>

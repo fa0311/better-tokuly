@@ -2,9 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type feed, toMillis } from "@tokuly/api";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { useOpenPath } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
@@ -56,7 +56,7 @@ export function StoryTray() {
                 </span>
               </span>
               <span className="glass w-full truncate rounded-full px-1 text-center text-[10px] font-black">
-                <EmojiText text={user.displayName} />
+                <UserName user={user} link={false} />
               </span>
             </button>
           </li>

@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -36,13 +37,12 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
-import { EmojiText } from "#/features/emoji";
 import { copyText, EmojiPicker } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { answerPoll, keys, nameOf, pollClient, rememberPlan, usePoll } from "../api";
+import { answerPoll, keys, pollClient, rememberPlan, usePoll } from "../api";
 import {
   formatDay,
   formatTime,
@@ -289,7 +289,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
             )}
             <p className="mt-3 flex items-center gap-2 text-sm font-bold text-ink-faint">
               <Avatar user={poll.creator} size="xs" />
-              {t("poll.by", { name: nameOf(poll.creator) })}
+              {t("poll.by", { name: nameOf({ user: poll.creator }) })}
             </p>
             {deadline && !finalized && (
               <p className="mt-1 text-sm font-bold text-ink-soft">
@@ -382,7 +382,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                   <Avatar user={participant.user} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-bold">
-                      <EmojiText text={nameOf(participant.user)} />
+                      <UserName user={participant.user} link={false} />
                     </p>
                     <p className="text-sm break-words text-ink-soft">
                       {participant.comment
@@ -396,7 +396,9 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={t("people.removeFrom", { name: nameOf(participant.user) })}
+                      aria-label={t("people.removeFrom", {
+                        name: nameOf({ user: participant.user }),
+                      })}
                       onClick={() => setConfirming({ kind: "remove", participant })}
                     >
                       <UserMinus className="size-4" />
@@ -433,7 +435,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
         onOpenChange={(isOpen) => !isOpen && setConfirming(undefined)}
         title={
           confirming?.kind === "remove"
-            ? t("people.removeTitle", { name: nameOf(confirming.participant.user) })
+            ? t("people.removeTitle", { name: nameOf({ user: confirming.participant.user }) })
             : confirming?.kind === "delete"
               ? t("poll.deleteTitle")
               : t("poll.leaveTitle")
@@ -668,7 +670,7 @@ function ResultsGrid({ poll }: { poll: plans.Poll }) {
                     <span className="flex flex-col items-center gap-0.5">
                       <Avatar user={participant.user} size="xs" />
                       <span className="max-w-14 truncate text-[11px] font-bold">
-                        <EmojiText text={nameOf(participant.user)} />
+                        <UserName user={participant.user} link={false} />
                       </span>
                     </span>
                   </th>

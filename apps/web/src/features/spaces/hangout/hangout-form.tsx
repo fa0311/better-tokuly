@@ -5,6 +5,7 @@ import { answerHangout, rememberHangout, spacesKeys } from "@tokuly/core/spaces"
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -15,7 +16,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { hangoutClient } from "../api";
 import { FriendPicker } from "../friend-picker";
-import { PersonName } from "../parts";
 
 const DEFAULT_EMOJI = "🛋️";
 
@@ -135,7 +135,7 @@ function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void 
               >
                 <Avatar user={user} size="xs" />
                 <span className="truncate text-sm font-bold">
-                  <PersonName user={user} />
+                  <UserName user={user} link={false} />
                 </span>
                 <button
                   type="button"

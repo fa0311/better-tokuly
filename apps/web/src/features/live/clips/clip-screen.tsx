@@ -4,7 +4,7 @@ import { common, errorReason, live } from "@tokuly/api";
 import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -184,19 +184,15 @@ function ClipView({ clip }: { clip: live.Clip }) {
 
       <div className="mt-4 flex flex-col gap-2 rounded-2xl bg-surface-2 p-3">
         {clip.creator && (
-          <Link
-            to="/u/$handle"
-            params={{ handle: clip.creator.handle }}
-            className="flex items-center gap-2.5"
-          >
+          <UserLink user={clip.creator} className="flex items-center gap-2.5">
             <Avatar user={clip.creator} size="sm" />
             <span className="min-w-0 text-sm">
               <span className="block text-xs font-bold text-ink-faint">{t("clip.cutBy")}</span>
               <span className="block truncate font-black">
-                <EmojiText text={clip.creator.displayName} />
+                <UserName user={clip.creator} link={false} />
               </span>
             </span>
-          </Link>
+          </UserLink>
         )}
         {clip.channel && (
           <div className="flex items-center gap-2.5">

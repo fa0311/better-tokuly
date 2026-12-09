@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { UserFace, UserRow } from "#/components/identity";
+import { UserFace, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -379,7 +379,7 @@ function TopSupporters({ streamId }: { streamId: string }) {
           >
             <Avatar user={supporter.user} size="xs" />
             <span className="max-w-28 truncate text-sm font-bold">
-              <EmojiText text={supporter.user?.displayName ?? t("supporters.gone")} />
+              <UserName user={supporter.user} link={false} />
             </span>
             <Coins amount={supporter.coins} size="sm" />
           </li>

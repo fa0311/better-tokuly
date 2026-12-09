@@ -12,11 +12,11 @@ import {
 import { ChevronLeft, ChevronRight, DoorOpen, Megaphone } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -91,19 +91,15 @@ export function StudyingFriends() {
           (running
             ? Math.max(0, Math.floor((serverNow(now) - toMillis(friend.serverTime)) / 1000))
             : 0);
-        const name = friend.user?.displayName ?? "";
+        const name = nameOf({ user: friend.user });
         return (
           <li
             key={friend.sessionId}
             className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5"
           >
-            <Link
-              to="/u/$handle"
-              params={{ handle: friend.user?.handle ?? "" }}
-              className="shrink-0"
-            >
+            <UserLink user={{ handle: friend.user?.handle ?? "" }} className="shrink-0">
               <Avatar user={friend.user} />
-            </Link>
+            </UserLink>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-bold">{name}</span>
               <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-soft">
@@ -233,7 +229,7 @@ export function Ranking() {
                   className="min-w-0 flex-1 truncate text-left font-bold hover:underline"
                   aria-label={t("heatmap.of", { name: entry.user?.displayName ?? "" })}
                 >
-                  <EmojiText text={entry.user?.displayName ?? ""} />
+                  <UserName user={entry.user} link={false} />
                 </button>
               )}
               <span className="shrink-0 text-sm font-black">

@@ -3,6 +3,7 @@ import { common, spaces, toMillis } from "@tokuly/api";
 import { isModerator, minutesOf } from "@tokuly/core/spaces";
 import { CalendarClock, UserPlus } from "lucide-react";
 import { useState } from "react";
+import { UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -15,10 +16,9 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useParticipants } from "../api";
 import { MySpaceActions } from "../my-space-actions";
-import { AudienceLabel, PersonName, TagList } from "../parts";
+import { AudienceLabel, TagList } from "../parts";
 import { ReminderButton } from "../reminder-button";
 import { formatWhen } from "../when";
-import { PersonRow } from "./people";
 import { InvitesDialog } from "./room-dialogs";
 
 const subjectOf = (space: spaces.Space) => ({ type: common.SubjectType.SPACE, id: space.id });
@@ -61,7 +61,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
           <Avatar user={space.host} outlined />
           <div className="min-w-0">
             <p className="truncate font-bold">
-              <PersonName user={space.host} />
+              <UserName user={space.host} link={false} />
             </p>
             <p className="text-sm text-ink-soft">{t("role.host")}</p>
           </div>
@@ -152,7 +152,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
         <div className="flex items-center gap-3">
           <Avatar user={space.host} outlined />
           <p className="min-w-0 truncate font-bold">
-            <PersonName user={space.host} />
+            <UserName user={space.host} link={false} />
           </p>
         </div>
         {!cancelled && (
@@ -186,19 +186,16 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
           <p className="mt-1 text-sm text-ink-soft">{t("ended.peopleBody")}</p>
           <ul className="mt-2 flex flex-col">
             {past.data.map((entry) => (
-              <PersonRow
-                key={entry.user?.id}
-                user={entry.user}
-                trailing={
-                  entry.user &&
-                  entry.user.id !== myId && (
+              <li key={entry.user?.id}>
+                <UserRow user={entry.user} className="rounded-2xl px-2 py-2">
+                  {entry.user && entry.user.id !== myId && (
                     <ReportButton
                       subject={{ type: common.SubjectType.USER, id: entry.user.id }}
                       label={`@${entry.user.handle}`}
                     />
-                  )
-                }
-              />
+                  )}
+                </UserRow>
+              </li>
             ))}
           </ul>
           <LoadMore query={past.paging} />

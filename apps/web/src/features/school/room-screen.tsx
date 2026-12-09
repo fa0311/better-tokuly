@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -42,7 +43,6 @@ import { Dialog } from "#/components/ui/dialog";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
-import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { realtime } from "#/lib/realtime";
@@ -459,7 +459,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
                     <span className="min-w-0 flex-1 text-left">
                       <span className="flex items-center gap-1.5">
                         <span className="truncate font-bold">
-                          <EmojiText text={item.user?.displayName ?? ""} />
+                          <UserName user={item.user} link={false} />
                         </span>
                         {item.host && (
                           <span className="shrink-0 rounded-full bg-ink px-1.5 text-[10px] font-black text-surface">
@@ -667,7 +667,7 @@ function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): vo
                   >
                     <Avatar user={user} size="xs" />
                     <span className="max-w-28 truncate">
-                      <EmojiText text={user.displayName} />
+                      <UserName user={user} link={false} />
                     </span>
                     <X className="size-3.5 text-ink-soft" />
                   </button>

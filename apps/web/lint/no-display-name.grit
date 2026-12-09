@@ -1,0 +1,27 @@
+// A person or a channel is shown by the identity components (`#/components/identity`): the name with
+// its custom emoji, the verified mark and the bot mark, and a link to the profile (docs/develop/ui.md,
+// "People and other named things"). A feature that prints `displayName` itself shows a name without
+// them. A label, a toast or a `t()` argument names the person in a sentence and may read the name
+// (`nameOf` gives it with the deleted-account wording).
+language js
+
+or {
+  `$obj.displayName`,
+  `$obj?.displayName`
+} as $read where {
+  $read <: within `<$_ $...>$...</$_>`,
+  not $read <: within or {
+    `t($...)`,
+    `$_.t($...)`,
+    `toast($...)`,
+    `toast.$_($...)`
+  },
+  not $read <: within jsx_attribute(name=$name, value=$value) where {
+    not $name <: `text`,
+    not $value <: contains or {
+      `<$_ $...>$...</$_>`,
+      `<$_ $... />`
+    }
+  },
+  register_diagnostic(span=$read, message="A feature shows a person or a channel with `UserName`, `UserRow` or `UserByline` from `#/components/identity`; `displayName` printed here shows a name without its marks, emoji and link. A label or a sentence takes `nameOf`.", severity="error")
+}

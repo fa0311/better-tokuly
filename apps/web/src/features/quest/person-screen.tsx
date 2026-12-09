@@ -4,11 +4,11 @@ import { identity, type quest, toMillis } from "@tokuly/api";
 import { profileQuery } from "@tokuly/core/profile";
 import { formatDay, streakRuns, streakStatus } from "@tokuly/core/quest";
 import { EyeOff, MessageCircle } from "lucide-react";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { type BackTarget, EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { openDirectChat } from "#/features/chat";
-import { EmojiText } from "#/features/emoji";
 import { useAccountNow, useAccountTimeZone, zonedDate } from "#/lib/account-time";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
@@ -66,12 +66,12 @@ export function PersonScreen({ handle }: { handle: string }) {
     <Page title={t("person.titleOf", { name: user.displayName })} back={PERSON_BACK}>
       <section className="sticker rounded-card bg-surface p-5">
         <div className="flex items-center gap-4">
-          <Link to="/u/$handle" params={{ handle: user.handle }} className="shrink-0">
+          <UserLink user={user} className="shrink-0">
             <Avatar user={user} size="lg" outlined />
-          </Link>
+          </UserLink>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xl font-black">
-              <EmojiText text={user.displayName} />
+              <UserName user={user} link={false} />
             </p>
             <p className="truncate text-sm font-bold text-ink-soft">@{user.handle}</p>
             {!shown.hidden && (

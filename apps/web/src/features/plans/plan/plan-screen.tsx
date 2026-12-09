@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -39,7 +40,7 @@ import { CommentThread } from "#/features/comments";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { answerPlan, nameOf, planClient, usePlan } from "../api";
+import { answerPlan, planClient, usePlan } from "../api";
 import { formatDay, planTimeZone, ymd } from "../dates";
 import { buildIcs, downloadIcs } from "../ics";
 import { PlanEmoji } from "../parts";
@@ -295,7 +296,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
               </p>
             )}
             <p className="mt-4 text-sm font-bold text-ink-faint">
-              {t("plan.hostedBy", { name: nameOf(host) })}
+              {t("plan.hostedBy", { name: nameOf({ user: host }) })}
             </p>
           </Card>
 

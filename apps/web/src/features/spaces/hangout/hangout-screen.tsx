@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { common, spaces } from "@tokuly/api";
-import { answerHangout, forgetHangout, insideOf, nameOf, spacesKeys } from "@tokuly/core/spaces";
+import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
 import {
   Bell,
   BellOff,
@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -37,7 +38,6 @@ import { hangoutClient, useHangout } from "../api";
 import { DevicesDialog } from "../devices-dialog";
 import { ExitNotice } from "../exit-notice";
 import { FriendPicker } from "../friend-picker";
-import { PersonName } from "../parts";
 import {
   acknowledgeExit,
   enterHangout,
@@ -223,7 +223,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         <Card className="flex flex-col items-center gap-3 text-center" data-testid="hangout-invite">
           <div className="text-5xl">{hangout.emoji || "🛋️"}</div>
           <p className="text-lg font-black">
-            {t("hangout.invitedTitle", { name: nameOf(hangout.owner) })}
+            {t("hangout.invitedTitle", { name: nameOf({ user: hangout.owner }) })}
           </p>
           <p className="text-sm text-ink-soft">{t("hangout.invitedBody")}</p>
           <div className="flex gap-2">
@@ -290,7 +290,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                       )}
                     </span>
                     <span className="w-full truncate text-center text-xs font-bold">
-                      <PersonName user={member.user} />
+                      <UserName user={member.user} link={false} />
                     </span>
                   </li>
                 );
@@ -487,7 +487,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
           confirm?.kind === "transfer"
             ? "confirm.hangoutTransferTitle"
             : "confirm.hangoutRemoveTitle",
-          { name: nameOf(confirm?.member.user) },
+          { name: nameOf({ user: confirm?.member.user }) },
         )}
         description={t(
           confirm?.kind === "transfer"
@@ -526,26 +526,25 @@ function MemberRow({
   const user = member.user;
   return (
     <li className="flex items-center gap-3 rounded-2xl px-2 py-2">
-      <Link
-        to="/u/$handle"
-        params={{ handle: user?.handle ?? "" }}
+      <UserLink
+        user={{ handle: user?.handle ?? "" }}
         className="flex min-w-0 flex-1 items-center gap-3"
       >
         <Avatar user={user} outlined />
         <span className="min-w-0">
           <span className="block truncate font-bold">
-            <PersonName user={user} />
+            <UserName user={user} link={false} />
           </span>
           <span className="block truncate text-sm text-ink-soft">{note ?? `@${user?.handle}`}</span>
         </span>
-      </Link>
+      </UserLink>
       {actions.length > 0 && (
         <Menu
           trigger={
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={t("hangout.memberActions", { name: nameOf(user) })}
+              aria-label={t("hangout.memberActions", { name: nameOf({ user: user }) })}
             >
               <MoreHorizontal className="size-5" />
             </Button>

@@ -5,13 +5,13 @@ import { accountKeys, canAddAccount, deviceAccountsQuery } from "@tokuly/core/se
 import { Check, LogOut, Plus, ShieldCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -88,7 +88,7 @@ export function AccountsSection() {
                 <Avatar user={account.user} size="md" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-black">
-                    <EmojiText text={account.user?.displayName ?? ""} />
+                    <UserName user={account.user} link={false} />
                   </span>
                   <span className="block truncate text-sm font-bold text-ink-soft">
                     @{account.user?.handle}

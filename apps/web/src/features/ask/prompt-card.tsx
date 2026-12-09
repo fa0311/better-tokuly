@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { type ask, toMillis } from "@tokuly/api";
 import { ChevronRight } from "lucide-react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -61,7 +61,7 @@ export function PromptCard({
             <span className="inline-flex min-w-0 items-center gap-1">
               <Avatar user={prompt.owner} size="xs" />
               <span className="truncate">
-                <EmojiText text={prompt.owner.displayName} />
+                <UserName user={prompt.owner} link={false} />
               </span>
             </span>
           )}

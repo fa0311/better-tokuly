@@ -1,15 +1,15 @@
 import type { common } from "@tokuly/api";
 import { Check, Plus, Search, X } from "lucide-react";
 import { useState } from "react";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { nameOf, useFriends } from "./api";
+import { useFriends } from "./api";
 
 export interface FriendPickerProps {
   open: boolean;
@@ -132,7 +132,7 @@ export function FriendPicker({
                     <Avatar user={user} outlined />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-bold">
-                        <EmojiText text={nameOf(user)} />
+                        <UserName user={user} link={false} />
                       </span>
                       <span className="block truncate text-sm text-ink-soft">@{user.handle}</span>
                     </span>
@@ -194,11 +194,11 @@ export function FriendChips({
           >
             <Avatar user={user} size="xs" />
             <span className="truncate text-sm font-bold">
-              <EmojiText text={nameOf(user)} />
+              <UserName user={user} link={false} />
             </span>
             <button
               type="button"
-              aria-label={t("picker.remove", { name: nameOf(user) })}
+              aria-label={t("picker.remove", { name: nameOf({ user: user }) })}
               onClick={() => onChange(users.filter((other) => other.id !== user.id))}
               className="grid size-7 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-ink"
             >

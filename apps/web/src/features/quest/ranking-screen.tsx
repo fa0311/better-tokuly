@@ -10,6 +10,7 @@ import {
   rankMark,
   seasonStanding,
 } from "@tokuly/core/quest";
+import { nameOf, UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -20,7 +21,6 @@ import { leaderboardClient, useLocalized } from "./api";
 import {
   BadgeMedal,
   LevelPill,
-  PersonRow,
   QuestNav,
   SectionTitle,
   TitlePill,
@@ -166,38 +166,48 @@ function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string
   const title = text(entry.title?.text);
   const ranked = entry.rank > 0;
   return (
-    <PersonRow
-      user={entry.user}
-      highlighted={entry.me}
-      label={t("ranking.rowLabel", {
-        name: entry.user?.displayName ?? "",
+    <Link
+      to="/quest/u/$handle"
+      params={{ handle: entry.user?.handle ?? "" }}
+      disabled={!entry.user || entry.user.deleted}
+      aria-label={t("ranking.rowLabel", {
+        name: nameOf({ user: entry.user }),
         rank: entry.rank,
         value: Number(entry.value).toLocaleString(),
         unit,
       })}
-      leading={
-        <span className="w-8 shrink-0 text-center text-lg font-black tabular-nums">
-          {rankMark(entry.rank)}
-        </span>
-      }
-      subtitle={
-        <>
-          <LevelPill level={entry.level} />
-          {title && <TitlePill title={title} className="min-w-0 shrink" />}
-          {entry.me && (
-            <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-black text-on-brand">
-              {t("ranking.you")}
-            </span>
-          )}
-        </>
-      }
-      trailing={
+      className={cn(
+        "block rounded-2xl px-3 py-2.5",
+        entry.me ? "bg-brand-soft" : "transition-colors hover:bg-surface-2",
+      )}
+    >
+      <UserRow
+        user={entry.user}
+        link={false}
+        hideHandle
+        leading={
+          <span className="w-8 shrink-0 text-center text-lg font-black tabular-nums">
+            {rankMark(entry.rank)}
+          </span>
+        }
+        note={
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs font-bold text-ink-faint">
+            <LevelPill level={entry.level} />
+            {title && <TitlePill title={title} className="min-w-0 shrink" />}
+            {entry.me && (
+              <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-black text-on-brand">
+                {t("ranking.you")}
+              </span>
+            )}
+          </span>
+        }
+      >
         <span className="shrink-0 text-right font-black tabular-nums">
           {ranked ? Number(entry.value).toLocaleString() : t("ranking.unranked")}
           {ranked && <span className="ml-0.5 text-xs font-bold text-ink-faint">{unit}</span>}
         </span>
-      }
-    />
+      </UserRow>
+    </Link>
   );
 }
 

@@ -3,14 +3,14 @@ import type { plans } from "@tokuly/api";
 import { freeBadge, freeExpiry, hasFreeEnded, isFreeRunning } from "@tokuly/core/plans";
 import { Check, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { nameOf, useFreeBoard } from "../api";
+import { useFreeBoard } from "../api";
 import { planTimeZone } from "../dates";
 import type { PlanDraft } from "../draft";
 import { useNow } from "../parts";
@@ -207,11 +207,11 @@ function FriendTile({
         type="button"
         onClick={onOpen}
         className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5"
-        aria-label={t("free.friend.title", { name: nameOf(status.user) })}
+        aria-label={t("free.friend.title", { name: nameOf({ user: status.user }) })}
       >
         <PulseFace user={status.user} live={live} />
         <span className="mt-1 w-full truncate text-sm font-black">
-          <EmojiText text={nameOf(status.user)} />
+          <UserName user={status.user} link={false} />
         </span>
         <span
           className={cn(

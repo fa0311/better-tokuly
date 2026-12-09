@@ -9,11 +9,12 @@ import {
 import { ChevronDown, Clock, ImagePlus, SendHorizontal, Smile, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
-import { EmojiSuggestBar, EmojiText } from "#/features/emoji";
+import { EmojiSuggestBar } from "#/features/emoji";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -373,7 +374,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                   }
                   actions={[
                     {
-                      label: `${me.user.displayName} (@${me.user.handle})`,
+                      label: `${nameOf({ user: me.user })} (@${me.user.handle})`,
                       icon: <Avatar user={me.user} size="xs" />,
                       onSelect: () => chooseIdentity(""),
                     },
@@ -455,7 +456,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                 <Avatar user={user} size="sm" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-black">
-                    <EmojiText text={user.displayName} />
+                    <UserName user={user} link={false} />
                   </span>
                   <span className="block truncate text-xs text-ink-soft">@{user.handle}</span>
                 </span>

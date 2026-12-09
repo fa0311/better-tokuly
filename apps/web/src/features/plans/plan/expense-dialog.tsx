@@ -16,18 +16,18 @@ import {
 import { Check, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { keys, nameOf, planClient } from "../api";
+import { keys, planClient } from "../api";
 
 type Method = SplitMethodKey;
 type Draft = ExpenseDraft;
@@ -162,7 +162,10 @@ export function ExpenseDialog({
           onChange={(payerId) => set({ payerId })}
           options={people.map((user) => ({
             value: user.id,
-            label: user.id === myId ? t("split.form.me", { name: nameOf(user) }) : nameOf(user),
+            label:
+              user.id === myId
+                ? t("split.form.me", { name: nameOf({ user: user }) })
+                : nameOf({ user: user }),
           }))}
         />
 
@@ -194,7 +197,7 @@ export function ExpenseDialog({
                     type="button"
                     role="checkbox"
                     aria-checked={on}
-                    aria-label={nameOf(user)}
+                    aria-label={nameOf({ user: user })}
                     onClick={() => toggle(user)}
                     className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                   >
@@ -208,12 +211,12 @@ export function ExpenseDialog({
                     </span>
                     <Avatar user={user} size="xs" />
                     <span className="truncate font-bold">
-                      <EmojiText text={nameOf(user)} />
+                      <UserName user={user} link={false} />
                     </span>
                   </button>
                   {on && draft.method === "exact" && (
                     <input
-                      aria-label={t("split.form.exactFor", { name: nameOf(user) })}
+                      aria-label={t("split.form.exactFor", { name: nameOf({ user: user }) })}
                       inputMode="decimal"
                       placeholder="0"
                       value={draft.exact[user.id] ?? ""}
@@ -225,7 +228,7 @@ export function ExpenseDialog({
                   )}
                   {on && draft.method === "shares" && (
                     <input
-                      aria-label={t("split.form.weightFor", { name: nameOf(user) })}
+                      aria-label={t("split.form.weightFor", { name: nameOf({ user: user }) })}
                       inputMode="numeric"
                       value={draft.weights[user.id] ?? "1"}
                       onChange={(event) =>

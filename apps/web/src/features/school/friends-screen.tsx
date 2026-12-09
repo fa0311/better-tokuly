@@ -4,6 +4,7 @@ import { errorReason, toMillis } from "@tokuly/api";
 import { clock, dayLabel, friendNow, schoolKeys, schoolQueries } from "@tokuly/core/school";
 import { ChevronRight, Copy, MessageCircle } from "lucide-react";
 import { useState } from "react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -11,7 +12,6 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { openDirectChat } from "#/features/chat";
-import { EmojiText } from "#/features/emoji";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -79,7 +79,7 @@ function FriendTimetables() {
               <Avatar user={item.user} outlined />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-black">
-                  <EmojiText text={item.user?.displayName ?? ""} />
+                  <UserName user={item.user} link={false} />
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-soft">
                   {current ? (
@@ -165,7 +165,7 @@ function FreePeriods() {
                 )}
               >
                 <Avatar user={user} size="xs" />
-                <EmojiText text={user.displayName} />
+                <UserName user={user} link={false} />
               </button>
             );
           })}
@@ -219,7 +219,7 @@ function FreePeriods() {
                             >
                               <Avatar user={user} size="xs" />
                               <span className="max-w-24 truncate">
-                                <EmojiText text={user.displayName} />
+                                <UserName user={user} link={false} />
                               </span>
                               <MessageCircle className="size-3.5 text-ink-soft" />
                             </button>

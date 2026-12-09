@@ -3,6 +3,7 @@ import { stamp } from "@tokuly/api";
 import { statusKey } from "@tokuly/core/stamps";
 import { BadgeCheck, Check, Clapperboard, Heart, Search, Sparkles, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
+import { UserName } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
@@ -73,7 +74,7 @@ export function PackMaker({
   }
   return (
     <span className={cn("truncate text-ink-soft", className)}>
-      {pack.creator?.deleted ? t("deletedCreator") : (pack.creator?.displayName ?? "")}
+      {pack.creator?.deleted ? t("deletedCreator") : <UserName user={pack.creator} link={false} />}
     </span>
   );
 }

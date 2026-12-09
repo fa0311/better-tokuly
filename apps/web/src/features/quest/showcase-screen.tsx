@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { questKeys } from "@tokuly/core/quest";
 import { Check, GripVertical, X } from "lucide-react";
 import { toast } from "sonner";
+import { UserLink } from "#/components/identity";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { cn } from "#/lib/cn";
@@ -96,13 +96,9 @@ export function ShowcaseScreen() {
       back="/quest/badges"
       actions={
         me?.user && (
-          <Link
-            to="/u/$handle"
-            params={{ handle: me.user.handle }}
-            className="text-sm font-black text-brand"
-          >
+          <UserLink user={me.user} className="text-sm font-black text-brand">
             {t("showcase.viewProfile")}
-          </Link>
+          </UserLink>
         )
       }
     >

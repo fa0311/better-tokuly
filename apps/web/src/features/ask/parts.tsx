@@ -1,12 +1,11 @@
-import { Link } from "@tanstack/react-router";
 import { ask, type common, media } from "@tokuly/api";
 import { charCount } from "@tokuly/core/ask";
 import { ImagePlus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Spinner } from "#/components/ui/spinner";
-import { EmojiText } from "#/features/emoji";
 import { ImageViewer, imageUrl } from "#/features/notes";
 import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -133,17 +132,16 @@ export function Sender({
   const { t } = useTranslation("ask");
   if (!anonymous && user) {
     return (
-      <Link
-        to="/u/$handle"
-        params={{ handle: user.handle }}
+      <UserLink
+        user={user}
         className={cn("inline-flex min-w-0 items-center gap-1.5 text-sm font-black", className)}
         data-testid="sender"
       >
         <Avatar user={user} size="xs" />
         <span className="truncate">
-          <EmojiText text={user.displayName} />
+          <UserName user={user} link={false} />
         </span>
-      </Link>
+      </UserLink>
     );
   }
   return (

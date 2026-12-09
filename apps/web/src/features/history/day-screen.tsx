@@ -15,11 +15,11 @@ import {
 } from "@tokuly/core/history";
 import { ChevronLeft, ChevronRight, EllipsisVertical, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { GazetteerCredit, toLatLng } from "#/features/places";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -221,16 +221,12 @@ export function DayScreen({ date }: { date: string }) {
                     <ul className="mt-2 flex flex-wrap gap-3">
                       {day.data!.friendsMet.map((friend) => (
                         <li key={friend.id}>
-                          <Link
-                            to="/u/$handle"
-                            params={{ handle: friend.handle }}
-                            className="flex w-14 flex-col items-center gap-1"
-                          >
+                          <UserLink user={friend} className="flex w-14 flex-col items-center gap-1">
                             <Avatar user={friend} size="md" outlined />
                             <span className="w-full truncate text-center text-[11px] font-black">
-                              <EmojiText text={friend.displayName} />
+                              <UserName user={friend} link={false} />
                             </span>
-                          </Link>
+                          </UserLink>
                         </li>
                       ))}
                     </ul>

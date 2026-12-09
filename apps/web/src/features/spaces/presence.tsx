@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { spaces } from "@tokuly/api";
-import { nameOf } from "@tokuly/core/spaces";
 import { Mic } from "lucide-react";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
@@ -60,7 +60,7 @@ export function HangoutPresence({ userId, className }: HangoutPresenceProps) {
   return (
     <VenueLink
       friend={friend}
-      label={t("presence.label", { name: nameOf(friend.user), title: friend.title })}
+      label={t("presence.label", { name: nameOf({ user: friend.user }), title: friend.title })}
       className={cn(
         "inline-flex h-6 max-w-full items-center gap-1 rounded-full bg-lime px-2.5 text-xs font-black text-[#17122b]",
         className,
@@ -95,7 +95,10 @@ export function FriendsInRoomsStrip({ className }: { className?: string }) {
             <VenueLink
               friend={friend}
               className="flex w-20 flex-col items-center gap-1 text-center"
-              label={t("presence.label", { name: nameOf(friend.user), title: friend.title })}
+              label={t("presence.label", {
+                name: nameOf({ user: friend.user }),
+                title: friend.title,
+              })}
             >
               <span className="relative">
                 <Avatar user={friend.user} size="lg" outlined className="rounded-[1.25rem]" />
@@ -104,7 +107,7 @@ export function FriendsInRoomsStrip({ className }: { className?: string }) {
                 </span>
               </span>
               <span className="w-full truncate text-xs font-bold">
-                <EmojiText text={nameOf(friend.user)} />
+                <UserName user={friend.user} link={false} />
               </span>
               <span className="w-full truncate text-[11px] font-bold text-ink-faint">
                 <EmojiText text={friend.title} />

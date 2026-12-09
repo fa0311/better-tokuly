@@ -84,6 +84,15 @@
     },
     {
       "includes": [
+        "apps/web/src/features/**",
+        "!apps/web/src/features/**/*.test.ts",
+        "!apps/web/src/features/**/*.test.tsx",
+        "!apps/web/src/features/admin/**"
+      ],
+      "plugins": ["./apps/web/lint/no-display-name.grit", "./apps/web/lint/no-profile-link.grit"]
+    },
+    {
+      "includes": [
         "apps/mobile/src/features/**",
         "!apps/mobile/src/features/**/__tests__/**",
         "!apps/mobile/src/features/settings/profile-edit-screen.tsx"

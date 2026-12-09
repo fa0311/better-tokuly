@@ -13,6 +13,7 @@ import {
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { reasonOf, useAppForm } from "#/components/ui/form";
@@ -24,7 +25,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useSpacesConfig } from "./api";
 import { FriendPicker } from "./friend-picker";
-import { AudienceLabel, PersonName } from "./parts";
+import { AudienceLabel } from "./parts";
 import { adoptSpace, ensureAudioFocus } from "./session";
 import { inputsOf, minuteOf, suggestedStart } from "./when";
 
@@ -343,7 +344,7 @@ function Fields({
                     >
                       <Avatar user={user} size="xs" />
                       <span className="truncate text-sm font-bold">
-                        <PersonName user={user} />
+                        <UserName user={user} link={false} />
                       </span>
                       <button
                         type="button"

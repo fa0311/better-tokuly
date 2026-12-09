@@ -4,6 +4,7 @@ import { type CatalogEmoji, emojiKeys, toCatalogEmoji } from "@tokuly/core/emoji
 import { profileKeys } from "@tokuly/core/profile";
 import { ClipboardList, Plus, Star, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
@@ -366,13 +367,9 @@ function AuthorBanner({ userId, onClear }: { userId: string; onClear(): void }) 
           {t("browse.byAuthor", { name: user?.displayName ?? "…" })}
         </p>
         {user && (
-          <Link
-            to="/u/$handle"
-            params={{ handle: user.handle }}
-            className="truncate text-sm font-bold text-brand"
-          >
+          <UserLink user={user} className="truncate text-sm font-bold text-brand">
             @{user.handle}
-          </Link>
+          </UserLink>
         )}
       </div>
       <button

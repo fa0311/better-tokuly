@@ -1,5 +1,6 @@
 import { live } from "@tokuly/api";
 import { pollShares, tierByLevel } from "@tokuly/core/live";
+import { nameOf } from "#/components/identity";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { ROLE_KEYS } from "../labels";
@@ -41,7 +42,7 @@ export function ChatBoxWidget({
   return (
     <div className="chat-body" data-testid="overlay-chat">
       {shown.map((message) => {
-        const name = message.author?.channel?.name || message.author?.user?.displayName || "";
+        const name = nameOf({ author: message.author });
         const avatar = message.author?.channel?.icon?.url || message.author?.user?.avatar?.url;
         const roleKey = ROLE_KEYS[message.role];
         const fade = settings?.fadeSeconds

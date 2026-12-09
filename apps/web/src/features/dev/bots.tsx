@@ -7,6 +7,7 @@ import { ChevronRight, Plus, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -15,7 +16,6 @@ import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, withForm } from "#/components/ui/form";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
-import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { botClient, type dev, keys } from "./api";
@@ -30,7 +30,6 @@ function BotChips({ bot }: { bot: dev.Bot }) {
   const { t } = useTranslation("dev");
   return (
     <>
-      <Chip className="bg-sky text-[#17122b]">BOT</Chip>
       {bot.suspended ? (
         <Chip className="bg-danger/15 text-danger">{t("bots.suspended")}</Chip>
       ) : (
@@ -144,9 +143,7 @@ export function BotsScreen() {
                     leading={<Avatar user={bot.user} />}
                     title={
                       <span className="flex items-center gap-2">
-                        <span className="truncate">
-                          <EmojiText text={bot.user?.displayName ?? ""} />
-                        </span>
+                        <UserName user={bot.user} link={false} />
                         <BotChips bot={bot} />
                       </span>
                     }
@@ -277,17 +274,16 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-xl font-black">
             <span className="min-w-0 break-words">
-              <EmojiText text={bot.user?.displayName ?? ""} />
+              <UserName user={bot.user} link={false} />
             </span>
             <BotChips bot={bot} />
           </p>
-          <Link
-            to="/u/$handle"
-            params={{ handle: bot.user?.handle ?? "" }}
+          <UserLink
+            user={{ handle: bot.user?.handle ?? "" }}
             className="text-sm font-bold text-ink-soft underline-offset-2 hover:underline"
           >
             @{bot.user?.handle}
-          </Link>
+          </UserLink>
         </div>
       </Card>
       {bot.suspended && (

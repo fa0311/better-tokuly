@@ -14,6 +14,7 @@ import {
 import { MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -251,9 +252,9 @@ function StreakRow({
       className={cn("sticker rounded-card p-4", expiring ? "bg-sun text-[#17122b]" : "bg-surface")}
     >
       <div className="flex items-center gap-3">
-        <Link to="/u/$handle" params={{ handle: friend.handle }} className="shrink-0">
+        <UserLink user={friend} className="shrink-0">
           <Avatar user={friend} size="md" outlined />
-        </Link>
+        </UserLink>
         <div className="min-w-0 flex-1">
           <p className="truncate font-black">
             <EmojiText text={name} />
@@ -330,7 +331,7 @@ function LostRow({
       <Avatar user={friend} size="md" outlined className="grayscale" />
       <div className="min-w-0 flex-1">
         <p className="truncate font-black">
-          <EmojiText text={friend.displayName} />
+          <UserName user={friend} link={false} />
         </p>
         <p className="text-sm font-bold text-danger">
           💔 {t("streaks.lostDays", { count: streak.lostDays })}

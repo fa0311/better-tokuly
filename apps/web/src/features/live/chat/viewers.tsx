@@ -1,14 +1,13 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { common, live } from "@tokuly/api";
 import { Timer } from "lucide-react";
 import { useState } from "react";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
-import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { liveKeys, nextCursor, streamClient } from "../api";
@@ -58,15 +57,15 @@ export function ViewerList({ stream }: { stream: live.Stream }) {
             return (
               <li key={user.id} className="flex items-center gap-3 rounded-2xl px-2 py-2">
                 <Avatar user={user} size="sm" />
-                <Link to="/u/$handle" params={{ handle: user.handle }} className="min-w-0 flex-1">
+                <UserLink user={user} className="min-w-0 flex-1">
                   <span className="block truncate font-bold">
-                    <EmojiText text={user.displayName} />
+                    <UserName user={user} link={false} />
                   </span>
                   <span className="block truncate text-sm text-ink-soft">
                     @{user.handle}
                     {roleKey && ` · ${t(`chatRole.${roleKey}`)}`}
                   </span>
-                </Link>
+                </UserLink>
                 {user.id !== me?.user?.id && (
                   <button
                     type="button"

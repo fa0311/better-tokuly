@@ -169,7 +169,7 @@ export default {
     emptyTitle: "No comments yet",
     emptyBody: "As the video plays, the chat from that moment shows up here.",
   },
-  supporters: { title: "Top supporters", gone: "Deleted user" },
+  supporters: { title: "Top supporters" },
   raid: {
     title: "Raid",
     action: "Raid",

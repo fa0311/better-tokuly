@@ -3,6 +3,7 @@ import type { common, school } from "@tokuly/api";
 import { inkOn } from "@tokuly/core/school";
 import { Check, Settings } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -189,7 +190,7 @@ export function FriendPicker({
             >
               <Avatar user={user} size="sm" />
               <span className="min-w-0 flex-1 truncate font-bold">
-                {user.displayName || user.handle}
+                <UserName user={user} link={false} />
               </span>
               <span
                 className={cn(

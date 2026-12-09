@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
 import type { ReactNode } from "react";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -85,17 +85,13 @@ export function UserLine({
     );
   }
   return (
-    <Link
-      to="/u/$handle"
-      params={{ handle: user.handle }}
-      className={cn("flex min-w-0 items-center gap-2.5", className)}
-    >
+    <UserLink user={user} className={cn("flex min-w-0 items-center gap-2.5", className)}>
       <Avatar user={user} size="sm" />
       <span className="min-w-0">
-        <span className="block truncate text-sm font-black">{user.displayName}</span>
+        <UserName user={user} link={false} className="flex text-sm font-black" />
         <span className="block truncate text-xs text-ink-soft">@{user.handle}</span>
       </span>
-    </Link>
+    </UserLink>
   );
 }
 

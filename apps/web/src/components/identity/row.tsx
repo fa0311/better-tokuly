@@ -6,6 +6,8 @@ import { UserFace } from "./face";
 import { UserHandle, UserName } from "./name";
 
 export interface UserRowProps extends IdentityProps {
+  /** Before the face (a rank, a medal). */
+  leading?: ReactNode;
   /** After the handle, on its line (「3日前」, 「ともだち」). */
   detail?: string;
   /** A line of its own under the handle (text, or a line of its own make). */
@@ -33,6 +35,7 @@ export interface UserRowProps extends IdentityProps {
  * the row's controls. Face and name open the page; with `onClick` the whole row is the one button.
  */
 export function UserRow({
+  leading,
   detail,
   note,
   hideHandle,
@@ -51,6 +54,7 @@ export function UserRow({
   const link = linkWanted && !onClick;
   const body = (
     <>
+      {leading}
       <UserFace {...who} link={link} besideName size={size} outlined={outlined} online={online} />
       <span className="flex min-w-0 flex-1 flex-col">
         <UserName {...who} link={link} className={cn("font-black", nameClassName)} />

@@ -2,6 +2,7 @@ import { common } from "@tokuly/api";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
 import { Flag } from "lucide-react";
 import { Suspense, useState } from "react";
+import { UserName } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -54,7 +55,7 @@ export function MomentScreen({ momentId }: { momentId: string }) {
           <div className="flex items-center gap-2.5">
             <Avatar user={moment.author} size="md" />
             <p className="min-w-0 flex-1 truncate font-black">
-              <EmojiText text={moment.author?.displayName ?? ""} />
+              <UserName user={moment.author} link={false} />
             </p>
             <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-black">
               {latenessText(i18n, moment.lateSeconds)}
@@ -91,7 +92,7 @@ export function MomentScreen({ momentId }: { momentId: string }) {
                   <li key={reaction.id} className="flex items-center gap-3">
                     <ReactionFace reaction={reaction} size={48} />
                     <span className="min-w-0 flex-1 truncate font-bold">
-                      <EmojiText text={reaction.user?.displayName ?? ""} />
+                      <UserName user={reaction.user} link={false} />
                     </span>
                   </li>
                 ))}

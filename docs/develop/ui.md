@@ -29,7 +29,10 @@ two versions drift apart and the difference is what people notice.
   takes `user`, `channel` or `author` (the channel it acted as, else the person), read by `identityOf`
   (`@tokuly/core/identity` on the web; the app has its own copy), and `link={false}` inside a row that is
   one control. They are in `src/components/identity/` of each app; their labels are in the shared `common`
-  namespace. `apps/mobile/lint/no-display-name.grit` fails an app feature that reads `displayName`.
+  namespace. `apps/mobile/lint/no-display-name.grit` fails an app feature that reads `displayName`;
+  on the web, `apps/web/lint/no-display-name.grit` fails a feature that prints it (labels, toasts and `t()`
+  arguments may name the person) and `apps/web/lint/no-profile-link.grit` one that links to `/u/$handle` or
+  `/c/$handle` itself. Admin screens keep their own cells but show `VerifiedMark`.
 - **One button for every tie**: becoming friends, following (a person, a note channel, an account
   elsewhere), subscribing to a channel and joining a community are `RelationButton`
   (`components/relation-button.tsx`), with one set of states and words wherever it appears (a profile, a

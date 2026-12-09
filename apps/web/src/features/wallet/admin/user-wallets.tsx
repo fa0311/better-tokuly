@@ -5,6 +5,7 @@ import { ArrowLeft, Search, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -93,7 +94,7 @@ export function UserWallets({
                   <Avatar user={found.user} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-black">
-                      {found.user.deleted ? t("staff.deletedUser") : found.user.displayName}
+                      <UserName user={found.user} link={false} />
                     </span>
                     <span className="block truncate text-xs text-ink-soft">
                       @{found.user.handle}
@@ -460,7 +461,8 @@ function AdjustDialog({
       ) : (
         <dl className="divide-y-2 divide-line">
           <Fact label={t("staff.adjust.user")}>
-            {user.displayName} <span className="text-ink-soft">@{user.handle}</span>
+            <UserName user={user} link={false} />{" "}
+            <span className="text-ink-soft">@{user.handle}</span>
           </Fact>
           <Fact label={t("staff.adjust.account")}>
             {t(account === "coins" ? "history.filters.coins" : "history.filters.earnings")}
