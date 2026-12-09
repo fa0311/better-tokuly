@@ -5,7 +5,7 @@
 //! what an article *is* for us: a title, a link, a plain-text excerpt, an
 //! image taken from the feed itself, a publication time and the feed's own
 //! categories. Nothing beyond the feed document is ever fetched.
-use chrono::Duration;
+use chrono::{DateTime, Duration};
 use feed_rs::model::{Entry, Feed as ParsedDocument, Link};
 use tokuly_core::{prelude::*, text::shorten};
 use url::Url;
@@ -165,6 +165,8 @@ fn convert_entry(entry: Entry, thumbnail: Option<&str>, base: &Url, now: Time) -
     let published_at = entry
         .published
         .or(entry.updated)
+        // The feed's own time zone says nothing more than the instant does.
+        .and_then(|at| DateTime::from_timestamp_millis(at.timestamp().as_millisecond()))
         .map(|at| if at > now + Duration::hours(MAX_CLOCK_SKEW_HOURS) { now } else { at.min(now) });
     Some(ParsedArticle {
         canonical_url: canonical_url(&link),

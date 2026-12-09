@@ -198,8 +198,8 @@ catalogs:
       specifier: 2.3.0
       version: 2.3.0
     '@maplibre/maplibre-gl-style-spec':
-      specifier: 26.9.0
-      version: 26.9.0
+      specifier: 27.0.0
+      version: 27.0.0
     '@playwright/test':
       specifier: 1.65.1
       version: 1.65.1
@@ -322,7 +322,7 @@ catalogs:
       version: 5.1.0
 
 overrides:
-  '@maplibre/maplibre-react-native>@maplibre/maplibre-gl-style-spec': 26.9.0
+  '@maplibre/maplibre-react-native>@maplibre/maplibre-gl-style-spec': 27.0.0
   glob@>=9 <14.0.2: ^14.0.6
   minimatch@>=7 <11.0.10: ^11.0.12
   test-exclude@<7: ^7.0.2
@@ -1123,7 +1123,7 @@ importers:
         version: 1.0.28
       '@maplibre/maplibre-gl-style-spec':
         specifier: 'catalog:'
-        version: 26.9.0
+        version: 27.0.0
       '@protomaps/basemaps':
         specifier: 'catalog:'
         version: 5.7.2
@@ -2842,6 +2842,10 @@ packages:
 
   '@maplibre/maplibre-gl-style-spec@26.9.0':
     resolution: {integrity: sha512-cQZK2lG3d6I5FjriPZCgJx/LiVMpWqoVibF+cgp2mkQ/P4BIGOsrA3WsvLw1wB28Q9JU9v2fapsQUJUbjjwa6g==}
+    hasBin: true
+
+  '@maplibre/maplibre-gl-style-spec@27.0.0':
+    resolution: {integrity: sha512-hNd4aBbIyPmIgCxftG5vIknRa0oSG1aJ349pziQj29iH6OSdplWxibkebHw2WPuKpq8VBNx3bJtC9oKpSxyyoQ==}
     hasBin: true
 
   '@maplibre/maplibre-react-native@11.5.1':
@@ -11464,9 +11468,18 @@ snapshots:
       quickselect: 3.0.0
       tinyqueue: 3.0.0
 
+  '@maplibre/maplibre-gl-style-spec@27.0.0':
+    dependencies:
+      '@mapbox/jsonlint-lines-primitives': 2.0.3
+      '@mapbox/unitbezier': 1.0.0
+      json-stringify-pretty-compact: 4.0.0
+      minimist: 1.2.8
+      quickselect: 3.0.0
+      tinyqueue: 3.0.0
+
   '@maplibre/maplibre-react-native@11.5.1(@types/geojson@7946.0.16)(@types/react@19.3.0)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
     dependencies:
-      '@maplibre/maplibre-gl-style-spec': 26.9.0
+      '@maplibre/maplibre-gl-style-spec': 27.0.0
       '@turf/distance': 7.4.0
       '@turf/helpers': 7.4.0
       '@turf/length': 7.4.0
