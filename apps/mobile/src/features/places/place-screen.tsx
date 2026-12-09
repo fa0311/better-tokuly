@@ -1,6 +1,6 @@
 import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { geo, isNotFound, toDate, toMillis } from "@tokuly/api";
+import { common, geo, isNotFound, toDate, toMillis } from "@tokuly/api";
 import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
 import { type LatLng, labelMeta, placeKeys, toLatLng, visibilityKey } from "@tokuly/core/places";
@@ -19,6 +19,7 @@ import { Alert, Linking, Platform, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserName } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Row, Section, Spinner } from "#/components/page";
+import { CommentThread } from "#/features/comments";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
@@ -325,6 +326,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
           />
         )}
       </Section>
+      <CommentThread subject={{ type: common.SubjectType.PLACE, id: placeId }} />
     </Page>
   );
 }

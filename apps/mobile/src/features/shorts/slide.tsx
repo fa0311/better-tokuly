@@ -28,10 +28,10 @@ import { Alert, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 import { UserFace, UserName } from "#/components/identity";
+import { CommentsSheet } from "#/features/comments";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
-import { CommentsSheet } from "./comments-sheet";
 import { feedClient, reportStay, useSaveShort, useShareShort } from "./data";
 
 /** Two taps closer than this are a double tap. */
@@ -328,7 +328,11 @@ function Overlay({ entry }: { entry: FeedEntry }) {
           </Pressable>
         ) : null}
       </View>
-      <CommentsSheet short={short} visible={comments} onClose={() => setComments(false)} />
+      <CommentsSheet
+        subject={shortSubject(short)}
+        visible={comments}
+        onClose={() => setComments(false)}
+      />
     </>
   );
 }

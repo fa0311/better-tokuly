@@ -1,0 +1,123 @@
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { common, engagement } from "@tokuly/api";
+import { engagementKeys, LIKE, type Subject } from "@tokuly/core/engagement";
+import { nextCursor } from "@tokuly/core/query";
+import { Alert } from "react-native";
+import { AccountChanged } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
+import { api } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
+
+/**
+ * The comments of any subject (`tokuly.engagement.v1.CommentService`): the
+ * thread in either order, the replies of one comment, and what the viewer
+ * does to them. Writes go out as the account in use when they were asked,
+ * and their answer is dropped when another account took over meanwhile.
+ */
+export const commentClient = () => api().service(engagement.CommentService);
+
+export type CommentOrder = "top" | "new";
+
+const SORT: Record<CommentOrder, engagement.CommentSort> = {
+  top: engagement.CommentSort.TOP,
+  new: engagement.CommentSort.NEWEST,
+};
+
+export const commentKeys = {
+  /** Every order of a subject's thread, and the replies in it. */
+  subject: (subject: Subject) => ["engagement", "comments", subject.type, subject.id] as const,
+  thread: (subject: Subject, order: CommentOrder) =>
+    [...commentKeys.subject(subject), "thread", order] as const,
+  replies: (subject: Subject, commentId: string) =>
+    [...commentKeys.subject(subject), "replies", commentId] as const,
+};
+
+/** The top-level comments of a subject. */
+export function useThread(subject: Subject, order: CommentOrder, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: commentKeys.thread(subject, order),
+    queryFn: ({ pageParam }) =>
+      commentClient().listComments({
+        subject,
+        sort: SORT[order],
+        page: { cursor: pageParam, limit: 30 },
+      }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: enabled && Boolean(subject.id),
+  });
+}
+
+/** The replies of one comment, oldest first; read once they are opened. */
+export function useReplies(subject: Subject, commentId: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: commentKeys.replies(subject, commentId),
+    queryFn: ({ pageParam }) =>
+      commentClient().listReplies({ commentId, page: { cursor: pageParam, limit: 30 } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled,
+  });
+}
+
+/** Shows a refusal, unless the account changed meanwhile (whoever took over sees nothing of it). */
+export function showCommentError(error: unknown): void {
+  if (error instanceof AccountChanged) return;
+  Alert.alert(errorMessage(error));
+}
+
+/** Sends one request as the account in use; `null` when another account took over. */
+async function asCommenter<R>(
+  request: (service: ReturnType<typeof commentClient>) => Promise<R>,
+): Promise<R | null> {
+  return (
+    (await asAccount((account) => request(account.api.service(engagement.CommentService)))) ?? null
+  );
+}
+
+/**
+ * What the viewer does in a thread. Each call re-reads the thread and the
+ * subject's counts once the server answered; a refusal is shown.
+ */
+export function useCommentActions(subject: Subject, onChanged?: () => void) {
+  const queryClient = useQueryClient();
+  const reread = () => {
+    void queryClient.invalidateQueries({ queryKey: commentKeys.subject(subject) });
+    void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
+    onChanged?.();
+  };
+  const run = async <R>(
+    request: (service: ReturnType<typeof commentClient>) => Promise<R>,
+  ): Promise<R | null> => {
+    try {
+      const response = await asCommenter(request);
+      if (response !== null) reread();
+      return response;
+    } catch (error) {
+      showCommentError(error);
+      return null;
+    }
+  };
+  return {
+    /** Writes a comment, or a reply to `parentId`; the answer, or `null` when nothing was written. */
+    write: (text: string, parentId?: string) =>
+      run((service) =>
+        service.createComment(parentId ? { subject, text, parentId } : { subject, text }),
+      ),
+    remove: (comment: engagement.Comment) =>
+      run((service) => service.deleteComment({ commentId: comment.id })),
+    /** Likes a comment, or takes the like back. */
+    like: async (comment: engagement.Comment, like: boolean) => {
+      const reactions = api().service(engagement.ReactionService);
+      const target = { type: common.SubjectType.COMMENT, id: comment.id };
+      try {
+        await (like
+          ? reactions.setReaction({ subject: target, reaction: { kind: LIKE.kind, emoji: "" } })
+          : reactions.removeReaction({ subject: target }));
+        reread();
+      } catch (error) {
+        showCommentError(error);
+      }
+    },
+  };
+}

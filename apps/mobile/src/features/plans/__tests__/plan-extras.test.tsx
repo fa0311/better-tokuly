@@ -341,7 +341,6 @@ describe("PlanCommentsScreen", () => {
     const { sent } = server();
     await show(<PlanCommentsScreen planId="p1" />);
     expect(await screen.findByText("たのしみ〜！")).toBeOnTheScreen();
-    expect(screen.queryByTestId("comment-delete-c1")).toBeNull();
 
     await act(() =>
       fireEvent.changeText(screen.getByTestId("comment-input"), " レジャーシートある？ "),
@@ -363,7 +362,12 @@ describe("PlanCommentsScreen", () => {
     const { sent } = server();
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     await show(<PlanCommentsScreen planId="p1" />);
-    await act(async () => fireEvent.press(await screen.findByTestId("comment-delete-c2")));
+    // Through the comment's menu, which offers delete only where the viewer may.
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-more-c1")));
+    expect(screen.queryByTestId("sheet-delete")).toBeNull();
+    expect(screen.getByTestId("sheet-report")).toBeOnTheScreen();
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-more-c2")));
+    await act(async () => fireEvent.press(screen.getByTestId("sheet-delete")));
     await confirmAlert(alert);
     expect(sent).toEqual([{ method: "deleteComment", request: { commentId: "c2" } }]);
   });

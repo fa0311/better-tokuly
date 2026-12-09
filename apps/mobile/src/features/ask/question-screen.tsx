@@ -1,4 +1,5 @@
 import { ask } from "@tokuly/api";
+import { hasEngagement, questionSubject } from "@tokuly/core/ask";
 import { router } from "expo-router";
 import { Flag, MoreHorizontal, PenLine } from "lucide-react-native";
 import { useState } from "react";
@@ -8,6 +9,7 @@ import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { nameOf } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
+import { CommentThread } from "#/features/comments";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useQuestion } from "./data";
@@ -100,6 +102,7 @@ function QuestionView({ question }: { question: ask.Question }) {
           )}
         </View>
       )}
+      {hasEngagement(question) && <CommentThread subject={questionSubject(question.id)} />}
       {isOwner && actions.sheets}
       <ReportSheet
         questionId={reporting ? question.id : null}
