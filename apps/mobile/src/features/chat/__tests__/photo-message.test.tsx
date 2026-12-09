@@ -1,0 +1,65 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { chat, create, media } from "@tokuly/api";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { testQueryClient } from "#/testing/query";
+import { MessageBubble } from "../message-bubble";
+
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+
+const photo = create(media.AttachmentSchema, {
+  assetId: "a1",
+  kind: media.AssetKind.IMAGE,
+  url: "/media/img/a1/400.webp",
+  image: {
+    assetId: "a1",
+    url: "/media/img/a1/400.webp",
+    width: 300,
+    height: 400,
+    dominantColor: "#ffb1c8",
+    variants: [{ size: 400, url: "/media/img/a1/400.webp" }],
+  },
+});
+
+async function show(text = "") {
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>
+        <MessageBubble
+          message={create(chat.MessageSchema, {
+            id: "m1",
+            conversationId: "c1",
+            kind: chat.MessageKind.TEXT,
+            text,
+            attachments: [photo],
+            sender: { id: "haru", handle: "haru", displayName: "はる" },
+          })}
+          myId="me"
+          first
+          last
+          group={false}
+          onLongPress={() => {}}
+          onReact={() => {}}
+          onRetry={() => {}}
+        />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+}
+
+test("a photo is drawn in a box of its own size and opens full screen", async () => {
+  await show();
+  const tile = screen.getByTestId("message-photo");
+  // A box sized from the picture's shape (300×400 at 220 wide): the picture fills it.
+  expect(tile).toHaveStyle({ width: 220, height: 220 / 0.75 });
+  expect(screen.getByLabelText("写真を開く (1/1)")).toBeTruthy();
+  expect(screen.queryByTestId("photo-viewer")).toBeNull();
+  await fireEvent.press(tile);
+  expect(screen.getByTestId("photo-viewer")).toBeTruthy();
+});

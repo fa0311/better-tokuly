@@ -4,6 +4,7 @@ import { isBubble, type PendingState, tokenize } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
 import { Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -16,6 +17,7 @@ import {
   miniAppLinkOf,
   openMiniApp,
 } from "#/features/miniapps/card";
+import { imageSource, PhotoViewer } from "#/features/notes/media";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
@@ -70,6 +72,8 @@ function MessageText({ message, mine }: { message: chat.Message; mine: boolean }
 }
 
 function Photos({ attachments }: { attachments: media.Attachment[] }) {
+  const { t } = useTranslation("notes");
+  const [opened, setOpened] = useState<number>();
   const images = attachments.filter((attachment) => attachment.image);
   if (images.length === 0) return null;
   return (
@@ -77,21 +81,33 @@ function Photos({ attachments }: { attachments: media.Attachment[] }) {
       {images.map((attachment, index) => {
         const image = attachment.image!;
         const ratio = image.width && image.height ? image.width / image.height : 1;
+        const width = images.length === 1 ? 220 : 108;
+        const height = images.length === 1 ? width / Math.min(2, Math.max(0.5, ratio)) : width;
+        // A sized box with the picture filling it, as a note's photos: an image sized only by
+        // its aspect ratio is laid out but never drawn on Android.
         return (
-          <Image
+          <Pressable
             key={attachment.assetId || `${index}`}
-            source={absolute(image.url)}
-            placeholder={image.thumbhash ? { thumbhash: image.thumbhash } : undefined}
-            accessibilityLabel={attachment.fileName || undefined}
-            style={{
-              width: images.length === 1 ? 220 : 108,
-              aspectRatio: images.length === 1 ? Math.min(2, Math.max(0.5, ratio)) : 1,
-              borderRadius: 14,
-            }}
-            contentFit="cover"
-          />
+            testID="message-photo"
+            accessibilityRole="imagebutton"
+            accessibilityLabel={t("media.open", { index: index + 1, count: images.length })}
+            onPress={() => setOpened(index)}
+            style={{ width, height, borderRadius: 14, overflow: "hidden" }}
+          >
+            <Image
+              source={imageSource(image, width) ?? absolute(image.url)}
+              placeholder={image.thumbhash ? { thumbhash: image.thumbhash } : undefined}
+              contentFit="cover"
+              style={{
+                width: "100%",
+                height: "100%",
+                backgroundColor: image.dominantColor || "#e4def5",
+              }}
+            />
+          </Pressable>
         );
       })}
+      <PhotoViewer attachments={images} index={opened} onClose={() => setOpened(undefined)} />
     </View>
   );
 }
@@ -227,6 +243,13 @@ export function MessageBubble({
   // A stamp stands on its own, without a bubble around it.
   const stamp =
     message.kind === chat.MessageKind.STAMP && !message.deleted ? message.stamp : undefined;
+  // Pictures alone stand without a bubble too, as a stamp does.
+  const photosAlone =
+    !hasText &&
+    !stamp &&
+    !message.replyTo &&
+    message.attachments.length > 0 &&
+    message.attachments.every((attachment) => attachment.image);
   const onBrand = mine && !stamp;
   const otherContent = !hasText && !stamp && message.attachments.length === 0;
   return (
@@ -253,7 +276,7 @@ export function MessageBubble({
           testID={`message-${message.clientId || message.id}`}
           onLongPress={pending ? undefined : onLongPress}
           delayLongPress={300}
-          className={`gap-1.5 rounded-3xl ${stamp ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
+          className={`gap-1.5 rounded-3xl ${stamp || photosAlone ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
             pending?.status === "sending" ? "opacity-60" : ""
           }`}
         >

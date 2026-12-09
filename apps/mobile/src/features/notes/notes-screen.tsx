@@ -1,7 +1,7 @@
 import type { TimelineSource } from "@tokuly/core/notes";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { ListFilter, PenLine } from "lucide-react-native";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
@@ -46,6 +46,7 @@ export function NotesScreen() {
   const { t } = useTranslation("notes");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
+  const navigation = useNavigation();
   const [shown, setShown] = useState<Shown>({ kind: "home" });
   // A list or an antenna picked keeps its tab while the others are swiped through.
   const [picked, setPicked] = useState<Extract<Shown, { kind: "list" | "antenna" }> | null>(null);
@@ -96,6 +97,22 @@ export function NotesScreen() {
     },
   ];
 
+  // The lists and antennas sit in the header, so the timelines have the row to themselves.
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <View className="mr-2">
+          <IconButton
+            testID="notes-sources"
+            label={tm("notes.sources")}
+            icon={<ListFilter color={colors.ink} size={20} />}
+            onPress={() => setPicking(true)}
+          />
+        </View>
+      ),
+    });
+  }, [navigation, tm, colors.ink]);
+
   const views: Shown[] = [...TABS.map((kind) => ({ kind })), ...(picked ? [picked] : [])];
   const emptyOf = (shown: Shown) =>
     shown.kind === "list"
@@ -117,7 +134,7 @@ export function NotesScreen() {
           };
   return (
     <View className="flex-1 bg-bg" testID="notes-screen">
-      <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
+      <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="notes-tab"
           items={[
@@ -136,12 +153,6 @@ export function NotesScreen() {
             const next = views.find((view) => sourceId(view) === value);
             if (next) setShown(next);
           }}
-        />
-        <IconButton
-          testID="notes-sources"
-          label={tm("notes.sources")}
-          icon={<ListFilter color={colors.ink} size={20} />}
-          onPress={() => setPicking(true)}
         />
       </View>
       <TabPages
