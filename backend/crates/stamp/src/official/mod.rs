@@ -30,7 +30,7 @@ mod summer_night;
 mod travel_days;
 mod workday_messages;
 
-use art::{PackDesign, StampDesign};
+use art::{Art, PackDesign, StampDesign};
 
 /// Part of every storage key. Bump it when the drawings change: the files
 /// are served as immutable, so new art needs new URLs.
@@ -51,7 +51,19 @@ struct RenderedStamp {
     thumbhash: String,
 }
 
-fn encode_webp(rgba: &[u8], size: u32) -> AppResult<Vec<u8>> {
+/// Quality of the lossy WebP a generated picture is served as: a quarter of
+/// the lossless size, with no difference to see at stamp sizes.
+const PICTURE_QUALITY: f32 = 85.0;
+
+/// WebP of `size`×`size` RGBA pixels: lossless for a drawing, whose flat
+/// colours stay small and exact, lossy for a generated picture.
+fn encode_webp(rgba: &[u8], size: u32, art: &Art) -> AppResult<Vec<u8>> {
+    if matches!(art, Art::Raster(_)) {
+        let encoded = webp::Encoder::from_rgba(rgba, size, size)
+            .encode_simple(false, PICTURE_QUALITY)
+            .map_err(|e| AppError::internal(anyhow::anyhow!("webp encode: {e:?}")))?;
+        return Ok(encoded.to_vec());
+    }
     let mut out = Vec::new();
     WebPEncoder::new_lossless(&mut out)
         .encode(rgba, size, size, ExtendedColorType::Rgba8)
@@ -62,8 +74,8 @@ fn encode_webp(rgba: &[u8], size: u32) -> AppResult<Vec<u8>> {
 /// Renders one design at every size it is served in. CPU-bound.
 fn render(design: StampDesign) -> AppResult<RenderedStamp> {
     let [stamp, thumb, small] = design.render_sizes([STAMP_SIZE, THUMB_SIZE, HASH_SIZE]);
-    let stamp_webp = encode_webp(&stamp, STAMP_SIZE)?;
-    let thumb_webp = encode_webp(&thumb, THUMB_SIZE)?;
+    let stamp_webp = encode_webp(&stamp, STAMP_SIZE, &design.art)?;
+    let thumb_webp = encode_webp(&thumb, THUMB_SIZE, &design.art)?;
     let hash = thumbhash::rgba_to_thumb_hash(HASH_SIZE as usize, HASH_SIZE as usize, &small);
     let thumbhash = base64::engine::general_purpose::STANDARD.encode(hash);
     Ok(RenderedStamp { design, stamp_webp, thumb_webp, thumbhash })
@@ -187,8 +199,22 @@ mod tests {
 
     #[test]
     fn rendered_stamps_are_valid_webp_in_both_sizes() {
-        let design = art::packs().remove(0).stamps.remove(0);
-        let rendered = render(design).unwrap();
+        let mut designs: Vec<StampDesign> = art::packs().into_iter().map(|mut pack| pack.stamps.remove(0)).collect();
+        let picture = designs.iter().position(|design| matches!(design.art, Art::Raster(_))).unwrap();
+        let (picture, drawing) = (designs.swap_remove(picture), designs.swap_remove(0));
+        assert!(matches!(drawing.art, Art::Vector(_)));
+        for design in [drawing, picture] {
+            let lossy = matches!(design.art, Art::Raster(_));
+            let rendered = render(design).unwrap();
+            assert_eq!(&rendered.stamp_webp[12..16], if lossy { b"VP8X" } else { b"VP8L" }, "lossy only for pictures");
+            if lossy {
+                assert!(rendered.stamp_webp.len() < 80_000, "{} bytes", rendered.stamp_webp.len());
+            }
+            check(&rendered);
+        }
+    }
+
+    fn check(rendered: &RenderedStamp) {
         for (bytes, size) in [(&rendered.stamp_webp, STAMP_SIZE), (&rendered.thumb_webp, THUMB_SIZE)] {
             assert_eq!(&bytes[..4], b"RIFF");
             assert_eq!(&bytes[8..12], b"WEBP");
@@ -198,5 +224,18 @@ mod tests {
         }
         let hash = base64::engine::general_purpose::STANDARD.decode(&rendered.thumbhash).unwrap();
         assert!(thumbhash::thumb_hash_to_rgba(&hash).is_ok());
+    }
+
+    /// The crate and the repository carry every picture: WebP is a fifth of the PNG.
+    #[test]
+    fn embedded_pictures_are_webp() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/official/assets");
+        for pack in std::fs::read_dir(assets).unwrap() {
+            for file in std::fs::read_dir(pack.unwrap().path()).unwrap() {
+                let path = file.unwrap().path();
+                assert_eq!(path.extension().and_then(|e| e.to_str()), Some("webp"), "{}", path.display());
+                assert!(std::fs::metadata(&path).unwrap().len() < 100_000, "{} is too large", path.display());
+            }
+        }
     }
 }

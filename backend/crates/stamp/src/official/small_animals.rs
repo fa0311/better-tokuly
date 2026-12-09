@@ -7,14 +7,14 @@ use super::{
 
 /// The pictures, by stamp key, in the pack's order.
 pub const GENERATED_ASSETS: &[(&str, &[u8])] = &[
-    ("hello-cat", include_bytes!("assets/small-animals/hello-cat.png")),
-    ("sleepy-fox", include_bytes!("assets/small-animals/sleepy-fox.png")),
-    ("thumbs-up-bear", include_bytes!("assets/small-animals/thumbs-up-bear.png")),
-    ("welcome-penguin", include_bytes!("assets/small-animals/welcome-penguin.png")),
-    ("thanks-rabbit", include_bytes!("assets/small-animals/thanks-rabbit.png")),
-    ("happy-turtle", include_bytes!("assets/small-animals/happy-turtle.png")),
-    ("warm-piglet", include_bytes!("assets/small-animals/warm-piglet.png")),
-    ("surprised-chick", include_bytes!("assets/small-animals/surprised-chick.png")),
+    ("hello-cat", include_bytes!("assets/small-animals/hello-cat.webp")),
+    ("sleepy-fox", include_bytes!("assets/small-animals/sleepy-fox.webp")),
+    ("thumbs-up-bear", include_bytes!("assets/small-animals/thumbs-up-bear.webp")),
+    ("welcome-penguin", include_bytes!("assets/small-animals/welcome-penguin.webp")),
+    ("thanks-rabbit", include_bytes!("assets/small-animals/thanks-rabbit.webp")),
+    ("happy-turtle", include_bytes!("assets/small-animals/happy-turtle.webp")),
+    ("warm-piglet", include_bytes!("assets/small-animals/warm-piglet.webp")),
+    ("surprised-chick", include_bytes!("assets/small-animals/surprised-chick.webp")),
 ];
 
 /// Each animal's main colour, in the pack's order.
@@ -81,9 +81,9 @@ mod tests {
     }
 
     #[test]
-    fn generated_pngs_are_512px_rgba_with_transparency() {
+    fn generated_pictures_are_512px_rgba_with_transparency() {
         for (_, bytes) in GENERATED_ASSETS {
-            let image = image::load_from_memory(bytes).expect("valid embedded PNG").into_rgba8();
+            let image = image::load_from_memory(bytes).expect("valid embedded picture").into_rgba8();
             assert_eq!((image.width(), image.height()), (512, 512));
             assert!(image.pixels().any(|pixel| pixel.0[3] == 0), "image has transparent background");
             assert!(image.pixels().any(|pixel| pixel.0[3] > 0), "image has visible artwork");

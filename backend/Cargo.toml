@@ -224,6 +224,8 @@ parking_lot = "0.13"
 arc-swap = "1.9"
 moka = { version = "0.12", features = ["future"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+# Lossy and animated WebP encoding (libwebp); the `image` crate only writes lossless WebP.
+webp = { version = "0.3.1", default-features = false }
 # ONNX Runtime for the models (stamp cut-out, news ranker; one environment per process,
 # tokuly_core::models::onnx), loaded at run time from the
 # library their settings name (CUDA when the library and the GPU are there).
