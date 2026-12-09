@@ -43,7 +43,7 @@ fn guest_key_with(keys: &tokuly_core::keys::Keys, client_ip: &str) -> String {
         Ok(IpAddr::V4(address)) => address.to_string(),
         Err(_) => client_ip.to_owned(),
     };
-    keys.mac("engagement/share-guest", network.as_bytes())[..16].iter().map(|byte| format!("{byte:02x}")).collect()
+    hex::encode(&keys.mac("engagement/share-guest", network.as_bytes())[..16])
 }
 
 /// The share target of a request; `SHARE_TARGET_INVALID` when unset or unknown.

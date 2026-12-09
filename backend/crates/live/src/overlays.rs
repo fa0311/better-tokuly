@@ -146,7 +146,7 @@ pub fn topic_name(topic_key: &str) -> String {
 /// The topic key of a token: a keyed hash, so the topic's name says
 /// nothing about the token and cannot be turned back into it.
 fn topic_key_of(core: &Core, token: &str) -> String {
-    core.keys.mac("live/overlay-topic", token.as_bytes())[..16].iter().map(|byte| format!("{byte:02x}")).collect()
+    hex::encode(&core.keys.mac("live/overlay-topic", token.as_bytes())[..16])
 }
 
 /// A new token: sealed, hashed, and its topic key.

@@ -55,7 +55,7 @@ impl ViewerKey {
     /// A guest key for `client_id` at `ip`.
     pub fn guest(core: &Core, client_id: &str, ip: &str) -> Self {
         let mac = core.keys.mac("live/viewer", format!("{client_id}\n{ip}").as_bytes());
-        Self::Guest(mac[..12].iter().map(|byte| format!("{byte:02x}")).collect())
+        Self::Guest(hex::encode(&mac[..12]))
     }
 
     pub fn member(&self) -> String {

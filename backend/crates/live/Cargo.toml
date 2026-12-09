@@ -42,6 +42,7 @@ tempfile.workspace = true
 unicode-segmentation.workspace = true
 # The control API of the media server.
 reqwest.workspace = true
+hex.workspace = true
 
 [dev-dependencies]
 # A gateway and a WebSocket client, to see subscriptions end.
