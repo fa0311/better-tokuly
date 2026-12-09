@@ -125,6 +125,17 @@ case "${1:-}" in
     TOKULY_DEV_API_URL=http://127.0.0.1:58081 TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
       TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
       setsid nohup pnpm exec vite dev --port 53000 --host 127.0.0.1 >"$LOGS/web.log" 2>&1 & record_pid web ;;
+  metro)
+    # Metro for the debug build of the app (an Android dev client, android/builds/tokuly-debug-*.apk) on :8081:
+    # the app loads its JavaScript from here, over `adb reverse tcp:58085`. It serves the checkout this
+    # script is in, and talks to the shared web server on :53000 (the address the APK is built for).
+    cd "$REPO/apps/mobile"; node scripts/seams.js >/dev/null
+    stop_one metro
+    EXPO_PUBLIC_TOKULY_URL=http://localhost:53000 EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
+      setsid nohup pnpm exec expo start --dev-client --port 58085 --host localhost >"$LOGS/metro.log" 2>&1 & record_pid metro
+    # Expo rewrites the tracked tsconfig.json when it starts; the checkout stays clean.
+    for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/metro.log" 2>/dev/null && break; sleep 1; done
+    git -C "$REPO" checkout -q -- apps/mobile/tsconfig.json || true ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event
     # streams, analytics database and search indexes, so it can run next to the shared API.
@@ -181,5 +192,5 @@ case "${1:-}" in
     record_pid "web-$name" ;;
   web-here-stop) stop_one "web-${2:?name}" ;;
   stop) stop_one api; stop_one web ;;
-  *) echo "usage: dev.sh api [fresh] | web | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
+  *) echo "usage: dev.sh api [fresh] | web | metro | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
 esac

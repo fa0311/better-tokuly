@@ -87,6 +87,12 @@ instead of letting each agent retry.
   `android.sh locale ja-JP` only after signing in, since ja-JP's keyboard turns typed text into kana. Against the
   local stack, build with `EXPO_PUBLIC_TOKULY_URL=http://localhost:<web port>` and `adb reverse` that port plus
   the realtime, media and LiveKit ports the API hands out.
+- **The app's debug build** is a development client built for the local stack
+  (`EXPO_PUBLIC_TOKULY_URL=http://localhost:53000`), left as `$TOKULY_DEV_HOME/android/builds/tokuly-debug-<sha>.apk`; its
+  JavaScript comes from Metro (`dev.sh metro`, :58085, kept up by `keepalive.sh`, serving the main checkout). Install and open it:
+  `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
+  (the first start bundles for a few minutes; dismiss the developer menu's Continue). Maestro flows run against it with
+  `--env SERVER=http://localhost:53000 --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'`.
 - **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once, then `$TOKULY_DEV_HOME/vm/start-vm.sh` and
   `ssh-vm.sh '<command>'`.
 - **GPU**: ML runs keep their environment, datasets, caches and checkpoints under `$TOKULY_DEV_HOME/ml/`, never

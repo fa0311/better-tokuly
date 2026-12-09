@@ -14,15 +14,24 @@ name: Launch the development build from a local Metro URL
             microphone: ${MICROPHONE || 'allow'}
             bluetooth: ${BLUETOOTH || 'allow'}
             notifications: ${NOTIFICATIONS || 'allow'}
+      # The app's old process is killed a moment after the data is cleared: a link opened before the
+      # development launcher is up goes to the dying one and is lost.
+      - extendedWaitUntil:
+          visible: "(?i)development servers"
+          timeout: 90000
       - openLink: "${DEV_CLIENT_URL}"
       - runFlow: confirm-open-link.yaml
+      # The developer menu's introduction comes up over the app on a fresh install (Continue on
+      # Android, Close on iOS) and hides the screen under it from Maestro until it is dismissed.
+      - extendedWaitUntil:
+          visible: "Continue|Close"
+          timeout: 120000
       - tapOn:
           text: "Continue"
           optional: true
-      - extendedWaitUntil:
-          visible: "Close"
-          timeout: 10000
-      - tapOn: "Close"
+      - tapOn:
+          text: "Close"
+          optional: true
       - extendedWaitUntil:
           visible: { id: "welcome-screen" }
           timeout: 60000
