@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { stampKeys } from "@tokuly/core/stamps";
 import { ChevronRight } from "lucide-react";
-import { UserLink, UserName } from "#/components/identity";
+import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -42,7 +42,7 @@ export function CreatorScreen({ userId }: { userId: string }) {
               <span className="block truncate text-xl font-black">
                 <UserName user={creator} link={false} />
               </span>
-              <span className="block truncate font-bold text-ink-soft">@{creator.handle}</span>
+              <UserHandle user={creator} className="block font-bold text-ink-soft" />
               <span className="mt-0.5 block text-sm font-bold text-brand">
                 {t("creator.profile")}
               </span>

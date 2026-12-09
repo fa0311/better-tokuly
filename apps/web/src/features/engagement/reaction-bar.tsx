@@ -10,8 +10,7 @@ import {
 } from "@tokuly/core/engagement";
 import { SmilePlus, UsersRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { UserLink, UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -257,20 +256,12 @@ export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose
             (reactor) =>
               reactor.user && (
                 <li key={`${reactor.user.id}:${reactor.reaction?.emoji ?? ""}`}>
-                  <UserLink
+                  <UserRow
                     user={reactor.user}
-                    onClick={onClose}
-                    className="flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-surface-2"
+                    detail={compactAge(toMillis(reactor.reactedAt))}
+                    onOpen={onClose}
+                    className="px-2 py-2"
                   >
-                    <Avatar user={reactor.user} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">
-                        <UserName user={reactor.user} link={false} />
-                      </span>
-                      <span className="block truncate text-sm text-ink-soft">
-                        @{reactor.user.handle} · {compactAge(toMillis(reactor.reactedAt))}
-                      </span>
-                    </span>
                     <span
                       className="text-2xl leading-none"
                       role="img"
@@ -293,7 +284,7 @@ export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose
                         "💜"
                       )}
                     </span>
-                  </UserLink>
+                  </UserRow>
                 </li>
               ),
           )}

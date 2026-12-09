@@ -3,7 +3,7 @@ import { common, identity, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { MessageCircle, Music, Pencil } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
-import { BotMark, nameOf, UserLink, UserName } from "#/components/identity";
+import { BotMark, nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
 import {
   ProfileActionLink,
   ProfileCount,
@@ -155,7 +155,7 @@ function PersonProfile({
       name={<UserName user={user} link={Boolean(hub)} />}
       handle={
         <>
-          <span className="truncate">@{user.handle}</span>
+          <UserHandle user={user} />
           {profile.extras?.pronouns && (
             <span className="text-sm text-ink-faint">{profile.extras.pronouns}</span>
           )}

@@ -1,8 +1,7 @@
 import type { common } from "@tokuly/api";
 import { Check, Search } from "lucide-react";
 import { useState } from "react";
-import { UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
@@ -113,22 +112,13 @@ export function FriendPicker({
               const checked = selected.includes(user.id);
               return (
                 <li key={user.id}>
-                  <button
-                    type="button"
-                    aria-pressed={checked}
+                  <UserRow
+                    user={user}
+                    outlined
+                    checked={checked}
                     onClick={() => toggle(user.id)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface-2",
-                      checked && "bg-brand-soft",
-                    )}
+                    className={cn(checked && "bg-brand-soft")}
                   >
-                    <Avatar user={user} outlined />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">
-                        <UserName user={user} link={false} />
-                      </span>
-                      <span className="block truncate text-sm text-ink-soft">@{user.handle}</span>
-                    </span>
                     <span
                       className={cn(
                         "grid size-7 shrink-0 place-items-center rounded-full border-2",
@@ -137,7 +127,7 @@ export function FriendPicker({
                     >
                       {checked && <Check className="size-4" strokeWidth={3} />}
                     </span>
-                  </button>
+                  </UserRow>
                 </li>
               );
             })}

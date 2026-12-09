@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { common, type media, type notes, toMillis } from "@tokuly/api";
 import { EyeOff, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
-import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserFace, UserHandle, UserLink, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
@@ -103,7 +103,7 @@ export function NoteCard({
     <span className={cn("flex min-w-0 gap-x-1.5", focus ? "flex-col" : "items-baseline")}>
       <UserName user={author} className={cn("font-black", !focus && "max-w-[62%] shrink-0")} />
       {/* When space is short the handle gives way before the name does. */}
-      <span className="min-w-0 truncate text-sm text-ink-faint">@{author.handle}</span>
+      <UserHandle user={author} className="text-sm text-ink-faint" />
     </span>
   );
   const time = (
@@ -397,7 +397,7 @@ export function QuoteEmbed({ quote, className }: { quote: notes.QuotedNote; clas
       <div className="mb-1 flex items-center gap-1.5">
         <Avatar user={note.author} size="xs" />
         <UserName user={note.author} link={false} className="text-sm font-black" />
-        <span className="truncate text-xs text-ink-faint">@{note.author?.handle}</span>
+        <UserHandle user={note.author} className="text-xs text-ink-faint" />
         <span className="shrink-0 text-xs text-ink-faint">
           · {noteAge(toMillis(note.createdAt), i18n.language)}
         </span>

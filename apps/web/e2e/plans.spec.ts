@@ -110,7 +110,7 @@ test("a plan: created with a friend invited, the friend answers, the checklist a
   await page.getByLabel("日にち").fill(tokyoDay(3));
   await page.getByLabel("どこで？").fill("カラオケ館");
   await page.getByRole("button", { name: "ともだちをさそう" }).click();
-  await page.getByRole("checkbox", { name: new RegExp(friend.displayName) }).click();
+  await page.getByRole("button", { name: new RegExp(friend.displayName), pressed: false }).click();
   await page.getByRole("button", { name: /これでOK/ }).click();
   await page.getByRole("button", { name: "この予定でさそう！" }).click();
 

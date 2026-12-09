@@ -10,7 +10,7 @@ import { BellOff, Check, Pencil, Plus, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { UserRow } from "#/components/identity";
+import { nameOf as nameOfUser, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -147,17 +147,20 @@ export function CircleScreen({ circleId }: { circleId: string }) {
                         data-testid="circle-member"
                         user={member.user}
                         note={
-                          <span className="flex items-center gap-1.5">
-                            <span className="truncate">@{member.user.handle}</span>
-                            <TieTags friend={member.friend} follower={member.follower} />
-                          </span>
+                          (member.friend || member.follower) && (
+                            <span className="flex items-center gap-1.5">
+                              <TieTags friend={member.friend} follower={member.follower} />
+                            </span>
+                          )
                         }
                         className="rounded-2xl px-3 py-2.5"
                       >
                         <Button
                           size="icon-sm"
                           variant="ghost"
-                          aria-label={t("removeMember", { name: member.user.displayName })}
+                          aria-label={t("removeMember", {
+                            name: nameOfUser({ user: member.user }),
+                          })}
                           disabled={remove.isPending}
                           onClick={() => remove.mutate(member.user!.id)}
                         >

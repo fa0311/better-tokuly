@@ -97,6 +97,19 @@ describe("UserFace and UserRow", () => {
     expect(out).toContain("@aoi · 3分前");
     expect(out).toMatch(/フォロー<\/button><\/div>$/);
   });
+
+  it("shows the handle itself, once, with the note under it", () => {
+    const out = html(<UserRow user={aoi} note="おなじ学校" />);
+    expect(out.split("@aoi")).toHaveLength(2);
+    expect(out).toContain("おなじ学校");
+  });
+
+  it("marks a row that is a choice as ticked or not", () => {
+    expect(html(<UserRow user={aoi} onClick={() => {}} checked />)).toContain(
+      'aria-pressed="true"',
+    );
+    expect(html(<UserRow user={aoi} onClick={() => {}} />)).not.toContain("aria-pressed");
+  });
 });
 
 it("names people in plain text, and deleted accounts by the shared label", () => {

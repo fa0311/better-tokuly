@@ -4,7 +4,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { Camera, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
+import { UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -144,7 +144,7 @@ export function ProfileImages({ me }: { me: identity.Me }) {
             <p className="truncate text-lg font-black">
               <UserName user={user} link={false} />
             </p>
-            <p className="truncate text-sm font-bold text-ink-soft">@{user?.handle}</p>
+            <UserHandle user={user} className="block text-sm font-bold text-ink-soft" />
           </div>
         </div>
         {hasAvatar && (

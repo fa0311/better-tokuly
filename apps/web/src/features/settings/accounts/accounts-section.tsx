@@ -5,8 +5,7 @@ import { accountKeys, canAddAccount, deviceAccountsQuery } from "@tokuly/core/se
 import { Check, LogOut, Plus, ShieldCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -85,15 +84,7 @@ export function AccountsSection() {
                 className="flex items-center gap-3 rounded-2xl px-3 py-3"
                 data-testid="device-account"
               >
-                <Avatar user={account.user} size="md" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-black">
-                    <UserName user={account.user} link={false} />
-                  </span>
-                  <span className="block truncate text-sm font-bold text-ink-soft">
-                    @{account.user?.handle}
-                  </span>
-                </span>
+                <UserRow user={account.user} link={false} className="flex-1" />
                 {account.active ? (
                   <StateChip tone="good" icon={<Check />}>
                     {t("active")}

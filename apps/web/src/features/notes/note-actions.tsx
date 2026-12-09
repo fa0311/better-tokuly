@@ -22,8 +22,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { nameOf, UserLink, UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -356,19 +355,7 @@ export function PeopleDialog({
         <ul className="flex flex-col" data-testid={kind}>
           {users.map((user) => (
             <li key={user.id}>
-              <UserLink
-                user={user}
-                onClick={onClose}
-                className="flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-surface-2"
-              >
-                <Avatar user={user} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold">
-                    <UserName user={user} link={false} />
-                  </span>
-                  <span className="block truncate text-sm text-ink-soft">@{user.handle}</span>
-                </span>
-              </UserLink>
+              <UserRow user={user} onOpen={onClose} className="px-2 py-2" />
             </li>
           ))}
           <LoadMore query={query} />

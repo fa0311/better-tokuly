@@ -1,8 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { deviceAccountsQuery } from "@tokuly/core/session";
 import { type FormEvent, useState } from "react";
-import { UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
 import { authClient } from "#/lib/api";
@@ -42,22 +41,13 @@ export function DeviceAccountsOnLogin() {
       <ul className="mt-2 flex flex-col gap-2">
         {accounts.map((account) => (
           <li key={account.sessionId}>
-            <button
-              type="button"
+            <UserRow
+              user={account.user}
+              size="sm"
               onClick={() => switchTo.mutate(account.sessionId)}
               disabled={switchTo.isPending}
-              className="pressable sticker-sm flex w-full items-center gap-3 rounded-2xl bg-surface p-3 text-left"
-            >
-              <Avatar user={account.user} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-black">
-                  <UserName user={account.user} link={false} />
-                </span>
-                <span className="block truncate text-sm font-bold text-ink-soft">
-                  @{account.user?.handle}
-                </span>
-              </span>
-            </button>
+              className="pressable sticker-sm bg-surface p-3"
+            />
             {asking === account.sessionId && (
               <form onSubmit={submitCode} className="mt-2 flex items-end gap-2">
                 <TextField

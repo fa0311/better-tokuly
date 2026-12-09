@@ -20,6 +20,8 @@ export function nameOf(who: IdentityProps | undefined): string {
 export interface UserNameProps extends IdentityProps {
   /** Links to the page of who is shown (default). `false` inside a row that is one control. */
   link?: boolean;
+  /** Runs before the page opens: the dialog or viewer the name is in closes first. */
+  onOpen?(): void;
   className?: string;
   /** Classes of the name itself, without the marks (a colour by role). */
   textClassName?: string;
@@ -30,7 +32,7 @@ export interface UserNameProps extends IdentityProps {
  * mark; a link to its page unless `link={false}`. A deleted account is plain text with the deleted
  * look.
  */
-export function UserName({ link = true, className, textClassName, ...who }: UserNameProps) {
+export function UserName({ link = true, onOpen, className, textClassName, ...who }: UserNameProps) {
   const { t } = useTranslation("common");
   const identity = identityOf(who);
   if (!identity || identity.deleted)
@@ -52,6 +54,7 @@ export function UserName({ link = true, className, textClassName, ...who }: User
   return link ? (
     <UserLink
       {...who}
+      onClick={onOpen}
       className={cn(classes, "underline-offset-2 hover:underline")}
       data-testid="user-name"
     >

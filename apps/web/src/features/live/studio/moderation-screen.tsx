@@ -4,7 +4,7 @@ import { liveQueries, RAID_POLICIES, raidPolicyKey } from "@tokuly/core/live";
 import { Plus, UserMinus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
+import { UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
@@ -96,24 +96,17 @@ function Moderators({ channelId }: { channelId: string }) {
       {query.data?.length ? (
         <ul className="flex flex-col" data-testid="moderators">
           {query.data.map((moderator) => (
-            <li key={moderator.user?.id} className="flex items-center gap-3 py-2">
-              <Avatar user={moderator.user} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold">
-                  <UserName user={moderator.user} link={false} />
-                </span>
-                <span className="block truncate text-sm text-ink-soft">
-                  @{moderator.user?.handle}
-                </span>
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<UserMinus className="size-4" />}
-                onClick={() => remove.mutate(moderator.user?.id ?? "")}
-              >
-                {t("moderation.remove")}
-              </Button>
+            <li key={moderator.user?.id}>
+              <UserRow user={moderator.user} size="sm" className="py-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<UserMinus className="size-4" />}
+                  onClick={() => remove.mutate(moderator.user?.id ?? "")}
+                >
+                  {t("moderation.remove")}
+                </Button>
+              </UserRow>
             </li>
           ))}
         </ul>

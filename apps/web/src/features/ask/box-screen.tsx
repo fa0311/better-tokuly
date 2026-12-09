@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ask } from "@tokuly/api";
 import { Inbox, Share2 } from "lucide-react";
 import { useState } from "react";
-import { UserLink, UserName } from "#/components/identity";
+import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -28,7 +28,7 @@ export function BoxHeader({ box, guest }: { box: ask.QuestionBox; guest?: boolea
         <span className="block truncate text-xl font-black">
           <UserName user={owner} link={false} />
         </span>
-        <span className="block truncate font-bold text-ink-soft">@{owner.handle}</span>
+        <UserHandle user={owner} className="block font-bold text-ink-soft" />
       </span>
     </>
   );
