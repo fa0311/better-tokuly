@@ -19,6 +19,7 @@ or {
   `askForegroundAccess`,
   `askBackgroundAccess`,
   `askPushPermission`,
+  `requestContacts`,
   `Linking.openSettings`
 } as $found where {
   register_diagnostic(span=$found, message="Ask for a permission through `askPermission` / `usePermission` / `PermissionNote` (`#/components/permission`); the system's prompts and its settings page are reached only through `#/platform/permissions`.", severity="error")

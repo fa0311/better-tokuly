@@ -53,6 +53,16 @@ user's friend-list audience, except on a received request: whoever asks shows
 whom both know. Someone found by friends of friends only (every minor) is
 suggested to them as a friend of a friend and to nobody else.
 
+**Contacts.** `MatchContacts` takes the SHA-256 of the address book's email addresses and
+answers with the accounts that have that verified email and let anyone find them (so never a
+minor, who is found by friends of friends at most), outside a block. The hashes are not stored:
+what stays is each match as a `CONTACT` suggestion (in `friend_suggestions`, until the two are
+related or it is dismissed) and, for a day, an estimate of how many different hashes the user
+looked up (a HyperLogLog in the cache, for the daily limit). The app asks the account to agree
+before the first search and keeps that choice on the device; taking it back in the privacy
+settings stops the uploads. There is no call yet that removes the `CONTACT` suggestions already
+made, and the export does not list suggestions that were not dismissed.
+
 **Claimed positions.** `DiscoverNearby` and `Bump` match on a position the
 client sends. The geo domain checks it first (`claims::PositionCheck`, plugged
 in by `Geo::new`; see [geo](geo.md)). The verdict is about the caller's own

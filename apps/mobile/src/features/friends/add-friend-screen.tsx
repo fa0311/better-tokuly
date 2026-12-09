@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { Button } from "#/components/button";
 import { Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { ContactsCard } from "./contacts-card";
 import { useSendRequest } from "./data";
 import { FollowSuggestions } from "./follow-suggestions";
 import { InviteCard } from "./invite-card";
@@ -16,7 +17,7 @@ export function inviteCodeOf(input: string): string {
   return match?.[1] ?? trimmed;
 }
 
-/** Add a friend by handle or by their invite link, and hand out mine. */
+/** Add a friend by handle, by their invite link or from the phone's contacts, and hand out mine. */
 export function AddFriendScreen() {
   const { t } = useTranslation("mobile");
   const [handle, setHandle] = useState("");
@@ -68,6 +69,10 @@ export function AddFriendScreen() {
             {t("friends.open")}
           </Button>
         </View>
+      </Section>
+
+      <Section title={t("friends.contacts.title")}>
+        <ContactsCard />
       </Section>
 
       <Section title={t("friends.myInvite")}>
