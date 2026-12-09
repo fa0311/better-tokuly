@@ -135,6 +135,14 @@ recent chat, a new note or a new story. The chooser sends nothing; it hands the 
 to the composer of the choice (`useHanded`, taken once), which sends them the way it sends anything
 else. What was shared waits for a sign-in or an account switch, and is forgotten with the account.
 
+## Friends from the phone's contacts
+
+連絡先からさがす (`src/features/friends/contacts.ts`, on the add-friend screen and in the first run)
+reads the email addresses of the address book (`expo-contacts`, through the permission primitive),
+hashes them on the phone and asks the server who is there. Nothing is read or sent before the
+account in use agreed; the choice is the account's own on this device and is taken back in the
+privacy settings. The matches are not kept on the device.
+
 ## Checks
 
 ```sh

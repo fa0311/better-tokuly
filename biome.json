@@ -143,6 +143,7 @@
         "apps/mobile/app/**",
         "!apps/mobile/src/platform/permissions.ts",
         "!apps/mobile/src/platform/bluetooth.android.ts",
+        "!apps/mobile/src/platform/contacts.ts",
         "!apps/mobile/src/platform/location.ts",
         "!apps/mobile/src/platform/notifications.ts",
         "!apps/mobile/src/**/__tests__/**"

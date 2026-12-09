@@ -145,7 +145,11 @@ export default ({ config }: ConfigContext): ExpoConfig =>
           "POST_NOTIFICATIONS",
         ],
         // LiveKit's library asks for it too; the app never scans for or pairs devices.
-        blockedPermissions: ["android.permission.BLUETOOTH_ADMIN"],
+        blockedPermissions: [
+          "android.permission.BLUETOOTH_ADMIN",
+          // The contacts library declares it; the app only reads the address book.
+          "android.permission.WRITE_CONTACTS",
+        ],
         ...(linkHost
           ? {
               intentFilters: [
@@ -218,6 +222,14 @@ export default ({ config }: ConfigContext): ExpoConfig =>
             isIosBackgroundLocationEnabled: true,
             isAndroidBackgroundLocationEnabled: true,
             isAndroidForegroundServiceEnabled: true,
+          },
+        ],
+        // 連絡先からさがす reads the address book's email addresses, and never writes to it.
+        [
+          "expo-contacts",
+          {
+            contactsPermission:
+              "連絡先のメールアドレスから、Tokulyにいるともだちをさがすために使います。/ Lets you find friends on Tokuly by the email addresses in your contacts.",
           },
         ],
         // Tokuly in the system's share sheet: pictures, a video, a file, a link or text shared

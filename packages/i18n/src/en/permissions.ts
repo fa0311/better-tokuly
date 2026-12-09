@@ -38,9 +38,9 @@ export default {
     },
     contacts: {
       name: "Contacts",
-      title: "Find friends from your contacts?",
-      body: "We look for friends on Tokuly by the phone numbers and emails in your contacts. Your contacts are not stored!",
-      fallback: "You can also find friends by ID or QR code.",
+      title: "Use your contacts?",
+      body: "We look for friends on Tokuly by the email addresses in your contacts. They are sent in a form nobody can read, and the server does not keep them.",
+      fallback: "You can add friends by handle or invite link.",
     },
     photos: {
       name: "Photos",
