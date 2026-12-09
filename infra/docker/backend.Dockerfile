@@ -49,7 +49,10 @@ RUN cargo chef prepare --recipe-path /recipe.json \
  && find . -path ./target -prune -o \( -name Cargo.toml -o -name Cargo.lock \) -print \
     | tar -cf - -T - | (mkdir /manifests && tar -xf - -C /manifests)
 
-FROM toolchain AS build
+# Layers 1 and 2 are a stage of their own (`api`), so that CI can keep exactly these in its
+# cache: layer 3 is new with every commit, and writing its several gigabytes to the cache
+# took longer than it could ever save.
+FROM toolchain AS api
 # `release` for the published images, `ci` for the ones CI tests against
 # (see backend/Cargo.toml).
 ARG PROFILE=release
@@ -67,6 +70,8 @@ COPY backend/crates/proto ./crates/proto
 RUN find crates/proto /src/proto /src/buf.yaml /src/buf.lock -exec touch {} + \
  && cargo build --profile "$PROFILE" --locked --jobs "$CARGO_BUILD_JOBS" -p tokuly-server
 
+FROM api AS build
+ARG PROFILE=release
 COPY backend ./
 COPY packages/i18n/src/locales /src/packages/i18n/src/locales
 # Cargo decides by modification time what to rebuild. The API crate's inputs
