@@ -35,10 +35,10 @@ is not enough, agents forget it.
   from a snapshot plus realtime pushes follows
   [`docs/domains/realtime.md`](../domains/realtime.md#client-contract); extend the contract rather than patching
   one race. A flaky test is first suspected to be an app bug.
-- **Checks**: no warnings, the touched crates' tests, `buf lint`, web and mobile lint, typecheck and tests, the
-  browser or Maestro tests of the flows you changed, against a production build as CI runs them. Do not wait
-  for GitHub Actions.
-- **Pull request**: Draft with `agent:*` and area labels, as [`CONTRIBUTING.md`](../../CONTRIBUTING.md#pull-requests)
-  says; when local checks pass, `gh pr ready` and `needs-review`.
+- **Checks**: the ones your change can break, by your judgment ([`process.md`](process.md#reviewing-and-merging)):
+  no warnings, the type check and lint of the area, the tests of what you touched. Do not wait for GitHub
+  Actions.
+- **Pull request**: with `agent:*` and area labels, as [`CONTRIBUTING.md`](../../CONTRIBUTING.md#pull-requests)
+  says; when your checks pass, merge it yourself with `tools/agent/merge-pr.sh`.
 - **Report** (your last message; the lead reads only this): what changed, what you checked, what is not done
   and why; last line `PR <url>, head <sha>, checks and reviews <state>`.
