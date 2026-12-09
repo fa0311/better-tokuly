@@ -13,8 +13,9 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
 
 ## Models and agents at once
 
-- Nothing costlier than Opus 5.5 at effort medium, for the lead, delegates and reviews alike: no effort high,
-  no Fable, no Mythos. Sonnet 5.5 may be used freely.
+- Agents that write the product's code run on Mythos 5.2, as the lead does. Opus 5.5 at effort medium is for
+  reviews and smaller jobs, Sonnet 5.5 for machine work and mechanical changes. A running agent keeps its model:
+  change it at a boundary, when its current item is merged.
 - 3 to 5 agents at once, reviewers included, and never a sixth "because a slot looked free". An agent itself
   costs 0.3 GB; what it runs costs the rest: a web build with its server and four test browsers about 3 GB, a
   development server 1.5 to 2 GB, a Rust build several GB at its peak, the emulator 4 GB. So count the heavy
