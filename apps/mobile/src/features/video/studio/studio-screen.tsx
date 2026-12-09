@@ -13,13 +13,14 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { PostsBanner } from "#/features/media/posts-banner";
 import { webScreenHref } from "#/features/web/handoff";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
-import { ChannelAvatar, Thumbnail } from "../video-card";
+import { Thumbnail } from "../video-card";
 import { ChannelPicker } from "./channel-picker";
 import { studioVideos, useStudioActions, useStudioChannel, useStudioVideos } from "./data";
 import { VideoStateChips } from "./state-chips";
@@ -94,12 +95,10 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
   return (
     <View testID="studio-channel" className="mx-4 gap-3 rounded-card bg-surface p-4">
       <View className="flex-row items-center gap-3">
-        <ChannelAvatar channel={summary} size="lg" />
+        <UserFace link={false} channel={summary} size="lg" />
         <View className="flex-1 gap-0.5">
           <View className="flex-row flex-wrap items-center gap-2">
-            <Text numberOfLines={1} className="shrink text-xl font-black text-ink">
-              {summary.name}
-            </Text>
+            <UserName link={false} channel={summary} size="xl" />
             {channel.viewer?.isDefault && (
               <View className="h-6 justify-center rounded-full bg-sun px-2.5">
                 <Text className="text-xs font-black text-[#17122b]">

@@ -19,11 +19,15 @@ export interface UserNameProps extends IdentityProps {
   size?: NameSize;
   /** The text's weight and colour; the name is black ink by default. */
   className?: string;
+  /** A colour that is not a token (a gift tier's). */
+  color?: string;
   /** `false` inside a row that is one control: the row is the target, the name is not a link. */
   link?: boolean;
   /** Replaces opening the profile (live chat: a tap mentions the person). */
   onPress?: () => void;
   onLongPress?: () => void;
+  /** Runs just before the profile opens: a sheet the name is in closes first. */
+  onOpen?: () => void;
   /** Lines the name may take; one by default. */
   numberOfLines?: number;
   testID?: string;
@@ -36,9 +40,11 @@ export interface UserNameProps extends IdentityProps {
 export function UserName({
   size = "md",
   className = "font-black text-ink",
+  color,
   link = true,
   onPress,
   onLongPress,
+  onOpen,
   numberOfLines = 1,
   testID,
   ...who
@@ -56,7 +62,11 @@ export function UserName({
     );
   const body = (
     <View className="min-w-0 shrink flex-row items-center gap-1">
-      <Text numberOfLines={numberOfLines} className={`${text} shrink ${className}`}>
+      <Text
+        numberOfLines={numberOfLines}
+        className={`${text} shrink ${className}`}
+        style={color ? { color } : undefined}
+      >
         {emojiText(identity.name, px)}
       </Text>
       {identity.verified && <VerifiedMark size={px} />}
@@ -79,7 +89,13 @@ export function UserName({
       accessibilityLabel={nameOf(who)}
       // At least 44 points to tap: the line is about 20 high.
       hitSlop={{ top: 12, bottom: 12 }}
-      onPress={onPress ?? (() => router.push(href!))}
+      onPress={
+        onPress ??
+        (() => {
+          onOpen?.();
+          router.push(href!);
+        })
+      }
       onLongPress={onLongPress}
       className="min-w-0 shrink"
     >

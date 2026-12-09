@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { friendClient } from "#/features/friends/data";
 import { CameraScreen } from "#/features/media/camera-screen";
 import { recordingLimit, useRecordingLimits } from "#/features/media/limits";
@@ -249,10 +249,12 @@ export function StoryComposerScreen() {
                 const id = friend.user?.id ?? "";
                 const on = picked.includes(id);
                 return (
-                  <Pressable
+                  <UserRow
                     key={id}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
+                    user={friend.user}
+                    size="sm"
+                    choice="checkbox"
+                    selected={on}
                     onPress={() =>
                       setPicked((held) =>
                         on
@@ -262,12 +264,9 @@ export function StoryComposerScreen() {
                             : held,
                       )
                     }
-                    className="flex-row items-center gap-3 px-4 py-2.5"
                   >
-                    <UserFace link={false} user={friend.user} size="sm" />
-                    <Text className="flex-1 font-bold text-ink">{friend.user?.displayName}</Text>
                     {on && <Check color={colors.brand} size={20} />}
-                  </Pressable>
+                  </UserRow>
                 );
               })}
               {friends.data?.friends.length === 0 && (

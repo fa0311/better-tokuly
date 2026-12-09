@@ -16,11 +16,11 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { useConversation } from "../data";
 import { useLive } from "../live";
-import { displayName, titleOf } from "../text";
+import { titleOf } from "../text";
 import {
   type ActiveCall,
   currentRoom,
@@ -106,9 +106,13 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
               <UserFace link={false} key={user.id} user={user} size="xl" />
             ))}
           </View>
-          <Text numberOfLines={2} className="text-center text-2xl font-black text-white">
-            {others.length === 1 ? displayName(others[0]) : title}
-          </Text>
+          {others.length === 1 ? (
+            <UserName link={false} user={others[0]} size="xl" className="font-black text-white" />
+          ) : (
+            <Text numberOfLines={2} className="text-center text-2xl font-black text-white">
+              {title}
+            </Text>
+          )}
         </View>
       )}
       {status ? (

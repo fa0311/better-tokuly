@@ -10,13 +10,13 @@ import { Alert, AppState, KeyboardAvoidingView, Pressable, Text, View } from "re
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
-import { BotMark } from "./bot";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { Composer } from "./composer";
 import { ConversationAvatar } from "./conversation-row";
@@ -32,7 +32,7 @@ import { useLive, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
 import { useMessageWindow } from "./message-window";
 import { discard, retry, useOutgoing } from "./outbox";
-import { dayLabel, displayName, titleOf } from "./text";
+import { dayLabel, titleOf } from "./text";
 
 /** "Has the conversation open" is repeated this often while it is on screen. */
 const PRESENCE_EVERY_MS = 30_000;
@@ -80,7 +80,7 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
   const { colors } = useTheme();
   const typing = useTyping(conversation.id, myId);
   const names = typing
-    .map((id) => displayName(conversation.members.find((member) => member.id === id)))
+    .map((id) => nameOf({ user: conversation.members.find((member) => member.id === id) }))
     .join(t("people.separator"));
   const onWeb = (title: string, body: string) =>
     Alert.alert(title, body, [
@@ -101,16 +101,14 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
       >
         <ChevronLeft size={26} color={colors.ink} />
       </Pressable>
-      <Pressable
-        className="min-w-0 flex-1 flex-row items-center gap-2"
-        disabled={!peer}
-        onPress={() =>
-          peer && router.push({ pathname: "/u/[handle]", params: { handle: peer.handle } })
-        }
-      >
-        <ConversationAvatar conversation={conversation} myId={myId} size="sm" />
+      <View className="min-w-0 flex-1 flex-row items-center gap-2">
+        {isGroup(conversation) ? (
+          <ConversationAvatar conversation={conversation} myId={myId} size="sm" />
+        ) : (
+          <UserFace user={peer} size="sm" />
+        )}
         <View className="min-w-0 flex-1">
-          <View className="flex-row items-center gap-1.5">
+          {isGroup(conversation) ? (
             <Text
               testID="conversation-title"
               numberOfLines={1}
@@ -118,8 +116,9 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
             >
               {titleOf(conversation, myId)}
             </Text>
-            {!isGroup(conversation) && <BotMark user={peer} />}
-          </View>
+          ) : (
+            <UserName testID="conversation-title" user={peer} />
+          )}
           {typing.length > 0 ? (
             <Text
               testID="conversation-typing"
@@ -134,7 +133,7 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
             </Text>
           ) : null}
         </View>
-      </Pressable>
+      </View>
       <Pressable
         testID="conversation-assist"
         accessibilityRole="button"

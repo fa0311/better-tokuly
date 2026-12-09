@@ -8,6 +8,7 @@ import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { nameOf } from "#/components/identity";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { fromPicker } from "#/features/media/pick";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
@@ -19,7 +20,7 @@ import { useTheme } from "#/lib/theme";
 import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities } from "./data";
 import { type OutgoingPhoto, send } from "./outbox";
-import { displayName, replyText } from "./text";
+import { replyText } from "./text";
 
 /** A typing indicator is repeated this often while typing goes on (others drop it after 6 s). */
 const TYPING_EVERY_MS = 3_000;
@@ -178,7 +179,7 @@ export function Composer({
     ? { title: t("composer.editing"), body: editing.text }
     : replyTo
       ? {
-          title: t("composer.replyingTo", { name: displayName(replyTo.sender) }),
+          title: t("composer.replyingTo", { name: nameOf({ user: replyTo.sender }) }),
           body: replyText(
             create(chat.ReplyReferenceSchema, {
               messageId: replyTo.id,

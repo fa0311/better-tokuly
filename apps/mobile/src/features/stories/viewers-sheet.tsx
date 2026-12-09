@@ -3,7 +3,7 @@ import { toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import i18n from "#/lib/i18n";
@@ -43,16 +43,11 @@ export function ViewersSheet({
             keyExtractor={(row) => row.user?.id ?? ""}
             onEndReached={() => viewers.hasNextPage && void viewers.fetchNextPage()}
             renderItem={({ item }) => (
-              <View className="flex-row items-center gap-3 px-5 py-2.5">
-                <UserFace link={false} user={item.user} size="md" />
-                <View className="flex-1">
-                  <Text className="font-black text-ink" numberOfLines={1}>
-                    {item.user?.displayName}
-                  </Text>
-                  <Text className="text-xs text-ink-soft">
-                    {compactAge(i18n, toMillis(item.viewedAt))}
-                  </Text>
-                </View>
+              <UserRow
+                user={item.user}
+                detail={compactAge(i18n, toMillis(item.viewedAt))}
+                onOpen={onClose}
+              >
                 {item.reaction ? (
                   <Text
                     className="text-2xl"
@@ -61,7 +56,7 @@ export function ViewersSheet({
                     {item.reaction}
                   </Text>
                 ) : null}
-              </View>
+              </UserRow>
             )}
           />
         )}

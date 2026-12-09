@@ -27,7 +27,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -290,26 +290,8 @@ function Overlay({ entry }: { entry: FeedEntry }) {
       </View>
       <View pointerEvents="box-none" className="absolute right-20 bottom-6 left-4 gap-2">
         <View className="flex-row items-center gap-2">
-          {entry.friend ? <UserFace link={false} user={entry.friend} size="xs" /> : null}
-          {channel?.handle ? (
-            <Pressable
-              testID="short-channel"
-              accessibilityRole="link"
-              className="min-w-0 shrink py-1"
-              hitSlop={6}
-              onPress={() =>
-                router.push({ pathname: "/c/[handle]", params: { handle: channel.handle } })
-              }
-            >
-              <Text className="font-black text-white underline" numberOfLines={1}>
-                {channel.name}
-              </Text>
-            </Pressable>
-          ) : (
-            <Text className="font-black text-white" numberOfLines={1}>
-              {channel?.name}
-            </Text>
-          )}
+          {entry.friend ? <UserFace user={entry.friend} size="xs" /> : null}
+          <UserName testID="short-channel" channel={channel} className="font-black text-white" />
         </View>
         {short.caption ? (
           <Text testID="short-caption" className="text-sm text-white" numberOfLines={3}>

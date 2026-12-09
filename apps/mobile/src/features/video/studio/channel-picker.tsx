@@ -1,7 +1,7 @@
 import type { video } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text } from "react-native";
-import { ChannelAvatar } from "../video-card";
+import { Pressable, ScrollView, View } from "react-native";
+import { UserFace, UserName } from "#/components/identity";
 
 /** Switches the studio between the person's channels. Renders nothing for a single channel. */
 export function ChannelPicker({
@@ -36,13 +36,15 @@ export function ChannelPicker({
             onPress={() => onSelect(summary.id)}
             className={`h-11 flex-row items-center gap-2 rounded-full border-2 py-1 pr-4 pl-1.5 ${active ? "border-ink bg-surface" : "border-line bg-surface"}`}
           >
-            <ChannelAvatar channel={summary} size="sm" />
-            <Text
-              numberOfLines={1}
-              className={`max-w-32 text-sm font-bold ${active ? "text-ink" : "text-ink-soft"}`}
-            >
-              {summary.name}
-            </Text>
+            <UserFace link={false} channel={summary} size="sm" />
+            <View className="max-w-32">
+              <UserName
+                link={false}
+                channel={summary}
+                size="sm"
+                className={`font-bold ${active ? "text-ink" : "text-ink-soft"}`}
+              />
+            </View>
           </Pressable>
         );
       })}

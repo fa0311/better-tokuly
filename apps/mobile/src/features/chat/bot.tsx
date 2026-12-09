@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { chat, type common } from "@tokuly/api";
+import { chat } from "@tokuly/api";
 import { botHint, chatKeys } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { SwitchRow } from "#/components/form-rows";
-import { UserFace } from "#/components/identity";
+import { BotMark, UserFace } from "#/components/identity";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -16,7 +16,7 @@ import { useTheme } from "#/lib/theme";
  * Tokuly Bot, the AI account of the server: it answers in its direct
  * conversation, and in a group when mentioned (`@tokuly_bot`). The server
  * names it in the assistant settings (`bot`, unset where it does not work);
- * every bot account carries the bot badge (`UserSummary.bot`).
+ * every bot account carries the bot mark (`UserSummary.bot`, `#/components/identity`).
  */
 
 const assistClient = () => api().service(chat.AssistService);
@@ -65,21 +65,6 @@ export function BotMentionHint({ text }: { text: string }) {
       )}
     </View>
   );
-}
-
-/** The badge next to the name of a bot account. */
-export function BotBadge() {
-  const { t } = useTranslation("chat");
-  return (
-    <View testID="bot-badge" className="rounded-full border-2 border-ink bg-sky px-1.5">
-      <Text className="text-[10px] font-black text-[#17122b]">🤖 {t("bot.badge")}</Text>
-    </View>
-  );
-}
-
-/** The badge when `user` is a bot, else nothing. */
-export function BotMark({ user }: { user?: common.UserSummary }) {
-  return user?.bot && !user.deleted ? <BotBadge /> : null;
 }
 
 /**
@@ -132,7 +117,7 @@ export function TalkToBotCard() {
             <Text numberOfLines={1} className="shrink font-black text-ink">
               {t("bot.talk")}
             </Text>
-            <BotBadge />
+            <BotMark />
           </View>
           <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
             {t("bot.talkLead")}

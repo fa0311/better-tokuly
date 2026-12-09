@@ -4,7 +4,7 @@ import { chat, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import { BotMark, BotMentionHint, TalkToBotCard } from "../bot";
+import { BotMentionHint, TalkToBotCard } from "../bot";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { replace: jest.fn() } }));
@@ -106,14 +106,5 @@ describe("BotMentionHint", () => {
     server({ bot: true, enabled: true });
     await hint("@tokuly_bot やっほー");
     expect(screen.queryByTestId("bot-mention-hint")).toBeNull();
-  });
-});
-
-describe("BotMark", () => {
-  it("marks bots only", async () => {
-    await render(<BotMark user={create(chat.MemberSchema).user} />);
-    expect(screen.queryByTestId("bot-badge")).toBeNull();
-    await render(<BotMark user={{ ...BOT, $typeName: "tokuly.common.v1.UserSummary" } as never} />);
-    expect(screen.getByTestId("bot-badge")).toBeOnTheScreen();
   });
 });

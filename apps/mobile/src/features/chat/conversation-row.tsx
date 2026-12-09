@@ -4,10 +4,9 @@ import { router } from "expo-router";
 import { BellOff, Pin } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { useLinkedMiniApp } from "#/features/miniapps/card";
 import { useTheme } from "#/lib/theme";
-import { BotMark } from "./bot";
 import { listTime, previewText, titleOf } from "./text";
 
 /** The face of a conversation: the other person, or the group's icon (its name's initial without one). */
@@ -61,10 +60,13 @@ export function ConversationRow({
       <ConversationAvatar conversation={conversation} myId={myId} />
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row items-center gap-1.5">
-          <Text numberOfLines={1} className="shrink font-black text-ink">
-            {title}
-          </Text>
-          {!isGroup(conversation) && <BotMark user={peerOf(conversation, myId)} />}
+          {isGroup(conversation) ? (
+            <Text numberOfLines={1} className="shrink font-black text-ink">
+              {title}
+            </Text>
+          ) : (
+            <UserName link={false} user={peerOf(conversation, myId)} />
+          )}
           {viewer?.pinned && (
             <Pin size={13} color={colors["ink-faint"]} accessibilityLabel={t("list.pinned")} />
           )}

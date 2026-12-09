@@ -7,6 +7,7 @@ import { Play } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { nameOf } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { usePlaylist, usePlaylistItems, useSaveTo } from "./data";
 import { openVideo, VideoCard } from "./video-card";
@@ -57,7 +58,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
             </Text>
             <Text className="text-sm text-ink-soft">
               {[
-                found.channel?.name ?? found.owner?.displayName,
+                nameOf({ channel: found.channel, user: found.owner }),
                 t("playlist.items", { count: found.itemCount }),
               ]
                 .filter(Boolean)

@@ -1,10 +1,10 @@
 import { FlashList } from "@shopify/flash-list";
 import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
+import { UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { useSubscriptions } from "./data";
-import { ChannelAvatar, openChannel } from "./video-card";
 
 /** Every channel the viewer subscribes to; a tap opens its page. */
 export function SubscriptionsScreen() {
@@ -30,25 +30,14 @@ export function SubscriptionsScreen() {
         }
         renderItem={({ item }) =>
           item.channel ? (
-            <Pressable
+            <UserRow
               testID={`subscription-${item.channel.handle}`}
-              accessibilityRole="link"
-              onPress={() => item.channel && openChannel(item.channel)}
-              className="flex-row items-center gap-3 px-4 py-3"
-            >
-              <ChannelAvatar channel={item.channel} size="md" />
-              <View className="flex-1">
-                <Text numberOfLines={1} className="font-black text-ink">
-                  {item.channel.name}
-                </Text>
-                <Text className="text-xs text-ink-soft">
-                  {t("channel.subscribers", {
-                    count: Number(item.channel.subscriberCount),
-                    formatted: formatCount(i18n.language, item.channel.subscriberCount),
-                  })}
-                </Text>
-              </View>
-            </Pressable>
+              channel={item.channel}
+              detail={t("channel.subscribers", {
+                count: Number(item.channel.subscriberCount),
+                formatted: formatCount(i18n.language, item.channel.subscriberCount),
+              })}
+            />
           ) : null
         }
       />
