@@ -165,3 +165,38 @@ jest.mock("@rn-primitives/portal", () => ({
   Portal: ({ children }: { children: unknown }) => children,
   PortalHost: () => null,
 }));
+
+// Toasts (`sonner-native`, drawn with Reanimated): tests read what was said from the mocks,
+// `expect(toast.success).toHaveBeenCalledWith(…)`, or whatever the kind from `said`
+// (`#/testing/overlays`): the message, and its description when it has one.
+jest.mock("sonner-native", () => {
+  const said = jest.fn();
+  const say = (message: string, data?: { description?: string }) => {
+    if (data?.description === undefined) said(message);
+    else said(message, data.description);
+  };
+  const toast = Object.assign(jest.fn(say), {
+    __said: said,
+    success: jest.fn(say),
+    error: jest.fn(say),
+    info: jest.fn(say),
+    warning: jest.fn(say),
+    loading: jest.fn(),
+    custom: jest.fn(),
+    promise: jest.fn(),
+    dismiss: jest.fn(),
+    wiggle: jest.fn(),
+  });
+  return { __esModule: true, toast, Toaster: () => null };
+});
+
+// `confirm()` questions left open by one test, and its toasts, never reach the next.
+afterEach(() => {
+  require("#/components/confirm").resetConfirms();
+  const { toast } = jest.requireMock<typeof import("sonner-native")>("sonner-native");
+  jest.mocked(toast).mockClear();
+  (toast as unknown as { __said: jest.Mock }).__said.mockClear();
+  for (const kind of ["success", "error", "info", "warning", "dismiss"] as const) {
+    jest.mocked(toast[kind]).mockClear();
+  }
+});

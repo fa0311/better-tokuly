@@ -3,10 +3,10 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { create, plans } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AnniversaryScreen } from "../anniversaries/anniversary-screen";
 import { BirthdaysSection, CountersSection } from "../anniversaries/counters";
@@ -102,9 +102,8 @@ async function show(children: ReactNode) {
   );
 }
 
-const confirmLast = async (alert: jest.SpyInstance) => {
-  const buttons = alert.mock.calls.at(-1)?.[2] as { style?: string; onPress?(): void }[];
-  await act(() => buttons.find((button) => button.style === "destructive")?.onPress?.());
+const confirmLast = async () => {
+  await answerNextConfirm(true);
 };
 
 beforeEach(() => {
@@ -148,7 +147,6 @@ describe("day counters and birthdays", () => {
 
   it("changes how a counter counts, and ends it after asking", async () => {
     const { sent } = server();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     await show(<AnniversaryScreen anniversaryId="an-1" />);
     expect(await screen.findByTestId("anniversary-days")).toHaveTextContent("237");
     await act(() => fireEvent.press(screen.getByTestId("anniversary-count-nth")));
@@ -159,7 +157,7 @@ describe("day counters and birthdays", () => {
     await waitFor(() => expect(screen.getByTestId("anniversary-days")).toHaveTextContent("238"));
 
     await act(() => fireEvent.press(screen.getByTestId("anniversary-end")));
-    await confirmLast(alert);
+    await confirmLast();
     expect(sent.at(-1)).toEqual({ method: "endAnniversary", request: { anniversaryId: "an-1" } });
     expect(router.back).toHaveBeenCalled();
   });
@@ -174,7 +172,6 @@ describe("day counters and birthdays", () => {
 
   it("leaves the screen alone when ending was overtaken by an account switch", async () => {
     const { sent, service } = server();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     service.endAnniversary = async (request: unknown) => {
       sent.push({ method: "endAnniversary", request });
       signIn("another-account");
@@ -182,7 +179,7 @@ describe("day counters and birthdays", () => {
     };
     await show(<AnniversaryScreen anniversaryId="an-1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("anniversary-end")));
-    await confirmLast(alert);
+    await confirmLast();
     expect(sent).toHaveLength(1);
     expect(router.back).not.toHaveBeenCalled();
   });

@@ -15,18 +15,11 @@ import { router, Stack } from "expo-router";
 import { Bell, Heart, ImagePlus, SendHorizontal, Sticker, X } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { nameOf } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
@@ -49,7 +42,7 @@ import {
 import { Byline } from "./parts";
 import { PollCard } from "./poll";
 
-const complain = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
 /** A post's text, the members it mentions in the brand colour (they open their profiles). */
 function Body({ text, mentions }: { text: string; mentions: community.Mention[] }) {
@@ -396,7 +389,7 @@ function ReplyComposer({
       onClearReplyTo();
       if (reply) {
         upsertReply(queryClient, reply);
-        if (reply.state === community.PostState.HIDDEN) Alert.alert(t("compose.held"));
+        if (reply.state === community.PostState.HIDDEN) toast(t("compose.held"));
       }
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.shortId) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.id) });
@@ -440,7 +433,7 @@ function ReplyComposer({
           disabled={photos.full}
           onPress={async () => {
             try {
-              if ((await photos.pick()) === "denied") Alert.alert(tm("chat.photoDenied"));
+              if ((await photos.pick()) === "denied") toast.error(tm("chat.photoDenied"));
             } catch (error) {
               complain(error);
             }

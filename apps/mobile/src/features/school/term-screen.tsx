@@ -19,12 +19,14 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Minus, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { ChoiceRow, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useAccountNow, usePresets, useTerms } from "./data";
@@ -62,7 +64,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
   const periods = draftPeriods(draft, presets.data);
   const setPeriods = (next: PeriodDraft[]) =>
     update({ periods: next, preset: school.LayoutPreset.CUSTOM });
-  const failed = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+  const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
   const save = useMutation({
     mutationFn: () => {
@@ -83,7 +85,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
     onSuccess: (answer) => {
       if (!answer) return;
       if (answer.removedEntryCount > 0)
-        Alert.alert(t("terms.removedEntries", { count: answer.removedEntryCount }));
+        toast.success(t("terms.removedEntries", { count: answer.removedEntryCount }));
       refreshSchool(queryClient, "timetable");
       router.back();
     },
@@ -99,10 +101,13 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
     onError: failed,
   });
   const confirmRemove = () =>
-    Alert.alert(t("terms.deleteTitle", { name: term?.name }), t("terms.deleteBody"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: t("common:actions.delete"), style: "destructive", onPress: () => remove.mutate() },
-    ]);
+    void confirm({
+      title: t("terms.deleteTitle", { name: term?.name }),
+      description: t("terms.deleteBody"),
+      confirmLabel: t("common:actions.delete"),
+      danger: true,
+      onConfirm: () => remove.mutate(),
+    });
 
   const named = (text: { ja?: string; en?: string } | undefined) =>
     (i18n.language.startsWith("ja") ? text?.ja : text?.en) || text?.ja || "";

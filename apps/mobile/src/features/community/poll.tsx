@@ -3,8 +3,9 @@ import { type community, toMillis } from "@tokuly/api";
 import { patchThread, votePercent } from "@tokuly/core/community";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, boardClient, NS } from "./data";
 
@@ -35,7 +36,7 @@ export function PollCard({ thread, canVote }: { thread: community.Thread; canVot
       if (next) patchThread(queryClient, thread.id, (each) => ({ ...each, poll: next }));
       setChosen([]);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     } finally {
       setBusy(false);
     }

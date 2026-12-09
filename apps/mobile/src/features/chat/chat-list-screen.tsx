@@ -6,11 +6,12 @@ import { router } from "expo-router";
 import { History } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { toast } from "#/components/toast";
 import { PostsBanner } from "#/features/media/posts-banner";
 import { useMe } from "#/features/session/store";
 import { StoryTray } from "#/features/stories/tray";
@@ -83,7 +84,7 @@ function ConversationList({ filter }: { filter: ListFilter }) {
   const conversations = list.data?.pages.flatMap((page) => page.conversations) ?? [];
 
   const run = (work: Promise<unknown>) =>
-    work.catch((error) => Alert.alert(errorMessage(error, { namespace: "chat" })));
+    work.catch((error) => toast.error(errorMessage(error, { namespace: "chat" })));
 
   // A long press: what the web's row menu offers that matters on the go.
   const [menuFor, setMenuFor] = useState<chat.Conversation | null>(null);

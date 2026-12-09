@@ -15,11 +15,12 @@ import { router } from "expo-router";
 import { Shuffle, SkipForward } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, complimentClient } from "./data";
@@ -166,7 +167,7 @@ function PollView({
     } catch (error) {
       // Everyone who could be shown is on screen already: nothing went wrong.
       if (kind === "shuffle" && errorReason(error) === "NOT_ENOUGH_FRIENDS")
-        Alert.alert(t("polls.noOthers"));
+        toast(t("polls.noOthers"));
       else fail(error);
     } finally {
       setBusy(null);

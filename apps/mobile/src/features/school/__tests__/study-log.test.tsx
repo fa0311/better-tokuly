@@ -1,9 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, fromDate, school } from "@tokuly/api";
-import { Alert, type AlertButton } from "react-native";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { StudyLog } from "../study-log";
 import { Heatmap, Summary } from "../study-stats";
@@ -89,9 +89,7 @@ async function show(children: React.ReactNode) {
   await render(<QueryClientProvider client={testQueryClient()}>{children}</QueryClientProvider>);
 }
 
-beforeEach(() => {
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
-});
+beforeEach(() => {});
 
 it("lists the sessions that are over, how each came to be", async () => {
   signIn();
@@ -117,10 +115,7 @@ it("deletes a session once that is confirmed", async () => {
   await show(<StudyLog />);
   await fireEvent.press(await screen.findByTestId("log-manual"));
   await fireEvent.press(await screen.findByTestId("session-delete"));
-  const buttons = jest.mocked(Alert.alert).mock.calls[0]?.[2] as AlertButton[];
-  await act(async () => {
-    buttons.find((button) => button.style === "destructive")?.onPress?.();
-  });
+  await answerNextConfirm(true);
   await waitFor(() => expect(sent.delete).toEqual([{ sessionId: "manual" }]));
 });
 

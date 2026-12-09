@@ -19,7 +19,7 @@ import {
   withToggle,
   withViewer,
 } from "@tokuly/core/notes";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { reactionClient } from "#/features/engagement/data";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -31,7 +31,9 @@ import { clipClient, draftClient, markNoteDeleted, muteClient, noteClient } from
  * another takes over meanwhile), shows the change at once where that is
  * safe, and takes it back when the server says no.
  */
-const fail = (error: unknown) => Alert.alert(errorMessage(error, { namespace: "notes" }));
+const fail = (error: unknown): void => {
+  toast.error(errorMessage(error, { namespace: "notes" }));
+};
 
 export const noteSubject = (noteId: string): Subject => ({
   type: common.SubjectType.NOTE,
@@ -144,7 +146,7 @@ export function useHideRenotes(): (userId: string) => Promise<void> {
     const client = muteClient();
     try {
       await client.hideRenotesFrom({ userId });
-      Alert.alert(i18n.t("notes:mutes.renotesHidden"));
+      toast(i18n.t("notes:mutes.renotesHidden"));
     } catch (error) {
       fail(error);
     }
@@ -298,7 +300,7 @@ export function usePublishDraft(): (draft: notes.Draft) => Promise<boolean> {
     } finally {
       void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
     }
-    Alert.alert(i18n.t("notes:toast.posted"));
+    toast.success(i18n.t("notes:toast.posted"));
     return true;
   };
 }

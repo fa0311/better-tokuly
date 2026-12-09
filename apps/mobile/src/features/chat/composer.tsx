@@ -6,9 +6,10 @@ import * as ImagePicker from "expo-image-picker";
 import { ImagePlus, SendHorizontal, Smile, Sticker, X } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { nameOf } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { fromPicker } from "#/features/media/pick";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
@@ -115,13 +116,13 @@ export function Composer({
     };
     if (source === "camera") {
       const permission = await fromPicker(ImagePicker.requestCameraPermissionsAsync);
-      if (!permission.granted) return Alert.alert(tm("chat.cameraDenied"));
+      if (!permission.granted) return toast.error(tm("chat.cameraDenied"));
       const result = await fromPicker(() => ImagePicker.launchCameraAsync(options));
       if (!result.canceled) setPhotos((held) => [...held, ...result.assets.map(photoOf)]);
       return;
     }
     const permission = await fromPicker(ImagePicker.requestMediaLibraryPermissionsAsync);
-    if (!permission.granted) return Alert.alert(tm("chat.photoDenied"));
+    if (!permission.granted) return toast.error(tm("chat.photoDenied"));
     const result = await fromPicker(() =>
       ImagePicker.launchImageLibraryAsync({
         ...options,
@@ -133,7 +134,7 @@ export function Composer({
       setPhotos((held) => [...held, ...result.assets.map(photoOf)].slice(0, maxAttachments));
   };
   const pick = (source: "library" | "camera") =>
-    pickFrom(source).catch((error: unknown) => Alert.alert(errorMessage(error)));
+    pickFrom(source).catch((error: unknown) => toast.error(errorMessage(error)));
 
   const trimmed = text.trim();
   const canSend = editing ? trimmed.length > 0 : trimmed.length > 0 || photos.length > 0;
@@ -141,7 +142,7 @@ export function Composer({
     if (!canSend) return;
     if (editing) {
       editMessage(queryClient, editing, trimmed).catch((error) =>
-        Alert.alert(errorMessage(error, { namespace: "chat" })),
+        toast.error(errorMessage(error, { namespace: "chat" })),
       );
     } else {
       send(queryClient, conversationId, {

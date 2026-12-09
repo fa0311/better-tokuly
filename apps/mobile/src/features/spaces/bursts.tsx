@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Animated, Easing, Pressable, Text, View } from "react-native";
+import { Animated, Easing, Pressable, Text, View } from "react-native";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { spaceClient } from "./data";
 import { emitBurst, newBurstNonce, onBurst } from "./reactions";
@@ -88,7 +89,7 @@ export function EmojiRow({ spaceId, onSent }: { spaceId: string; onSent?(): void
     onSent?.();
     spaceClient()
       .sendReaction({ spaceId, emoji, nonce: newBurstNonce() })
-      .catch((error: unknown) => Alert.alert(errorMessage(error, { namespace: "spaces" })));
+      .catch((error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" })));
   };
   return (
     <View testID="spaces-emoji-row" className="flex-row justify-between px-2 pb-2">

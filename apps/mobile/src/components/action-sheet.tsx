@@ -9,6 +9,9 @@ export interface SheetAction {
   label: string;
   onPress(): void;
   destructive?: boolean;
+  /** An icon before the label, as in the web's `Menu`. */
+  icon?: ReactNode;
+  disabled?: boolean;
 }
 
 /**
@@ -19,12 +22,15 @@ export interface SheetAction {
 export function ActionSheet({
   visible,
   title,
+  description,
   actions,
   onClose,
   children,
 }: {
   visible: boolean;
   title?: string;
+  /** A line under the title: what the choice is about. */
+  description?: string;
   actions: SheetAction[];
   onClose(): void;
   children?: ReactNode;
@@ -52,9 +58,12 @@ export function ActionSheet({
       testID="action-sheet"
     >
       {title && (
-        <Text numberOfLines={1} className="px-4 pb-2 text-center font-black text-ink-soft">
+        <Text numberOfLines={2} className="px-4 pb-2 text-center font-black text-ink-soft">
           {title}
         </Text>
+      )}
+      {description && (
+        <Text className="px-4 pb-2 text-center text-sm leading-5 text-ink-soft">{description}</Text>
       )}
       {children}
       {actions.map((action) => (
@@ -62,14 +71,17 @@ export function ActionSheet({
           key={action.key}
           testID={`sheet-${action.key}`}
           accessibilityRole="button"
+          accessibilityState={action.disabled ? { disabled: true } : undefined}
+          disabled={action.disabled}
           onPress={() => {
             if (pendingAction.current !== null) return;
 
             pendingAction.current = action.onPress;
             sheet.current?.close();
           }}
-          className="rounded-2xl px-4 py-3.5 active:bg-surface-2"
+          className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:bg-surface-2 ${action.disabled ? "opacity-40" : ""}`}
         >
+          {action.icon}
           <Text
             className={`text-base font-black ${action.destructive ? "text-danger" : "text-ink"}`}
           >

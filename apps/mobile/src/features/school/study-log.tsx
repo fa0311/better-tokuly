@@ -15,19 +15,21 @@ import {
 import { PenLine } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, NS, studyClient, useAccountTimeZone } from "./data";
 import { Block, SubjectPill } from "./parts";
 import { SubjectChoice } from "./subject-choice";
 
-const fail = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
 /** The study log, newest first: a tap edits a session, 「あとから記録」 logs time the timer missed. */
 export function StudyLog() {
@@ -152,7 +154,7 @@ function LogForm({ onDone }: { onDone(): void }) {
     onSuccess: (answer) => {
       if (!answer) return;
       refreshSchool(queryClient, "study");
-      Alert.alert(t("log.added"));
+      toast.success(t("log.added"));
       onDone();
     },
     onError: fail,
@@ -247,10 +249,13 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
     onError: fail,
   });
   const confirmRemove = () =>
-    Alert.alert(t("log.deleteTitle"), t("log.deleteBody"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: t("common:actions.delete"), style: "destructive", onPress: () => remove.mutate() },
-    ]);
+    void confirm({
+      title: t("log.deleteTitle"),
+      description: t("log.deleteBody"),
+      confirmLabel: t("common:actions.delete"),
+      danger: true,
+      onConfirm: () => remove.mutate(),
+    });
 
   return (
     <ScrollView contentContainerClassName="gap-4 pb-4" keyboardShouldPersistTaps="handled">

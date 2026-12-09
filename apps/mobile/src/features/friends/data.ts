@@ -3,7 +3,7 @@ import { social } from "@tokuly/api";
 import { FRIEND_PUSHES, followKeys, friendKeys, friendQueries } from "@tokuly/core/friends";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -50,9 +50,9 @@ function useSocialMutation<T>(
     onSuccess: (result, input) => {
       if (result === undefined) return;
       const message = done(input);
-      if (message) Alert.alert(message);
+      if (message) toast(message);
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "friends" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "friends" })),
     onSettled: () => queryClient.invalidateQueries({ queryKey: friendKeys.all }),
   });
 }

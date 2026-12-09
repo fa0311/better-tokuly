@@ -3,11 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { Code, ConnectError, create, identity } from "@tokuly/api";
 import { usePreventScreenCapture } from "expo-screen-capture";
 import type { ReactElement } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { SecurityScreen } from "../security-screen";
 import { TotpSetupScreen } from "../totp-screen";
@@ -81,14 +81,12 @@ async function open(element: ReactElement, { me = ME, answers = {} as Service } 
 
 describe("security settings", () => {
   it("sign another device out after asking, never this one", async () => {
-    const alert = jest.spyOn(Alert, "alert");
     const main = await open(<SecurityScreen />);
     await screen.findByText("MacBook");
     expect(screen.queryByTestId("session-revoke-here")).toBeNull();
 
     await fireEvent.press(screen.getByTestId("session-revoke-laptop"));
-    const buttons = alert.mock.calls[0]?.[2] ?? [];
-    buttons.find((button) => button.style === "destructive")?.onPress?.();
+    await answerNextConfirm(true);
     await waitFor(() =>
       expect(main.calls).toEqual([{ method: "revokeSession", request: { sessionId: "laptop" } }]),
     );
@@ -111,7 +109,6 @@ describe("security settings", () => {
   });
 
   it("sign every other device out: one that already left is no failure, this one is never asked for", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockClear();
     const revoked: string[] = [];
     await open(<SecurityScreen />, {
       answers: {
@@ -130,17 +127,15 @@ describe("security settings", () => {
       },
     });
     await fireEvent.press(await screen.findByTestId("session-revoke-others"));
-    const buttons = alert.mock.calls[0]?.[2] ?? [];
-    buttons.find((button) => button.style === "destructive")?.onPress?.();
+    await answerNextConfirm(true);
 
     await waitFor(() =>
-      expect(alert).toHaveBeenLastCalledWith("ほかのデバイスをすべてログアウトさせました"),
+      expect(said).toHaveBeenLastCalledWith("ほかのデバイスをすべてログアウトさせました"),
     );
     expect(revoked).toEqual(["tablet"]);
   });
 
   it("two-step verification that was turned off is off, even when the account cannot be read again", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockClear();
     const main = await open(<SecurityScreen />, {
       me: { ...ME, totpEnabled: true },
       answers: {
@@ -154,7 +149,7 @@ describe("security settings", () => {
     await fireEvent.changeText(screen.getByTestId("totp-disable-code"), "123456");
     await fireEvent.press(screen.getByTestId("totp-disable-confirm"));
 
-    await waitFor(() => expect(alert).toHaveBeenCalledWith("2段階認証をオフにしました"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("2段階認証をオフにしました"));
     expect(main.updateMe).toHaveBeenCalledWith(expect.objectContaining({ totpEnabled: false }));
   });
 

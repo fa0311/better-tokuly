@@ -1,7 +1,10 @@
 import { LogOut } from "lucide-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { ActionSheet } from "#/components/action-sheet";
 import { Page, Row, Section } from "#/components/page";
+import { toast } from "#/components/toast";
 import { signOut } from "#/features/session/session";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
@@ -19,18 +22,10 @@ export function SettingsScreen() {
   // Offline, the other devices are signed out later: the person is told, not left to assume.
   const signOutEverywhere = async () => {
     const { everywherePending } = await signOut(true);
-    if (everywherePending) Alert.alert(t("settings.signOutAllPending"));
+    if (everywherePending) toast(t("settings.signOutAllPending"));
   };
-  const confirmSignOut = () =>
-    Alert.alert(t("settings.signOutConfirm"), undefined, [
-      { text: tc("actions.cancel"), style: "cancel" },
-      {
-        text: t("settings.signOutAll"),
-        style: "destructive",
-        onPress: () => void signOutEverywhere(),
-      },
-      { text: t("settings.signOut"), style: "destructive", onPress: () => void signOut() },
-    ]);
+  const [askingSignOut, setAskingSignOut] = useState(false);
+  const confirmSignOut = () => setAskingSignOut(true);
   return (
     <Page testID="settings-screen">
       <Section>
@@ -58,6 +53,26 @@ export function SettingsScreen() {
           onPress={confirmSignOut}
         />
       </Section>
+      <ActionSheet
+        visible={askingSignOut}
+        title={t("settings.signOutConfirm")}
+        actions={[
+          {
+            key: "sign-out",
+            label: t("settings.signOut"),
+            destructive: true,
+            onPress: () => void signOut(),
+          },
+          {
+            key: "sign-out-all",
+            label: t("settings.signOutAll"),
+            destructive: true,
+            onPress: () => void signOutEverywhere(),
+          },
+          { key: "cancel", label: tc("actions.cancel"), onPress: () => {} },
+        ]}
+        onClose={() => setAskingSignOut(false)}
+      />
       <View className="items-center gap-1 pt-4">
         <Text className="text-xs text-ink-faint">
           {t("settings.version", { version: appVersion })}

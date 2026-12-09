@@ -3,9 +3,10 @@ import { type notes, toMillis } from "@tokuly/api";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { reasonText } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -104,7 +105,7 @@ export function DraftsScreen() {
                   destructive: true,
                   onPress: () =>
                     void remove(menuFor).then((gone) => {
-                      if (gone) Alert.alert(t("drafts.deleted"));
+                      if (gone) toast.success(t("drafts.deleted"));
                     }),
                 },
               ]

@@ -3,10 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserHandle, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { unblockUser, useBlockedUsers } from "./data";
@@ -52,22 +54,17 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
   const [busy, setBusy] = useState(false);
 
   const unblock = () => {
-    Alert.alert(
-      t("privacy.blocked.unblockTitle", { name: nameOf({ user }) }),
-      t("privacy.blocked.unblockBody"),
-      [
-        { text: t("actions.cancel"), style: "cancel" },
-        {
-          text: t("privacy.blocked.unblock"),
-          onPress: () => {
-            setBusy(true);
-            unblockUser(queryClient, user.id)
-              .catch((error) => Alert.alert(errorMessage(error, { namespace: "settings" })))
-              .finally(() => setBusy(false));
-          },
-        },
-      ],
-    );
+    void confirm({
+      title: t("privacy.blocked.unblockTitle", { name: nameOf({ user }) }),
+      description: t("privacy.blocked.unblockBody"),
+      confirmLabel: t("privacy.blocked.unblock"),
+      onConfirm: () => {
+        setBusy(true);
+        unblockUser(queryClient, user.id)
+          .catch((error) => toast.error(errorMessage(error, { namespace: "settings" })))
+          .finally(() => setBusy(false));
+      },
+    });
   };
 
   return (

@@ -4,10 +4,11 @@ import { categoryOf, isMember, refreshMembership, storeCommunity } from "@tokuly
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, communityClient, NS, useInvitePreview } from "./data";
 import { CommunityIcon, useMemberCount } from "./parts";
@@ -41,10 +42,10 @@ export function InviteScreen({ code }: { code: string }) {
       const { community: joined, status } = answer;
       if (joined) storeCommunity(queryClient, joined);
       refreshMembership(queryClient, joined?.id);
-      if (status === community.MembershipStatus.MEMBER) Alert.alert(t("join.welcome"));
+      if (status === community.MembershipStatus.MEMBER) toast(t("join.welcome"));
       open();
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     } finally {
       setJoining(false);
     }

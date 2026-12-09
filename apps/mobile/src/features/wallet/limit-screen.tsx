@@ -9,10 +9,11 @@ import {
 } from "@tokuly/core/wallet";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { useSetSpendingLimit } from "./actions";
@@ -104,13 +105,13 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   const save = useSetSpendingLimit(
     (limitYen) => {
       setTyped("");
-      Alert.alert(
+      toast.error(
         limitYen === null
           ? t("limit.cleared")
           : t("limit.saved", { amount: yen(limitYen, i18n.language) }),
       );
     },
-    (message) => Alert.alert(message),
+    (message) => toast(message),
   );
   const typedYen = /^\d{1,9}$/.test(typed) ? BigInt(typed) : null;
   const problem =

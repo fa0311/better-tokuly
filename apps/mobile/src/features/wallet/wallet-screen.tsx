@@ -12,9 +12,10 @@ import {
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaimBonus } from "./actions";
@@ -136,7 +137,7 @@ function BonusCard() {
   const { data: bonus, isPending, refetch } = useDailyBonus();
   /** Coins of the claim made on this screen just now. */
   const [won, setWon] = useState<bigint | null>(null);
-  const { claim, claiming } = useClaimBonus(setWon, (message) => Alert.alert(message));
+  const { claim, claiming } = useClaimBonus(setWon, (message) => toast(message));
   const now = useNow();
   const unlocksAt = toMillis(bonus?.nextClaimAt);
   const unlocked = !!bonus && !bonus.claimable && unlocksAt > 0 && now >= unlocksAt;

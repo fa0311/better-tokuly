@@ -15,8 +15,9 @@ import { router, Stack } from "expo-router";
 import { Check, HeartCrack, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
@@ -358,10 +359,13 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
             block
             icon={<HeartCrack size={18} color={colors.danger} />}
             onPress={() =>
-              Alert.alert(t("plans:anniv.endTitle"), t("plans:anniv.endBody", { name }), [
-                { text: t("common:actions.cancel"), style: "cancel" },
-                { text: t("plans:anniv.end"), style: "destructive", onPress: () => end.mutate() },
-              ])
+              void confirm({
+                title: t("plans:anniv.endTitle"),
+                description: t("plans:anniv.endBody", { name }),
+                confirmLabel: t("plans:anniv.end"),
+                danger: true,
+                onConfirm: () => end.mutate(),
+              })
             }
           >
             {t("plans:anniv.end")}

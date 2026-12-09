@@ -3,10 +3,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, plans } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PollNewScreen } from "../polls/poll-new-screen";
 import { PollScreen } from "../polls/poll-screen";
@@ -101,9 +101,8 @@ async function show(children: ReactNode) {
   );
 }
 
-const confirmAlert = async (alert: jest.SpyInstance) => {
-  const buttons = alert.mock.calls.at(-1)?.[2] as { style?: string; onPress?(): void }[];
-  await act(() => buttons.find((button) => button.style === "destructive")?.onPress?.());
+const confirmAlert = async () => {
+  await answerNextConfirm(true);
 };
 
 beforeEach(() => {
@@ -195,7 +194,6 @@ describe("running my date poll", () => {
 
   it("invites a friend not in it yet, and takes someone out after asking", async () => {
     const { sent } = server();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     await show(<PollScreen pollId="abc" />);
     await act(async () => fireEvent.press(await screen.findByTestId("poll-menu")));
     await act(() => fireEvent.press(screen.getByText("ともだちをさそう")));
@@ -204,10 +202,10 @@ describe("running my date poll", () => {
     expect(sent).toEqual([
       { method: "inviteToPoll", request: { pollId: "poll-1", userIds: ["aoi"] } },
     ]);
-    expect(alert).toHaveBeenLastCalledWith("1人をさそったよ！");
+    expect(said).toHaveBeenLastCalledWith("1人をさそったよ！");
 
     await act(() => fireEvent.press(screen.getByTestId("poll-remove-yui")));
-    await confirmAlert(alert);
+    await confirmAlert();
     expect(sent.at(-1)).toEqual({
       method: "removePollParticipant",
       request: { pollId: "poll-1", userId: "yui" },
@@ -216,7 +214,6 @@ describe("running my date poll", () => {
 
   it("does nothing with a decision whose account was switched away meanwhile", async () => {
     const { sent, service } = server();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     service.finalizePoll = async (request: never) => {
       sent.push({ method: "finalizePoll", request });
       signIn("another-account");
@@ -227,6 +224,6 @@ describe("running my date poll", () => {
     await act(() => fireEvent.press(screen.getByTestId("poll-finalize-confirm")));
     expect(sent).toHaveLength(1);
     expect(router.push).not.toHaveBeenCalled();
-    expect(alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });

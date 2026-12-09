@@ -3,7 +3,8 @@ import { school } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { useEffect } from "react";
-import { Alert, AppState } from "react-native";
+import { AppState } from "react-native";
+import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
@@ -72,7 +73,7 @@ export default function SchoolBackground() {
         case "roomLeft": {
           takeSession(event.value.session);
           const reason = event.value.reason;
-          Alert.alert(
+          toast.success(
             i18n.t(
               reason === Leave.CLOSED
                 ? "school:rooms.left.closed"
@@ -151,7 +152,7 @@ export default function SchoolBackground() {
     if (!autoStopped) return;
     seenAutoStop();
     refreshSchool(queryClient, "study", "rooms");
-    Alert.alert(i18n.t("school:study.autoStopped"));
+    toast(i18n.t("school:study.autoStopped"));
   }, [autoStopped, queryClient]);
 
   return null;

@@ -5,10 +5,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, fromDate, school, toDate } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AssignmentsScreen } from "../assignments-screen";
 import { NewAssignmentScreen } from "../new-assignment-screen";
@@ -185,8 +185,6 @@ async function show(children: ReactNode) {
     </SafeAreaProvider>,
   );
 }
-
-beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
 afterEach(() => {
   jest.clearAllMocks();
   jest.restoreAllMocks();
@@ -241,7 +239,7 @@ describe("the school screen", () => {
     await show(<SchoolScreen />);
     await fireEvent.press(await screen.findByTestId("cheer-u2"));
     expect(await screen.findByText("送ったよ")).toBeTruthy();
-    expect(Alert.alert).toHaveBeenCalledWith("さっき送ったばかりだよ。少し待ってね");
+    expect(said).toHaveBeenCalledWith("さっき送ったばかりだよ。少し待ってね");
   });
 
   it("does not say 「送ったよ」 when the sender's own limit refused the cheer", async () => {
@@ -249,7 +247,7 @@ describe("the school screen", () => {
     await show(<SchoolScreen />);
     await fireEvent.press(await screen.findByTestId("cheer-u2"));
     await waitFor(() =>
-      expect(Alert.alert).toHaveBeenCalledWith("ちょっと待ってから、もう一度ためしてね"),
+      expect(said).toHaveBeenCalledWith("ちょっと待ってから、もう一度ためしてね"),
     );
     expect(screen.queryByText("送ったよ")).toBeNull();
     expect(screen.getByTestId("cheer-u2")).toBeTruthy();
@@ -307,7 +305,7 @@ describe("a school write answered after an account switch", () => {
     await fireEvent.press(screen.getByTestId("assignment-save"));
     await waitFor(() => expect(written).toEqual(["create"]));
     expect(router.back).not.toHaveBeenCalled();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("does not mark the cheer as sent for the next account", async () => {

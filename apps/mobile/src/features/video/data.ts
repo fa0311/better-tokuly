@@ -10,7 +10,7 @@ import {
   rateVideo,
   videoKeys,
 } from "@tokuly/core/video";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
@@ -29,7 +29,7 @@ export const feedClient = () => api().service(video.VideoFeedService);
 
 /** A refusal, in the video domain's words. */
 export function alertError(error: unknown): void {
-  Alert.alert(errorMessage(error, { namespace: "video" }));
+  toast.error(errorMessage(error, { namespace: "video" }));
 }
 
 // ───────────────────────────── Reading ─────────────────────────────

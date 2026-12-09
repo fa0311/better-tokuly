@@ -16,11 +16,12 @@ import { router, Stack } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, historyClient, NS, useAccountToday, useDay, useRoute } from "./data";
@@ -231,11 +232,11 @@ function DayMemo({ date, memo }: { date: string; memo: geo.DayMemo | undefined }
       if (!answer) return;
       setText(answer.memo?.text ?? "");
       void queryClient.invalidateQueries({ queryKey: historyKeys.all });
-      Alert.alert(
+      toast.success(
         answer.memo?.text || answer.memo?.photos.length ? t("memo.saved") : t("memo.removed"),
       );
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const photos = memo?.photos.length ?? 0;
   return (

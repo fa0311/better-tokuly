@@ -10,8 +10,8 @@ import {
   type VideoCaptureOptions,
   VideoPresets,
 } from "livekit-client";
-import { Alert } from "react-native";
 import { create } from "zustand";
+import { toast } from "#/components/toast";
 import { type Account, currentAccount } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -143,14 +143,14 @@ async function connect(
     await session.localParticipant.setMicrophoneEnabled(true);
     update({ micOn: true });
   } catch {
-    Alert.alert(tm("chat.call.noMicrophone"));
+    toast.error(tm("chat.call.noMicrophone"));
   }
   if (video && mine()) {
     try {
       await session.localParticipant.setCameraEnabled(true, cameraCapture(true), CAMERA_PUBLISH);
       update({ cameraOn: true, frontCamera: true });
     } catch {
-      Alert.alert(tm("chat.call.noCamera"));
+      toast.error(tm("chat.call.noCamera"));
     }
   }
 }
@@ -163,7 +163,7 @@ function begin(
   callId = "",
 ): boolean {
   if (useCallSession.getState().active) {
-    Alert.alert(t("call.toast.busy"));
+    toast(t("call.toast.busy"));
     return false;
   }
   owner = account;
@@ -201,7 +201,7 @@ export async function joinCall(
     void callService(account)
       .leaveCall({ callId: call.id })
       .catch(() => {});
-    Alert.alert(errorMessage(error));
+    toast.error(errorMessage(error));
   }
 }
 
@@ -240,7 +240,7 @@ export async function startCall(
     const running = readConversation(queryClient, conversationId)?.activeCallId;
     if (errorReason(error) === "CALL_IN_PROGRESS" && running)
       return joinCall(queryClient, { id: running, conversationId, video });
-    Alert.alert(errorMessage(error));
+    toast.error(errorMessage(error));
   }
 }
 
@@ -254,7 +254,7 @@ export async function declineCall(callId: string): Promise<void> {
   } catch (error) {
     // Ended or answered elsewhere in the meantime: nothing left to decline.
     const reason = errorReason(error);
-    if (reason !== "CALL_ENDED" && reason !== "ALREADY_JOINED") Alert.alert(errorMessage(error));
+    if (reason !== "CALL_ENDED" && reason !== "ALREADY_JOINED") toast.error(errorMessage(error));
   }
 }
 
@@ -292,7 +292,7 @@ export async function toggleMicrophone(): Promise<void> {
     await room.localParticipant.setMicrophoneEnabled(!active.micOn);
     update({ micOn: !active.micOn });
   } catch {
-    Alert.alert(tm("chat.call.noMicrophone"));
+    toast.error(tm("chat.call.noMicrophone"));
   }
 }
 
@@ -311,7 +311,7 @@ export async function toggleCamera(): Promise<void> {
     if (!active.frontCamera) await cameraTrack()?.restartTrack(cameraCapture(true));
     update({ cameraOn: true, frontCamera: true });
   } catch {
-    Alert.alert(tm("chat.call.noCamera"));
+    toast.error(tm("chat.call.noCamera"));
   }
 }
 
@@ -325,6 +325,6 @@ export async function flipCamera(): Promise<void> {
     await track.restartTrack(cameraCapture(frontCamera));
     update({ frontCamera });
   } catch {
-    Alert.alert(tm("chat.call.noCamera"));
+    toast.error(tm("chat.call.noCamera"));
   }
 }

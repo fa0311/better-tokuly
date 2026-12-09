@@ -5,7 +5,8 @@ import { pollShares, storePoll } from "@tokuly/core/live";
 import { BarChart3, Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { pollClient } from "./data";
 import { clock, useNow } from "./parts";
@@ -40,7 +41,7 @@ export function PollCard({
     try {
       storePoll(queryClient, (await work()).poll);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "live" }));
+      toast.error(errorMessage(error, { namespace: "live" }));
     } finally {
       setBusy(false);
     }

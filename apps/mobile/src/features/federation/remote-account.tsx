@@ -5,10 +5,12 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, Pressable, Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { askToForward } from "./forward";
@@ -85,9 +87,9 @@ export function RemoteAccountView({
       void query.invalidateQueries({ queryKey: federationKeys.following });
       void query.invalidateQueries({ queryKey: federationKeys.settings });
       void query.invalidateQueries({ queryKey: federationKeys.hiddenServers });
-      Alert.alert(done);
+      toast.success(done);
     } catch (error) {
-      if (isActive(signedIn)) Alert.alert(errorMessage(error, { namespace: "federation" }));
+      if (isActive(signedIn)) toast.error(errorMessage(error, { namespace: "federation" }));
     } finally {
       if (isActive(signedIn)) setBusy(false);
     }
@@ -111,20 +113,19 @@ export function RemoteAccountView({
     }, t("account.unblockedToast"));
   const host = hostOfAddress(account.address);
   const hideServer = () =>
-    Alert.alert(t("servers.hideTitle", { host }), t("servers.hideBody"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      {
-        text: t("servers.hide"),
-        onPress: () =>
-          void act(
-            async (client) => {
-              await client.hideRemoteServer({ host });
-              return { serverHidden: true };
-            },
-            t("servers.hidden", { host }),
-          ),
-      },
-    ]);
+    void confirm({
+      title: t("servers.hideTitle", { host }),
+      description: t("servers.hideBody"),
+      confirmLabel: t("servers.hide"),
+      onConfirm: () =>
+        void act(
+          async (client) => {
+            await client.hideRemoteServer({ host });
+            return { serverHidden: true };
+          },
+          t("servers.hidden", { host }),
+        ),
+    });
   const showServer = () =>
     act(
       async (client) => {
@@ -146,24 +147,23 @@ export function RemoteAccountView({
         text: "",
         forwardToRemote,
       });
-      if (isActive(signedIn)) Alert.alert(t("report.sent"));
+      if (isActive(signedIn)) toast.success(t("report.sent"));
     } catch (error) {
-      if (isActive(signedIn)) Alert.alert(errorMessage(error, { namespace: "federation" }));
+      if (isActive(signedIn)) toast.error(errorMessage(error, { namespace: "federation" }));
     }
   };
   const block = () =>
-    Alert.alert(t("account.blockTitle", { address: account.address }), t("account.blockBody"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      {
-        text: t("account.block"),
-        style: "destructive",
-        onPress: () =>
-          void act(async (client) => {
-            await client.blockRemoteAccount({ actorUrl });
-            return { blocked: true, followState: none };
-          }, t("account.blockedToast")),
-      },
-    ]);
+    void confirm({
+      title: t("account.blockTitle", { address: account.address }),
+      description: t("account.blockBody"),
+      confirmLabel: t("account.block"),
+      danger: true,
+      onConfirm: () =>
+        void act(async (client) => {
+          await client.blockRemoteAccount({ actorUrl });
+          return { blocked: true, followState: none };
+        }, t("account.blockedToast")),
+    });
 
   const followButton = account.blocked ? (
     <Button

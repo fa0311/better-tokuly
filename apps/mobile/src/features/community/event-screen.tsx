@@ -10,11 +10,12 @@ import {
 import { CalendarClock, MapPin, Video } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName, UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -158,9 +159,9 @@ function RsvpBar({ event, c }: { event: community.CalendarEvent; c: community.Co
       void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
       const status = next.viewer?.status;
       if (status === A.WAITLISTED)
-        Alert.alert(t("event.toast.waitlisted", { position: next.viewer?.waitlistPosition }));
+        toast(t("event.toast.waitlisted", { position: next.viewer?.waitlistPosition }));
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const now = Date.now();
   if (event.cancelled || eventPhase(event, now) === "over") return null;

@@ -10,7 +10,6 @@ import { Ellipsis, Eye, Send, Volume2, VolumeX, X } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Alert,
   AppState,
   KeyboardAvoidingView,
   Pressable,
@@ -23,8 +22,10 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -230,7 +231,7 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
       else await stories.reactToStory({ storyId: story.id, emoji });
     } catch (error) {
       setReacted({ ...reacted, [story.id]: myReaction });
-      Alert.alert(errorMessage(error, { namespace: "stories" }));
+      toast.error(errorMessage(error, { namespace: "stories" }));
     }
   };
   const sendReply = async () => {
@@ -241,7 +242,7 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
       setReply("");
       setReplied(true);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "chat" }));
+      toast.error(errorMessage(error, { namespace: "chat" }));
     }
   };
   const deleteStory = async () => {
@@ -250,7 +251,7 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
       setRemoved(new Set(removed).add(story.id));
       removeStory(queryClient, story.id);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "stories" }));
+      toast.error(errorMessage(error, { namespace: "stories" }));
     }
   };
 
@@ -460,14 +461,14 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
             label: t("viewer.delete"),
             destructive: true,
             onPress: () =>
-              Alert.alert(t("viewer.deleteTitle"), t("viewer.deleteBody"), [
-                { text: t("create.cancel"), style: "cancel" },
-                {
-                  text: t("viewer.delete"),
-                  style: "destructive",
-                  onPress: () => void deleteStory(),
-                },
-              ]),
+              void confirm({
+                title: t("viewer.deleteTitle"),
+                description: t("viewer.deleteBody"),
+                confirmLabel: t("viewer.delete"),
+                cancelLabel: t("create.cancel"),
+                danger: true,
+                onConfirm: () => void deleteStory(),
+              }),
           },
         ]}
       />

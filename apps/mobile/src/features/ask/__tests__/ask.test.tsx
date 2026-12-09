@@ -2,10 +2,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { ask, common, create, engagement } from "@tokuly/api";
 import type { ReactNode } from "react";
-import { Alert, type AlertButton } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AnswerScreen } from "../answer-screen";
 import { AskForm } from "../ask-form";
@@ -118,16 +118,13 @@ describe("the inbox", () => {
 
   it("blocks whoever sent a question by the question, naming nobody", async () => {
     const sent = server([anonymous]);
-    const alert = jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
-      (buttons as AlertButton[] | undefined)?.find((b) => b.style === "destructive")?.onPress?.();
-    });
     await show(<InboxScreen />);
     await fireEvent.press(await screen.findByTestId("ask-question-menu"));
     await fireEvent.press(screen.getByTestId("sheet-ask-block"));
+    await answerNextConfirm(true);
     await waitFor(() =>
       expect(sent.blockSender).toEqual([{ target: { case: "questionId", value: "q1" } }]),
     );
-    alert.mockRestore();
   });
 
   it("shows a signed question's sender", async () => {
@@ -228,10 +225,9 @@ describe("answering", () => {
 describe("reporting", () => {
   it("sends the question's ID and the reason, nothing else", async () => {
     const sent = server([]);
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await show(<ReportSheet questionId="q1" onClose={() => {}} />);
     await fireEvent.press(screen.getByTestId("sheet-report-HARASSMENT"));
-    await waitFor(() => expect(alert).toHaveBeenCalledWith("通報したよ。教えてくれてありがとう！"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("通報したよ。教えてくれてありがとう！"));
     expect(sent.createReport).toEqual([
       {
         subject: { type: common.SubjectType.QUESTION, id: "q1" },
@@ -239,19 +235,16 @@ describe("reporting", () => {
         text: "",
       },
     ]);
-    alert.mockRestore();
   });
 
   it("says nothing once another account took over", async () => {
     const sent = server([]);
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await show(<ReportSheet questionId="q1" onClose={() => {}} />);
     mockActive = false;
     await fireEvent.press(screen.getByTestId("sheet-report-SPAM"));
     await waitFor(() => expect(sent.createReport).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(alert).not.toHaveBeenCalled();
-    alert.mockRestore();
+    expect(said).not.toHaveBeenCalled();
   });
 });
 

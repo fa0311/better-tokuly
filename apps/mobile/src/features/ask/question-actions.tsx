@@ -4,8 +4,9 @@ import { askKeys, dropFromInbox, refreshAnswers, refreshInbox } from "@tokuly/co
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { confirm } from "#/components/confirm";
+import { toast } from "#/components/toast";
 import { boxAs, stillActive } from "./data";
 import { ReportSheet, showAskError } from "./parts";
 
@@ -31,7 +32,6 @@ export function useQuestionActions(
   options: { onDeleted?(): void } = {},
 ): QuestionActions {
   const { t } = useTranslation("ask");
-  const { t: tc } = useTranslation("common");
   const { t: tm } = useTranslation("mobile");
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
@@ -53,18 +53,21 @@ export function useQuestionActions(
     }
   };
 
-  const confirm = (title: string, body: string, label: string, onConfirm: () => void) =>
-    Alert.alert(title, body, [
-      { text: tc("actions.cancel"), style: "cancel" },
-      { text: label, style: "destructive", onPress: onConfirm },
-    ]);
+  const askFirst = (title: string, body: string, label: string, onConfirm: () => void) =>
+    void confirm({
+      title: title,
+      description: body,
+      confirmLabel: label,
+      danger: true,
+      onConfirm: onConfirm,
+    });
 
   const move = (folder: ask.QuestionFolder) => {
     dropFromInbox(queryClient, id);
     void change(
       (client) => client.moveQuestion({ questionId: id, folder }),
       () =>
-        Alert.alert(
+        toast(
           question.folder === QuestionFolder.FILTERED
             ? t("inbox.toast.released")
             : folder === QuestionFolder.ARCHIVED
@@ -79,7 +82,7 @@ export function useQuestionActions(
     );
 
   const remove = () =>
-    confirm(
+    askFirst(
       t("inbox.confirmDelete.title"),
       t("inbox.confirmDelete.body"),
       t("inbox.confirmDelete.confirm"),
@@ -90,13 +93,13 @@ export function useQuestionActions(
             dropFromInbox(queryClient, id);
             refreshAnswers(queryClient);
             queryClient.removeQueries({ queryKey: askKeys.question(id) });
-            Alert.alert(t("inbox.toast.deleted"));
+            toast.success(t("inbox.toast.deleted"));
             options.onDeleted?.();
           },
         ),
     );
   const removeAnswer = () =>
-    confirm(
+    askFirst(
       t("inbox.confirmDeleteAnswer.title"),
       t("inbox.confirmDeleteAnswer.body"),
       t("inbox.confirmDeleteAnswer.confirm"),
@@ -106,12 +109,12 @@ export function useQuestionActions(
           (unanswered) => {
             dropFromInbox(queryClient, id);
             refreshAnswers(queryClient, unanswered);
-            Alert.alert(t("inbox.toast.answerDeleted"));
+            toast.success(t("inbox.toast.answerDeleted"));
           },
         ),
     );
   const block = () =>
-    confirm(
+    askFirst(
       t("inbox.confirmBlock.title"),
       t("inbox.confirmBlock.body"),
       t("inbox.confirmBlock.confirm"),
@@ -120,7 +123,7 @@ export function useQuestionActions(
           (client) => client.blockSender({ target: { case: "questionId", value: id } }),
           () => {
             void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
-            Alert.alert(t("inbox.toast.blocked"));
+            toast.success(t("inbox.toast.blocked"));
           },
         ),
     );

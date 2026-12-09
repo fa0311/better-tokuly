@@ -16,11 +16,12 @@ import { router } from "expo-router";
 import { CalendarDays, Camera, RotateCcw, Users } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, Modal, Pressable, Text, View } from "react-native";
+import { Linking, Modal, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceRow, SwitchRow } from "#/components/form-rows";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
@@ -110,10 +111,11 @@ export function MomentComposerScreen() {
     const access = current.foreground === "granted" ? current : await askForegroundAccess();
     if (access.foreground !== "granted") {
       setLocationChoice(false);
-      Alert.alert(t("camera.locationFailed"), undefined, [
-        { text: t("composer.continueWithoutLocation") },
-        { text: t("composer.openSettings"), onPress: () => void Linking.openSettings() },
-      ]);
+      // A refusal is a state: the moment goes on without a place, and the settings are one tap away.
+      toast(t("camera.locationFailed"), {
+        description: t("composer.continueWithoutLocation"),
+        action: { label: t("composer.openSettings"), onClick: () => void Linking.openSettings() },
+      });
       return;
     }
     setLocationChoice(true);
@@ -142,7 +144,7 @@ export function MomentComposerScreen() {
         forgetFiles(draftId);
         return;
       }
-      Alert.alert(t("composer.captureFailed"));
+      toast.error(t("composer.captureFailed"));
     } finally {
       setSavingCapture(false);
       if (saved && side === "back" && !photos.front) setCameraFor("front");
@@ -155,7 +157,7 @@ export function MomentComposerScreen() {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       ensureActive(account);
       if (!permission.granted) {
-        Alert.alert(t("composer.photoPermission"));
+        toast.error(t("composer.photoPermission"));
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -182,7 +184,7 @@ export function MomentComposerScreen() {
       );
     } catch (error) {
       if (error instanceof AccountChanged) return;
-      Alert.alert(t("composer.captureFailed"));
+      toast.error(t("composer.captureFailed"));
     }
   };
 
@@ -251,11 +253,11 @@ export function MomentComposerScreen() {
           if (position) location = { lat: position.lat, lng: position.lng };
           else {
             setLocationChoice(false);
-            Alert.alert(t("camera.locationFailed"));
+            toast.error(t("camera.locationFailed"));
           }
         } else {
           setLocationChoice(false);
-          Alert.alert(t("camera.locationFailed"));
+          toast.error(t("camera.locationFailed"));
         }
       }
 
@@ -263,7 +265,9 @@ export function MomentComposerScreen() {
         queryClient.getQueryData<moments.GetTodayResponse>(momentKeys.today)?.day,
       );
       if (latestPromptKey !== submittedPromptKey) {
-        Alert.alert(t("camera.promptChangedTitle"), t("camera.promptChangedBody"));
+        toast(t("camera.promptChangedTitle"), {
+          description: t("camera.promptChangedBody"),
+        });
         return;
       }
 
@@ -301,7 +305,7 @@ export function MomentComposerScreen() {
           return;
         }
       }
-      Alert.alert(t("composer.postFailed"), errorMessage(error));
+      toast.error(t("composer.postFailed"), { description: errorMessage(error) });
     } finally {
       controller.current = null;
       posting.current = false;

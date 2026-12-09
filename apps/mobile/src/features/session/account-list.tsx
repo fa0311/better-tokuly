@@ -4,9 +4,11 @@ import { accountKeys } from "@tokuly/core/session";
 import { LogOut, ShieldCheck } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { CodePrompt } from "./code-prompt";
@@ -29,21 +31,23 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
       switchAccount(account.sessionId, code),
     onSuccess: (result, { account }) => setAsking(result === "needsCode" ? account : null),
     onError: (error) => {
-      if (!asking) Alert.alert(errorMessage(error, { namespace: "accounts" }));
+      if (!asking) toast.error(errorMessage(error, { namespace: "accounts" }));
       void queryClient.invalidateQueries({ queryKey: accountKeys.deviceAccounts });
     },
   });
   const remove = useMutation({
     mutationFn: (account: identity.DeviceAccount) => removeParkedAccount(account.sessionId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: accountKeys.deviceAccounts }),
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "accounts" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "accounts" })),
   });
 
   const confirmRemove = (account: identity.DeviceAccount) =>
-    Alert.alert(t("removeConfirm", { handle: account.user?.handle ?? "" }), undefined, [
-      { text: tc("actions.cancel"), style: "cancel" },
-      { text: tc("actions.ok"), style: "destructive", onPress: () => remove.mutate(account) },
-    ]);
+    void confirm({
+      title: t("removeConfirm", { handle: account.user?.handle ?? "" }),
+      confirmLabel: tc("actions.ok"),
+      danger: true,
+      onConfirm: () => remove.mutate(account),
+    });
 
   return (
     <View>

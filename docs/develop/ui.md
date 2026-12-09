@@ -70,6 +70,20 @@ phones, Base UI's Drawer), `Sheet`, `Menu` and `SelectField`; the exceptions are
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls.
 `e2e/overlays.spec.ts` checks each way of closing.
 
+In the app they are the primitives of `apps/mobile/src/components`: `Sheet` (the platform's own bottom
+sheet, which closes by drag, back and a tap outside), `ActionSheet` for a list of choices, and
+`ConfirmDialog` with its `confirm()` for a question asked from a handler. A system alert is not used: it
+looks like no other overlay of the app and cannot hold an icon, a description or a third choice.
+
+## Messages
+
+- **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
+  (what went wrong, in the server's words), on top of the screen, gone by itself or by a swipe. A toast
+  never asks anything; a question is a `ConfirmDialog`.
+- An error that belongs to a field or a screen is shown there (`ErrorNote`), not as a toast.
+
+Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`).
+
 ## Gestures
 
 - **What looks swipeable swipes**: tabs that switch a view, galleries, the shorts feed, stories, sheets.

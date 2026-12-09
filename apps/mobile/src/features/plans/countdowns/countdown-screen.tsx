@@ -6,8 +6,9 @@ import { router } from "expo-router";
 import { Pencil, Pin, PinOff, Repeat, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
@@ -168,14 +169,13 @@ function LoadedCountdown({ countdown }: { countdown: plans.Countdown }) {
                 icon={<Trash2 size={18} color={colors.danger} />}
                 loading={remove.isPending}
                 onPress={() =>
-                  Alert.alert(t("plans:countdown.deleteTitle"), t("plans:countdown.deleteBody"), [
-                    { text: t("common:actions.cancel"), style: "cancel" },
-                    {
-                      text: t("plans:countdown.delete"),
-                      style: "destructive",
-                      onPress: () => remove.mutate(),
-                    },
-                  ])
+                  void confirm({
+                    title: t("plans:countdown.deleteTitle"),
+                    description: t("plans:countdown.deleteBody"),
+                    confirmLabel: t("plans:countdown.delete"),
+                    danger: true,
+                    onConfirm: () => remove.mutate(),
+                  })
                 }
               >
                 {t("plans:countdown.delete")}

@@ -1,6 +1,7 @@
-import { Redirect, Stack, usePathname } from "expo-router";
-import { useEffect } from "react";
+import { Redirect, Stack, useIsFocused, usePathname } from "expo-router";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { ConfirmHost } from "#/components/confirm";
 import { ModalSheetHost } from "#/components/sheet";
 import { routeFor, usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
@@ -34,6 +35,7 @@ export default function AppLayout() {
   return (
     <AccountTheme>
       <SignedIn />
+      <ConfirmHost />
     </AccountTheme>
   );
 }
@@ -59,7 +61,7 @@ function SignedIn() {
           }}
           screenLayout={({ options, children }) =>
             options.presentation && options.presentation !== "card" ? (
-              <ModalSheetHost>{children}</ModalSheetHost>
+              <ModalScreen>{children}</ModalScreen>
             ) : (
               children
             )
@@ -73,4 +75,10 @@ function SignedIn() {
       </BirthdateGate>
     </TooYoungGate>
   );
+}
+
+/** A screen presented as a modal: its sheets, and `confirm()` while it is in front, are drawn in it. */
+function ModalScreen({ children }: { children: ReactNode }) {
+  const focused = useIsFocused();
+  return <ModalSheetHost focused={focused}>{children}</ModalSheetHost>;
 }

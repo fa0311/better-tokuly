@@ -6,11 +6,12 @@ import { router } from "expo-router";
 import { ReceiptText } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, ErrorNote, Page, Row, Section, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useStartPurchase } from "./actions";
@@ -223,7 +224,7 @@ function PurchaseSheet({
   const purchase = usePurchase(purchaseId).data;
   const start = useStartPurchase(
     (started) => setPurchaseId(started.id),
-    (message) => Alert.alert(message),
+    (message) => toast(message),
   );
   const development = provider === DEVELOPMENT_PROVIDER;
   const price = formatMoney(pkg.priceMinor, pkg.currency, i18n.language);

@@ -11,7 +11,8 @@ import {
 import { Clock, Search, TrendingUp, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { confirm } from "#/components/confirm";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -218,10 +219,13 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
   const confirmClear = () => {
     // The account is the one that tapped, even if another is signed in by the time it is confirmed.
     const clear = history.clear();
-    Alert.alert(t("recent.clearTitle"), t("recent.clearBody"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: t("recent.clearConfirm"), style: "destructive", onPress: clear },
-    ]);
+    void confirm({
+      title: t("recent.clearTitle"),
+      description: t("recent.clearBody"),
+      confirmLabel: t("recent.clearConfirm"),
+      danger: true,
+      onConfirm: clear,
+    });
   };
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="pb-12">

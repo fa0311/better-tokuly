@@ -3,9 +3,10 @@ import { plans } from "@tokuly/api";
 import { answerPlan, planKeys, showMyRsvp } from "@tokuly/core/plans";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
@@ -48,7 +49,7 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
       if (!response) return;
       setComment(null);
       if (asked === plans.Rsvp.GOING && response.rsvp === plans.Rsvp.WAITLISTED)
-        Alert.alert(t("rsvp.waitlistedToast"));
+        toast(t("rsvp.waitlistedToast"));
     },
     onError: (error, _rsvp, context) => {
       // Only the answer goes back: whatever else arrived meanwhile stays.

@@ -21,19 +21,13 @@ import { router, useNavigation, usePreventRemove } from "expo-router";
 import { BarChart3, ImagePlus, Smile, Sticker, TriangleAlert, X } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
@@ -135,7 +129,7 @@ function RulesAgreement({ rules }: { rules: notes.GetNoteRulesResponse }) {
               try {
                 await agreeToRules(queryClient, rules.version);
               } catch (error) {
-                Alert.alert(errorMessage(error, { namespace: "notes" }));
+                toast.error(errorMessage(error, { namespace: "notes" }));
               } finally {
                 setBusy(false);
               }
@@ -289,10 +283,10 @@ function Composer({
         draftContent(await stampIdToKeep()),
         draft?.scheduledAt,
       );
-      Alert.alert(t("toast.draftSaved"));
+      toast.success(t("toast.draftSaved"));
       leave();
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "notes" }));
+      toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {
       setBusy(undefined);
     }
@@ -311,24 +305,19 @@ function Composer({
       if (channelId) void refreshChannel(queryClient, channelId);
       leave();
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "notes" }));
+      toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {
       setBusy(undefined);
     }
   };
 
   // Leaving with words not posted: keep them as a draft, throw them away, or go on writing.
+  const [leaving, setLeaving] = useState<{
+    action: Parameters<typeof navigation.dispatch>[0];
+  } | null>(null);
   usePreventRemove(unsaved, ({ data }) => {
     if (done.current) return navigation.dispatch(data.action);
-    Alert.alert(tm("notes.leaveTitle"), undefined, [
-      { text: tm("notes.keepWriting"), style: "cancel" },
-      {
-        text: t("compose.discardDraft"),
-        style: "destructive",
-        onPress: () => navigation.dispatch(data.action),
-      },
-      { text: t("compose.saveDraft"), onPress: () => void keepAsDraft() },
-    ]);
+    setLeaving({ action: data.action });
   });
 
   const edit = (next: string) => {
@@ -488,9 +477,9 @@ function Composer({
             disabled={photos.full}
             onPress={async () => {
               try {
-                if ((await photos.pick()) === "denied") Alert.alert(tm("chat.photoDenied"));
+                if ((await photos.pick()) === "denied") toast.error(tm("chat.photoDenied"));
               } catch (error) {
-                Alert.alert(errorMessage(error, { namespace: "notes" }));
+                toast.error(errorMessage(error, { namespace: "notes" }));
               }
               setTouched(true);
             }}
@@ -575,6 +564,21 @@ function Composer({
           setTouched(true);
         }}
         onClose={() => setPickingStamp(false)}
+      />
+      <ActionSheet
+        visible={leaving !== null}
+        title={tm("notes.leaveTitle")}
+        actions={[
+          {
+            key: "discard",
+            label: t("compose.discardDraft"),
+            destructive: true,
+            onPress: () => leaving && navigation.dispatch(leaving.action),
+          },
+          { key: "draft", label: t("compose.saveDraft"), onPress: () => void keepAsDraft() },
+          { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
+        ]}
+        onClose={() => setLeaving(null)}
       />
       {picking && (
         <AudienceSheet

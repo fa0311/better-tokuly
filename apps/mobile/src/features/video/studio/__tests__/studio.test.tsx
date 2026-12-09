@@ -1,14 +1,14 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, video } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
 import { submitPost } from "#/features/media/posts";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import links from "../../links";
 import { StudioScreen } from "../studio-screen";
@@ -113,9 +113,7 @@ function show(children: ReactNode) {
   );
 }
 
-beforeEach(() => {
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
-});
+beforeEach(() => {});
 afterEach(() => {
   jest.clearAllMocks();
   jest.restoreAllMocks();
@@ -189,9 +187,8 @@ describe("the studio", () => {
     await show(<StudioScreen />);
     await fireEvent.press(await screen.findByTestId("studio-menu-s2"));
     await fireEvent.press(await screen.findByTestId("sheet-delete"));
-    const buttons = jest.mocked(Alert.alert).mock.calls[0]?.[2] ?? [];
     expect(written).toHaveLength(0);
-    await act(async () => buttons.find((button) => button.style === "destructive")?.onPress?.());
+    await answerNextConfirm(true);
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]).toMatchObject({ name: "delete", request: { videoId: "v2" } });
   });
@@ -203,7 +200,7 @@ describe("the studio", () => {
     await fireEvent.press(await screen.findByTestId("sheet-publish"));
     await fireEvent.press(await screen.findByTestId("sheet-public"));
     await waitFor(() => expect(written).toHaveLength(1));
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });
 
@@ -252,7 +249,7 @@ describe("the upload screen", () => {
     jest.mocked(pickFromLibrary).mockResolvedValue({ media: [{ ...picked, duration: 4 * 3600 }] });
     await show(<UploadScreen />);
     await fireEvent.press(await screen.findByTestId("upload-pick"));
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    await waitFor(() => expect(said).toHaveBeenCalled());
     expect(screen.queryByTestId("upload-file")).toBeNull();
   });
 });

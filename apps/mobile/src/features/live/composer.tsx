@@ -11,7 +11,8 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { chatClient } from "./data";
@@ -102,7 +103,7 @@ export function ChatComposer({
     } catch (error) {
       // The server's clock decides: wait the whole interval again.
       if (errorReason(error) === "SLOW_MODE") setSentAt(Date.now());
-      Alert.alert(errorMessage(error, { namespace: "live" }));
+      toast.error(errorMessage(error, { namespace: "live" }));
     } finally {
       inFlight.current = false;
       setSending(false);

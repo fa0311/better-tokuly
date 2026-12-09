@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Alert, AppState, Linking } from "react-native";
+import { AppState, Linking } from "react-native";
+import { confirm } from "#/components/confirm";
 import i18n from "#/lib/i18n";
 import {
   askPushPermission,
@@ -33,26 +34,16 @@ export async function askForReminders(idleSeconds: number): Promise<PushPermissi
     // A phone that cannot note the answer would be asked at every start: the timer starts without asking.
     return permission;
   }
-  return new Promise((resolve) => {
-    Alert.alert(
-      i18n.t("mobile:school.reminderAsk.title"),
-      i18n.t("mobile:school.reminderAsk.body", { minutes: Math.round(idleSeconds / 60) }),
-      [
-        {
-          text: i18n.t("mobile:school.reminderAsk.later"),
-          style: "cancel",
-          onPress: () => resolve("undetermined"),
-        },
-        {
-          text: i18n.t("mobile:school.reminderAsk.allow"),
-          onPress: () => {
-            askPushPermission().then(resolve, () => resolve("denied"));
-          },
-        },
-      ],
-      { cancelable: false },
-    );
+  const yes = await confirm({
+    title: i18n.t("mobile:school.reminderAsk.title"),
+    description: i18n.t("mobile:school.reminderAsk.body", {
+      minutes: Math.round(idleSeconds / 60),
+    }),
+    confirmLabel: i18n.t("mobile:school.reminderAsk.allow"),
+    cancelLabel: i18n.t("mobile:school.reminderAsk.later"),
   });
+  if (!yes) return "undetermined";
+  return askPushPermission().catch(() => "denied" as const);
 }
 
 /** The permission as it is now: read again whenever the app comes back (it may have been changed in the settings). */

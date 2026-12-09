@@ -4,8 +4,9 @@ import * as WebBrowser from "expo-web-browser";
 import { CircleCheck, CircleX, Clock3, FlaskConical, Hourglass } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, AppState, Text, View } from "react-native";
+import { AppState, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { toast } from "#/components/toast";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { usePurchaseActions } from "./actions";
 import { coinText } from "./parts";
@@ -95,8 +96,8 @@ export function PurchaseProgress({
   const pending = step === "redirect" || step === "waiting";
   const { confirm, cancel, check } = usePurchaseActions(
     purchase.id,
-    () => Alert.alert(t("purchase.toast.stillPending")),
-    (message) => Alert.alert(message),
+    () => toast(t("purchase.toast.stillPending")),
+    (message) => toast(message),
   );
 
   // Coming back to the app (or from the provider's page): ask whether the payment arrived.

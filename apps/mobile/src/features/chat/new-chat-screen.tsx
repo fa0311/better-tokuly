@@ -7,11 +7,12 @@ import { router } from "expo-router";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { nameOf, UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -65,7 +66,7 @@ export function NewChatScreen() {
         if (conversation) open(queryClient, conversation);
       }
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "chat" }));
+      toast.error(errorMessage(error, { namespace: "chat" }));
     } finally {
       setBusy(false);
     }

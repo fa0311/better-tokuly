@@ -4,10 +4,11 @@ import { router } from "expo-router";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useSubjects } from "./data";
@@ -40,7 +41,7 @@ function SubjectForm({ color: offered }: { color: string }) {
       refreshSchool(queryClient, "subjects");
       router.back();
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   return (
     <Page testID="subject-form">

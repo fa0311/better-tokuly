@@ -4,10 +4,10 @@ import { create, plans } from "@tokuly/api";
 import { combine } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CountdownList } from "../countdowns/countdown-list";
 import { CountdownScreen } from "../countdowns/countdown-screen";
@@ -132,7 +132,6 @@ describe("countdowns", () => {
 
   it("pins my countdown to the profile, and deletes it after asking", async () => {
     const { sent } = server();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     await show(<CountdownScreen countdownId="cd-1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("countdown-pin")));
     expect(sent[0]).toEqual({
@@ -141,8 +140,7 @@ describe("countdowns", () => {
     });
 
     await act(() => fireEvent.press(screen.getByTestId("countdown-delete")));
-    const buttons = alert.mock.calls.at(-1)?.[2] as { style?: string; onPress?(): void }[];
-    await act(() => buttons.find((button) => button.style === "destructive")?.onPress?.());
+    await answerNextConfirm(true);
     expect(sent.at(-1)).toEqual({ method: "deleteCountdown", request: { countdownId: "cd-1" } });
     expect(router.back).toHaveBeenCalled();
   });
@@ -156,7 +154,6 @@ describe("countdowns", () => {
 
   it("leaves the screen alone when the deletion's account was switched away", async () => {
     const { sent, service } = server();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     service.deleteCountdown = async (request: unknown) => {
       sent.push({ method: "deleteCountdown", request });
       signIn("another-account");
@@ -164,8 +161,7 @@ describe("countdowns", () => {
     };
     await show(<CountdownScreen countdownId="cd-1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("countdown-delete")));
-    const buttons = alert.mock.calls.at(-1)?.[2] as { style?: string; onPress?(): void }[];
-    await act(() => buttons.find((button) => button.style === "destructive")?.onPress?.());
+    await answerNextConfirm(true);
     expect(sent).toHaveLength(1);
     expect(router.back).not.toHaveBeenCalled();
   });

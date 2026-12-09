@@ -8,10 +8,11 @@ import { router } from "expo-router";
 import { Camera, Check, Images, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { friendClient } from "#/features/friends/data";
 import { CameraScreen } from "#/features/media/camera-screen";
 import { recordingLimit, useRecordingLimits } from "#/features/media/limits";
@@ -86,10 +87,10 @@ export function StoryComposerScreen() {
         limit: MAX_ITEMS - items.length,
       });
       if (!result) return;
-      if ("denied" in result) return Alert.alert(tm("chat.photoDenied"));
+      if ("denied" in result) return toast.error(tm("chat.photoDenied"));
       await add(result.media);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "stories" }));
+      toast.error(errorMessage(error, { namespace: "stories" }));
     }
   };
 
@@ -110,7 +111,7 @@ export function StoryComposerScreen() {
       );
       router.back();
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "stories" }));
+      toast.error(errorMessage(error, { namespace: "stories" }));
     } finally {
       setBusy(false);
     }

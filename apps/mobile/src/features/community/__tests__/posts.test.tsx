@@ -3,12 +3,13 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { common, community, create } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert, Pressable } from "react-native";
+import { Pressable } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
 import { uploadFile } from "#/features/media/upload";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ComposeThreadScreen } from "../compose-screen";
 import { ThreadScreen } from "../thread-screen";
@@ -115,7 +116,6 @@ async function show(children: ReactNode) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 
 describe("a new thread", () => {
@@ -211,6 +211,6 @@ describe("a reply", () => {
     await fireEvent.press(await screen.findByTestId("reply-add-stamp"));
     await fireEvent.press(screen.getByTestId("stamp-pick"));
     await waitFor(() => expect(written).toHaveLength(1));
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });

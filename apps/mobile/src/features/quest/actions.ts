@@ -5,7 +5,8 @@ import { badgesChanged, questKeys, showClaim, showReroll } from "@tokuly/core/qu
 import { walletKeys } from "@tokuly/core/wallet";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
+import { confirm } from "#/components/confirm";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount } from "./data";
 
@@ -34,15 +35,17 @@ export function useClaim() {
       if (!response.granted) return;
       const coins = (response.reward?.coins ?? 0) + (response.bonus?.coins ?? 0);
       const xp = (response.reward?.xp ?? 0) + (response.bonus?.xp ?? 0);
-      Alert.alert(
-        t("celebrate.claim.eyebrow"),
-        [t("missions.claimed", { coins, xp }), response.bonus ? t("celebrate.claim.bonus") : ""]
+      toast.success(t("celebrate.claim.eyebrow"), {
+        description: [
+          t("missions.claimed", { coins, xp }),
+          response.bonus ? t("celebrate.claim.bonus") : "",
+        ]
           .filter(Boolean)
           .join("\n"),
-      );
+      });
     },
     onError: (error) => {
-      Alert.alert(errorMessage(error, NS));
+      toast.error(errorMessage(error, NS));
       // The claim may have gone through with only its answer lost (the app
       // went to the background, the connection dropped): whatever it changed
       // is read again from the server.
@@ -77,22 +80,21 @@ export function useReroll() {
       ),
     onSuccess: (response) => response && showReroll(queryClient, response),
     onError: (error) => {
-      Alert.alert(errorMessage(error, NS));
+      toast.error(errorMessage(error, NS));
       void queryClient.invalidateQueries({ queryKey: questKeys.missions });
     },
     onSettled: (_answer, _error, mission) => sending.done(mission),
   });
   return {
     ask: (mission: quest.Mission) =>
-      Alert.alert(t("missions.rerollConfirm.title"), t("missions.rerollConfirm.body"), [
-        { text: t("common:actions.cancel"), style: "cancel" },
-        {
-          text: t("missions.rerollConfirm.action"),
-          onPress: () => {
-            if (sending.start(mission)) reroll.mutate(mission);
-          },
+      void confirm({
+        title: t("missions.rerollConfirm.title"),
+        description: t("missions.rerollConfirm.body"),
+        confirmLabel: t("missions.rerollConfirm.action"),
+        onConfirm: () => {
+          if (sending.start(mission)) reroll.mutate(mission);
         },
-      ]),
+      }),
     rerolling: reroll.isPending ? reroll.variables?.id : undefined,
   };
 }
@@ -104,7 +106,7 @@ export function useBadgeChoices() {
     badgesChanged(queryClient);
     void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
   };
-  const onError = (error: unknown) => Alert.alert(errorMessage(error, NS));
+  const onError = (error: unknown) => toast.error(errorMessage(error, NS));
   const showcase = useMutation({
     mutationFn: (keys: string[]) =>
       asAccount((account) =>

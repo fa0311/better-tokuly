@@ -6,11 +6,13 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, Linking, Platform, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { UserFace } from "#/components/identity";
 import { Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { fromPicker } from "#/features/media/pick";
 import {
   type Account,
@@ -73,10 +75,11 @@ function ProfileImages({ me }: { me: identity.Me }) {
       if (!remove) {
         const permission = await fromPicker(ImagePicker.requestMediaLibraryPermissionsAsync);
         if (!permission.granted) {
-          Alert.alert(t("mobile:chat.photoDenied"), undefined, [
-            { text: t("common:actions.cancel"), style: "cancel" },
-            { text: t("mobile:sharing.openSettings"), onPress: () => void Linking.openSettings() },
-          ]);
+          void confirm({
+            title: t("mobile:chat.photoDenied"),
+            confirmLabel: t("mobile:sharing.openSettings"),
+            onConfirm: () => void Linking.openSettings(),
+          });
           return null;
         }
         const picked = await fromPicker(() =>
@@ -114,27 +117,22 @@ function ProfileImages({ me }: { me: identity.Me }) {
     onSuccess: (done) => {
       if (!done) return;
       void query.invalidateQueries({ queryKey: profileKeys.profiles });
-      Alert.alert(done);
+      toast.success(done);
     },
     onError: (error) => {
       // Picked as an account that has been switched away from: nothing to say to the next one.
       if (error instanceof AccountChanged) return;
-      Alert.alert(errorMessage(error, { namespace: "settings" }));
+      toast.error(errorMessage(error, { namespace: "settings" }));
     },
   });
   const confirmRemove = (slot: Slot) =>
-    Alert.alert(
-      t(`settings:profile.${slot}.removeTitle`),
-      t(`settings:profile.${slot}.removeBody`),
-      [
-        { text: t("common:actions.cancel"), style: "cancel" },
-        {
-          text: t("settings:profile.removeConfirm"),
-          style: "destructive",
-          onPress: () => change.mutate({ slot, remove: true }),
-        },
-      ],
-    );
+    void confirm({
+      title: t(`settings:profile.${slot}.removeTitle`),
+      description: t(`settings:profile.${slot}.removeBody`),
+      confirmLabel: t("settings:profile.removeConfirm"),
+      danger: true,
+      onConfirm: () => change.mutate({ slot, remove: true }),
+    });
   const banner = me.banner?.url;
   return (
     <View className="overflow-hidden rounded-card bg-surface">
@@ -307,13 +305,13 @@ function ProfileForm({ me }: { me: identity.Me }) {
       setSchoolDraft(null);
       setFieldError(null);
       void query.invalidateQueries({ queryKey: profileKeys.profiles });
-      Alert.alert(t("settings:profile.saved"));
+      toast.success(t("settings:profile.saved"));
     },
     onError: (error) => {
       const field = FIELD_OF_REASON[errorReason(error) ?? ""];
       const message = errorMessage(error, { namespace: "settings" });
       if (field) setFieldError({ field, message });
-      else Alert.alert(message);
+      else toast(message);
     },
   });
   const errorFor = (field: string) =>

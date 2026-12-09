@@ -3,10 +3,11 @@ import type { stamp } from "@tokuly/api";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { NS, setInstalled, usePack } from "./data";
@@ -103,9 +104,9 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
     setBusy(true);
     try {
       if (await setInstalled(queryClient, pack.id, installed))
-        Alert.alert(installed ? t("toast.installed") : t("toast.uninstalled"));
+        toast(installed ? t("toast.installed") : t("toast.uninstalled"));
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     } finally {
       setBusy(false);
     }

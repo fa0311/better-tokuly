@@ -5,11 +5,12 @@ import { addDays, refreshSchool } from "@tokuly/core/school";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, assignmentClient, NS, useAccountNow } from "./data";
@@ -47,7 +48,7 @@ export function NewAssignmentScreen() {
       refreshSchool(queryClient, "assignments");
       router.back();
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   return (
     <Page testID="new-assignment">

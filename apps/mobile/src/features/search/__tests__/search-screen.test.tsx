@@ -2,9 +2,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, search } from "@tokuly/api";
 import { router } from "expo-router";
-import { Alert, type AlertButton } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { SearchScreen, type SearchStart } from "../search-screen";
 
@@ -92,15 +92,12 @@ describe("SearchScreen", () => {
 
   it("clears the history of the account that tapped, even if another is signed in by the confirmation", async () => {
     const tapped = server();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await show();
     await fireEvent.press(await screen.findByTestId("search-history-clear"));
     const other = server();
-    const buttons = alert.mock.calls[0]?.[2] as AlertButton[];
-    buttons.find((button) => button.style === "destructive")?.onPress?.();
+    await answerNextConfirm(true);
     await waitFor(() => expect(tapped.history.cleared).toBe(true));
     expect(other.history.cleared).toBe(false);
-    alert.mockRestore();
   });
 
   it("remembers what was typed, opens people and searches a tag", async () => {

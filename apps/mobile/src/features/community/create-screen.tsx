@@ -18,11 +18,12 @@ import { router } from "expo-router";
 import { ImagePlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Image, Pressable, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceRow, SwitchRow } from "#/components/form-rows";
 import { Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { fromPicker } from "#/features/media/pick";
 import { AVATAR_FRAME, fitToFrame } from "#/features/settings/profile-image";
 import { errorMessage } from "#/lib/errors";
@@ -87,7 +88,7 @@ export function CreateCommunityScreen() {
       );
       update({ icon: { assetId: asset.id, preview: file.uri } });
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     } finally {
       setUploading(false);
     }
@@ -116,7 +117,7 @@ export function CreateCommunityScreen() {
       const reason = errorReason(error);
       const field = reason ? FIELD_OF_REASON[reason as keyof typeof FIELD_OF_REASON] : undefined;
       if (field && reason) setRefused({ [field]: reason });
-      else Alert.alert(errorMessage(error, { namespace: NS }));
+      else toast.error(errorMessage(error, { namespace: NS }));
     },
   });
   const ready =

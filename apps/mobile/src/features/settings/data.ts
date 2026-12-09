@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type Api, create, identity, social } from "@tokuly/api";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -106,7 +106,7 @@ export function changePrivacy(query: QueryClient, patch: Partial<identity.Privac
     } catch (error) {
       unsaved -= 1;
       if (!isActive(account)) return;
-      Alert.alert(errorMessage(error, { namespace: "settings" }));
+      toast.error(errorMessage(error, { namespace: "settings" }));
       await query.invalidateQueries({ queryKey: settingsKeys.settings });
     }
   });

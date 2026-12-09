@@ -8,7 +8,7 @@ import {
   planKeys,
   planQueries,
 } from "@tokuly/core/plans";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -155,7 +155,7 @@ export function useSetFree() {
         )
       ).status,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: planKeys.free }),
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "plans" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });
 }
 
@@ -166,7 +166,7 @@ export function useEndFree() {
     mutationFn: () =>
       answerFreeStatus(queryClient, freeClient().clearFreeStatus({}), () => undefined),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: planKeys.free }),
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "plans" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });
 }
 
@@ -191,7 +191,7 @@ export function useAnswerFree() {
     },
     onError: (error, status, context) => {
       if (status.user) mark(status.user.id, context?.before ?? false);
-      Alert.alert(errorMessage(error, { namespace: "plans" }));
+      toast.error(errorMessage(error, { namespace: "plans" }));
       // A status that is gone should leave the strip.
       void queryClient.invalidateQueries({ queryKey: planKeys.freeFriends });
     },

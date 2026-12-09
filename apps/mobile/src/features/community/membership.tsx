@@ -5,11 +5,13 @@ import { router } from "expo-router";
 import { Bell, Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -25,7 +27,7 @@ const LEVELS = [
 ] as const;
 
 /** Shows a refusal of the server in the app's language. */
-const complain = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
 /**
  * What the caller can do about their membership, by their standing: join
@@ -61,7 +63,7 @@ export function MembershipButton({ community: c }: { community: community.Commun
       ({ status: now, community: joined }) => {
         if (joined) storeCommunity(queryClient, joined);
         setAsking(false);
-        Alert.alert(now === S.MEMBER ? t("join.welcome") : t("join.requested"));
+        toast(now === S.MEMBER ? t("join.welcome") : t("join.requested"));
       },
     );
 
@@ -69,20 +71,17 @@ export function MembershipButton({ community: c }: { community: community.Commun
     run(() => communityClient().updateMembership({ communityId: c.id, notificationLevel: level }));
 
   const leave = () =>
-    Alert.alert(
-      t("leave.title", { name: c.name }),
-      c.visibility === community.CommunityVisibility.PUBLIC
-        ? t("leave.body")
-        : t("leave.bodyClosed"),
-      [
-        { text: t("cancel"), style: "cancel" },
-        {
-          text: t("leave.action"),
-          style: "destructive",
-          onPress: () => void run(() => communityClient().leaveCommunity({ communityId: c.id })),
-        },
-      ],
-    );
+    void confirm({
+      title: t("leave.title", { name: c.name }),
+      description:
+        c.visibility === community.CommunityVisibility.PUBLIC
+          ? t("leave.body")
+          : t("leave.bodyClosed"),
+      confirmLabel: t("leave.action"),
+      cancelLabel: t("cancel"),
+      danger: true,
+      onConfirm: () => void run(() => communityClient().leaveCommunity({ communityId: c.id })),
+    });
 
   if (status === S.BANNED) {
     const until = c.viewer?.banExpiresAt;

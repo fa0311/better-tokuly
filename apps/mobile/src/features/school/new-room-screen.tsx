@@ -4,10 +4,11 @@ import { createRoomRequest, newRoomForm, refreshSchool, roomFormValid } from "@t
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text } from "react-native";
+import { Text } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
 import { Page, Row, Section } from "#/components/page";
+import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, NS, roomClient } from "./data";
@@ -44,7 +45,7 @@ export function NewRoomScreen() {
       if (response.room) router.replace(`/school/room?roomId=${response.room.id}`);
       else router.back();
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 
   return (

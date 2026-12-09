@@ -15,13 +15,15 @@ import { router, useLocalSearchParams } from "expo-router";
 import { MoreHorizontal } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -105,37 +107,35 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
   }, [listedAt, queryClient]);
 
   const close = () =>
-    Alert.alert(t("prompts.page.confirmClose.title"), t("prompts.page.confirmClose.body"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      {
-        text: t("prompts.page.confirmClose.confirm"),
-        onPress: () =>
-          void asAccount(() => promptClient().closePrompt({ promptId: prompt.id }))
-            .then((answer) => {
-              if (!answer) return;
-              refreshPrompt(queryClient, prompt.id);
-              Alert.alert(t("prompts.page.closedToast"));
-            })
-            .catch(showAskError),
-      },
-    ]);
+    void confirm({
+      title: t("prompts.page.confirmClose.title"),
+      description: t("prompts.page.confirmClose.body"),
+      confirmLabel: t("prompts.page.confirmClose.confirm"),
+      onConfirm: () =>
+        void asAccount(() => promptClient().closePrompt({ promptId: prompt.id }))
+          .then((answer) => {
+            if (!answer) return;
+            refreshPrompt(queryClient, prompt.id);
+            toast(t("prompts.page.closedToast"));
+          })
+          .catch(showAskError),
+    });
   const remove = () =>
-    Alert.alert(t("prompts.page.confirmDelete.title"), t("prompts.page.confirmDelete.body"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      {
-        text: t("prompts.page.confirmDelete.confirm"),
-        style: "destructive",
-        onPress: () =>
-          void asAccount(() => promptClient().deletePrompt({ promptId: prompt.id }))
-            .then((answer) => {
-              if (!answer) return;
-              queryClient.removeQueries({ queryKey: askKeys.prompt(prompt.id) });
-              void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
-              router.back();
-            })
-            .catch(showAskError),
-      },
-    ]);
+    void confirm({
+      title: t("prompts.page.confirmDelete.title"),
+      description: t("prompts.page.confirmDelete.body"),
+      confirmLabel: t("prompts.page.confirmDelete.confirm"),
+      danger: true,
+      onConfirm: () =>
+        void asAccount(() => promptClient().deletePrompt({ promptId: prompt.id }))
+          .then((answer) => {
+            if (!answer) return;
+            queryClient.removeQueries({ queryKey: askKeys.prompt(prompt.id) });
+            void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
+            router.back();
+          })
+          .catch(showAskError),
+    });
   const emptyKey =
     tab === "received" ? "emptyReceived" : tab === "published" ? "emptyPublished" : "emptyHeld";
 
@@ -245,30 +245,29 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
     onSuccess: (answer) => answer && refresh(),
     onError: showAskError,
   });
-  const confirm = (
+  const askFirst = (
     title: string,
     body: string,
     label: string,
     run: () => Promise<unknown>,
     done: string,
   ) =>
-    Alert.alert(title, body, [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      {
-        text: label,
-        style: "destructive",
-        onPress: () =>
-          void asAccount(run)
-            .then((answer) => {
-              if (answer === undefined) return;
-              refresh();
-              Alert.alert(done);
-            })
-            .catch(showAskError),
-      },
-    ]);
+    void confirm({
+      title: title,
+      description: body,
+      confirmLabel: label,
+      danger: true,
+      onConfirm: () =>
+        void asAccount(run)
+          .then((answer) => {
+            if (answer === undefined) return;
+            refresh();
+            toast.success(done);
+          })
+          .catch(showAskError),
+    });
   const block = () =>
-    confirm(
+    askFirst(
       t("inbox.confirmBlock.title"),
       t("inbox.confirmBlock.body"),
       t("inbox.confirmBlock.confirm"),
@@ -280,7 +279,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
       t("inbox.toast.blocked"),
     );
   const remove = () =>
-    confirm(
+    askFirst(
       t("prompts.page.confirmDeleteResponse.title"),
       t("prompts.page.confirmDeleteResponse.body"),
       t("prompts.page.confirmDeleteResponse.confirm"),
@@ -497,7 +496,7 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
       ),
     onSuccess: (answer) => {
       if (!answer) return;
-      Alert.alert(t("prompts.page.responded"));
+      toast.success(t("prompts.page.responded"));
       refreshPrompt(queryClient, prompt.id);
     },
     onError: showAskError,

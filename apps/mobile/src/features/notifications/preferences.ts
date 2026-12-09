@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { type Api, create, notify } from "@tokuly/api";
 import { notifyKeys } from "@tokuly/core/notifications";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -96,7 +96,7 @@ function change(
     } catch (error) {
       unsaved -= 1;
       if (!isActive(account)) return false;
-      Alert.alert(errorMessage(error, { namespace: "notifications" }));
+      toast.error(errorMessage(error, { namespace: "notifications" }));
       await query.invalidateQueries({ queryKey: notifyKeys.preferences });
       return false;
     }

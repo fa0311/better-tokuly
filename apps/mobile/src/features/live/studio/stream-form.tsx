@@ -13,12 +13,13 @@ import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { type Choice, ChoiceRow, SwitchRow } from "#/components/form-rows";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
@@ -143,10 +144,10 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
       );
       if (!made?.stream?.summary) return;
       storeStream(queryClient, made.stream);
-      Alert.alert(t("form.created"));
+      toast.success(t("form.created"));
       router.replace(`/live/studio/${made.stream.summary.shortId}` as never);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "live" }));
+      toast.error(errorMessage(error, { namespace: "live" }));
     } finally {
       setBusy(false);
     }

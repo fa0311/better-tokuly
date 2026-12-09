@@ -5,10 +5,10 @@ import { historyKeys } from "@tokuly/core/history";
 import { placeKeys } from "@tokuly/core/places";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert, type AlertButton } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { answerConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CheckInScreen } from "../check-in-screen";
 import { PlaceScreen } from "../place-screen";
@@ -133,14 +133,12 @@ function show(children: ReactNode, cache = newCache()) {
 }
 
 beforeEach(() => {
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
   mockIsFocused.mockReturnValue(true);
 });
 
 /** Presses the destructive button of the newest confirmation. */
-function confirm(call = jest.mocked(Alert.alert).mock.calls.length - 1) {
-  const buttons = jest.mocked(Alert.alert).mock.calls[call]?.[2] as AlertButton[];
-  buttons.find((button) => button.style === "destructive")?.onPress?.();
+function confirm(which?: number) {
+  answerConfirm(true, which);
 }
 afterEach(() => {
   waiting.length = 0;
@@ -246,11 +244,12 @@ describe("a place", () => {
     await fireEvent.press(await screen.findByTestId("place-delete"));
     await fireEvent.press(screen.getByTestId("place-delete"));
     confirm(0);
-    confirm(1);
+    confirm(0);
     await waitFor(() => expect(written).toHaveLength(1));
     await answerWrites();
     await fireEvent.press(screen.getByTestId("place-delete"));
-    expect(Alert.alert).toHaveBeenCalledTimes(2);
+    // The third press asks nothing: the place is gone.
+    expect(pendingConfirms()).toEqual([]);
     expect(written.map((entry) => entry.name)).toEqual(["delete"]);
   });
 
@@ -340,7 +339,7 @@ describe("a place write answered after an account switch", () => {
     await fireEvent.press(await screen.findByTestId("check-in-submit"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(router.back).not.toHaveBeenCalled();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("does not mark the place saved for the next account", async () => {

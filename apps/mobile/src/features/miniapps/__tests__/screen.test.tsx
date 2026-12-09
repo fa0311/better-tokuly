@@ -5,11 +5,12 @@ import { chat, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { HAND_OVER_TIMEOUT_MS } from "@tokuly/core/miniapps";
 import { type Call, PROTOCOL } from "@tokuly/miniapp/protocol";
-import { Alert, Platform } from "react-native";
+import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { MiniAppScreen } from "../screen";
 
@@ -449,7 +450,6 @@ describe("MiniAppScreen", () => {
   });
 
   it("lets the sheet go when its yes never arrives: the grant has a time limit", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     const limits: (number | undefined)[] = [];
     signIn({
       overrides: () => ({
@@ -464,17 +464,15 @@ describe("MiniAppScreen", () => {
     await ask("1", { method: "getProfile" });
     await screen.findByTestId("mini-app-consent");
     await pressArmed("mini-app-allow");
-    await waitFor(() => expect(alert).toHaveBeenCalled());
+    await waitFor(() => expect(said).toHaveBeenCalled());
     expect(limits).toEqual([HAND_OVER_TIMEOUT_MS]);
     // Not stuck: "not now" works again, and the mini app hears it.
     await waitFor(() => expect(screen.getByTestId("mini-app-deny")).toBeEnabled());
     await act(() => fireEvent.press(screen.getByTestId("sheet-outside")));
     await waitFor(() => expect(answerTo("1")?.error?.code).toBe("CONSENT_DENIED"));
-    alert.mockRestore();
   });
 
   it("sends a card again under the same message ID after a lost answer: it posts once", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     let tries = 0;
     const sent = signIn({
       granted: ["profile", "friends"],
@@ -493,13 +491,12 @@ describe("MiniAppScreen", () => {
     await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
     await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしています。");
     await pressArmed("mini-app-send");
-    await waitFor(() => expect(alert).toHaveBeenCalled());
+    await waitFor(() => expect(said).toHaveBeenCalled());
     expect(answerTo("1")).toBeUndefined();
     await act(() => fireEvent.press(screen.getByTestId("mini-app-send")));
     await waitFor(() => expect(answerTo("1")).toMatchObject({ ok: true }));
     const ids = sent.map(({ request }) => (request as { clientId: string }).clientId);
     expect(ids).toEqual([ids[0], ids[0]]);
-    alert.mockRestore();
   });
 
   it("shares nothing when it was not opened from a conversation", async () => {

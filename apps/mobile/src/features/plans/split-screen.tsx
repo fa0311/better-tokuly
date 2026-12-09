@@ -5,8 +5,9 @@ import { canEditExpense, canWork, formatMoney, myNet, planKeys } from "@tokuly/c
 import { ArrowRight, ChevronDown, ChevronUp, HandCoins, Plus, Undo2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
@@ -84,33 +85,26 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
   });
 
   const confirmReceived = (transfer: plans.Transfer, currency: string) =>
-    Alert.alert(
-      t("plans:split.receivedTitle"),
-      t("plans:split.receivedBody", {
+    void confirm({
+      title: t("plans:split.receivedTitle"),
+      description: t("plans:split.receivedBody", {
         name: name(transfer.fromUserId),
         amount: money(transfer.amount, currency),
       }),
-      [
-        { text: t("common:actions.cancel"), style: "cancel" },
-        { text: t("plans:split.received"), onPress: () => settle.mutate({ transfer, currency }) },
-      ],
-    );
+      confirmLabel: t("plans:split.received"),
+      onConfirm: () => settle.mutate({ transfer, currency }),
+    });
   const confirmUndo = (settlement: plans.Settlement) =>
-    Alert.alert(
-      t("plans:split.undoTitle"),
-      t("plans:split.undoBody", {
+    void confirm({
+      title: t("plans:split.undoTitle"),
+      description: t("plans:split.undoBody", {
         name: name(settlement.fromUserId),
         amount: money(settlement.amount, settlement.currency),
       }),
-      [
-        { text: t("common:actions.cancel"), style: "cancel" },
-        {
-          text: t("plans:split.undo"),
-          style: "destructive",
-          onPress: () => undo.mutate(settlement),
-        },
-      ],
-    );
+      confirmLabel: t("plans:split.undo"),
+      danger: true,
+      onConfirm: () => undo.mutate(settlement),
+    });
 
   const splits = split.data?.splits ?? [];
   const settlements = split.data?.settlements ?? [];

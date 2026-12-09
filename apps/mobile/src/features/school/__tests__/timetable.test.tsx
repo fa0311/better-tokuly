@@ -4,10 +4,10 @@ import { Code, ConnectError, create, fromDate, school } from "@tokuly/api";
 import { weekdayOf } from "@tokuly/core/school";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ChangeSheet } from "../change-sheet";
 import { FriendScreen } from "../friend-screen";
@@ -336,18 +336,15 @@ describe("friends' timetables", () => {
     });
     const written = timetableOf({ entries: [saved] });
     mockParams = { userId: "u-aoi" };
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await show(<FriendScreen />);
     expect(await screen.findByLabelText(/1限 数学/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("school-friend-copy"));
     expect(written).toEqual([]);
-    const buttons = alert.mock.calls.at(-1)?.[2] as { text: string; onPress?(): void }[];
-    buttons.find((button) => button.text === "コピーする")?.onPress?.();
+    await answerNextConfirm(true);
     await waitFor(() =>
       expect(written.at(-1)).toEqual({ name: "copy", request: { userId: "u-aoi", termId: "t1" } }),
     );
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/school/timetable"));
-    alert.mockRestore();
   });
 
   it("says when the list could not be read, and reads it again", async () => {

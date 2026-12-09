@@ -21,13 +21,41 @@ export const SheetHost = PortalHost;
 
 const ModalHostName = createContext<string | undefined>(undefined);
 
+/** The modal screens' hosts, the one presented last at the end. */
+const modalHosts: string[] = [];
+
+/**
+ * The host of the modal screen on top (undefined: `SheetHost`), for a sheet opened from outside
+ * any screen's tree (`confirm()`), which must still show over the modal it was asked from.
+ */
+export function currentSheetHost(): string | undefined {
+  return modalHosts.at(-1);
+}
+
+/** Draws the sheets inside it at the host given (`currentSheetHost()`). */
+export const SheetHostScope = ModalHostName.Provider;
+
 /**
  * Where the sheets of a screen presented as a modal are drawn: inside it. iOS
  * presents a sheet from the view controller it is drawn in, and one drawn at
  * `SheetHost`, under the modal, takes the modal down to show itself (#1191).
  */
-export function ModalSheetHost({ children }: { children: ReactNode }) {
+export function ModalSheetHost({
+  children,
+  focused = true,
+}: {
+  children: ReactNode;
+  /** The modal is the screen in front: `confirm()` asks over it (a screen pushed over it takes them). */
+  focused?: boolean;
+}) {
   const name = `modal${useId()}`;
+  useEffect(() => {
+    if (!focused) return;
+    modalHosts.push(name);
+    return () => {
+      modalHosts.splice(modalHosts.lastIndexOf(name), 1);
+    };
+  }, [name, focused]);
   return (
     <ModalHostName.Provider value={name}>
       {children}

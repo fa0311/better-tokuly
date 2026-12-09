@@ -3,10 +3,10 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { create, emoji } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import * as ImagePicker from "expo-image-picker";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { syncCatalog, useCatalogStore } from "#/features/emoji/catalog";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { Composer } from "../composer";
 
@@ -92,10 +92,9 @@ describe("Composer", () => {
     ["library", ImagePicker.launchImageLibraryAsync],
   ] as const)("says the %s could not open the photo", async (source, launch) => {
     jest.mocked(launch).mockRejectedValueOnce(new Error("no camera available"));
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await openComposer();
     await fireEvent.press(screen.getByTestId("composer-photo"));
     await fireEvent.press(screen.getByTestId(`sheet-${source}`));
-    expect(alert).toHaveBeenCalledWith("ファイルを読み込めなかったよ。もう一度えらんでね");
+    expect(said).toHaveBeenCalledWith("ファイルを読み込めなかったよ。もう一度えらんでね");
   });
 });

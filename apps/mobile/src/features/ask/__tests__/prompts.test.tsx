@@ -4,7 +4,6 @@ import { ask, create, fromDate } from "@tokuly/api";
 import { askKeys } from "@tokuly/core/ask";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -102,8 +101,6 @@ function show(children: ReactNode, queryClient = testQueryClient()) {
     </SafeAreaProvider>,
   );
 }
-
-beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
 afterEach(() => {
   jest.clearAllMocks();
   jest.restoreAllMocks();

@@ -5,10 +5,11 @@ import { create, fromDate, plans } from "@tokuly/api";
 import { addDays, combine, planStartRange, todayYmd } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert, Linking, Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PlanNewScreen } from "../plan-new-screen";
 import { PlanScreen } from "../plan-screen";
@@ -171,13 +172,11 @@ describe("PlanScreen", () => {
   it("returns to the plans list after leaving a plan opened without navigation history", async () => {
     const { sent } = signIn();
     jest.mocked(router.canGoBack).mockReturnValue(false);
-    jest.spyOn(Alert, "alert").mockImplementation((_title, _message, buttons) => {
-      buttons?.find((button) => button.style === "destructive")?.onPress?.();
-    });
 
     await show(<PlanScreen planId="p1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("plan-menu")));
     await act(() => fireEvent.press(screen.getByTestId("sheet-leave")));
+    await answerNextConfirm(true);
 
     expect(await screen.findByTestId("plan-screen")).toBeOnTheScreen();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/plans"));
@@ -193,14 +192,13 @@ describe("PlanScreen", () => {
     service.inviteToPlan = async () => {
       throw new Error("network failed");
     };
-    jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
 
     await show(<PlanScreen planId="p1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("plan-invite")));
     await act(async () => fireEvent.press(await screen.findByTestId("plan-friend-aoi")));
     await act(() => fireEvent.press(screen.getByTestId("plan-friend-confirm")));
 
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    await waitFor(() => expect(said).toHaveBeenCalled());
     expect(screen.getByTestId("plan-friend-aoi").props.accessibilityState).toMatchObject({
       checked: true,
     });

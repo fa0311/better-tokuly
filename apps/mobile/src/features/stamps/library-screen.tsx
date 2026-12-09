@@ -3,10 +3,12 @@ import { stamp } from "@tokuly/api";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { EmptyState, Row, Section, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { NS, setInstalled, useInstalled } from "./data";
@@ -73,7 +75,7 @@ function Uninstall({ pack }: { pack: stamp.PackSummary }) {
     try {
       await setInstalled(queryClient, pack.id, false);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     } finally {
       setBusy(false);
     }
@@ -87,14 +89,13 @@ function Uninstall({ pack }: { pack: stamp.PackSummary }) {
       disabled={busy}
       onPress={() =>
         gone
-          ? Alert.alert(
-              t("library.uninstallGoneTitle"),
-              t("library.uninstallGoneBody", { name: pack.name }),
-              [
-                { text: t("common:actions.cancel"), style: "cancel" },
-                { text: t("pack.uninstall"), style: "destructive", onPress: () => void run() },
-              ],
-            )
+          ? void confirm({
+              title: t("library.uninstallGoneTitle"),
+              description: t("library.uninstallGoneBody", { name: pack.name }),
+              confirmLabel: t("pack.uninstall"),
+              danger: true,
+              onConfirm: () => void run(),
+            })
           : void run()
       }
       className={`rounded-full bg-surface-2 px-3 py-1.5 ${busy ? "opacity-50" : ""}`}

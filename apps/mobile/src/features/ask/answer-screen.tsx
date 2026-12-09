@@ -4,9 +4,10 @@ import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/co
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useQuestion } from "./data";
@@ -67,7 +68,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
       if (!stillActive(account)) return;
       if (!existing) dropFromInbox(queryClient, question.id);
       refreshAnswers(queryClient, answered);
-      Alert.alert(existing ? t("answer.saved") : t("answer.done"));
+      toast.success(existing ? t("answer.saved") : t("answer.done"));
       router.back();
     } catch (error) {
       if (stillActive(account)) showAskError(error);

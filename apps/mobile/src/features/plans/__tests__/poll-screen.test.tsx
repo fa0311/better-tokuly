@@ -3,10 +3,10 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 import { create, plans } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PollScreen } from "../polls/poll-screen";
 
@@ -121,12 +121,10 @@ describe("date polls", () => {
 
   it("leaves a poll someone else made, after asking", async () => {
     const sent = signIn();
-    const alert = jest.spyOn(Alert, "alert");
     await show();
     await act(() => fireEvent.press(screen.getByTestId("poll-menu")));
     await act(() => fireEvent.press(screen.getByText("抜ける")));
-    const buttons = alert.mock.calls[0]?.[2];
-    await act(() => buttons?.find((button) => button.style === "destructive")?.onPress?.());
+    await answerNextConfirm(true);
     expect(sent).toEqual([{ method: "leavePoll", request: { pollId: "poll-1" } }]);
     expect(router.back).toHaveBeenCalled();
   });

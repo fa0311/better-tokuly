@@ -16,12 +16,14 @@ import { router } from "expo-router";
 import { MessageCircle } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { toast } from "#/components/toast";
 import { conversationClient } from "#/features/chat/data";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -49,7 +51,7 @@ async function chatWith(userId: string) {
     const answer = await asAccount(() => conversationClient().openDirect({ userId }));
     if (answer?.conversation) router.push(`/chat/${answer.conversation.id}`);
   } catch (error) {
-    Alert.alert(errorMessage(error));
+    toast.error(errorMessage(error));
   }
 }
 
@@ -80,7 +82,7 @@ export function StreaksScreen() {
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       void queryClient.invalidateQueries({ queryKey: questKeys.profiles });
       void coins.refetch();
-      Alert.alert(
+      toast.success(
         t("streaks.restored", {
           name: nameOf({ user: streak.friend }),
           count: answer.streak?.days ?? streak.lostDays,
@@ -91,11 +93,12 @@ export function StreaksScreen() {
       setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       if (restoreFailure(errorReason(error)) === "buy")
-        Alert.alert(t("errors:INSUFFICIENT_COINS"), undefined, [
-          { text: t("common:actions.cancel"), style: "cancel" },
-          { text: t("streaks.buyCoins"), onPress: () => router.push("/wallet") },
-        ]);
-      else Alert.alert(errorMessage(error, { namespace: "quest" }));
+        void confirm({
+          title: t("errors:INSUFFICIENT_COINS"),
+          confirmLabel: t("streaks.buyCoins"),
+          onConfirm: () => router.push("/wallet"),
+        });
+      else toast.error(errorMessage(error, { namespace: "quest" }));
     },
   });
 

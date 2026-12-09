@@ -1,12 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, quest, wallet } from "@tokuly/api";
 import { rememberBalance } from "@tokuly/core/wallet";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { answerConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { QuestScreen } from "../quest-screen";
 
@@ -115,7 +115,6 @@ async function show(children: ReactNode, queryClient = testQueryClient()) {
 }
 
 describe("the quest screen", () => {
-  beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
   afterEach(() => jest.clearAllMocks());
 
   it("shows the level, the coins and today's missions", async () => {
@@ -149,7 +148,7 @@ describe("the quest screen", () => {
     await waitFor(() => expect(screen.getByText("受け取りずみ")).toBeTruthy());
     await waitFor(() => expect(screen.getByTestId("quest-coins").props.children).toBe("🪙 110"));
     expect(api.claims).toEqual(["m1"]);
-    expect(Alert.alert).toHaveBeenCalledWith("ミッション クリア!", "10コインと 20 XPをゲット!");
+    expect(said).toHaveBeenCalledWith("ミッション クリア!", "10コインと 20 XPをゲット!");
   });
 
   it("reads the balance and the mission again when a claim's answer is lost", async () => {
@@ -169,11 +168,11 @@ describe("the quest screen", () => {
     const reroll = await screen.findByTestId("mission-reroll-stamps_5");
     await fireEvent.press(reroll);
     await fireEvent.press(reroll);
-    const confirms = jest
-      .mocked(Alert.alert)
-      .mock.calls.map(([, , buttons]) => buttons?.find((button) => button.style !== "cancel"));
-    expect(confirms).toHaveLength(2);
-    for (const confirm of confirms) confirm?.onPress?.();
+    expect(pendingConfirms()).toHaveLength(2);
+    await act(async () => {
+      answerConfirm(true);
+      answerConfirm(true);
+    });
     await waitFor(() => expect(api.rerolls).toEqual(["m1"]));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.rerolls).toEqual(["m1"]);
@@ -186,7 +185,7 @@ describe("the quest screen", () => {
     api.switchAccount();
     api.answer();
     await waitFor(() => expect(api.claims).toEqual(["m1"]));
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
     expect(screen.queryByText("受け取りずみ")).toBeNull();
   });
 });

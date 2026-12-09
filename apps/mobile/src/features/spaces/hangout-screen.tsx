@@ -5,11 +5,12 @@ import { router, Stack } from "expo-router";
 import { LogOut, Mic, MicOff, Settings } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -66,13 +67,13 @@ function Invitation({ hangout }: { hangout: spaces.Hangout }) {
         hangoutClient().respondToHangoutInvite({ hangoutId: hangout.id, accept }),
       );
       if (accept) {
-        Alert.alert(t("toast.hangoutJoined"));
+        toast.success(t("toast.hangoutJoined"));
       } else {
         forgetHangout(queryClient, hangout.id);
         router.back();
       }
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "spaces" }));
+      toast.error(errorMessage(error, { namespace: "spaces" }));
     }
     setBusy(false);
   };

@@ -12,10 +12,12 @@ import {
 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { Page, Row, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
@@ -87,7 +89,7 @@ function TotpSection() {
     onSuccess: () => {
       setDisabling(false);
       setCode("");
-      Alert.alert(t("settings:security.totp.disabled"));
+      toast(t("settings:security.totp.disabled"));
     },
     onError: (failure) => setError(errorMessage(failure, { namespace: "settings" })),
   });
@@ -210,23 +212,22 @@ function SessionsSection() {
       if (failed?.status === "rejected") throw failed.reason;
     },
     onSuccess: (_, sessions) =>
-      Alert.alert(
+      toast(
         sessions.length === 1
           ? t("settings:security.sessions.revoked")
           : t("settings:security.sessions.revokedOthers"),
       ),
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "settings" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
     onSettled: () => query.invalidateQueries({ queryKey: securityKeys.sessions }),
   });
-  const confirm = (title: string, sessions: identity.Session[]) =>
-    Alert.alert(title, t("settings:security.sessions.revokeBody"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      {
-        text: t("settings:security.sessions.revokeConfirm"),
-        style: "destructive",
-        onPress: () => revoke.mutate(sessions),
-      },
-    ]);
+  const askFirst = (title: string, sessions: identity.Session[]) =>
+    void confirm({
+      title: title,
+      description: t("settings:security.sessions.revokeBody"),
+      confirmLabel: t("settings:security.sessions.revokeConfirm"),
+      danger: true,
+      onConfirm: () => revoke.mutate(sessions),
+    });
 
   const sessions = [...(data?.sessions ?? [])].sort(
     (a, b) =>
@@ -284,7 +285,7 @@ function SessionsSection() {
                 variant="secondary"
                 disabled={revoke.isPending}
                 onPress={() =>
-                  confirm(t("settings:security.sessions.revokeTitle", { name }), [session])
+                  askFirst(t("settings:security.sessions.revokeTitle", { name }), [session])
                 }
               >
                 {t("settings:security.sessions.revoke")}
@@ -300,7 +301,7 @@ function SessionsSection() {
             size="sm"
             variant="ghost"
             disabled={revoke.isPending}
-            onPress={() => confirm(t("settings:security.sessions.revokeOthersTitle"), others)}
+            onPress={() => askFirst(t("settings:security.sessions.revokeOthersTitle"), others)}
           >
             {t("settings:security.sessions.revokeOthers")}
           </Button>

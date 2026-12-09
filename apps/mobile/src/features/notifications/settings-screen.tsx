@@ -6,10 +6,11 @@ import { router } from "expo-router";
 import { BellOff, Check } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Switch, Text, View } from "react-native";
+import { Pressable, Switch, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceRow, SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { useRequestRules } from "#/lib/request-rules";
@@ -133,7 +134,7 @@ function PauseSection({ preferences }: { preferences: notify.Preferences }) {
   const paused = Boolean(preferences.pushPause?.paused) && (until === 0 || until > now);
   const run = async (work: Promise<boolean>, done: string) => {
     setBusy(true);
-    if (await work) Alert.alert(done);
+    if (await work) toast.success(done);
     setBusy(false);
   };
   return (
@@ -249,10 +250,10 @@ function TimeZone({ accountZone }: { accountZone: string }) {
     },
     onSuccess: (moved) => {
       if (!moved) return;
-      Alert.alert(t("quiet.zoneChanged", { zone: deviceZone }));
+      toast.success(t("quiet.zoneChanged", { zone: deviceZone }));
       return query.invalidateQueries({ queryKey: notifyKeys.preferences });
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "notifications" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "notifications" })),
   });
   const differs = Boolean(deviceZone) && deviceZone !== accountZone;
   return (

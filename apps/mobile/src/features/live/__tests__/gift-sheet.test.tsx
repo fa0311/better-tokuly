@@ -1,7 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Code, ConnectError, create, live } from "@tokuly/api";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -73,8 +72,6 @@ const confirm = async () => {
 };
 
 describe("GiftSheet", () => {
-  beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
-
   it("repeats a gift whose answer was lost under its key, and nothing else", async () => {
     const a = account(lostAnswer);
     signIn(a, "u1");

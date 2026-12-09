@@ -7,10 +7,11 @@ import { router } from "expo-router";
 import { Heart, MessageCircle } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -19,8 +20,9 @@ import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
 /** An API failure in this area's words. */
-export const showAskError = (error: unknown): void =>
-  Alert.alert(errorMessage(error, { namespace: "ask" }));
+export const showAskError = (error: unknown): void => {
+  toast.error(errorMessage(error, { namespace: "ask" }));
+};
 
 const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
 
@@ -280,7 +282,7 @@ export function ReportSheet({
     const mine = () => account !== null && isActive(account);
     try {
       await reports.createReport({ subject: questionSubject(questionId), category, text: "" });
-      if (mine()) Alert.alert(t("ask.report.sent"));
+      if (mine()) toast.success(t("ask.report.sent"));
     } catch (error) {
       if (mine()) showAskError(error);
     }

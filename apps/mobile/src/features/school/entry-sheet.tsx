@@ -3,10 +3,11 @@ import { school } from "@tokuly/api";
 import type { GridEntry } from "@tokuly/core/school";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, NS, timetableClient } from "./data";
 
@@ -57,7 +58,7 @@ function EntryForm({
   const [room, setRoom] = useState(entry.room);
   const [teacher, setTeacher] = useState(entry.teacher);
   const [memo, setMemo] = useState(entry.memo);
-  const failed = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+  const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
   const save = useMutation({
     mutationFn: () =>
       asAccount(() =>

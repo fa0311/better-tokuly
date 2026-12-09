@@ -5,12 +5,14 @@ import { router, Stack } from "expo-router";
 import { Crown, MoreHorizontal, PartyPopper, UserMinus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Share, Text, View } from "react-native";
+import { Pressable, Share, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useNow } from "#/features/map/clock";
 import { useMe } from "#/features/session/store";
@@ -88,7 +90,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
       asPollViewer((service) => service.remindPollParticipants({ pollId: poll.id })),
     onSuccess: (response) => {
       if (!response) return;
-      Alert.alert(
+      toast(
         response.remindedCount > 0
           ? t("plans:poll.reminded", { count: response.remindedCount })
           : t("plans:poll.remindedNone"),
@@ -107,7 +109,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     onSuccess: (response) => {
       if (!response) return;
       setSheet(null);
-      Alert.alert(
+      toast.success(
         response.invitedCount > 0
           ? t("plans:people.invited", { count: response.invitedCount })
           : t("plans:people.invitedNone"),
@@ -128,11 +130,14 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     onError: showPlanError,
   });
 
-  const confirm = (title: string, body: string, label: string, run: () => void) =>
-    Alert.alert(title, body, [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: label, style: "destructive", onPress: run },
-    ]);
+  const askFirst = (title: string, body: string, label: string, run: () => void) =>
+    void confirm({
+      title: title,
+      description: body,
+      confirmLabel: label,
+      danger: true,
+      onConfirm: run,
+    });
   const share = () => {
     const url = webLink(webPage);
     void Share.share({ url, message: `${poll.title}\n${url}` });
@@ -157,7 +162,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
           label: t("plans:poll.menu.delete"),
           destructive: true,
           onPress: () =>
-            confirm(
+            askFirst(
               t("plans:poll.deleteTitle"),
               t("plans:poll.deleteBody"),
               t("plans:poll.menu.delete"),
@@ -169,7 +174,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
           label: t("plans:poll.menu.leave"),
           destructive: true,
           onPress: () =>
-            confirm(
+            askFirst(
               t("plans:poll.leaveTitle"),
               t("plans:poll.leaveBody"),
               t("plans:poll.menu.leave"),
@@ -314,7 +319,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                   onPress={() => {
                     const user = participant.user;
                     if (!user) return;
-                    confirm(
+                    askFirst(
                       t("plans:people.removeTitle", { name: nameOf({ user: user }) }),
                       t("plans:poll.removeBody"),
                       t("plans:people.remove"),

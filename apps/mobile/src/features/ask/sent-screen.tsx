@@ -3,10 +3,12 @@ import { ask } from "@tokuly/api";
 import { askKeys } from "@tokuly/core/ask";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useAskedQuestions } from "./data";
@@ -45,31 +47,29 @@ export function SentScreen() {
 
 function SentRow({ question }: { question: ask.Question }) {
   const { t } = useTranslation("ask");
-  const { t: tc } = useTranslation("common");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const answered = question.sentState === ask.SentState.ANSWERED;
   const owner = question.owner;
 
   const withdraw = () =>
-    Alert.alert(t("sent.confirmWithdraw.title"), t("sent.confirmWithdraw.body"), [
-      { text: tc("actions.cancel"), style: "cancel" },
-      {
-        text: t("sent.confirmWithdraw.confirm"),
-        style: "destructive",
-        onPress: async () => {
-          const { account, client } = boxAs();
-          try {
-            await client.withdrawQuestion({ questionId: question.id });
-            if (stillActive(account)) Alert.alert(t("sent.withdrawn"));
-          } catch (error) {
-            if (stillActive(account)) showAskError(error);
-          }
-          // Also after a failure: "already answered" means the list is out of date.
-          if (stillActive(account)) void queryClient.invalidateQueries({ queryKey: askKeys.asked });
-        },
+    void confirm({
+      title: t("sent.confirmWithdraw.title"),
+      description: t("sent.confirmWithdraw.body"),
+      confirmLabel: t("sent.confirmWithdraw.confirm"),
+      danger: true,
+      onConfirm: async () => {
+        const { account, client } = boxAs();
+        try {
+          await client.withdrawQuestion({ questionId: question.id });
+          if (stillActive(account)) toast.success(t("sent.withdrawn"));
+        } catch (error) {
+          if (stillActive(account)) showAskError(error);
+        }
+        // Also after a failure: "already answered" means the list is out of date.
+        if (stillActive(account)) void queryClient.invalidateQueries({ queryKey: askKeys.asked });
       },
-    ]);
+    });
 
   return (
     <View

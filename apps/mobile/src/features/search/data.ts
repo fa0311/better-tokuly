@@ -8,8 +8,8 @@ import {
 import { search } from "@tokuly/api";
 import { nextCursor } from "@tokuly/core/query";
 import { type Kind, searchKeys, searchQueries } from "@tokuly/core/search";
-import { Alert } from "react-native";
 import { useDebounce } from "use-debounce";
+import { toast } from "#/components/toast";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
@@ -18,7 +18,7 @@ export const searchClient = () => api().service(search.SearchService);
 /** How long typing has to pause before the API is asked (the contract suggests ~150 ms). */
 const TYPEAHEAD_DELAY_MS = 150;
 
-const fail = (error: unknown) => Alert.alert(errorMessage(error, { namespace: "search" }));
+const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "search" }));
 
 export const useTrending = () => useQuery(searchQueries.trending(searchClient));
 

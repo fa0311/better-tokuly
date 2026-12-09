@@ -4,9 +4,10 @@ import type { notes } from "@tokuly/api";
 import { entryKey, lookForNewEntries, notesKeys, type TimelineSource } from "@tokuly/core/notes";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { freshPage, useDeletedNotes, useTimeline } from "./data";
@@ -146,7 +147,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
       );
       list.current?.scrollToOffset({ offset: 0, animated: true });
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "notes" }));
+      toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {
       setRefreshing(false);
     }

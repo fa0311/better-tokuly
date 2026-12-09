@@ -10,9 +10,10 @@ import { router } from "expo-router";
 import { Eye, Plus, Upload } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -182,18 +183,13 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
   const videos = studioVideos(list.data);
 
   const confirmDelete = (summary: video.VideoSummary) =>
-    Alert.alert(
-      t("studio.confirmDelete", { title: summary.title }),
-      t("studio.confirmDeleteBody"),
-      [
-        { text: t("actions.cancel"), style: "cancel" },
-        {
-          text: t("actions.delete"),
-          style: "destructive",
-          onPress: () => void actions.remove(summary.id).catch(alertError),
-        },
-      ],
-    );
+    void confirm({
+      title: t("studio.confirmDelete", { title: summary.title }),
+      description: t("studio.confirmDeleteBody"),
+      confirmLabel: t("actions.delete"),
+      danger: true,
+      onConfirm: () => void actions.remove(summary.id).catch(alertError),
+    });
   const menu = (summary: video.VideoSummary): SheetAction[] => [
     {
       key: "edit",

@@ -5,11 +5,12 @@ import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
 import { CountBadge, EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -174,11 +175,11 @@ function Hangouts() {
         hangoutClient().respondToHangoutInvite({ hangoutId: hangout.id, accept }),
       );
       if (accept) {
-        Alert.alert(t("toast.hangoutJoined"));
+        toast.success(t("toast.hangoutJoined"));
       } else forgetHangout(queryClient, hangout.id);
       void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "spaces" }));
+      toast.error(errorMessage(error, { namespace: "spaces" }));
     } finally {
       setAnswering("");
     }

@@ -5,11 +5,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Copy } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -49,21 +51,23 @@ export function FriendScreen() {
     onSuccess: (answer) => {
       if (!answer) return;
       refreshSchool(queryClient, "timetable", "subjects");
-      Alert.alert(
-        t("copy.done", { count: answer.copiedEntryCount }),
-        answer.skippedEntryCount > 0
-          ? t("copy.skipped", { count: answer.skippedEntryCount })
-          : undefined,
-      );
+      toast.success(t("copy.done", { count: answer.copiedEntryCount }), {
+        description:
+          answer.skippedEntryCount > 0
+            ? t("copy.skipped", { count: answer.skippedEntryCount })
+            : undefined,
+      });
       router.push("/school/timetable");
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const confirmCopy = (fromTerm: string) =>
-    Alert.alert(t("copy.lead", { name }), t("copy.note"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: t("copy.action"), onPress: () => copy.mutate(fromTerm) },
-    ]);
+    void confirm({
+      title: t("copy.lead", { name }),
+      description: t("copy.note"),
+      confirmLabel: t("copy.action"),
+      onConfirm: () => copy.mutate(fromTerm),
+    });
 
   if (timetable.isPending) return <Spinner />;
   const refresh = () => Promise.all([timetable.refetch(), day.refetch()]);
