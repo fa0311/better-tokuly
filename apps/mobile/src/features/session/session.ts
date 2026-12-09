@@ -8,6 +8,7 @@ import { forgetPreviousInstall } from "#/platform/install";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
 import { FEATURE_SECURE_KEYS, runBeforeEnd, runBeforeLeave, runForget } from "#/seams/lifecycle";
 import { currentAccount } from "./account";
+import { forgetKept, rememberedAccount, rememberSession, sweepKept } from "./kept";
 import { withParkedTokens } from "./parked";
 import { useSessionStore } from "./store";
 import {
@@ -33,7 +34,11 @@ let unbind: (() => void) | null = null;
 function bindStore(nextGeneration = false): void {
   unbind?.();
   const session = api().session;
-  unbind = session.subscribe((state) => useSessionStore.setState({ state }));
+  unbind = session.subscribe((state) => {
+    rememberSession(state);
+    useSessionStore.setState({ state });
+  });
+  rememberSession(session.state);
   useSessionStore.setState((s) => ({
     state: session.state,
     generation: nextGeneration ? s.generation + 1 : s.generation,
@@ -64,14 +69,28 @@ export async function startSession(): Promise<void> {
     await dropDepartedActive();
     await prepareRealtime();
     bindStore();
-    if (await activeTokenStore.get()) await api().session.restore();
+    // Without the network the app starts as the account it remembers, with what it kept of it.
+    if (await activeTokenStore.get()) await api().session.restore(await rememberedAccount());
     else api().session.assumeSignedOut();
+    void sweepKeptFiles();
     void settleDeparted();
   } catch (error) {
     // Not knowing whose tokens storage holds (this install's or a previous one's), nobody is signed in by itself.
     console.warn("Could not resume the session; starting signed out.", error);
     if (!unbind) bindStore();
     api().session.assumeSignedOut();
+  }
+}
+
+/** What the device kept of accounts that are no longer on it goes (`./kept`). */
+async function sweepKeptFiles(): Promise<void> {
+  try {
+    const ids = new Set(Object.keys(await parkedTokens()));
+    const current = activeSessionId();
+    if (current) ids.add(current);
+    sweepKept(ids);
+  } catch {
+    // The next start sweeps.
   }
 }
 
@@ -225,6 +244,7 @@ async function departParked(sessionId: string, allSessions: boolean): Promise<vo
   const token = (await parkedTokens())[sessionId];
   if (token) await addDeparted(sessionId, { token, allSessions });
   await forgetParked(sessionId);
+  forgetKept(sessionId);
 }
 
 /**
