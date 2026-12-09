@@ -351,7 +351,7 @@ mod tests {
             created_at: now(),
             seen_at: None,
             hints_on_offer: 2,
-            text_ja: "いつも笑顔な人は?".into(),
+            text_ja: "いつも笑顔な人は？".into(),
             text_en: "Who is always smiling?".into(),
             emoji: "😊".into(),
         };

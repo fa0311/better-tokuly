@@ -244,7 +244,7 @@ async fn a_trip_updates_its_eta_and_ends_on_arrival() {
     assert!(arrived.ended_at.as_option().is_some());
     let told = ctx.notifications_for(ren.id, "geo.trip_arrived").await;
     assert_eq!(told.len(), 1);
-    assert_eq!(told[0].data["title"]["ja"].as_str().unwrap(), "aoiさんがカフェに到着しました!");
+    assert_eq!(told[0].data["title"]["ja"].as_str().unwrap(), "aoiさんがカフェに到着しました！");
     assert!(ctx.notifications_for(mio.id, "geo.trip_arrived").await.is_empty());
     assert!(active_trips(&ctx, &aoi).await.is_empty() && active_trips(&ctx, &ren).await.is_empty());
     assert_eq!(get_trip(&ctx, &aoi, &trip.id).await.unwrap().status, TripStatus::TRIP_STATUS_ARRIVED);

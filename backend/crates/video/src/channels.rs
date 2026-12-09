@@ -659,9 +659,9 @@ pub async fn subscribe(
         let request = outbound::NotificationRequest::new(
             channel.owner_id,
             "video.subscribed",
-            outbound::Localized::new("チャンネル登録されたよ!", "New subscriber!"),
+            outbound::Localized::new("チャンネル登録されたよ！", "New subscriber!"),
             outbound::Localized::new(
-                format!("{}さんが「{}」を登録したよ!", subscriber.display_name, channel.name),
+                format!("{}さんが「{}」を登録したよ！", subscriber.display_name, channel.name),
                 format!("{} subscribed to {}", subscriber.display_name, channel.name),
             ),
             channel.path(),

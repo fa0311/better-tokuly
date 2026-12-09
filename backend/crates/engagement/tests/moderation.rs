@@ -256,7 +256,8 @@ async fn owners_hide_and_bring_back_comments() {
     let orphan = ctx.get_comment(Some(&carol), &reply.id).await.unwrap();
     assert!(orphan.parent.as_option().is_none());
     // Nobody can add to a hidden thread.
-    let add = CreateCommentRequest { parent_id: top.id.clone(), text: "まだ書ける?".into(), ..Default::default() };
+    let add =
+        CreateCommentRequest { parent_id: top.id.clone(), text: "まだ書ける？".into(), ..Default::default() };
     assert_eq!(ctx.reason("CommentService", "CreateComment", Some(&bob), &add).await, "COMMENT_NOT_PUBLISHED");
     assert_eq!(ctx.reason("CommentService", "CreateComment", Some(&carol), &add).await, "COMMENT_NOT_FOUND");
     // Nor give it a heart or a pin.

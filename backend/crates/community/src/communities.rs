@@ -240,7 +240,7 @@ impl Community {
             .execute(&mut *tx)
             .await?;
         let (channel_name, channel_description) = if language.starts_with("ja") {
-            ("雑談", "なんでも話そう!")
+            ("雑談", "なんでも話そう！")
         } else {
             ("general", "Talk about anything")
         };

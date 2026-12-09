@@ -171,7 +171,7 @@ export function useEndFree() {
 }
 
 /**
- * "あそぼ!" to a friend's status. The face shows it as sent at once; the
+ * "あそぼ！" to a friend's status. The face shows it as sent at once; the
  * answer comes back with the friend's status as the server has it.
  */
 export function useAnswerFree() {

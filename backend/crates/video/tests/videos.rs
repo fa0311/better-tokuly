@@ -715,7 +715,7 @@ async fn games_are_suggested_by_prefix_and_resemblance() {
     assert_eq!(ctx.reason(VIDEOS, "SuggestGames", None, &suggest(&"q".repeat(101), 0)).await, "QUERY_TOO_LONG");
 }
 
-const VTT: &str = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nこんにちは!\n\n00:00:04.000 --> 00:00:06.000\nまたね!\n";
+const VTT: &str = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nこんにちは！\n\n00:00:04.000 --> 00:00:06.000\nまたね！\n";
 const SRT: &str = "1\n00:00:01,000 --> 00:00:03,000\nHello!\n\n2\n00:00:04,000 --> 00:00:06,000\nBye!\n";
 
 async fn stored_subtitle(ctx: &Ctx, track: &SubtitleTrack) -> String {
@@ -752,7 +752,7 @@ async fn subtitles_are_stored_as_webvtt_per_language() {
     // Stored as fasrt writes WebVTT (no hours when there are none).
     assert_eq!(
         stored_subtitle(&ctx, &japanese).await,
-        "WEBVTT\n\n00:01.000 --> 00:03.000\nこんにちは!\n\n00:04.000 --> 00:06.000\nまたね!\n"
+        "WEBVTT\n\n00:01.000 --> 00:03.000\nこんにちは！\n\n00:04.000 --> 00:06.000\nまたね！\n"
     );
 
     // SRT is converted; without a label the language tag is shown.

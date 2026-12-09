@@ -80,8 +80,8 @@ mod tests {
 
     #[test]
     fn placeholders_are_filled_in_both_languages() {
-        let text = t("友達を{n}人追加する", "Add {n} friends").proto_with(1500);
-        assert_eq!(text.ja, "友達を1,500人追加する");
+        let text = t("ともだちを{n}人追加する", "Add {n} friends").proto_with(1500);
+        assert_eq!(text.ja, "ともだちを1,500人追加する");
         assert_eq!(text.en, "Add 1,500 friends");
     }
 

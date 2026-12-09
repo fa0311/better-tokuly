@@ -23,7 +23,7 @@ export interface FreeFriendsStripProps {
   bare?: boolean;
   /**
    * For a place where the strip is a guest (the map's friend list, the chat
-   * list): while nobody is free it is one slim "ひま!" row instead of the
+   * list): while nobody is free it is one slim "ひま！" row instead of the
    * strip with its empty state.
    */
   quiet?: boolean;
@@ -32,8 +32,8 @@ export interface FreeFriendsStripProps {
 
 /**
  * Who is free right now, as a strip of faces that scrolls sideways: the
- * person's own tile first ("ひま!" sets a status), then every friend whose
- * status they may see, each with an "あそぼ!" button that answers in one tap.
+ * person's own tile first ("ひま！" sets a status), then every friend whose
+ * status they may see, each with an "あそぼ！" button that answers in one tap.
  * It keeps itself current and drops statuses the moment they run out.
  */
 export function FreeFriendsStrip({ bare, quiet, className }: FreeFriendsStripProps) {
@@ -146,7 +146,9 @@ export function FreeFriendsStrip({ bare, quiet, className }: FreeFriendsStripPro
                 <Plus className="size-7" />
               </span>
               <span className="text-lg font-black">{t("free.strip.set")}</span>
-              <span className="text-xs font-bold text-ink-soft">{t("free.strip.setHint")}</span>
+              <span className="text-xs font-bold text-balance text-ink-soft">
+                {t("free.strip.setHint")}
+              </span>
             </button>
           )}
         </li>

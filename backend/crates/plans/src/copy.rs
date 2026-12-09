@@ -54,27 +54,27 @@ pub(crate) fn free_window(window: FreeWindow, starts_at: Time, now: Time, zone: 
 /// A status as one line: the window and, when there is one, the note.
 pub(crate) fn free_line(window: (String, String), note: &str) -> (String, String) {
     if note.is_empty() {
-        (format!("{}!", window.0), format!("{}!", window.1))
+        (format!("{}！", window.0), format!("{}!", window.1))
     } else {
-        (format!("{}!「{note}」", window.0), format!("{}: “{note}”", window.1))
+        (format!("{}！「{note}」", window.0), format!("{}: “{note}”", window.1))
     }
 }
 
 pub(crate) fn friend_free(name: &str, line: (String, String)) -> Notice {
-    notice((format!("{name}さんがひましてるよ!"), format!("{name} is free!")), line)
+    notice((format!("{name}さんがひましてるよ！"), format!("{name} is free!")), line)
 }
 
 pub(crate) fn nudge(from: &str, message: &str) -> Notice {
     let body = if message.is_empty() {
-        both("ひまなら一緒にあそぼう!", "You're free? Let's hang out!")
+        both("ひまなら一緒にあそぼう！", "You're free? Let's hang out!")
     } else {
         (message.to_owned(), message.to_owned())
     };
-    notice((format!("{from}さんから「あそぼ!」"), format!("{from}: “Let's hang out!”")), body)
+    notice((format!("{from}さんから「あそぼ！」"), format!("{from}: “Let's hang out!”")), body)
 }
 
-/// Title of the plan suggested when someone answers "あそぼ!".
-pub(crate) const HANG_OUT_TITLE: &str = "あそぼ!";
+/// Title of the plan suggested when someone answers "あそぼ！".
+pub(crate) const HANG_OUT_TITLE: &str = "あそぼ！";
 
 // ───────────────────────────── plans ─────────────────────────────
 
@@ -82,7 +82,7 @@ pub(crate) const TIME_UNDECIDED: (&str, &str) = ("日時未定", "time to be dec
 
 pub(crate) fn invited(by: &str, plan: &str, when: &(String, String)) -> Notice {
     notice(
-        (format!("{by}さんから予定のお誘い!"), format!("{by} invited you!")),
+        (format!("{by}さんから予定のお誘い！"), format!("{by} invited you!")),
         (format!("「{plan}」{}", when.0), format!("“{plan}” — {}", when.1)),
     )
 }
@@ -90,16 +90,16 @@ pub(crate) fn invited(by: &str, plan: &str, when: &(String, String)) -> Notice {
 pub(crate) fn plan_updated(plan: &str, time_changed: bool, when: &(String, String), place: Option<&str>) -> Notice {
     let body = match (time_changed, place) {
         (true, Some(place)) => (
-            format!("「{plan}」が{}・{place}に変更になったよ!", when.0),
+            format!("「{plan}」が{}・{place}に変更になったよ！", when.0),
             format!("“{plan}” is now {} at {place}", when.1),
         ),
-        (true, None) => (format!("「{plan}」が{}に変更になったよ!", when.0), format!("“{plan}” is now {}", when.1)),
+        (true, None) => (format!("「{plan}」が{}に変更になったよ！", when.0), format!("“{plan}” is now {}", when.1)),
         (false, Some(place)) => {
-            (format!("「{plan}」の場所が{place}に変更になったよ!"), format!("“{plan}” moved to {place}"))
+            (format!("「{plan}」の場所が{place}に変更になったよ！"), format!("“{plan}” moved to {place}"))
         }
-        (false, None) => (format!("「{plan}」の場所が変更になったよ!"), format!("The place of “{plan}” changed")),
+        (false, None) => (format!("「{plan}」の場所が変更になったよ！"), format!("The place of “{plan}” changed")),
     };
-    notice(both("予定が変更されたよ!", "A plan changed"), body)
+    notice(both("予定が変更されたよ！", "A plan changed"), body)
 }
 
 pub(crate) fn plan_cancelled(plan: &str, reason: &str) -> Notice {
@@ -123,13 +123,13 @@ pub(crate) fn rsvp(from: &str, answer: Rsvp, plan: &str, comment: &str) -> Notic
     } else {
         (format!("「{plan}」:{comment}"), format!("“{plan}”: {comment}"))
     };
-    notice((format!("{from}さんが「{ja}」と回答!"), format!("{from} {en}")), body)
+    notice((format!("{from}さんが「{ja}」と回答！"), format!("{from} {en}")), body)
 }
 
 pub(crate) fn reminder_day_before(plan: &str, when: &(String, String)) -> Notice {
     notice(
-        (format!("明日は「{plan}」!"), format!("Tomorrow: “{plan}”")),
-        (format!("{}だよ! 準備はOK?", when.0), format!("{} — all set?", when.1)),
+        (format!("明日は「{plan}」！"), format!("Tomorrow: “{plan}”")),
+        (format!("{}だよ！ 準備はOK?", when.0), format!("{} — all set?", when.1)),
     )
 }
 
@@ -140,18 +140,18 @@ pub(crate) fn reminder_soon(plan: &str, minutes: i32, place: &str) -> Notice {
         m => (format!("あと{m}分"), format!("in {m} minutes")),
     };
     let body = if place.is_empty() {
-        (format!("{ja}で始まるよ!"), format!("Starts {en}"))
+        (format!("{ja}で始まるよ！"), format!("Starts {en}"))
     } else {
-        (format!("{ja}で始まるよ! 場所:{place}"), format!("Starts {en} at {place}"))
+        (format!("{ja}で始まるよ！ 場所:{place}"), format!("Starts {en} at {place}"))
     };
-    notice((format!("もうすぐ「{plan}」!"), format!("Soon: “{plan}”")), body)
+    notice((format!("もうすぐ「{plan}」！"), format!("Soon: “{plan}”")), body)
 }
 
 pub(crate) fn promoted(plan: &str) -> Notice {
     notice(
-        both("参加できるようになったよ!", "You're in!"),
+        both("参加できるようになったよ！", "You're in!"),
         (
-            format!("「{plan}」に空きが出て、キャンセル待ちから繰り上がったよ!"),
+            format!("「{plan}」に空きが出て、キャンセル待ちから繰り上がったよ！"),
             format!("A place opened up in “{plan}” and you moved up from the waitlist"),
         ),
     )
@@ -190,29 +190,29 @@ pub(crate) fn plan_attended_summary(plan: &str) -> Localized {
 
 pub(crate) fn poll_invited(by: &str, poll: &str) -> Notice {
     notice(
-        (format!("{by}さんから日程調整のお願い!"), format!("{by} asks when you're free")),
-        (format!("「{poll}」行ける日を教えてね!"), format!("“{poll}” — tell them which days work")),
+        (format!("{by}さんから日程調整のお願い！"), format!("{by} asks when you're free")),
+        (format!("「{poll}」行ける日を教えてね！"), format!("“{poll}” — tell them which days work")),
     )
 }
 
 pub(crate) fn poll_answered(by: &str, poll: &str) -> Notice {
     notice(
-        (format!("{by}さんが日程に回答したよ!"), format!("{by} answered your poll")),
+        (format!("{by}さんが日程に回答したよ！"), format!("{by} answered your poll")),
         (format!("「{poll}」"), format!("“{poll}”")),
     )
 }
 
 pub(crate) fn poll_reminder(poll: &str) -> Notice {
     notice(
-        both("日程調整の回答がまだだよ!", "A date poll is waiting for you"),
-        (format!("「{poll}」行ける日を教えてね!"), format!("“{poll}” — tell them which days work")),
+        both("日程調整の回答がまだだよ！", "A date poll is waiting for you"),
+        (format!("「{poll}」行ける日を教えてね！"), format!("“{poll}” — tell them which days work")),
     )
 }
 
 pub(crate) fn poll_closed(poll: &str) -> Notice {
     notice(
-        both("日程調整をしめきったよ!", "Your date poll closed"),
-        (format!("「{poll}」日程を決めよう!"), format!("“{poll}” — pick the date!")),
+        both("日程調整をしめきったよ！", "Your date poll closed"),
+        (format!("「{poll}」日程を決めよう！"), format!("“{poll}” — pick the date!")),
     )
 }
 
@@ -222,15 +222,15 @@ pub(crate) const POLL_DEADLINE_LABEL: (&str, &str) = ("回答しめきり", "Ans
 
 pub(crate) fn countdown_today(countdown: &str) -> Notice {
     notice(
-        (format!("今日は「{countdown}」!"), format!("Today: “{countdown}”")),
-        both("ついにこの日が来たよ!", "The day is finally here!"),
+        (format!("今日は「{countdown}」！"), format!("Today: “{countdown}”")),
+        both("ついにこの日が来たよ！", "The day is finally here!"),
     )
 }
 
-/// "あと12日" / "12 days to go", "今日!" on the day, "3日前" once it has passed.
+/// "あと12日" / "12 days to go", "今日！" on the day, "3日前" once it has passed.
 pub(crate) fn days_left(days: i32) -> (String, String) {
     match days {
-        0 => both("今日!", "Today!"),
+        0 => both("今日！", "Today!"),
         1 => both("あと1日", "1 day to go"),
         d if d > 0 => (format!("あと{d}日"), format!("{d} days to go")),
         -1 => both("1日前", "1 day ago"),
@@ -240,9 +240,9 @@ pub(crate) fn days_left(days: i32) -> (String, String) {
 
 pub(crate) fn counter_started(by: &str) -> Notice {
     notice(
-        both("友達記念日カウンター!", "Friendship counter"),
+        both("ともだち記念日カウンター！", "Friendship counter"),
         (
-            format!("{by}さんが友達になってからの日数を数えはじめたよ!"),
+            format!("{by}さんがともだちになってからの日数を数えはじめたよ！"),
             format!("{by} started counting the days you've been friends"),
         ),
     )
@@ -250,9 +250,9 @@ pub(crate) fn counter_started(by: &str) -> Notice {
 
 pub(crate) fn couple_invite(by: &str) -> Notice {
     notice(
-        both("カップル記念日のお誘い!", "Couple counter invitation"),
+        both("カップル記念日のお誘い！", "Couple counter invitation"),
         (
-            format!("{by}さんからカップル記念日カウンターのお誘いが届いたよ!"),
+            format!("{by}さんからカップル記念日カウンターのお誘いが届いたよ！"),
             format!("{by} invited you to a couple counter"),
         ),
     )
@@ -260,26 +260,26 @@ pub(crate) fn couple_invite(by: &str) -> Notice {
 
 pub(crate) fn couple_accepted(by: &str) -> Notice {
     notice(
-        both("カップル記念日スタート!", "Couple counter started"),
-        (format!("{by}さんがお誘いを受けたよ! 🎉"), format!("{by} accepted your invitation 🎉")),
+        both("カップル記念日スタート！", "Couple counter started"),
+        (format!("{by}さんがお誘いを受けたよ！ 🎉"), format!("{by} accepted your invitation 🎉")),
     )
 }
 
-/// "ゆいさんと友達になって100日記念日!" — a milestone of a counter with `partner`.
+/// "ゆいさんとともだちになって100日記念日！" — a milestone of a counter with `partner`.
 pub(crate) fn milestone(partner: &str, mark: Mark, couple: bool) -> Notice {
     let label = mark.label();
     let body = if couple {
         (
-            format!("{partner}さんと付き合って{}! おめでとう 🎉", label.ja),
+            format!("{partner}さんと付き合って{}！ おめでとう 🎉", label.ja),
             format!("{} together with {partner}. Congratulations 🎉", label.en),
         )
     } else {
         (
-            format!("{partner}さんと友達になって{}! 🎉", label.ja),
+            format!("{partner}さんとともだちになって{}！ 🎉", label.ja),
             format!("{} of friendship with {partner} 🎉", label.en),
         )
     };
-    notice((format!("今日は{}!", label.ja), format!("Today: {}", label.en)), body)
+    notice((format!("今日は{}！", label.ja), format!("Today: {}", label.en)), body)
 }
 
 /// Calendar label of a counter's milestone: "ゆいさんと100日記念日".
@@ -322,17 +322,17 @@ mod tests {
             free_window(FreeWindow::FREE_WINDOW_CUSTOM, later, now, zone),
             ("11/24(火) 18:00からひま".to_owned(), "Free from Tue, Nov 24 18:00".to_owned())
         );
-        assert_eq!(free_line(both("今ひま", "Free now"), "").0, "今ひま!");
+        assert_eq!(free_line(both("今ひま", "Free now"), "").0, "今ひま！");
         assert_eq!(
             free_line(both("今ひま", "Free now"), "カラオケ行きたい"),
-            ("今ひま!「カラオケ行きたい」".to_owned(), "Free now: “カラオケ行きたい”".to_owned())
+            ("今ひま！「カラオケ行きたい」".to_owned(), "Free now: “カラオケ行きたい”".to_owned())
         );
     }
 
     #[test]
     fn reminders_say_how_long_is_left() {
-        assert_eq!(reminder_soon("花火", 60, "").body.ja, "あと1時間で始まるよ!");
-        assert_eq!(reminder_soon("花火", 30, "駅前").body.ja, "あと30分で始まるよ! 場所:駅前");
+        assert_eq!(reminder_soon("花火", 60, "").body.ja, "あと1時間で始まるよ！");
+        assert_eq!(reminder_soon("花火", 30, "駅前").body.ja, "あと30分で始まるよ！ 場所:駅前");
         assert_eq!(reminder_soon("花火", 180, "").body.en, "Starts in 3 hours");
         assert_eq!(reminder_soon("花火", 90, "").body.en, "Starts in 90 minutes");
     }
@@ -341,7 +341,7 @@ mod tests {
     fn days_left_reads_naturally_on_both_sides_of_the_day() {
         assert_eq!(days_left(12).0, "あと12日");
         assert_eq!(days_left(1).1, "1 day to go");
-        assert_eq!(days_left(0).0, "今日!");
+        assert_eq!(days_left(0).0, "今日！");
         assert_eq!(days_left(-3), ("3日前".to_owned(), "3 days ago".to_owned()));
     }
 

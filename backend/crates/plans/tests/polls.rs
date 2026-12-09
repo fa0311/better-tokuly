@@ -69,7 +69,7 @@ async fn a_poll_finds_the_day_and_becomes_a_plan() {
             mika,
             CreatePollRequest {
                 description: "夏祭り行こう".into(),
-                ..poll_on("夏祭りいつ行く?", &[7, 5, 6], &[yui, sota])
+                ..poll_on("夏祭りいつ行く？", &[7, 5, 6], &[yui, sota])
             },
         )
         .await;
@@ -90,7 +90,7 @@ async fn a_poll_finds_the_day_and_becomes_a_plan() {
     for invited in [yui, sota] {
         let told = ctx.notifications_for(invited.id, "plans.poll_invited").await;
         assert_eq!(told.len(), 1);
-        assert_eq!(told[0].data["title"]["ja"], serde_json::json!("Mikaさんから日程調整のお願い!"));
+        assert_eq!(told[0].data["title"]["ja"], serde_json::json!("Mikaさんから日程調整のお願い！"));
         assert_eq!(told[0].data["path"], serde_json::json!(format!("/plans/polls/{}", poll.short_id)));
     }
     let created = ctx.app.events_by("plans.poll.created", mika.id).await;
@@ -106,7 +106,7 @@ async fn a_poll_finds_the_day_and_becomes_a_plan() {
             .zip([YES, MAYBE, NO])
             .map(|(slot, answer)| SlotAnswer { slot_id: slot.id.clone(), answer: answer.into(), ..Default::default() })
             .collect(),
-        comment: "5日が一番いい!".into(),
+        comment: "5日が一番いい！".into(),
         ..Default::default()
     };
     let answered: AnswerPollResponse = ctx.call(POLLS, "AnswerPoll", yui, &request).await.unwrap();
@@ -116,7 +116,7 @@ async fn a_poll_finds_the_day_and_becomes_a_plan() {
         [YES as i32, MAYBE as i32, NO as i32]
     );
     assert!(seen.answered_by_me && !seen.mine);
-    assert_eq!((member(seen, yui).comment.as_str(), member(seen, yui).answers.len()), ("5日が一番いい!", 3));
+    assert_eq!((member(seen, yui).comment.as_str(), member(seen, yui).answers.len()), ("5日が一番いい！", 3));
     match next_push(&mut mikas_phone).await {
         Some(Push::PollChanged(change)) => {
             assert_eq!(
@@ -173,7 +173,7 @@ async fn a_poll_finds_the_day_and_becomes_a_plan() {
     // The plan: the poll's title and description, the chosen day, the creator as host...
     assert_eq!(
         (plan.title.as_str(), plan.emoji.as_str(), plan.description.as_str()),
-        ("夏祭りいつ行く?", "🏮", "夏祭り行こう")
+        ("夏祭りいつ行く？", "🏮", "夏祭り行こう")
     );
     assert_eq!(plan.time.as_option().unwrap().start, Some(plan_time::Start::StartDate(day(6))));
     assert_eq!(
@@ -460,7 +460,7 @@ async fn invalid_polls_and_answers_are_rejected() {
     let users = ctx.group(&["Mika", "Yui"]).await;
     let (mika, yui) = (&users[0], &users[1]);
     let stranger = ctx.app.user("Stranger").await;
-    let base = || poll_on("いつにする?", &[3, 4], &[yui]);
+    let base = || poll_on("いつにする？", &[3, 4], &[yui]);
     let soon = Utc::now() + Duration::days(3);
 
     let cases = [

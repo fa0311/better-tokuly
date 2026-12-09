@@ -27,7 +27,7 @@ const later = fromDate(new Date(Date.now() + 3 * 3_600_000));
 const theirs = create(ask.PromptSchema, {
   id: "p1",
   owner: aoi,
-  text: "私の第一印象は?",
+  text: "私の第一印象は？",
   emoji: "🌸",
   open: true,
   closesAt: later,
@@ -37,7 +37,7 @@ const theirs = create(ask.PromptSchema, {
 const mine = create(ask.PromptSchema, {
   id: "p2",
   owner: { id: "me", handle: "me", displayName: "わたし" },
-  text: "私を動物にたとえると?",
+  text: "私を動物にたとえると？",
   open: true,
   closesAt: later,
   responseCount: 1,
@@ -46,7 +46,7 @@ const mine = create(ask.PromptSchema, {
 const response = create(ask.PromptResponseSchema, {
   id: "r1",
   promptId: "p2",
-  text: "ねこ!",
+  text: "ねこ！",
   anonymous: true,
 });
 
@@ -112,10 +112,10 @@ describe("prompts", () => {
   it("lists friends' prompts and the viewer's own, with what waits behind them", async () => {
     promptsOf();
     await show(<PromptsScreen />);
-    expect(await screen.findByText("私の第一印象は?")).toBeTruthy();
+    expect(await screen.findByText("私の第一印象は？")).toBeTruthy();
     expect(screen.getByText("あおい")).toBeTruthy();
     expect(screen.getByText("回答する")).toBeTruthy();
-    expect(await screen.findByText("私を動物にたとえると?")).toBeTruthy();
+    expect(await screen.findByText("私を動物にたとえると？")).toBeTruthy();
     expect(screen.getByText("新着 1")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("prompt-card-p1"));
     expect(router.push).toHaveBeenCalledWith("/ask/p/p1");
@@ -124,14 +124,14 @@ describe("prompts", () => {
   it("makes a prompt for the chosen time, and opens it", async () => {
     const written = promptsOf();
     await show(<NewPromptScreen />);
-    await fireEvent.press(screen.getByText("私の好きなところは?"));
+    await fireEvent.press(screen.getByText("私の好きなところは？"));
     await fireEvent.press(screen.getByTestId("prompt-duration-d3"));
     await fireEvent.press(screen.getByTestId("prompt-submit"));
     await waitFor(() =>
       expect(written).toEqual([
         {
           name: "create",
-          request: { text: "私の好きなところは?", emoji: "💭", durationSeconds: 3 * 86_400 },
+          request: { text: "私の好きなところは？", emoji: "💭", durationSeconds: 3 * 86_400 },
         },
       ]),
     );
@@ -142,7 +142,7 @@ describe("prompts", () => {
     const written = promptsOf();
     mockParams = { id: "p2" };
     await show(<PromptScreen />);
-    expect(await screen.findByText("ねこ!")).toBeTruthy();
+    expect(await screen.findByText("ねこ！")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("response-publish"));
     await waitFor(() =>
       expect(written).toEqual([
@@ -155,13 +155,13 @@ describe("prompts", () => {
     const written = promptsOf();
     mockParams = { id: "p1" };
     await show(<PromptScreen />);
-    await fireEvent.changeText(await screen.findByTestId("prompt-response"), "やさしそう!");
+    await fireEvent.changeText(await screen.findByTestId("prompt-response"), "やさしそう！");
     await fireEvent.press(screen.getByTestId("prompt-response-send"));
     await waitFor(() =>
       expect(written).toEqual([
         {
           name: "respond",
-          request: { promptId: "p1", text: "やさしそう!", signed: false, imageAssetId: "" },
+          request: { promptId: "p1", text: "やさしそう！", signed: false, imageAssetId: "" },
         },
       ]),
     );
@@ -172,7 +172,7 @@ describe("prompts", () => {
     mockParams = { id: "p1" };
     const queryClient = testQueryClient();
     await show(<PromptScreen />, queryClient);
-    await fireEvent.changeText(await screen.findByTestId("prompt-response"), "やさしそう!");
+    await fireEvent.changeText(await screen.findByTestId("prompt-response"), "やさしそう！");
     // Read again while writing: the owner now has too few friends for anonymity.
     friendPrompt = create(ask.PromptSchema, { ...theirs, anonymousAvailable: false });
     await act(() => queryClient.invalidateQueries({ queryKey: askKeys.prompt("p1") }));
@@ -186,7 +186,7 @@ describe("prompts", () => {
       expect(written).toEqual([
         {
           name: "respond",
-          request: { promptId: "p1", text: "やさしそう!", signed: true, imageAssetId: "" },
+          request: { promptId: "p1", text: "やさしそう！", signed: true, imageAssetId: "" },
         },
       ]),
     );
@@ -195,7 +195,7 @@ describe("prompts", () => {
   it("opens no prompt made for an account that is no longer in use", async () => {
     const written = promptsOf();
     await show(<NewPromptScreen />);
-    await fireEvent.press(screen.getByText("私の好きなところは?"));
+    await fireEvent.press(screen.getByText("私の好きなところは？"));
     signedIn({ switchAfter: true });
     await fireEvent.press(screen.getByTestId("prompt-submit"));
     await waitFor(() => expect(written).toHaveLength(1));

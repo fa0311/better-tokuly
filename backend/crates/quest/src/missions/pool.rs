@@ -128,7 +128,7 @@ pub const POOL: &[MissionDef] = &[
         50,
         "⚡",
         t("50XPかせごう", "Earn 50 XP"),
-        t("今日なんでもいいから50XPかせごう!", "Earn 50 XP today, any way you like!"),
+        t("今日なんでもいいから50XPかせごう！", "Earn 50 XP today, any way you like!"),
     ),
     mission(
         "xp_150",
@@ -138,7 +138,7 @@ pub const POOL: &[MissionDef] = &[
         150,
         "🌩️",
         t("150XPかせごう", "Earn 150 XP"),
-        t("今日は張り切って150XPかせごう!", "Go all in and earn 150 XP today!"),
+        t("今日は張り切って150XPかせごう！", "Go all in and earn 150 XP today!"),
     ),
     mission(
         "daily_bonus",
@@ -148,7 +148,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "🎁",
         t("ログインボーナスをもらおう", "Collect the login bonus"),
-        t("今日のログインボーナスを受け取ろう!", "Collect today's login bonus!"),
+        t("今日のログインボーナスを受け取ろう！", "Collect today's login bonus!"),
     )
     .at("/wallet"),
     // ── daily: friends ──
@@ -159,8 +159,8 @@ pub const POOL: &[MissionDef] = &[
         M::FriendsAdded,
         1,
         "🌱",
-        t("友達を追加しよう", "Add a friend"),
-        t("新しい友達を1人追加しよう!", "Make one new friend!"),
+        t("ともだちを追加しよう", "Add a friend"),
+        t("新しいともだちを1人追加しよう！", "Make one new friend!"),
     )
     .at("/friends/add"),
     mission(
@@ -171,7 +171,7 @@ pub const POOL: &[MissionDef] = &[
         3,
         "🫶",
         t("3人に話しかけよう", "Reach out to 3 friends"),
-        t("メッセージやリアクションで、3人の友達に話しかけよう!", "Message or react to three different friends!"),
+        t("メッセージやリアクションで、3人のともだちに話しかけよう！", "Message or react to three different friends!"),
     )
     .at("/chat")
     .needs_friends(3),
@@ -183,7 +183,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "👊",
         t("バンプしよう", "Bump a friend"),
-        t("友達と会ってスマホをバンプ!", "Meet a friend and bump phones!"),
+        t("ともだちと会ってスマホをバンプ！", "Meet a friend and bump phones!"),
     )
     .at("/map")
     .needs_friends(1),
@@ -195,7 +195,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "💖",
         t("マップでリアクション", "React on the map"),
-        t("マップで友達にリアクションを送ろう!", "Send a friend a reaction on the map!"),
+        t("マップでともだちにリアクションを送ろう！", "Send a friend a reaction on the map!"),
     )
     .at("/map")
     .needs_friends(1),
@@ -208,7 +208,7 @@ pub const POOL: &[MissionDef] = &[
         5,
         "💬",
         t("メッセージを5回送ろう", "Send 5 messages"),
-        t("友達にメッセージを5回送ろう!", "Send your friends five messages!"),
+        t("ともだちにメッセージを5回送ろう！", "Send your friends five messages!"),
     )
     .at("/chat")
     .needs_friends(1),
@@ -220,7 +220,7 @@ pub const POOL: &[MissionDef] = &[
         20,
         "🗯️",
         t("メッセージを20回送ろう", "Send 20 messages"),
-        t("今日はたくさん話そう!メッセージを20回!", "A chatty day: send twenty messages!"),
+        t("今日はたくさん話そう！メッセージを20回！", "A chatty day: send twenty messages!"),
     )
     .at("/chat")
     .needs_friends(1),
@@ -232,7 +232,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "📞",
         t("通話しよう", "Make a call"),
-        t("友達と1分以上通話しよう!", "Talk to a friend on a call for a minute or more!"),
+        t("ともだちと1分以上通話しよう！", "Talk to a friend on a call for a minute or more!"),
     )
     .at("/chat")
     .needs_friends(1),
@@ -244,7 +244,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "🙌",
         t("スタンプを送ろう", "Send a stamp"),
-        t("お気に入りのスタンプを1回送ろう!", "Send your favourite stamp!"),
+        t("お気に入りのスタンプを1回送ろう！", "Send your favourite stamp!"),
     )
     .at("/chat"),
     mission(
@@ -255,7 +255,7 @@ pub const POOL: &[MissionDef] = &[
         5,
         "🎨",
         t("スタンプを5回送ろう", "Send 5 stamps"),
-        t("スタンプを5回送ろう!", "Send five stamps!"),
+        t("スタンプを5回送ろう！", "Send five stamps!"),
     )
     .at("/chat"),
     // ── daily: notes and reactions ──
@@ -267,7 +267,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "✏️",
         t("ノートを投稿しよう", "Post a note"),
-        t("今なにしてる?ノートを1つ投稿しよう!", "What are you up to? Post a note!"),
+        t("今なにしてる？ノートを1つ投稿しよう！", "What are you up to? Post a note!"),
     )
     .at("/notes"),
     mission(
@@ -278,7 +278,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "📸",
         t("記憶を投稿しよう", "Post a story"),
-        t("今日の記憶（ストーリー）を1つ投稿しよう!", "Post a story of your day!"),
+        t("今日の記憶（ストーリー）を1つ投稿しよう！", "Post a story of your day!"),
     )
     .at("/notes"),
     mission(
@@ -289,7 +289,7 @@ pub const POOL: &[MissionDef] = &[
         3,
         "❤️",
         t("3回いいねしよう", "Give 3 likes"),
-        t("いいなと思ったものに3回いいねしよう!", "Like three things you enjoy!"),
+        t("いいなと思ったものに3回いいねしよう！", "Like three things you enjoy!"),
     ),
     mission(
         "comment_1",
@@ -299,7 +299,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "💭",
         t("コメントしよう", "Write a comment"),
-        t("なにかにコメントを1つ書こう!", "Leave a comment on something!"),
+        t("なにかにコメントを1つ書こう！", "Leave a comment on something!"),
     ),
     mission(
         "share_1",
@@ -309,7 +309,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "📤",
         t("シェアしよう", "Share something"),
-        t("お気に入りを1つシェアしよう!", "Share something you like!"),
+        t("お気に入りを1つシェアしよう！", "Share something you like!"),
     ),
     // ── daily: map ──
     mission(
@@ -320,7 +320,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "📍",
         t("チェックインしよう", "Check in"),
-        t("今いる場所にチェックインしよう!", "Check in where you are!"),
+        t("今いる場所にチェックインしよう！", "Check in where you are!"),
     )
     .at("/map"),
     // ── daily: study ──
@@ -332,7 +332,7 @@ pub const POOL: &[MissionDef] = &[
         30,
         "📚",
         t("30分勉強しよう", "Study for 30 minutes"),
-        t("タイマーをつけて30分勉強しよう!", "Start the timer and study for thirty minutes!"),
+        t("タイマーをつけて30分勉強しよう！", "Start the timer and study for thirty minutes!"),
     )
     .at("/school/study"),
     mission(
@@ -343,7 +343,7 @@ pub const POOL: &[MissionDef] = &[
         90,
         "🔥",
         t("90分勉強しよう", "Study for 90 minutes"),
-        t("今日は集中!合計90分勉強しよう!", "Focus day: study ninety minutes in total!"),
+        t("今日は集中！合計90分勉強しよう！", "Focus day: study ninety minutes in total!"),
     )
     .at("/school/study"),
     // ── daily: together ──
@@ -355,7 +355,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "💌",
         t("質問に答えよう", "Answer a question"),
-        t("質問箱に届いた質問に1つ答えよう!", "Answer one question from your box!"),
+        t("質問箱に届いた質問に1つ答えよう！", "Answer one question from your box!"),
     )
     .at("/ask"),
     mission(
@@ -366,7 +366,7 @@ pub const POOL: &[MissionDef] = &[
         5,
         "🗳️",
         t("ほめ投票に5回答えよう", "Vote 5 times"),
-        t("ほめ投票に5回答えて友達をほめよう!", "Answer five compliment polls!"),
+        t("ほめ投票に5回答えてともだちをほめよう！", "Answer five compliment polls!"),
     )
     .at("/ask/polls")
     .needs_friends(4),
@@ -378,7 +378,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "🗓️",
         t("予定を立てよう", "Make a plan"),
-        t("友達と遊ぶ予定を1つ立てよう!", "Plan something with your friends!"),
+        t("ともだちと遊ぶ予定を1つ立てよう！", "Plan something with your friends!"),
     )
     .at("/plans")
     .needs_friends(1),
@@ -391,7 +391,7 @@ pub const POOL: &[MissionDef] = &[
         500,
         "⚡",
         t("今週500XPかせごう", "Earn 500 XP this week"),
-        t("今週は合計500XPをめざそう!", "Aim for 500 XP in total this week!"),
+        t("今週は合計500XPをめざそう！", "Aim for 500 XP in total this week!"),
     ),
     mission(
         "w_active_5",
@@ -401,7 +401,7 @@ pub const POOL: &[MissionDef] = &[
         5,
         "📆",
         t("今週5日あそぼう", "Show up on 5 days"),
-        t("今週のうち5日、Tokulyであそぼう!", "Use Tokuly on five days this week!"),
+        t("今週のうち5日、Tokulyであそぼう！", "Use Tokuly on five days this week!"),
     ),
     mission(
         "w_missions_10",
@@ -411,7 +411,7 @@ pub const POOL: &[MissionDef] = &[
         10,
         "🎯",
         t("ミッションを10個クリア", "Clear 10 missions"),
-        t("今週デイリーミッションを10個クリアしよう!", "Clear ten daily missions this week!"),
+        t("今週デイリーミッションを10個クリアしよう！", "Clear ten daily missions this week!"),
     ),
     mission(
         "w_messages_100",
@@ -421,7 +421,7 @@ pub const POOL: &[MissionDef] = &[
         100,
         "💬",
         t("今週100回メッセージ", "Send 100 messages"),
-        t("今週メッセージを100回送ろう!", "Send a hundred messages this week!"),
+        t("今週メッセージを100回送ろう！", "Send a hundred messages this week!"),
     )
     .at("/chat")
     .needs_friends(1),
@@ -433,7 +433,10 @@ pub const POOL: &[MissionDef] = &[
         10,
         "🫶",
         t("のべ10人に話しかけよう", "Reach out 10 times"),
-        t("今週、のべ10人の友達に話しかけよう!", "Reach out to friends ten times this week (once per friend a day)!"),
+        t(
+            "今週、のべ10人のともだちに話しかけよう！",
+            "Reach out to friends ten times this week (once per friend a day)!",
+        ),
     )
     .at("/chat")
     .needs_friends(2),
@@ -445,7 +448,7 @@ pub const POOL: &[MissionDef] = &[
         3,
         "👊",
         t("今週3回バンプしよう", "Bump three times this week"),
-        t("今週、友達と3回バンプしよう!", "Bump friends three times this week!"),
+        t("今週、ともだちと3回バンプしよう！", "Bump friends three times this week!"),
     )
     .at("/map")
     .needs_friends(2)
@@ -458,7 +461,7 @@ pub const POOL: &[MissionDef] = &[
         30,
         "🎨",
         t("今週スタンプ30回", "Send 30 stamps"),
-        t("今週スタンプを30回送ろう!", "Send thirty stamps this week!"),
+        t("今週スタンプを30回送ろう！", "Send thirty stamps this week!"),
     )
     .at("/chat"),
     mission(
@@ -469,7 +472,7 @@ pub const POOL: &[MissionDef] = &[
         5,
         "✏️",
         t("今週ノートを5回", "Post 5 notes"),
-        t("今週ノートを5回投稿しよう!", "Post five notes this week!"),
+        t("今週ノートを5回投稿しよう！", "Post five notes this week!"),
     )
     .at("/notes"),
     mission(
@@ -480,7 +483,7 @@ pub const POOL: &[MissionDef] = &[
         3,
         "📍",
         t("今週3回チェックイン", "Check in 3 times"),
-        t("今週3回チェックインしよう!", "Check in three times this week!"),
+        t("今週3回チェックインしよう！", "Check in three times this week!"),
     )
     .at("/map"),
     mission(
@@ -491,7 +494,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "🗾",
         t("新しい地域に行こう", "Reach a new region"),
-        t("今週、行ったことのない地域に行ってみよう!", "Reach a region you have never been to this week!"),
+        t("今週、行ったことのない地域に行ってみよう！", "Reach a region you have never been to this week!"),
     )
     .at("/footprints")
     .with_badge("mission_explorer"),
@@ -503,7 +506,7 @@ pub const POOL: &[MissionDef] = &[
         300,
         "🎓",
         t("今週300分勉強しよう", "Study 300 minutes this week"),
-        t("今週、合計300分勉強しよう!", "Study three hundred minutes in total this week!"),
+        t("今週、合計300分勉強しよう！", "Study three hundred minutes in total this week!"),
     )
     .at("/school/study")
     .with_badge("mission_scholar"),
@@ -515,7 +518,7 @@ pub const POOL: &[MissionDef] = &[
         5,
         "💌",
         t("今週質問に5回答えよう", "Answer 5 questions"),
-        t("今週、質問に5回答えよう!", "Answer five questions this week!"),
+        t("今週、質問に5回答えよう！", "Answer five questions this week!"),
     )
     .at("/ask"),
     mission(
@@ -526,7 +529,7 @@ pub const POOL: &[MissionDef] = &[
         1,
         "🎬",
         t("動画を公開しよう", "Publish a video"),
-        t("今週、動画を1本公開しよう!", "Publish a video this week!"),
+        t("今週、動画を1本公開しよう！", "Publish a video this week!"),
     )
     .at("/studio")
     .for_experienced(M::VideosPublished),

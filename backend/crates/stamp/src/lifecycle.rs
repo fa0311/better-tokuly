@@ -131,7 +131,7 @@ pub async fn publish(
     let Some(creator_id) = published.creator_id else { return Ok(published) };
     if first_publication {
         let summary = Localized::new(
-            format!("スタンプ「{}」を公開したよ!", published.name),
+            format!("スタンプ「{}」を公開したよ！", published.name),
             format!("Published the stamp pack “{}”", published.name),
         );
         let mut entry = ActivityEntry::new(creator_id, "stamp.pack.published", ActivityAudience::Public, summary)
@@ -147,9 +147,9 @@ pub async fn publish(
             &published,
             creator_id,
             "stamp.pack.approved",
-            Localized::new("スタンプが公開されたよ!", "Your stamp pack is live!"),
+            Localized::new("スタンプが公開されたよ！", "Your stamp pack is live!"),
             Localized::new(
-                format!("「{}」が審査を通過して、ストアに並んだよ!", published.name),
+                format!("「{}」が審査を通過して、ストアに並んだよ！", published.name),
                 format!("“{}” passed review and is now in the store.", published.name),
             ),
             published.path(),

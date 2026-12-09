@@ -748,7 +748,7 @@ async fn the_calendar_gathers_everything_dated() {
         .create_poll(
             mika,
             CreatePollRequest {
-                title: "打ち上げいつ?".into(),
+                title: "打ち上げいつ？".into(),
                 slots: vec![PollSlotInput {
                     start: Some(poll_slot_input::Start::Date(date(on(25)))),
                     ..Default::default()
@@ -828,7 +828,7 @@ async fn the_calendar_gathers_everything_dated() {
     let deadline = &entries[0];
     assert_eq!(
         (deadline.title.as_str(), deadline.label.as_option().unwrap().ja.as_str()),
-        ("打ち上げいつ?", "回答しめきり")
+        ("打ち上げいつ？", "回答しめきり")
     );
     assert_eq!(
         (time_of(&deadline.start_at), deadline.path.clone()),

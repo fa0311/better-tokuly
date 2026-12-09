@@ -62,21 +62,21 @@ pub const EVENT_TYPES: &[EventType] = &[
     EventType {
         name: "friend.request_received",
         scopes: &["social:read"],
-        ja: "友達リクエストが届いた",
+        ja: "ともだちリクエストが届いた",
         en: "Someone sent you a friend request",
         source: Source::Topic { topic: "social.friend.requested", accounts: &["to_user_id"] },
     },
     EventType {
         name: "friend.added",
         scopes: &["social:read"],
-        ja: "友達になった",
+        ja: "ともだちになった",
         en: "You became friends with someone",
         source: Source::Topic { topic: "social.friend.accepted", accounts: &["user_id", "friend_id"] },
     },
     EventType {
         name: "friend.removed",
         scopes: &["social:read"],
-        ja: "友達を削除した",
+        ja: "ともだちを削除した",
         en: "You removed a friend",
         source: Source::Topic { topic: "social.friend.removed", accounts: &["user_id"] },
     },
@@ -104,7 +104,7 @@ pub const EVENT_TYPES: &[EventType] = &[
     EventType {
         name: "place.alert",
         scopes: &["geo:read"],
-        ja: "見守りアラート：友達が場所に到着・出発した",
+        ja: "見守りアラート：ともだちが場所に到着・出発した",
         en: "A place alert fired: a friend arrived at or left a place",
         source: Source::Notification { kind: "geo.place_alert" },
     },

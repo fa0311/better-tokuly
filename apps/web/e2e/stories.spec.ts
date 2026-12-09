@@ -164,7 +164,7 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
   // The friend has the timeline open before anything is posted.
   const theirs = await browserFor(browser, page, baseURL, friend);
   await theirs.goto("/notes?tab=home");
-  await expect(theirs.getByTestId("story-tray")).toContainText("ともだちの記憶がここにならぶよ!");
+  await expect(theirs.getByTestId("story-tray")).toContainText("ともだちの記憶がここにならぶよ！");
 
   // Post a story: one picture, a caption, a title.
   await page.goto("/notes?tab=home");
@@ -176,10 +176,10 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
     timeout: 60_000,
   });
   const title = `e2e うみにきた ${tag()}`;
-  await dialog.getByPlaceholder("ひとこと (なくてもOK)").fill("あおい!");
-  await dialog.getByPlaceholder("今日はどんな日?").fill(title);
+  await dialog.getByPlaceholder("ひとこと (なくてもOK)").fill("あおい！");
+  await dialog.getByPlaceholder("今日はどんな日？").fill(title);
   await dialog.getByRole("button", { name: "のこす", exact: true }).click();
-  await expect(page.getByText("記憶をのこしたよ!")).toBeVisible();
+  await expect(page.getByText("記憶をのこしたよ！")).toBeVisible();
   await expect(page.getByTestId("story-reel-own")).toContainText("あなたの記憶");
 
   // It shows up in the friend's tray by itself, unseen.
@@ -191,7 +191,7 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
   await reel.click();
   const viewer = theirs.getByTestId("story-viewer");
   await expect(viewer.getByText(title)).toBeVisible();
-  await expect(viewer.getByText("あおい!")).toBeVisible();
+  await expect(viewer.getByText("あおい！")).toBeVisible();
   await expect(reel).toHaveAttribute("data-unseen", "false", { timeout: 20_000 });
   await viewer.getByRole("button", { name: "🔥" }).click();
   await expect(viewer.getByRole("button", { name: "🔥" })).toHaveAttribute("aria-pressed", "true");
@@ -264,7 +264,7 @@ test("a highlight keeps a story on the profile, for friends too", async ({
   await expect(dialog.getByRole("button", { name: "つくる" })).toBeDisabled();
   await page.getByTestId("highlight-stories").getByRole("checkbox").first().click();
   await dialog.getByRole("button", { name: "つくる" }).click();
-  await expect(page.getByText("ハイライトをつくったよ!")).toBeVisible();
+  await expect(page.getByText("ハイライトをつくったよ！")).toBeVisible();
   await expect(highlights.getByTestId("highlight")).toContainText(name);
 
   // The owner's face carries the story ring while the story is live.
@@ -282,7 +282,7 @@ test("a highlight keeps a story on the profile, for friends too", async ({
   await page.getByRole("button", { name: `「${name}」を編集` }).click();
   await page.getByRole("dialog").getByLabel("なまえ").fill(`${name}2`);
   await page.getByRole("dialog").getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("ハイライトを保存したよ!")).toBeVisible();
+  await expect(page.getByText("ハイライトを保存したよ！")).toBeVisible();
   await expect(highlights.getByTestId("highlight")).toContainText(`${name}2`);
 
   // Saving returns to the manage list.
@@ -439,14 +439,14 @@ test("when a friend ends the friendship, their notes and their story leave the o
     { version: rules.version },
     friend,
   );
-  const text = `e2e もと友達のノート ${tag()}`;
+  const text = `e2e もとともだちのノート ${tag()}`;
   await rpc(
     request,
     "tokuly.notes.v1.NoteService/CreateNote",
     { text, visibility: "VISIBILITY_FRIENDS" },
     friend,
   );
-  await postStory(request, friend, `e2e もと友達の記憶 ${tag()}`);
+  await postStory(request, friend, `e2e もとともだちの記憶 ${tag()}`);
 
   await page.goto("/notes?tab=home");
   const note = page.locator('[data-testid="note"]', { hasText: text });

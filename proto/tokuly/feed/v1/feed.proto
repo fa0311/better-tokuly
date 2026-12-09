@@ -802,7 +802,7 @@ enum RecapHighlightType {
   RECAP_HIGHLIGHT_TYPE_BUSIEST_DAY = 7;
 }
 
-// One line of a recap, e.g. "一番バンプした友達はさくらさん！(12回)".
+// One line of a recap, e.g. "一番バンプしたともだちはさくらさん！(12回)".
 message RecapHighlight {
   RecapHighlightType type = 1;
   string text = 2;

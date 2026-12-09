@@ -12,7 +12,7 @@ test("follow an open account: the button turns into フォロー中 and the numb
   await page.goto(`/u/${aoi.handle}`);
   await expect(page.getByTestId("profile-followers")).toContainText("0");
   await page.getByRole("button", { name: "フォロー", exact: true }).click();
-  await expect(page.getByText(`${aoi.displayName}さんをフォローしたよ!`)).toBeVisible();
+  await expect(page.getByText(`${aoi.displayName}さんをフォローしたよ！`)).toBeVisible();
   await expect(page.getByRole("button", { name: /フォロー中/ })).toBeVisible();
   await expect(page.getByTestId("profile-followers")).toContainText("1");
 
@@ -69,7 +69,7 @@ test("a locked account: lists are private, a request waits and is approved from 
   const row = page.getByTestId("follow-request").filter({ hasText: ren.displayName });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "承認" }).click();
-  await expect(page.getByText("承認したよ!")).toBeVisible();
+  await expect(page.getByText("承認したよ！")).toBeVisible();
   await expect(row).toBeHidden();
 
   await page.goto(`/u/${me.handle}/followers`);
@@ -89,7 +89,7 @@ test("someone else's locked lists show the friendly locked state, and following 
 
   await page.goto(`/u/${sora.handle}`);
   await page.getByRole("button", { name: "フォロー", exact: true }).click();
-  await expect(page.getByText("フォローリクエストを送ったよ!")).toBeVisible();
+  await expect(page.getByText("フォローリクエストを送ったよ！")).toBeVisible();
   await expect(page.getByRole("button", { name: "申請中" })).toBeVisible();
 });
 
@@ -103,7 +103,7 @@ test("unlocking the account approves the waiting requests", async ({ page, reque
   await expect(toggle).toBeChecked();
   await toggle.click();
   await page.getByRole("dialog").getByRole("button", { name: "鍵を外す" }).click();
-  await expect(page.getByText("鍵を外して、1件のリクエストを承認したよ!")).toBeVisible();
+  await expect(page.getByText("鍵を外して、1件のリクエストを承認したよ！")).toBeVisible();
   await expect(toggle).not.toBeChecked();
 
   const followers = await rpc<{ total?: number }>(
@@ -141,13 +141,13 @@ test("circles: make a list, add a friend, take them out again", async ({ page, r
   await befriend(request, me, yui);
 
   await page.goto("/circles");
-  await expect(page.getByText("親しい友達")).toBeVisible();
+  await expect(page.getByText("親しいともだち")).toBeVisible();
   await page.getByRole("button", { name: "つくる" }).first().click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("名前").fill("部活のなかま");
   await editor.getByRole("button", { name: "ミント" }).click();
-  await editor.getByRole("button", { name: "つくる!" }).click();
-  await expect(page.getByText("リストをつくったよ!")).toBeVisible();
+  await editor.getByRole("button", { name: "つくる！" }).click();
+  await expect(page.getByText("リストをつくったよ！")).toBeVisible();
 
   await page
     .getByTestId("circle-row")
@@ -158,7 +158,7 @@ test("circles: make a list, add a friend, take them out again", async ({ page, r
   await page.getByRole("button", { name: "メンバーを追加" }).first().click();
   const picker = page.getByRole("dialog");
   const candidate = picker.getByTestId("circle-candidate").filter({ hasText: yui.displayName });
-  await expect(candidate).toContainText("友達");
+  await expect(candidate).toContainText("ともだち");
   await candidate.getByRole("button", { name: "追加" }).click();
   await expect(candidate).toContainText("追加済み");
   await picker.getByRole("button", { name: "閉じる", exact: true }).click();
@@ -196,7 +196,7 @@ test("the following sheet: post notifications on, a timed mute, and the server k
   await page.goto(`/u/${aoi.handle}`);
   await page.getByRole("button", { name: /フォロー中/ }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("ここでの設定は相手には知られないよ!")).toBeVisible();
+  await expect(sheet.getByText("ここでの設定は相手には知られないよ！")).toBeVisible();
 
   const bell = sheet.getByRole("switch");
   await expect(bell).not.toBeChecked();
@@ -220,7 +220,7 @@ test("the following sheet: post notifications on, a timed mute, and the server k
   await expect(sheet.getByText(/までミュート中/)).toBeVisible();
 
   await sheet.getByRole("button", { name: "ミュートを解除" }).click();
-  await expect(page.getByText("ミュートを解除したよ!")).toBeVisible();
+  await expect(page.getByText("ミュートを解除したよ！")).toBeVisible();
   await expect(sheet.getByRole("button", { name: "1時間" })).toBeVisible();
   expect((await prefs())?.muted ?? false).toBe(false);
 });
@@ -300,7 +300,7 @@ test("follow suggestions on さがす: follow back someone who follows you, dism
   await expect(naoRow).toContainText("あなたをフォロー中");
 
   await kaiRow.getByRole("button", { name: "フォローバック" }).click();
-  await expect(page.getByText(`${kai.displayName}さんをフォローしたよ!`)).toBeVisible();
+  await expect(page.getByText(`${kai.displayName}さんをフォローしたよ！`)).toBeVisible();
   const followed = await rpc<SummaryResponse>(
     request,
     `${FOLLOW}/GetFollowSummary`,

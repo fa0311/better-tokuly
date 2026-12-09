@@ -1,10 +1,10 @@
-/** Circles: 親しい友達 and custom lists, drawn from friends and followers. */
+/** Circles: 親しいともだち and custom lists, drawn from friends and followers. */
 export default {
-  tile: "リスト・親しい友達",
-  tileHint: "シェアする相手をリストにまとめよう!",
+  tile: "リスト・親しいともだち",
+  tileHint: "シェアする相手をリストにまとめよう！",
   title: "リスト",
-  lead: "ともだちやフォロワーをリストにまとめて、シェアする相手をえらべるよ。メンバーには通知されないよ!",
-  closeFriends: "親しい友達",
+  lead: "ともだちやフォロワーをリストにまとめて、シェアする相手をえらべるよ。メンバーには通知されないよ！",
+  closeFriends: "親しいともだち",
   custom: "マイリスト",
   create: "つくる",
   members: "{{count}}人",
@@ -15,18 +15,18 @@ export default {
   add: "メンバーを追加",
   addOne: "追加",
   added: "追加済み",
-  addLead: "ともだちとフォロワーから追加できるよ。メンバーには通知されないよ!",
+  addLead: "ともだちとフォロワーから追加できるよ。メンバーには通知されないよ！",
   removeMember: "{{name}}さんをリストから外す",
   silent: "メンバーには通知されないよ",
   searchPlaceholder: "なまえ または @ハンドル",
-  tie: { friend: "友達", follower: "フォロワー" },
+  tie: { friend: "ともだち", follower: "フォロワー" },
   empty: {
     title: "まだリストがないよ",
-    body: "部活、クラス、推し仲間…シェアする相手ごとにリストをつくろう!",
+    body: "部活、クラス、推し仲間…シェアする相手ごとにリストをつくろう！",
   },
   noMembers: {
     title: "まだだれもいないよ",
-    body: "ともだちやフォロワーを追加してみよう!",
+    body: "ともだちやフォロワーを追加してみよう！",
   },
   noCandidates: {
     title: "追加できる人がいないよ",
@@ -34,20 +34,20 @@ export default {
     match: "見つからなかったよ",
   },
   deleteConfirm: {
-    title: "「{{name}}」を削除する?",
+    title: "「{{name}}」を削除する？",
     body: "このリストにシェアしたものは、あなただけに見えるようになるよ。",
     confirm: "削除する",
   },
   editor: {
     createTitle: "リストをつくる",
     editTitle: "リストを編集",
-    lead: "名前と絵文字と色をえらんでね!",
+    lead: "名前と絵文字と色をえらんでね！",
     name: "名前",
     namePlaceholder: "例: 部活のなかま",
     emoji: "絵文字をえらぶ",
     clearEmoji: "絵文字を外す",
     color: "色",
-    create: "つくる!",
+    create: "つくる！",
     save: "保存",
   },
   colors: {
@@ -60,8 +60,8 @@ export default {
     coral: "コーラル",
   },
   toast: {
-    created: "リストをつくったよ!",
-    saved: "保存したよ!",
+    created: "リストをつくったよ！",
+    saved: "保存したよ！",
     deleted: "「{{name}}」を削除したよ",
     removedMember: "リストから外したよ",
   },

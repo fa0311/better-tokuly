@@ -115,8 +115,8 @@ fn ids(users: &[&TestUser]) -> Vec<String> {
 async fn lists_are_created_changed_and_deleted_by_their_owner() {
     let ctx = start().await;
     let (owner, other) = (ctx.member("owner").await, ctx.member("other").await);
-    let list = create(&ctx, &owner, "  クラスの友達 ", false).await;
-    assert_eq!(list.name, "クラスの友達");
+    let list = create(&ctx, &owner, "  クラスのともだち ", false).await;
+    assert_eq!(list.name, "クラスのともだち");
     assert!(!list.public);
     assert_eq!(list.owner.id, owner.id.to_string());
     assert_eq!((list.member_count, list.follower_count), (0, 0));

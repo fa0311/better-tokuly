@@ -337,10 +337,10 @@ async fn guests_join_by_link_and_listen_on_a_topic_of_their_own() {
     assert_eq!(beat.member_count, 3);
     let mut guest_topic = ctx.app.listen_topic(&guest.realtime_topic).await;
     let mut other_topic = ctx.app.listen_topic(&other.realtime_topic).await;
-    let message = say(&ctx, None, &party_id, &guest.guest_token, "こんにちは!").await.unwrap();
+    let message = say(&ctx, None, &party_id, &guest.guest_token, "こんにちは！").await.unwrap();
     assert_eq!(
         (message.text.as_str(), message.sender.name.as_str(), message.sender.is_guest),
-        ("こんにちは!", "ゲスト太郎", true)
+        ("こんにちは！", "ゲスト太郎", true)
     );
     for listener in [&mut member_topic, &mut guest_topic, &mut other_topic] {
         assert!(matches!(next_push(listener).await, Push::PartyMessage(pushed) if pushed.id == message.id));
@@ -770,11 +770,11 @@ async fn party_chat_carries_text_and_stamps() {
     join(&ctx, &bob, &session).await;
 
     let mut topic = ctx.app.listen_topic(&session.realtime_topic).await;
-    let message = say(&ctx, Some(&bob), &party_id, "", "  ここ好き!  ").await.unwrap();
-    assert_eq!((message.text.as_str(), message.sender.name.as_str()), ("ここ好き!", "bob"));
+    let message = say(&ctx, Some(&bob), &party_id, "", "  ここ好き！  ").await.unwrap();
+    assert_eq!((message.text.as_str(), message.sender.name.as_str()), ("ここ好き！", "bob"));
     assert!(message.sent_at.as_option().is_some() && message.stamp.as_option().is_none());
     assert!(
-        matches!(next_push(&mut topic).await, Push::PartyMessage(pushed) if pushed.id == message.id && pushed.text == "ここ好き!")
+        matches!(next_push(&mut topic).await, Push::PartyMessage(pushed) if pushed.id == message.id && pushed.text == "ここ好き！")
     );
     assert!(say(&ctx, Some(&alice), &party_id, "", &"あ".repeat(500)).await.is_ok());
 
@@ -783,7 +783,7 @@ async fn party_chat_carries_text_and_stamps() {
     assert_eq!(say(&ctx, Some(&carol), &party_id, "", "入れて").await.unwrap_err().reason, "NOT_A_PARTY_MEMBER");
     assert_eq!(say(&ctx, None, &party_id, "", "匿名").await.unwrap_err().reason, "NOT_A_PARTY_MEMBER");
     assert_eq!(
-        say(&ctx, Some(&bob), &Uuid::now_v7().to_string(), "", "どこ?").await.unwrap_err().reason,
+        say(&ctx, Some(&bob), &Uuid::now_v7().to_string(), "", "どこ？").await.unwrap_err().reason,
         "PARTY_NOT_FOUND"
     );
 
@@ -818,7 +818,7 @@ async fn party_chat_carries_text_and_stamps() {
     let late = join(&ctx, &carol, &session).await;
     let texts: Vec<&str> = late.recent_messages.iter().map(|message| message.text.as_str()).collect();
     assert_eq!(texts.len(), 4);
-    assert_eq!((texts[0], texts[3]), ("ここ好き!", "スタンプつき"));
+    assert_eq!((texts[0], texts[3]), ("ここ好き！", "スタンプつき"));
     assert_eq!(late.recent_messages[2].stamp.as_option().unwrap().id, stamp_id.to_string());
 }
 
@@ -922,7 +922,7 @@ async fn ending_a_party_closes_it_for_everyone() {
         .unwrap();
     assert!(seen.session.party.ended_at.as_option().is_some());
     assert_eq!(ctx.reason(PARTIES, "EndParty", Some(&alice), &end).await, "PARTY_NOT_FOUND");
-    assert_eq!(say(&ctx, Some(&bob), &party_id, "", "まだ?").await.unwrap_err().reason, "PARTY_NOT_FOUND");
+    assert_eq!(say(&ctx, Some(&bob), &party_id, "", "まだ？").await.unwrap_err().reason, "PARTY_NOT_FOUND");
     assert_eq!(
         ctx.reason(
             PARTIES,

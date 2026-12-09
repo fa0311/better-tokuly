@@ -29,7 +29,7 @@ const DOMAINS: &[Domain] = &[
         name: "geo",
         sensitive: true,
         read: (
-            "あなたの現在地と、友達があなたに共有している現在地をリアルタイムで見る。位置履歴・よく行く場所・移動ルートも含まれます",
+            "あなたの現在地と、ともだちがあなたに共有している現在地をリアルタイムで見る。位置履歴・よく行く場所・移動ルートも含まれます",
             "See your live location and the live locations your friends share with you, in real time, plus your location history, places and routes",
         ),
         write: Some((
@@ -53,7 +53,7 @@ const DOMAINS: &[Domain] = &[
         name: "identity",
         sensitive: true,
         read: (
-            "プロフィール（プロフ帳を含む）・メールアドレス・設定を見る、ユーザーを検索する。友達との距離を含むプロフィール詳細には位置情報の許可も必要です",
+            "プロフィール（プロフ帳を含む）・メールアドレス・設定を見る、ユーザーを検索する。ともだちとの距離を含むプロフィール詳細には位置情報の許可も必要です",
             "See your profile (プロフ帳 included), email address and settings; look up and search users. Full profiles, which show how far away a friend is, also take the location permission",
         ),
         write: Some((
@@ -74,11 +74,11 @@ const DOMAINS: &[Domain] = &[
         name: "social",
         sensitive: true,
         read: (
-            "友達・友達リクエスト・フォロー・フォロワー・リスト（親しい友達を含む）・ブロックリスト・招待リンクを見る",
+            "ともだち・ともだちリクエスト・フォロー・フォロワー・リスト（親しいともだちを含む）・ブロックリスト・招待リンクを見る",
             "See your friends, friend requests, follows and followers, your circles (close friends included), block list and invite link",
         ),
         write: Some((
-            "友達リクエストやフォローの送信・承認、友達やフォロワーの削除、鍵アカウントの切り替え、リストの編集、ブロック、バンプやノックの送信",
+            "ともだちリクエストやフォローの送信・承認、ともだちやフォロワーの削除、鍵アカウントの切り替え、リストの編集、ブロック、バンプやノックの送信",
             "Send and answer friend and follow requests, remove friends and followers, lock your account, edit your circles, block people, send bumps and knocks",
         )),
     },
@@ -113,7 +113,7 @@ const DOMAINS: &[Domain] = &[
         // Photos of people and, for friends who may see it, where they were taken.
         sensitive: true,
         read: (
-            "あなたと友達の「いまの瞬間」（写真・リアクション・カレンダー）を見る。友達の撮影場所を見るには位置情報の許可も必要です",
+            "あなたとともだちの「いまの瞬間」（写真・リアクション・カレンダー）を見る。ともだちの撮影場所を見るには位置情報の許可も必要です",
             "See your and your friends' moments (photos, reactions, calendar). Seeing where friends took theirs also takes the location permission",
         ),
         write: Some((
@@ -150,7 +150,7 @@ const DOMAINS: &[Domain] = &[
         name: "feed",
         sensitive: false,
         read: (
-            "ニュースとフィードの設定を見る。アクティビティログ・友達のフィード・マップストーリー（友達がいた場所を含む）には位置情報の許可も必要です",
+            "ニュースとフィードの設定を見る。アクティビティログ・ともだちのフィード・マップストーリー（ともだちがいた場所を含む）には位置情報の許可も必要です",
             "See news and feed settings. The activity log, your friends' feed and map stories, which show where friends were, also take the location permission",
         ),
         write: Some((

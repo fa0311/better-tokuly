@@ -539,7 +539,7 @@ mod tests {
 
     #[test]
     fn greetings_are_trimmed_and_limited() {
-        assert_eq!(normalize_message("  よろしく!\n\u{0000} ").unwrap(), "よろしく!");
+        assert_eq!(normalize_message("  よろしく！\n\u{0000} ").unwrap(), "よろしく！");
         assert!(normalize_message(&"あ".repeat(140)).is_ok());
         assert_eq!(normalize_message(&"あ".repeat(141)).unwrap_err().reason, "MESSAGE_TOO_LONG");
     }

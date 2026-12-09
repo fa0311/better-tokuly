@@ -41,7 +41,7 @@ async fn someone_who_never_connects_is_taken_out() {
     let ctx = start_with(impatient()).await;
     let host = ctx.app.user("taro").await;
     let ghost = ctx.app.user("ghost").await;
-    let (room, host_credentials) = ctx.open_room(&host, "だれかいる?", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
+    let (room, host_credentials) = ctx.open_room(&host, "だれかいる？", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
     let _host_connection = ctx.connect(&host_credentials).await;
     // Entered, got a token, and never used it (the app crashed right there).
     ctx.join(&ghost, &room.id).await;
@@ -333,7 +333,7 @@ async fn upcoming_rooms_nudge_their_host_and_expire() {
     let _sweeps = SWEEPS.lock().await;
     let ctx = start().await;
     let host = ctx.app.user("taro").await;
-    let room = ctx.schedule(&host, "忘れてない?", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
+    let room = ctx.schedule(&host, "忘れてない？", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
     ctx.spaces.nudge_hosts().await.unwrap();
     assert!(ctx.notifications(&host).await.is_empty(), "its time has not come");
 
@@ -344,7 +344,7 @@ async fn upcoming_rooms_nudge_their_host_and_expire() {
     let nudges = ctx.notifications(&host).await;
     assert_eq!(nudges.len(), 1);
     assert_eq!(nudges[0].kind, "spaces.reminder");
-    assert_eq!(nudges[0].title.ja, "ルームの時間だよ!");
+    assert_eq!(nudges[0].title.ja, "ルームの時間だよ！");
     assert_eq!(nudges[0].actor_id, None);
     // Rescheduling arms the nudge again.
     let update = UpdateSpaceRequest {

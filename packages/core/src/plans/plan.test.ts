@@ -147,7 +147,7 @@ describe("the plan form", () => {
     });
     const before = formFromPlan(plan, TOKYO);
     expect(before).toMatchObject({ when: "time", date: "2026-12-24", time: "18:00" });
-    const renamed = toUpdateRequest("p1", before, { ...before, title: "カラオケ!" }, TOKYO);
+    const renamed = toUpdateRequest("p1", before, { ...before, title: "カラオケ！" }, TOKYO);
     expect(renamed.time).toBeUndefined();
     expect(renamed.place).toBeUndefined();
     const moved = toUpdateRequest("p1", before, { ...before, time: "19:00" }, TOKYO);
@@ -163,9 +163,9 @@ describe("the plan form", () => {
       time: timed("2026-12-24T09:00:00Z"),
     });
     const before = formFromPlan(plan, TOKYO);
-    expect(toUpdateRequest("p1", before, { ...before, title: " カラオケ! " }, TOKYO)).toEqual({
+    expect(toUpdateRequest("p1", before, { ...before, title: " カラオケ！ " }, TOKYO)).toEqual({
       planId: "p1",
-      title: "カラオケ!",
+      title: "カラオケ！",
     });
     expect(toUpdateRequest("p1", before, { ...before, capacity: "" }, TOKYO)).toEqual({
       planId: "p1",

@@ -116,20 +116,20 @@ impl Ask {
             return Ok(());
         };
         let owner = question.owner_id;
-        let title = Localized::new("質問箱に新しい質問が届いたよ!", "A new question in your box!");
+        let title = Localized::new("質問箱に新しい質問が届いたよ！", "A new question in your box!");
         // The text itself is not quoted: what an anonymous stranger wrote
         // does not belong on a lock screen.
         let notice = match (question.asker_id.filter(|_| question.signed), asker_name) {
             (Some(asker), Some(name)) => {
                 let body = Localized::new(
-                    format!("{name}さんからの質問だよ。ひらいて答えてみよう!"),
+                    format!("{name}さんからの質問だよ。ひらいて答えてみよう！"),
                     format!("{name} asked you something. Open it and answer!"),
                 );
                 NotificationRequest::new(owner, QUESTION_KIND, title, body, INBOX_PATH).actor(asker)
             }
             _ => {
                 let body = Localized::new(
-                    "匿名の質問だよ。ひらいて答えてみよう!",
+                    "匿名の質問だよ。ひらいて答えてみよう！",
                     "Someone asked you something anonymously. Open it and answer!",
                 );
                 NotificationRequest::new(owner, QUESTION_KIND, title, body, INBOX_PATH)
@@ -192,7 +192,7 @@ impl Ask {
             return Ok(());
         };
         let owner = response.owner_id;
-        let title = Localized::new("お題に回答が届いたよ!", "A new response to your prompt!");
+        let title = Localized::new("お題に回答が届いたよ！", "A new response to your prompt!");
         let quoted = text::excerpt(&prompt_text, QUOTE_CHARS);
         let path = prompt_path(response.prompt_id);
         let notice = match (response.responder_id.filter(|_| response.signed), responder_name) {
@@ -259,9 +259,9 @@ impl Ask {
         let notice = NotificationRequest::new(
             receiver,
             FLAME_KIND,
-            Localized::new("🔥 フレイムが届いたよ!", "🔥 You got a flame!"),
+            Localized::new("🔥 フレイムが届いたよ！", "🔥 You got a flame!"),
             Localized::new(
-                format!("「{}」にえらばれたよ!", flame.text_ja),
+                format!("「{}」にえらばれたよ！", flame.text_ja),
                 format!("Someone picked you for \u{201c}{}\u{201d}", flame.text_en),
             ),
             FLAMES_PATH,
@@ -313,7 +313,7 @@ impl Ask {
         }
         let owner_name = name_of(&self.core, question.owner_id).await?;
         let quoted = if question.answer_text.is_empty() {
-            Localized::new("ひらいて見てみよう!", "Open it to have a look!")
+            Localized::new("ひらいて見てみよう！", "Open it to have a look!")
         } else {
             Localized::same(text::excerpt(&question.answer_text, QUOTE_CHARS))
         };
@@ -321,7 +321,7 @@ impl Ask {
             asker,
             ANSWERED_KIND,
             Localized::new(
-                format!("{owner_name}さんが質問に答えたよ!"),
+                format!("{owner_name}さんが質問に答えたよ！"),
                 format!("{owner_name} answered your question!"),
             ),
             quoted,
@@ -365,7 +365,7 @@ impl Ask {
         }
         let owner_name = name_of(&self.core, owner).await?;
         let title =
-            Localized::new(format!("{owner_name}さんがお題を出したよ!"), format!("{owner_name} posted a prompt!"));
+            Localized::new(format!("{owner_name}さんがお題を出したよ！"), format!("{owner_name} posted a prompt!"));
         let body = Localized::same(text::excerpt(&prompt_text, QUOTE_CHARS));
         let mut tx = self.core.db.begin().await?;
         for friend in recipients {

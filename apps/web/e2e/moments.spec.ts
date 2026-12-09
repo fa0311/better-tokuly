@@ -66,26 +66,26 @@ test("the prompt counts down, the pair is taken in the browser, and friends' mom
   // Aoi's moment is there, blurred, and says nothing until mine is out.
   const card = cardOf(page, "Aoi");
   await expect(card.getByTestId("moment-pair")).toHaveAttribute("data-locked", "true");
-  await expect(card.getByText("自分の瞬間をシェアするとみえるよ!")).toBeVisible();
+  await expect(card.getByText("自分の瞬間をシェアするとみえるよ！")).toBeVisible();
   await expect(card.getByText("渋谷なう")).toHaveCount(0);
 
-  await day.getByRole("link", { name: "撮る!" }).click();
+  await day.getByRole("link", { name: "撮る！" }).click();
   await expect(page).toHaveURL(/\/moments\/camera$/);
   await expect(page.getByTestId("moment-countdown")).toHaveText(/のこり [0-2]:\d\d/);
   // One camera: the back picture first, then the same camera turns to me.
   await shoot(page);
-  await expect(page.getByText("つぎは内カメで自分!")).toBeVisible();
+  await expect(page.getByText("つぎは内カメで自分！")).toBeVisible();
   await shoot(page);
   await page.getByRole("button", { name: "撮り直す" }).click();
   await shoot(page);
-  await expect(page.getByText("つぎは内カメで自分!")).toBeVisible();
+  await expect(page.getByText("つぎは内カメで自分！")).toBeVisible();
   await shoot(page);
   await page.getByRole("textbox", { name: "ひとこと(任意)" }).fill("はじめての瞬間");
-  await page.getByRole("button", { name: "シェアする!" }).click();
+  await page.getByRole("button", { name: "シェアする！" }).click();
 
   await expect(page).toHaveURL(/\/moments$/);
   await expect(day).toHaveAttribute("data-phase", "posted");
-  await expect(day.getByText("時間内!")).toBeVisible();
+  await expect(day.getByText("時間内！")).toBeVisible();
   await expect(card.getByTestId("moment-pair")).not.toHaveAttribute("data-locked", "true");
   await expect(card.getByText("渋谷なう")).toBeVisible();
   await expect(card.getByRole("img", { name: "外カメの写真" })).toBeVisible();
@@ -152,7 +152,7 @@ test("a selfie reaction face is taken on the way, sent, kept in the library and 
   const smile = detail.getByRole("button", { name: "😃 にっこり" });
   await smile.click();
   const selfie = page.getByRole("dialog", { name: "顔リアクを撮る" });
-  await expect(selfie.getByText("「😃 にっこり」の顔をしてパシャッ!")).toBeVisible();
+  await expect(selfie.getByText("「😃 にっこり」の顔をしてパシャッ！")).toBeVisible();
   await shoot(page, "撮る");
   await expect(smile).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   await expect(detail.getByTestId("moment-reaction-list").getByText("me")).toBeVisible();
@@ -203,7 +203,7 @@ test("the calendar keeps my own moments, and a deleted one keeps the day used", 
   await page.goto("/moments");
   await page.getByRole("button", { name: "削除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除" }).click();
-  await expect(page.getByText("今日の瞬間は削除したよ。また次の合図でね!")).toBeVisible();
+  await expect(page.getByText("今日の瞬間は削除したよ。また次の合図でね！")).toBeVisible();
   await page.goto("/moments/camera");
   await expect(page.getByText("今日の瞬間はもうシェアしたよ")).toBeVisible();
 });
@@ -278,9 +278,9 @@ test("an admin sends a region's moment now from the console, once a day", async 
   await page.goto("/admin/moments");
   const row = page.getByRole("listitem", { name: PLACES[region] });
   await row.getByRole("button", { name: "いまの瞬間をいま送る" }).click();
-  const dialog = page.getByRole("dialog", { name: `${PLACES[region]}にいま合図を送る?` });
-  await dialog.getByRole("button", { name: "送る!" }).click();
-  await expect(page.getByText(`${PLACES[region]}に合図を送ったよ!`)).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: `${PLACES[region]}にいま合図を送る？` });
+  await dialog.getByRole("button", { name: "送る！" }).click();
+  await expect(page.getByText(`${PLACES[region]}に合図を送ったよ！`)).toBeVisible();
   await expect(row.getByText(/に送信済み/)).toBeVisible();
   await expect(row.getByText("スタッフが送信")).toBeVisible();
   await expect(row.getByRole("button", { name: "いまの瞬間をいま送る" })).toHaveCount(0);

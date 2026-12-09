@@ -149,7 +149,7 @@ test("a token is created, shown once, limited to its scopes, and stops when revo
   await chooseScope(page, "identity", "読む");
   await page.getByRole("button", { name: "トークンをつくる" }).click();
 
-  await expect(page.getByText("表示されるのは今だけ!")).toBeVisible();
+  await expect(page.getByText("表示されるのは今だけ！")).toBeVisible();
   const secret = await takeSecret(page);
   expect(secret).toMatch(/^tkl_pat_/);
 
@@ -213,7 +213,7 @@ test("an OAuth app is registered and the PKCE flow leads through the consent scr
   expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
 
   // Who is asking, who made it, and every scope in the catalogue's words.
-  await expect(page.getByRole("heading", { name: "アプリと連携する?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "アプリと連携する？" })).toBeVisible();
   await expect(page.getByText("おでかけログ")).toBeVisible();
   await expect(page.getByText(`@${me.handle}`, { exact: true })).toBeVisible();
   await expect(page.getByText(await scopeWording(request, "identity:read"))).toBeVisible();
@@ -374,7 +374,7 @@ test("a visitor signs in first and comes back to the same consent request", asyn
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
 
   // Back on the consent page, with the request intact; signing in approved nothing.
-  await expect(page.getByRole("heading", { name: "アプリと連携する?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "アプリと連携する？" })).toBeVisible();
   await expect(page.getByText(app.name)).toBeVisible();
   await expect(page.getByText(`@${owner.handle}`, { exact: true })).toBeVisible();
   await expect(page.getByText(`@${visitor.handle} としてログイン中`)).toBeVisible();
@@ -416,12 +416,12 @@ test("the device flow: the code is typed, checked against the device, and approv
 
   await expect(page.getByText(app.name)).toBeVisible();
   await expect(
-    page.getByText("だれかに送られてきたコードは、ぜったいに許可しないで!"),
+    page.getByText("だれかに送られてきたコードは、ぜったいに許可しないで！"),
   ).toBeVisible();
   await expect(page.getByText(await scopeWording(request, "identity:read"))).toBeVisible();
   expect(approvals.count()).toBe(0);
   await page.getByRole("button", { name: "許可する", exact: true }).click();
-  await expect(page.getByText("連携できました!")).toBeVisible();
+  await expect(page.getByText("連携できました！")).toBeVisible();
 
   // The waiting device gets its token, polling as RFC 8628 section 3.5 asks: every `interval`
   // seconds, five more after each `slow_down`.
@@ -520,7 +520,7 @@ test("a bot offered to me is taken over, and offered on to someone else", async 
   const offer = page.getByTestId("bot-transfer");
   await expect(offer).toContainText("おさがりBot");
   await offer.getByRole("button", { name: "受け取る" }).click();
-  await expect(page.getByText("Botを受け取ったよ!")).toBeVisible();
+  await expect(page.getByText("Botを受け取ったよ！")).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/developers/bots/${bot.user.id}$`));
   await expect(page.getByRole("link", { name: `@${handle}` })).toBeVisible();
   // The previous owner's token does not come along.
@@ -532,7 +532,7 @@ test("a bot offered to me is taken over, and offered on to someone else", async 
   // And on to someone else, who has to say yes first.
   await page.getByLabel("相手のハンドル").fill(`@${owner.handle}`);
   await page.getByRole("button", { name: "引き継ぎをお願いする" }).click();
-  await expect(page.getByText("引き継ぎをお願いしたよ! 相手の返事を待とう")).toBeVisible();
+  await expect(page.getByText("引き継ぎをお願いしたよ！ 相手の返事を待とう")).toBeVisible();
   await expect(page.getByTestId("bot-transfer-pending")).toBeVisible();
   const { incoming } = await rpc<{ incoming?: { id: string }[] }>(
     request,
@@ -574,7 +574,7 @@ test("a webhook is added, a test delivery shows in the log with its payload, and
 
   // Replay sends the same event again as a new delivery.
   await detail.getByRole("button", { name: "もう一度送る" }).click();
-  await expect(page.getByText("もう一度送りました!")).toBeVisible();
+  await expect(page.getByText("もう一度送りました！")).toBeVisible();
   await expect(detail.getByText("再送", { exact: true })).toBeVisible();
   await detail.getByRole("button", { name: "閉じる", exact: true }).click();
 
@@ -655,7 +655,7 @@ test("a webhook receives a signed delivery, the log shows it, and replay deliver
     expect(parts.get("v1")).toBe(expected);
 
     await detail.getByRole("button", { name: "もう一度送る" }).click();
-    await expect(page.getByText("もう一度送りました!")).toBeVisible();
+    await expect(page.getByText("もう一度送りました！")).toBeVisible();
     await expect.poll(() => received.length).toBe(2);
     expect(JSON.parse(received[1]?.body ?? "{}").id).toBe(JSON.parse(first.body).id);
   } finally {

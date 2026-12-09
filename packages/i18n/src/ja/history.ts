@@ -5,7 +5,7 @@ export default {
   tabs: { calendar: "カレンダー", visits: "訪問", nights: "お泊まり", stats: "きろく" },
   empty: {
     title: "ここが、きみの日記になるよ",
-    body: "マップを開いておでかけすると、行った場所や歩いた道が自動でここに残るよ。書かなくていい日記、はじめよう!",
+    body: "マップを開いておでかけすると、行った場所や歩いた道が自動でここに残るよ。書かなくていい日記、はじめよう！",
     action: "マップを開く",
   },
   calendar: {
@@ -18,7 +18,7 @@ export default {
     legendMemo: "メモあり",
     emptyMonth: "この月のきろくはないよ",
     totals: "{{days}}日おでかけ・{{distance}}・{{visits}}か所",
-    totalsCells: "✨ 新しく {{count}} マス!",
+    totalsCells: "✨ 新しく {{count}} マス！",
     somewhere: "おでかけ",
   },
   day: {
@@ -34,11 +34,11 @@ export default {
     timeline: "タイムライン",
     noVisits: "立ち寄った場所はなかったみたい",
     friendsMet: "会ったともだち",
-    friendsMetCount: "{{count}}人のともだちと会ったよ!",
+    friendsMetCount: "{{count}}人のともだちと会ったよ！",
     routeMissing: "この日のルートはいま表示できないみたい。行った場所はちゃんと残ってるよ",
     emptyTitle: "この日のきろくはないよ",
-    emptyBody: "おうちでのんびりした日かも?メモだけ残すこともできるよ",
-    emptyToday: "今日はまだどこにも行ってないみたい。おでかけすると、ここに残るよ!",
+    emptyBody: "おうちでのんびりした日かも？メモだけ残すこともできるよ",
+    emptyToday: "今日はまだどこにも行ってないみたい。おでかけすると、ここに残るよ！",
   },
   visit: {
     ongoing: "{{time}}〜 いまここ",
@@ -65,11 +65,11 @@ export default {
   },
   memo: {
     title: "この日のメモ",
-    placeholder: "今日はどんな日だった?",
+    placeholder: "今日はどんな日だった？",
     addPhoto: "写真を追加",
     removePhoto: "写真をはずす",
     save: "メモを保存",
-    saved: "メモを保存したよ!",
+    saved: "メモを保存したよ！",
     removed: "メモを消しました",
   },
   visits: {
@@ -118,8 +118,8 @@ export default {
   delete: {
     action: "履歴を削除…",
     dayAction: "この日の履歴を削除",
-    title: "履歴を削除する?",
-    dayTitle: "この日の履歴を削除する?",
+    title: "履歴を削除する？",
+    dayTitle: "この日の履歴を削除する？",
     body: "えらんだ期間の移動ルートと行った場所が消えます",
     allBody: "これまでのすべての移動ルートと行った場所が消えます",
     range: "期間をえらぶ",
@@ -132,7 +132,7 @@ export default {
     warning: "削除すると元にもどせません",
     confirm: "削除する",
     confirmAll: "ぜんぶ削除する",
-    sureTitle: "ちょっと待って!",
+    sureTitle: "ちょっと待って！",
     sureBody: "ぜんぶ消すと、もとに戻せないよ。本当に消す？",
     sureConfirm: "ぜんぶ消す",
     done: "履歴を削除しました",

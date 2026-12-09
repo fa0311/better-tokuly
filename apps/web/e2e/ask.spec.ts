@@ -229,6 +229,9 @@ test("the hub opens the box, and the share sheet has the public link and an imag
   await open(page, "/ask");
   const box = page.getByTestId("my-box");
   await expect(box.getByTestId("box-state")).toHaveText("おやすみ中");
+  // A closed box is not shared: it offers to open instead.
+  await expect(box.getByRole("button", { name: "シェアする" })).toHaveCount(0);
+  await expect(box.getByRole("button", { name: "受け付けをはじめる" })).toBeVisible();
 
   await box.getByRole("switch").click();
   await expect(box.getByTestId("box-state")).toHaveText("受付中");
@@ -262,27 +265,27 @@ test("the prompt line, who may ask and the word filter are settings of the box",
   await openBox(request, me);
   await open(page, "/ask/settings");
 
-  await page.getByLabel("ひとこと").fill("恋バナ大歓迎!");
+  await page.getByLabel("ひとこと").fill("恋バナ大歓迎！");
   await page.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("ひとことを変えたよ!")).toBeVisible();
+  await expect(page.getByText("ひとことを変えたよ！")).toBeVisible();
 
   await page.getByLabel("NGワード").fill("きらい");
   await page.getByRole("button", { name: "追加" }).click();
   await expect(page.getByTestId("muted-words")).toContainText("きらい");
 
   // A question with the muted word is held in the filter folder; the asker cannot tell.
-  await ask(request, asker, me, "きらいな食べ物は?");
-  await delivered(request, me, "きらいな食べ物は?", "QUESTION_FOLDER_FILTERED");
+  await ask(request, asker, me, "きらいな食べ物は？");
+  await delivered(request, me, "きらいな食べ物は？", "QUESTION_FOLDER_FILTERED");
   await open(page, "/ask/inbox");
   await expect(page.getByText("まだ質問は届いてないよ")).toBeVisible();
   await page.getByRole("tab", { name: /フィルター/ }).click();
-  await expect(questionRow(page, "きらいな食べ物は?")).toBeVisible();
+  await expect(questionRow(page, "きらいな食べ物は？")).toBeVisible();
 
   // The box page shows the new prompt line to the asker.
   const box = (
     await rpc<{ box: { prompt: string } }>(request, `${BOX}/GetBox`, { user: me.handle }, asker)
   ).box;
-  expect(box.prompt).toBe("恋バナ大歓迎!");
+  expect(box.prompt).toBe("恋バナ大歓迎！");
 });
 
 // ───────────────────────────── Asking ─────────────────────────────
@@ -298,8 +301,8 @@ test("a question asked anonymously from a second account arrives live, without a
   await expect(page.getByText("まだ質問は届いてないよ")).toBeVisible();
   await live(page);
 
-  await ask(request, asker, me, "好きな人いる?");
-  const row = questionRow(page, "好きな人いる?");
+  await ask(request, asker, me, "好きな人いる？");
+  const row = questionRow(page, "好きな人いる？");
   await expect(row).toBeVisible({ timeout: 20_000 });
   await expect(row.getByTestId("sender")).toHaveText(/匿名さん/);
   await expect(row).not.toContainText(asker.displayName);
@@ -336,24 +339,24 @@ test("asking on someone's box is anonymous by default and says what they will se
   me: _me,
 }) => {
   const owner = await createAccount(request, "hakonushi");
-  await openBox(request, owner, { boxPrompt: "なんでもきいて!" });
+  await openBox(request, owner, { boxPrompt: "なんでもきいて！" });
   await open(page, `/ask/u/${owner.handle}`);
-  await expect(page.getByTestId("box-prompt")).toContainText("なんでもきいて!");
+  await expect(page.getByTestId("box-prompt")).toContainText("なんでもきいて！");
 
   await expect(page.getByRole("radio", { name: "匿名で送る" })).toBeChecked();
   await expect(page.getByTestId("privacy-note")).toContainText("だれが送ったかは相手に見えないよ");
-  await page.getByPlaceholder("質問を書いてね").fill("朝ごはんはパン派?");
+  await page.getByPlaceholder("質問を書いてね").fill("朝ごはんはパン派？");
   await expect(page.getByText("9 / 300")).toBeVisible();
   await page.getByRole("button", { name: "質問を送る" }).click();
-  await expect(page.getByTestId("ask-sent")).toContainText("質問を送ったよ!");
+  await expect(page.getByTestId("ask-sent")).toContainText("質問を送ったよ！");
 
-  const arrived = await delivered(request, owner, "朝ごはんはパン派?");
+  const arrived = await delivered(request, owner, "朝ごはんはパン派？");
   expect(arrived.anonymous).toBe(true);
   expect(arrived.asker).toBeUndefined();
 
   // The asker's own list knows it as waiting.
   await page.getByRole("link", { name: "送った質問を見る" }).click();
-  const sent = page.getByTestId("sent-row").filter({ hasText: "朝ごはんはパン派?" });
+  const sent = page.getByTestId("sent-row").filter({ hasText: "朝ごはんはパン派？" });
   await expect(sent.getByTestId("sent-state")).toContainText("回答まち");
 });
 
@@ -364,15 +367,15 @@ test("a signed question shows the asker's name to the owner", async ({ page, req
 
   await page.getByRole("radio", { name: "名前つきで送る" }).click();
   await expect(page.getByTestId("privacy-note")).toContainText("あなたの名前が見えるよ");
-  await page.getByPlaceholder("質問を書いてね").fill("今度あそぼ!");
+  await page.getByPlaceholder("質問を書いてね").fill("今度あそぼ！");
   await page.getByRole("button", { name: "質問を送る" }).click();
   await expect(page.getByTestId("ask-sent")).toBeVisible();
-  await delivered(request, owner, "今度あそぼ!");
+  await delivered(request, owner, "今度あそぼ！");
 
   // The owner's inbox names the asker.
   await signInAs(page, owner);
   await open(page, "/ask/inbox");
-  await expect(questionRow(page, "今度あそぼ!").getByTestId("sender")).toContainText(
+  await expect(questionRow(page, "今度あそぼ！").getByTestId("sender")).toContainText(
     me.displayName,
   );
 });
@@ -393,13 +396,13 @@ test("an anonymous question can carry a picture when the owner takes pictures", 
   });
   await keepAsIs(page);
   await expect(page.getByText("画像は相手に送られるよ")).toBeVisible();
-  await page.getByPlaceholder("質問を書いてね").fill("これどこだと思う?");
+  await page.getByPlaceholder("質問を書いてね").fill("これどこだと思う？");
   // The button waits for the upload to be processed.
   await expect(page.getByRole("button", { name: "質問を送る" })).toBeEnabled({ timeout: 30_000 });
   await page.getByRole("button", { name: "質問を送る" }).click();
   await expect(page.getByTestId("ask-sent")).toBeVisible();
 
-  const arrived = (await delivered(request, owner, "これどこだと思う?")) as Question & {
+  const arrived = (await delivered(request, owner, "これどこだと思う？")) as Question & {
     image?: { url?: string };
   };
   expect(arrived.anonymous).toBe(true);
@@ -408,7 +411,7 @@ test("an anonymous question can carry a picture when the owner takes pictures", 
   // The owner sees the picture on the question.
   await signInAs(page, owner);
   await open(page, "/ask/inbox");
-  await expect(questionRow(page, "これどこだと思う?").locator("img")).toBeVisible();
+  await expect(questionRow(page, "これどこだと思う？").locator("img")).toBeVisible();
 });
 
 test("a friends-only box whose owner has few friends takes signed questions only, and says why", async ({
@@ -428,10 +431,10 @@ test("a friends-only box whose owner has few friends takes signed questions only
 
   await expect(page.getByTestId("privacy-note")).toContainText("名前つきでだけ送れるよ");
   await expect(page.getByRole("radio", { name: "匿名で送る" })).toHaveCount(0);
-  await page.getByPlaceholder("質問を書いてね").fill("テスト勉強してる?");
+  await page.getByPlaceholder("質問を書いてね").fill("テスト勉強してる？");
   await page.getByRole("button", { name: "質問を送る" }).click();
   await expect(page.getByTestId("ask-sent")).toBeVisible();
-  expect((await delivered(request, owner, "テスト勉強してる?")).asker?.handle).toBe(me.handle);
+  expect((await delivered(request, owner, "テスト勉強してる？")).asker?.handle).toBe(me.handle);
 });
 
 test("a question begun anonymously never goes out signed by itself when the box stops hiding askers", async ({
@@ -452,7 +455,7 @@ test("a question begun anonymously never goes out signed by itself when the box 
   await page.clock.install();
   await open(page, `/ask/u/${owner.handle}`);
   await expect(page.getByRole("radio", { name: "匿名で送る" })).toBeChecked();
-  await page.getByPlaceholder("質問を書いてね").fill("すきな人いる?");
+  await page.getByPlaceholder("質問を書いてね").fill("すきな人いる？");
 
   // While the asker writes, the owner drops under three friends, and the box is read again:
   // what is on screen is read again when the device comes back online, once it is 30 s old.
@@ -477,7 +480,7 @@ test("a question begun anonymously never goes out signed by itself when the box 
   await expect(page.getByTestId("privacy-note")).toContainText("あなたの名前が見えるよ");
   await page.getByRole("button", { name: "質問を送る" }).click();
   await expect(page.getByTestId("ask-sent")).toBeVisible();
-  expect((await delivered(request, owner, "すきな人いる?")).asker?.handle).toBe(me.handle);
+  expect((await delivered(request, owner, "すきな人いる？")).asker?.handle).toBe(me.handle);
 });
 
 test("a closed box and a friends-only box turn strangers away kindly", async ({
@@ -512,27 +515,27 @@ test("a public answer appears on the Q&A page, on the profile, and on the public
 }) => {
   const asker = await createAccount(request, "asker");
   await openBox(request, me);
-  await ask(request, asker, me, "得意な教科は?");
-  await delivered(request, me, "得意な教科は?");
+  await ask(request, asker, me, "得意な教科は？");
+  await delivered(request, me, "得意な教科は？");
 
   await open(page, "/ask/inbox");
-  await questionRow(page, "得意な教科は?")
+  await questionRow(page, "得意な教科は？")
     .getByRole("button", { name: "答える", exact: true })
     .click();
   const composer = page.getByRole("dialog");
   await expect(composer.getByRole("radio", { name: "みんな" })).toBeChecked();
-  await composer.getByPlaceholder("回答を書いてね").fill("体育だけは自信ある!");
+  await composer.getByPlaceholder("回答を書いてね").fill("体育だけは自信ある！");
   await composer.getByRole("button", { name: "回答する" }).click();
-  await expect(page.getByText("回答したよ!")).toBeVisible();
-  await expect(questionRow(page, "得意な教科は?")).toHaveCount(0);
+  await expect(page.getByText("回答したよ！")).toBeVisible();
+  await expect(questionRow(page, "得意な教科は？")).toHaveCount(0);
 
   // The answered tab, the owner's Q&A page and their profile.
   await page.getByRole("tab", { name: "回答済み" }).click();
-  await expect(qaCard(page, "得意な教科は?")).toContainText("体育だけは自信ある!");
+  await expect(qaCard(page, "得意な教科は？")).toContainText("体育だけは自信ある！");
   await open(page, `/ask/u/${me.handle}`);
-  await expect(qaCard(page, "得意な教科は?")).toContainText("体育だけは自信ある!");
+  await expect(qaCard(page, "得意な教科は？")).toContainText("体育だけは自信ある！");
   await open(page, `/u/${me.handle}?tab=answers`);
-  await expect(page.getByTestId("profile-answers")).toContainText("体育だけは自信ある!");
+  await expect(page.getByTestId("profile-answers")).toContainText("体育だけは自信ある！");
 
   // Someone without an account sees the box and the answer, and is led to sign up to ask.
   const guest = await browser.newContext({
@@ -543,8 +546,8 @@ test("a public answer appears on the Q&A page, on the profile, and on the public
   try {
     const visitor = await guest.newPage();
     await visitor.goto(`/q/${me.handle}`);
-    const card = visitor.getByTestId("qa-card").filter({ hasText: "得意な教科は?" });
-    await expect(card).toContainText("体育だけは自信ある!", { timeout: 45_000 });
+    const card = visitor.getByTestId("qa-card").filter({ hasText: "得意な教科は？" });
+    await expect(card).toContainText("体育だけは自信ある！", { timeout: 45_000 });
     await expect(card.getByTestId("sender")).toHaveText(/匿名さん/);
     await expect(visitor.getByRole("button", { name: "はじめる（無料）" })).toBeVisible();
     await visitor.getByPlaceholder("質問を書いてね").fill("ゲストの質問");
@@ -557,10 +560,10 @@ test("a public answer appears on the Q&A page, on the profile, and on the public
   // The asker is told: their question is answered, and opens to the answer.
   await signInAs(page, asker);
   await open(page, "/ask/sent");
-  const sent = page.getByTestId("sent-row").filter({ hasText: "得意な教科は?" });
-  await sent.getByRole("link", { name: /回答きたよ!/ }).click();
+  const sent = page.getByTestId("sent-row").filter({ hasText: "得意な教科は？" });
+  await sent.getByRole("link", { name: /回答きたよ！/ }).click();
   await expect(page.getByTestId("sent-by-me")).toBeVisible();
-  await expect(qaCard(page, "得意な教科は?")).toContainText("体育だけは自信ある!");
+  await expect(qaCard(page, "得意な教科は？")).toContainText("体育だけは自信ある！");
 });
 
 test("the asker sees their question turn answered live, and a private answer stays between the two", async ({
@@ -585,8 +588,8 @@ test("the asker sees their question turn answered live, and a private answer sta
     { questionId: question.id, text: "ここだけの話ね", audience: "ANSWER_AUDIENCE_PRIVATE" },
     owner,
   );
-  await expect(sent.getByTestId("sent-state")).toContainText("回答きたよ!", { timeout: 20_000 });
-  await sent.getByRole("link", { name: /回答きたよ!/ }).click();
+  await expect(sent.getByTestId("sent-state")).toContainText("回答きたよ！", { timeout: 20_000 });
+  await sent.getByRole("link", { name: /回答きたよ！/ }).click();
   await expect(qaCard(page, "ひみつの質問")).toContainText("ここだけの話ね");
   await expect(page.getByText(/この回答はあなたと.+だけが見られるよ/)).toBeVisible();
 
@@ -617,21 +620,21 @@ test("an answer can be edited, limited to friends and taken back", async ({
 }) => {
   const asker = await createAccount(request, "asker");
   await openBox(request, me);
-  const question = await ask(request, asker, me, "将来の夢は?");
-  await delivered(request, me, "将来の夢は?");
+  const question = await ask(request, asker, me, "将来の夢は？");
+  await delivered(request, me, "将来の夢は？");
   await rpc(request, `${BOX}/AnswerQuestion`, { questionId: question.id, text: "まだひみつ" }, me);
 
   await open(page, "/ask/inbox?tab=answered");
-  const card = qaCard(page, "将来の夢は?");
+  const card = qaCard(page, "将来の夢は？");
   await card.getByRole("button", { name: "その他" }).click();
   await page.getByRole("menuitem", { name: "回答を編集" }).click();
   const composer = page.getByRole("dialog");
   await expect(composer.getByPlaceholder("回答を書いてね")).toHaveValue("まだひみつ");
-  await composer.getByPlaceholder("回答を書いてね").fill("ゲームをつくる人!");
+  await composer.getByPlaceholder("回答を書いてね").fill("ゲームをつくる人！");
   await composer.getByRole("radio", { name: "ともだち" }).click();
   await composer.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("回答を変えたよ!")).toBeVisible();
-  await expect(card).toContainText("ゲームをつくる人!");
+  await expect(page.getByText("回答を変えたよ！")).toBeVisible();
+  await expect(card).toContainText("ゲームをつくる人！");
   await expect(card).toContainText("ともだち限定");
   await expect(card).toContainText("編集済み");
   // No longer for everyone: the public Q&A page is empty again.
@@ -654,7 +657,7 @@ test("an answer can be edited, limited to friends and taken back", async ({
   await expect(page.getByText("回答を取り消したよ")).toBeVisible();
   await expect(card).toHaveCount(0);
   await page.getByRole("tab", { name: /新着/ }).click();
-  await expect(questionRow(page, "将来の夢は?")).toBeVisible();
+  await expect(questionRow(page, "将来の夢は？")).toBeVisible();
 });
 
 test("blocking a sender keeps their next question out, without saying who it was", async ({
@@ -680,8 +683,8 @@ test("blocking a sender keeps their next question out, without saying who it was
   // The blocked sender's request succeeds like anyone's; only the kind one arrives.
   const dropped = await ask(request, troll, me, "またきたよ");
   expect(dropped.sentState).toBe("SENT_STATE_WAITING");
-  await ask(request, friend, me, "げんき?");
-  await expect(questionRow(page, "げんき?")).toBeVisible({ timeout: 20_000 });
+  await ask(request, friend, me, "げんき？");
+  await expect(questionRow(page, "げんき？")).toBeVisible({ timeout: 20_000 });
   await expect(questionRow(page, "またきたよ")).toHaveCount(0);
   expect((await inboxOf(request, me)).map((question) => question.text)).not.toContain("またきたよ");
 
@@ -732,8 +735,8 @@ test("a question its sender took back can still be blocked and reported", async 
 
   // The block holds: what they send next does not arrive.
   await ask(request, troll, me, "もういっかい");
-  await ask(request, await createAccount(request, "yasashii"), me, "こんにちは!");
-  await delivered(request, me, "こんにちは!");
+  await ask(request, await createAccount(request, "yasashii"), me, "こんにちは！");
+  await delivered(request, me, "こんにちは！");
   expect((await inboxOf(request, me)).map((item) => item.text)).not.toContain("もういっかい");
 });
 
@@ -801,18 +804,18 @@ test("on a phone, swiping a question left archives it", async ({ page, request, 
 test("an answered question takes likes and comments on its page", async ({ page, request, me }) => {
   const owner = await createAccount(request, "hakonushi");
   await openBox(request, owner);
-  const question = await ask(request, me, owner, "おすすめの曲は?");
-  await delivered(request, owner, "おすすめの曲は?");
+  const question = await ask(request, me, owner, "おすすめの曲は？");
+  await delivered(request, owner, "おすすめの曲は？");
   await rpc(
     request,
     `${BOX}/AnswerQuestion`,
-    { questionId: question.id, text: "さいきんはボカロ!" },
+    { questionId: question.id, text: "さいきんはボカロ！" },
     owner,
   );
 
   await open(page, `/ask/q/${question.id}`);
-  const card = qaCard(page, "おすすめの曲は?");
-  await expect(card).toContainText("さいきんはボカロ!");
+  const card = qaCard(page, "おすすめの曲は？");
+  await expect(card).toContainText("さいきんはボカロ！");
   await card.getByRole("button", { name: /いいね/ }).click();
   await expect
     .poll(
@@ -844,12 +847,12 @@ test("a prompt round trip: post it, a friend's response arrives live, publish it
   await open(page, "/ask/prompts");
   await page.getByRole("button", { name: "お題をつくる" }).first().click();
   const form = page.getByRole("dialog");
-  await form.getByRole("button", { name: "私の第一印象は?" }).click();
+  await form.getByRole("button", { name: "私の第一印象は？" }).click();
   await form.getByRole("button", { name: "ともだちに出す" }).click();
 
   await expect(page).toHaveURL(/\/ask\/prompts\/[0-9a-f-]+$/);
   const promptId = page.url().split("/").pop() as string;
-  await expect(page.getByTestId("prompt-header")).toContainText("私の第一印象は?");
+  await expect(page.getByTestId("prompt-header")).toContainText("私の第一印象は？");
   await expect(page.getByText("まだ回答は届いてないよ")).toBeVisible();
   await live(page);
 
@@ -864,11 +867,11 @@ test("a prompt round trip: post it, a friend's response arrives live, publish it
   await rpc(
     request,
     `${PROMPTS}/RespondToPrompt`,
-    { promptId, text: "しっかり者っぽい!" },
+    { promptId, text: "しっかり者っぽい！" },
     friend!,
   );
 
-  const response = page.getByTestId("response-row").filter({ hasText: "しっかり者っぽい!" });
+  const response = page.getByTestId("response-row").filter({ hasText: "しっかり者っぽい！" });
   await expect(response).toBeVisible({ timeout: 20_000 });
   await expect(response.getByTestId("sender")).toHaveText(/匿名さん/);
   await response.getByRole("button", { name: "公開する", exact: true }).click();
@@ -888,7 +891,7 @@ test("a prompt round trip: post it, a friend's response arrives live, publish it
         ).responses ?? []
       ).map((item) => item.text),
     )
-    .toEqual(["しっかり者っぽい!"]);
+    .toEqual(["しっかり者っぽい！"]);
 });
 
 test("responding to a friend's prompt from the list of friends' prompts", async ({
@@ -900,16 +903,16 @@ test("responding to a friend's prompt from the list of friends' prompts", async 
   const { prompt } = await rpc<{ prompt: { id: string } }>(
     request,
     `${PROMPTS}/CreatePrompt`,
-    { text: "私を動物にたとえると?", emoji: "🐾" },
+    { text: "私を動物にたとえると？", emoji: "🐾" },
     owner!,
   );
 
   await open(page, "/ask/prompts");
   await page
     .getByTestId("friend-prompts")
-    .getByRole("link", { name: /私を動物にたとえると\?/ })
+    .getByRole("link", { name: /私を動物にたとえると？/ })
     .click();
-  await expect(page.getByTestId("prompt-header")).toContainText("私を動物にたとえると?");
+  await expect(page.getByTestId("prompt-header")).toContainText("私を動物にたとえると？");
   await page.getByPlaceholder("回答を書いてね").fill("ぜったい柴犬");
   await page.getByRole("button", { name: "回答を送る" }).click();
   await expect(page.getByTestId("my-response")).toContainText("ぜったい柴犬");
@@ -1025,7 +1028,7 @@ test("buying a hint about a flame is confirmed and lowers the coin balance", asy
   await dialog.getByRole("button", { name: "コインをつかう" }).click();
 
   // The toast says what the server charged, and the balance drops by exactly that.
-  await expect(page.getByText("ヒントをゲット! 30コインつかったよ")).toBeVisible();
+  await expect(page.getByText("ヒントをゲット！ 30コインつかったよ")).toBeVisible();
   await expect(flame.getByTestId("flame-hints").getByRole("listitem")).toHaveCount(1);
   expect((await movementsOf(request, me, "ask.hint")).map((entry) => entry.coinsDelta)).toEqual([
     "-30",
@@ -1087,13 +1090,13 @@ test("the hub tile, a friend's profile and a visitor's draft all lead to a box",
   try {
     const visitor = await guest.newPage();
     await visitor.goto(`/q/${owner.handle}`);
-    await visitor.getByPlaceholder("質問を書いてね").fill("はじめまして!");
+    await visitor.getByPlaceholder("質問を書いてね").fill("はじめまして！");
     await visitor.getByRole("button", { name: "はじめる（無料）" }).click();
     await expect(visitor).toHaveURL(/\/signup/);
     await signInAs(visitor, me);
     await visitor.goto("/me");
     await expect(visitor).toHaveURL(new RegExp(`/ask/u/${owner.handle}$`), { timeout: 45_000 });
-    await expect(visitor.getByPlaceholder("質問を書いてね")).toHaveValue("はじめまして!");
+    await expect(visitor.getByPlaceholder("質問を書いてね")).toHaveValue("はじめまして！");
   } finally {
     await guest.close();
   }

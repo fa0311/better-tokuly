@@ -83,7 +83,7 @@ describe("streaks", () => {
     await show(<StreaksScreen />);
     expect(await screen.findByText("🔥5")).toBeTruthy();
     expect(screen.getByText("あおい")).toBeTruthy();
-    expect(screen.getByText("あと2日で7日!")).toBeTruthy();
+    expect(screen.getByText("あと2日で7日！")).toBeTruthy();
     await fireEvent.press(screen.getByText("送ってつなぐ"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/chat/c1"));
     expect(mockOpenDirect).toHaveBeenCalledWith({ userId: "u1" });

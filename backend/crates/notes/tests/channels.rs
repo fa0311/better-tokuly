@@ -135,7 +135,7 @@ async fn a_channel_is_created_with_a_banner_and_read_by_anyone() {
     let owner = ctx.member("owner").await;
     let banner = ctx.note_image(&owner).await;
     let request = create("  ゲーム   部 ", |r| {
-        r.description = "ゲームの話をしよう!".into();
+        r.description = "ゲームの話をしよう！".into();
         r.color = "#FF8800".into();
         r.banner_asset_id = banner.clone();
     });
@@ -229,7 +229,7 @@ async fn owners_and_moderators_edit_a_channel_and_its_banner() {
     let second = ctx.note_image(&moderator).await;
     let request = update_of(&channel, |r| {
         r.name = "art club".into();
-        r.description = "絵を見せ合おう!".into();
+        r.description = "絵を見せ合おう！".into();
         r.banner_asset_id = second.clone();
         r.color = "#123abc".into();
     });

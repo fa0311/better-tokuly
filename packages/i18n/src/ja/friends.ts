@@ -30,7 +30,7 @@ export default {
     block: "ブロック",
   },
   suggestions: {
-    title: "もしかして、友達!?",
+    title: "もしかして、ともだち！？",
     mutual: "共通のともだち {{count}}人",
     dismiss: "非表示",
   },

@@ -20,7 +20,7 @@ const isBreak = (phase: school.TimerPhase) =>
 /**
  * Friends who are studying right now, as the server lets the caller see
  * them (a friend who hides their studying is not in the list), each with
- * 「がんばれ!」.
+ * 「がんばれ！」.
  */
 export function StudyingFriends() {
   const { t, i18n } = useTranslation(NS);
@@ -84,7 +84,7 @@ export function StudyingFriends() {
   );
 }
 
-/** Sends 「がんばれ!」 to a friend who is studying; one per friend every few minutes. */
+/** Sends 「がんばれ！」 to a friend who is studying; one per friend every few minutes. */
 function CheerButton({ userId, name }: { userId: string; name: string }) {
   const { t } = useTranslation(NS);
   const [sent, setSent] = useState(false);

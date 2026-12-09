@@ -26,13 +26,13 @@ async fn a_comment_is_published_counted_announced_and_pushed() {
     // The short ID names the same subject; the response carries the UUID.
     let request = CreateCommentRequest {
         subject: video.short_ref().into(),
-        text: "  最高だった!  ".into(),
+        text: "  最高だった！  ".into(),
         timestamp_seconds: Some(83),
         ..Default::default()
     };
     let created: CreateCommentResponse = ctx.call(SVC, "CreateComment", Some(&bob), &request).await.unwrap();
     let comment = &created.comment;
-    assert_eq!(comment.text, "最高だった!");
+    assert_eq!(comment.text, "最高だった！");
     assert_eq!(comment.subject.id, video.id.to_string());
     assert_eq!(comment.status, CommentStatus::COMMENT_STATUS_PUBLISHED);
     assert_eq!(comment.timestamp_seconds, Some(83));
@@ -68,8 +68,8 @@ async fn a_comment_is_published_counted_announced_and_pushed() {
     let notices = ctx.notifications(owner.id, "engagement.comment").await;
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0]["actor_id"], serde_json::json!(bob.id));
-    assert_eq!(notices[0]["title"]["ja"], "Bobが「夏の思い出」にコメントしたよ!");
-    assert_eq!(notices[0]["body"]["en"], "最高だった!");
+    assert_eq!(notices[0]["title"]["ja"], "Bobが「夏の思い出」にコメントしたよ！");
+    assert_eq!(notices[0]["body"]["en"], "最高だった！");
     assert_eq!(notices[0]["path"], format!("{}?comment={}", video.path, comment.id));
     assert_eq!(notices[0]["subject"], serde_json::json!([5, video.id]));
     assert!(ctx.notification_kinds(bob.id).await.is_empty(), "nobody is told about their own comment");
@@ -82,7 +82,7 @@ async fn a_comment_is_published_counted_announced_and_pushed() {
     });
     let added = added.expect("a CommentAdded push");
     assert_eq!(added.comment_id, comment.id);
-    assert_eq!(added.comment.text, "最高だった!");
+    assert_eq!(added.comment.text, "最高だった！");
     assert!(added.comment.viewer.as_option().is_none());
     let counters = events.iter().find_map(|event| match event {
         Pushed::CountersChanged(counters) => Some(counters),
@@ -305,7 +305,7 @@ async fn mentions_are_linked_and_announced_to_those_who_can_see_the_subject() {
     let video = ctx.video(&owner, "friends only");
     ctx.videos.update(video.id, |subject| subject.audience = Audience::Only(vec![bob.id, carol.id]));
 
-    let text = format!("@{} @{} @{} @nobody-here みて!", carol.handle, dave.handle, bob.handle);
+    let text = format!("@{} @{} @{} @nobody-here みて！", carol.handle, dave.handle, bob.handle);
     let comment = ctx.comment(&bob, &video, &text).await;
     // Mentions resolve to accounts; unknown handles and oneself are not mentions.
     let mut mentioned: Vec<&str> = comment.mentions.iter().map(|user| user.handle.as_str()).collect();
@@ -316,7 +316,7 @@ async fn mentions_are_linked_and_announced_to_those_who_can_see_the_subject() {
 
     let to_carol = ctx.notifications(carol.id, "engagement.mention").await;
     assert_eq!(to_carol.len(), 1);
-    assert_eq!(to_carol[0]["title"]["ja"], "Bobがコメントであなたをメンションしたよ!");
+    assert_eq!(to_carol[0]["title"]["ja"], "Bobがコメントであなたをメンションしたよ！");
     assert!(ctx.notification_kinds(dave.id).await.is_empty(), "dave cannot see the subject");
     assert!(ctx.notification_kinds(bob.id).await.is_empty());
 }
@@ -370,7 +370,7 @@ async fn a_comment_written_as_a_channel_hides_the_account() {
     let channel = ctx.channels.add(&bob, "Bob Games");
 
     let request =
-        CreateCommentRequest { channel_id: channel.to_string(), ..create(&video, "チャンネルから失礼!") };
+        CreateCommentRequest { channel_id: channel.to_string(), ..create(&video, "チャンネルから失礼！") };
     let created: CreateCommentResponse = ctx.call(SVC, "CreateComment", Some(&bob), &request).await.unwrap();
     // The author sees both of their identities.
     assert_eq!(created.comment.author.channel.name, "Bob Games");
@@ -704,7 +704,7 @@ async fn blocked_users_neither_reach_nor_see_each_other() {
     assert_eq!(ctx.reason(SVC, "ListComments", Some(&bob), &list).await, "SUBJECT_NOT_FOUND");
 
     // Mentions across a block are dropped silently.
-    let mention = ctx.comment(&bob, &video, &format!("@{} きこえる?", alice.handle)).await;
+    let mention = ctx.comment(&bob, &video, &format!("@{} きこえる？", alice.handle)).await;
     assert!(mention.mentions.is_empty());
     assert!(ctx.notifications(alice.id, "engagement.mention").await.is_empty());
 
@@ -712,7 +712,7 @@ async fn blocked_users_neither_reach_nor_see_each_other() {
     // place travels as an ID only: subscribers fetch it, and the blocked
     // ones are refused.
     let mut topic = ctx.app.listen_topic(&video.topic()).await;
-    let quiet = ctx.comment(&bob, &video, "これは誰に届く?").await;
+    let quiet = ctx.comment(&bob, &video, "これは誰に届く？").await;
     let events = drain(&mut topic).await;
     let added = events.iter().find_map(|event| match event {
         Pushed::CommentAdded(added) => Some(added),

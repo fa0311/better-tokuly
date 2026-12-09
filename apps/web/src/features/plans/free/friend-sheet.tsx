@@ -19,7 +19,7 @@ import { useAnswerFree, useFreeAlerts } from "./answer";
 
 /**
  * A friend's status up close: what they wrote, until when, and what to do
- * about it — "あそぼ!" with a few words, a chat, or a plan for the two.
+ * about it — "あそぼ！" with a few words, a chat, or a plan for the two.
  */
 export function FreeFriendSheet({
   status,
@@ -28,7 +28,7 @@ export function FreeFriendSheet({
 }: {
   /** The status shown; the sheet is closed while this is unset. */
   status: plans.FreeStatus | undefined;
-  /** The plan the server prepared when "あそぼ!" was answered a moment ago. */
+  /** The plan the server prepared when "あそぼ！" was answered a moment ago. */
   draft?: PlanDraft;
   onOpenChange(open: boolean): void;
 }) {

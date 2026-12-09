@@ -45,7 +45,7 @@ pub struct FamilyDef {
 
 /// Every family, in display order.
 pub const FAMILIES: &[FamilyDef] = &[
-    FamilyDef { family: Family::Friends, key: "friends", name: t("友達", "Friends"), emoji: "🤝" },
+    FamilyDef { family: Family::Friends, key: "friends", name: t("ともだち", "Friends"), emoji: "🤝" },
     FamilyDef { family: Family::Explore, key: "explore", name: t("マップ探検", "Exploring"), emoji: "🧭" },
     FamilyDef { family: Family::Chat, key: "chat", name: t("チャット", "Chat"), emoji: "💬" },
     FamilyDef { family: Family::Stamps, key: "stamps", name: t("スタンプ", "Stamps"), emoji: "🎨" },
@@ -178,8 +178,8 @@ const LINES: &[Line] = &[
         "friends_circle",
         Friends,
         "🤝",
-        t("友達の輪", "Circle of Friends"),
-        t("友達を{n}人つくる", "Make {n} friends"),
+        t("ともだちの輪", "Circle of Friends"),
+        t("ともだちを{n}人つくる", "Make {n} friends"),
         Of(M::FriendsAdded),
         [5, 25, 100],
         t("人気者", "Everybody's Friend")
@@ -189,7 +189,7 @@ const LINES: &[Line] = &[
         Friends,
         "👊",
         t("バンプ", "Bump"),
-        t("友達と{n}回バンプする", "Bump friends {n} times"),
+        t("ともだちと{n}回バンプする", "Bump friends {n} times"),
         Of(M::Bumps),
         [1, 10, 50],
         t("バンプマスター", "Bump Master")
@@ -209,7 +209,7 @@ const LINES: &[Line] = &[
         Friends,
         "💖",
         t("マップリアクション", "Map Cheers"),
-        t("マップで友達に{n}回リアクションする", "React to friends on the map {n} times"),
+        t("マップでともだちに{n}回リアクションする", "React to friends on the map {n} times"),
         Of(M::MapReactions),
         [10, 100, 500],
         t("応援団長", "Head Cheerleader")
@@ -220,7 +220,7 @@ const LINES: &[Line] = &[
         "🫶",
         t("気くばり", "Keeping in Touch"),
         t(
-            "友達に話しかけた回数がのべ{n}人になる（1日1人1回）",
+            "ともだちに話しかけた回数がのべ{n}人になる（1日1人1回）",
             "Reach out to friends {n} times (once per friend a day)"
         ),
         Of(M::FriendsReached),
@@ -388,7 +388,7 @@ const LINES: &[Line] = &[
         Streaks,
         "🔥",
         t("ストリーク", "Streak"),
-        t("ひとりの友達と{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
+        t("ひとりのともだちと{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
         Counted::StreakDays,
         [7, 30, 100],
         t("相棒", "Partner in Crime")
@@ -419,7 +419,7 @@ const LINES: &[Line] = &[
         Seasons,
         "🏅",
         t("シーズン入賞", "Season Regular"),
-        t("シーズンを{n}回、友達の上位3分の1で終える", "Finish {n} seasons in the top third among friends"),
+        t("シーズンを{n}回、ともだちの上位3分の1で終える", "Finish {n} seasons in the top third among friends"),
         Of(M::SeasonsWon),
         [1, 3, 6],
         t("シーズンの常連", "Season Regular")
@@ -558,7 +558,7 @@ pub const SEASON_MONTHS: [&str; 12] = [
 ];
 
 const SEASON_HOW: Text =
-    t("{n}月のシーズンを友達の上位3分の1で終える", "Finish a season of month {n} in the top third among friends");
+    t("{n}月のシーズンをともだちの上位3分の1で終える", "Finish a season of month {n} in the top third among friends");
 
 const fn season(index: usize, emoji: &'static str, ja: &'static str, en: &'static str) -> BadgeDef {
     single(SEASON_MONTHS[index], Family::Seasons, emoji, t(ja, en), SEASON_HOW, Criterion::Manual).n(index as i64 + 1)
@@ -570,8 +570,8 @@ const SINGLES: &[BadgeDef] = &[
         "first_friend",
         Family::Friends,
         "🌱",
-        t("はじめての友達", "First Friend"),
-        t("最初の友達をつくる", "Make your first friend"),
+        t("はじめてのともだち", "First Friend"),
+        t("最初のともだちをつくる", "Make your first friend"),
         Criterion::Count(M::FriendsAdded, 1),
     ),
     // ── streaks: one badge per milestone not covered by the tiers ──
@@ -580,7 +580,7 @@ const SINGLES: &[BadgeDef] = &[
         Family::Streaks,
         "✨",
         t("はじめての炎", "First Flame"),
-        t("ひとりの友達と{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
+        t("ひとりのともだちと{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
         Criterion::StreakDays(3),
     )
     .n(3),
@@ -589,7 +589,7 @@ const SINGLES: &[BadgeDef] = &[
         Family::Streaks,
         "💞",
         t("一年の絆", "A Year Together"),
-        t("ひとりの友達と{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
+        t("ひとりのともだちと{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
         Criterion::StreakDays(365),
     )
     .n(365)
@@ -599,7 +599,7 @@ const SINGLES: &[BadgeDef] = &[
         Family::Streaks,
         "🌟",
         t("五百日の絆", "Five Hundred Days"),
-        t("ひとりの友達と{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
+        t("ひとりのともだちと{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
         Criterion::StreakDays(500),
     )
     .n(500),
@@ -608,7 +608,7 @@ const SINGLES: &[BadgeDef] = &[
         Family::Streaks,
         "💎",
         t("千日の絆", "A Thousand Days"),
-        t("ひとりの友達と{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
+        t("ひとりのともだちと{n}日連続でやりとりする", "Keep a {n}-day streak with a friend"),
         Criterion::StreakDays(1000),
     )
     .n(1000)
@@ -632,7 +632,7 @@ const SINGLES: &[BadgeDef] = &[
         "🏆",
         t("シーズン1位", "Season Champion"),
         t(
-            "3人以上が参加したシーズンで、友達の中の1位になる",
+            "3人以上が参加したシーズンで、ともだちの中の1位になる",
             "Finish a season first among friends, with three or more taking part",
         ),
         Criterion::Manual,
@@ -643,7 +643,7 @@ const SINGLES: &[BadgeDef] = &[
         "welcome",
         Family::Journey,
         "👋",
-        t("ようこそ!", "Welcome!"),
+        t("ようこそ！", "Welcome!"),
         t("Tokulyをはじめる", "Join Tokuly"),
         Criterion::Count(M::Joined, 1),
     )
@@ -714,7 +714,7 @@ const SINGLES: &[BadgeDef] = &[
         "comeback",
         Family::Secret,
         "🏡",
-        t("おかえり!", "Welcome Back"),
+        t("おかえり！", "Welcome Back"),
         t("{n}日以上ぶりに戻ってくる", "Come back after {n} days or more"),
         Criterion::Comeback(30),
     )

@@ -31,7 +31,7 @@ const games = create(notes.NoteChannelSchema, {
   followerCount: 12n,
   noteCount: 3n,
 });
-const note = create(notes.NoteSchema, { id: "n1", text: "今日なにする?" });
+const note = create(notes.NoteSchema, { id: "n1", text: "今日なにする？" });
 
 /** One account's channel service; every write is listed. */
 function channelsOf() {

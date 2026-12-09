@@ -378,7 +378,7 @@ async fn a_profile_lists_a_persons_shorts_as_the_viewer_may_see_them() {
     let games = ctx.channel(&alice, "ゲームch").await;
     let daily = ctx.channel(&alice, "日常ch").await;
     ctx.short(&alice, &games, "はじめての").await;
-    let for_friends = ctx.short(&alice, &daily, "友達だけ").await;
+    let for_friends = ctx.short(&alice, &daily, "ともだちだけ").await;
     ctx.set_visibility(&alice, &for_friends.id, Visibility::VISIBILITY_FRIENDS).await;
     let private = ctx.short(&alice, &daily, "ないしょ").await;
     ctx.set_visibility(&alice, &private.id, Visibility::VISIBILITY_PRIVATE).await;
@@ -403,13 +403,13 @@ async fn a_profile_lists_a_persons_shorts_as_the_viewer_may_see_them() {
     let seen = list(Some(&stranger), of_alice.clone(), 0, String::new()).await.unwrap();
     assert_eq!(captions(&seen.shorts), ["さいしん", "はじめての"]);
     let seen = list(Some(&friend), of_alice.clone(), 0, String::new()).await.unwrap();
-    assert_eq!(captions(&seen.shorts), ["さいしん", "友達だけ", "はじめての"]);
+    assert_eq!(captions(&seen.shorts), ["さいしん", "ともだちだけ", "はじめての"]);
     let seen = list(Some(&alice), of_alice.clone(), 0, String::new()).await.unwrap();
-    assert_eq!(captions(&seen.shorts), ["さいしん", "限定公開", "ないしょ", "友達だけ", "はじめての"]);
+    assert_eq!(captions(&seen.shorts), ["さいしん", "限定公開", "ないしょ", "ともだちだけ", "はじめての"]);
 
     // Paged.
     let one = list(Some(&friend), of_alice.clone(), 2, String::new()).await.unwrap();
-    assert_eq!(captions(&one.shorts), ["さいしん", "友達だけ"]);
+    assert_eq!(captions(&one.shorts), ["さいしん", "ともだちだけ"]);
     let cursor = one.page.as_option().unwrap().next_cursor.clone();
     let two = list(Some(&friend), of_alice.clone(), 2, cursor).await.unwrap();
     assert_eq!(captions(&two.shorts), ["はじめての"]);

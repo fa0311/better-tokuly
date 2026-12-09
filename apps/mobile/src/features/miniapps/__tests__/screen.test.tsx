@@ -55,7 +55,7 @@ const MINI_APP = create(dev.MiniAppSchema, {
   origin: ORIGIN,
   scopes: [
     { scope: "profile", description: { ja: "あなたの表示名とアイコン", en: "Your name" } },
-    { scope: "friends", description: { ja: "えらんだ友達の表示名とアイコン", en: "Friends" } },
+    { scope: "friends", description: { ja: "えらんだともだちの表示名とアイコン", en: "Friends" } },
   ],
   developer: { handle: "dev" },
 });
@@ -307,7 +307,7 @@ describe("MiniAppScreen", () => {
     const sent = signIn();
     await open();
     await ask("1", { method: "getProfile" });
-    expect(await screen.findByText("「割り勘」に許可する?")).toBeOnTheScreen();
+    expect(await screen.findByText("「割り勘」に許可する？")).toBeOnTheScreen();
     expect(screen.getByText("あなたの表示名とアイコン")).toBeOnTheScreen();
     await pressArmed("mini-app-allow");
     await waitFor(() => expect(answerTo("1")).toBeDefined());
@@ -379,7 +379,7 @@ describe("MiniAppScreen", () => {
     const sent = signIn({ granted: ["profile", "friends"] });
     await open();
     await ask("1", { method: "pickFriends", max: 3 });
-    expect(await screen.findByText("この友達はミニアプリにわたせないよ")).toBeOnTheScreen();
+    expect(await screen.findByText("このともだちはミニアプリにわたせないよ")).toBeOnTheScreen();
     expect(screen.getByTestId("mini-app-friend-kid")).toBeDisabled();
     await act(() => fireEvent.press(screen.getByTestId("mini-app-friend-yui")));
     await pressArmed("mini-app-give");

@@ -19,7 +19,7 @@ test("a public playlist takes comments with the same thread as a video; a privat
     { title: `おすすめ ${suffix()}`, visibility: "VISIBILITY_PUBLIC" },
     owner,
   );
-  const text = `いいリスト! ${suffix()}`;
+  const text = `いいリスト！ ${suffix()}`;
 
   await page.goto(`/playlist/${playlist.shortId}`);
   const thread = page.getByTestId("comment-thread");
@@ -61,7 +61,7 @@ test("a playlist has the shared action row: share, save and more with report", a
   // Save: a bookmark, the toast offers a collection.
   const save = actions.getByRole("button", { name: "保存する" });
   await save.click();
-  await expect(page.getByText("保存したよ!")).toBeVisible();
+  await expect(page.getByText("保存したよ！")).toBeVisible();
   await expect(
     actions.getByRole("button", { name: "保存済み (コレクションをえらぶ)" }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -70,7 +70,7 @@ test("a playlist has the shared action row: share, save and more with report", a
   await actions.getByRole("button", { name: "シェアする" }).click();
   await expect(page.getByRole("menuitem", { name: "チャットで送る" })).toBeVisible();
   await page.getByRole("menuitem", { name: "リンクをコピー" }).click();
-  await expect(page.getByText("リンクをコピーしたよ!")).toBeVisible();
+  await expect(page.getByText("リンクをコピーしたよ！")).toBeVisible();
 
   // More: report lives there, share does not repeat.
   await actions.getByRole("button", { name: "その他" }).click();

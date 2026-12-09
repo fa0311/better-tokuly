@@ -348,8 +348,8 @@ async fn sender_only_never_names_an_actor_the_full_text_leaves_out() {
     let request = tokuly_core::outbound::NotificationRequest::new(
         creator.id,
         "stamp.pack.sold",
-        tokuly_core::outbound::Localized::new("スタンプが売れたよ!", "You sold a stamp pack!"),
-        tokuly_core::outbound::Localized::new("「ねこ」が購入されたよ! +90コイン", "Someone bought “ねこ”. +90 coins"),
+        tokuly_core::outbound::Localized::new("スタンプが売れたよ！", "You sold a stamp pack!"),
+        tokuly_core::outbound::Localized::new("「ねこ」が購入されたよ！ +90コイン", "Someone bought “ねこ”. +90 coins"),
         "/stamps/studio",
     )
     .unnamed_actor(buyer.id);
@@ -370,8 +370,8 @@ async fn the_inbox_never_returns_an_unnamed_actor() {
     let sale = tokuly_core::outbound::NotificationRequest::new(
         creator.id,
         "stamp.pack.sold",
-        tokuly_core::outbound::Localized::new("スタンプが売れたよ!", "You sold a stamp pack!"),
-        tokuly_core::outbound::Localized::new("「ねこ」が購入されたよ! +90コイン", "Someone bought “ねこ”. +90 coins"),
+        tokuly_core::outbound::Localized::new("スタンプが売れたよ！", "You sold a stamp pack!"),
+        tokuly_core::outbound::Localized::new("「ねこ」が購入されたよ！ +90コイン", "Someone bought “ねこ”. +90 coins"),
         "/stamps/studio",
     )
     .unnamed_actor(buyer.id)

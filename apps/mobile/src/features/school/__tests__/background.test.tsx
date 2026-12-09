@@ -153,7 +153,7 @@ describe("the study timer in the background of the app", () => {
     await phone.to("background");
     expect(scheduleReminder).toHaveBeenCalledWith(
       "school.study.idle",
-      expect.objectContaining({ title: "集中タイムおわり! おつかれさま" }),
+      expect.objectContaining({ title: "集中タイムおわり！ おつかれさま" }),
       15 * 60,
     );
     await phone.view.unmount();

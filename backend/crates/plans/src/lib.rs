@@ -4,7 +4,7 @@
 //! is among friends; nothing here is public.
 //!
 //! Layout:
-//! - `free` — the "ひま" status, "あそぼ!" answers and "tell me when they are free".
+//! - `free` — the "ひま" status, "あそぼ！" answers and "tell me when they are free".
 //! - `plan`, `participants`, `checklist`, `expenses` — plans: invitations,
 //!   RSVP with a waitlist, the checklist and the cost split. The arithmetic
 //!   of the split lives in `split`, free of any I/O.

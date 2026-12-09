@@ -396,7 +396,7 @@ async fn search_finds_visible_places_and_falls_back_to_the_gazetteer() {
     let named = |suffix: &str| format!("{word}{suffix}");
     let own = create(&ctx, &aoi, new_place(&named("の自分用"), spot, Visibility::VISIBILITY_PRIVATE)).await;
     let friends =
-        create(&ctx, &ren, new_place(&named("の友達用"), offset(spot, 0.0, 800.0), Visibility::VISIBILITY_FRIENDS))
+        create(&ctx, &ren, new_place(&named("のともだち用"), offset(spot, 0.0, 800.0), Visibility::VISIBILITY_FRIENDS))
             .await;
     let public =
         create(&ctx, &other, new_place(&named("の公開"), offset(spot, 0.0, 1600.0), Visibility::VISIBILITY_PUBLIC))
@@ -577,13 +577,13 @@ async fn a_check_in_tells_friends_who_see_the_pin() {
 
     let request = CheckInRequest {
         r#where: Some(Where::PlaceId(cafe.id.clone())),
-        message: "  来たよ!  ".into(),
+        message: "  来たよ！  ".into(),
         with_user_ids: vec![ren.id.to_string()],
         ..Default::default()
     };
     let visit = check_in(&ctx, &aoi, request).await.unwrap();
     assert!(visit.check_in);
-    assert_eq!((visit.message.as_str(), visit.name.as_str()), ("来たよ!", "カフェ モカ"));
+    assert_eq!((visit.message.as_str(), visit.name.as_str()), ("来たよ！", "カフェ モカ"));
     assert_eq!(visit.place.as_option().unwrap().id, cafe.id);
     assert_eq!(visit.with_friends.iter().map(|user| user.id.clone()).collect::<Vec<_>>(), vec![ren.id.to_string()]);
     assert!(visit.departed_at.as_option().is_some(), "a check-in on its own is a moment, not a stay");
@@ -592,7 +592,7 @@ async fn a_check_in_tells_friends_who_see_the_pin() {
     let tagged = ctx.notifications_for(ren.id, "geo.checkin_tagged").await;
     assert_eq!(tagged.len(), 1);
     assert!(tagged[0].data["title"]["ja"].as_str().unwrap().contains("カフェ モカ"));
-    assert_eq!(tagged[0].data["body"]["ja"], "来たよ!");
+    assert_eq!(tagged[0].data["body"]["ja"], "来たよ！");
     assert_eq!(ctx.notifications_for(mio.id, "geo.checkin").await.len(), 1);
     assert!(ctx.notifications_for(ren.id, "geo.checkin").await.is_empty(), "the tagged friend is told once");
     assert!(ctx.notifications_for(stranger.id, "geo.checkin").await.is_empty());
@@ -679,7 +679,7 @@ async fn a_check_in_during_a_stay_belongs_to_that_visit() {
 
     let request = CheckInRequest {
         r#where: Some(Where::Position(Box::new(lat_lng(offset(spot, 0.0, 20.0))))),
-        message: "ここ!".into(),
+        message: "ここ！".into(),
         with_user_ids: vec![ren.id.to_string()],
         ..Default::default()
     };

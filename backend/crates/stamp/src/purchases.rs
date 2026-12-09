@@ -488,9 +488,9 @@ impl Stamp {
         let notice = NotificationRequest::new(
             creator_id,
             "stamp.pack.sold",
-            Localized::new("スタンプが売れたよ!", "You sold a stamp pack!"),
+            Localized::new("スタンプが売れたよ！", "You sold a stamp pack!"),
             Localized::new(
-                format!("「{}」が購入されたよ! +{}コイン", pack.name, payment.net),
+                format!("「{}」が購入されたよ！ +{}コイン", pack.name, payment.net),
                 format!("Someone bought “{}”. +{} coins", pack.name, payment.net),
             ),
             pack.studio_path(),

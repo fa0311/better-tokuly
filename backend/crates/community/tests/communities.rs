@@ -261,7 +261,7 @@ async fn editing_needs_an_admin() {
         tags: StringList { values: vec!["Ranked".into()], ..Default::default() }.into(),
         rules: RuleList { rules: vec![Rule { title: "ルール".into(), ..Default::default() }], ..Default::default() }
             .into(),
-        join_questions: StringList { values: vec!["どこで知った?".into()], ..Default::default() }.into(),
+        join_questions: StringList { values: vec!["どこで知った？".into()], ..Default::default() }.into(),
         visibility: Some(CommunityVisibility::COMMUNITY_VISIBILITY_RESTRICTED.into()),
         settings: CommunitySettings { members_can_invite: true, ..Default::default() }.into(),
         ..Default::default()
@@ -271,7 +271,7 @@ async fn editing_needs_an_admin() {
     assert_eq!(updated.name, "新しい名前");
     assert_eq!(updated.tags, vec!["ranked"]);
     assert_eq!(updated.rules.len(), 1);
-    assert_eq!(updated.join_questions, vec!["どこで知った?"]);
+    assert_eq!(updated.join_questions, vec!["どこで知った？"]);
     assert_eq!(updated.visibility, CommunityVisibility::COMMUNITY_VISIBILITY_RESTRICTED);
     assert!(updated.settings.members_can_invite);
     // What was not sent stays.

@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn required_text_is_trimmed_and_bounded() {
-        assert_eq!(required("  やっほー\r\n元気? \u{7}", 10, "X", "text").unwrap(), "やっほー\n元気?");
+        assert_eq!(required("  やっほー\r\n元気？ \u{7}", 10, "X", "text").unwrap(), "やっほー\n元気？");
         assert_eq!(required("   ", 10, "TEXT_INVALID", "text").unwrap_err().reason, "TEXT_INVALID");
         assert!(required(&"あ".repeat(300), QUESTION_MAX, "X", "text").is_ok());
         assert!(required(&"あ".repeat(301), QUESTION_MAX, "X", "text").is_err());

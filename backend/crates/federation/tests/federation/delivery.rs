@@ -19,7 +19,7 @@ async fn public_notes_go_out_and_nothing_else_does() {
     let remote = Remote::start().await;
     let yui = followed(&ctx, &remote).await;
 
-    let public = ctx.post(&yui, "おはよう!", "VISIBILITY_PUBLIC").await;
+    let public = ctx.post(&yui, "おはよう！", "VISIBILITY_PUBLIC").await;
     ctx.fed.note_posted(public, yui.id).await.unwrap();
     // The event again changes nothing.
     ctx.fed.note_posted(public, yui.id).await.unwrap();
@@ -41,7 +41,7 @@ async fn public_notes_go_out_and_nothing_else_does() {
     assert!(create.signed_by(&pem));
     let activity = create.activity();
     assert_eq!(activity["type"], "Create");
-    assert_eq!(activity["object"]["content"], "<p>おはよう!</p>");
+    assert_eq!(activity["object"]["content"], "<p>おはよう！</p>");
     assert_eq!(activity["object"]["attributedTo"], ctx.actor_url(&yui).await);
     assert!(
         !remote.activities().iter().any(|a| a.to_string().contains("ないしょ") || a.to_string().contains("べつのひと"))

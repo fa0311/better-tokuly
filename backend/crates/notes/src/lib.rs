@@ -1,4 +1,4 @@
-//! Notes (ノート: short posts, 「今何してる?」) and stories (記憶: a titled
+//! Notes (ノート: short posts, 「今何してる？」) and stories (記憶: a titled
 //! set of photos and videos friends can see for a day).
 //!
 //! # For other domains

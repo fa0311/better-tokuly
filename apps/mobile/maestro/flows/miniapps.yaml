@@ -51,7 +51,7 @@ env:
           timeout: 20000
 
       # Friends: the 15-year-old is listed, but cannot be handed over.
-      - tapOn: "(友達をえらぶ|友達をえらぶ.*)"
+      - tapOn: "(ともだちをえらぶ|ともだちをえらぶ.*)"
       - extendedWaitUntil:
           visible: { id: "mini-app-friends" }
           timeout: 15000
@@ -84,7 +84,7 @@ env:
           timeout: 5000
       - tapOn: { id: "mini-app-send" }
       - extendedWaitUntil:
-          visible: "チャットに送ったよ!"
+          visible: "チャットに送ったよ！"
           timeout: 20000
       - takeScreenshot: 05-shared
       - tapOn: { id: "mini-app-back" }

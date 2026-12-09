@@ -55,8 +55,8 @@ async fn a_story_is_posted_to_the_owners_friends() {
     let mut stranger_feed = ctx.app.listen_user(stranger.id).await;
 
     // Stories need no agreement to the note rules.
-    let story = ctx.story_with(&alice, "  海に行った!\n最高  ", 3, |_| {}).await;
-    assert_eq!(story.title, "海に行った! 最高");
+    let story = ctx.story_with(&alice, "  海に行った！\n最高  ", 3, |_| {}).await;
+    assert_eq!(story.title, "海に行った！ 最高");
     assert_eq!(story.owner.id, alice.id.to_string());
     assert_eq!(
         story.items.iter().map(|item| item.caption.as_str()).collect::<Vec<_>>(),

@@ -329,19 +329,19 @@ impl Quest {
             let name = season_name(month);
             let body = if won {
                 Localized::new(
-                    format!("友達{group_size}人中{rank}位! {} {}をゲット!", badge.emoji, badge.name.ja),
+                    format!("ともだち{group_size}人中{rank}位！ {} {}をゲット！", badge.emoji, badge.name.ja),
                     format!("#{rank} of {group_size} friends! You won {} {}!", badge.emoji, badge.name.en),
                 )
             } else {
                 Localized::new(
-                    format!("友達{group_size}人中{rank}位でした。今月もたのしもう!"),
+                    format!("ともだち{group_size}人中{rank}位でした。今月もたのしもう！"),
                     format!("You finished #{rank} of {group_size} friends. On to the next one!"),
                 )
             };
             let mut notice = NotificationRequest::new(
                 user_id,
                 "quest.season",
-                Localized::new(format!("{}が終わりました!", name.ja), format!("The {} is over!", name.en)),
+                Localized::new(format!("{}が終わりました！", name.ja), format!("The {} is over!", name.en)),
                 body,
                 "/quest/seasons",
             )

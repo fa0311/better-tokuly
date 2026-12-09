@@ -855,7 +855,7 @@ impl PlaceService for Geo {
                 let notification = NotificationRequest::new(
                     *friend,
                     "geo.checkin_tagged",
-                    Localized::new(format!("{name}さんが{where_ja}であなたと一緒にチェックインしました!"), format!("{name} checked in at {where_en} with you")),
+                    Localized::new(format!("{name}さんが{where_ja}であなたと一緒にチェックインしました！"), format!("{name} checked in at {where_en} with you")),
                     Localized::same(message.clone()),
                     "/map",
                 )
@@ -869,7 +869,7 @@ impl PlaceService for Geo {
                 let notification = NotificationRequest::new(
                     friend,
                     "geo.checkin",
-                    Localized::new(format!("{name}さんが{where_ja}にチェックインしました!"), format!("{name} checked in at {where_en}")),
+                    Localized::new(format!("{name}さんが{where_ja}にチェックインしました！"), format!("{name} checked in at {where_en}")),
                     Localized::same(message.clone()),
                     "/map",
                 )
@@ -878,7 +878,7 @@ impl PlaceService for Geo {
                 .data(serde_json::json!({ "visit_id": row.id }));
                 outbound::notify(&mut *tx, &notification).await?;
             }
-            let summary = Localized::new(format!("{where_ja}にチェックイン!"), format!("Checked in at {where_en}"));
+            let summary = Localized::new(format!("{where_ja}にチェックイン！"), format!("Checked in at {where_en}"));
             // `place_name` is what the feed's recaps read.
             let place_name = shareable.map_or_else(|| area.label(ja), |place| place.name.clone());
             // A tagged friend is named in it only to people who may see where they

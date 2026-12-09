@@ -5,7 +5,7 @@ export default {
       minutes: "12分",
       speed: "18 KM/H",
       hours: "3時間",
-      together: "3人が集合中!",
+      together: "3人が集合中！",
       place: "渋谷区 · たった今",
     },
     headline: "いまを、ともだちと。",

@@ -749,7 +749,7 @@ impl Live {
                 name: "テストユーザー".to_owned(),
                 coins: 500,
                 tier: tiers::tier_for(500).map(|tier| tier.level).unwrap_or(1),
-                message: "テストアラートだよ!".to_owned(),
+                message: "テストアラートだよ！".to_owned(),
                 test: true,
                 ..Default::default()
             },

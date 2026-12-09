@@ -59,7 +59,7 @@ fn about_note(
 /// collapse into a single inbox entry.
 pub fn like(actor: &UserSummary, actor_id: Uuid, note: &NoteRow) -> NotificationRequest {
     let name = display_name(actor);
-    let title = Localized::new(format!("{name}さんがいいねしたよ!"), format!("{name} liked your note"));
+    let title = Localized::new(format!("{name}さんがいいねしたよ！"), format!("{name} liked your note"));
     about_note(note.author_id, "notes.like", actor, actor_id, title, note, note.id)
         .collapse(format!("notes.like:{}", note.id))
 }
@@ -67,7 +67,7 @@ pub fn like(actor: &UserSummary, actor_id: Uuid, note: &NoteRow) -> Notification
 /// `notes.renote`: someone renoted the recipient's note.
 pub fn renote(actor: &UserSummary, actor_id: Uuid, note: &NoteRow) -> NotificationRequest {
     let name = display_name(actor);
-    let title = Localized::new(format!("{name}さんがリノートしたよ!"), format!("{name} renoted your note"));
+    let title = Localized::new(format!("{name}さんがリノートしたよ！"), format!("{name} renoted your note"));
     about_note(note.author_id, "notes.renote", actor, actor_id, title, note, note.id)
         .collapse(format!("notes.renote:{}:{actor_id}", note.id))
 }
@@ -75,21 +75,21 @@ pub fn renote(actor: &UserSummary, actor_id: Uuid, note: &NoteRow) -> Notificati
 /// `notes.reply`: `reply` answers a note of `recipient`.
 pub fn reply(actor: &UserSummary, recipient: Uuid, reply: &NoteRow) -> NotificationRequest {
     let name = display_name(actor);
-    let title = Localized::new(format!("{name}さんから返信がきたよ!"), format!("{name} replied to your note"));
+    let title = Localized::new(format!("{name}さんから返信がきたよ！"), format!("{name} replied to your note"));
     about_note(recipient, "notes.reply", actor, reply.author_id, title, reply, reply.id)
 }
 
 /// `notes.quote`: `quote` quotes a note of `recipient`.
 pub fn quote(actor: &UserSummary, recipient: Uuid, quote: &NoteRow) -> NotificationRequest {
     let name = display_name(actor);
-    let title = Localized::new(format!("{name}さんがあなたのノートを引用したよ!"), format!("{name} quoted your note"));
+    let title = Localized::new(format!("{name}さんがあなたのノートを引用したよ！"), format!("{name} quoted your note"));
     about_note(recipient, "notes.quote", actor, quote.author_id, title, quote, quote.id)
 }
 
 /// `notes.mention`: `note` mentions `recipient`.
 pub fn mention(actor: &UserSummary, recipient: Uuid, note: &NoteRow) -> NotificationRequest {
     let name = display_name(actor);
-    let title = Localized::new(format!("{name}さんがあなたをメンションしたよ!"), format!("{name} mentioned you"));
+    let title = Localized::new(format!("{name}さんがあなたをメンションしたよ！"), format!("{name} mentioned you"));
     about_note(recipient, "notes.mention", actor, note.author_id, title, note, note.id)
 }
 
@@ -97,7 +97,7 @@ pub fn mention(actor: &UserSummary, recipient: Uuid, note: &NoteRow) -> Notifica
 pub fn direct(actor: &UserSummary, recipient: Uuid, note: &NoteRow) -> NotificationRequest {
     let name = display_name(actor);
     let title =
-        Localized::new(format!("{name}さんからあなた宛てのノートが届いたよ!"), format!("{name} sent you a note"));
+        Localized::new(format!("{name}さんからあなた宛てのノートが届いたよ！"), format!("{name} sent you a note"));
     about_note(recipient, "notes.direct", actor, note.author_id, title, note, note.id)
 }
 
@@ -106,7 +106,7 @@ pub fn direct(actor: &UserSummary, recipient: Uuid, note: &NoteRow) -> Notificat
 pub fn story_reaction(actor: &UserSummary, actor_id: Uuid, story: &StoryRow, emoji: &str) -> NotificationRequest {
     let name = display_name(actor);
     let title = Localized::new(
-        format!("{name}さんが記憶にリアクションしたよ! {emoji}"),
+        format!("{name}さんが記憶にリアクションしたよ！ {emoji}"),
         format!("{name} reacted {emoji} to your story"),
     );
     let body = if story.title.is_empty() {

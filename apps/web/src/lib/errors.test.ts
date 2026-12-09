@@ -54,7 +54,7 @@ describe("error messages", () => {
   it("say something useful without a known reason", () => {
     expect(errorMessage(failure("SOMETHING_NEW"))).toBe("うまくいかなかったよ…もう一度ためしてね");
     expect(errorMessage(new TypeError("fetch failed"))).toBe(
-      "通信できなかったよ。接続を確認してね!",
+      "通信できなかったよ。接続を確認してね！",
     );
     expect(errorMessage(failure("", Code.ResourceExhausted))).toBe(
       "ちょっと待ってから、もう一度ためしてね",
@@ -63,7 +63,7 @@ describe("error messages", () => {
 
   it("say how long a refused recording may be", () => {
     expect(errorMessage(new AssetFailedError("MEDIA_TOO_LONG", 600))).toBe(
-      "長すぎるよ!10分までにしてもう一度ためしてね",
+      "長すぎるよ！10分までにしてもう一度ためしてね",
     );
     expect(durationLimit(60)).toBe("60秒");
     expect(durationLimit(15)).toBe("15秒");
@@ -74,7 +74,7 @@ describe("error messages", () => {
       "長すぎます。もう少し短いものでためしてね",
     );
     expect(errorMessage(new AssetFailedError("DAILY_TRANSCODE_LIMIT_EXCEEDED"))).toBe(
-      "今日変換できる動画の長さの上限に達したよ。また明日ためしてね!",
+      "今日変換できる動画の長さの上限に達したよ。また明日ためしてね！",
     );
   });
 });

@@ -54,9 +54,9 @@ pub fn matches(kind: &str, prefix: &str) -> bool {
 const LABELS: &[(&str, &str, &str)] = &[
     ("account", "アカウント", "Account"),
     (ACCOUNT_JOINED, "Tokulyに参加", "Joined Tokuly"),
-    ("social", "友達", "Friends"),
+    ("social", "ともだち", "Friends"),
     (BUMPED, "バンプ", "Bumps"),
-    (FRIEND_ADDED, "友達追加", "New friends"),
+    (FRIEND_ADDED, "ともだち追加", "New friends"),
     ("geo", "マップ", "Map"),
     ("geo.new_region", "新しい地域", "New regions"),
     ("geo.region", "地域", "Regions"),

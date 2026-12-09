@@ -62,7 +62,7 @@ fn new_post(author: &UserSummary, recipient: Uuid, note: &NoteRow) -> Notificati
     let mut request = NotificationRequest::new(
         recipient,
         "notes.post",
-        Localized::new(format!("{name}さんがノートしたよ!"), format!("{name} posted a note")),
+        Localized::new(format!("{name}さんがノートしたよ！"), format!("{name} posted a note")),
         Localized::same(note.title()),
         note_path(note.id),
     )

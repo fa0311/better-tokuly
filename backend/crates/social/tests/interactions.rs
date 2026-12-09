@@ -90,7 +90,7 @@ async fn two_friends_shaking_together_bump_once() {
     assert!(pushes(&mut bystander_devices, QUIET).await.is_empty());
     let told = ctx.notifications_for(mutual.id, "social.friends_bumped").await;
     assert_eq!(told.len(), 1);
-    assert_eq!(told[0].data["body"]["ja"], "ありすさんとぼぶさんがBumpしたよ!");
+    assert_eq!(told[0].data["body"]["ja"], "ありすさんとぼぶさんがBumpしたよ！");
     assert!(ctx.notifications_for(bystander.id, "social.friends_bumped").await.is_empty());
 
     // Both get an inbox entry and an activity entry, without the position.
@@ -577,7 +577,7 @@ async fn map_reactions_play_live_and_wait_until_acknowledged() {
     }
     let notices = ctx.notifications_for(bob.id, "social.map_reaction").await;
     assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0].data["body"]["ja"], "ありすさんから🍜が届いたよ!");
+    assert_eq!(notices[0].data["body"]["ja"], "ありすさんから🍜が届いたよ！");
 
     // A stamp carries only its ID; the stamp domain resolves the rest.
     let stamp_id = Uuid::now_v7();

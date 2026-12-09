@@ -321,9 +321,9 @@ mod tests {
                     "{}: {language} text is too long",
                     question.key
                 );
-                assert!(text.ends_with('?'), "{}: {language} text is not a question", question.key);
             }
-            assert!(question.ja.ends_with("は?"), "{}: a Japanese poll question asks 「…人は?」", question.key);
+            assert!(question.en.ends_with('?'), "{}: en text is not a question", question.key);
+            assert!(question.ja.ends_with("は？"), "{}: a Japanese poll question asks 「…人は？」", question.key);
             assert!(question.en.starts_with("Who"), "{}: an English poll question asks who", question.key);
             assert!(
                 text::emoji(question.emoji, "X").is_ok_and(|emoji| !emoji.is_empty()),
@@ -353,11 +353,11 @@ mod tests {
         let never = WordFilter::new(NEVER);
         // Poll questions ask for "the most …", so superlatives matter most.
         let bad_questions = [
-            "一番かわいい人は?",
-            "一番カワイイ人は?",
-            "付き合いたい人は?",
-            "一番うるさい人は?",
-            "声がうるさくて目立つ人は?",
+            "一番かわいい人は？",
+            "一番カワイイ人は？",
+            "付き合いたい人は？",
+            "一番うるさい人は？",
+            "声がうるさくて目立つ人は？",
             "Who is the hottest?",
             "Who is the prettiest in class?",
             "Who is the most beautiful?",

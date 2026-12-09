@@ -126,7 +126,7 @@ test("a timetable is built by tapping slots, and today shows its classes and a o
   await expect(page).toHaveURL(/\/school$/);
 
   await page.getByRole("link", { name: "時間割", exact: true }).click();
-  await expect(page.getByText("時間割をつくろう!")).toBeVisible();
+  await expect(page.getByText("時間割をつくろう！")).toBeVisible();
 
   // A term with classes on every day of the week, so today has some whatever day it is.
   await page.getByRole("button", { name: "新しい学期" }).click();
@@ -289,7 +289,7 @@ test("the study timer runs on timestamps and survives a reload; logged time show
   const timer = page.getByRole("region", { name: "勉強タイマー" });
   await timer.getByRole("combobox").click();
   await page.getByRole("option", { name: "英語" }).click();
-  await timer.getByRole("button", { name: "スタート!" }).click();
+  await timer.getByRole("button", { name: "スタート！" }).click();
   await expect(timer.getByRole("timer")).toHaveText(/^00:0\d$/);
 
   // Three quarters of a minute pass without a single tick being counted: the face follows the clock.
@@ -311,7 +311,7 @@ test("the study timer runs on timestamps and survives a reload; logged time show
   await timer.getByRole("button", { name: "おわる" }).click();
   await page.getByRole("dialog").getByLabel("メモ").fill("単語 100個");
   await page.getByRole("dialog").getByRole("button", { name: "記録しておわる" }).click();
-  await expect(timer.getByRole("button", { name: "スタート!" })).toBeVisible();
+  await expect(timer.getByRole("button", { name: "スタート！" })).toBeVisible();
 
   // The timed session is in the log, labelled by its source.
   const log = page.getByRole("list", { name: "勉強の記録" });
@@ -375,7 +375,7 @@ test("a session stopped while the timer was being read stays stopped", async ({
 
   await read.release();
   const timer = page.getByRole("region", { name: "勉強タイマー" });
-  await expect(timer.getByRole("button", { name: "スタート!" })).toBeVisible();
+  await expect(timer.getByRole("button", { name: "スタート！" })).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(timer.getByRole("button", { name: "おわる" })).toHaveCount(0);
 });
@@ -407,7 +407,7 @@ test("a friend who is studying shows on their profile and can be cheered on; an 
   await expect(page.locator('[data-kind="school.exam"]')).toContainText("期末テスト");
 
   await studying.getByRole("button", { name: /がんばれ/ }).click();
-  await expect(page.getByText(`${friend.displayName}さんに「がんばれ!」を送ったよ`)).toBeVisible();
+  await expect(page.getByText(`${friend.displayName}さんに「がんばれ！」を送ったよ`)).toBeVisible();
   const { session } = await rpc<{ session: { cheerCount?: number } }>(
     request,
     `${STUDY}/GetCurrentStudySession`,
@@ -471,8 +471,8 @@ test("two people in a study room follow one timer, see each other and react", as
   }).toPass();
 
   // A reaction from the friend arrives at the host.
-  await theirs.getByRole("button", { name: "がんばれ!", exact: true }).click();
-  await expect(page.getByText(`${friend.displayName}: がんばれ!`)).toBeVisible();
+  await theirs.getByRole("button", { name: "がんばれ！", exact: true }).click();
+  await expect(page.getByText(`${friend.displayName}: がんばれ！`)).toBeVisible();
 
   // The host pauses: the friend's timer stops with it.
   await page.getByRole("button", { name: "一時停止" }).click();
@@ -515,7 +515,7 @@ test("an exam counts down, an assignment gets reminders, and both are in the lis
   await assignmentDialog.getByLabel("やること").fill("英語のプリント");
   await expect(assignmentDialog.getByRole("switch", { name: /リマインドする/ })).toBeChecked();
   await assignmentDialog.getByRole("button", { name: "追加する" }).click();
-  await expect(page.getByText("しめきり前にお知らせするね!")).toBeVisible();
+  await expect(page.getByText("しめきり前にお知らせするね！")).toBeVisible();
 
   // One list of what is due: the assignment (due tomorrow) before the exam (in ten days).
   const due = page.getByRole("list", { name: "しめきり" });

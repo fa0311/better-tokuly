@@ -536,7 +536,7 @@ impl Wallet {
         let money = format_money(payout.payout_minor, &payout.currency);
         let (title, body) = match payout.status.as_str() {
             "approved" => (
-                Localized::new("出金申請が承認されました!", "Payout request approved!"),
+                Localized::new("出金申請が承認されました！", "Payout request approved!"),
                 Localized::new(
                     format!("{money}（{coins}コイン）の送金を準備しているよ。"),
                     format!("We are preparing your payout of {money} ({coins} coins)."),
@@ -550,8 +550,8 @@ impl Wallet {
                 ),
             ),
             "paid" => (
-                Localized::new("出金が完了しました!", "Payout sent!"),
-                Localized::new(format!("{money}を送金したよ!"), format!("{money} is on its way to you.")),
+                Localized::new("出金が完了しました！", "Payout sent!"),
+                Localized::new(format!("{money}を送金したよ！"), format!("{money} is on its way to you.")),
             ),
             _ => return Ok(()),
         };
@@ -592,9 +592,9 @@ mod tests {
     #[test]
     fn a_valid_request_is_normalized() {
         let input =
-            validate_request(1500, BANK, "  みずほ銀行 渋谷支店 普通 1234567  ", " よろしく! ", "k1", 1000).unwrap();
+            validate_request(1500, BANK, "  みずほ銀行 渋谷支店 普通 1234567  ", " よろしく！ ", "k1", 1000).unwrap();
         assert_eq!(input.destination, "みずほ銀行 渋谷支店 普通 1234567");
-        assert_eq!(input.note, "よろしく!");
+        assert_eq!(input.note, "よろしく！");
         assert_eq!((input.coins, input.method), (1500, PayoutMethod::PAYOUT_METHOD_BANK_TRANSFER));
     }
 

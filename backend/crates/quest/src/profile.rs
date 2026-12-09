@@ -234,7 +234,7 @@ fn streak_card(streak: &pb::Streak) -> Option<ProfileCard> {
     }
     let expiring = state == StreakState::STREAK_STATE_EXPIRING;
     let text = if expiring {
-        localized_text("もうすぐ途切れちゃう!", "About to expire!")
+        localized_text("もうすぐ途切れちゃう！", "About to expire!")
     } else {
         localized_text("ふたりのストリーク", "Your streak together")
     };

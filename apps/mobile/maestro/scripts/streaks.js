@@ -49,7 +49,7 @@ const write = (from, to, text) => {
   );
 };
 write(me, friend, "やっほー");
-write(friend, me, "おはよう!");
+write(friend, me, "おはよう！");
 
 output.me = me.handle;
 output.friend = friend.handle;

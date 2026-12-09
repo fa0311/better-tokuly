@@ -277,10 +277,10 @@ impl Geo {
         {
             let name = tokuly_identity::summary(&self.core, before.user_id).await?.display_name;
             let title = if before.dest_name.is_empty() {
-                Localized::new(format!("{name}さんが到着しました!"), format!("{name} has arrived"))
+                Localized::new(format!("{name}さんが到着しました！"), format!("{name} has arrived"))
             } else {
                 Localized::new(
-                    format!("{name}さんが{}に到着しました!", before.dest_name),
+                    format!("{name}さんが{}に到着しました！", before.dest_name),
                     format!("{name} arrived at {}", before.dest_name),
                 )
             };

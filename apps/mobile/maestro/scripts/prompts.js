@@ -38,7 +38,7 @@ call(
 );
 const prompt = call(
   "tokuly.ask.v1.PromptService/CreatePrompt",
-  { text: "私の第一印象は?", emoji: "🌸", durationSeconds: 86400 },
+  { text: "私の第一印象は？", emoji: "🌸", durationSeconds: 86400 },
   friend.token,
 ).prompt;
 

@@ -310,7 +310,7 @@ describe("the timer card", () => {
     await answerNextConfirm(true);
     expect(await screen.findByTestId("timer-start")).toBeTruthy();
     expect(calls).toEqual([`start:${school.StudyMode.POMODORO}`, "pause", "stop"]);
-    await waitFor(() => expect(said).toHaveBeenLastCalledWith("25分 勉強したよ! おつかれさま!"));
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith("25分 勉強したよ！ おつかれさま！"));
   });
 });
 
@@ -335,7 +335,7 @@ describe("the reminder's permission", () => {
     await waitFor(() =>
       expect(pendingConfirms()).toEqual([
         expect.objectContaining({
-          title: "止まる前にお知らせしてもいい?",
+          title: "止まる前にお知らせしてもいい？",
           description: expect.stringContaining("15分くらい"),
           confirmLabel: "お知らせをオンにする",
         }),

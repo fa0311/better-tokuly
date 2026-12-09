@@ -89,7 +89,7 @@ async function show(children: ReactNode) {
 describe("the inbox", () => {
   const anonymous = create(ask.QuestionSchema, {
     id: "q1",
-    text: "好きな食べ物は?",
+    text: "好きな食べ物は？",
     anonymous: true,
     folder: ask.QuestionFolder.INBOX,
   });
@@ -97,7 +97,7 @@ describe("the inbox", () => {
   it("shows an anonymous question without a name, and reads it on sight", async () => {
     const sent = server([anonymous]);
     await show(<InboxScreen />);
-    expect(await screen.findByText("好きな食べ物は?")).toBeTruthy();
+    expect(await screen.findByText("好きな食べ物は？")).toBeTruthy();
     expect(screen.getByText("匿名さん")).toBeTruthy();
     await waitFor(() => expect(sent.markQuestionsRead).toEqual([{ questionIds: ["q1"] }]));
   });
@@ -106,7 +106,7 @@ describe("the inbox", () => {
     const sent = server([anonymous]);
     mockFocused = false;
     await show(<InboxScreen />);
-    expect(await screen.findByText("好きな食べ物は?")).toBeTruthy();
+    expect(await screen.findByText("好きな食べ物は？")).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(sent.markQuestionsRead).toBeUndefined();
 
@@ -131,7 +131,7 @@ describe("the inbox", () => {
     server([
       create(ask.QuestionSchema, {
         id: "q2",
-        text: "元気?",
+        text: "元気？",
         anonymous: false,
         asker,
         folder: ask.QuestionFolder.INBOX,
@@ -154,16 +154,16 @@ describe("asking", () => {
   it("is anonymous unless the asker signs", async () => {
     const sent = server([]);
     await show(<AskForm box={box({ anonymousAvailable: true, allowSigned: true })} />);
-    await fireEvent.changeText(screen.getByTestId("ask-input"), "  おすすめの本は?  ");
+    await fireEvent.changeText(screen.getByTestId("ask-input"), "  おすすめの本は？  ");
     await fireEvent.press(screen.getByTestId("ask-send"));
     expect(await screen.findByTestId("ask-sent")).toBeTruthy();
     expect(sent.askQuestion).toEqual([
-      { user: "u1", text: "おすすめの本は?", signed: false, imageAssetId: "" },
+      { user: "u1", text: "おすすめの本は？", signed: false, imageAssetId: "" },
     ]);
 
     await fireEvent.press(screen.getByTestId("ask-another"));
     await fireEvent.press(screen.getByTestId("ask-signed"));
-    await fireEvent.changeText(screen.getByTestId("ask-input"), "元気?");
+    await fireEvent.changeText(screen.getByTestId("ask-input"), "元気？");
     await fireEvent.press(screen.getByTestId("ask-send"));
     await waitFor(() => expect(sent.askQuestion).toHaveLength(2));
     expect(sent.askQuestion?.[1]).toMatchObject({ signed: true });
@@ -174,7 +174,7 @@ describe("asking", () => {
     await show(<AskForm box={box({ anonymousAvailable: false, allowSigned: true })} />);
     expect(screen.queryByTestId("ask-anonymous")).toBeNull();
     expect(screen.getByText(/名前つきでだけ送れるよ/)).toBeTruthy();
-    await fireEvent.changeText(screen.getByTestId("ask-input"), "元気?");
+    await fireEvent.changeText(screen.getByTestId("ask-input"), "元気？");
     await fireEvent.press(screen.getByTestId("ask-send"));
     await waitFor(() => expect(sent.askQuestion?.[0]).toMatchObject({ signed: true }));
   });
@@ -182,7 +182,7 @@ describe("asking", () => {
   it("never signs for an asker who began anonymously, when the box stops hiding them", async () => {
     const sent = server([]);
     await show(<AskForm box={box({ anonymousAvailable: true, allowSigned: true })} />);
-    await fireEvent.changeText(screen.getByTestId("ask-input"), "すきな人いる?");
+    await fireEvent.changeText(screen.getByTestId("ask-input"), "すきな人いる？");
     // The owner lost a friend and the box was read again while the asker was writing.
     await screen.rerender(
       framed(<AskForm box={box({ anonymousAvailable: false, allowSigned: true })} />),
@@ -202,7 +202,7 @@ describe("answering", () => {
   const question = (owner: string) =>
     create(ask.QuestionSchema, {
       id: "q1",
-      text: "好きな食べ物は?",
+      text: "好きな食べ物は？",
       anonymous: true,
       owner: { id: owner, handle: owner, displayName: owner },
       folder: ask.QuestionFolder.INBOX,

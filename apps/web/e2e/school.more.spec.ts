@@ -110,7 +110,7 @@ test("a slot holds one class for week A and another for week B, with a private m
   ).toBeVisible();
   await page.goto("/school");
   await expect(page.getByText("創立記念日")).toBeVisible();
-  await expect(page.getByText("授業はありません。ゆっくりしよう!")).toBeVisible();
+  await expect(page.getByText("授業はありません。ゆっくりしよう！")).toBeVisible();
 });
 
 test("the host of a study room invites, renames, removes someone and closes the room", async ({
@@ -162,7 +162,7 @@ test("the host of a study room invites, renames, removes someone and closes the 
   await page.getByRole("menuitem", { name: "部屋を閉じる" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "部屋を閉じる" }).click();
   await expect(page).toHaveURL(/\/school\/rooms$/);
-  await expect(page.getByText("部屋を閉じたよ。おつかれさま!")).toBeVisible();
+  await expect(page.getByText("部屋を閉じたよ。おつかれさま！")).toBeVisible();
   await expect(page.getByText("みんなの部屋")).toHaveCount(0);
 });
 
@@ -319,7 +319,7 @@ test("a paint or an erase can be undone, and a tap the server refuses is taken b
   );
   await page.getByRole("radio", { name: "理科" }).click();
   await grid.getByRole("button", { name: `${second} 空き` }).click();
-  await expect(page.getByText("通信できなかったよ。接続を確認してね!")).toBeVisible();
+  await expect(page.getByText("通信できなかったよ。接続を確認してね！")).toBeVisible();
   await expect(grid.getByRole("button", { name: `${second} 空き` })).toBeVisible();
   await grid.getByRole("button", { name: `${first} 国語` }).click();
   await expect(grid.getByRole("button", { name: `${first} 国語` })).toBeVisible();
@@ -347,5 +347,5 @@ test("a timer that could not be restored says so and offers to try again", async
 
   failing = false;
   await timer.getByRole("button", { name: "もう一度" }).click();
-  await expect(timer.getByRole("button", { name: "スタート!" })).toBeVisible();
+  await expect(timer.getByRole("button", { name: "スタート！" })).toBeVisible();
 });

@@ -61,10 +61,10 @@ async function start(tokuly: MiniApp): Promise<void> {
   sharedCount = Number(query.get("n")) || 0;
   render();
   $<HTMLButtonElement>("share").disabled = !tokuly.launch.inConversation;
-  $("hello").textContent = "だれと割る?";
+  $("hello").textContent = "だれと割る？";
   try {
     me = await tokuly.getProfile();
-    $("hello").textContent = `こんにちは、${me.name}さん!`;
+    $("hello").textContent = `こんにちは、${me.name}さん！`;
     $("hello").dataset.person = me.id;
     render();
   } catch (error) {
@@ -88,7 +88,7 @@ async function start(tokuly: MiniApp): Promise<void> {
         text: `1人 ${yen(Math.ceil(amount() / count()))}${names ? `（${names}）` : ""}`,
         path: `/?total=${amount()}&n=${count()}`,
       });
-      say("チャットに送ったよ!");
+      say("チャットに送ったよ！");
     } catch (error) {
       explain(error);
     }

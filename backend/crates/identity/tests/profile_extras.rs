@@ -78,7 +78,7 @@ async fn each_field_and_card_reaches_its_own_audience() {
             mbti: Some("enfp-t".into()),
             blood_type: Some(BloodType::BLOOD_TYPE_O.into()),
             pronouns: Some("she/her".into()),
-            long_bio: Some("ヨルシカと猫が好き\n\nよろしくね!".into()),
+            long_bio: Some("ヨルシカと猫が好き\n\nよろしくね！".into()),
             theme: ProfileTheme {
                 color: "#FF66AA".into(),
                 style: ProfileThemeStyle::PROFILE_THEME_STYLE_PASTEL.into(),
@@ -99,7 +99,7 @@ async fn each_field_and_card_reaches_its_own_audience() {
             qa_cards: ProfileQaCardList {
                 items: vec![
                     card("fav_subject", "", "数学", Visibility::VISIBILITY_PUBLIC, false),
-                    card("", "推しカプは?", "ひみつ", Visibility::VISIBILITY_FRIENDS, false),
+                    card("", "推しカプは？", "ひみつ", Visibility::VISIBILITY_FRIENDS, false),
                     card("dream", "", "パティシエ", Visibility::VISIBILITY_PRIVATE, false),
                     card("desert_island", "", "スマホ", Visibility::VISIBILITY_PUBLIC, true),
                 ],
@@ -122,7 +122,7 @@ async fn each_field_and_card_reaches_its_own_audience() {
     assert_eq!(extras.mbti, "", "friends only");
     assert_eq!(extras.pronouns, "", "only me");
     assert_eq!(extras.blood_type, BloodType::BLOOD_TYPE_O);
-    assert_eq!(extras.long_bio, "ヨルシカと猫が好き\n\nよろしくね!");
+    assert_eq!(extras.long_bio, "ヨルシカと猫が好き\n\nよろしくね！");
     assert_eq!(extras.qa_cards.iter().map(|c| c.answer.as_str()).collect::<Vec<_>>(), ["数学"]);
     assert_eq!(extras.qa_cards[0].question.as_option().unwrap().ja, "好きな教科");
     assert!(extras.visibility.as_option().is_none(), "audiences are the owner's business");
@@ -135,7 +135,7 @@ async fn each_field_and_card_reaches_its_own_audience() {
     assert_eq!(extras.mbti, "ENFP-T");
     assert_eq!(extras.pronouns, "");
     assert_eq!(extras.qa_cards.iter().map(|c| c.answer.as_str()).collect::<Vec<_>>(), ["数学", "ひみつ"]);
-    assert_eq!(extras.qa_cards[1].question.as_option().unwrap().ja, "推しカプは?");
+    assert_eq!(extras.qa_cards[1].question.as_option().unwrap().ja, "推しカプは？");
 
     // A block, either way, hides the whole profile.
     ext.social.block(owner.id, stranger.id);
@@ -178,7 +178,7 @@ async fn moderators_see_what_reached_anybody_and_nothing_kept_private() {
             visibility: visibility.into(),
             qa_cards: ProfileQaCardList {
                 items: vec![
-                    card("hooked_on", "", "親しい友達むけ", Visibility::VISIBILITY_CLOSE_FRIENDS, false),
+                    card("hooked_on", "", "親しいともだちむけ", Visibility::VISIBILITY_CLOSE_FRIENDS, false),
                     card("dream", "", "自分だけの夢", Visibility::VISIBILITY_PRIVATE, false),
                     card("club", "", "しまってある", Visibility::VISIBILITY_PUBLIC, true),
                 ],
@@ -196,7 +196,7 @@ async fn moderators_see_what_reached_anybody_and_nothing_kept_private() {
     let extras = ext.identity.extras_for_moderation(owner.id).await.unwrap();
     assert_eq!(extras.long_bio, "ともだちにだけ");
     assert_eq!(extras.pronouns, "", "only-me fields stay with the owner");
-    assert_eq!(extras.qa_cards.iter().map(|c| c.answer.as_str()).collect::<Vec<_>>(), ["親しい友達むけ"]);
+    assert_eq!(extras.qa_cards.iter().map(|c| c.answer.as_str()).collect::<Vec<_>>(), ["親しいともだちむけ"]);
     assert_eq!(extras.visibility.as_option().unwrap().pronouns, Visibility::VISIBILITY_PRIVATE, "audiences are shown");
     assert_eq!(extras.qa_cards[0].audience.as_option().unwrap().visibility, Visibility::VISIBILITY_CLOSE_FRIENDS);
     // Through the public API nobody gets past the audiences, a moderator neither.

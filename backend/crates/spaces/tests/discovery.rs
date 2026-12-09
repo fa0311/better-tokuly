@@ -243,7 +243,7 @@ async fn profiles_show_friends_where_someone_is() {
     let shown = cards(&ctx, &friend, &host).await;
     assert_eq!(shown.len(), 1);
     let card = &shown[0];
-    assert_eq!((card.title.ja.as_str(), card.title.en.as_str()), ("ルームにいるよ!", "In a room right now"));
+    assert_eq!((card.title.ja.as_str(), card.title.en.as_str()), ("ルームにいるよ！", "In a room right now"));
     assert_eq!(card.text.ja, "「放課後トーク」");
     assert_eq!(card.path, format!("/spaces/{}", room.id));
     assert_eq!(card.emoji, "🎙️");
@@ -273,7 +273,7 @@ async fn profiles_show_friends_where_someone_is() {
     ctx.join_hangout(&host, &hangout.id).await;
     let shown = cards(&ctx, &friend, &host).await;
     assert_eq!(shown.len(), 1);
-    assert_eq!(shown[0].title.ja, "たまり場にいるよ!");
+    assert_eq!(shown[0].title.ja, "たまり場にいるよ！");
     assert_eq!(shown[0].path, format!("/hangouts/{}", hangout.id));
     assert_eq!(shown[0].data.get("hangout_id"), Some(&hangout.id));
     assert!(cards(&ctx, &outsider_friend, &host).await.is_empty(), "a friend, but not of this hangout");
@@ -286,7 +286,7 @@ async fn rooms_are_subjects_and_their_topic_is_guarded() {
     let stranger = ctx.app.user("jiro").await;
     let core = &ctx.app.core;
     let public = ctx.schedule(&host, "公開", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
-    let private = ctx.schedule(&host, "友達だけ", SpaceAudience::SPACE_AUDIENCE_FRIENDS).await;
+    let private = ctx.schedule(&host, "ともだちだけ", SpaceAudience::SPACE_AUDIENCE_FRIENDS).await;
     let space = SubjectType::SUBJECT_TYPE_SPACE;
 
     // Reports, bookmarks and notifications reach rooms through the subject registry.
@@ -330,7 +330,7 @@ async fn rooms_are_subjects_and_their_topic_is_guarded() {
     let export = exporter.export(host.id).await.unwrap();
     let hosted: Vec<&str> =
         export["hosted_rooms"].as_array().unwrap().iter().filter_map(|room| room["title"].as_str()).collect();
-    assert_eq!(hosted, ["公開", "友達だけ"]);
+    assert_eq!(hosted, ["公開", "ともだちだけ"]);
     assert_eq!(export["hangouts"][0]["name"], "いつメン");
     assert_eq!(export["hangouts"][0]["owner"], true);
     let theirs = exporter.export(friend.id).await.unwrap();

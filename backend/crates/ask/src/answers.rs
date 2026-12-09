@@ -354,7 +354,7 @@ impl Ask {
                 answer.owner_id,
                 ACTIVITY_KIND,
                 audience,
-                Localized::new("質問に答えたよ!", "Answered a question"),
+                Localized::new("質問に答えたよ！", "Answered a question"),
             )
             .subject(SubjectType::SUBJECT_TYPE_QUESTION, answer.id)
             .path(question_path(answer.id))
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn an_answer_needs_content_and_at_most_one_attachment() {
-        assert!(draft("はい!", false, false).check().is_ok());
+        assert!(draft("はい！", false, false).check().is_ok());
         assert!(draft("", true, false).check().is_ok());
         assert!(draft("", false, true).check().is_ok());
         assert_eq!(draft("", false, false).check().unwrap_err().reason, "ANSWER_EMPTY");

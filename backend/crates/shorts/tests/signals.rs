@@ -172,7 +172,7 @@ async fn view_milestones_tell_the_owner_once_each() {
     let told = ctx.notifications(alice.id).await;
     assert_eq!(told.len(), 1);
     assert_eq!((told[0].0.as_str(), told[0].1["data"]["milestone"].as_i64()), ("shorts.milestone", Some(1000)));
-    assert_eq!(told[0].1["title"]["ja"], "ショートが1,000回再生されたよ!");
+    assert_eq!(told[0].1["title"]["ja"], "ショートが1,000回再生されたよ！");
     assert_eq!(told[0].1["collapse_key"], format!("shorts.milestone:{}", short.id));
 
     // A jump past the next line tells about that line, once.

@@ -5,7 +5,7 @@ import { errorMessage } from "#/lib/errors";
 import { freeClient, keys, patchFreeStatuses } from "../api";
 
 /**
- * "あそぼ!" to a friend's status. The face in the strip shows it as sent at
+ * "あそぼ！" to a friend's status. The face in the strip shows it as sent at
  * once; the answer comes back with a plan for the two, ready to be edited.
  */
 export function useAnswerFree() {

@@ -20,8 +20,8 @@ const html = (source: string) =>
 
 describe("Markdown", () => {
   it("reads headings one level below the page title, paragraphs and rules", () => {
-    expect(html("# 新機能\n\nマップが速くなりました!\n\n---\n\n### 詳細 ###")).toBe(
-      "<h2>新機能</h2>\n<p>マップが速くなりました!</p>\n<hr/>\n<h4>詳細</h4>",
+    expect(html("# 新機能\n\nマップが速くなりました！\n\n---\n\n### 詳細 ###")).toBe(
+      "<h2>新機能</h2>\n<p>マップが速くなりました！</p>\n<hr/>\n<h4>詳細</h4>",
     );
   });
 
@@ -98,8 +98,8 @@ describe("Markdown", () => {
 describe("markdownExcerpt", () => {
   it("joins the prose of a body into one line and cuts it", () => {
     expect(
-      markdownExcerpt("# 新機能\n\n**マップ**が\n速く!\n\n```\ncode\n```\n\n- 一つ目", 100),
-    ).toBe("新機能 マップが 速く! 一つ目");
+      markdownExcerpt("# 新機能\n\n**マップ**が\n速く！\n\n```\ncode\n```\n\n- 一つ目", 100),
+    ).toBe("新機能 マップが 速く！ 一つ目");
     expect(markdownExcerpt("あいうえお", 3)).toBe("あいう…");
   });
 });

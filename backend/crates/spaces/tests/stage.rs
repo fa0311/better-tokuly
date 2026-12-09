@@ -661,7 +661,7 @@ async fn friends_are_invited_to_rooms() {
     assert_eq!(invited.invited_count, 1);
     let notification = ctx.notifications(&friend).await.pop().unwrap();
     assert_eq!(notification.kind, "spaces.invited");
-    assert_eq!(notification.title.ja, "taroがルームに招待したよ!");
+    assert_eq!(notification.title.ja, "taroがルームに招待したよ！");
     assert!(ctx.events(&mut friend_events).await.iter().any(|event| matches!(event, Push::SpaceInvitation(_))));
     // Inviting again tells nobody twice.
     let again: InviteToSpaceResponse = ctx.call("Space", "InviteToSpace", &host, &invite(&[&friend])).await.unwrap();
@@ -848,7 +848,7 @@ async fn who_is_listening_is_not_for_everyone() {
     let ctx = start().await;
     let host = ctx.app.user("host").await;
     let (open, shy, watcher) = (ctx.app.user("open").await, ctx.app.user("shy").await, ctx.app.user("watcher").await);
-    let room = ctx.public_room(&host, "だれがいる?").await;
+    let room = ctx.public_room(&host, "だれがいる？").await;
     for user in [&open, &shy] {
         ctx.join(user, &room.id).await;
     }

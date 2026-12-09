@@ -18,7 +18,7 @@ fn text(ja: &str, en: &str) -> LocalizedText {
 fn draft(title: &str) -> CreateAnnouncementRequest {
     CreateAnnouncementRequest {
         title: text(title, "").into(),
-        body: text("## 新機能\n\n**スタンプ**を自分で作れるようになりました!", "").into(),
+        body: text("## 新機能\n\n**スタンプ**を自分で作れるようになりました！", "").into(),
         ..Default::default()
     }
 }
@@ -116,7 +116,7 @@ async fn announcement_goes_from_draft_to_published_and_back() {
         CreateAnnouncementRequest {
             image: image.clone().into(),
             pinned: true,
-            ..draft("スタンプが作れるようになりました!")
+            ..draft("スタンプが作れるようになりました！")
         },
     )
     .await;
@@ -138,7 +138,7 @@ async fn announcement_goes_from_draft_to_published_and_back() {
             &UpdateAnnouncementRequest {
                 id: created.id.clone(),
                 category: Some(AnnouncementCategory::ANNOUNCEMENT_CATEGORY_EVENT.into()),
-                title: text("スタンプが作れるようになりました!", "Make your own stamps!").into(),
+                title: text("スタンプが作れるようになりました！", "Make your own stamps!").into(),
                 body: text("**スタンプ**を自分で作れます。", "You can now **create** your own stamps.").into(),
                 pinned: Some(false),
                 ..Default::default()
@@ -157,7 +157,7 @@ async fn announcement_goes_from_draft_to_published_and_back() {
 
     // Public, in the reader's language. The test client sends `Accept-Language: ja`.
     let japanese = public_get(&app, &created.id, "").await.unwrap().announcement.into_option().unwrap();
-    assert_eq!((japanese.locale.as_str(), japanese.title.as_str()), ("ja", "スタンプが作れるようになりました!"));
+    assert_eq!((japanese.locale.as_str(), japanese.title.as_str()), ("ja", "スタンプが作れるようになりました！"));
     assert_eq!(
         japanese.summary, "スタンプを自分で作れます。",
         "the summary falls back to the start of the body, without Markdown"
@@ -541,8 +541,8 @@ async fn publishing_with_notify_reaches_every_active_user_exactly_once() {
         &app,
         &boss,
         CreateAnnouncementRequest {
-            title: text("新機能のお知らせ!", "New feature!").into(),
-            summary: text("スタンプを作ろう!", "Create stamps!").into(),
+            title: text("新機能のお知らせ！", "New feature!").into(),
+            summary: text("スタンプを作ろう！", "Create stamps!").into(),
             body: text("本文", "Body").into(),
             image: Image { url: "https://cdn.tokuly.example/news.webp".into(), ..Default::default() }.into(),
             ..Default::default()
@@ -597,8 +597,8 @@ async fn publishing_with_notify_reaches_every_active_user_exactly_once() {
         assert_eq!(count_for(skipped), 0, "{} is not notified", skipped.handle);
     }
     let notice = sent.iter().find(|n| n.user_id == active[0].id).unwrap();
-    assert_eq!((notice.title.ja.as_str(), notice.title.en.as_str()), ("新機能のお知らせ!", "New feature!"));
-    assert_eq!((notice.body.ja.as_str(), notice.body.en.as_str()), ("スタンプを作ろう!", "Create stamps!"));
+    assert_eq!((notice.title.ja.as_str(), notice.title.en.as_str()), ("新機能のお知らせ！", "New feature!"));
+    assert_eq!((notice.body.ja.as_str(), notice.body.en.as_str()), ("スタンプを作ろう！", "Create stamps!"));
     assert_eq!(notice.path, format!("/announcements/{}", created.id));
     assert_eq!(notice.image_url.as_deref(), Some("https://cdn.tokuly.example/news.webp"));
     assert!(notice.inbox && notice.push);

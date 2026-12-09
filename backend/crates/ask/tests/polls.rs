@@ -80,7 +80,7 @@ async fn a_round_needs_four_friends_and_shows_four_of_them() {
     assert_eq!((poll.position, poll.shuffles_left), (1, 3));
     assert_eq!(choices(&round).into_iter().collect::<HashSet<_>>(), ids(&friends), "four friends, each once");
     let question = poll.question.as_option().unwrap().text.as_option().unwrap();
-    assert!(question.ja.ends_with('?') && question.en.ends_with('?'));
+    assert!(question.ja.ends_with('？') && question.en.ends_with('?'));
 
     // The poll stays the same until it is answered.
     let again = ctx.round(&voter).await;
@@ -837,7 +837,7 @@ async fn staff_manage_the_question_bank() {
         ..Default::default()
     };
     let add = AddPollQuestionRequest {
-        text: text("給食をおいしそうに食べる人は?", "Who enjoys school lunch the most?").into(),
+        text: text("給食をおいしそうに食べる人は？", "Who enjoys school lunch the most?").into(),
         emoji: "🍛".into(),
         ..Default::default()
     };

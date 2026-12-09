@@ -40,7 +40,7 @@ test("a list is made, filled from a profile and read as a timeline", async ({
 
   await page.goto("/notes/lists");
   await expect(page.getByText("まだリストがないよ")).toBeVisible();
-  await page.getByRole("button", { name: "リストを作ろう!" }).click();
+  await page.getByRole("button", { name: "リストを作ろう！" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名前").fill("推したち");
   await dialog.getByRole("switch").click();
@@ -128,7 +128,7 @@ test("an antenna catches new notes with its words", async ({ page, request, me }
 
   await page.goto("/notes/antennas");
   await expect(page.getByText("まだアンテナがないよ")).toBeVisible();
-  await page.getByRole("button", { name: "アンテナを作ろう!" }).click();
+  await page.getByRole("button", { name: "アンテナを作ろう！" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名前").fill("推し活");
   await dialog.getByLabel("グループ1").fill(keyword.toUpperCase());
@@ -137,7 +137,7 @@ test("an antenna catches new notes with its words", async ({ page, request, me }
   await expect(page).toHaveURL(/\/notes\/antennas\/[0-9a-f-]+$/);
   await expect(page.getByTestId("antenna-words")).toHaveText(keyword);
 
-  const caught = `${keyword} のライブ最高!`;
+  const caught = `${keyword} のライブ最高！`;
   await post(request, author, caught);
   await post(request, author, `${keyword} ネタバレ注意`);
   await post(request, author, "関係ないノート");

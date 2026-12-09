@@ -51,7 +51,7 @@ async fn settings_start_cautious_and_change_one_field_at_a_time() {
             &user,
             UpdateSettingsRequest {
                 box_open: Some(true),
-                box_prompt: Some("  なんでも聞いて!  ".into()),
+                box_prompt: Some("  なんでも聞いて！  ".into()),
                 muted_words: MutedWords {
                     words: vec!["うざい".into(), " うざい ".into(), "テスト".into()],
                     ..Default::default()
@@ -62,7 +62,7 @@ async fn settings_start_cautious_and_change_one_field_at_a_time() {
         )
         .await;
     assert!(changed.box_open);
-    assert_eq!(changed.box_prompt, "なんでも聞いて!");
+    assert_eq!(changed.box_prompt, "なんでも聞いて！");
     assert_eq!(changed.muted_words, vec!["うざい", "テスト"]);
     assert_eq!(changed.audience, AskerAudience::ASKER_AUDIENCE_FRIENDS, "fields that were not sent keep their value");
 
@@ -129,7 +129,7 @@ async fn a_box_is_public_and_says_whether_the_caller_can_ask() {
     let closed = get_box(&ctx, None, &owner.handle).await.unwrap();
     assert!(!closed.open && !closed.can_ask);
     assert_eq!(closed.owner.as_option().unwrap().id, owner.id.to_string());
-    assert_eq!(closed.prompt, "なんでも質問してね!");
+    assert_eq!(closed.prompt, "なんでも質問してね！");
     assert!(closed.share_url.ends_with(&format!("/u/{}/ask", owner.handle)));
     assert_eq!(
         get_box(&ctx, None, &format!("@{}", owner.handle)).await.unwrap().owner.as_option().unwrap().id,
@@ -169,7 +169,7 @@ async fn a_box_is_public_and_says_whether_the_caller_can_ask() {
         let hidden = get_box(&ctx, Some(viewer), &of.handle).await.unwrap_err();
         assert_eq!((hidden.code.as_str(), hidden.reason.as_str()), ("not_found", "BOX_NOT_FOUND"));
     }
-    assert_eq!(ctx.try_ask(&stranger, &owner, "まだ聞ける?", false).await.unwrap_err().reason, "BOX_NOT_FOUND");
+    assert_eq!(ctx.try_ask(&stranger, &owner, "まだ聞ける？", false).await.unwrap_err().reason, "BOX_NOT_FOUND");
 }
 
 #[tokio::test]
@@ -178,9 +178,9 @@ async fn asking_is_refused_with_a_reason() {
     let (owner, friend, stranger) = (ctx.user("Owner").await, ctx.user("Friend").await, ctx.user("Stranger").await);
     ctx.befriend(&owner, &friend).await;
 
-    assert_eq!(ctx.try_ask(&friend, &owner, "あいてる?", false).await.unwrap_err().reason, "BOX_CLOSED");
+    assert_eq!(ctx.try_ask(&friend, &owner, "あいてる？", false).await.unwrap_err().reason, "BOX_CLOSED");
     ctx.open_box(&owner, false).await;
-    let not_friend = ctx.try_ask(&stranger, &owner, "だれ?", false).await.unwrap_err();
+    let not_friend = ctx.try_ask(&stranger, &owner, "だれ？", false).await.unwrap_err();
     assert_eq!((not_friend.code.as_str(), not_friend.reason.as_str()), ("permission_denied", "FRIENDS_ONLY"));
     assert_eq!(ctx.try_ask(&owner, &owner, "自分に", false).await.unwrap_err().reason, "CANNOT_ASK_SELF");
 
@@ -400,7 +400,7 @@ async fn muted_words_hold_a_question_in_the_filtered_folder() {
     let mut pushes = ctx.app.listen_user(owner.id).await;
 
     // The owner's own word, and one from the server's list.
-    let held = ctx.ask(&sender, &owner, "ピ ー マ ン食べられる?").await;
+    let held = ctx.ask(&sender, &owner, "ピ ー マ ン食べられる？").await;
     let abusive = ctx.ask(&sender, &owner, "おまえなんか死ねばいい").await;
     assert_eq!(held.sent_state, SentState::SENT_STATE_WAITING, "the sender is told nothing about the filter");
     assert_eq!(abusive.sent_state, SentState::SENT_STATE_WAITING);
@@ -428,7 +428,7 @@ async fn muted_words_hold_a_question_in_the_filtered_folder() {
     assert_eq!(ctx.counts(&owner).await.filtered, 0);
 
     // An ordinary question goes straight in.
-    ctx.ask(&sender, &owner, "好きな野菜は?").await;
+    ctx.ask(&sender, &owner, "好きな野菜は？").await;
     assert_eq!(ctx.counts(&owner).await.unread, 2);
     assert_eq!(ctx.notifications_for(owner.id, "ask.question").await.len(), 1);
 }
@@ -438,7 +438,7 @@ async fn an_answer_is_written_edited_and_deleted() {
     let ctx = start().await;
     let (owner, sender, other) = (ctx.user("Owner").await, ctx.user("Sender").await, ctx.user("Other").await);
     ctx.open_box(&owner, true).await;
-    let question = ctx.ask(&sender, &owner, "好きな教科は?").await;
+    let question = ctx.ask(&sender, &owner, "好きな教科は？").await;
     let answer = |text: &str| AnswerQuestionRequest {
         question_id: question.id.clone(),
         text: text.to_owned(),
@@ -490,7 +490,7 @@ async fn an_answer_is_written_edited_and_deleted() {
     let indexed = events.iter().find(|e| e.topic == "search.changed").expect("a search document");
     assert_eq!(
         (indexed.data["kind"].as_str(), indexed.data["doc"]["title"].as_str()),
-        (Some("answer"), Some("好きな教科は?"))
+        (Some("answer"), Some("好きな教科は？"))
     );
     assert_eq!(indexed.data["doc"]["owner_id"], serde_json::json!(owner.id));
     assert_eq!(indexed.data["doc"]["path"], serde_json::json!(format!("/ask/q/{}", question.id)));
@@ -545,16 +545,16 @@ async fn an_answer_is_written_edited_and_deleted() {
             BOX,
             "UpdateAnswer",
             &owner,
-            &edit(UpdateAnswerRequest { text: Some("数学!".into()), ..Default::default() }),
+            &edit(UpdateAnswerRequest { text: Some("数学！".into()), ..Default::default() }),
         )
         .await
         .unwrap();
     let edited = edited.question.as_option().unwrap().answer.as_option().unwrap().clone();
-    assert_eq!(edited.text, "数学!");
+    assert_eq!(edited.text, "数学！");
     assert!(edited.edited_at.is_set());
     assert_eq!(edited.audience, AnswerAudience::ANSWER_AUDIENCE_PUBLIC);
     let events = ctx.deliver().await;
-    assert!(events.iter().any(|e| e.topic == "search.changed" && e.data["doc"]["text"] == serde_json::json!("数学!")));
+    assert!(events.iter().any(|e| e.topic == "search.changed" && e.data["doc"]["text"] == serde_json::json!("数学！")));
     assert!(
         !events.iter().any(|e| e.topic == "ask.answer.published"),
         "an edit that keeps the audience is not a publication"
@@ -719,24 +719,24 @@ async fn the_audience_of_an_answer_decides_who_reads_it() {
     ctx.befriend(&owner, &friend).await;
     ctx.open_box(&owner, true).await;
     let public = ctx.ask(&asker, &owner, "みんなに").await;
-    let friends = ctx.ask(&asker, &owner, "友達に").await;
+    let friends = ctx.ask(&asker, &owner, "ともだちに").await;
     let private = ctx.ask(&asker, &owner, "ないしょで").await;
     ctx.answer(&owner, &public.id, "公開のこたえ", AnswerAudience::ANSWER_AUDIENCE_PUBLIC).await;
-    ctx.answer(&owner, &friends.id, "友達へのこたえ", AnswerAudience::ANSWER_AUDIENCE_FRIENDS).await;
+    ctx.answer(&owner, &friends.id, "ともだちへのこたえ", AnswerAudience::ANSWER_AUDIENCE_FRIENDS).await;
     ctx.answer(&owner, &private.id, "ないしょのこたえ", AnswerAudience::ANSWER_AUDIENCE_PRIVATE).await;
 
     // The Q&A page, newest answer first.
     assert_eq!(texts(&answers_page(&ctx, None, &owner).await), vec!["みんなに"]);
     assert_eq!(texts(&answers_page(&ctx, Some(&stranger), &owner).await), vec!["みんなに"]);
-    assert_eq!(texts(&answers_page(&ctx, Some(&friend), &owner).await), vec!["友達に", "みんなに"]);
+    assert_eq!(texts(&answers_page(&ctx, Some(&friend), &owner).await), vec!["ともだちに", "みんなに"]);
     assert_eq!(
         texts(&answers_page(&ctx, Some(&owner), &owner).await),
-        vec!["友達に", "みんなに"],
+        vec!["ともだちに", "みんなに"],
         "private answers are not on the page"
     );
     assert_eq!(
         texts(&ctx.inbox(&owner, QuestionFolder::QUESTION_FOLDER_ANSWERED).await),
-        vec!["ないしょで", "友達に", "みんなに"]
+        vec!["ないしょで", "ともだちに", "みんなに"]
     );
     for (viewer, count) in [(None, 1), (Some(&stranger), 1), (Some(&friend), 2), (Some(&owner), 2)] {
         assert_eq!(get_box(&ctx, viewer, &owner.handle).await.unwrap().answer_count, count);
@@ -891,7 +891,7 @@ async fn a_social_block_closes_the_box_and_withdraws_only_what_was_signed() {
     assert_eq!(texts(&ctx.inbox(&owner, QuestionFolder::QUESTION_FOLDER_INBOX).await), vec![anonymous.text.as_str()]);
     assert_eq!(ctx.counts(&owner).await.answered, 1);
     // For the blocked sender the box and everything in it are gone.
-    assert_eq!(ctx.try_ask(&sender, &owner, "まだ聞ける?", false).await.unwrap_err().reason, "BOX_NOT_FOUND");
+    assert_eq!(ctx.try_ask(&sender, &owner, "まだ聞ける？", false).await.unwrap_err().reason, "BOX_NOT_FOUND");
     assert!(ctx.asked(&sender).await.is_empty());
     assert_eq!(
         ctx.call::<_, GetQuestionResponse>(BOX, "GetQuestion", &sender, &by_id(&answered.id)).await.unwrap_err().reason,

@@ -30,7 +30,7 @@ async fn creating_a_channel_stores_its_page_and_announces_it() {
     let request = CreateChannelRequest {
         handle: format!("@{}", handle.to_uppercase()),
         name: "  ありすちゃんねる  ".into(),
-        description: "ゲーム実況と雑談!".into(),
+        description: "ゲーム実況と雑談！".into(),
         icon_asset_id: icon.clone(),
         banner_asset_id: banner.clone(),
         links: vec![link("X", "https://x.com/alice")],
@@ -43,7 +43,7 @@ async fn creating_a_channel_stores_its_page_and_announces_it() {
     assert_eq!(channel.banner.as_option().unwrap().asset_id, banner);
     assert_eq!(
         (channel.description.as_str(), channel.links.len(), summary.subscriber_count),
-        ("ゲーム実況と雑談!", 1, 0)
+        ("ゲーム実況と雑談！", 1, 0)
     );
     let state = channel.viewer.as_option().unwrap();
     assert!(state.is_owner && state.is_default && !state.subscribed, "the first channel is the default");

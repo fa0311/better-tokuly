@@ -89,7 +89,7 @@ pub fn mention(
         recipient,
         "community.mention",
         Localized::new(
-            format!("{}さんが{}であなたをメンションしたよ!", speaker.name.ja, community.name),
+            format!("{}さんが{}であなたをメンションしたよ！", speaker.name.ja, community.name),
             format!("{} mentioned you in {}", speaker.name.en, community.name),
         ),
         Localized::same(body),
@@ -114,7 +114,7 @@ pub fn reply(
         recipient,
         "community.reply",
         Localized::new(
-            format!("「{}」に返信がきたよ!", text::excerpt(&thread.title, 40)),
+            format!("「{}」に返信がきたよ！", text::excerpt(&thread.title, 40)),
             format!("New reply in \"{}\"", text::excerpt(&thread.title, 40)),
         ),
         Localized::new(format!("{}: {said}", speaker.name.ja), format!("{}: {said}", speaker.name.en)),
@@ -132,7 +132,7 @@ pub fn announcement(recipient: Uuid, community: &CommunityRow, thread: &ThreadRo
         recipient,
         "community.announcement",
         Localized::new(
-            format!("📢 {}からのお知らせだよ!", community.name),
+            format!("📢 {}からのお知らせだよ！", community.name),
             format!("📢 Announcement from {}", community.name),
         ),
         Localized::same(thread.title.clone()),
@@ -161,10 +161,10 @@ pub fn event_reminder(
 ) -> NotificationRequest {
     let title = match reminder {
         Reminder::Day => {
-            Localized::new(format!("明日は「{}」だよ!", event.title), format!("\"{}\" is tomorrow", event.title))
+            Localized::new(format!("明日は「{}」だよ！", event.title), format!("\"{}\" is tomorrow", event.title))
         }
         Reminder::Hour => Localized::new(
-            format!("もうすぐ「{}」が始まるよ!", event.title),
+            format!("もうすぐ「{}」が始まるよ！", event.title),
             format!("\"{}\" starts soon", event.title),
         ),
     };
@@ -207,7 +207,7 @@ pub fn event_update(
     let (title, body, what) = match update {
         EventUpdate::Promoted => (
             Localized::new(
-                format!("「{}」に参加できるようになったよ!", event.title),
+                format!("「{}」に参加できるようになったよ！", event.title),
                 format!("You're in: a place opened up for \"{}\"", event.title),
             ),
             Localized::new("キャンセル待ちから繰り上がったよ 🎉", "You moved up from the waitlist 🎉"),
@@ -223,7 +223,7 @@ pub fn event_update(
         ),
         EventUpdate::Rescheduled => (
             Localized::new(
-                format!("「{}」の日時が変わったよ!", event.title),
+                format!("「{}」の日時が変わったよ！", event.title),
                 format!("\"{}\" was rescheduled", event.title),
             ),
             Localized::new("新しい日時を確認してね", "Check the new time"),
@@ -247,7 +247,7 @@ pub fn join_request(
         recipient,
         "community.join_request",
         Localized::new(
-            format!("{}に参加リクエストがきたよ!", community.name),
+            format!("{}に参加リクエストがきたよ！", community.name),
             format!("New request to join {}", community.name),
         ),
         Localized::new(
@@ -267,7 +267,7 @@ pub fn join_approved(recipient: Uuid, community: &CommunityRow) -> NotificationR
         recipient,
         "community.join_approved",
         Localized::new(
-            format!("{}に参加できたよ!", community.name),
+            format!("{}に参加できたよ！", community.name),
             format!("You're in: welcome to {}", community.name),
         ),
         Localized::new("さっそくのぞいてみよう 👀", "Come and have a look 👀"),
@@ -314,7 +314,7 @@ pub fn membership(recipient: Uuid, community: &CommunityRow, notice: &Membership
             )
         }
         MembershipNotice::Ownership => (
-            Localized::new(format!("{name}のオーナーになったよ!"), format!("You now own {name}")),
+            Localized::new(format!("{name}のオーナーになったよ！"), format!("You now own {name}")),
             Localized::new("コミュニティをよろしくね 👑", "Take good care of it 👑"),
             "ownership",
         ),
@@ -457,7 +457,7 @@ pub fn joined_activity(user_id: Uuid, community: &CommunityRow, created: bool, s
         (
             "community.created",
             Localized::new(
-                format!("{}をつくったよ!", community.name),
+                format!("{}をつくったよ！", community.name),
                 format!("Created the community {}", community.name),
             ),
         )
@@ -465,7 +465,7 @@ pub fn joined_activity(user_id: Uuid, community: &CommunityRow, created: bool, s
         (
             "community.joined",
             Localized::new(
-                format!("{}に参加したよ!", community.name),
+                format!("{}に参加したよ！", community.name),
                 format!("Joined the community {}", community.name),
             ),
         )
@@ -486,7 +486,7 @@ pub fn attended_activity(user_id: Uuid, community: &CommunityRow, event: &EventR
         user_id,
         "community.event_attended",
         ActivityAudience::Private,
-        Localized::new(format!("「{}」に参加したよ!", event.title), format!("Attended \"{}\"", event.title)),
+        Localized::new(format!("「{}」に参加したよ！", event.title), format!("Attended \"{}\"", event.title)),
     )
     .subject(SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, event.id)
     .path(event.path(community))

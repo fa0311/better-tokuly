@@ -74,9 +74,9 @@ test("a walk lifts the fog: cells on the map, a percentage and a level", async (
   await report(request, me, walk(somewhereInTokyo(), 1200, 1));
 
   await page.goto("/footprints");
-  // "東京都を 0.0…% 開拓した!"
+  // "東京都を 0.0…% 開拓した！"
   await expect(page.getByTestId("footprint-headline")).toHaveText(
-    /東京都を \d+(\.\d+)?% 開拓した!/,
+    /東京都を \d+(\.\d+)?% 開拓した！/,
   );
   const hero = page.getByRole("region", { name: "開拓のきろく" });
   await expect(hero.getByText("おさんぽビギナー")).toBeVisible();
@@ -120,7 +120,7 @@ test("the ranking lists a friend, and leads to their footprints", async ({ page,
   await board.getByRole("link", { name: "Renのあしあとを見る" }).click();
   await expect(page).toHaveURL(new RegExp(`/footprints\\?user=${friend.userId}`));
   await expect(page.getByRole("heading", { name: "Renのあしあと" })).toBeVisible();
-  await expect(page.getByText(/\d+ マス開拓中!/)).toBeVisible();
+  await expect(page.getByText(/\d+ マス開拓中！/)).toBeVisible();
   await expect(page.getByTestId("footprint-cells")).toBeVisible({ timeout: MAP_TIMEOUT });
 });
 
@@ -156,17 +156,17 @@ test("the recap shows what is new and starts over once it was seen", async ({
   await report(request, me, walk(somewhereInTokyo(), 700, 1));
 
   await page.goto("/footprints");
-  await page.getByRole("button", { name: /新しく \d+ マス開拓したよ!/ }).click();
+  await page.getByRole("button", { name: /新しく \d+ マス開拓したよ！/ }).click();
   const recap = page.getByRole("dialog", { name: "あしあとレポート" });
-  await expect(recap.getByText(/\+\d+ マス開拓!/)).toBeVisible();
+  await expect(recap.getByText(/\+\d+ マス開拓！/)).toBeVisible();
   await expect(recap.getByText(/m 移動した/)).toBeVisible();
-  await expect(recap.getByText("東京都に初上陸!")).toBeVisible();
+  await expect(recap.getByText("東京都に初上陸！")).toBeVisible();
   await expect(recap.getByRole("img", { name: "新しく開拓したマスのかたち" })).toBeVisible();
   await expect(recap.getByRole("button", { name: "画像でシェア" })).toBeVisible();
 
   // Closing it marks the recap as seen: the nudge goes away and the next recap starts empty.
   await recap.getByRole("button", { name: "閉じる", exact: true }).click();
-  await expect(page.getByRole("button", { name: /新しく \d+ マス開拓したよ!/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /新しく \d+ マス開拓したよ！/ })).toHaveCount(0);
   await page.getByRole("button", { name: "レポート" }).click();
   await expect(
     page.getByRole("dialog", { name: "あしあとレポート" }).getByText("新しいマスはまだないよ"),
@@ -178,7 +178,7 @@ test("a new account is told how footprints fill up", async ({ page, me: _me }) =
   await expect(page.getByText("まだ霧の中…!")).toBeVisible();
   await expect(page.getByRole("link", { name: "マップを開く" })).toHaveAttribute("href", "/map");
   // Alone on the board: an invitation instead of a ranking of one.
-  await expect(page.getByText("ともだちを追加して、開拓バトルしよう!")).toBeVisible();
+  await expect(page.getByText("ともだちを追加して、開拓バトルしよう！")).toBeVisible();
 });
 
 test("footprints someone keeps to themselves are simply not there", async ({
@@ -229,7 +229,7 @@ test("a failed request for someone's footprints offers another try, not a verdic
 
   failing = false;
   await page.getByRole("button", { name: "もう一度" }).click();
-  await expect(page.getByText(/\d+ マス開拓中!/)).toBeVisible();
+  await expect(page.getByText(/\d+ マス開拓中！/)).toBeVisible();
   // Area names come with their credit.
   await expect(page.getByText("Place names ©")).toBeVisible();
 });
@@ -324,7 +324,7 @@ test("location history is imported from a GPX file: footprints, place suggestion
   await page.goto("/settings");
   await openSettingsRow(page, "connections", /インポート/);
   await expect(page.getByRole("heading", { level: 1, name: "インポート" })).toBeVisible();
-  const share = page.getByRole("switch", { name: "友達にも見せる" }).first();
+  const share = page.getByRole("switch", { name: "ともだちにも見せる" }).first();
   await expect(share).not.toBeChecked();
   await expect(page.getByText(/「行ったことがある場所」として/).first()).toBeVisible();
 
@@ -338,7 +338,7 @@ test("location history is imported from a GPX file: footprints, place suggestion
   await expect(card).toHaveAttribute("data-status", "completed", { timeout: 60_000 });
   await expect(card.getByTestId("import-summary")).toContainText(/新しく \d+ マス/);
   await expect(card).toContainText("GPX");
-  await expect(card.getByRole("switch", { name: "友達にも見せる" })).not.toBeChecked();
+  await expect(card.getByRole("switch", { name: "ともだちにも見せる" })).not.toBeChecked();
 
   // Its named waypoints are suggestions: one added as a place, one dropped.
   const suggestions = card.getByTestId("import-suggestion");
@@ -347,7 +347,7 @@ test("location history is imported from a GPX file: footprints, place suggestion
     .filter({ hasText: "いつものカフェ" })
     .getByRole("button", { name: "登録する" })
     .click();
-  await expect(page.getByText("「いつものカフェ」を場所に登録したよ!")).toBeVisible();
+  await expect(page.getByText("「いつものカフェ」を場所に登録したよ！")).toBeVisible();
   await suggestions
     .filter({ hasText: "遠くの公園" })
     .getByRole("button", { name: "いらない" })
@@ -355,9 +355,9 @@ test("location history is imported from a GPX file: footprints, place suggestion
   await expect(suggestions).toHaveCount(0);
 
   // Shown to friends later, from the import itself.
-  await card.getByRole("switch", { name: "友達にも見せる" }).click();
+  await card.getByRole("switch", { name: "ともだちにも見せる" }).click();
   await expect(page.getByText("公開範囲を変えたよ")).toBeVisible();
-  await expect(card.getByRole("switch", { name: "友達にも見せる" })).toBeChecked();
+  await expect(card.getByRole("switch", { name: "ともだちにも見せる" })).toBeChecked();
 
   // The added place stays a place; undoing takes the import's cells back.
   await page.goto("/places");
@@ -422,7 +422,7 @@ test("an import being read shows how far it is, and can be stopped", async ({ pa
 
   await card.getByRole("button", { name: "中止する" }).click();
   // What was read so far goes too: it asks first.
-  const confirm = page.getByRole("dialog", { name: "読みこみを中止する?" });
+  const confirm = page.getByRole("dialog", { name: "読みこみを中止する？" });
   await expect(confirm).toContainText("ここまでにとりこんだマスと場所の候補も消える");
   expect(cancelled).toEqual([]);
   await confirm.getByRole("button", { name: "中止する" }).click();

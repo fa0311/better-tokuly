@@ -5,7 +5,7 @@ import { listKeys, notesKeys } from "./keys";
 import { resetListTimeline, storeList } from "./lists";
 
 const list = (fields: MessageInitShape<typeof notes.NoteListSchema>) =>
-  create(notes.NoteListSchema, { id: "l1", name: "友達", ...fields });
+  create(notes.NoteListSchema, { id: "l1", name: "ともだち", ...fields });
 
 describe("storeList", () => {
   it("replaces a list wherever it is cached", () => {

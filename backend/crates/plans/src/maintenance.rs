@@ -441,7 +441,7 @@ impl Plans {
         let mut tx = core.db.begin().await?;
 
         // Audiences: chosen friends of a status or a countdown, "tell me when
-        // they are free", and the "あそぼ!" one sent the other.
+        // they are free", and the "あそぼ！" one sent the other.
         const BOTH_WAYS: &[&str] = &[
             "UPDATE free_statuses SET chosen_ids = array_remove(chosen_ids, $2) WHERE user_id = $1 AND chosen_ids @> ARRAY[$2]::uuid[]",
             "DELETE FROM free_alerts WHERE user_id = $1 AND friend_id = $2",

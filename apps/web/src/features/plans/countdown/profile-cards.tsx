@@ -33,7 +33,7 @@ export interface ProfilePlansProps {
 
 /**
  * What this area adds to a profile: "ひま" while the person is free (with
- * "あそぼ!" for their friends), the countdowns they pinned, and a couple
+ * "あそぼ！" for their friends), the countdowns they pinned, and a couple
  * counter both partners chose to show. Renders nothing when there is none.
  */
 export function ProfilePlans({ cards, user, isSelf, className }: ProfilePlansProps) {

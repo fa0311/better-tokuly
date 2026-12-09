@@ -113,7 +113,7 @@ async fn polls_count_votes_privately_and_show_results_when_allowed() {
     let (alice, bob, carol, dave) =
         (ctx.member("alice").await, ctx.member("bob").await, ctx.member("carol").await, ctx.member("dave").await);
     let note = ctx
-        .post_with(&alice, "どっち派?", |request| {
+        .post_with(&alice, "どっち派？", |request| {
             request.poll =
                 poll_of(&["いぬ", "ねこ"], 3600, PollResultsVisibility::POLL_RESULTS_VISIBILITY_AFTER_VOTING, false)
                     .into();

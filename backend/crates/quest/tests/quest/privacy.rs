@@ -10,7 +10,7 @@ async fn check_in(ctx: &Ctx, user: &TestUser, audience: &str, with: &[&TestUser]
     let data = json!({
         "user_id": user.id, "kind": "geo.visit", "audience": audience, "data": { "visit_id": Uuid::now_v7(), "check_in": true },
         "with_user_ids": with.iter().map(|friend| friend.id).collect::<Vec<_>>(),
-        "summary": { "ja": "チェックイン!", "en": "Checked in" }, "path": "/map",
+        "summary": { "ja": "チェックイン！", "en": "Checked in" }, "path": "/map",
     });
     ctx.feed(event("activity.recorded", Some(user.id), data)).await;
 }
@@ -120,7 +120,7 @@ async fn what_hides_who_did_it_or_who_may_see_it_earns_nothing() {
 fn new_region(user: &TestUser, audience: &str) -> Event {
     let data = json!({
         "user_id": user.id, "kind": "geo.new_region", "audience": audience,
-        "summary": { "ja": "新しい地域!", "en": "A new region" }, "path": "/footprints",
+        "summary": { "ja": "新しい地域！", "en": "A new region" }, "path": "/footprints",
         "data": { "region_id": Uuid::now_v7(), "kind": 1, "country_code": "JP" },
     });
     event("activity.recorded", Some(user.id), data)

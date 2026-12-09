@@ -102,9 +102,9 @@ describe("a message that sends a mini app", () => {
 
   it("keeps the words of a message that says more than the link, with the card under them", async () => {
     serve(true);
-    await show(`みんなで決めよ!\n${LINK}`);
+    await show(`みんなで決めよ！\n${LINK}`);
     await waitFor(() => expect(screen.getByText(LONG_NAME)).toBeTruthy(), WAIT);
-    expect(screen.getByText(/みんなで決めよ!/)).toBeTruthy();
+    expect(screen.getByText(/みんなで決めよ！/)).toBeTruthy();
   });
 });
 

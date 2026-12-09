@@ -13,7 +13,7 @@ use crate::{
 
 /// Longest note, in characters. Long enough for a club announcement or a
 /// short story told in one go (Misskey allows the same); the composer still
-/// opens as a one-line 「今何してる?」 field and only shows the count near the
+/// opens as a one-line 「今何してる？」 field and only shows the count near the
 /// end, so a quick note stays quick.
 pub const MAX_NOTE_CHARS: usize = 3000;
 /// Longest content warning line.

@@ -21,7 +21,7 @@ fn payout_request(coins: i64) -> RequestPayoutRequest {
         coins,
         method: PayoutMethod::PAYOUT_METHOD_BANK_TRANSFER.into(),
         destination: BANK.into(),
-        note: "よろしくお願いします!".into(),
+        note: "よろしくお願いします！".into(),
         ..Default::default()
     }
 }
@@ -257,7 +257,7 @@ async fn a_payout_is_requested_approved_and_paid() {
     assert!(pushed.user.as_option().is_none(), "staff-only fields are not pushed to the requester");
     let notices = notifications(&app, &creator, "wallet.payout").await;
     assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0]["title"]["ja"], "出金申請が承認されました!");
+    assert_eq!(notices[0]["title"]["ja"], "出金申請が承認されました！");
     assert_eq!(notices[0]["body"]["en"], "We are preparing your payout of ¥1,500 (1,500 coins).");
     assert_eq!(notices[0]["path"], format!("/wallet/payouts/{}", payout.id));
 
@@ -270,7 +270,7 @@ async fn a_payout_is_requested_approved_and_paid() {
     assert_eq!(postings_sum(&app).await, 0);
     let notices = notifications(&app, &creator, "wallet.payout").await;
     assert_eq!(notices.len(), 2);
-    assert_eq!(notices[1]["body"]["ja"], "¥1,500を送金したよ!");
+    assert_eq!(notices[1]["body"]["ja"], "¥1,500を送金したよ！");
 
     let report = summary(&app, &creator, &GetEarningsSummaryRequest::default()).await.unwrap();
     assert_eq!((report.available, report.pending_payout, report.lifetime_paid_out), (600, 0, 1500));
@@ -573,7 +573,7 @@ async fn the_review_queue_is_worked_oldest_first() {
         .await
         .unwrap();
     let detail = detail.payout.into_option().unwrap();
-    assert_eq!((detail.coins, detail.note.as_str()), (1100, "よろしくお願いします!"));
+    assert_eq!((detail.coins, detail.note.as_str()), (1100, "よろしくお願いします！"));
     assert_eq!(detail.user.as_option().unwrap().id, second_creator.id.to_string());
     let missing = GetPayoutRequestRequest { payout_id: uuid::Uuid::now_v7().to_string(), ..Default::default() };
     assert_eq!(

@@ -94,10 +94,10 @@ async fn a_prompt_is_posted_to_friends_and_closes() {
 
     ctx.new_events().await;
     let request =
-        CreatePromptRequest { text: "  私の第一印象は?  ".into(), emoji: "👀".into(), ..Default::default() };
+        CreatePromptRequest { text: "  私の第一印象は？  ".into(), emoji: "👀".into(), ..Default::default() };
     let created: CreatePromptResponse = ctx.call(PROMPTS, "CreatePrompt", &owner, &request).await.unwrap();
     let prompt = created.prompt.as_option().unwrap().clone();
-    assert_eq!((prompt.text.as_str(), prompt.emoji.as_str()), ("私の第一印象は?", "👀"));
+    assert_eq!((prompt.text.as_str(), prompt.emoji.as_str()), ("私の第一印象は？", "👀"));
     assert!(prompt.open && !prompt.can_respond && !prompt.responded);
     assert_eq!(prompt.owner.as_option().unwrap().id, owner.id.to_string());
     assert_eq!(prompt.path, format!("/ask/prompts/{}", prompt.id));
@@ -113,7 +113,7 @@ async fn a_prompt_is_posted_to_friends_and_closes() {
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].actor_id, Some(owner.id));
     assert_eq!(told[0].data["collapse_key"], serde_json::json!(format!("ask.prompt:{}", owner.id)));
-    assert_eq!(told[0].data["body"]["ja"], serde_json::json!("私の第一印象は?"));
+    assert_eq!(told[0].data["body"]["ja"], serde_json::json!("私の第一印象は？"));
     for untold in [&muter, &stranger, &owner] {
         assert!(ctx.notifications_for(untold.id, "ask.prompt").await.is_empty(), "{}", untold.handle);
     }
@@ -161,11 +161,11 @@ async fn friends_respond_once_and_an_anonymous_response_names_nobody() {
     ctx.befriend(&owner, &anonymous).await;
     ctx.befriend(&owner, &signer).await;
     ctx.crowd(&owner).await;
-    let prompt = post(&ctx, &owner, "私の第一印象は?").await;
+    let prompt = post(&ctx, &owner, "私の第一印象は？").await;
 
     // A prompt is for friends.
     assert_eq!(page_of(&ctx, &stranger, &prompt.id).await.unwrap_err().reason, "PROMPT_NOT_FOUND");
-    assert_eq!(respond(&ctx, &stranger, &prompt.id, "だれ?", false).await.unwrap_err().reason, "PROMPT_NOT_FOUND");
+    assert_eq!(respond(&ctx, &stranger, &prompt.id, "だれ？", false).await.unwrap_err().reason, "PROMPT_NOT_FOUND");
     assert_eq!(respond(&ctx, &owner, &prompt.id, "自分で", false).await.unwrap_err().reason, "CANNOT_RESPOND_TO_OWN");
     for bad in ["", &"あ".repeat(301)] {
         assert_eq!(
@@ -180,7 +180,9 @@ async fn friends_respond_once_and_an_anonymous_response_names_nobody() {
     let mut pushes = ctx.app.listen_user(owner.id).await;
     ctx.new_events().await;
     let request =
-        RespondToPromptRequest { prompt_id: prompt.id.clone(), text: "やさしそう!".into(), ..Default::default() };
+        RespondToPromptRequest {
+            prompt_id: prompt.id.clone(), text: "やさしそう！".into(), ..Default::default()
+        };
     let sent: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", &anonymous, &request).await.unwrap();
     let sent = sent.response.as_option().unwrap().clone();
     assert!(sent.anonymous && sent.sent_by_me && sent.responder.is_unset() && !sent.published);
@@ -252,10 +254,10 @@ async fn friends_respond_once_and_an_anonymous_response_names_nobody() {
     assert_eq!((again.code.as_str(), again.reason.as_str()), ("already_exists", "ALREADY_RESPONDED"));
     let mine = page_of(&ctx, &anonymous, &prompt.id).await.unwrap();
     assert!(mine.prompt.as_option().unwrap().responded && !mine.prompt.as_option().unwrap().can_respond);
-    assert_eq!(mine.my_response.as_option().unwrap().text, "やさしそう!");
+    assert_eq!(mine.my_response.as_option().unwrap().text, "やさしそう！");
 
     // A signed response names its writer, to the owner and on the page.
-    let signed = respond(&ctx, &signer, &prompt.id, "しっかり者!", true).await.unwrap();
+    let signed = respond(&ctx, &signer, &prompt.id, "しっかり者！", true).await.unwrap();
     assert!(!signed.anonymous);
     let received = responses(&ctx, &owner, &prompt.id, ResponseFilter::RESPONSE_FILTER_RECEIVED).await;
     assert_eq!(received.len(), 2);
@@ -281,7 +283,7 @@ async fn the_owner_chooses_what_is_published() {
         },
     )
     .await;
-    let prompt = post(&ctx, &owner, "私の第一印象は?").await;
+    let prompt = post(&ctx, &owner, "私の第一印象は？").await;
     let kind = respond(&ctx, &first, &prompt.id, "やさしそう", false).await.unwrap();
     let plain = respond(&ctx, &second, &prompt.id, "ふつう", false).await.unwrap();
     let held = respond(&ctx, &third, &prompt.id, "ちょっとこわい", false).await.unwrap();
@@ -520,7 +522,7 @@ async fn prompts_are_listed_for_their_owner_and_their_friends() {
         )
         .await
         .unwrap();
-    post(&ctx, &muted, "ミュートした友達のお題").await;
+    post(&ctx, &muted, "ミュートしたともだちのお題").await;
     post(&ctx, &stranger, "知らない人のお題").await;
     ctx.mute(&friend, &muted).await;
 
@@ -569,7 +571,7 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
     ctx.befriend(&owner, &responder).await;
     ctx.befriend(&owner, &friend).await;
     ctx.crowd(&owner).await;
-    let prompt = post(&ctx, &owner, "私の第一印象は?").await;
+    let prompt = post(&ctx, &owner, "私の第一印象は？").await;
     let response = respond(&ctx, &responder, &prompt.id, "ひどいことを書いた回答", false).await.unwrap();
 
     let request = InspectPromptResponseRequest { response_id: response.id.clone(), ..Default::default() };
@@ -578,7 +580,7 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
     assert_eq!(seen.record.as_option().unwrap().sender.as_option().unwrap().id, responder.id.to_string());
     assert_eq!(
         (seen.prompt_id.as_str(), seen.prompt_text.as_str(), seen.text.as_str()),
-        (prompt.id.as_str(), "私の第一印象は?", "ひどいことを書いた回答")
+        (prompt.id.as_str(), "私の第一印象は？", "ひどいことを書いた回答")
     );
     let refused = ctx
         .call::<_, InspectPromptResponseResponse>(MODERATION, "InspectPromptResponse", &owner, &request)
@@ -643,7 +645,7 @@ async fn an_anonymous_response_needs_an_owner_with_three_friends() {
     let (owner, first, second) = (ctx.user("Owner").await, ctx.user(RESPONDER).await, ctx.user("Second").await);
     ctx.befriend(&owner, &first).await;
     ctx.befriend(&owner, &second).await;
-    let prompt = post(&ctx, &owner, "私の第一印象は?").await;
+    let prompt = post(&ctx, &owner, "私の第一印象は？").await;
 
     // With two friends, "one of your friends wrote this" is nearly a name.
     let page = page_of(&ctx, &first, &prompt.id).await.unwrap();
@@ -660,7 +662,7 @@ async fn an_anonymous_response_needs_an_owner_with_three_friends() {
     ctx.lone_friends_of(&owner, 1).await;
     let page = page_of(&ctx, &second, &prompt.id).await.unwrap();
     assert!(page.prompt.as_option().unwrap().anonymous_available);
-    let anonymous = respond(&ctx, &second, &prompt.id, "やさしそう!", false).await.unwrap();
+    let anonymous = respond(&ctx, &second, &prompt.id, "やさしそう！", false).await.unwrap();
     assert!(anonymous.anonymous);
     // The owner is not asked about their own prompt.
     assert!(!page_of(&ctx, &owner, &prompt.id).await.unwrap().prompt.as_option().unwrap().anonymous_available);

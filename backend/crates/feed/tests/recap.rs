@@ -125,7 +125,7 @@ async fn a_month_recap_is_built_from_the_callers_own_log() {
     assert!(
         kinds.contains(&("geo.visit", "訪れた場所", 2))
             && kinds.contains(&("geo.new_region", "新しい地域", 1))
-            && kinds.contains(&("social.friend_added", "友達追加", 1))
+            && kinds.contains(&("social.friend_added", "ともだち追加", 1))
     );
 
     // Bumps and friends.
@@ -159,8 +159,8 @@ async fn a_month_recap_is_built_from_the_callers_own_log() {
     assert_eq!(
         texts(&recap),
         vec![
-            "一番バンプした友達はさくらさん！(3回)".to_owned(),
-            "新しい友達が1人できました！".to_owned(),
+            "一番バンプしたともだちはさくらさん！(3回)".to_owned(),
+            "新しいともだちが1人できました！".to_owned(),
             "1つの新しい地域に足をのばしました！".to_owned(),
             "1か所の場所でログを残しました！".to_owned(),
             format!("一番アクティブだったのは{}月2日！(4件)", first.month()),

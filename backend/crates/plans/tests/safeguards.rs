@@ -78,7 +78,7 @@ async fn nobody_is_notified_over_and_over() {
         .create_poll(
             mika,
             CreatePollRequest {
-                title: "いつ?".into(),
+                title: "いつ？".into(),
                 slots: vec![day(5)],
                 invitee_ids: ids(&[yui]),
                 ..Default::default()
@@ -87,7 +87,7 @@ async fn nobody_is_notified_over_and_over() {
         .await;
     assert_eq!(ctx.refusal(PLANS, "InviteToPlan", mika, &invite(&plan, &[yui])).await, "RATE_LIMITED");
     let new_poll = CreatePollRequest {
-        title: "また?".into(),
+        title: "また？".into(),
         slots: vec![day(6)],
         invitee_ids: ids(&[yui]),
         ..Default::default()
@@ -310,7 +310,7 @@ async fn events_that_come_late_change_nothing_that_was_set_up_since() {
         .create_poll(
             mika,
             CreatePollRequest {
-                title: "次は?".into(),
+                title: "次は？".into(),
                 slots: vec![day(5)],
                 invitee_ids: ids(&[yui, sota]),
                 ..Default::default()
@@ -612,7 +612,7 @@ async fn a_poll_can_be_left_and_people_can_be_taken_out() {
     assert_eq!(ctx.get_poll(mika, &poll.id).await.status, PollStatus::POLL_STATUS_CLOSED);
 
     // A closed poll is not edited, but its link can be switched off.
-    let retitle = UpdatePollRequest { poll_id: poll.id.clone(), title: Some("合宿!".into()), ..Default::default() };
+    let retitle = UpdatePollRequest { poll_id: poll.id.clone(), title: Some("合宿！".into()), ..Default::default() };
     assert_eq!(ctx.refusal(POLLS, "UpdatePoll", mika, &retitle).await, "POLL_NOT_OPEN");
     let unlink = UpdatePollRequest { poll_id: poll.id.clone(), open_to_friends: Some(false), ..Default::default() };
     let unlinked: UpdatePollResponse = ctx.call(POLLS, "UpdatePoll", mika, &unlink).await.unwrap();

@@ -82,7 +82,7 @@ async fn a_restricted_community_is_joined_by_request() {
     let ctx = start().await;
     let (owner, user) = (ctx.app.user("Owner").await, ctx.app.user("User").await);
     let request = CreateCommunityRequest {
-        join_questions: vec!["何年生?".into(), "なぜ入りたい?".into()],
+        join_questions: vec!["何年生？".into(), "なぜ入りたい？".into()],
         ..ctx.new_community(CommunityVisibility::COMMUNITY_VISIBILITY_RESTRICTED)
     };
     let community = ctx.try_create(&owner, &request).await.unwrap();
@@ -126,7 +126,7 @@ async fn a_restricted_community_is_joined_by_request() {
     let pending = requests(&ctx, &moderator, &community).await;
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].user.id, user.id.to_string());
-    assert_eq!(pending[0].answers[1].question, "なぜ入りたい?");
+    assert_eq!(pending[0].answers[1].question, "なぜ入りたい？");
     assert_eq!(pending[0].answers[1].answer, "楽しそう");
 
     // Only the staff decides.
@@ -256,7 +256,7 @@ async fn a_restricted_community_lets_invited_people_straight_in() {
     let ctx = start().await;
     let (owner, guest) = (ctx.app.user("Owner").await, ctx.app.user("Guest").await);
     let request = CreateCommunityRequest {
-        join_questions: vec!["なぜ?".into()],
+        join_questions: vec!["なぜ？".into()],
         ..ctx.new_community(CommunityVisibility::COMMUNITY_VISIBILITY_RESTRICTED)
     };
     let community = ctx.try_create(&owner, &request).await.unwrap();

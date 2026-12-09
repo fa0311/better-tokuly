@@ -787,8 +787,8 @@ impl WatchPartyService for Video {
                 _ => None,
             };
             let (ja, en) = match &title {
-                Some(title) => (format!("「{title}」を一緒に見よう!"), format!("Let's watch \"{title}\" together!")),
-                None => ("動画を一緒に見よう!".to_owned(), "Let's watch a video together!".to_owned()),
+                Some(title) => (format!("「{title}」を一緒に見よう！"), format!("Let's watch \"{title}\" together!")),
+                None => ("動画を一緒に見よう！".to_owned(), "Let's watch a video together!".to_owned()),
             };
             let already: Vec<Uuid> =
                 sqlx::query_scalar("SELECT user_id FROM watch_party_members WHERE party_id = $1 AND user_id = ANY($2)")
@@ -802,7 +802,7 @@ impl WatchPartyService for Video {
                     friend,
                     "video.party_invite",
                     outbound::Localized::new(
-                        format!("{}さんからウォッチパーティーのお誘い!", me.display_name),
+                        format!("{}さんからウォッチパーティーのお誘い！", me.display_name),
                         format!("{} invited you to a watch party", me.display_name),
                     ),
                     outbound::Localized::new(ja.clone(), en.clone()),

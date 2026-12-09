@@ -352,10 +352,10 @@ fn moderator_notification(
     let who = copy::display_name(actor);
     let name = &channel.name;
     let title = Localized::new(
-        format!("{who}さんがチャンネル「{name}」のモデレーターにしてくれたよ!"),
+        format!("{who}さんがチャンネル「{name}」のモデレーターにしてくれたよ！"),
         format!("{who} made you a moderator of the channel “{name}”"),
     );
-    let body = Localized::new("ピン留めやノートの整理を手伝ってね!", "Help pin and tidy up its notes!");
+    let body = Localized::new("ピン留めやノートの整理を手伝ってね！", "Help pin and tidy up its notes!");
     NotificationRequest::new(recipient, "notes.channel_moderator", title, body, channel_path(channel.id))
         .actor(actor_id)
         .data(serde_json::json!({ "channel_id": channel.id }))

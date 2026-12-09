@@ -21,7 +21,7 @@ async fn replies_are_numbered_and_quote_what_they_answer() {
     let (author, replier) =
         (ctx.member(&owner, &community, "Author").await, ctx.member(&owner, &community, "Replier").await);
     let general = ctx.general(&owner, &community).await;
-    let thread = ctx.thread(&author, &general, "質問", "これどうやるの?").await;
+    let thread = ctx.thread(&author, &general, "質問", "これどうやるの？").await;
     let image = ctx.image(&replier, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
     let stamp = ctx.stamp(&replier).await;
 
@@ -31,7 +31,7 @@ async fn replies_are_numbered_and_quote_what_they_answer() {
             &replier,
             &CreateReplyRequest {
                 thread_id: thread.short_id.clone(),
-                body: "こうやるよ!\n詳しくは画像を見てね".into(),
+                body: "こうやるよ！\n詳しくは画像を見てね".into(),
                 asset_ids: vec![image.clone()],
                 stamp_id: stamp.clone(),
                 ..Default::default()
@@ -58,7 +58,7 @@ async fn replies_are_numbered_and_quote_what_they_answer() {
             &author,
             &CreateReplyRequest {
                 thread_id: thread.id.clone(),
-                body: "ありがとう!".into(),
+                body: "ありがとう！".into(),
                 reply_to_id: first.id.clone(),
                 ..Default::default()
             },
@@ -68,7 +68,7 @@ async fn replies_are_numbered_and_quote_what_they_answer() {
     assert_eq!((second.number, second.by_thread_author), (2, true));
     assert_eq!(second.reply_to.reply_id, first.id);
     assert_eq!(second.reply_to.author.id, replier.id.to_string());
-    assert_eq!(second.reply_to.excerpt, "こうやるよ! 詳しくは画像を見てね");
+    assert_eq!(second.reply_to.excerpt, "こうやるよ！ 詳しくは画像を見てね");
     assert!(!second.reply_to.unavailable);
 
     let seen = ctx.get_thread(Some(&owner), &thread.id).await.unwrap();
@@ -95,7 +95,7 @@ async fn replies_are_numbered_and_quote_what_they_answer() {
         .unwrap();
     assert_eq!((numbers(&page_one.replies), numbers(&page_two.replies)), (vec![1], vec![2]));
     assert!(!page_two.page.has_more);
-    assert_eq!(ctx.get_reply(None, &second.id).await.unwrap().body, "ありがとう!");
+    assert_eq!(ctx.get_reply(None, &second.id).await.unwrap().body, "ありがとう！");
 }
 
 #[tokio::test]
@@ -223,7 +223,7 @@ async fn notification_levels_and_mentions_shape_reply_notices() {
     ctx.reply(&replier, &thread, "返信だよ").await;
     assert!(ctx.notifications(quiet.id, "community.reply").await.is_empty());
     // …a mention gets through, once, as a mention.
-    let mentioning = ctx.reply(&replier, &thread, &format!("@{} @{} 見て!", quiet.handle, author.handle)).await;
+    let mentioning = ctx.reply(&replier, &thread, &format!("@{} @{} 見て！", quiet.handle, author.handle)).await;
     assert_eq!(mentioning.mentions.len(), 2);
     let told = ctx.notifications(quiet.id, "community.mention").await;
     assert_eq!(told.len(), 1);

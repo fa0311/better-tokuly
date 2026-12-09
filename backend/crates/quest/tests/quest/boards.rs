@@ -324,7 +324,7 @@ async fn a_finished_season_gives_the_top_third_of_each_group_its_badge() {
         (won[0]["push"].as_bool(), won[0]["data"]["rank"].as_i64(), won[0]["data"]["badge_won"].as_bool()),
         (Some(true), Some(2), Some(true))
     );
-    assert_eq!(won[0]["title"]["ja"], "2001年3月シーズンが終わりました!");
+    assert_eq!(won[0]["title"]["ja"], "2001年3月シーズンが終わりました！");
     let lost = ctx.notifications(&carol, "quest.season").await;
     assert_eq!((lost.len(), lost[0]["push"].as_bool()), (1, Some(false)));
     assert!(ctx.notifications(&loner, "quest.season").await.is_empty());

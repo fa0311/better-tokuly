@@ -280,9 +280,9 @@ test("one mission a day can be swapped for another", async ({ page, request, me 
     .getByRole("button", { name: `「${first.title.ja}」を入れ替える` })
     .click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("入れ替えは1日1回だけ!");
+  await expect(dialog).toContainText("入れ替えは1日1回だけ！");
   await dialog.getByRole("button", { name: "入れ替える" }).click();
-  await expect(page.getByText("ミッションを入れ替えたよ!")).toBeVisible();
+  await expect(page.getByText("ミッションを入れ替えたよ！")).toBeVisible();
 
   // Another mission took the slot, and the day's swap is used: no card offers one any more.
   const after = await missionsOf(request, me);
@@ -307,26 +307,26 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
   await expect(page.getByTestId("quest-badge-count")).toHaveText(/^1 \/ \d+ こ$/, {
     timeout: SETTLE,
   });
-  await expect(page.getByRole("link", { name: "ようこそ!(ゲットずみ)" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "はじめての友達(まだ)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "ようこそ！(ゲットずみ)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "はじめてのともだち(まだ)" })).toBeVisible();
   const secrets = page.getByRole("region", { name: "シークレット" });
-  await expect(secrets.getByText("ゲットするまでひみつ!").first()).toBeVisible();
+  await expect(secrets.getByText("ゲットするまでひみつ！").first()).toBeVisible();
 
   // Making a first friend (in another domain) earns one.
   await live(page);
   const friend = await createAccount(request, "buddy");
   await befriend(request, me, friend);
-  const reveal = page.getByTestId("quest-reveal").filter({ hasText: "はじめての友達" });
+  const reveal = page.getByTestId("quest-reveal").filter({ hasText: "はじめてのともだち" });
   await expect(reveal).toBeVisible({ timeout: SETTLE });
-  await expect(reveal).toContainText("バッジ ゲット!");
+  await expect(reveal).toContainText("バッジ ゲット！");
   await reveal.getByRole("button", { name: "見る" }).click();
 
   // The badge's page: earned, and it can go on the profile.
   await expect(page).toHaveURL(/\/quest\/badges\/first_friend$/);
-  await expect(page.getByTestId("quest-badge-name")).toHaveText("はじめての友達");
-  await expect(page.getByText(/にゲット!$/)).toBeVisible();
+  await expect(page.getByTestId("quest-badge-name")).toHaveText("はじめてのともだち");
+  await expect(page.getByText(/にゲット！$/)).toBeVisible();
   await page.getByRole("button", { name: "プロフィールにかざる" }).click();
-  await expect(page.getByText("プロフィールにかざったよ!")).toBeVisible();
+  await expect(page.getByText("プロフィールにかざったよ！")).toBeVisible();
   await expect(page.getByRole("button", { name: "プロフィールからはずす" })).toBeVisible();
 
   // The showcase editor: add a second one and put it first.
@@ -334,13 +334,13 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
   const shown = page.getByRole("region", { name: "プロフィールにかざるバッジ" });
   await expect(shown).toContainText("1 / 5");
   const owned = page.getByRole("region", { name: "持ってるバッジ" });
-  await expect(owned.getByRole("button", { name: "はじめての友達" })).toHaveAttribute(
+  await expect(owned.getByRole("button", { name: "はじめてのともだち" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await owned.getByRole("button", { name: "ようこそ!" }).click();
+  await owned.getByRole("button", { name: "ようこそ！" }).click();
   await expect(shown).toContainText("2 / 5");
-  await shown.getByRole("button", { name: "ようこそ!をならべかえる" }).press("ArrowUp");
+  await shown.getByRole("button", { name: "ようこそ！をならべかえる" }).press("ArrowUp");
   await expect
     .poll(async () => {
       const { showcase } = await rpc<{ showcase?: { key: string }[] }>(
@@ -356,7 +356,11 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
   // On the profile, in that order; the friend sees it too.
   await page.goto(`/u/${me.handle}`);
   const showcase = page.getByRole("region", { name: "バッジ", exact: true });
-  await expect(showcase.getByRole("link")).toHaveText([/かざる/, /ようこそ!/, /はじめての友達/]);
+  await expect(showcase.getByRole("link")).toHaveText([
+    /かざる/,
+    /ようこそ！/,
+    /はじめてのともだち/,
+  ]);
 
   const viewer = await browser.newContext({
     baseURL,
@@ -368,13 +372,15 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
   await signInAs(theirs, friend);
   await theirs.goto(`/u/${me.handle}`);
   const seen = theirs.getByRole("region", { name: "バッジ", exact: true });
-  await expect(seen.getByRole("link", { name: "はじめての友達" })).toBeVisible({ timeout: SETTLE });
+  await expect(seen.getByRole("link", { name: "はじめてのともだち" })).toBeVisible({
+    timeout: SETTLE,
+  });
   // …and on the person's quest page, with their level.
   await seen.getByRole("link", { name: "もっと見る" }).click();
   await expect(theirs).toHaveURL(new RegExp(`/quest/u/${me.handle}$`));
   await expect(
     theirs.getByRole("region", { name: "かざってるバッジ" }).getByRole("link"),
-  ).toHaveText([/ようこそ!/, /はじめての友達/]);
+  ).toHaveText([/ようこそ！/, /はじめてのともだち/]);
   // Back returns to where the person page was opened from.
   await theirs.getByRole("button", { name: "もどる" }).click();
   await expect(theirs).toHaveURL(new RegExp(`/u/${me.handle}$`));
@@ -403,7 +409,7 @@ test("a title is worn and shows on the profile", async ({ page, request, me }) =
   await expect(option).toBeVisible({ timeout: SETTLE });
   await expect(titles.getByRole("radio", { name: "つけない" })).toBeChecked();
   await option.click();
-  await expect(page.getByText("称号をつけたよ!")).toBeVisible();
+  await expect(page.getByText("称号をつけたよ！")).toBeVisible();
   await expect(option).toBeChecked();
 
   // Next to the level on the quest home and on the profile.
@@ -445,7 +451,7 @@ test("a streak starts when two friends write to each other, and the friend is on
   const row = page.getByRole("listitem", { name: `${friend.displayName}と1日連続` });
   await expect(row).toBeVisible({ timeout: SETTLE });
   await expect(row).toContainText("きょうのぶんはOK!");
-  await expect(row).toContainText("あと2日で3日!");
+  await expect(row).toContainText("あと2日で3日！");
   await expect(row).toContainText("さいこう記録 1日");
 
   // On the friend's profile, for the two of them.
@@ -505,7 +511,7 @@ test("with reduced motion a badge is a toast, not a reveal", async ({ page, requ
     admin,
   );
   // Matched by its text: a notification toast may announce the badge as well.
-  await expect(page.getByText("🎉 バッジ「イベント入賞」をゲット!")).toBeVisible({
+  await expect(page.getByText("🎉 バッジ「イベント入賞」をゲット！")).toBeVisible({
     timeout: SETTLE,
   });
   await expect(page.getByTestId("quest-reveal")).toHaveCount(0);
@@ -561,9 +567,12 @@ test("someone who is not a friend sees the showcase, but not every badge or the 
     timeout: SETTLE,
   });
   await page.goto(`/quest/u/${owner.handle}`);
-  await expect(page.getByRole("region", { name: "ほかのバッジ" })).toContainText("はじめての友達", {
-    timeout: SETTLE,
-  });
+  await expect(page.getByRole("region", { name: "ほかのバッジ" })).toContainText(
+    "はじめてのともだち",
+    {
+      timeout: SETTLE,
+    },
+  );
 
   // A stranger: the level, but neither the streak nor the badges that are only for friends.
   const stranger = await createAccount(request, "stranger");

@@ -38,7 +38,7 @@ function roughPosition(): Promise<common.LatLng | undefined> {
 }
 
 /**
- * "ひま!" — the sheet that says so. The note and the audience are on top and
+ * "ひま！" — the sheet that says so. The note and the audience are on top and
  * optional (the audience is remembered from last time); tapping a window
  * publishes the status, so the usual case is two taps: open, choose.
  */

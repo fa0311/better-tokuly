@@ -116,7 +116,7 @@ async fn a_plan_brings_friends_together() {
     for invited in [yui, sota] {
         let notices = ctx.notifications_for(invited.id, "plans.invited").await;
         assert_eq!(notices.len(), 1);
-        assert_eq!(notices[0].data["title"]["ja"], serde_json::json!("Mikaさんから予定のお誘い!"));
+        assert_eq!(notices[0].data["title"]["ja"], serde_json::json!("Mikaさんから予定のお誘い！"));
         assert!(notices[0].data["body"]["ja"].as_str().unwrap().starts_with("「🎤 カラオケ」"));
         assert_eq!(notices[0].data["path"], serde_json::json!(format!("/plans/{}", plan.id)));
         assert_eq!(notices[0].actor_id, Some(mika.id));
@@ -277,14 +277,14 @@ async fn hosts_change_and_cancel_plans() {
         UpdatePlanRequest {
             title: Some("花火大会".into()),
             emoji: Some("🎆".into()),
-            description: Some("浴衣で!".into()),
+            description: Some("浴衣で！".into()),
             ..change()
         },
     )
     .await;
     assert_eq!(
         (renamed.title.as_str(), renamed.emoji.as_str(), renamed.description.as_str()),
-        ("花火大会", "🎆", "浴衣で!")
+        ("花火大会", "🎆", "浴衣で！")
     );
     assert!(ctx.notifications_for(yui.id, "plans.updated").await.is_empty());
 
@@ -320,7 +320,7 @@ async fn hosts_change_and_cancel_plans() {
     assert_eq!(placed.place.as_option().unwrap().name, "河川敷");
     let told = ctx.notifications_for(yui.id, "plans.updated").await;
     assert_eq!(told.len(), 2);
-    assert_eq!(told[1].data["body"]["ja"], serde_json::json!("「🎆 花火大会」の場所が河川敷に変更になったよ!"));
+    assert_eq!(told[1].data["body"]["ja"], serde_json::json!("「🎆 花火大会」の場所が河川敷に変更になったよ！"));
 
     // An empty time makes the plan "to be decided" again; an empty place name removes the place.
     let open = update(
@@ -534,13 +534,13 @@ async fn answers_fill_the_plan_and_then_the_waitlist() {
     let answer = RespondToPlanRequest {
         plan_id: plan.id.clone(),
         rsvp: Rsvp::RSVP_GOING.into(),
-        comment: "たのしみ!".into(),
+        comment: "たのしみ！".into(),
         ..Default::default()
     };
     let first: RespondToPlanResponse = ctx.call(PLANS, "RespondToPlan", yui, &answer).await.unwrap();
     assert_eq!(first.rsvp, Rsvp::RSVP_GOING);
     let seen = first.plan.as_option().unwrap();
-    assert_eq!((participant(seen, yui).comment.as_str(), seen.my_rsvp), ("たのしみ!", Rsvp::RSVP_GOING.into()));
+    assert_eq!((participant(seen, yui).comment.as_str(), seen.my_rsvp), ("たのしみ！", Rsvp::RSVP_GOING.into()));
     assert!(participant(seen, yui).responded_at.is_set());
 
     // Everyone in the plan sees the answer arrive, with the new counts.
@@ -579,9 +579,9 @@ async fn answers_fill_the_plan_and_then_the_waitlist() {
     assert!(
         heard.iter().all(|notice| notice.data["collapse_key"] == serde_json::json!(format!("plans.rsvp:{}", plan.id)))
     );
-    assert_eq!(heard[0].data["title"]["ja"], serde_json::json!("Yuiさんが「参加」と回答!"));
-    assert_eq!(heard[0].data["body"]["ja"], serde_json::json!("「ボードゲーム」:たのしみ!"));
-    assert_eq!(heard[1].data["title"]["ja"], serde_json::json!("Sotaさんが「キャンセル待ち」と回答!"));
+    assert_eq!(heard[0].data["title"]["ja"], serde_json::json!("Yuiさんが「参加」と回答！"));
+    assert_eq!(heard[0].data["body"]["ja"], serde_json::json!("「ボードゲーム」:たのしみ！"));
+    assert_eq!(heard[1].data["title"]["ja"], serde_json::json!("Sotaさんが「キャンセル待ち」と回答！"));
 
     // A place that frees up goes to whoever waited longest, and they are told.
     assert_eq!(ctx.rsvp(yui, &plan.id, Rsvp::RSVP_MAYBE).await, Rsvp::RSVP_MAYBE);

@@ -78,7 +78,7 @@ async fn a_short_from_a_processed_upload_is_published_at_once() {
     let request = CreateShortRequest {
         // No channel named: the default channel.
         asset_id: asset_id.clone(),
-        caption: format!("  今日のダンス! #{tag} ＃{} @{} @nobody_here_x  ", tag.to_uppercase(), bob.handle),
+        caption: format!("  今日のダンス！ #{tag} ＃{} @{} @nobody_here_x  ", tag.to_uppercase(), bob.handle),
         visibility: Visibility::VISIBILITY_PUBLIC.into(),
         ..Default::default()
     };
@@ -87,7 +87,7 @@ async fn a_short_from_a_processed_upload_is_published_at_once() {
     assert_eq!(short.status, ShortStatus::SHORT_STATUS_PUBLISHED);
     assert_eq!(short.short_id.len(), 11);
     assert_eq!(short.channel.as_option().unwrap().id, channel.summary.id);
-    assert!(short.caption.starts_with("今日のダンス!") && short.caption.ends_with("@nobody_here_x"));
+    assert!(short.caption.starts_with("今日のダンス！") && short.caption.ends_with("@nobody_here_x"));
     assert_eq!(short.hashtags, [tag.as_str()], "hashtags are normalized and deduplicated");
     assert_eq!(short.mentions.len(), 1, "only handles that name an account are mentions");
     assert_eq!(

@@ -77,7 +77,7 @@ async fn likes_boosts_replies_and_mentions_reach_our_notes() {
     send("bob", like(&remote, "bob", "Announce", &note_url)).await;
     assert_eq!(counters(&ctx, &yui, note).await, (1, 1, 0));
 
-    let answer = reply(&remote, "carol", "すてき!", Some(&note_url), &[]);
+    let answer = reply(&remote, "carol", "すてき！", Some(&note_url), &[]);
     send("carol", remote.activity("carol", "Create", &answer)).await;
     assert_eq!(counters(&ctx, &yui, note).await, (1, 1, 1));
     let mention = reply(&remote, "dave", "ねえ見て", None, &[ctx.actor_url(&yui).await]);
@@ -86,7 +86,7 @@ async fn likes_boosts_replies_and_mentions_reach_our_notes() {
     let kinds: Vec<String> = notices(&ctx, &yui).await.into_iter().map(|(kind, _)| kind).collect();
     assert_eq!(kinds, ["note.remote_like", "note.remote_boost", "note.remote_reply", "note.remote_mention"]);
     let (_, reply_notice) = &notices(&ctx, &yui).await[2];
-    assert_eq!(reply_notice["body"]["ja"], "すてき!");
+    assert_eq!(reply_notice["body"]["ja"], "すてき！");
     // A reply opens who wrote it (to block them, or hide their server); a like the note.
     assert_eq!(reply_notice["path"], format!("/fediverse/@carol@{}", remote.host()));
     assert_eq!(notices(&ctx, &yui).await[0].1["path"], format!("/notes/{note}"));
@@ -110,7 +110,7 @@ async fn a_post_made_private_afterwards_stops_counting_and_showing() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
-    let (note, note_url) = published(&ctx, &yui, "どう思う?").await;
+    let (note, note_url) = published(&ctx, &yui, "どう思う？").await;
     let send = |name: &'static str, kind: &'static str, object: Value| {
         let request = remote.signed(name, "/ap/inbox", &remote.activity(name, kind, &object));
         let ctx = &ctx;
@@ -498,7 +498,7 @@ async fn a_reply_behind_a_content_warning_is_quoted_by_its_warning() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
-    let (_, note_url) = published(&ctx, &yui, "映画みた!").await;
+    let (_, note_url) = published(&ctx, &yui, "映画みた！").await;
     let send = |name: &'static str, object: Value| {
         let request = remote.signed(name, "/ap/inbox", &remote.activity(name, "Create", &object));
         let ctx = &ctx;
@@ -534,7 +534,7 @@ async fn a_reply_or_mention_deleted_or_narrowed_elsewhere_leaves_the_inbox() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let (yui, mio) = (ctx.federating("yui").await, ctx.federating("mio").await);
-    let (_, note_url) = published(&ctx, &yui, "映画みた!").await;
+    let (_, note_url) = published(&ctx, &yui, "映画みた！").await;
     let send = |name: &'static str, kind: &'static str, object: Value| {
         let request = remote.signed(name, "/ap/inbox", &remote.activity(name, kind, &object));
         let ctx = &ctx;
@@ -574,7 +574,7 @@ async fn a_content_warning_added_elsewhere_covers_what_the_notification_quoted()
     let ctx = start().await;
     let remote = Remote::start().await;
     let (yui, mio) = (ctx.federating("yui").await, ctx.federating("mio").await);
-    let (note, note_url) = published(&ctx, &yui, "映画みた!").await;
+    let (note, note_url) = published(&ctx, &yui, "映画みた！").await;
     let send = |kind: &'static str, object: Value| {
         let request = remote.signed("carol", "/ap/inbox", &remote.activity("carol", kind, &object));
         let ctx = &ctx;

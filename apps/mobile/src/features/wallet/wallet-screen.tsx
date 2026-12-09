@@ -129,7 +129,7 @@ function useNow(): number {
 
 /**
  * The daily login bonus: the reward ladder with the streak so far and the
- * claim. "ゲット!" is shown only for coins the server says it granted.
+ * claim. "ゲット！" is shown only for coins the server says it granted.
  * Renders nothing on servers where the bonus is switched off.
  */
 function BonusCard() {

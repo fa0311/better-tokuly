@@ -165,7 +165,7 @@ async fn a_deleted_comment_stays_reportable_by_those_who_received_it() {
         ctx.app.user("Bob").await,
         ctx.app.user("Carol").await,
     );
-    let note = ctx.note(&owner, "友達だけ");
+    let note = ctx.note(&owner, "ともだちだけ");
     ctx.notes.update(note.id, |note| note.audience = Audience::Only(vec![alice.id, bob.id]));
 
     let comment = ctx.comment(&alice, &note, "ひどいことば").await;
@@ -739,7 +739,7 @@ async fn an_edit_tells_what_the_owners_mention_becomes() {
     let notice = &edited[0].data["owner_notice"];
     assert_eq!(notice["user_id"], serde_json::json!(owner.id));
     assert_eq!(notice["kind"], "engagement.comment");
-    assert_eq!(notice["title"]["ja"], "Aliceが「今日のランチ」にコメントしたよ!");
+    assert_eq!(notice["title"]["ja"], "Aliceが「今日のランチ」にコメントしたよ！");
 
     // A reply is not the owner's to hear about.
     let reply = ctx.reply(&alice, &comment.id, "つづき").await;

@@ -48,7 +48,7 @@ env:
 - extendedWaitUntil:
     visible: { id: "my-shorts" }
     timeout: 15000
-- assertNotVisible: "(投稿をやめる\\?|Stop posting\\?)"
+- assertNotVisible: "(投稿をやめる？|Stop posting\\?)"
 - extendedWaitUntil:
     visible: { id: "post-done" }
     timeout: 90000

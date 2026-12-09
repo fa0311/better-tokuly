@@ -1,4 +1,4 @@
-//! Gatherings: friends in the same spot ("N人が集合中!").
+//! Gatherings: friends in the same spot ("N人が集合中！").
 //!
 //! Each user's [`crate::detect::ProximityTracker`] decides which friends they
 //! are together with — only friends who see each other's precise location
@@ -756,17 +756,17 @@ impl Geo {
             let name = |id: &Uuid| users.get(id).map(|user| user.display_name.clone()).unwrap_or_default();
             let title = if ids.len() == 2 {
                 Localized::new(
-                    format!("{}さんと{}さんが集合中!", name(&ids[0]), name(&ids[1])),
+                    format!("{}さんと{}さんが集合中！", name(&ids[0]), name(&ids[1])),
                     format!("{} and {} are together!", name(&ids[0]), name(&ids[1])),
                 )
             } else {
                 Localized::new(
-                    format!("{}さんたち{}人が集合中!", name(&ids[0]), ids.len()),
+                    format!("{}さんたち{}人が集合中！", name(&ids[0]), ids.len()),
                     format!("{} and {} others are together!", name(&ids[0]), ids.len() - 1),
                 )
             };
             let body = if view.place_name.is_empty() {
-                Localized::new("マップで見てみよう!", "See them on the map!")
+                Localized::new("マップで見てみよう！", "See them on the map!")
             } else {
                 Localized::new(format!("📍{}", view.place_name), format!("📍{}", view.place_name))
             };

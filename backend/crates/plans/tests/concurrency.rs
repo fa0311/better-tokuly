@@ -162,7 +162,7 @@ async fn one_account_cannot_stall_the_api() {
         .create_poll(
             mika,
             CreatePollRequest {
-                title: "いつ行く?".into(),
+                title: "いつ行く？".into(),
                 slots: vec![day(5), day(6)],
                 invitee_ids: ids(&[yui]),
                 ..Default::default()
@@ -192,7 +192,7 @@ async fn one_account_cannot_stall_the_api() {
     // ── ひま ──
     at_once!("SetFreeStatus", repeated(&ctx, FREE, "SetFreeStatus", mika, free_now()));
     let answer =
-        AnswerFreeStatusRequest { user_id: yui.id.to_string(), message: "あそぼ!".into(), ..Default::default() };
+        AnswerFreeStatusRequest { user_id: yui.id.to_string(), message: "あそぼ！".into(), ..Default::default() };
     at_once!("AnswerFreeStatus", repeated(&ctx, FREE, "AnswerFreeStatus", mika, answer));
     let alert = SetFreeAlertRequest { user_id: yui.id.to_string(), enabled: true, ..Default::default() };
     at_once!("SetFreeAlert", repeated(&ctx, FREE, "SetFreeAlert", mika, alert));
@@ -251,7 +251,7 @@ async fn one_account_cannot_stall_the_api() {
 
     // ── polls ──
     let retitle =
-        UpdatePollRequest { poll_id: poll.id.clone(), title: Some("いつにする?".into()), ..Default::default() };
+        UpdatePollRequest { poll_id: poll.id.clone(), title: Some("いつにする？".into()), ..Default::default() };
     at_once!("UpdatePoll", repeated(&ctx, POLLS, "UpdatePoll", mika, retitle));
     let more = InviteToPollRequest { poll_id: poll.id.clone(), user_ids: ids(&[kenta]), ..Default::default() };
     at_once!("InviteToPoll", repeated(&ctx, POLLS, "InviteToPoll", mika, more));
@@ -563,9 +563,9 @@ async fn a_status_set_twice_at_once_is_one_status_announced_once() {
         assert_eq!(ctx.notifications_for(friend.id, "plans.friend_free").await.len(), 1, "{}", friend.handle);
     }
 
-    // "あそぼ!" tapped several times is one answer and one nudge.
+    // "あそぼ！" tapped several times is one answer and one nudge.
     let asobo =
-        AnswerFreeStatusRequest { user_id: mika.id.to_string(), message: "いこ!".into(), ..Default::default() };
+        AnswerFreeStatusRequest { user_id: mika.id.to_string(), message: "いこ！".into(), ..Default::default() };
     let answers = join_all((0..5).map(|_| call(&ctx, FREE, "AnswerFreeStatus", yui, asobo.clone()))).await;
     assert_eq!(succeeded(&answers), 5, "{:?}", reasons(&answers));
     assert_eq!(ctx.notifications_for(mika.id, "plans.nudge").await.len(), 1);

@@ -4,7 +4,7 @@ import { durationClock } from "../format";
 import { parseDay } from "../format/days";
 
 /**
- * How late a moment was posted: 「時間内!」 within the window, otherwise
+ * How late a moment was posted: 「時間内！」 within the window, otherwise
  * 「3時間遅れ」 (minutes under an hour, rounded up so a late moment never
  * reads as on time).
  */

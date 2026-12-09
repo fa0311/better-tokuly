@@ -288,11 +288,11 @@ impl Notes {
 /// `notes.poll_ended`: a poll the recipient voted in (or wrote) ended.
 fn poll_ended(recipient: Uuid, note: &NoteRow, author_handle: Option<&str>) -> NotificationRequest {
     let (title, body) = if recipient == note.author_id {
-        (Localized::new("アンケートの結果が出たよ!", "Your poll has ended"), Localized::same(note.title()))
+        (Localized::new("アンケートの結果が出たよ！", "Your poll has ended"), Localized::same(note.title()))
     } else {
         let by = author_handle.map(|handle| format!("@{handle}")).unwrap_or_default();
         (
-            Localized::new("投票したアンケートの結果が出たよ!", "A poll you voted in has ended"),
+            Localized::new("投票したアンケートの結果が出たよ！", "A poll you voted in has ended"),
             Localized::same(format!("{by} {}", note.title()).trim().to_owned()),
         )
     };

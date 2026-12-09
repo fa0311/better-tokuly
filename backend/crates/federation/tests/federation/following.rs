@@ -193,7 +193,7 @@ async fn only_public_posts_of_followed_accounts_by_their_author_are_taken() {
     };
 
     // Not followed by anyone here.
-    assert_eq!(send("carol", remote.activity("carol", "Create", &remote.note("carol", "<p>誰?</p>"))).await, 202);
+    assert_eq!(send("carol", remote.activity("carol", "Create", &remote.note("carol", "<p>誰？</p>"))).await, 202);
     // Signed by bob, written by carol.
     let mut forged = remote.note("carol", "<p>なりすまし</p>");
     forged["id"] = json!(format!("{}/statuses/forged", remote.actor("bob")));

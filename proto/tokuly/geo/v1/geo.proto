@@ -1141,7 +1141,7 @@ message StartImportRequest {
     (buf.validate.field).string.uuid = true,
     (tokuly.common.v1.reason) = "ASSET_NOT_FOUND"
   ];
-  // 「友達にも見せる」: off by default.
+  // 「ともだちにも見せる」: off by default.
   bool shared = 2;
 }
 

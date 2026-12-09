@@ -462,9 +462,9 @@ mod tests {
 
     #[test]
     fn every_join_question_needs_an_answer() {
-        let questions = vec!["何年生?".to_owned(), "なぜ入りたい?".to_owned()];
+        let questions = vec!["何年生？".to_owned(), "なぜ入りたい？".to_owned()];
         let answers = join_answers(&questions, &["2年".to_owned(), " 楽しそう ".to_owned()]).unwrap();
-        assert_eq!(answers[1].question, "なぜ入りたい?");
+        assert_eq!(answers[1].question, "なぜ入りたい？");
         assert_eq!(answers[1].answer, "楽しそう");
         assert_eq!(reason_of(join_answers(&questions, &["2年".to_owned()])), "ANSWERS_REQUIRED");
         assert_eq!(reason_of(join_answers(&questions, &["2年".to_owned(), "  ".to_owned()])), "ANSWERS_REQUIRED");

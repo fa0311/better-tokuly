@@ -732,7 +732,7 @@ async fn announce_activity_in(
             outbound::ActivityAudience::Friends
         },
         outbound::Localized::new(
-            format!("動画「{}」を公開したよ!", row.title),
+            format!("動画「{}」を公開したよ！", row.title),
             format!("published a video: {}", row.title),
         ),
     )
@@ -954,19 +954,19 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
     }
     let (ja, en) = if row.is_published() {
         (
-            format!("「{}」の処理が終わって公開されたよ!", row.title),
+            format!("「{}」の処理が終わって公開されたよ！", row.title),
             format!("\"{}\" finished processing and is now live", row.title),
         )
     } else {
         (
-            format!("「{}」の処理が終わったよ! 公開できるよ!", row.title),
+            format!("「{}」の処理が終わったよ！ 公開できるよ！", row.title),
             format!("\"{}\" finished processing and is ready to publish", row.title),
         )
     };
     let mut request = outbound::NotificationRequest::new(
         row.owner_id,
         "video.processing_done",
-        outbound::Localized::new("動画の準備ができたよ!", "Your video is ready"),
+        outbound::Localized::new("動画の準備ができたよ！", "Your video is ready"),
         outbound::Localized::new(ja, en),
         format!("/studio/videos/{}", row.short_id),
     )
@@ -1003,7 +1003,7 @@ async fn apply_failed(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppRes
         "video.processing_failed",
         outbound::Localized::new("動画を処理できなかったよ…", "Your video could not be processed"),
         outbound::Localized::new(
-            format!("「{}」を処理できなかったよ。別のファイルで試してみてね!", row.title),
+            format!("「{}」を処理できなかったよ。別のファイルで試してみてね！", row.title),
             format!("\"{}\" could not be processed. Try uploading another file.", row.title),
         ),
         format!("/studio/videos/{}", row.short_id),

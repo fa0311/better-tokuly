@@ -282,14 +282,14 @@ pub const DIALOGUES: &[&[&str]] = &[
 
 /// What a bot writes to someone who just became its friend.
 pub const GREETINGS: &[&str] = &[
-    "友達追加ありがと〜！デモ用のボットだけど、マップで動いてるから見ててね👀",
+    "ともだち追加ありがと〜！デモ用のボットだけど、マップで動いてるから見ててね👀",
     "よろしく〜！ボットだけどふつうに話しかけてね🤖",
     "追加ありがとう！今日もそのへん歩いてるよ🚶",
 ];
 
 /// The greeting on a friend request a bot sends to a visitor.
 pub const INTRODUCTIONS: &[&str] =
-    &["{friend}の友達だよ！デモのボットです🤖 よろしく〜", "{friend}から聞いた！ボットだけど友達になろ〜🤖"];
+    &["{friend}のともだちだよ！デモのボットです🤖 よろしく〜", "{friend}から聞いた！ボットだけどともだちになろ〜🤖"];
 
 /// Answers to whatever a visitor writes.
 pub const ANSWERS: &[&str] = &[

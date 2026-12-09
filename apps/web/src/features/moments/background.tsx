@@ -9,7 +9,7 @@ import { useTranslation } from "#/lib/use-translation";
 
 /**
  * Runs while someone is signed in: keeps today, friends' moments and the
- * map current from the realtime connection, and says 「⚡いまの瞬間を撮ろう!」
+ * map current from the realtime connection, and says 「⚡いまの瞬間を撮ろう！」
  * the moment the prompt arrives, with the camera one tap away.
  */
 export default function MomentsBackground() {

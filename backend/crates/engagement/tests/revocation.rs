@@ -28,7 +28,7 @@ async fn a_blocked_reader_stops_hearing_the_comments() {
     ctx.block(&owner, &reader).await;
     assert_eq!(readers.unsubscribed(&topic, PROMPTLY).await.as_deref(), Some("TOPIC_FORBIDDEN"));
 
-    ctx.comment(&fan, &note, "まだ見えるよ!").await;
+    ctx.comment(&fan, &note, "まだ見えるよ！").await;
     assert!(fans.next_event_on::<EngagementEvent>(&topic, PROMPTLY).await.is_some());
     assert!(readers.hears_nothing_on(&topic, Duration::from_millis(400)).await);
     assert_eq!(readers.subscribe(&[&topic]).await, Err("TOPIC_FORBIDDEN".into()));

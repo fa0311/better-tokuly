@@ -24,7 +24,7 @@ import { RowsSkeleton, SearchInput, Tag } from "./parts";
 
 const NS = { namespace: "circles" };
 
-/** Why someone can be in a circle: 友達 and/or フォロワー. */
+/** Why someone can be in a circle: ともだち and/or フォロワー. */
 function TieTags({ friend, follower }: { friend: boolean; follower: boolean }) {
   const { t } = useTranslation("circles");
   return (

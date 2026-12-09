@@ -174,7 +174,7 @@ async fn every_fifth_level_is_news_for_the_friends_feed() {
     assert_eq!(levels.len(), 1);
     assert_eq!(
         (levels[0]["data"]["level"].as_i64(), levels[0]["audience"].as_str(), levels[0]["summary"]["ja"].as_str()),
-        (Some(5), Some("friends"), Some("レベル5になりました!"))
+        (Some(5), Some("friends"), Some("レベル5になりました！"))
     );
     assert!(ctx.badge_keys(&alice).await.contains(&"level_bronze".to_owned()), "level 5 is also a badge");
     assert_eq!(ctx.coins(&alice).await, 20);

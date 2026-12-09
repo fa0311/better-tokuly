@@ -23,7 +23,7 @@ describe("editing a note", () => {
 
   it("changes something only when the words or the warning do", () => {
     expect(editChanges(note, "おはよう", "ネタバレ")).toBe(false);
-    expect(editChanges(note, "おはよう!", "ネタバレ")).toBe(true);
+    expect(editChanges(note, "おはよう！", "ネタバレ")).toBe(true);
     expect(editChanges(note, "おはよう", "")).toBe(true);
   });
 });

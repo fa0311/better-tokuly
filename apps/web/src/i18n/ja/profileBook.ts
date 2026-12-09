@@ -8,7 +8,7 @@ export default {
     PUBLIC: "だれでも",
     FOLLOWERS: "フォロワー",
     FRIENDS: "ともだち",
-    CLOSE_FRIENDS: "親しい友達",
+    CLOSE_FRIENDS: "親しいともだち",
     PRIVATE: "自分だけ",
     circle: "サークル: {{name}}",
   },

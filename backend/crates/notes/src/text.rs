@@ -79,7 +79,7 @@ pub fn parse(text: &str) -> Parsed {
         // A `#` glued to the end of a word (`a#b`, `C#`, `色#fff`) is part of that word.
         let starts_hashtag = previous.is_none_or(|p| !is_word(p) && p != '/' && p != '&');
         // An `@` glued to Latin text is an address (`mail@example.com`). Japanese
-        // is written without spaces, so `友達の@taro` does mention someone.
+        // is written without spaces, so `ともだちの@taro` does mention someone.
         let starts_mention =
             previous.is_none_or(|p| !p.is_ascii_alphanumeric() && !matches!(p, '_' | '/' | '@' | '＠'));
         if (c == '#' || c == '＃') && starts_hashtag {
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn length_counts_what_people_see() {
-        assert_eq!(char_count("今何してる?"), 6);
+        assert_eq!(char_count("今何してる？"), 6);
         assert_eq!(char_count("👨‍👩‍👧‍👦🇯🇵"), 2);
         assert_eq!(char_count("が"), 1); // か + combining dakuten
         assert_eq!(char_count(""), 0);
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn hashtags_are_found_and_normalized() {
-        let parsed = parse("今日は #Tokuly で遊んだ! ＃ランチ #tokuly #ＡＢＣ_1 #2024 #");
+        let parsed = parse("今日は #Tokuly で遊んだ！ ＃ランチ #tokuly #ＡＢＣ_1 #2024 #");
         assert_eq!(parsed.hashtags, vec!["tokuly", "ランチ", "abc_1"]);
         // Japanese text ends a tag only at punctuation or a space, like on other networks.
         assert_eq!(parse("#渋谷でランチ。").hashtags, vec!["渋谷でランチ"]);
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn mentions_are_found() {
-        let parsed = parse("@Alice_1 と＠bob-2に会った! @alice_1 mail@example.com @ab @x@mastodon.social (@carol)");
+        let parsed = parse("@Alice_1 と＠bob-2に会った！ @alice_1 mail@example.com @ab @x@mastodon.social (@carol)");
         assert_eq!(parsed.handles, vec!["alice_1", "bob-2", "carol"]);
         assert_eq!(parse("@_nope @-nope").handles, Vec::<String>::new());
         // The handle ends where Japanese text begins.

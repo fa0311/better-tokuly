@@ -549,9 +549,9 @@ impl Live {
                 let request = NotificationRequest::new(
                     stream.owner_id,
                     "live.gift",
-                    Localized::new("ギフトが届いたよ!", "You got a gift!"),
+                    Localized::new("ギフトが届いたよ！", "You got a gift!"),
                     Localized::new(
-                        format!("{sender_name}さんから{}コインのギフト!「{}」", gift.coins, stream.title),
+                        format!("{sender_name}さんから{}コインのギフト！「{}」", gift.coins, stream.title),
                         format!("{sender_name} sent {} coins on {}", gift.coins, stream.title),
                     ),
                     stream.path(),
@@ -711,7 +711,7 @@ mod tests {
         assert_eq!(validate_message("   ", smallest).unwrap(), "");
         assert_eq!(validate_message("がんばれ", smallest).unwrap_err().reason, "GIFT_MESSAGE_TOO_LONG");
         let second = tiers::tier_for(50).unwrap();
-        assert_eq!(validate_message(" がんばれ!\n応援してる ", second).unwrap(), "がんばれ! 応援してる");
+        assert_eq!(validate_message(" がんばれ！\n応援してる ", second).unwrap(), "がんばれ！ 応援してる");
         assert_eq!(validate_message(&"あ".repeat(51), second).unwrap_err().reason, "GIFT_MESSAGE_TOO_LONG");
         assert_eq!(validate_message("a\u{7}b", second).unwrap_err().reason, "GIFT_MESSAGE_INVALID");
         let biggest = tiers::tier_for(tiers::MAX_GIFT_COINS).unwrap();

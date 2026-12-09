@@ -249,7 +249,7 @@ async fn notify_unlocked(tx: &mut PgConnection, user_id: Uuid, badge: &BadgeDef)
         .fetch_one(&mut *tx)
         .await?;
         let summary = Localized::new(
-            format!("称号「{}」をゲット!", badge.title.ja),
+            format!("称号「{}」をゲット！", badge.title.ja),
             format!("Earned the title \"{}\"", badge.title.en),
         );
         let entry = ActivityEntry::new(user_id, "quest.badge", activity_audience(shown), summary)
@@ -267,7 +267,7 @@ async fn notify_unlocked(tx: &mut PgConnection, user_id: Uuid, badge: &BadgeDef)
     let request = NotificationRequest::new(
         user_id,
         "quest.badge",
-        Localized::new("バッジをゲット!", "Badge unlocked!"),
+        Localized::new("バッジをゲット！", "Badge unlocked!"),
         Localized::new(ja, en),
         format!("/quest/badges/{}", badge.key),
     )

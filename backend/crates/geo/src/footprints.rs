@@ -109,8 +109,8 @@ fn region_stat(meta: &RegionMeta, cell_count: i64, explored_km2: f64, friend_ran
 fn new_region_copy(region: &RegionMeta) -> (Localized, Localized) {
     let (ja, en) = (region.display_name(true), region.display_name(false));
     (
-        Localized::new(format!("{ja}に初上陸!🎉"), format!("First time in {en}! 🎉")),
-        Localized::new("足あとマップを見てみよう!", "Take a look at your footprint map!"),
+        Localized::new(format!("{ja}に初上陸！🎉"), format!("First time in {en}! 🎉")),
+        Localized::new("足あとマップを見てみよう！", "Take a look at your footprint map!"),
     )
 }
 
@@ -1078,7 +1078,7 @@ mod tests {
             center: (35.7, 139.7),
         };
         let (title, _) = new_region_copy(&tokyo);
-        assert_eq!(title.ja, "東京都に初上陸!🎉");
+        assert_eq!(title.ja, "東京都に初上陸！🎉");
         assert_eq!(title.en, "First time in Tokyo! 🎉");
     }
 }

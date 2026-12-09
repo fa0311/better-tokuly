@@ -261,7 +261,7 @@ test("a save pushed while my own was on its way is not undone by its answer", as
   await expect(saves).toContainText("2");
 
   await mine.release();
-  await expect(page.getByText("保存したよ!")).toBeVisible();
+  await expect(page.getByText("保存したよ！")).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(saves).toContainText("2");
 });
@@ -276,7 +276,7 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
 
   await page.goto(`/notes/${noteId}`);
   await card(page, text).getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("保存したよ!")).toBeVisible();
+  await expect(page.getByText("保存したよ！")).toBeVisible();
   await expect(card(page, text).getByRole("button", { name: /保存済み/ })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -366,7 +366,7 @@ test("sharing copies the note's link and is counted", async ({ page, me, request
   await card(page, text).getByRole("button", { name: "シェアする" }).click();
   // The share control is a menu: send in chat, copy the link, and the share sheet where there is one.
   await page.getByRole("menuitem", { name: "リンクをコピー" }).click();
-  await expect(page.getByText("リンクをコピーしたよ!")).toBeVisible();
+  await expect(page.getByText("リンクをコピーしたよ！")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`/notes/${noteId}`);
   await expect.poll(async () => (await engagementOf(request, noteId, me)).shareCount).toBe("1");
 });

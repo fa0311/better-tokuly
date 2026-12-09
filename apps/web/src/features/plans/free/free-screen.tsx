@@ -160,7 +160,7 @@ function MyStatus({
   );
 }
 
-/** Who answered "あそぼ!" to the person's status. */
+/** Who answered "あそぼ！" to the person's status. */
 function Answers() {
   const { t } = useTranslation("plans");
   const navigate = useNavigate();

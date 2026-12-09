@@ -21,7 +21,7 @@ export default {
     title: "ホーム画面に追加しよう！",
     perks: {
       fast: "タップひとつで、すぐ開ける",
-      push: "友達からのお知らせが通知で届く",
+      push: "ともだちからのお知らせが通知で届く",
       calm: "電波が弱くても、あわてない",
     },
     install: "インストールする",
@@ -80,7 +80,7 @@ export default {
       blocked: "ブロック中",
       unsupported: "非対応",
       onHint: "Tokulyを閉じていても、このデバイスにお知らせが届くよ。",
-      offHint: "オンにすると、友達からのお知らせをすぐ受け取れるよ。",
+      offHint: "オンにすると、ともだちからのお知らせをすぐ受け取れるよ。",
       blockedHint: "ブラウザの設定で、このサイトの通知がブロックされてるよ。",
       unsupportedHint: "このブラウザはプッシュ通知に対応してないみたい。",
       needsInstallHint: "iPhone・iPadでは、ホーム画面に追加すると通知が使えるよ。",

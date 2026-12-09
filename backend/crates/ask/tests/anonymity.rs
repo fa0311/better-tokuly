@@ -55,7 +55,7 @@ async fn nothing_the_recipient_is_sent_names_an_anonymous_sender() {
     ctx.open_box(&owner, true).await;
     let mut pushes = ctx.app.listen_user(owner.id).await;
 
-    let sent = ctx.try_ask(&sender, &owner, "好きな食べ物は?", false).await.unwrap();
+    let sent = ctx.try_ask(&sender, &owner, "好きな食べ物は？", false).await.unwrap();
     let events = ctx.deliver().await;
     assert!(!events.is_empty());
     for event in &events {
@@ -117,7 +117,9 @@ async fn nothing_the_recipient_is_sent_names_an_anonymous_sender() {
                 BOX,
                 "AnswerQuestion",
                 &owner,
-                &AnswerQuestionRequest { question_id: id.clone(), text: "ラーメン!".into(), ..Default::default() },
+                &AnswerQuestionRequest {
+                    question_id: id.clone(), text: "ラーメン！".into(), ..Default::default()
+                },
             )
             .await,
         ),
@@ -129,7 +131,7 @@ async fn nothing_the_recipient_is_sent_names_an_anonymous_sender() {
                 &owner,
                 &UpdateAnswerRequest {
                     question_id: id.clone(),
-                    text: Some("やっぱりカレー!".into()),
+                    text: Some("やっぱりカレー！".into()),
                     ..Default::default()
                 },
             )
@@ -208,7 +210,7 @@ async fn a_signed_question_names_its_asker_because_the_asker_chose_to() {
     let ctx = start().await;
     let (owner, sender) = (ctx.user("Owner").await, ctx.user(SENDER).await);
     ctx.open_box(&owner, true).await;
-    let sent = ctx.try_ask(&sender, &owner, "今度あそぼ!", true).await.unwrap();
+    let sent = ctx.try_ask(&sender, &owner, "今度あそぼ！", true).await.unwrap();
     ctx.deliver().await;
     assert!(!sent.anonymous);
 
@@ -222,7 +224,7 @@ async fn a_signed_question_names_its_asker_because_the_asker_chose_to() {
 
     // A box can refuse signatures.
     ctx.update_settings(&owner, UpdateSettingsRequest { allow_signed: Some(false), ..Default::default() }).await;
-    assert_eq!(ctx.try_ask(&sender, &owner, "もう一回!", true).await.unwrap_err().reason, "SIGNED_NOT_ALLOWED");
+    assert_eq!(ctx.try_ask(&sender, &owner, "もう一回！", true).await.unwrap_err().reason, "SIGNED_NOT_ALLOWED");
 }
 
 #[tokio::test]

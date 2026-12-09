@@ -99,16 +99,16 @@ pub(crate) fn body_of(row: &CommentRow) -> Localized {
 pub(crate) fn title_of(reason: Reason, sender: &str, subject_title: &str) -> Localized {
     let subject_title = text::excerpt(subject_title, 30);
     match reason {
-        Reason::Reply => Localized::new(format!("{sender}が返信したよ!"), format!("{sender} replied to your comment")),
+        Reason::Reply => Localized::new(format!("{sender}が返信したよ！"), format!("{sender} replied to your comment")),
         Reason::Mention => Localized::new(
-            format!("{sender}がコメントであなたをメンションしたよ!"),
+            format!("{sender}がコメントであなたをメンションしたよ！"),
             format!("{sender} mentioned you in a comment"),
         ),
         Reason::Comment if subject_title.is_empty() => {
-            Localized::new(format!("{sender}がコメントしたよ!"), format!("{sender} commented"))
+            Localized::new(format!("{sender}がコメントしたよ！"), format!("{sender} commented"))
         }
         Reason::Comment => Localized::new(
-            format!("{sender}が「{subject_title}」にコメントしたよ!"),
+            format!("{sender}が「{subject_title}」にコメントしたよ！"),
             format!("{sender} commented on \"{subject_title}\""),
         ),
     }
@@ -275,7 +275,7 @@ impl Engagement {
             NotificationRequest::new(
                 owner_id,
                 KIND_COMMENT,
-                Localized::new("承認待ちのコメントがあるよ!", "A comment is waiting for your review"),
+                Localized::new("承認待ちのコメントがあるよ！", "A comment is waiting for your review"),
                 body_of(row),
                 comment_path(&subject.info.path, row.id),
             ),
@@ -304,7 +304,7 @@ impl Engagement {
         let mut request = NotificationRequest::new(
             row.author_id,
             KIND_HEART,
-            Localized::new("コメントに❤️がついたよ!", "Your comment got a heart"),
+            Localized::new("コメントに❤️がついたよ！", "Your comment got a heart"),
             body_of(row),
             comment_path(&subject.info.path, row.id),
         )
@@ -370,10 +370,13 @@ mod tests {
 
     #[test]
     fn titles_name_the_sender_and_the_subject() {
-        assert_eq!(title_of(Reason::Comment, "アリス", "今日のランチ").ja, "アリスが「今日のランチ」にコメントしたよ!");
+        assert_eq!(
+            title_of(Reason::Comment, "アリス", "今日のランチ").ja,
+            "アリスが「今日のランチ」にコメントしたよ！"
+        );
         assert_eq!(title_of(Reason::Comment, "Alice", "").en, "Alice commented");
         assert_eq!(title_of(Reason::Reply, "Alice", "x").en, "Alice replied to your comment");
-        assert_eq!(title_of(Reason::Mention, "アリス", "x").ja, "アリスがコメントであなたをメンションしたよ!");
+        assert_eq!(title_of(Reason::Mention, "アリス", "x").ja, "アリスがコメントであなたをメンションしたよ！");
         assert_eq!(
             (kind_of(Reason::Reply), kind_of(Reason::Mention), kind_of(Reason::Comment)),
             (KIND_REPLY, KIND_MENTION, KIND_COMMENT)

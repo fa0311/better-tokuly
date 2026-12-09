@@ -325,7 +325,7 @@ async fn subscribers_are_told_per_their_level_and_only_once() {
 
     // A friends-only short is announced to subscribers who are friends.
     let private = ctx
-        .short_with(&alice, &channel, "友達だけに", |request| {
+        .short_with(&alice, &channel, "ともだちだけに", |request| {
             request.visibility = Visibility::VISIBILITY_FRIENDS.into()
         })
         .await;

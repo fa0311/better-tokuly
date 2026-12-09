@@ -6,7 +6,7 @@ describe("latenessText", () => {
   const ja = testI18n("ja");
 
   it("says on time, or how late in minutes and then hours", () => {
-    expect(latenessText(ja, 0n)).toBe("時間内!");
+    expect(latenessText(ja, 0n)).toBe("時間内！");
     expect(latenessText(ja, 1)).toBe("1分遅れ");
     expect(latenessText(ja, 59 * 60)).toBe("59分遅れ");
     expect(latenessText(ja, 3 * 3600 + 120)).toBe("3時間遅れ");

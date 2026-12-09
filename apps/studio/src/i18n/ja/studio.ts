@@ -88,7 +88,7 @@ export default {
     submitScheduled: "配信を予約する",
   },
   edit: {
-    audienceOnWeb: "公開範囲（サークル・親しい友達）は Web 版で変えられます。",
+    audienceOnWeb: "公開範囲（サークル・親しいともだち）は Web 版で変えられます。",
   },
   publish: {
     methodLead: "このアプリからそのまま配信するか、OBSなどの配信ソフトを使うかえらべます。",

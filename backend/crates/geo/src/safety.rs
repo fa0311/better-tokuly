@@ -250,7 +250,7 @@ impl Geo {
         let Some(row) = fired else { return Ok(()) };
         let (place_ja, place_en) = place_words(row.subject_place_label as i32, &row.place_name);
         let title = if inside {
-            Localized::new(format!("{name}さんが{place_ja}に到着しました!"), format!("{name} arrived at {place_en}"))
+            Localized::new(format!("{name}さんが{place_ja}に到着しました！"), format!("{name} arrived at {place_en}"))
         } else {
             Localized::new(format!("{name}さんが{place_ja}を出発しました"), format!("{name} left {place_en}"))
         };
@@ -509,7 +509,7 @@ impl SafetyService for Geo {
                     "geo.place_alert_request",
                     Localized::new(format!("{name}さんから通知のリクエストが届きました"), format!("{name} asked to be alerted about you")),
                     Localized::new(
-                        format!("あなたが{place_ja}{verb_ja}毎回{name}さんに通知します。承認しますか?"),
+                        format!("あなたが{place_ja}{verb_ja}毎回{name}さんに通知します。承認しますか？"),
                         format!("{name} would be told every time you {verb_en} {place_en}. Approve?"),
                     ),
                     "/safety/alerts",

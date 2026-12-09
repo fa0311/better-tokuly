@@ -140,7 +140,7 @@ function MyPlaces() {
   );
 }
 
-/** "よく行く場所を登録しますか?": spots the server noticed the person keeps staying at. */
+/** "よく行く場所を登録しますか？": spots the server noticed the person keeps staying at. */
 function Suggestions() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
