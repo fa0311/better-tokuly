@@ -439,7 +439,8 @@ test("a note is reported, shows under my reports, and reaches the moderation que
 test("a profile can be reported from its page", async ({ page, me, request }) => {
   const other = await createAccount(request, "other");
   await page.goto(`/u/${other.handle}`);
-  await page.getByRole("button", { name: "通報する" }).click();
+  await page.getByRole("button", { name: "その他" }).click();
+  await page.getByRole("menuitem", { name: "通報する" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(`@${other.handle}`);
   await dialog.getByRole("radio", { name: /なりすまし/ }).click();

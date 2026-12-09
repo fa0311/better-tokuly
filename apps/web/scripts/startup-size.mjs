@@ -43,6 +43,9 @@
  * layout already loaded, so a chunk moving between the two changed the number without changing
  * the download; it counts both now (261.7 kB, 328.5 kB before; budget 263 kB). The three parts
  * loaded on demand are named in the root: 256.4 kB, budget 256.5 kB.
+ * The emoji picker (with the popover and the sheet it opens in) came with whatever shows a name,
+ * through the emoji feature's index; it loads when one is first opened now, which took a
+ * signed-in page to 196.5 kB (budget 198 kB).
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
