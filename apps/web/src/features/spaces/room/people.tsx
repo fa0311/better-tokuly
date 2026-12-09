@@ -59,7 +59,7 @@ export function StageTile({
         data-testid="stage-person"
         data-speaking={speaking || undefined}
         data-mic={voices.open.has(id) ? "on" : undefined}
-        aria-label={t(`room.personLabel.${role}`, { name: nameOf({ user: user }) })}
+        aria-label={t(`room.personLabel.${role}`, { name: nameOf({ user }) })}
       >
         <span className="relative">
           {speaking && (
@@ -174,7 +174,7 @@ export function PersonSheet({
 
   const spaceId = space.id;
   const userId = user.id;
-  const name = nameOf({ user: user });
+  const name = nameOf({ user });
   const myRole = space.viewer?.role ?? Role.UNSPECIFIED;
   const live = space.state === spaces.SpaceState.LIVE;
   const self = userId === myId;

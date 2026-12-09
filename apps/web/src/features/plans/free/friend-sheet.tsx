@@ -60,7 +60,7 @@ export function FreeFriendSheet({
       {
         onSuccess: (response) => {
           setServerDraft(response.planDraft);
-          toast.success(t("free.sent", { name: nameOf({ user: user }) }));
+          toast.success(t("free.sent", { name: nameOf({ user }) }));
         },
       },
     );
@@ -74,7 +74,7 @@ export function FreeFriendSheet({
     <Dialog
       open={Boolean(status)}
       onOpenChange={onOpenChange}
-      title={t("free.friend.title", { name: nameOf({ user: user }) })}
+      title={t("free.friend.title", { name: nameOf({ user }) })}
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-4">
@@ -148,7 +148,7 @@ export function FreeFriendSheet({
               {t("free.alerts.toggle")}
             </span>
           }
-          hint={t("free.alerts.toggleHint", { name: nameOf({ user: user }) })}
+          hint={t("free.alerts.toggleHint", { name: nameOf({ user }) })}
           checked={alertOn}
           disabled={alerts.isPending || alerts.set.isPending}
           onChange={(enabled) => alerts.set.mutate({ userIds: [user.id], enabled })}

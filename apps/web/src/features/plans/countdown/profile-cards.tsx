@@ -177,7 +177,7 @@ function FreeCard({
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-black">
-          {isSelf ? t("free.mine.now") : t("free.profile", { name: nameOf({ user: user }) })}
+          {isSelf ? t("free.mine.now") : t("free.profile", { name: nameOf({ user }) })}
           {areaName && <span className="ml-1.5 text-sm font-bold opacity-75">📍{areaName}</span>}
         </p>
         {note && <p className="truncate text-sm font-bold">「{note}」</p>}

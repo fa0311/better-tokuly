@@ -544,7 +544,7 @@ function MemberRow({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={t("hangout.memberActions", { name: nameOf({ user: user }) })}
+              aria-label={t("hangout.memberActions", { name: nameOf({ user }) })}
             >
               <MoreHorizontal className="size-5" />
             </Button>

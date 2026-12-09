@@ -198,7 +198,7 @@ export function FriendChips({
             </span>
             <button
               type="button"
-              aria-label={t("picker.remove", { name: nameOf({ user: user }) })}
+              aria-label={t("picker.remove", { name: nameOf({ user }) })}
               onClick={() => onChange(users.filter((other) => other.id !== user.id))}
               className="grid size-7 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-ink"
             >

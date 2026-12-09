@@ -164,8 +164,8 @@ export function ExpenseDialog({
             value: user.id,
             label:
               user.id === myId
-                ? t("split.form.me", { name: nameOf({ user: user }) })
-                : nameOf({ user: user }),
+                ? t("split.form.me", { name: nameOf({ user }) })
+                : nameOf({ user }),
           }))}
         />
 
@@ -197,7 +197,7 @@ export function ExpenseDialog({
                     type="button"
                     role="checkbox"
                     aria-checked={on}
-                    aria-label={nameOf({ user: user })}
+                    aria-label={nameOf({ user })}
                     onClick={() => toggle(user)}
                     className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                   >
@@ -216,7 +216,7 @@ export function ExpenseDialog({
                   </button>
                   {on && draft.method === "exact" && (
                     <input
-                      aria-label={t("split.form.exactFor", { name: nameOf({ user: user }) })}
+                      aria-label={t("split.form.exactFor", { name: nameOf({ user }) })}
                       inputMode="decimal"
                       placeholder="0"
                       value={draft.exact[user.id] ?? ""}
@@ -228,7 +228,7 @@ export function ExpenseDialog({
                   )}
                   {on && draft.method === "shares" && (
                     <input
-                      aria-label={t("split.form.weightFor", { name: nameOf({ user: user }) })}
+                      aria-label={t("split.form.weightFor", { name: nameOf({ user }) })}
                       inputMode="numeric"
                       value={draft.weights[user.id] ?? "1"}
                       onChange={(event) =>

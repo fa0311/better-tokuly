@@ -325,12 +325,12 @@ function Alerts() {
             <li key={user.id}>
               <ListRow
                 leading={<Avatar user={user} size="sm" />}
-                title={nameOf({ user: user })}
+                title={nameOf({ user })}
                 trailing={
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t("free.alerts.remove", { name: nameOf({ user: user }) })}
+                    aria-label={t("free.alerts.remove", { name: nameOf({ user }) })}
                     onClick={() => alerts.set.mutate({ userIds: [user.id], enabled: false })}
                   >
                     <X className="size-4" />
