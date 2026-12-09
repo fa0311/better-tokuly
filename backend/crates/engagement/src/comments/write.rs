@@ -152,6 +152,7 @@ impl Engagement {
             }
         };
         ensure!(subject.info.interactions_enabled, precondition, "COMMENTS_DISABLED", "comments are turned off here");
+        ensure_takes_comments(&subject)?;
 
         if let Some(channel_id) = channel_id {
             self.owned_channel(user_id, channel_id).await?;
@@ -329,6 +330,7 @@ impl Engagement {
             "COMMENTS_DISABLED",
             "comments are turned off here"
         );
+        ensure_takes_comments(&found.subject)?;
         self.core
             .cache
             .rate_limit(&format!("engagement:comment:edit:{user_id}"), EDITS_PER_MINUTE, Duration::from_secs(60))
@@ -457,5 +459,13 @@ async fn save_mentions(conn: &mut sqlx::PgConnection, comment_id: Uuid, user_ids
     .bind(user_ids)
     .execute(conn)
     .await?;
+    Ok(())
+}
+
+/// Content answered in its own way (a note's replies, a thread's posts, the
+/// chat of a stream on air) takes no comments: they would sit in a thread
+/// beside the replies that nobody reads. Those already written stay readable.
+fn ensure_takes_comments(subject: &Subject) -> AppResult<()> {
+    ensure!(!subject.info.own_replies, precondition, "OWN_REPLIES", "this is answered with replies, not comments");
     Ok(())
 }

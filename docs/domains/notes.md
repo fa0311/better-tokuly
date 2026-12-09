@@ -209,7 +209,7 @@ Paths: `/notes/<note_id>`, `/notes/tags/<tag>`, `/stories/<story_id>`, `/notes/l
 ## Registrations
 
 - Subjects `SUBJECT_TYPE_NOTE` (interactions on: likes and replies are native, the generic domains add reactions,
-  bookmarks, shares and reports) and `SUBJECT_TYPE_STORY` (interactions off, reportable), visibility-aware. For
+  bookmarks, shares and reports; `own_replies`, so no comments: a note's comments are its replies) and `SUBJECT_TYPE_STORY` (interactions off, reportable), visibility-aware. For
   reports they also resolve what reached the reporter before it was hidden from them (made private, blocked, expired
   story): a public note, a note they were told about (kept in `note_recipients`), liked or renoted, a story they
   watched. Posts from other servers resolve as notes with no owner and interactions off, until taken down.

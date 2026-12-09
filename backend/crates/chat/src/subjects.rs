@@ -159,6 +159,7 @@ impl MessageSubjects {
             path: format!("{}?message={}", notices::conversation_path(row.conversation_id), row.id),
             image_url: render::thumbnail_of(&row, &Default::default()),
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

@@ -292,6 +292,7 @@ export default {
   INTERACTIONS_DISABLED: "いまはリアクションできないよ",
   NOT_COMMENT_AUTHOR: "編集できるのは自分のコメントだけだよ",
   NOT_SUBJECT_OWNER: "投稿した人だけができるよ",
+  OWN_REPLIES: "ここにはコメントではなく、返信やチャットで話しかけてね",
   TIMESTAMP_INVALID: "その時間は動画の中にありません",
   TOO_MANY_MENTIONS: "メンションは10人までだよ",
   UNSUPPORTED_SUBJECT: "これにはまだ対応してないよ",

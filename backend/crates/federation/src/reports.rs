@@ -69,6 +69,7 @@ impl SubjectResolver for RemoteAccounts {
                 path: format!("/fediverse/{address}"),
                 image_url: None,
                 interactions_enabled: false,
+                own_replies: false,
             }
         }))
     }

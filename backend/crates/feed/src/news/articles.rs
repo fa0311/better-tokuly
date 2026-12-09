@@ -244,6 +244,7 @@ impl SubjectResolver for NewsSubjects {
             path: article_path(id),
             image_url: Some(picture(&self.core, Kind::Image, &image_url)).filter(|url| !url.is_empty()),
             interactions_enabled: true,
+            own_replies: false,
         }))
     }
 

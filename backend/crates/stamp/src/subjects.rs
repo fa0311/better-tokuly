@@ -54,6 +54,7 @@ impl SubjectResolver for PackSubjects {
             image_url: pack.cover_url(),
             // Likes and comments belong to the store page.
             interactions_enabled: pack.is_published(),
+            own_replies: false,
         }))
     }
 
@@ -93,6 +94,7 @@ impl SubjectResolver for StampSubjects {
             image_url: Some(view.image_url.clone()).filter(|url| !url.is_empty()),
             // A single stamp can be reported, not liked or commented on.
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

@@ -54,6 +54,8 @@ pub struct FakeSubject {
     pub path: String,
     pub audience: Audience,
     pub interactions_enabled: bool,
+    /// Answered with replies of its own (a note): takes no comments.
+    pub own_replies: bool,
     /// Withdrawn by its owner after it reached people: it resolves only for
     /// a report (`resolve_for_report`), titled with what they received.
     pub withdrawn: bool,
@@ -105,6 +107,7 @@ impl FakeDomain {
             title: title.to_owned(),
             audience: Audience::Everyone,
             interactions_enabled: true,
+            own_replies: false,
             withdrawn: false,
         };
         self.subjects.lock().insert(id, subject.clone());
@@ -159,6 +162,7 @@ impl SubjectResolver for FakeDomain {
             path: subject.path.clone(),
             image_url: Some(format!("https://media.test/{}.webp", subject.short_id)),
             interactions_enabled: subject.interactions_enabled,
+            own_replies: subject.own_replies,
         }))
     }
 

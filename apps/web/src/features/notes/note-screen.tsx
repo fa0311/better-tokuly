@@ -3,14 +3,22 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { errorReason, isNotFound, type notes } from "@tokuly/api";
 import { charCount, NOTE_MAX_CHARS, notesKeys } from "@tokuly/core/notes";
 import { ImagePlus, SendHorizontal } from "lucide-react";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { compactCount } from "#/features/engagement";
+import { onDemand } from "#/components/on-demand";
+import { compactCount, useEngagement } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { isInputMethodKey } from "#/lib/input-method";
@@ -19,13 +27,19 @@ import { useMe } from "#/stores/session";
 import { postNote } from "./actions";
 import { useDeletedNotes, useIsDeleted, useQuotes, useThread } from "./api";
 import { openCompose } from "./compose-store";
-import { PeopleDialog } from "./note-actions";
+import { noteSubject, PeopleDialog } from "./note-actions";
 import { NoteCard } from "./note-card";
 import { useNoteRules } from "./rules";
 import { NotesPage } from "./shell";
 import { TimelineSkeleton } from "./timeline";
 
 type ThreadTab = "replies" | "quotes";
+
+// Only notes with comments from before they were replies load the comments' code.
+const CommentThread = onDemand(
+  () => import("#/features/comments").then((module) => module.CommentThread),
+  "notice",
+);
 
 /** A note in its conversation: what it answers above it, the note itself, then its replies and the notes that quote it. */
 export function NoteScreen({ noteId }: { noteId: string }) {
@@ -36,6 +50,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const gone = useIsDeleted(noteId);
   const deleted = useDeletedNotes((state) => state.ids);
   const [tab, setTab] = useState<ThreadTab>("replies");
+  const earlierComments = useEngagement(noteSubject(noteId)).data?.commentCount ?? 0;
   const focus = useRef<HTMLDivElement>(null);
 
   const first = thread.data?.pages[0];
@@ -131,7 +146,9 @@ export function NoteScreen({ noteId }: { noteId: string }) {
       )}
       {tab === "replies" ? (
         replies.length === 0 ? (
-          <EmptyState emoji="💭" title={t("thread.noReplies")} body={t("thread.noRepliesBody")} />
+          earlierComments === 0 && (
+            <EmptyState emoji="💭" title={t("thread.noReplies")} body={t("thread.noRepliesBody")} />
+          )
         ) : (
           <div className="flex flex-col gap-2.5" data-testid="replies">
             {replies.map((reply) => (
@@ -142,6 +159,16 @@ export function NoteScreen({ noteId }: { noteId: string }) {
         )
       ) : (
         <Quotes noteId={note.id} />
+      )}
+      {/* A note's comments are its replies; those written before stay readable here until none are left. */}
+      {tab === "replies" && earlierComments > 0 && (
+        <Suspense fallback={null}>
+          <CommentThread
+            subject={noteSubject(note.id)}
+            closedNotice={t("thread.earlierComments")}
+            className="mt-6"
+          />
+        </Suspense>
       )}
     </NotesPage>
   );

@@ -262,7 +262,8 @@ is public).
 ## Registrations
 
 - Subjects: `SUBJECT_TYPE_LIVE_STREAM` (UUID or short ID; resolves when the viewer may open the stream, and for a deleted
-  stream while kept; owner the channel owner; no interactions on deleted or cancelled streams), `SUBJECT_TYPE_CLIP` (the
+  stream while kept; owner the channel owner; no interactions on deleted or cancelled streams; no comments until it ends, `own_replies`:
+  on air people talk in the chat, the recording is commented on), `SUBJECT_TYPE_CLIP` (the
   viewer may watch the clip's source and the clip is READY; always for its creator and the channel owner),
   `SUBJECT_TYPE_LIVE_CHAT_MESSAGE` (reports only; also removed messages and deleted streams while kept; server notices
   do not resolve).

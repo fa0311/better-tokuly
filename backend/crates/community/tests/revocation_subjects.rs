@@ -1,5 +1,5 @@
 //! Removal from a community ends the removed person's subscriptions to the
-//! `subject:` topics (comments, counters) of its threads too (issue #51).
+//! `subject:` topics (reactions, counters) of its threads too (issue #51).
 //! A test binary of its own: it needs the engagement domain's tables, and
 //! all tests of one binary share a database.
 mod common;
@@ -13,7 +13,8 @@ use tokuly_engagement::{Engagement, EngagementConfig};
 use tokuly_proto::{
     common::{SubjectRef, SubjectType},
     engagement::{
-        CreateCommentRequest, CreateCommentResponse, EngagementEvent, engagement_event::Event as EngagementPush,
+        EngagementEvent, Reaction, ReactionKind, SetReactionRequest, SetReactionResponse,
+        engagement_event::Event as EngagementPush,
     },
 };
 use tokuly_realtime::testing::TestGateway;
@@ -24,7 +25,7 @@ use tokuly_testkit::TestApp;
 const PROMPTLY: Duration = Duration::from_secs(1);
 
 #[tokio::test]
-async fn a_removed_member_stops_hearing_the_comments_of_its_threads() {
+async fn a_removed_member_stops_hearing_the_reactions_of_its_threads() {
     // The community with the engagement domain beside it, as the server runs them.
     let mut domain = None;
     let mut migrations = MIGRATIONS.to_vec();
@@ -51,7 +52,7 @@ async fn a_removed_member_stops_hearing_the_comments_of_its_threads() {
     let removed = ctx.member(&owner, &community, "Removed").await;
     let stays = ctx.member(&owner, &community, "Stays").await;
     let general = ctx.general(&owner, &community).await;
-    let thread = ctx.thread(&owner, &general, "コメントのあるスレ", "本文").await;
+    let thread = ctx.thread(&owner, &general, "いいねのあるスレ", "本文").await;
     let subject = SubjectRef {
         r#type: SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD.into(),
         id: thread.id.clone(),
@@ -73,14 +74,15 @@ async fn a_removed_member_stops_hearing_the_comments_of_its_threads() {
         ctx.call("CommunityModerationService", "RemoveMember", Some(&owner), &kick).await.unwrap();
     assert_eq!(removeds.unsubscribed(&topic, PROMPTLY).await.as_deref(), Some("TOPIC_FORBIDDEN"));
 
-    let comment =
-        CreateCommentRequest {
-            subject: subject.into(), text: "メンバーだけに見えるよ".into(), ..Default::default()
-        };
-    let _: CreateCommentResponse =
-        ctx.app.call("tokuly.engagement.v1.CommentService/CreateComment", Some(&owner), &comment).await.unwrap();
+    let like = SetReactionRequest {
+        subject: subject.into(),
+        reaction: Reaction { kind: ReactionKind::REACTION_KIND_LIKE.into(), ..Default::default() }.into(),
+        ..Default::default()
+    };
+    let _: SetReactionResponse =
+        ctx.app.call("tokuly.engagement.v1.ReactionService/SetReaction", Some(&stays), &like).await.unwrap();
     let heard = stayers.next_event_on::<EngagementEvent>(&topic, PROMPTLY).await.and_then(|event| event.event);
-    assert!(matches!(heard, Some(EngagementPush::CommentAdded(_))), "{heard:?}");
+    assert!(matches!(heard, Some(EngagementPush::CountersChanged(_) | EngagementPush::ReactionAdded(_))), "{heard:?}");
     assert!(removeds.hears_nothing_on(&topic, Duration::from_millis(400)).await);
     assert_eq!(removeds.subscribe(&[&topic]).await, Err("TOPIC_FORBIDDEN".into()));
 }

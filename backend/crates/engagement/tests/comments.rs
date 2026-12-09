@@ -743,6 +743,37 @@ async fn turned_off_comments_stay_out_of_sight() {
 }
 
 #[tokio::test]
+async fn content_with_replies_of_its_own_takes_no_comments_and_keeps_the_old_ones_readable() {
+    let ctx = start().await;
+    let (owner, bob) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await);
+    let note = ctx.note(&owner, "n");
+    // Written before notes answered their comments with replies.
+    let earlier = ctx.comment(&bob, &note, "前のコメント").await;
+    ctx.notes.update(note.id, |subject| subject.own_replies = true);
+
+    assert_eq!(ctx.reason(SVC, "CreateComment", Some(&bob), &create(&note, "新しいの")).await, "OWN_REPLIES");
+    let reply = CreateCommentRequest { parent_id: earlier.id.clone(), text: "返信".into(), ..Default::default() };
+    assert_eq!(ctx.reason(SVC, "CreateComment", Some(&owner), &reply).await, "OWN_REPLIES");
+    let edit = UpdateCommentRequest { comment_id: earlier.id.clone(), text: "書きなおし".into(), ..Default::default() };
+    assert_eq!(ctx.reason(SVC, "UpdateComment", Some(&bob), &edit).await, "OWN_REPLIES");
+
+    // What was written stays readable for everyone, read-only.
+    for viewer in [None, Some(&bob), Some(&owner)] {
+        let listed = ctx.comments(viewer, &note).await;
+        assert_eq!(ids(&listed.comments), [earlier.id.as_str()]);
+        assert!(!listed.comments_enabled);
+        assert_eq!(listed.total_count, 1);
+    }
+    // Reactions do not depend on it, and the author can still take the comment away.
+    ctx.react(&bob, note.subject_ref(), like()).await;
+    let _: DeleteCommentResponse = ctx
+        .call(SVC, "DeleteComment", Some(&bob), &DeleteCommentRequest { comment_id: earlier.id.clone(), ..Default::default() })
+        .await
+        .unwrap();
+    assert_eq!(ctx.engagement_of(None, &note).await.comment_count, 0);
+}
+
+#[tokio::test]
 async fn commenting_is_rate_limited() {
     let ctx = start_with(EngagementConfig { comments_per_minute: 2, ..test_config() }).await;
     let (owner, bob) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await);

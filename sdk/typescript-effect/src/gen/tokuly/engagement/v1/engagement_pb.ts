@@ -3254,7 +3254,9 @@ export const CommentService: GenService<{
    * included (with their status); nobody else's are.
    *
    * While the subject does not accept comments the list is empty for
-   * everyone but its owner and `comments_enabled` is false.
+   * everyone but its owner and `comments_enabled` is false. Content that is
+   * answered in its own way (see CreateComment) lists the comments written
+   * before, read-only: `comments_enabled` is false.
    *
    * Public. Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT, INVALID_CURSOR.
    *
@@ -3298,6 +3300,11 @@ export const CommentService: GenService<{
    * Writes a comment or a reply. The comment needs text, a stamp or an
    * image; a stamp and an image cannot be combined. Comments cannot be
    * written on comments (`SUBJECT_TYPE_COMMENT`): reply with `parent_id`.
+   * Nor on content that is answered in its own way, where a comment thread
+   * would sit beside the conversation unread: notes (reply with a note),
+   * communities, community threads and replies (post a reply), and live
+   * streams until they end (the live chat); those answer OWN_REPLIES, also
+   * for a reply to a comment written there before.
    *
    * The result may come back with status HELD: the subject owner reviews
    * comments, or the text tripped one of their filters. Such a comment is
@@ -3305,7 +3312,9 @@ export const CommentService: GenService<{
    *
    * Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT, COMMENT_NOT_FOUND (the
    * parent), COMMENT_NOT_PUBLISHED (failed precondition: the parent is held
-   * or hidden), COMMENTS_DISABLED (failed precondition), COMMENT_EMPTY,
+   * or hidden), COMMENTS_DISABLED (failed precondition), OWN_REPLIES (failed
+   * precondition: the subject is answered with its own replies or chat),
+   * COMMENT_EMPTY,
    * COMMENT_TOO_LONG, TOO_MANY_MENTIONS, ATTACHMENT_CONFLICT,
    * TIMESTAMP_INVALID, STAMP_NOT_USABLE (the stamp domain's), ASSET_NOT_FOUND,
    * ASSET_NOT_READY, ASSET_FAILED, ASSET_WRONG_PURPOSE, ASSET_NOT_IMAGE (the
@@ -3328,8 +3337,9 @@ export const CommentService: GenService<{
    *
    * Errors: COMMENT_NOT_FOUND, NOT_COMMENT_AUTHOR (permission denied),
    * COMMENTS_DISABLED (failed precondition: the subject does not accept
-   * comments right now), COMMENT_EMPTY, COMMENT_TOO_LONG, TOO_MANY_MENTIONS,
-   * RATE_LIMITED.
+   * comments right now), OWN_REPLIES (failed precondition: the subject is
+   * answered with its own replies or chat; what was written before stays as
+   * it is), COMMENT_EMPTY, COMMENT_TOO_LONG, TOO_MANY_MENTIONS, RATE_LIMITED.
    *
    * @generated from rpc tokuly.engagement.v1.CommentService.UpdateComment
    */

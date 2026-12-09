@@ -343,6 +343,7 @@ impl AskSubjects {
                 .map(|image| image.url)
                 .filter(|url| !url.is_empty() && facts.published()),
             interactions_enabled: decision.interactions,
+            own_replies: false,
         }))
     }
 
@@ -367,6 +368,7 @@ impl AskSubjects {
             path: prompt_path(id),
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 
@@ -404,6 +406,7 @@ impl AskSubjects {
             path: prompt_path(row.prompt_id),
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

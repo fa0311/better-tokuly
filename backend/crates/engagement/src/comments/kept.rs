@@ -274,6 +274,7 @@ impl Engagement {
             path: comment_path(&subject.path, comment_id),
             image_url: None,
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

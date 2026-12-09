@@ -35,6 +35,12 @@ export interface CommentThreadProps {
    * the page's own scrolling.
    */
   layout?: "page" | "sheet";
+  /**
+   * What the thread says when it takes no comments, instead of "comments are
+   * off": a page whose content is answered its own way and keeps the
+   * comments written before readable (a note's earlier comments).
+   */
+  closedNotice?: string;
 }
 
 /**
@@ -50,6 +56,7 @@ export function CommentThread({
   onLeave,
   onChanged,
   layout = "page",
+  closedNotice,
 }: CommentThreadProps) {
   const { t, i18n } = useTranslation("mobile");
   const signedIn = useMe() !== null;
@@ -102,7 +109,7 @@ export function CommentThread({
         testID="comments-off"
         className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft"
       >
-        {t("comments.off")}
+        {closedNotice ?? t("comments.off")}
       </Text>
     ) : signedIn ? (
       <Composer

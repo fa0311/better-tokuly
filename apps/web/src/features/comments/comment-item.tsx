@@ -276,7 +276,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   });
 
   const actions: MenuAction[] = [];
-  if (viewer?.canEdit)
+  if (viewer?.canEdit && thread.open)
     actions.push({ label: t("actions.edit"), icon: <Pencil />, onSelect: () => setEditing(true) });
   if (viewer?.canModerate && !isReply && published) {
     actions.push(
@@ -482,7 +482,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                   </span>
                 )
               )}
-              {published && viewer && (
+              {published && viewer && thread.open && (
                 <button
                   type="button"
                   className="h-8 rounded-full px-3 text-xs font-black text-ink-soft hover:bg-surface-2"

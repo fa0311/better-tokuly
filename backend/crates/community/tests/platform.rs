@@ -60,7 +60,7 @@ async fn subjects_resolve_for_those_who_may_see_them() {
         (found.title.as_str(), found.path.as_str()),
         (public.name.as_str(), format!("/c/{}", public.handle).as_str())
     );
-    assert!(found.interactions_enabled);
+    assert!(found.interactions_enabled && found.own_replies);
     assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY, &restricted.id, Some(outsider.id)).await.is_ok());
     assert_eq!(
         subjects.resolve(SUBJECT_TYPE_COMMUNITY, &hidden.id, Some(outsider.id)).await.unwrap_err().reason,
@@ -75,7 +75,8 @@ async fn subjects_resolve_for_those_who_may_see_them() {
     let as_member = subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.short_id, Some(owner.id)).await.unwrap();
     assert_eq!((as_member.id, as_member.owner_id), (id_of(&thread.id), author.id));
     assert_eq!((as_member.title.as_str(), as_member.path.as_str()), ("部内のお知らせ", thread.path.as_str()));
-    assert!(as_member.interactions_enabled);
+    // Reactions, yes; comments, no: a thread is answered with replies.
+    assert!(as_member.interactions_enabled && as_member.own_replies);
     for viewer in [Some(outsider.id), None] {
         assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, viewer).await.is_err());
         assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id, viewer).await.is_err());
@@ -132,7 +133,8 @@ async fn subjects_resolve_for_those_who_may_see_them() {
         (as_event.owner_id, as_event.title.as_str(), as_event.path.as_str()),
         (owner.id, "オフ会", event.path.as_str())
     );
-    assert!(as_event.interactions_enabled);
+    // An event has no replies of its own: its comments are its conversation.
+    assert!(as_event.interactions_enabled && !as_event.own_replies);
     let cancel = CancelEventRequest { event_id: event.id.clone(), ..Default::default() };
     let _: CancelEventResponse = ctx.call("CommunityEventService", "CancelEvent", Some(&owner), &cancel).await.unwrap();
     assert!(

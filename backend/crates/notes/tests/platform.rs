@@ -43,6 +43,8 @@ async fn notes_and_stories_resolve_as_subjects_for_those_who_may_see_them() {
     assert_eq!(info.title, "見て見て! これすごい");
     assert_eq!(info.path, format!("/notes/{}", public.id));
     assert!(info.image_url.is_some() && info.interactions_enabled);
+    // Reactions, yes; comments, no: a note's comments are its replies.
+    assert!(info.own_replies);
 
     let for_friends = ctx.post_visible_to(&alice, "friends only", Visibility::VISIBILITY_FRIENDS).await;
     assert!(subjects.resolve(note_type, &for_friends.id, Some(friend.id)).await.is_ok());

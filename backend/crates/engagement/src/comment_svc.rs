@@ -56,8 +56,9 @@ impl CommentService for Engagement {
             let subject = self.requested_subject(request.subject.as_option(), viewer).await?;
             let page = page_of(request.page.as_option(), THREAD_PAGE, THREAD_PAGE_MAX);
             let viewer_can_moderate = viewer.is_some_and(|viewer| subject.is_owned_by(viewer));
-            let comments_enabled = subject.info.interactions_enabled;
-            if !comments_enabled && !viewer_can_moderate {
+            // Content with replies of its own lists the comments it has, read-only.
+            let comments_enabled = subject.info.interactions_enabled && !subject.info.own_replies;
+            if !subject.info.interactions_enabled && !viewer_can_moderate {
                 // Comments are turned off: what was written stays out of sight.
                 page.decode::<serde_json::Value>()?;
                 return ok(ListCommentsResponse { comments_enabled, ..Default::default() });

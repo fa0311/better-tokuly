@@ -226,6 +226,7 @@ export default {
     noReplies: "まだ返信がないよ",
     noRepliesBody: "最初のひとことをどうぞ!",
     remoteReplies: "ほかのサーバーからの返信が{{count}}件あるよ。お知らせから元の投稿を見られるよ",
+    earlierComments: "ノートへのコメントは返信になったよ。前に書かれたコメントは、ここで読めるよ",
     noQuotes: "まだ引用されてないよ",
     noQuotesBody: "このノートについて語ってみる?",
     replyPlaceholder: "@{{handle}}さんに返信…",

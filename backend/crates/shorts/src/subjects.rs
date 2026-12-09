@@ -60,6 +60,7 @@ impl SubjectResolver for ShortSubjects {
             // has one switch for comments and reactions alike, so a short
             // with comments off takes no likes either.
             interactions_enabled: watchable && short.comments_enabled && short.is_published(),
+            own_replies: false,
         }))
     }
 

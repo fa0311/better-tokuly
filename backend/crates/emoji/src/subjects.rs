@@ -60,6 +60,7 @@ impl SubjectResolver for EmojiSubjects {
             image_url: Some(emoji.image().url).filter(|url| !url.is_empty()),
             // An emoji can be reported, not liked or commented on.
             interactions_enabled: false,
+            own_replies: false,
         }))
     }
 }

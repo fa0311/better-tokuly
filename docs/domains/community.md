@@ -89,9 +89,10 @@ Per-member levels: ALL = everything; MENTIONS = mentions and announcements (plus
 NONE = nothing of that. Three kinds go out whatever the level, because they are about the member: `community.membership`,
 `community.moderation`, `community.event_update`.
 
-Comments and reactions on threads, replies and events (engagement) are for those who could write there: members not
-timed out, of a role the channel's posting policy admits, so a comment is no way around "members only", a ban, a
-timeout or a moderators-only channel. The flag covers comments and reactions together; the channel's word filter and
+Threads, replies and communities take reactions but no comments (`own_replies`: a thread is answered with replies);
+events take both. Reactions on threads and replies, and comments and reactions on events (engagement), are for those
+who could write there: members not timed out, of a role the channel's posting policy admits, so they are no way around
+"members only", a ban, a timeout or a moderators-only channel. The flag covers comments and reactions together; the channel's word filter and
 slow mode cannot reach text engagement stores.
 
 ## For other domains
