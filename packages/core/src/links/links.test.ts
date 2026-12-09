@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findLinks } from ".";
+import { APP_PATHS, appHasScreen, appUrl, findLinks } from ".";
 import shared from "./cases.json";
 
 interface Case {
@@ -86,5 +86,26 @@ describe("findLinks", () => {
     const [link] = findLinks(text);
     expect(link).toEqual({ start: 3, end: 21, url: "https://x.example/" });
     expect(text.slice(link!.start, link!.end)).toBe(link!.url);
+  });
+});
+
+describe("the pages the app has screens for", () => {
+  it("are told by the first segment of the path, never by a word that only starts like one", () => {
+    expect(appHasScreen("/chat/abc")).toBe(true);
+    expect(appHasScreen("/chat")).toBe(true);
+    expect(appHasScreen("/u/haru?tab=notes")).toBe(true);
+    expect(appHasScreen("/chatter")).toBe(false);
+    expect(appHasScreen("/login")).toBe(false);
+    expect(appHasScreen("/api/tokuly.chat.v1.MessageService/SendMessage")).toBe(false);
+    expect(appHasScreen("/")).toBe(false);
+  });
+
+  it("are listed once each, sorted: the list is compared with the app's link targets", () => {
+    expect([...APP_PATHS]).toEqual([...new Set(APP_PATHS)].sort());
+  });
+
+  it("have an address of the app's own, for the hand-over from a web page", () => {
+    expect(appUrl("/chat/abc?m=1")).toBe("tokuly://chat/abc?m=1");
+    expect(appUrl("/")).toBe("tokuly://");
   });
 });
