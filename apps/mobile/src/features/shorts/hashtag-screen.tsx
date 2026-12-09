@@ -5,8 +5,8 @@ import { shortKeys } from "@tokuly/core/shorts";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
-import { errorMessage } from "#/lib/errors";
+import { loadMore } from "#/components/load-more";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { discoveryClient, useHashtag, useShortList } from "./data";
 import { ShortGrid, watch } from "./grid";
 
@@ -18,12 +18,21 @@ export function HashtagScreen({ tag }: { tag: string }) {
   const list = useShortList(context);
   const items = list.data?.pages.flatMap((page) => page.entries.map((entry) => entry.short)) ?? [];
   if (list.isPending) return <Spinner />;
+  if (list.isError && items.length === 0)
+    return (
+      <LoadFailed
+        testID="hashtag-failed"
+        error={list.error}
+        namespace="shorts"
+        retry={() => void list.refetch()}
+      />
+    );
   return (
     <View className="flex-1 bg-bg" testID={`hashtag-${tag}`}>
       <ShortGrid
         shorts={items}
         onPress={(short) => watch(context, short)}
-        onEnd={() => list.hasNextPage && void list.fetchNextPage()}
+        onEnd={() => loadMore(list)}
         header={
           <View className="gap-1 px-4 py-4">
             <Text className="text-2xl font-black text-ink">#{tag}</Text>
@@ -57,7 +66,14 @@ export function TrendingTagsScreen() {
   });
   if (query.isPending) return <Spinner />;
   if (query.isError)
-    return <ErrorNote>{errorMessage(query.error, { namespace: "shorts" })}</ErrorNote>;
+    return (
+      <LoadFailed
+        testID="shorts-tags-failed"
+        error={query.error}
+        namespace="shorts"
+        retry={() => void query.refetch()}
+      />
+    );
   return (
     <FlatList
       testID="shorts-tags"

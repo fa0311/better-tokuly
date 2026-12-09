@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { type shorts, shorts as shortsApi, toMillis, video } from "@tokuly/api";
+import { Code, isApiError, type shorts, shorts as shortsApi, toMillis, video } from "@tokuly/api";
 import { formatCount, imageUrl } from "@tokuly/core/video";
 import { router, Stack } from "expo-router";
 import { Plus } from "lucide-react-native";
@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
 import { listQuery } from "#/features/shorts/data";
@@ -72,6 +72,18 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
   });
 
   if (page.isPending) return <Spinner />;
+  // Offline or a server error is not "no such channel": it says so and can be tried again.
+  if (page.error && !page.data && !(isApiError(page.error) && page.error.code === Code.NotFound))
+    return (
+      <View className="flex-1 bg-bg">
+        <LoadFailed
+          testID="channel-failed"
+          error={page.error}
+          namespace="video"
+          retry={() => void page.refetch()}
+        />
+      </View>
+    );
   if (!channel || !summary)
     return (
       <View className="flex-1 bg-bg" testID="channel-not-found">
@@ -203,6 +215,13 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
         ListEmptyComponent={
           active?.isPending ? (
             <Spinner />
+          ) : active?.isError ? (
+            <LoadFailed
+              testID="channel-tab-failed"
+              error={active.error}
+              namespace={tab === "shorts" ? "shorts" : "video"}
+              retry={() => void active.refetch()}
+            />
           ) : tab === "videos" ? (
             <EmptyState emoji="📼" title={t("channel.noVideos")} />
           ) : tab === "shorts" ? (
