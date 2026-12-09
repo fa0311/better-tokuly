@@ -998,6 +998,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListRecentStamps", Read, SignedIn),
         ("ClearRecentStamps", Write, SignedIn),
         ("SaveStamp", Write, SignedIn),
+        // Deprecated for MediaService.CutOutSubject; answers the same, keeps nothing.
+        ("CutOutSubject", Write, SignedIn),
         ("CreatePersonalStamp", Write, SignedIn),
         ("ListPersonalStamps", Read, SignedIn),
         ("UpdatePersonalStamp", Write, SignedIn),

@@ -627,9 +627,23 @@ mod tests {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tokuly.example.toml");
         let current = std::fs::read_to_string(path).unwrap_or_default();
         let generated = settings::file::example(&registry().unwrap());
+        // The first line that differs, so the log says what changed even where the build is CI's.
+        let differs = current
+            .lines()
+            .zip(generated.lines())
+            .enumerate()
+            .find(|(_, (have, want))| have != want)
+            .map(|(at, (have, want))| format!("line {}: the file has {have:?}, the settings give {want:?}", at + 1))
+            .unwrap_or_else(|| {
+                format!(
+                    "the file has {} lines, the settings give {}",
+                    current.lines().count(),
+                    generated.lines().count()
+                )
+            });
         assert!(
             current == generated,
-            "tokuly.example.toml is out of date: run `cargo run --manifest-path backend/Cargo.toml -p tokuly-server -- config example > tokuly.example.toml.new && mv tokuly.example.toml.new tokuly.example.toml` from the repository root"
+            "tokuly.example.toml is out of date ({differs}): run `cargo run --manifest-path backend/Cargo.toml -p tokuly-server -- config example > tokuly.example.toml.new && mv tokuly.example.toml.new tokuly.example.toml` from the repository root"
         );
     }
 

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "generator": "sdk/ir/generate.py",
-  "descriptorSha256": "356e6c029e16f9b05a83bc92f445348891639973ecee7212fead400d361939a7",
+  "descriptorSha256": "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d",
   "summary": {
     "fileCount": 29,
-    "messageCount": 3013,
+    "messageCount": 3011,
     "enumCount": 245,
     "serviceCount": 123,
-    "rpcCount": 1157,
+    "rpcCount": 1156,
     "nonUnaryRpcCount": 4
   },
   "files": {
@@ -75,7 +75,7 @@
         "tokuly/common/v1/common.proto",
         "tokuly/common/v1/options.proto"
       ],
-      "messageCount": 28,
+      "messageCount": 26,
       "serviceCount": 1
     },
     "tokuly/chat/v1/chat.proto": {
@@ -15523,44 +15523,6 @@
       "oneofs": [
         "event"
       ],
-      "nestedTypes": [],
-      "nestedEnums": [],
-      "mapEntry": false
-    },
-    "tokuly.media.v1.CutOutSubjectRequest": {
-      "name": "CutOutSubjectRequest",
-      "fullName": "tokuly.media.v1.CutOutSubjectRequest",
-      "file": "tokuly/media/v1/media.proto",
-      "fields": [
-        {
-          "name": "image",
-          "jsonName": "image",
-          "number": 1,
-          "cardinality": "optional",
-          "kind": "bytes",
-          "proto3Optional": false
-        }
-      ],
-      "oneofs": [],
-      "nestedTypes": [],
-      "nestedEnums": [],
-      "mapEntry": false
-    },
-    "tokuly.media.v1.CutOutSubjectResponse": {
-      "name": "CutOutSubjectResponse",
-      "fullName": "tokuly.media.v1.CutOutSubjectResponse",
-      "file": "tokuly/media/v1/media.proto",
-      "fields": [
-        {
-          "name": "mask",
-          "jsonName": "mask",
-          "number": 1,
-          "cardinality": "optional",
-          "kind": "bytes",
-          "proto3Optional": false
-        }
-      ],
-      "oneofs": [],
       "nestedTypes": [],
       "nestedEnums": [],
       "mapEntry": false
@@ -114387,18 +114349,6 @@
           "requestType": "tokuly.media.v1.GetLinkPreviewRequest",
           "responseType": "tokuly.media.v1.GetLinkPreviewResponse",
           "deprecated": false
-        },
-        {
-          "name": "CutOutSubject",
-          "camelName": "cutOutSubject",
-          "fullName": "tokuly.media.v1.MediaService/CutOutSubject",
-          "path": "/tokuly.media.v1.MediaService/CutOutSubject",
-          "kind": "unary",
-          "clientStreaming": false,
-          "serverStreaming": false,
-          "requestType": "tokuly.media.v1.CutOutSubjectRequest",
-          "responseType": "tokuly.media.v1.CutOutSubjectResponse",
-          "deprecated": false
         }
       ]
     },
@@ -126978,7 +126928,7 @@
           "serverStreaming": false,
           "requestType": "tokuly.stamp.v1.CutOutSubjectRequest",
           "responseType": "tokuly.stamp.v1.CutOutSubjectResponse",
-          "deprecated": true
+          "deprecated": false
         },
         {
           "name": "CreatePersonalStamp",
@@ -136364,21 +136314,6 @@
       "version": "v1"
     },
     {
-      "name": "CutOutSubject",
-      "camelName": "cutOutSubject",
-      "fullName": "tokuly.media.v1.MediaService/CutOutSubject",
-      "path": "/tokuly.media.v1.MediaService/CutOutSubject",
-      "kind": "unary",
-      "clientStreaming": false,
-      "serverStreaming": false,
-      "requestType": "tokuly.media.v1.CutOutSubjectRequest",
-      "responseType": "tokuly.media.v1.CutOutSubjectResponse",
-      "deprecated": false,
-      "service": "tokuly.media.v1.MediaService",
-      "domain": "media",
-      "version": "v1"
-    },
-    {
       "name": "DeleteAsset",
       "camelName": "deleteAsset",
       "fullName": "tokuly.media.v1.MediaService/DeleteAsset",
@@ -142943,7 +142878,7 @@
       "serverStreaming": false,
       "requestType": "tokuly.stamp.v1.CutOutSubjectRequest",
       "responseType": "tokuly.stamp.v1.CutOutSubjectResponse",
-      "deprecated": true,
+      "deprecated": false,
       "service": "tokuly.stamp.v1.StampLibraryService",
       "domain": "stamp",
       "version": "v1"
