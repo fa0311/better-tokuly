@@ -11,10 +11,11 @@ import {
 } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import { Check, Plus } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Page, Spinner } from "#/components/page";
@@ -43,11 +44,8 @@ export function ChannelsScreen() {
   const signedIn = Boolean(useMe()?.user);
   const [tab, setTab] = useState<ChannelTab>("featured");
   const [typed, setTyped] = useState("");
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(typed.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [typed]);
+  // The request follows the typing a moment later.
+  const [query] = useDebounce(typed.trim(), 300);
   const list = useInfiniteQuery(channelQueries.list(channelClient, tab, query));
   const rows = list.data?.pages.flatMap((page) => page.channels) ?? [];
   const tabs: ChannelTab[] = signedIn ? ["featured", "followed", "managed"] : ["featured"];

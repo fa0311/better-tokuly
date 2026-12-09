@@ -423,31 +423,24 @@ function Members({
       return false;
     }
   };
-  const setRole = (member: chat.Member, role: chat.MemberRole, done: string) =>
+  const setRole = (userId: string, role: chat.MemberRole, done: string) =>
     run(
-      () =>
-        conversationClient().setMemberRole({
-          conversationId: conversation.id,
-          userId: member.user!.id,
-          role,
-        }),
+      () => conversationClient().setMemberRole({ conversationId: conversation.id, userId, role }),
       done,
     );
-  const remove = (member: chat.Member) =>
+  const remove = (userId: string) =>
     run(
       () =>
         putAnswer(queryClient, conversation.id, () =>
-          conversationClient().removeMember({
-            conversationId: conversation.id,
-            userId: member.user!.id,
-          }),
+          conversationClient().removeMember({ conversationId: conversation.id, userId }),
         ),
       t("toast.memberRemoved"),
     );
   const add = async (users: common.UserSummary[]) => {
     const checked = v.safeParse(groupMembersRule<common.UserSummary>(room), users);
     if (!checked.success) {
-      toast.error(reasonText(checked.issues[0].message, { namespace: "chat" }) ?? "");
+      const reason = reasonText(checked.issues[0].message, { namespace: "chat" });
+      if (reason) toast.error(reason);
       return;
     }
     setBusy(true);
@@ -483,13 +476,13 @@ function Members({
               key: "remove-admin",
               label: t("members.removeAdmin"),
               icon: <ShieldOff size={20} color={colors.ink} />,
-              onPress: () => void setRole(member, chat.MemberRole.MEMBER, t("toast.roleChanged")),
+              onPress: () => void setRole(user.id, chat.MemberRole.MEMBER, t("toast.roleChanged")),
             }
           : {
               key: "make-admin",
               label: t("members.makeAdmin"),
               icon: <Shield size={20} color={colors.ink} />,
-              onPress: () => void setRole(member, chat.MemberRole.ADMIN, t("toast.roleChanged")),
+              onPress: () => void setRole(user.id, chat.MemberRole.ADMIN, t("toast.roleChanged")),
             },
         {
           key: "hand-over",
@@ -500,7 +493,7 @@ function Members({
               title: t("members.handOverTitle", { name }),
               description: t("members.handOverLead"),
               confirmLabel: t("members.handOver"),
-              onConfirm: () => void setRole(member, chat.MemberRole.OWNER, t("toast.handedOver")),
+              onConfirm: () => void setRole(user.id, chat.MemberRole.OWNER, t("toast.handedOver")),
             }),
         },
       );
@@ -519,7 +512,7 @@ function Members({
             description: t("members.removeLead"),
             confirmLabel: t("members.remove"),
             danger: true,
-            onConfirm: () => void remove(member),
+            onConfirm: () => void remove(user.id),
           }),
       });
     return entries;

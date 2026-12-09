@@ -1,9 +1,10 @@
 import { community, toMillis } from "@tokuly/api";
 import { isMember, isSiteModerator } from "@tokuly/core/community";
 import { Search } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Text, TextInput, View } from "react-native";
+import { useDebounce } from "use-debounce";
 import { UserRow } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
@@ -38,12 +39,9 @@ export function MembersScreen({ handle }: { handle: string }) {
   const roles = useMe()?.roles;
   const allowed = isMember(c ?? undefined) || isSiteModerator(roles);
   const [typed, setTyped] = useState("");
-  const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("everyone");
-  useEffect(() => {
-    const timer = setTimeout(() => setSearch(typed.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [typed]);
+  // The request follows the typing a moment later.
+  const [search] = useDebounce(typed.trim(), 300);
   const list = useMembers(allowed ? (c?.id ?? "") : "", search, FILTERS[filter]);
   const members = itemsOf(list.data);
 

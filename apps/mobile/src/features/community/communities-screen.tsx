@@ -2,9 +2,10 @@ import { community } from "@tokuly/api";
 import { CATEGORIES, inviteCodeOf } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { Plus, Search } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
@@ -175,22 +176,13 @@ function Shelf({
   );
 }
 
-/** `value` once it stopped changing for `delayMs`: a search is not sent on every keystroke. */
-function useSettled<T>(value: T, delayMs: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return settled;
-}
-
 function Find() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(community.CommunityCategory.UNSPECIFIED);
-  const searched = useSettled(query.trim(), 300);
+  // A search is not sent on every keystroke.
+  const [searched] = useDebounce(query.trim(), 300);
   const browsing = searched === "" && category === community.CommunityCategory.UNSPECIFIED;
   const directory = useDirectory({
     category,

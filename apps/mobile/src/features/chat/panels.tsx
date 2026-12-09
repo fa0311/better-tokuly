@@ -4,9 +4,10 @@ import { chat, type media, toMillis } from "@tokuly/api";
 import { chatKeys } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { FileText, Mic, PinOff } from "lucide-react-native";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { useDebounce } from "use-debounce";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
@@ -75,11 +76,8 @@ export function ChatSearchScreen({ conversationId }: { conversationId: string })
   const myId = useMe()?.user?.id ?? "";
   const open = useOpenInChat(conversationId);
   const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [query]);
+  // The request follows the typing a moment later.
+  const [debounced] = useDebounce(query.trim(), 300);
   const results = useInfiniteQuery({
     queryKey: chatKeys.search(conversationId, debounced),
     queryFn: ({ pageParam, signal }) =>

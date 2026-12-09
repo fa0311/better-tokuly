@@ -11,9 +11,10 @@ import {
 } from "@tokuly/core/places";
 import { router } from "expo-router";
 import { FileUp, MapPin, Plus } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
@@ -272,12 +273,8 @@ function PlaceSearch() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const [text, setText] = useState("");
-  const [query, setQuery] = useState("");
-  // The search follows the typing with a short delay.
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(text.trim()), 350);
-    return () => clearTimeout(timer);
-  }, [text]);
+  // The request follows the typing a moment later.
+  const [query] = useDebounce(text.trim(), 350);
   const search = usePlaceSearch(query);
   const results = search.data?.results ?? [];
   return (
