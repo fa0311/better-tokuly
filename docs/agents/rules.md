@@ -32,6 +32,8 @@ guards) are in its file under [`environments/`](environments).
   serving, queues, editors, protocols), look for an open-source library or tool that already does it, and use
   it when its licence, upkeep and size fit (`backend/deny.toml` and the licence checks decide). Say in the pull
   request what was looked at and why it was taken or not; code of our own is the answer only when nothing fits.
+  The same holds for code that exists: a hand-written piece that a well-kept library does better is replaced
+  by it when someone works there.
 - The SDKs in `sdk/` are brought up to date only when the owner asks for it: a change to `proto/` leaves `sdk/`
   alone, generated files included ([`sdk/README.md`](../../sdk/README.md)).
 - An owner decision is written into the file that owns its topic (the table above), as the rule and its
