@@ -1,3 +1,5 @@
+import { APP_PATHS } from "@tokuly/core/links";
+
 /**
  * Android App Links: a phone opens this instance's links (an invite) in the
  * app instead of the browser once the instance says which app may. That is
@@ -27,6 +29,37 @@ export function assetLinks(env: Record<string, string | undefined>): unknown[] |
       },
     },
   ];
+}
+
+/**
+ * iOS Universal Links: the same for iPhones. `/.well-known/apple-app-site-association` names the
+ * app (its Apple app ID: the builder's team and the bundle ID) and the pages it opens: the ones
+ * the app has screens of its own for (`@tokuly/core/links`' `APP_PATHS`), each as the page
+ * itself and everything under it. From the deployment's environment:
+ *
+ *   TOKULY_IOS_APP_ID    app IDs, comma-separated (ABCDE12345.app.tokuly.mobile)
+ *
+ * `null` (and the page 404s) until one is set.
+ */
+export function appleAppSiteAssociation(env: Record<string, string | undefined>): unknown | null {
+  const appIDs = (env.TOKULY_IOS_APP_ID ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => /^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/.test(id));
+  if (appIDs.length === 0) return null;
+  return {
+    applinks: {
+      details: [
+        {
+          appIDs,
+          components: APP_PATHS.flatMap((segment) => [
+            { "/": `/${segment}` },
+            { "/": `/${segment}/*` },
+          ]),
+        },
+      ],
+    },
+  };
 }
 
 /** Where this instance's app is in the stores, by platform: `null` where none is set. */
