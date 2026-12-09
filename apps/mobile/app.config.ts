@@ -220,6 +220,36 @@ export default ({ config }: ConfigContext): ExpoConfig =>
             isAndroidForegroundServiceEnabled: true,
           },
         ],
+        // Tokuly in the system's share sheet: pictures, a video, a file, a link or text shared
+        // from another app open the share chooser (`src/features/share`). On iOS that is a share
+        // extension, which hands the content over through an app group (the default one,
+        // `group.<bundle ID>`: the builder's provisioning must allow it).
+        [
+          "expo-sharing",
+          {
+            ios: {
+              enabled: true,
+              activationRule: {
+                supportsText: true,
+                supportsWebUrlWithMaxCount: 1,
+                supportsImageWithMaxCount: 10,
+                supportsMovieWithMaxCount: 1,
+                supportsFileWithMaxCount: 4,
+              },
+            },
+            android: {
+              enabled: true,
+              singleShareMimeTypes: [
+                "text/plain",
+                "image/*",
+                "video/*",
+                "audio/*",
+                "application/*",
+              ],
+              multipleShareMimeTypes: ["image/*", "video/*"],
+            },
+          },
+        ],
         ["expo-build-properties", { android: { usesCleartextTraffic: plainHttpBuild } }],
       ],
       experiments: { reactCompiler: true },

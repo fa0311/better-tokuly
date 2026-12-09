@@ -31,6 +31,8 @@ import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
+import { currentAccount } from "#/features/session/account";
+import { useHanded } from "#/features/share/shared";
 import { useStamp } from "#/features/stamps/data";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
@@ -198,6 +200,23 @@ function Composer({
       : undefined,
   );
   const photos = usePhotoUploads(MAX_PHOTOS, photosOfDraft(draft));
+  // What the share chooser handed to a new note: its text to go on from, its pictures going up.
+  // (A note takes pictures only: a video or a file shared is left out here.)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the composer opens.
+  useEffect(() => {
+    if (draft || replyTo || quote) return;
+    const handed = useHanded.getState().take("note");
+    const account = currentAccount();
+    if (!handed || !account) return;
+    if (handed.text) {
+      setText(handed.text);
+      setCaret(handed.text.length);
+    }
+    photos.add(
+      account,
+      handed.files.filter((file) => file.kind === "image"),
+    );
+  }, []);
   // A draft keeps only its stamp's ID: the picture is looked up until another is picked.
   // One that can no longer be used (its pack taken out, the stamp deleted) is left out.
   const [stamp, setStamp] = useState<common.StampRef>();

@@ -17,6 +17,11 @@ describe("a link that opens the app from outside", () => {
     );
   });
 
+  it("opens the share chooser for what the system's share sheet hands over", () => {
+    expect(incomingRoute("tokuly://expo-sharing", ORIGIN)).toBe("/share");
+    expect(incomingRoute("tokuly://expo-sharing?x=1", ORIGIN)).toBe("/share");
+  });
+
   it("opens the app's start for an address of another site, or with no server chosen", () => {
     expect(incomingRoute("https://elsewhere.example/chat/abc", ORIGIN)).toBe("/");
     expect(incomingRoute("https://tokuly.example/chat/abc", "")).toBe("/");

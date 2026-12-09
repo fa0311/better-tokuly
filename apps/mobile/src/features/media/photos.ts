@@ -95,6 +95,19 @@ export function usePhotoUploads(max: number, initial: PendingPhoto[] = []) {
     },
   });
 
+  /** Adds pictures that are already chosen (shared from another app), for `account`. */
+  const add = (account: Account, picked: { uri: string; name: string; contentType: string }[]) => {
+    if (closed.current) return;
+    const added = picked
+      .slice(0, Math.max(0, max - photos.length))
+      .map((one) => ({ picked: one, key: `photo-${Date.now()}-${counter++}` }));
+    setPhotos((current) => [
+      ...current,
+      ...added.map(({ picked, key }) => ({ key, uri: picked.uri, progress: 0 })),
+    ]);
+    for (const { picked, key } of added) void upload(account, key, picked);
+  };
+
   const remove = (key: string) => {
     aborts.current.get(key)?.abort();
     setPhotos((current) => current.filter((photo) => photo.key !== key));
@@ -105,6 +118,7 @@ export function usePhotoUploads(max: number, initial: PendingPhoto[] = []) {
 
   return {
     photos,
+    add,
     clear,
     full: photos.length >= max,
     /** Opens the add-media sheet; `node` must be rendered. */

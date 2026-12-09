@@ -1,0 +1,112 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { chat, create } from "@tokuly/api";
+import { router } from "expo-router";
+import { useIncomingShare } from "expo-sharing";
+import ShareBackground from "../background";
+import { ShareScreen } from "../share-screen";
+import { useHanded } from "../shared";
+
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
+  usePathname: () => "/",
+}));
+jest.mock("#/features/session/store", () => ({
+  useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
+}));
+jest.mock("../keep", () => ({
+  keepShared: async (shared: { text: string; files: { uri: string }[] }) => ({
+    ...shared,
+    files: shared.files.map((file) => ({ ...file, uri: `kept:${file.uri}` })),
+  }),
+}));
+jest.mock("#/features/chat/conversation-row", () => ({ ConversationAvatar: () => null }));
+const mockConversations = [
+  create(chat.ConversationSchema, { id: "c1", kind: chat.ConversationKind.GROUP, name: "部活" }),
+];
+jest.mock("#/features/chat/data", () => ({
+  useConversationList: () => ({
+    isPending: false,
+    data: { pages: [{ conversations: mockConversations }] },
+  }),
+}));
+
+const clearSharedPayloads = jest.fn();
+function incoming(payloads: object[]) {
+  const answer = {
+    sharedPayloads: payloads,
+    resolvedSharedPayloads: payloads,
+    clearSharedPayloads,
+    isResolving: false,
+    error: null,
+    refreshSharePayloads: jest.fn(),
+  };
+  (useIncomingShare as jest.Mock).mockReturnValue(answer);
+}
+const text = { value: "見て！", shareType: "text", contentType: "text" };
+const picture = {
+  value: "content://a.png",
+  shareType: "file",
+  contentUri: "file:///cache/a.png",
+  contentType: "file",
+  contentMimeType: "image/png",
+  originalName: "a.png",
+  contentSize: 10,
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  useHanded.getState().clear();
+});
+
+describe("the share chooser", () => {
+  it("hands what was shared to the chat's composer, and lets the system's copy go", async () => {
+    incoming([text, picture]);
+    await render(<ShareScreen />);
+    await fireEvent.press(await screen.findByTestId("share-chat-部活"));
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "c1" } }),
+    );
+    expect(clearSharedPayloads).toHaveBeenCalled();
+    // Another chat's composer gets nothing; this one gets it once, with the kept copies.
+    expect(useHanded.getState().take("chat:c2")).toBeNull();
+    const handed = useHanded.getState().take("chat:c1");
+    expect(handed?.text).toBe("見て！");
+    expect(handed?.files.map((file) => file.uri)).toEqual(["kept:file:///cache/a.png"]);
+  });
+
+  it("offers a story only for a picture or a video", async () => {
+    incoming([text]);
+    await render(<ShareScreen />);
+    await screen.findByTestId("share-note");
+    expect(screen.queryByTestId("share-story")).toBeNull();
+    await fireEvent.press(screen.getByTestId("share-note"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(useHanded.getState().take("note")?.text).toBe("見て！");
+  });
+
+  it("sends nothing anywhere when it is cancelled", async () => {
+    incoming([text, picture]);
+    await render(<ShareScreen />);
+    await fireEvent.press(await screen.findByTestId("share-cancel"));
+    expect(clearSharedPayloads).toHaveBeenCalled();
+    expect(router.back).toHaveBeenCalled();
+    expect(useHanded.getState().take("note")).toBeNull();
+  });
+
+  it("says so when nothing usable was shared", async () => {
+    incoming([]);
+    await render(<ShareScreen />);
+    expect(await screen.findByText("シェアするものがないよ")).toBeTruthy();
+  });
+});
+
+describe("a share that arrives", () => {
+  it("opens the chooser, and nothing opens without one", async () => {
+    incoming([]);
+    const view = await render(<ShareBackground />);
+    expect(router.push).not.toHaveBeenCalled();
+    incoming([text]);
+    await view.rerender(<ShareBackground />);
+    expect(router.push).toHaveBeenCalledWith("/share");
+  });
+});

@@ -38,6 +38,20 @@ jest.mock("@livekit/react-native-webrtc", () => ({
   mediaDevices: { getUserMedia: jest.fn() },
 }));
 
+// The system's share sheet: nothing was shared with the app unless a test says so.
+jest.mock("expo-sharing", () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => undefined),
+  useIncomingShare: jest.fn(() => ({
+    sharedPayloads: [],
+    resolvedSharedPayloads: [],
+    clearSharedPayloads: jest.fn(),
+    isResolving: false,
+    error: null,
+    refreshSharePayloads: jest.fn(),
+  })),
+}));
+
 // The phone's network state: online, and nothing changes unless a test says so.
 jest.mock("expo-network", () => ({
   addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
