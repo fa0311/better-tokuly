@@ -89,7 +89,7 @@ catalog:
   # --- maps ---
   maplibre-gl: 6.19.0
   "@protomaps/basemaps": 5.7.2
-  "@maplibre/maplibre-gl-style-spec": 26.9.0
+  "@maplibre/maplibre-gl-style-spec": 27.0.0
   h3-js: 4.5.0
 
   # --- media ---
