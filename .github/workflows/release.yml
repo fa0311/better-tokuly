@@ -309,6 +309,7 @@ jobs:
           cp -r infra/caddy infra/livekit infra/mediamtx infra/clickhouse infra/prometheus infra/grafana infra/alertmanager infra/blackbox "dist/$kit/infra/"
           tar -C dist -czf "dist/$kit.tar.gz" "$kit" && rm -r "dist/$kit"
           # The apps, under names without spaces (Tauri names its bundles after "Tokuly Studio").
+          mkdir -p apps # none was built: the Release still carries the server
           find apps -type f \( -name '*.apk' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
             -o -name '*.exe' -o -name '*.dmg' \) | while read -r file; do
             name=$(basename "$file"); cp "$file" "dist/${name// /-}"
