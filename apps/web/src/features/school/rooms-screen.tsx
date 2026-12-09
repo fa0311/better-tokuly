@@ -16,13 +16,13 @@ import {
 } from "@tokuly/core/school";
 import { Globe, Lock, Plus, Users } from "lucide-react";
 import { useState } from "react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { roomClient, toastError } from "./api";
@@ -124,7 +124,7 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
             <span className="flex items-center gap-1.5 text-sm font-bold text-ink-soft">
               <Avatar user={room.host} size="xs" />
               <span className="truncate">
-                <EmojiText text={room.host?.displayName ?? ""} />
+                <UserName user={room.host} link={false} />
               </span>
               <AudienceIcon
                 className="size-3.5 shrink-0"

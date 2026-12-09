@@ -1,9 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, LogOut } from "lucide-react";
 import { useState } from "react";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { SETTINGS_NAMESPACES, SETTINGS_SECTIONS, type SettingsSection } from "#/seams/settings";
@@ -15,21 +15,20 @@ export function IdentityCard() {
   const me = useMe();
   if (!me?.user) return null;
   return (
-    <Link
-      to="/u/$handle"
-      params={{ handle: me.user.handle }}
+    <UserLink
+      user={me.user}
       className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
     >
       <Avatar user={me.user} size="lg" outlined />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-black">
-          <EmojiText text={me.user.displayName} />
+          <UserName user={me.user} link={false} />
         </span>
         <span className="block truncate text-sm font-bold text-ink-soft">@{me.user.handle}</span>
         <span className="mt-0.5 block text-xs font-bold text-brand">{t("home.viewProfile")}</span>
       </span>
       <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-    </Link>
+    </UserLink>
   );
 }
 

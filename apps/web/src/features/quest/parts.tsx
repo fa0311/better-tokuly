@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import type { common, quest } from "@tokuly/api";
+import type { quest } from "@tokuly/api";
 import {
   isHiddenSecret,
   type RarityKey,
@@ -10,10 +10,8 @@ import {
 } from "@tokuly/core/quest";
 import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
-import { Avatar } from "#/components/ui/avatar";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized } from "./api";
@@ -283,59 +281,6 @@ export function TitlePill({ title, className }: { title: string; className?: str
     >
       <span className="truncate">{title}</span>
     </span>
-  );
-}
-
-/** A person as a row that opens their quest page: avatar, name, something on the right. */
-export function PersonRow({
-  user,
-  subtitle,
-  trailing,
-  leading,
-  highlighted,
-  label,
-}: {
-  user: common.UserSummary | undefined;
-  subtitle?: ReactNode;
-  trailing?: ReactNode;
-  leading?: ReactNode;
-  highlighted?: boolean;
-  /** The link's name for screen readers. */
-  label?: string;
-}) {
-  if (!user) return null;
-  const body = (
-    <>
-      {leading}
-      <Avatar user={user} size="md" />
-      <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate font-bold">
-          <EmojiText text={user.displayName} />
-        </span>
-        {subtitle && (
-          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs font-bold text-ink-faint">
-            {subtitle}
-          </span>
-        )}
-      </span>
-      {trailing}
-    </>
-  );
-  const classes = cn(
-    "flex w-full items-center gap-3 rounded-2xl px-3 py-2.5",
-    highlighted ? "bg-brand-soft" : "transition-colors hover:bg-surface-2",
-  );
-  return user.deleted ? (
-    <div className={classes}>{body}</div>
-  ) : (
-    <Link
-      to="/quest/u/$handle"
-      params={{ handle: user.handle }}
-      className={classes}
-      aria-label={label}
-    >
-      {body}
-    </Link>
   );
 }
 

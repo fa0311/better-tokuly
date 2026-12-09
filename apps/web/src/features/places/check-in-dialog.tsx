@@ -5,6 +5,7 @@ import { checkInWhere, nearbyPlaces, placeEmoji } from "@tokuly/core/places";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -210,7 +211,7 @@ export function CheckInDialog({
                       )}
                     </span>
                     <span className="w-full truncate text-center text-[11px] font-bold">
-                      {friend.nickname || user.displayName}
+                      {friend.nickname || <UserName user={user} link={false} />}
                     </span>
                   </button>
                 );

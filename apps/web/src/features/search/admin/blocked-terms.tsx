@@ -3,6 +3,7 @@ import { searchKeys } from "@tokuly/core/search";
 import { Ban, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
@@ -126,7 +127,7 @@ export function BlockedTerms() {
                         <>
                           <Avatar user={entry.addedBy} size="xs" />
                           <span className="truncate">
-                            {entry.addedBy.displayName || entry.addedBy.handle}
+                            <UserName user={entry.addedBy} link={false} />
                           </span>
                           <span aria-hidden>·</span>
                         </>

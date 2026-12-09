@@ -8,11 +8,11 @@ import {
   tintOf,
 } from "@tokuly/core/plans";
 import { Pin, Repeat, Users } from "lucide-react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { nameOf } from "../api";
 import { formatDay } from "../dates";
 import { localized } from "./model";
 
@@ -109,7 +109,7 @@ export function AnniversaryCard({ anniversary }: { anniversary: plans.Anniversar
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-black">
-          {t("anniv.with", { name: nameOf(anniversary.partner) })}
+          {t("anniv.with", { name: nameOf({ user: anniversary.partner }) })}
         </span>
         <span className="block truncate text-sm font-bold opacity-80">
           {anniversaryTitle(i18n, anniversary)}

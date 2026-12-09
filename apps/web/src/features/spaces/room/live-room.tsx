@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, spaces } from "@tokuly/api";
-import { answerSpace, isModerator, nameOf, onStage, patchSpace } from "@tokuly/core/spaces";
+import { answerSpace, isModerator, onStage, patchSpace } from "@tokuly/core/spaces";
 import {
   Ban,
   ChevronDown,
@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -36,7 +37,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { spaceClient, useParticipants, useSpacesConfig } from "../api";
 import { DevicesDialog } from "../devices-dialog";
-import { AudienceLabel, LiveBadge, PersonName, TagList } from "../parts";
+import { AudienceLabel, LiveBadge, TagList } from "../parts";
 import {
   enterSpace,
   expectEnd,
@@ -339,7 +340,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
                     >
                       <Avatar user={entry.user} size="sm" outlined />
                       <span className="min-w-0 flex-1 truncate text-sm font-bold">
-                        <PersonName user={entry.user} />
+                        <UserName user={entry.user} link={false} />
                       </span>
                       <Button
                         size="sm"
@@ -352,7 +353,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
                                 spaceId,
                                 userId: entry.user?.id ?? "",
                               }),
-                            done: t("toast.onStage", { name: nameOf(entry.user) }),
+                            done: t("toast.onStage", { name: nameOf({ user: entry.user }) }),
                           })
                         }
                       >

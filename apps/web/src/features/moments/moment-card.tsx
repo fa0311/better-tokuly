@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type moments, toMillis } from "@tokuly/api";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
@@ -28,7 +29,7 @@ export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTak
         <Avatar user={author} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-black">
-            <EmojiText text={author?.displayName ?? ""} />
+            <UserName user={author} link={false} />
           </p>
           <p className="text-[11px] font-bold text-ink-soft">
             {compactAge(toMillis(moment.postedAt))}

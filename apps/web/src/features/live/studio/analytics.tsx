@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorReason, type live, toMillis } from "@tokuly/api";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
-import { EmojiText } from "#/features/emoji";
 import { accountTimeZone } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient, liveKeys } from "../api";
@@ -151,7 +151,7 @@ export function StreamAnalyticsScreen({ streamId }: { streamId: string }) {
                     <span className="w-5 text-center font-black text-ink-faint">{index + 1}</span>
                     <Avatar user={supporter.user} size="sm" />
                     <span className="min-w-0 flex-1 truncate font-bold">
-                      <EmojiText text={supporter.user?.displayName ?? t("supporters.gone")} />
+                      <UserName user={supporter.user} link={false} />
                     </span>
                     <Coins amount={supporter.coins} size="sm" />
                   </li>

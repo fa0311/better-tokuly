@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -33,7 +34,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { keys, nameOf, planClient } from "../api";
+import { keys, planClient } from "../api";
 import { SectionTitle } from "../parts";
 
 type Kind = ChecklistKindKey;
@@ -200,11 +201,15 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
                   {claimer ? (
                     <span
                       className="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-2 py-1 pr-2.5 pl-1 text-xs font-black"
-                      title={nameOf(claimer)}
+                      title={nameOf({ user: claimer })}
                     >
                       <Avatar user={claimer} size="xs" />
                       <span className="max-w-20 truncate">
-                        {item.claimedByUserId === myId ? t("checklist.mine") : nameOf(claimer)}
+                        {item.claimedByUserId === myId ? (
+                          t("checklist.mine")
+                        ) : (
+                          <UserName user={claimer} link={false} />
+                        )}
                       </span>
                     </span>
                   ) : (

@@ -4,6 +4,7 @@ import { uniqueById, walletKeys } from "@tokuly/core/wallet";
 import { BadgeCheck, Ban, Check, Copy, WalletCards } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -99,7 +100,7 @@ export function PayoutQueue({
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-sm font-black">
                           <span className="truncate">
-                            {payout.user ? payout.user.displayName : t("staff.deletedUser")}
+                            <UserName user={payout.user} link={false} />
                           </span>
                           {payout.userSuspended && (
                             <span className="shrink-0 rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] font-bold text-danger">

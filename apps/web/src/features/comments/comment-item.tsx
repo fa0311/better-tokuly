@@ -5,7 +5,6 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { common, create, engagement, toMillis } from "@tokuly/api";
 import { COMMENT_INPUT_MAX, commentTextRule } from "@tokuly/core/engagement/rules";
 import { sameAuthor } from "@tokuly/core/identity";
@@ -27,7 +26,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -628,14 +627,9 @@ function CommentText({ comment }: { comment: Comment }) {
         {tokens.map((token, index) => {
           if (token.kind === "mention") {
             return (
-              <Link
-                key={index}
-                to="/u/$handle"
-                params={{ handle: token.handle }}
-                className="font-bold text-brand hover:underline"
-              >
+              <UserLink key={index} user={token} className="font-bold text-brand hover:underline">
                 {token.text}
-              </Link>
+              </UserLink>
             );
           }
           if (token.kind === "link") {

@@ -1,20 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
 import { canInvite, rsvpKey } from "@tokuly/core/plans";
 import { Crown, MoreHorizontal, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
-import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { answerPlan, nameOf, planClient } from "../api";
+import { answerPlan, planClient } from "../api";
 import { FriendPicker } from "../friend-picker";
 import { SectionTitle } from "../parts";
 
@@ -154,17 +153,16 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                     key={participant.user?.id}
                     className="flex items-center gap-3 rounded-2xl px-1 py-1.5"
                   >
-                    <Link
-                      to="/u/$handle"
-                      params={{ handle: participant.user?.handle ?? "" }}
+                    <UserLink
+                      user={{ handle: participant.user?.handle ?? "" }}
                       className="shrink-0"
                     >
                       <Avatar user={participant.user} size="sm" />
-                    </Link>
+                    </UserLink>
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5">
                         <span className="truncate font-bold">
-                          <EmojiText text={nameOf(participant.user)} />
+                          <UserName user={participant.user} link={false} />
                         </span>
                         {participant.role === plans.PlanRole.HOST && (
                           <Chip className="h-5 shrink-0 bg-sun px-2 text-[11px] text-[#17122b]">
@@ -195,7 +193,9 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={t("people.manage", { name: nameOf(participant.user) })}
+                            aria-label={t("people.manage", {
+                              name: nameOf({ user: participant.user }),
+                            })}
                           >
                             <MoreHorizontal className="size-5" />
                           </Button>
@@ -227,8 +227,8 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         onOpenChange={(open) => !open && setConfirming(undefined)}
         title={
           confirming?.kind === "handOver"
-            ? t("people.handOverTitle", { name: nameOf(confirming.participant.user) })
-            : t("people.removeTitle", { name: nameOf(confirming?.participant.user) })
+            ? t("people.handOverTitle", { name: nameOf({ user: confirming.participant.user }) })
+            : t("people.removeTitle", { name: nameOf({ user: confirming?.participant.user }) })
         }
         description={
           confirming?.kind === "handOver" ? t("people.handOverBody") : t("people.removeBody")

@@ -2,12 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { spaces, toMillis } from "@tokuly/api";
 import { Bell, Headphones } from "lucide-react";
 import type { ReactNode } from "react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { AudienceLabel, Faces, LiveBadge, PersonName, TagList } from "./parts";
+import { AudienceLabel, Faces, LiveBadge, TagList } from "./parts";
 import { formatWhen } from "./when";
 
 /** A room in a list: what it is about, who is talking, how many listen. Leads to the room. */
@@ -74,7 +75,7 @@ export function SpaceCard({
       <div className="mt-3 flex items-center gap-2">
         <Avatar user={space.host} size="sm" outlined />
         <span className="min-w-0 flex-1 truncate text-sm font-bold">
-          <PersonName user={space.host} />
+          <UserName user={space.host} link={false} />
         </span>
         <Faces users={others.slice(0, 3)} more={Math.max(0, others.length - 3)} size="xs" />
       </div>

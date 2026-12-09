@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -20,7 +21,6 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
-import { EmojiText } from "#/features/emoji";
 import {
   ContentActions,
   MoreAction,
@@ -339,9 +339,8 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 {data!.regulars.map((regular) =>
                   regular.user ? (
                     <li key={regular.user.id}>
-                      <Link
-                        to="/u/$handle"
-                        params={{ handle: regular.user.handle }}
+                      <UserLink
+                        user={regular.user}
                         className="flex items-center gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-surface-2"
                       >
                         <span className="w-6 text-center font-black tabular-nums">
@@ -349,12 +348,12 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                         </span>
                         <Avatar user={regular.user} size="sm" />
                         <span className="min-w-0 flex-1 truncate font-bold">
-                          <EmojiText text={regular.user.displayName} />
+                          <UserName user={regular.user} link={false} />
                         </span>
                         <span className="shrink-0 text-sm text-ink-soft">
                           {t("row.visits", { count: regular.visitCount })}
                         </span>
-                      </Link>
+                      </UserLink>
                     </li>
                   ) : null,
                 )}
@@ -466,16 +465,12 @@ function FriendsHere({ place }: { place: geo.Place }) {
       <ul className="mt-3 flex flex-wrap gap-3">
         {users.map((user) => (
           <li key={user.id}>
-            <Link
-              to="/u/$handle"
-              params={{ handle: user.handle }}
-              className="flex w-16 flex-col items-center gap-1"
-            >
+            <UserLink user={user} className="flex w-16 flex-col items-center gap-1">
               <Avatar user={user} size="lg" outlined />
               <span className="w-full truncate text-center text-[11px] font-black">
-                <EmojiText text={user.displayName} />
+                <UserName user={user} link={false} />
               </span>
-            </Link>
+            </UserLink>
           </li>
         ))}
       </ul>

@@ -3,13 +3,13 @@ import { type common, quest, toDate } from "@tokuly/api";
 import { isHiddenSecret, questKeys } from "@tokuly/core/quest";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { TextArea, TextField } from "#/components/ui/field";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { useStaffAccess } from "#/features/admin";
-import { EmojiText } from "#/features/emoji";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -128,7 +128,7 @@ function AdminTools() {
           <p className="mt-3 flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2">
             <Avatar user={player} size="sm" />
             <span className="min-w-0 flex-1 truncate font-bold">
-              <EmojiText text={player.displayName} />{" "}
+              <UserName user={player} link={false} />{" "}
               <span className="text-ink-soft">@{player.handle}</span>
             </span>
           </p>

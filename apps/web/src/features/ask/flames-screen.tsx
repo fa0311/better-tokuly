@@ -5,6 +5,7 @@ import { askKeys } from "@tokuly/core/ask";
 import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -122,7 +123,7 @@ export function FlamesScreen() {
                     </span>
                     <Avatar user={entry.user} size="sm" />
                     <span className="min-w-0 flex-1 truncate font-bold">
-                      {isMe ? t("flames.you") : entry.user?.displayName}
+                      {isMe ? t("flames.you") : <UserName user={entry.user} link={false} />}
                     </span>
                     <span className="font-black tabular-nums">🔥{entry.count}</span>
                   </li>

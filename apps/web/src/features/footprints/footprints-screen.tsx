@@ -12,6 +12,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { Gift } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -353,9 +354,9 @@ function FriendFootprints({ userId }: { userId: string }) {
           <div className="order-1 flex flex-col gap-5 lg:order-2">
             <section className="sticker flex items-center gap-4 rounded-card bg-surface p-5">
               {user && (
-                <Link to="/u/$handle" params={{ handle: user.handle }} aria-label={name}>
+                <UserLink user={user} aria-label={name}>
                   <Avatar user={user} size="lg" outlined />
-                </Link>
+                </UserLink>
               )}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-lg font-black">

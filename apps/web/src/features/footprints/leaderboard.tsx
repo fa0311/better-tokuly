@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { geo } from "@tokuly/api";
 import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -128,7 +128,7 @@ function Row({ entry, self }: { entry: geo.LeaderboardEntry; self: boolean }) {
       <Avatar user={user} size="md" />
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate font-bold">
-          <EmojiText text={user.displayName} />
+          <UserName user={user} link={false} />
           {self && (
             <span className="ml-1.5 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-black text-on-brand">
               {t("leaderboard.you")}

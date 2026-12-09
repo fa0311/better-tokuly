@@ -4,6 +4,7 @@ import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -13,7 +14,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useBans, useSpaceInvites } from "../api";
 import { FriendPicker } from "../friend-picker";
-import { PersonRow } from "./people";
 
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
 
@@ -174,20 +174,20 @@ export function InvitesDialog({
         ) : (
           <ul className="flex flex-col">
             {invited.map((entry) => (
-              <PersonRow
-                key={entry.user?.id}
-                user={entry.user}
-                trailing={
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={revoke.isPending}
-                    onClick={() => entry.user && revoke.mutate(entry.user.id)}
-                  >
-                    {t("invites.revoke")}
-                  </Button>
-                }
-              />
+              <li key={entry.user?.id}>
+                <UserRow user={entry.user} className="rounded-2xl px-2 py-2">
+                  {
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={revoke.isPending}
+                      onClick={() => entry.user && revoke.mutate(entry.user.id)}
+                    >
+                      {t("invites.revoke")}
+                    </Button>
+                  }
+                </UserRow>
+              </li>
             ))}
             <LoadMore query={invites} />
           </ul>
@@ -229,20 +229,20 @@ export function BansDialog({
       ) : (
         <ul className="flex flex-col">
           {banned.map((ban) => (
-            <PersonRow
-              key={ban.user?.id}
-              user={ban.user}
-              trailing={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={unban.isPending}
-                  onClick={() => ban.user && unban.mutate(ban.user.id)}
-                >
-                  {t("bans.unban")}
-                </Button>
-              }
-            />
+            <li key={ban.user?.id}>
+              <UserRow user={ban.user} className="rounded-2xl px-2 py-2">
+                {
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={unban.isPending}
+                    onClick={() => ban.user && unban.mutate(ban.user.id)}
+                  >
+                    {t("bans.unban")}
+                  </Button>
+                }
+              </UserRow>
+            </li>
           ))}
           <LoadMore query={bans} />
         </ul>

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -171,16 +172,15 @@ export function DetailScreen({ name }: { name: string }) {
         <Fact label={t("detail.author")}>
           {data.author && !data.author.deleted ? (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Link
-                to="/u/$handle"
-                params={{ handle: data.author.handle }}
+              <UserLink
+                user={data.author}
                 className="inline-flex min-w-0 items-center gap-2 font-bold"
               >
                 <Avatar user={data.author} size="xs" />
                 <span className="truncate">
-                  <EmojiText text={data.author.displayName} />
+                  <UserName user={data.author} link={false} />
                 </span>
-              </Link>
+              </UserLink>
               <Link
                 to="/emoji"
                 search={{ author: data.author.id }}

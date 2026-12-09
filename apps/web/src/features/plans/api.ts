@@ -15,7 +15,6 @@ export {
   answerFreeStatus,
   answerPlan,
   answerPoll,
-  nameOf,
   patchFreeStatuses,
   planKeys as keys,
   rememberPlan,

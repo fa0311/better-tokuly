@@ -6,6 +6,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { Check, HeartCrack, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -17,7 +18,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { anniversaryClient, keys, nameOf, useAnniversaries } from "../api";
+import { anniversaryClient, keys, useAnniversaries } from "../api";
 import { formatDay, todayYmd } from "../dates";
 import { ChoiceChips, SectionTitle } from "../parts";
 import { localized } from "./model";
@@ -130,7 +131,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
     onError,
   });
 
-  const name = nameOf(anniversary.partner);
+  const name = nameOf({ user: anniversary.partner });
   const titleText = title ?? anniversary.title;
   const startText = startDate ?? anniversary.startDate;
 

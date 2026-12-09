@@ -3,8 +3,8 @@ import { ask, toMillis } from "@tokuly/api";
 import { hasEngagement, questionSubject } from "@tokuly/core/ask";
 import { Heart, ImageDown, MessageCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { EmojiText } from "#/features/emoji";
 import { compactCount, LikeAction } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
@@ -149,7 +149,7 @@ function GuestSender({ question }: { question: ask.Question }) {
         <>
           <Avatar user={question.asker} size="xs" />
           <span className="truncate text-ink">
-            <EmojiText text={question.asker.displayName} />
+            <UserName user={question.asker} link={false} />
           </span>
         </>
       ) : (

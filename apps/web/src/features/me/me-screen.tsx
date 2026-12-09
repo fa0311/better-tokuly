@@ -1,10 +1,10 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, LogOut, Pencil, Search, UserRound } from "lucide-react";
 import { HubSections } from "#/components/hub";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Page } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { openQuickSearch } from "#/features/search";
 import { useTranslation } from "#/lib/use-translation";
 import { HUB_CARDS } from "#/seams/hub-cards";
@@ -28,15 +28,14 @@ export function MeScreen() {
 
   return (
     <Page title={t("title")}>
-      <Link
-        to="/u/$handle"
-        params={{ handle: me.user.handle }}
+      <UserLink
+        user={me.user}
         className="pressable sticker flex items-center gap-4 rounded-card bg-surface p-4"
       >
         <Avatar user={me.user} size="lg" outlined />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xl font-black">
-            <EmojiText text={me.user.displayName} />
+            <UserName user={me.user} link={false} />
           </span>
           <span className="block truncate font-bold text-ink-soft">@{me.user.handle}</span>
           <span className="mt-1 inline-flex items-center gap-1 text-sm font-bold text-brand">
@@ -45,7 +44,7 @@ export function MeScreen() {
           </span>
         </span>
         <ChevronRight className="size-6 shrink-0 text-ink-faint" />
-      </Link>
+      </UserLink>
 
       <Link
         to="/settings/profile"

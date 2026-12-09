@@ -1,28 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
 import { inDaysText } from "@tokuly/core/plans";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
-import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import {
-  anniversaryClient,
-  keys,
-  nameOf,
-  useAnniversaries,
-  useBirthdays,
-  useCountdowns,
-} from "../api";
+import { anniversaryClient, keys, useAnniversaries, useBirthdays, useCountdowns } from "../api";
 import { todayYmd } from "../dates";
 import { FriendPicker } from "../friend-picker";
 import { ChoiceChips, SectionTitle } from "../parts";
@@ -146,15 +138,14 @@ function Birthdays() {
           <ul>
             {birthdays.data.map((birthday) => (
               <li key={birthday.user?.id}>
-                <Link
-                  to="/u/$handle"
-                  params={{ handle: birthday.user?.handle ?? "" }}
+                <UserLink
+                  user={{ handle: birthday.user?.handle ?? "" }}
                   className="flex items-center gap-3 rounded-2xl px-3 py-2.5 hover:bg-surface-2"
                 >
                   <Avatar user={birthday.user} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold">
-                      <EmojiText text={nameOf(birthday.user)} />
+                      <UserName user={birthday.user} link={false} />
                     </span>
                     <span className="block text-sm text-ink-soft">
                       🎂 {dayText(birthday.month, birthday.day)}
@@ -172,7 +163,7 @@ function Birthdays() {
                       : inDaysText(i18n, birthday.daysLeft)}
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-ink-faint" />
-                </Link>
+                </UserLink>
               </li>
             ))}
           </ul>
@@ -229,7 +220,9 @@ function StartCounterDialog({
       void queryClient.invalidateQueries({ queryKey: keys.calendars });
       onOpenChange(false);
       toast.success(
-        kind === "couple" ? t("anniv.invited", { name: nameOf(friend) }) : t("anniv.started"),
+        kind === "couple"
+          ? t("anniv.invited", { name: nameOf({ user: friend }) })
+          : t("anniv.started"),
       );
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
@@ -274,7 +267,7 @@ function StartCounterDialog({
               </span>
             )}
             <span className="min-w-0 flex-1 truncate font-bold">
-              {friend ? nameOf(friend) : t("anniv.pickFriend")}
+              {friend ? <UserName user={friend} link={false} /> : t("anniv.pickFriend")}
             </span>
             <ChevronRight className="size-4 text-ink-faint" />
           </button>

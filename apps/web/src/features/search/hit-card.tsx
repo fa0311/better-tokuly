@@ -2,7 +2,7 @@ import { search } from "@tokuly/api";
 import { extraFlag, extraNumber, extraText, type HitExtra, hitExtra } from "@tokuly/core/search";
 import { EyeOff, ListVideo, MessageCircle, Reply, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { BotMark, VerifiedMark } from "#/components/identity";
+import { BotMark, UserName, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
@@ -175,9 +175,11 @@ function NoteFace({ hit, extra }: FaceProps) {
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Meta>
-          <span className="truncate font-bold text-ink">
-            {author?.displayName || extraText(extra, "author_name") || author?.handle}
-          </span>
+          {author ? (
+            <UserName user={author} link={false} className="font-bold text-ink" />
+          ) : (
+            <span className="truncate font-bold text-ink">{extraText(extra, "author_name")}</span>
+          )}
           <Dot />
           <span>{ageLabel(hit.createdAt)}</span>
           {typeof extra.reply_to_id === "string" && extra.reply_to_id && (
@@ -310,7 +312,7 @@ function PackFace({ hit, extra }: FaceProps) {
         </span>
         <Meta>
           {!official && hit.owner && !hit.owner.deleted && (
-            <span className="truncate">{hit.owner.displayName || hit.owner.handle}</span>
+            <UserName user={hit.owner} link={false} />
           )}
           {!official && hit.owner && !hit.owner.deleted && stamps !== undefined && <Dot />}
           {stamps !== undefined && <span>{t("hit.stampCount", { count: stamps })}</span>}
@@ -589,7 +591,7 @@ function SpaceFace({ hit, extra }: FaceProps) {
           <Title hit={hit} className="truncate" />
         </span>
         <Meta>
-          {host && <span className="truncate">{host.displayName || host.handle}</span>}
+          {host && <UserName user={host} link={false} />}
           {host && hit.createdAt && <Dot />}
           <span>{ageLabel(hit.createdAt)}</span>
         </Meta>

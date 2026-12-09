@@ -168,7 +168,7 @@ export default {
     emptyTitle: "まだコメントはないよ",
     emptyBody: "再生をすすめると、そのときのチャットがここに流れます。",
   },
-  supporters: { title: "トップサポーター", gone: "退会したユーザー" },
+  supporters: { title: "トップサポーター" },
   raid: {
     title: "レイド",
     action: "レイドする",

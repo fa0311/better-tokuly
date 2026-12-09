@@ -1,6 +1,7 @@
 import type { common } from "@tokuly/api";
 import { Check, Search } from "lucide-react";
 import { useState } from "react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -9,7 +10,6 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriends } from "./api";
-import { PersonName } from "./parts";
 
 export interface FriendPickerProps {
   open: boolean;
@@ -125,7 +125,7 @@ export function FriendPicker({
                     <Avatar user={user} outlined />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-bold">
-                        <PersonName user={user} />
+                        <UserName user={user} link={false} />
                       </span>
                       <span className="block truncate text-sm text-ink-soft">@{user.handle}</span>
                     </span>

@@ -322,6 +322,7 @@ function Followers() {
             <li key={follower.id} className="flex items-center gap-3 rounded-2xl px-3 py-2">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">
+                  {/* biome-ignore lint/plugin: a remote account is no Tokuly person; it has no marks or profile here. */}
                   {follower.displayName || follower.address}
                 </span>
                 <span className="block truncate text-sm text-ink-soft">{follower.address}</span>

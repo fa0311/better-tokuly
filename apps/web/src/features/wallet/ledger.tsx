@@ -15,10 +15,10 @@ import {
   Wrench,
 } from "lucide-react";
 import { useState } from "react";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -118,7 +118,7 @@ export function LedgerRow({
             <>
               <Avatar user={entry.counterpart} size="xs" />
               <span className="truncate">
-                <EmojiText text={entry.counterpart.displayName} />
+                <UserName user={entry.counterpart} link={false} />
               </span>
             </>
           ) : (
@@ -196,16 +196,15 @@ function EntryDialog({
         )}
         {entry.counterpart && (
           <Fact label={t("entry.with")}>
-            <Link
-              to="/u/$handle"
-              params={{ handle: entry.counterpart.handle }}
+            <UserLink
+              user={entry.counterpart}
               className="inline-flex max-w-full items-center gap-2 underline decoration-2 underline-offset-2"
             >
               <Avatar user={entry.counterpart} size="xs" />
               <span className="truncate">
-                <EmojiText text={entry.counterpart.displayName} />
+                <UserName user={entry.counterpart} link={false} />
               </span>
-            </Link>
+            </UserLink>
           </Fact>
         )}
         {created && (

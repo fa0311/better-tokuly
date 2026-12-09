@@ -5,18 +5,18 @@ import { freeBadge, freeExpiry, freeWhen, hasFreeEnded, isFreeRunning } from "@t
 import { BellPlus, BellRing, CalendarPlus, MapPin, MessageCircle, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { openDirectChat } from "#/features/chat";
-import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { answerFreeStatus, freeClient, keys, nameOf, useFreeAnswers, useFreeBoard } from "../api";
+import { answerFreeStatus, freeClient, keys, useFreeAnswers, useFreeBoard } from "../api";
 import { planTimeZone } from "../dates";
 import { type PlanDraft, setPlanDraft } from "../draft";
 import { FriendPicker } from "../friend-picker";
@@ -184,7 +184,8 @@ function Answers() {
                 <Avatar user={answer.user} outlined />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-black">
-                    {nameOf(answer.user)} <span className="text-pink">{t("free.asobo")}</span>
+                    <UserName user={answer.user} link={false} />{" "}
+                    <span className="text-pink">{t("free.asobo")}</span>
                   </p>
                   <p className="truncate text-sm text-ink-soft">
                     {answer.message || compactAge(toMillis(answer.createdAt), now)}
@@ -244,7 +245,7 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
                 <PulseFace user={status.user} live={isFreeRunning(status, now)} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-black">
-                    <EmojiText text={nameOf(status.user)} />
+                    <UserName user={status.user} link={false} />
                   </span>
                   <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     <Chip
@@ -324,12 +325,12 @@ function Alerts() {
             <li key={user.id}>
               <ListRow
                 leading={<Avatar user={user} size="sm" />}
-                title={nameOf(user)}
+                title={nameOf({ user })}
                 trailing={
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t("free.alerts.remove", { name: nameOf(user) })}
+                    aria-label={t("free.alerts.remove", { name: nameOf({ user }) })}
                     onClick={() => alerts.set.mutate({ userIds: [user.id], enabled: false })}
                   >
                     <X className="size-4" />

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { shorts } from "@tokuly/api";
 import { captionParts } from "@tokuly/core/shorts";
+import { UserLink } from "#/components/identity";
 import { EmojiText } from "#/features/emoji";
 
 /**
@@ -25,9 +26,9 @@ export function Caption({
       );
     if (part.kind === "mention")
       return (
-        <Link key={key} to="/u/$handle" params={{ handle: part.handle }} className={linkClassName}>
+        <UserLink key={key} user={part} className={linkClassName}>
           {part.text}
-        </Link>
+        </UserLink>
       );
     return <EmojiText key={key} text={part.text} />;
   });

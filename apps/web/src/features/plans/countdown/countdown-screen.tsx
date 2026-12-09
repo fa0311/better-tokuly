@@ -6,16 +6,16 @@ import { profileKeys } from "@tokuly/core/profile";
 import { Pencil, Pin, PinOff, Repeat, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { anniversaryClient, keys, nameOf } from "../api";
+import { anniversaryClient, keys } from "../api";
 import { formatDay } from "../dates";
 import { SectionTitle } from "../parts";
 import { CountdownDialog } from "./countdown-dialog";
@@ -158,7 +158,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
       {!mine && (
         <p className="mt-5 flex items-center justify-center gap-2 text-sm font-bold text-ink-soft">
           <Avatar user={countdown.owner} size="xs" />
-          {t("countdown.sharedBy", { name: nameOf(countdown.owner) })}
+          {t("countdown.sharedBy", { name: nameOf({ user: countdown.owner }) })}
         </p>
       )}
 
@@ -206,7 +206,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
                         className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pr-3 pl-1"
                       >
                         <Avatar user={user} size="xs" />
-                        <EmojiText text={nameOf(user)} />
+                        <UserName user={user} link={false} />
                       </li>
                     ))}
                   </ul>

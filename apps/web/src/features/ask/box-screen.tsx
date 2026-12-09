@@ -2,12 +2,12 @@ import { Link } from "@tanstack/react-router";
 import type { ask } from "@tokuly/api";
 import { Inbox, Share2 } from "lucide-react";
 import { useState } from "react";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useAnswers, useBox, usePromptsOf } from "./api";
@@ -26,7 +26,7 @@ export function BoxHeader({ box, guest }: { box: ask.QuestionBox; guest?: boolea
       <Avatar user={owner} size="lg" outlined />
       <span className="min-w-0">
         <span className="block truncate text-xl font-black">
-          <EmojiText text={owner.displayName} />
+          <UserName user={owner} link={false} />
         </span>
         <span className="block truncate font-bold text-ink-soft">@{owner.handle}</span>
       </span>
@@ -37,9 +37,9 @@ export function BoxHeader({ box, guest }: { box: ask.QuestionBox; guest?: boolea
       {guest ? (
         <div className="flex items-center gap-3">{who}</div>
       ) : (
-        <Link to="/u/$handle" params={{ handle: owner.handle }} className="flex items-center gap-3">
+        <UserLink user={owner} className="flex items-center gap-3">
           {who}
-        </Link>
+        </UserLink>
       )}
       <p
         className="sticker relative mt-4 rounded-card bg-sun px-5 py-4 text-xl leading-snug font-black break-words text-[#17122b]"
@@ -117,13 +117,12 @@ export function BoxScreen({ handle }: { handle: string }) {
                 <div className="text-4xl">{box.open ? "🔐" : "😴"}</div>
                 <p className="font-black">{box.open ? t("box.friendsOnly") : t("box.closed")}</p>
                 {box.open && (
-                  <Link
-                    to="/u/$handle"
-                    params={{ handle: owner.handle }}
+                  <UserLink
+                    user={owner}
                     className="pressable sticker inline-flex h-10 items-center rounded-full bg-surface px-5 text-sm font-bold"
                   >
                     {t("box.addFriend")}
-                  </Link>
+                  </UserLink>
                 )}
               </div>
             )}

@@ -4,6 +4,7 @@ import { draftFromFreeStatus, freeExpiry, freeWhen } from "@tokuly/core/plans";
 import { BellRing, CalendarPlus, MapPin, MessageCircle, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -11,7 +12,6 @@ import { TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
 import { openDirectChat } from "#/features/chat";
 import { useTranslation } from "#/lib/use-translation";
-import { nameOf } from "../api";
 import { planTimeZone } from "../dates";
 import { type PlanDraft, setPlanDraft } from "../draft";
 import { useNow } from "../parts";
@@ -60,7 +60,7 @@ export function FreeFriendSheet({
       {
         onSuccess: (response) => {
           setServerDraft(response.planDraft);
-          toast.success(t("free.sent", { name: nameOf(user) }));
+          toast.success(t("free.sent", { name: nameOf({ user }) }));
         },
       },
     );
@@ -74,7 +74,7 @@ export function FreeFriendSheet({
     <Dialog
       open={Boolean(status)}
       onOpenChange={onOpenChange}
-      title={t("free.friend.title", { name: nameOf(user) })}
+      title={t("free.friend.title", { name: nameOf({ user }) })}
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-4">
@@ -148,7 +148,7 @@ export function FreeFriendSheet({
               {t("free.alerts.toggle")}
             </span>
           }
-          hint={t("free.alerts.toggleHint", { name: nameOf(user) })}
+          hint={t("free.alerts.toggleHint", { name: nameOf({ user }) })}
           checked={alertOn}
           disabled={alerts.isPending || alerts.set.isPending}
           onChange={(enabled) => alerts.set.mutate({ userIds: [user.id], enabled })}

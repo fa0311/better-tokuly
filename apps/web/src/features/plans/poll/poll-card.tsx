@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { plans, toDate } from "@tokuly/api";
 import { slotText } from "@tokuly/core/plans";
+import { nameOf } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { nameOf } from "../api";
 import { formatDay, formatTime, planTimeZone, ymd } from "../dates";
 
 export function PollStatusChip({ poll }: { poll: plans.Poll }) {
@@ -51,7 +51,7 @@ export function PollCard({ poll }: { poll: plans.Poll }) {
             answered: poll.answeredCount,
             total: poll.participantCount,
           })}
-          {!poll.mine && ` · ${nameOf(poll.creator)}`}
+          {!poll.mine && ` · ${nameOf({ user: poll.creator })}`}
         </span>
         {best && (
           <span className="mt-1 block truncate text-sm font-bold">

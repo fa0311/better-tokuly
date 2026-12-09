@@ -1,4 +1,5 @@
 import { toMillis } from "@tokuly/api";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -61,7 +62,7 @@ export function GatheringSheet({ id }: { id: string }) {
                   <Avatar user={user} size="md" outlined />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold">
-                      {me ? t("you") : user.displayName}
+                      {me ? t("you") : <UserName user={user} link={false} />}
                     </span>
                     <span className="block truncate text-xs text-ink-soft">@{user.handle}</span>
                   </span>

@@ -4,13 +4,13 @@ import { common, stamp, toDate } from "@tokuly/api";
 import { stampKeys } from "@tokuly/core/stamps";
 import { BadgeCheck, Check, Download, Pencil } from "lucide-react";
 import { useState } from "react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { CoinIcon } from "#/components/ui/coins";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
-import { EmojiText } from "#/features/emoji";
 import {
   CommentAction,
   ContentActions,
@@ -217,7 +217,7 @@ function Maker({ summary }: { summary: stamp.PackSummary }) {
     >
       <Avatar user={creator} size="xs" />
       <span className="truncate">
-        <EmojiText text={creator.displayName} />
+        <UserName user={creator} link={false} />
       </span>
     </Link>
   );

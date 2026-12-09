@@ -1,8 +1,6 @@
 import { type common, spaces } from "@tokuly/api";
-import { nameOf } from "@tokuly/core/spaces";
 import { Globe, Lock, Users } from "lucide-react";
 import { Avatar } from "#/components/ui/avatar";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -119,6 +117,3 @@ export function Faces({
 }
 
 /** A person's display name, with their custom emoji drawn. */
-export function PersonName({ user }: { user: common.UserSummary | undefined }) {
-  return <EmojiText text={nameOf(user)} />;
-}

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { type ask, common, toMillis } from "@tokuly/api";
 import {
   askKeys,
@@ -11,6 +11,7 @@ import {
 import { Flag, Lock, MoreHorizontal, ShieldBan, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -77,14 +78,13 @@ function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
       data-testid="prompt-header"
     >
       <div className="flex items-center gap-2">
-        <Link
-          to="/u/$handle"
-          params={{ handle: owner.handle }}
+        <UserLink
+          user={owner}
           className="inline-flex min-w-0 items-center gap-1.5 text-sm font-black"
         >
           <Avatar user={owner} size="xs" outlined />
           <span className="truncate">{t("prompts.by", { name: owner.displayName })}</span>
-        </Link>
+        </UserLink>
         <span className="flex-1" />
         <PromptState prompt={prompt} className="border-2 border-ink bg-surface text-ink" />
       </div>

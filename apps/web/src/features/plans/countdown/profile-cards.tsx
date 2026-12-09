@@ -9,12 +9,13 @@ import {
   tintOf,
 } from "@tokuly/core/plans";
 import { useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { nameOf, useFreeStatus } from "../api";
+import { useFreeStatus } from "../api";
 import { daysBetween, formatDay, planTimeZone, todayYmd } from "../dates";
 import { useAnswerFree } from "../free/answer";
 import { FreeFriendSheet } from "../free/friend-sheet";
@@ -176,7 +177,7 @@ function FreeCard({
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-black">
-          {isSelf ? t("free.mine.now") : t("free.profile", { name: nameOf(user) })}
+          {isSelf ? t("free.mine.now") : t("free.profile", { name: nameOf({ user }) })}
           {areaName && <span className="ml-1.5 text-sm font-bold opacity-75">📍{areaName}</span>}
         </p>
         {note && <p className="truncate text-sm font-bold">「{note}」</p>}
