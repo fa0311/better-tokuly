@@ -45,7 +45,7 @@ const secret = create(quest.BadgeSchema, { key: "secret_1", secret: true });
  * The badge service with what the caller shows; the showcases and titles it
  * was sent. `mineFails`: the caller's own badges cannot be read.
  */
-function server({ mineFails = false } = {}) {
+function server({ mineFails = false, shown = [bronze] } = {}) {
   const sent: { showcase: string[][]; title: string[] } = { showcase: [], title: [] };
   jest.mocked(api).mockReturnValue({
     service: () => ({
@@ -67,7 +67,7 @@ function server({ mineFails = false } = {}) {
         if (mineFails) throw new Error("the connection dropped");
         return create(quest.ListUserBadgesResponseSchema, {
           badges: [gold, bronze],
-          showcase: [bronze],
+          showcase: shown,
         });
       },
       getBadge: async () =>
@@ -116,6 +116,15 @@ describe("badges", () => {
     expect(screen.getByText("ゲットするまでひみつ!")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("badge-chatter_gold"));
     expect(router.push).toHaveBeenCalledWith("/quest/badges/chatter_gold");
+  });
+
+  it("puts the badges shown on the profile in a new order", async () => {
+    const sent = server({ shown: [bronze, gold] });
+    await show(<BadgesScreen />);
+    fireEvent(await screen.findByTestId("quest-showcase-chatter_gold"), "accessibilityAction", {
+      nativeEvent: { actionName: "earlier" },
+    });
+    await waitFor(() => expect(sent.showcase).toEqual([["chatter_gold", "chatter_bronze"]]));
   });
 
   it("puts an earned badge on the profile next to the ones shown, and wears its title", async () => {

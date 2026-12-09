@@ -10,12 +10,9 @@ import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { useBadgeChoices } from "./actions";
+import { SHOWCASE_SIZE, useBadgeChoices } from "./actions";
 import { useBadge, useLocalized, useUserBadges } from "./data";
 import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
-
-/** How many badges a showcase holds. */
-const SHOWCASE_SIZE = 5;
 
 /**
  * `/quest/badges/<key>`: one badge — how it is earned, how rare it is, how

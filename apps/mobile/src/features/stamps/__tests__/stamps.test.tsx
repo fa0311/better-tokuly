@@ -8,6 +8,7 @@ import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { LibraryScreen } from "../library-screen";
 import { PackScreen } from "../pack-screen";
 import { StampPicker } from "../picker";
 import { StoreScreen } from "../store-screen";
@@ -64,6 +65,16 @@ function server({ switchOnInstall = false } = {}) {
       listStorePacks: async (request: { tag: string }) => {
         calls.push(`tag ${request.tag}`);
         return { packs: [freePack(false).summary!] };
+      },
+      listInstalledPacks: async () => ({
+        packs: [
+          create(stamp.PackSummarySchema, { id: "p1", name: "ねこスタンプ" }),
+          create(stamp.PackSummarySchema, { id: "p2", name: "いぬスタンプ" }),
+        ],
+      }),
+      reorderInstalledPacks: async (request: { packIds: string[] }) => {
+        calls.push(`order ${request.packIds.join(",")}`);
+        return {};
       },
       installPack: async () => {
         calls.push("install");
@@ -123,6 +134,20 @@ describe("StoreScreen", () => {
     await waitFor(() => expect(calls).toContain("search neko"));
     await show(<StoreScreen tag="cat" />);
     await waitFor(() => expect(calls).toContain("tag cat"));
+  });
+});
+
+describe("LibraryScreen", () => {
+  it("puts the picker's packs in a new order", async () => {
+    const calls = server();
+    await show(<LibraryScreen />);
+    await screen.findByText("いぬスタンプ");
+    fireEvent(screen.getByTestId("stamp-library-packs-p1"), "accessibilityAction", {
+      nativeEvent: { actionName: "later" },
+    });
+    await waitFor(() => expect(calls).toContain("order p2,p1"));
+    const names = screen.getAllByText(/スタンプ$/).map((node) => node.props.children);
+    expect(names).toEqual(["いぬスタンプ", "ねこスタンプ"]);
   });
 });
 

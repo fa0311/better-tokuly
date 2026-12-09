@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { findEmoji } from "@tokuly/core/emoji";
+import { emojiKeys, findEmoji } from "@tokuly/core/emoji";
 import { router } from "expo-router";
 import { X } from "lucide-react-native";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { EmptyState, Row, Section, Spinner } from "#/components/page";
+import { Sortable } from "#/components/sortable";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
@@ -65,32 +66,49 @@ function Deck() {
       toast.error(errorMessage(error, { namespace: NS }));
     }
   };
+  // Held and dragged, the deck takes its new order at once; a refusal reads it again.
+  const reorder = async (next: typeof items) => {
+    const previous = deck.data;
+    if (previous) queryClient.setQueryData(emojiKeys.deck, { ...previous, items: next });
+    try {
+      await saveDeck(
+        queryClient,
+        next.map((item) => item.emoji),
+      );
+    } catch (error) {
+      void queryClient.invalidateQueries({ queryKey: emojiKeys.deck });
+      toast.error(errorMessage(error, { namespace: NS }));
+    }
+  };
   return (
-    <ScrollView contentContainerClassName="gap-4 px-4 pb-12">
+    <ScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-12">
       <Text className="text-sm text-ink-soft">{t("deck.lead")}</Text>
       {deck.isPending ? (
         <Spinner />
       ) : items.length === 0 ? (
         <EmptyState emoji="📌" title={t("deck.empty")} body={tm("emoji.deckEmptyBody")} />
       ) : (
-        <View className="flex-row flex-wrap gap-2" testID="emoji-deck">
-          {items.map((item) => {
+        <Sortable
+          testID="emoji-deck"
+          items={items}
+          getKey={(item) => item.emoji}
+          columns={5}
+          onReorder={(next) => void reorder(next)}
+        >
+          {(item) => {
             const custom = item.emoji.startsWith(":") ? findEmoji(catalog, item.emoji) : undefined;
             return (
-              <View
-                key={item.emoji}
-                className="flex-row items-center gap-1 rounded-full bg-surface py-1 pr-1 pl-2"
-              >
+              <View className="aspect-square">
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={item.emoji}
-                  disabled={!custom}
                   onPress={() => custom && openEmoji(custom.name)}
+                  className="flex-1 items-center justify-center rounded-2xl border-2 border-line bg-surface-2"
                 >
                   {custom ? (
-                    <EmojiImage entry={custom} size={28} />
+                    <EmojiImage entry={custom} size={32} />
                   ) : (
-                    <Text className="text-2xl">{item.emoji}</Text>
+                    <Text className="text-3xl">{item.emoji}</Text>
                   )}
                 </Pressable>
                 <Pressable
@@ -98,14 +116,15 @@ function Deck() {
                   accessibilityRole="button"
                   accessibilityLabel={t("deck.remove", { emoji: item.emoji })}
                   onPress={() => void remove(item.emoji)}
-                  className="rounded-full p-1"
+                  hitSlop={6}
+                  className="absolute -top-1 -right-1 size-6 items-center justify-center rounded-full border-2 border-ink bg-surface"
                 >
-                  <X size={14} color={colors["ink-soft"]} />
+                  <X size={12} strokeWidth={3} color={colors.ink} />
                 </Pressable>
               </View>
             );
-          })}
-        </View>
+          }}
+        </Sortable>
       )}
       {deck.data?.isDefault && (
         <Text className="text-xs text-ink-faint">{t("deck.isDefault")}</Text>

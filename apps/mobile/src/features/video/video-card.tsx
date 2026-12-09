@@ -2,6 +2,7 @@ import { toMillis, video } from "@tokuly/api";
 import { formatAge, formatClock, formatCount, imageUrl } from "@tokuly/core/video";
 import { Image } from "expo-image";
 import { router } from "expo-router";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -120,6 +121,7 @@ export function VideoCard({
   layout = "row",
   width,
   menu = [],
+  leading,
 }: {
   summary: video.VideoSummary;
   source: video.TrafficSource;
@@ -129,6 +131,8 @@ export function VideoCard({
   /** The screen's width, for the large card's picture. */
   width?: number;
   menu?: SheetAction[];
+  /** Before the row card's picture: a playlist's grip. */
+  leading?: ReactNode;
 }) {
   const { t } = useTranslation("video");
   const [open, setOpen] = useState(false);
@@ -186,9 +190,10 @@ export function VideoCard({
       accessibilityLabel={summary.title}
       onPress={onPress}
       onLongPress={() => setOpen(true)}
-      className="flex-row gap-3 px-4 py-2"
+      className={`flex-row gap-3 py-2 ${leading ? "pr-4 pl-1" : "px-4"}`}
     >
-      <Thumbnail summary={summary} width={160} />
+      {leading}
+      <Thumbnail summary={summary} width={leading ? 144 : 160} />
       <View className="flex-1 gap-1">
         <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
           {summary.title}

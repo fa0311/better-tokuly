@@ -5,7 +5,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Spinner } from "#/components/page";
+import { Sortable } from "#/components/sortable";
 import { sticker, useTheme } from "#/lib/theme";
+import { SHOWCASE_SIZE, useBadgeChoices } from "./actions";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./data";
 import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
 
@@ -21,6 +23,8 @@ export function BadgesScreen() {
   const text = useLocalized();
   const { data, isPending, isError, refetch } = useBadgeCatalog();
   const mine = useUserBadges("");
+  const { showcase } = useBadgeChoices();
+  const badgeName = useBadgeName();
 
   if (isPending)
     return (
@@ -50,16 +54,29 @@ export function BadgesScreen() {
           {t("badges.count", { owned: data.ownedCount, total: data.totalCount })}
         </Text>
         <Text className="text-xs font-black text-ink-soft">{t("badges.showcase")}</Text>
-        <View className="min-h-10 flex-row flex-wrap items-center gap-2">
-          {mine.data?.showcase.length ? (
-            mine.data.showcase.map((badge) => (
-              <BadgeMedal key={badge.key} badge={badge} owned size="sm" />
-            ))
-          ) : (
-            <Text className="text-sm font-bold text-ink-soft">{t("badges.showcaseEmpty")}</Text>
-          )}
-          {mine.data?.title && <TitlePill title={text(mine.data.title.text)} />}
-        </View>
+        {mine.data?.showcase.length ? (
+          // Held and dragged, the badges take the order the profile shows them in.
+          <Sortable
+            testID="quest-showcase"
+            items={mine.data.showcase}
+            getKey={(badge) => badge.key}
+            columns={SHOWCASE_SIZE}
+            onReorder={(badges) => showcase.mutate(badges.map((badge) => badge.key))}
+          >
+            {(badge) => (
+              <View accessibilityLabel={badgeName(badge)} className="items-center">
+                <BadgeMedal badge={badge} owned size="sm" />
+              </View>
+            )}
+          </Sortable>
+        ) : (
+          <Text className="text-sm font-bold text-ink-soft">{t("badges.showcaseEmpty")}</Text>
+        )}
+        {mine.data?.title && (
+          <View className="flex-row">
+            <TitlePill title={text(mine.data.title.text)} />
+          </View>
+        )}
       </View>
       {data.families.map((family) => (
         <Family key={family.key} family={family} />

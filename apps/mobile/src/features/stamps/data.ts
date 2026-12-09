@@ -1,10 +1,16 @@
-import { type QueryClient, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  type QueryClient,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
 import {
   markUninstalled,
   patchPack,
   refreshHoldings,
   type ShelfFilter,
+  stampKeys,
   stampQueries,
 } from "@tokuly/core/stamps";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -81,4 +87,36 @@ export async function setInstalled(
   }
   void refreshHoldings(queryClient);
   return true;
+}
+
+/**
+ * Puts the picker's packs in this order, as the account signed in now: shown at once (everything
+ * loaded moves into the first page, as on the web); a refusal reads the list again.
+ */
+export async function reorderInstalled(
+  queryClient: QueryClient,
+  packs: stamp.PackSummary[],
+): Promise<boolean> {
+  const account = currentAccount();
+  if (!account) return false;
+  queryClient.setQueryData<InfiniteData<stamp.ListInstalledPacksResponse>>(
+    stampKeys.installed,
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page, index) => ({ ...page, packs: index === 0 ? packs : [] })),
+      },
+  );
+  try {
+    await account.api
+      .service(stamp.StampLibraryService)
+      .reorderInstalledPacks({ packIds: packs.map((pack) => pack.id) });
+  } catch (error) {
+    if (!isActive(account)) return false;
+    void queryClient.invalidateQueries({ queryKey: stampKeys.installed });
+    throw error;
+  } finally {
+    if (isActive(account)) void queryClient.invalidateQueries({ queryKey: stampKeys.libraryHome });
+  }
+  return isActive(account);
 }
