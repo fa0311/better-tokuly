@@ -9676,6 +9676,7 @@ dependencies = [
  "unicode-normalization",
  "unicode-segmentation",
  "uuid",
+ "webp",
 ]
 
 [[package]]
