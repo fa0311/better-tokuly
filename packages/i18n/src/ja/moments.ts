@@ -123,7 +123,6 @@ export default {
     title: "RealMojiを撮る",
     lead: "「{{face}}」の顔をしてパシャッ!",
     shoot: "撮る",
-    unavailable: "カメラが使えないみたい。写真をえらんでね",
     pick: "写真をえらぶ",
   },
   library: {

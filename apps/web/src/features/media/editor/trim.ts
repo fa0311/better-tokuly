@@ -1,0 +1,68 @@
+import {
+  ALL_FORMATS,
+  BlobSource,
+  BufferTarget,
+  Conversion,
+  Input,
+  Mp4OutputFormat,
+  Output,
+  WebMOutputFormat,
+} from "mediabunny";
+
+/** How long a video is, in seconds, read from its container (no playback needed). */
+export async function videoDuration(file: Blob): Promise<number> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    return await input.computeDuration();
+  } finally {
+    input.dispose();
+  }
+}
+
+/**
+ * The part of `file` from `start` to `end` seconds, cut in the browser with Mediabunny: the
+ * encoded media is copied where key frames allow (no quality lost, in a moment), and the cut
+ * never reaches outside the range, so a video trimmed to a surface's limit stays within it.
+ */
+export async function trimVideo(
+  file: File,
+  start: number,
+  end: number,
+  onProgress?: (fraction: number) => void,
+): Promise<File> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    return await trimInput(input, file, start, end, onProgress);
+  } finally {
+    input.dispose();
+  }
+}
+
+async function trimInput(
+  input: Input,
+  file: File,
+  start: number,
+  end: number,
+  onProgress?: (fraction: number) => void,
+): Promise<File> {
+  const webm = file.type.includes("webm");
+  const output = new Output({
+    format: webm ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: "in-memory" }),
+    target: new BufferTarget(),
+  });
+  const conversion = await Conversion.init({
+    input,
+    output,
+    trim: { start, end },
+    copy: { boundaryPolicy: "shrink" },
+    showWarnings: false,
+  });
+  if (!conversion.isValid) throw new Error("this video cannot be trimmed here");
+  if (onProgress) conversion.onProgress = (fraction) => onProgress(fraction);
+  await conversion.execute();
+  const buffer = output.target.buffer;
+  if (!buffer) throw new Error("the trimmed video is empty");
+  const type = webm ? "video/webm" : "video/mp4";
+  const name = file.name.replace(/\.[^.]+$/, "") || "video";
+  return new File([buffer], `${name}-trim.${webm ? "webm" : "mp4"}`, { type });
+}

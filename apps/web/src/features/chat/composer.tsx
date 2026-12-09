@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, type common } from "@tokuly/api";
+import { chat, type common, media } from "@tokuly/api";
 import { isGroup } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
@@ -9,7 +9,6 @@ import {
   FileText,
   ImagePlus,
   MapPin,
-  Paperclip,
   Pencil,
   Play,
   Plus,
@@ -32,6 +31,7 @@ import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmojiPicker, EmojiSuggestBar } from "#/features/emoji";
+import { useAddMedia, videoLimitOf } from "#/features/media";
 import { MiniAppPicker } from "#/features/miniapps";
 import { StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -96,8 +96,6 @@ export function Composer({
   const actions = useMessageActions();
   const hover = useHover();
   const input = useRef<HTMLTextAreaElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
-  const filePicker = useRef<HTMLInputElement>(null);
   const typedAt = useRef(0);
   /** Where the caret belongs once an inserted mention or emoji is in the field. */
   const caretAfterInsert = useRef<number | null>(null);
@@ -233,8 +231,18 @@ export function Composer({
     setFiles((current) => [...current, ...described]);
     input.current?.focus();
   };
+  const adding = useAddMedia({
+    rules: {
+      kinds: ["image", "video"],
+      files: true,
+      max: limited ? 0 : capabilities.maxAttachments - files.length,
+      maxVideoSeconds: videoLimitOf(media.AssetPurpose.CHAT_VIDEO),
+    },
+    onAdd: (picked) => void attach(picked),
+    testId: "photo-input",
+  });
   useEffect(() => {
-    if (dropped.length > 0) void attach(dropped);
+    if (dropped.length > 0) adding.add(dropped);
     // A new drop is the only trigger.
   }, [dropped]);
 
@@ -249,7 +257,7 @@ export function Composer({
     const pasted = Array.from(event.clipboardData.files);
     if (pasted.length === 0) return;
     event.preventDefault();
-    void attach(pasted);
+    adding.add(pasted);
   };
 
   // ── Sending ──
@@ -321,12 +329,6 @@ export function Composer({
     }
   };
 
-  const pick = async (element: HTMLInputElement) => {
-    const picked = Array.from(element.files ?? []);
-    element.value = "";
-    await attach(picked);
-  };
-
   /** The assistant's version replaces the draft; the toast offers the way back. */
   const rewritten = (next: string, original: string) => {
     change(next, next.length);
@@ -355,13 +357,7 @@ export function Composer({
       label: t("composer.photo"),
       icon: <ImagePlus />,
       disabled: limited,
-      onSelect: () => picker.current?.click(),
-    },
-    {
-      label: t("composer.file"),
-      icon: <Paperclip />,
-      disabled: limited,
-      onSelect: () => filePicker.current?.click(),
+      onSelect: adding.open,
     },
     {
       label: t("composer.place"),
@@ -599,23 +595,7 @@ export function Composer({
         )}
       </div>
 
-      <input
-        ref={picker}
-        type="file"
-        accept="image/*,video/*"
-        multiple
-        className="hidden"
-        data-testid="photo-input"
-        onChange={(event) => void pick(event.target)}
-      />
-      <input
-        ref={filePicker}
-        type="file"
-        multiple
-        className="hidden"
-        data-testid="file-input"
-        onChange={(event) => void pick(event.target)}
-      />
+      {adding.node}
       <LocationShareDialog
         open={sharingPlace}
         onOpenChange={setSharingPlace}

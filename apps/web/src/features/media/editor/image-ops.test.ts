@@ -201,6 +201,21 @@ describe("framing", () => {
     expect(placement.y + 50 * placement.scale).toBe(156);
   });
 
+  it("fits the content in a frame that is not square", () => {
+    const placement = fitPlacement(
+      { x: 0, y: 0, width: 400, height: 300 },
+      { width: 400, height: 300 },
+      0,
+    );
+    expect(placement).toEqual({ scale: 1, x: 0, y: 0 });
+    const tall = fitPlacement(
+      { x: 0, y: 0, width: 100, height: 100 },
+      { width: 200, height: 400 },
+      0,
+    );
+    expect(tall).toEqual({ scale: 2, x: 0, y: 100 });
+  });
+
   it("zooms around a point and converts frame points back to the picture", () => {
     const placement = { scale: 1, x: 0, y: 0 };
     const zoomed = zoomPlacement(placement, 2, { x: 100, y: 100 }, 0.1, 8);

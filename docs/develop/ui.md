@@ -135,6 +135,30 @@ the system's share sheet. Content whose like or save lives in its own domain (a 
 save) hands its state to the same component rather than drawing its own; a video's dislike is an entry of its
 more menu.
 
+## Adding media
+
+- **One way to add media everywhere.** A surface that takes pictures, videos or files opens one sheet:
+  撮る (the camera: photo, and video where the surface takes video), ライブラリから選ぶ and, where any file
+  applies, ファイル, always in that order and those words. The sheet states the surface's limits before
+  anything is chosen: what it takes, how many, the longest video (the server's limit for the purpose), and
+  the frame a picture is cropped to.
+- **One camera** for every surface: photo and video, front and back, the light where the device has one,
+  zoom by pinching and by level buttons (the camera's own zoom where the platform offers it, by cropping
+  otherwise), the surface's frame and longest video. Its permission explanation comes first, as above;
+  where the camera cannot be used it offers the device's own camera and the library. いまの瞬間 and the POV
+  camera keep capture screens of their own, since what they take differs; they share the explanation, the
+  shutter, the camera switch and the upload path.
+- **One editor** after taking or choosing: crop and rotate, background removal (the cut-out) for pictures,
+  trim for videos. Each step can be skipped, except cropping to a surface's own frame (a profile picture)
+  and trimming a video longer than the surface takes. Several files go through it one after the other.
+- Dropped and pasted files go through the same rules and editor as chosen ones.
+
+On the web these are `useAddMedia` (the sheet, the general camera and the editor, given the surface's
+`MediaRules`: kinds, files, how many, frame, longest video, tools) and, for the stamp maker, `CutoutEditor`;
+the capture screens of their own use `LiveVideo`, `ShutterButton`, `SwitchCameraButton`, `CameraPermission`
+and `useCameraAccess`, and what is not media (a subtitle, a theme) `useFilePicker`, all from
+`features/media`. `e2e/media.spec.ts` takes, chooses, edits and sends on a note and a chat message.
+
 ## Permissions and the first run
 
 - **Our explanation comes before the system's prompt**: what is asked, why, and what works without it. The

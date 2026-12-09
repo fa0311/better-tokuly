@@ -93,6 +93,8 @@ type. Two features can be built side by side without touching the same file.
   `<EmojiPicker>` (`unicodeOnly` where the RPC takes no `:shortcode:`), all from `features/emoji`;
 - sharing: `<ShareButton subject>`; a menu of your own: `useSubjectMenu(subject)`; a header
   without a menu: `<SubjectMoreButton>` (`features/engagement`);
+- pictures, videos and files people add: `useAddMedia(rules)` (`features/media`; the sheet, the
+  camera and the editor, [`ui.md`](../../docs/develop/ui.md#adding-media)), never a file input of your own;
 - maps: `<MapView>` / `<MapFrame>`, a picture of a place `<StaticMapPreview>` (`features/map`;
   load it with `onDemand()` outside map screens, the map library is large);
 - "today" and "now": `#/lib/account-time` (the account's time zone), never the device's

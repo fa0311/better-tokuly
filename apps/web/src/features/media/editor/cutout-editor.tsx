@@ -27,6 +27,7 @@ import {
   applyMask,
   contentBounds,
   cornerSeeds,
+  type FrameSize,
   fitPlacement,
   fitWithin,
   floodErase,
@@ -72,6 +73,8 @@ interface Session {
   baseScale: number;
   outline: boolean;
   frame: number;
+  /** The frame's size: the stamp's square, or the picture's own working size. */
+  size: FrameSize;
 }
 
 interface Gesture {
@@ -101,20 +104,30 @@ async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
 }
 
 /**
- * The cut-out editor: frames a picture in the square stamp (move, pinch or
- * scroll to zoom), removes its background by brush or by magic, optionally
- * adds a white sticker outline, and hands back a transparent 512 px image.
+ * The cut-out: removes a picture's background by the server's model, by brush or by colour, and
+ * optionally adds a white sticker outline. `frame="stamp"` frames it in the square stamp (move,
+ * pinch or scroll to zoom) and hands back a transparent 512 px image; `frame="picture"` keeps the
+ * whole picture at its working size (zooming only helps the brush) and hands that back.
  */
 export function CutoutEditor({
   file,
+  frame,
   onBack,
+  backLabel,
   onDone,
+  doneLabel,
 }: {
   file: Blob;
+  frame: "stamp" | "picture";
   onBack(): void;
+  backLabel: string;
   onDone(image: Blob): void;
+  doneLabel: string;
 }) {
-  const { t } = useTranslation("stamps");
+  const { t } = useTranslation("media");
+  const stamp = frame === "stamp";
+  /** Room left around the subject when it is fitted to the frame. */
+  const margin = stamp ? FIT_MARGIN : 0;
   const stageRef = useRef<HTMLCanvasElement>(null);
   const session = useRef<Session | null>(null);
   const pointers = useRef(new Map<number, Point>());
@@ -124,7 +137,8 @@ export function CutoutEditor({
   const [tool, setTool] = useState<Tool>("move");
   const [brush, setBrush] = useState(44);
   const [tolerance, setTolerance] = useState(36);
-  const [outline, setOutline] = useState(true);
+  const [outline, setOutline] = useState(stamp);
+  const [size, setSize] = useState<FrameSize>({ width: STAMP_SIZE, height: STAMP_SIZE });
   const [steps, setSteps] = useState({ undo: false, redo: false });
   const [cursor, setCursor] = useState<Point | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -136,15 +150,15 @@ export function CutoutEditor({
     const current = session.current;
     const context = stageRef.current?.getContext("2d", { willReadFrequently: true });
     if (!current || !context) return;
-    const { placement } = current;
+    const { placement, size: frameSize } = current;
     context.setTransform(1, 0, 0, 1, 0, 0);
-    context.clearRect(0, 0, STAMP_SIZE, STAMP_SIZE);
+    context.clearRect(0, 0, frameSize.width, frameSize.height);
     context.imageSmoothingQuality = "high";
     context.setTransform(placement.scale, 0, 0, placement.scale, placement.x, placement.y);
     context.drawImage(current.cut, 0, 0);
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (current.outline) {
-      const pixels = context.getImageData(0, 0, STAMP_SIZE, STAMP_SIZE);
+      const pixels = context.getImageData(0, 0, frameSize.width, frameSize.height);
       addOutline(pixels, OUTLINE);
       context.putImageData(pixels, 0, 0);
     }
@@ -195,9 +209,9 @@ export function CutoutEditor({
     if (!current) return;
     const whole = { x: 0, y: 0, width: current.source.width, height: current.source.height };
     current.placement = fitPlacement(
-      contentBounds(current.source, current.mask) ?? whole,
-      STAMP_SIZE,
-      FIT_MARGIN,
+      stamp ? (contentBounds(current.source, current.mask) ?? whole) : whole,
+      current.size,
+      margin,
     );
     requestDraw();
   };
@@ -221,10 +235,11 @@ export function CutoutEditor({
         cutContext.drawImage(picture, 0, 0, size.width, size.height);
         const source = cutContext.getImageData(0, 0, size.width, size.height);
         const mask = fullMask(size.width, size.height);
+        const frameSize = stamp ? { width: STAMP_SIZE, height: STAMP_SIZE } : size;
         const placement = fitPlacement(
           { x: 0, y: 0, width: size.width, height: size.height },
-          STAMP_SIZE,
-          FIT_MARGIN,
+          frameSize,
+          margin,
         );
         session.current = {
           source,
@@ -236,9 +251,11 @@ export function CutoutEditor({
           cutPixels: cutContext.createImageData(size.width, size.height),
           placement,
           baseScale: placement.scale,
-          outline: true,
+          outline: stamp,
           frame: 0,
+          size: frameSize,
         };
+        setSize(frameSize);
         setStatus("ready");
       } catch {
         if (!cancelled) setStatus("failed");
@@ -293,7 +310,7 @@ export function CutoutEditor({
       if (session.current !== current) return;
       const next = current.mask.slice();
       if (keepSubject(next, subject) === 0) {
-        toast(t("editor.magicNothing"));
+        toast(t("editor.cutout.magicNothing"));
         return;
       }
       current.mask.set(next);
@@ -303,7 +320,7 @@ export function CutoutEditor({
     } catch (error) {
       if (session.current !== current) return;
       if (errorReason(error) === "CUTOUT_UNAVAILABLE") magic(tolerance, false);
-      else toast.error(errorMessage(error, { namespace: "stamps" }));
+      else toast.error(errorMessage(error, { namespace: "media" }));
     } finally {
       setFinding(false);
     }
@@ -322,7 +339,7 @@ export function CutoutEditor({
       value,
     );
     if (!adjust && erased === 0) {
-      toast(t("editor.magicNothing"));
+      toast(t("editor.cutout.magicNothing"));
       return;
     }
     current.mask.set(next);
@@ -337,9 +354,10 @@ export function CutoutEditor({
     fit();
   };
 
-  const zoom = (factor: number, around: Point = { x: STAMP_SIZE / 2, y: STAMP_SIZE / 2 }) => {
+  const zoom = (factor: number, focus?: Point) => {
     const current = session.current;
     if (!current) return;
+    const around = focus ?? { x: current.size.width / 2, y: current.size.height / 2 };
     current.placement = zoomPlacement(
       current.placement,
       factor,
@@ -354,16 +372,31 @@ export function CutoutEditor({
     const stage = stageRef.current;
     const context = stage?.getContext("2d", { willReadFrequently: true });
     if (!stage || !context || !session.current) return;
-    cancelAnimationFrame(session.current.frame);
-    draw();
-    if (!contentBounds(context.getImageData(0, 0, STAMP_SIZE, STAMP_SIZE))) {
-      toast.error(t("editor.nothingLeft"));
+    const current = session.current;
+    cancelAnimationFrame(current.frame);
+    if (!contentBounds(current.source, current.mask)) {
+      toast.error(t("editor.cutout.nothingLeft"));
       return;
+    }
+    // A stamp is the frame as shown; a picture is the whole cut-out, however it is zoomed.
+    let exported = stage;
+    if (stamp) draw();
+    else {
+      exported = document.createElement("canvas");
+      exported.width = current.cut.width;
+      exported.height = current.cut.height;
+      const exportContext = exported.getContext("2d");
+      exportContext?.drawImage(current.cut, 0, 0);
+      if (exportContext && current.outline) {
+        const pixels = exportContext.getImageData(0, 0, exported.width, exported.height);
+        addOutline(pixels, OUTLINE);
+        exportContext.putImageData(pixels, 0, 0);
+      }
     }
     setExporting(true);
     // WebP keeps the transparency at a fraction of a PNG's size; browsers that cannot write it fall back to PNG.
     const image = await new Promise<Blob | null>((resolve) =>
-      stage.toBlob(resolve, "image/webp", 0.92),
+      exported.toBlob(resolve, "image/webp", 0.92),
     );
     setExporting(false);
     if (image) onDone(image);
@@ -383,8 +416,8 @@ export function CutoutEditor({
       event.preventDefault();
       const box = stage.getBoundingClientRect();
       zoom(Math.exp(-event.deltaY * 0.0015), {
-        x: ((event.clientX - box.left) * STAMP_SIZE) / box.width,
-        y: ((event.clientY - box.top) * STAMP_SIZE) / box.height,
+        x: ((event.clientX - box.left) * stage.width) / box.width,
+        y: ((event.clientY - box.top) * stage.height) / box.height,
       });
     };
     stage.addEventListener("wheel", onWheel, { passive: false });
@@ -397,8 +430,8 @@ export function CutoutEditor({
   const framePoint = (event: PointerEvent<HTMLCanvasElement>): Point => {
     const box = event.currentTarget.getBoundingClientRect();
     return {
-      x: ((event.clientX - box.left) * STAMP_SIZE) / box.width,
-      y: ((event.clientY - box.top) * STAMP_SIZE) / box.height,
+      x: ((event.clientX - box.left) * event.currentTarget.width) / box.width,
+      y: ((event.clientY - box.top) * event.currentTarget.height) / box.height,
     };
   };
 
@@ -522,7 +555,7 @@ export function CutoutEditor({
         <p className="text-5xl">🙈</p>
         <p className="font-black">{t("editor.loadFailed")}</p>
         <Button variant="secondary" onClick={onBack}>
-          {t("editor.pickAnother")}
+          {backLabel}
         </Button>
       </div>
     );
@@ -533,8 +566,11 @@ export function CutoutEditor({
     <div className="flex flex-col gap-3">
       {/* As large as the sheet allows while every control below still fits without scrolling. */}
       <div
-        className="relative mx-auto aspect-square w-full"
-        style={{ maxWidth: "min(26rem, max(11rem, calc(92dvh - 26.5rem)))" }}
+        className="relative mx-auto w-full"
+        style={{
+          aspectRatio: `${size.width} / ${size.height}`,
+          maxWidth: `min(26rem, calc(max(11rem, calc(92dvh - 26.5rem)) * ${size.width / size.height}))`,
+        }}
       >
         {/* The checkerboard shows what is transparent. */}
         <div
@@ -550,10 +586,10 @@ export function CutoutEditor({
           ) : (
             <canvas
               ref={stageRef}
-              width={STAMP_SIZE}
-              height={STAMP_SIZE}
+              width={size.width}
+              height={size.height}
               role="img"
-              aria-label={t("editor.stage")}
+              aria-label={t("editor.cutout.stage")}
               data-testid="cutout-stage"
               className={cn(
                 "size-full touch-none select-none",
@@ -575,10 +611,10 @@ export function CutoutEditor({
               aria-hidden
               className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_0_1.5px_rgb(23_18_43)]"
               style={{
-                left: `${(cursor.x / STAMP_SIZE) * 100}%`,
-                top: `${(cursor.y / STAMP_SIZE) * 100}%`,
-                width: `${(brush / STAMP_SIZE) * 100}%`,
-                height: `${(brush / STAMP_SIZE) * 100}%`,
+                left: `${(cursor.x / size.width) * 100}%`,
+                top: `${(cursor.y / size.height) * 100}%`,
+                width: `${(brush / size.width) * 100}%`,
+                height: `${(brush / size.height) * 100}%`,
               }}
             />
           )}
@@ -588,35 +624,35 @@ export function CutoutEditor({
       <div className="flex items-center justify-between gap-2">
         <div
           role="radiogroup"
-          aria-label={t("editor.tools")}
+          aria-label={t("editor.cutout.tools")}
           className="inline-flex gap-1 rounded-full bg-surface-2 p-1"
         >
           <ToolButton
             current={tool}
             value="move"
             icon={Hand}
-            label={t("editor.tool.move")}
+            label={t("editor.cutout.tool.move")}
             onSelect={setTool}
           />
           <ToolButton
             current={tool}
             value="erase"
             icon={Eraser}
-            label={t("editor.tool.erase")}
+            label={t("editor.cutout.tool.erase")}
             onSelect={setTool}
           />
           <ToolButton
             current={tool}
             value="restore"
             icon={Paintbrush}
-            label={t("editor.tool.restore")}
+            label={t("editor.cutout.tool.restore")}
             onSelect={setTool}
           />
           <ToolButton
             current={tool}
             value="wand"
             icon={Wand2}
-            label={t("editor.tool.wand")}
+            label={t("editor.cutout.tool.wand")}
             onSelect={setTool}
           />
         </div>
@@ -624,7 +660,7 @@ export function CutoutEditor({
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={t("editor.undo")}
+            aria-label={t("editor.cutout.undo")}
             disabled={!steps.undo}
             onClick={() => undo(false)}
           >
@@ -633,7 +669,7 @@ export function CutoutEditor({
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={t("editor.redo")}
+            aria-label={t("editor.cutout.redo")}
             disabled={!steps.redo}
             onClick={() => undo(true)}
           >
@@ -642,8 +678,8 @@ export function CutoutEditor({
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={t("editor.reset")}
-            title={t("editor.reset")}
+            aria-label={t("editor.cutout.reset")}
+            title={t("editor.cutout.reset")}
             disabled={status !== "ready"}
             onClick={reset}
           >
@@ -655,11 +691,13 @@ export function CutoutEditor({
       <div className="flex min-h-11 items-center gap-3 rounded-2xl bg-surface-2 px-3 py-1.5">
         {tool === "move" ? (
           <>
-            <p className="min-w-0 flex-1 text-sm font-bold text-ink-soft">{t("editor.moveHint")}</p>
+            <p className="min-w-0 flex-1 text-sm font-bold text-ink-soft">
+              {t("editor.cutout.moveHint")}
+            </p>
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label={t("editor.zoomOut")}
+              aria-label={t("editor.cutout.zoomOut")}
               onClick={() => zoom(1 / 1.25)}
             >
               <ZoomOut className="size-5" />
@@ -667,25 +705,32 @@ export function CutoutEditor({
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label={t("editor.zoomIn")}
+              aria-label={t("editor.cutout.zoomIn")}
               onClick={() => zoom(1.25)}
             >
               <ZoomIn className="size-5" />
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label={t("editor.fit")} onClick={fit}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t("editor.cutout.fit")}
+              onClick={fit}
+            >
               <Maximize className="size-5" />
             </Button>
           </>
         ) : brushing ? (
           <LabelledSlider
-            label={t("editor.brushSize")}
+            label={t("editor.cutout.brushSize")}
             min={8}
             max={140}
             value={brush}
             onChange={setBrush}
           />
         ) : (
-          <p className="min-w-0 flex-1 text-sm font-bold text-ink-soft">{t("editor.wandHint")}</p>
+          <p className="min-w-0 flex-1 text-sm font-bold text-ink-soft">
+            {t("editor.cutout.wandHint")}
+          </p>
         )}
       </div>
 
@@ -699,10 +744,10 @@ export function CutoutEditor({
           loading={finding}
           onClick={() => void removeBackground()}
         >
-          {t("editor.magic")}
+          {t("editor.cutout.magic")}
         </Button>
         <LabelledSlider
-          label={t("editor.tolerance")}
+          label={t("editor.cutout.tolerance")}
           min={4}
           max={120}
           value={tolerance}
@@ -714,15 +759,15 @@ export function CutoutEditor({
         />
       </div>
       <div className="rounded-2xl border-2 border-line">
-        <SwitchRow label={t("editor.outline")} checked={outline} onChange={setOutline} />
+        <SwitchRow label={t("editor.cutout.outline")} checked={outline} onChange={setOutline} />
       </div>
 
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onBack} disabled={exporting}>
-          {t("editor.pickAnother")}
+          {backLabel}
         </Button>
         <Button onClick={finish} loading={exporting} disabled={status !== "ready" || finding}>
-          {t("common:actions.next")}
+          {doneLabel}
         </Button>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import zlib from "node:zlib";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { keepAsIs } from "./media";
 import {
   type Account,
   befriend,
@@ -509,6 +510,7 @@ test("a note carries a picture, which opens full screen", async ({
   await openComposer(page);
 
   await page.getByTestId("note-files").setInputFiles(picture("sora.png", [79, 195, 255]));
+  await keepAsIs(page);
   await expect(page.locator('[data-testid="upload"][data-status="ready"]')).toBeVisible({
     timeout: 60_000,
   });
