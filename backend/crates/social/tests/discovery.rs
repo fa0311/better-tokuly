@@ -373,20 +373,23 @@ async fn signing_up_through_an_invite_counts_as_an_intro() {
     assert_eq!(notices.len(), 1);
     assert!(notices[0].data["body"]["ja"].as_str().unwrap().contains("招待"));
 
-    // The intro shows on the inviter's profile and in their intro list.
-    let profile: GetProfileResponse = ctx
-        .app
-        .call(
-            "tokuly.identity.v1.ProfileService/GetProfile",
-            Some(&inviter),
-            &GetProfileRequest {
-                by: Some(get_profile_request::By::UserId(inviter.id.to_string())),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(profile.profile.as_option().unwrap().stats.as_option().unwrap().intro_count, 1);
+    // The intro shows on the inviter's own profile and in their intro list;
+    // the count is the inviter's own number, not told to anyone else.
+    for (viewer, expected) in [(Some(&inviter), 1), (Some(&newcomer), 0), (None, 0)] {
+        let profile: GetProfileResponse = ctx
+            .app
+            .call(
+                "tokuly.identity.v1.ProfileService/GetProfile",
+                viewer,
+                &GetProfileRequest {
+                    by: Some(get_profile_request::By::UserId(inviter.id.to_string())),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(profile.profile.as_option().unwrap().stats.as_option().unwrap().intro_count, expected);
+    }
     let intros: ListIntrosResponse = ctx.friends("ListIntros", &inviter, &ListIntrosRequest::default()).await.unwrap();
     assert_eq!((intros.total, intros.users.iter().map(id_of).collect::<Vec<_>>()), (1, vec![newcomer.id]));
 

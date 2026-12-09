@@ -27,16 +27,20 @@ impl ProfileExtension for Social {
     async fn enrich_profile(&self, viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
         let core = &self.core;
         let stats = profile.stats.get_or_insert_default();
-        stats.bump_count = bumps::bump_count(core, owner).await? as i32;
-        // Friend and intro counts are for signed-in viewers only, and leave
-        // out whom that viewer's lists leave out (people in a block with the
-        // viewer). A signed-out count would include them, and comparing the
-        // two would tell a blocked user someone blocked them. (Comparing
-        // with what a second account sees cannot be prevented.)
+        // Bumps and the people who joined through the owner's invites are
+        // the owner's own numbers: nobody else is told them.
+        if viewer == Some(owner) {
+            stats.bump_count = bumps::bump_count(core, owner).await? as i32;
+            stats.intro_count = invites::visible_intro_count(core, owner, &[]).await? as i32;
+        }
+        // The friend count is for signed-in viewers only, and leaves out whom
+        // that viewer's lists leave out (people in a block with the viewer).
+        // A signed-out count would include them, and comparing the two would
+        // tell a blocked user someone blocked them. (Comparing with what a
+        // second account sees cannot be prevented.)
         if let Some(viewer) = viewer {
             let hidden = if viewer == owner { Vec::new() } else { graph::blocked_ids_either(core, viewer).await? };
             stats.friend_count = graph::visible_friend_count(core, owner, &hidden).await? as i32;
-            stats.intro_count = invites::visible_intro_count(core, owner, &hidden).await? as i32;
         }
 
         if let Some(viewer) = viewer {

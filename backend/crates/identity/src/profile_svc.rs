@@ -59,7 +59,8 @@ impl Identity {
             }
             .into(),
             stats: ProfileStats {
-                profile_view_count: user.profile_view_count,
+                // How often a profile is looked at is its owner's business.
+                profile_view_count: if viewer == Some(user.id) { user.profile_view_count } else { 0 },
                 days_since_joined: days,
                 ..Default::default()
             }
