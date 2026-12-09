@@ -110,7 +110,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/studio/analytics` | — | missing |
 | `/studio/channels/new`, `/studio/channels/$channelId` | web screen | missing |
 | `/party/$partyId`, `/join/party/$code` | — | missing |
-| `/clip/$clipId` | — | missing |
+| `/clip/$clipId` | `clip/[id]` (play, like, comments, share, save; rename and delete for its maker; the source at its moment) | same |
 
 ## Live, rooms, hangouts, news
 
@@ -121,7 +121,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/live/$streamId` upcoming | `live/[id]` | same |
 | `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording) | partial |
 | `/live/gifts` | web screen | missing |
-| `/live/clips/new`, `/clip/$clipId` | web screen | missing |
+| `/live/clips/new` (the clip editor) | web screen | missing |
 | `/studio/live/new` | `live/studio/new` | partial |
 | `/studio/live/$streamId` | `live/studio/[id]` | partial |
 | `/studio/live/$streamId/edit` | web screen | missing |

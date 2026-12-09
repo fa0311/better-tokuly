@@ -17,7 +17,6 @@ const WEB_ONLY = [
   "announcements",
   "bookmarks",
   "circles",
-  "clip",
   "developers",
   "party",
   "recap",

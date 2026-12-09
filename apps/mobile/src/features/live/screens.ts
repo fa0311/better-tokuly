@@ -6,5 +6,7 @@ export default [
   // The watch screen draws its own back button over the picture.
   { name: "live/[id]", options: () => ({ headerShown: false }) },
   { name: "live/studio/new", options: () => ({ title: i18n.t("live:form.newTitle") }) },
+  // Titled by the screen.
+  { name: "clip/[id]", options: () => ({ title: "" }) },
   { name: "live/studio/[id]", options: () => ({ title: i18n.t("live:studio.title") }) },
 ] satisfies ScreenEntry[];
