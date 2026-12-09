@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, errorReason, live } from "@tokuly/api";
+import { common, errorReason, isNotFound, live } from "@tokuly/api";
 import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { CommentThread } from "#/features/comments";
@@ -57,6 +58,8 @@ export function ClipScreen({ clipId }: { clipId: string }) {
     <Page title={t("clip.pageTitle")} back="/live">
       {query.data ? (
         <ClipView clip={query.data} />
+      ) : query.error && !isNotFound(query.error) ? (
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />
       ) : (
         <EmptyState emoji="✂️" title={t("clip.notFoundTitle")} body={t("clip.notFoundBody")} />
       )}

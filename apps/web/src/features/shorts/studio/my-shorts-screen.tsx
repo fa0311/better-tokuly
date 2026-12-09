@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -164,7 +165,7 @@ export function MyShortsScreen() {
               ))}
             </div>
           ) : query.isError ? (
-            <EmptyState emoji="😵‍💫" title={errorMessage(query.error, { namespace: "shorts" })} />
+            <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
           ) : list.length === 0 ? (
             <EmptyState
               emoji="⚡"

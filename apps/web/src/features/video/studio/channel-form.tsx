@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, media, video } from "@tokuly/api";
+import { common, isNotFound, media, video } from "@tokuly/api";
 import { ImagePlus, Plus, Star, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Spinner } from "#/components/ui/spinner";
@@ -84,6 +85,12 @@ export function EditChannelScreen({ channelId }: { channelId: string }) {
         <Skeleton className="h-96 rounded-card" />
       ) : channel ? (
         <ChannelForm key={channel.summary?.id} channel={channel} />
+      ) : channels.error && !isNotFound(channels.error) ? (
+        <LoadFailed
+          error={channels.error}
+          retry={() => void channels.refetch()}
+          namespace="video"
+        />
       ) : (
         <EmptyState emoji="📡" title={t("channel.notFound")} />
       )}

@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
+import { isNotFound } from "@tokuly/api";
 import { Archive, Pin, PinOff, Settings, SquarePen, Trash2, UserMinus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -62,7 +64,15 @@ export function ChannelPage({ channelId }: { channelId: string }) {
   if (channel.isError) {
     return (
       <Page title={t("title")} back="/notes/channels">
-        <EmptyState emoji="📺" title={t("notFound")} body={t("notFoundBody")} />
+        {channel.error && !isNotFound(channel.error) ? (
+          <LoadFailed
+            error={channel.error}
+            retry={() => void channel.refetch()}
+            namespace="channels"
+          />
+        ) : (
+          <EmptyState emoji="📺" title={t("notFound")} body={t("notFoundBody")} />
+        )}
       </Page>
     );
   }

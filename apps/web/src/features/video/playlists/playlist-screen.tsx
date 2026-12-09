@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, toMillis, video } from "@tokuly/api";
+import { common, isNotFound, toMillis, video } from "@tokuly/api";
 import { playlistTitle } from "@tokuly/core/video";
 import { GripVertical, ListVideo, ListX, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
@@ -133,10 +134,18 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       </Page>
     );
   }
-  if (playlistQuery.isError || !playlist) {
+  if (!playlist) {
     return (
       <Page title={t("playlist.title")} back="/watch/playlists">
-        <EmptyState emoji="🫥" title={t("playlist.notFound")} body={t("playlist.notFoundBody")} />
+        {playlistQuery.error && !isNotFound(playlistQuery.error) ? (
+          <LoadFailed
+            error={playlistQuery.error}
+            retry={() => void playlistQuery.refetch()}
+            namespace="video"
+          />
+        ) : (
+          <EmptyState emoji="🫥" title={t("playlist.notFound")} body={t("playlist.notFoundBody")} />
+        )}
       </Page>
     );
   }
@@ -257,7 +266,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
             ))}
           </div>
         ) : items.isError ? (
-          <EmptyState emoji="😵‍💫" title={errorMessage(items.error, { namespace: "video" })} />
+          <LoadFailed error={items.error} retry={() => void items.refetch()} namespace="video" />
         ) : rows.length === 0 ? (
           <EmptyState
             emoji="📼"

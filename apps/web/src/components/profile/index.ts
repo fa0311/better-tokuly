@@ -13,6 +13,7 @@ export {
   ProfileActionLink,
   ProfileCount,
   ProfileCounts,
+  ProfileFailed,
   ProfileLayout,
   ProfileLink,
   ProfileLinks,

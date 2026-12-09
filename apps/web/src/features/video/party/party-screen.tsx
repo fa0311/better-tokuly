@@ -5,6 +5,7 @@ import { PartyPopper, Play, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, FloatingBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -164,7 +165,11 @@ export function PartyScreen({ code }: { code: string }) {
       <div className="relative grid h-full place-items-center">
         <FloatingBack />
         {preview.isError && !isNotFound(preview.error) ? (
-          <EmptyState emoji="😵‍💫" title={errorMessage(preview.error, { namespace: "video" })} />
+          <LoadFailed
+            error={preview.error}
+            retry={() => void preview.refetch()}
+            namespace="video"
+          />
         ) : (
           <PartyGone ended={false} />
         )}

@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { stamp } from "@tokuly/api";
+import { isNotFound, stamp } from "@tokuly/api";
 import { patchStamp, refreshHoldings, stampKeys, stampQueries } from "@tokuly/core/stamps";
 import { parseStampWords } from "@tokuly/core/stamps/rules";
 import { ChevronRight, Download, Heart, Pencil, Trash2 } from "lucide-react";
@@ -12,6 +12,7 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -48,7 +49,7 @@ export function StampSheet({ stampId, onClose }: StampSheetProps) {
 function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onClose(): void }) {
   const { t } = useTranslation("stamps");
   const queryClient = useQueryClient();
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     ...stampQueries.stamp(storeClient, stampId),
     enabled: open,
     staleTime: 0,
@@ -111,8 +112,12 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
             <Skeleton className="size-48 rounded-[2rem]" />
             <Skeleton className="h-11 w-56 rounded-full" />
           </div>
-        ) : isError || !item || !ref ? (
-          <EmptyState emoji="🫥" title={t("stamp.gone")} body={t("stamp.goneBody")} />
+        ) : !item || !ref ? (
+          error && !isNotFound(error) ? (
+            <LoadFailed error={error} retry={() => void refetch()} namespace="stamps" />
+          ) : (
+            <EmptyState emoji="🫥" title={t("stamp.gone")} body={t("stamp.goneBody")} />
+          )
         ) : editing ? (
           <PersonalStampForm
             stampId={stampId}

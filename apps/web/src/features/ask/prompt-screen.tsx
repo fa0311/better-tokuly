@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ask, common, toMillis } from "@tokuly/api";
+import { type ask, common, isNotFound, toMillis } from "@tokuly/api";
 import {
   askKeys,
   promptQueries,
@@ -16,6 +16,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -40,7 +41,7 @@ import { SendForm } from "./send-form";
 export function PromptScreen({ promptId }: { promptId: string }) {
   const { t } = useTranslation("ask");
   const me = useMe();
-  const { data, isPending, isError } = usePrompt(promptId);
+  const { data, isPending, error, refetch } = usePrompt(promptId);
   const prompt = data?.prompt;
 
   if (isPending) {
@@ -51,14 +52,18 @@ export function PromptScreen({ promptId }: { promptId: string }) {
       </Page>
     );
   }
-  if (isError || !prompt?.owner) {
+  if (!prompt?.owner) {
     return (
       <Page title={t("prompts.title")} back="/ask/prompts">
-        <EmptyState
-          emoji="🍃"
-          title={t("prompts.page.notFound")}
-          body={t("prompts.page.notFoundBody")}
-        />
+        {error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="ask" />
+        ) : (
+          <EmptyState
+            emoji="🍃"
+            title={t("prompts.page.notFound")}
+            body={t("prompts.page.notFoundBody")}
+          />
+        )}
       </Page>
     );
   }

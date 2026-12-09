@@ -7,6 +7,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -92,7 +93,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
       {tracks.isPending ? (
         <Skeleton className="h-20 rounded-card" />
       ) : tracks.isError ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(tracks.error, { namespace: "video" })} />
+        <LoadFailed error={tracks.error} retry={() => void tracks.refetch()} namespace="video" />
       ) : tracks.data.length === 0 ? (
         <EmptyState
           emoji="💬"

@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
+import { isNotFound } from "@tokuly/api";
 import { Globe, Lock, Paperclip, Plus } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { profileClient } from "#/lib/api";
@@ -52,7 +54,11 @@ export function ClipsScreen({ handle }: { handle?: string }) {
     >
       {own && <p className="mb-3 text-sm font-bold text-ink-soft">{t("lead")}</p>}
       {owner.isError || (owner.isSuccess && !owner.data) ? (
-        <EmptyState emoji="🔍" title={t("notFound")} />
+        owner.error && !isNotFound(owner.error) ? (
+          <LoadFailed error={owner.error} retry={() => void owner.refetch()} namespace="clips" />
+        ) : (
+          <EmptyState emoji="🔍" title={t("notFound")} />
+        )
       ) : (
         <div className="flex flex-col gap-3">
           {clips.isPending &&

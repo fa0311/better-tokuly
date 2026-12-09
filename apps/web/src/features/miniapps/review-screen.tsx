@@ -6,6 +6,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { TextArea } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
@@ -54,7 +55,7 @@ function Queue() {
   });
   if (queue.isPending) return <Skeleton className="h-48" />;
   if (queue.isError)
-    return <EmptyState emoji="😵" title={errorMessage(queue.error, { namespace: NS })} />;
+    return <LoadFailed error={queue.error} retry={() => void queue.refetch()} namespace={NS} />;
   const reviews = queue.data.pages.flatMap((page) => page.reviews);
   if (reviews.length === 0)
     return <EmptyState emoji="🎉" title={t("review.emptyTitle")} body={t("review.emptyBody")} />;

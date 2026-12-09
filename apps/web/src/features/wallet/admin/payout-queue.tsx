@@ -10,6 +10,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { copyAndSay } from "#/lib/clipboard";
@@ -82,7 +83,7 @@ export function PayoutQueue({
               ))}
             </div>
           ) : query.isError ? (
-            <EmptyState emoji="😵‍💫" title={errorMessage(query.error, { namespace: "wallet" })} />
+            <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
           ) : payouts.length > 0 ? (
             <>
               <ul className="divide-y-2 divide-line">

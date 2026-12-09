@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, plans, toDate } from "@tokuly/api";
+import { common, isNotFound, plans, toDate } from "@tokuly/api";
 import {
   forgetPlan,
   formFromPlan,
@@ -33,6 +33,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
@@ -60,7 +61,7 @@ const StaticMapPreview = onDemand(
 /** `/plans/<id>`: a plan with everything around it — answers, people, the checklist, the cost split, comments. */
 export function PlanScreen({ planId }: { planId: string }) {
   const { t } = useTranslation("plans");
-  const { data: plan, isPending, isError } = usePlan(planId);
+  const { data: plan, isPending, error, refetch } = usePlan(planId);
 
   if (isPending) {
     return (
@@ -70,22 +71,26 @@ export function PlanScreen({ planId }: { planId: string }) {
       </Page>
     );
   }
-  if (isError || !plan) {
+  if (!plan) {
     return (
       <Page title={t("plan.title")} back="/plans">
-        <EmptyState
-          emoji="🫥"
-          title={t("plan.notFound")}
-          body={t("plan.notFoundBody")}
-          action={
-            <Link
-              to="/plans"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("plan.backToPlans")}
-            </Link>
-          }
-        />
+        {error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="plans" />
+        ) : (
+          <EmptyState
+            emoji="🫥"
+            title={t("plan.notFound")}
+            body={t("plan.notFoundBody")}
+            action={
+              <Link
+                to="/plans"
+                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+              >
+                {t("plan.backToPlans")}
+              </Link>
+            }
+          />
+        )}
       </Page>
     );
   }

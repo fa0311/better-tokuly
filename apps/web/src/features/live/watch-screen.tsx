@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, live, toMillis } from "@tokuly/api";
+import { common, isNotFound, live, toMillis } from "@tokuly/api";
 import {
   Bell,
   BellRing,
@@ -18,6 +18,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -66,19 +67,23 @@ export function WatchLiveScreen({ streamId }: { streamId: string }) {
   if (!query.data)
     return (
       <div className="grid h-full place-items-center">
-        <EmptyState
-          emoji="📡"
-          title={t("notFound.title")}
-          body={t("notFound.body")}
-          action={
-            <Link
-              to="/live"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("notFound.action")}
-            </Link>
-          }
-        />
+        {query.error && !isNotFound(query.error) ? (
+          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />
+        ) : (
+          <EmptyState
+            emoji="📡"
+            title={t("notFound.title")}
+            body={t("notFound.body")}
+            action={
+              <Link
+                to="/live"
+                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+              >
+                {t("notFound.action")}
+              </Link>
+            }
+          />
+        )}
       </div>
     );
   return <StreamRoom key={query.data.summary?.id} stream={query.data} />;

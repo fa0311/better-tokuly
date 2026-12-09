@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { common, type video } from "@tokuly/api";
+import { common, isNotFound, type video } from "@tokuly/api";
 import { Clapperboard, Pencil } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
@@ -8,6 +8,7 @@ import {
   ProfileActionLink,
   ProfileCount,
   ProfileCounts,
+  ProfileFailed,
   ProfileLayout,
   ProfileMissing,
   ProfileMoreButton,
@@ -62,7 +63,9 @@ export function ChannelLayout({ handle }: { handle: string }) {
   );
 
   if (page.isPending) return <ProfileSkeleton wide />;
-  if (page.isError || !channel || !summary)
+  if ((!channel || !summary) && page.error && !isNotFound(page.error))
+    return <ProfileFailed error={page.error} retry={() => void page.refetch()} namespace="video" />;
+  if (!channel || !summary)
     return (
       <ProfileMissing emoji="📡" title={t("channel.notFound")} body={t("channel.notFoundBody")} />
     );

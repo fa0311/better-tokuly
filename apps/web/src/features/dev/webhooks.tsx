@@ -9,6 +9,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, useFieldContext, withForm } from "#/components/ui/form";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -301,7 +302,7 @@ export function WebhookScreen({ webhookId }: { webhookId: string }) {
       {webhook.isPending ? (
         <Skeleton className="h-96" />
       ) : webhook.isError || !webhook.data ? (
-        <EmptyState emoji="🫥" title={errorMessage(webhook.error, { namespace: "dev" })} />
+        <LoadFailed error={webhook.error} retry={() => void webhook.refetch()} namespace="dev" />
       ) : (
         <WebhookDetail webhook={webhook.data} />
       )}

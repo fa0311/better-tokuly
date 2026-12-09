@@ -154,6 +154,9 @@ an icon, a description or a third choice.
   (what went wrong, in the server's words), on top of the screen, gone by itself or by a swipe. A toast
   never asks anything; a question is a `ConfirmDialog`.
 - An error that belongs to a field or a screen is shown there (`ErrorNote`), not as a toast.
+- **A read that failed is not "not found" and not "nothing here".** In place of the content it says what went
+  wrong and offers another try (`LoadFailed`, in both apps); "not found" is only for what the server says is not
+  there, an empty state only for a read that came back empty.
 
 Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app
 never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).

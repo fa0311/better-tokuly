@@ -4,10 +4,10 @@ import { shorts } from "@tokuly/api";
 import { imageUrl } from "@tokuly/core/shorts";
 import { Music2, Plus } from "lucide-react";
 import { UserName } from "#/components/identity";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "./api";
 import { ShortList } from "./short-tile";
@@ -35,7 +35,7 @@ export function SoundScreen({ soundId }: { soundId: string }) {
       {query.isPending ? (
         <Skeleton className="h-28 rounded-card" />
       ) : !sound ? (
-        <EmptyState emoji="🔇" title={errorMessage(query.error, { namespace: "shorts" })} />
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
       ) : (
         <>
           <section className="sticker mb-5 flex flex-wrap items-center gap-4 rounded-card bg-surface p-4">

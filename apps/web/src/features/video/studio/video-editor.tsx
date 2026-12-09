@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, fromDate, toMillis, video } from "@tokuly/api";
+import { common, fromDate, isNotFound, toMillis, video } from "@tokuly/api";
 import {
   type DetailsDraft,
   draftFrom,
@@ -16,6 +16,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
@@ -70,14 +71,18 @@ export function VideoEditorScreen({
       </Page>
     );
   }
-  if (query.isError || !item?.summary || !item.viewer?.isOwner) {
+  if (!item?.summary || !item.viewer?.isOwner) {
     return (
       <Page title={t("studio.editor.pageTitle")} back="/studio/videos">
-        <EmptyState
-          emoji="🫥"
-          title={t("studio.editor.notFound")}
-          body={t("studio.editor.notFoundBody")}
-        />
+        {query.error && !isNotFound(query.error) ? (
+          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
+        ) : (
+          <EmptyState
+            emoji="🫥"
+            title={t("studio.editor.notFound")}
+            body={t("studio.editor.notFoundBody")}
+          />
+        )}
       </Page>
     );
   }

@@ -11,6 +11,7 @@ import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
@@ -77,7 +78,7 @@ export function UserWallets({
             ))}
           </div>
         ) : search.isError ? (
-          <EmptyState emoji="😵‍💫" title={errorMessage(search.error, { namespace: "wallet" })} />
+          <LoadFailed error={search.error} retry={() => void search.refetch()} namespace="wallet" />
         ) : users.length > 0 ? (
           <ul className="divide-y-2 divide-line">
             {users.map((found) => (
@@ -202,7 +203,7 @@ function UserWallet({ userId }: { userId: string }) {
   if (summary.isError) {
     return (
       <Pane>
-        <EmptyState emoji="🔍" title={errorMessage(summary.error, { namespace: "wallet" })} />
+        <LoadFailed error={summary.error} retry={() => void summary.refetch()} namespace="wallet" />
       </Pane>
     );
   }

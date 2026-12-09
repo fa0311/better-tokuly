@@ -4,9 +4,9 @@ import { errorReason, shorts } from "@tokuly/api";
 import { Flame, Hash } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { compactCount } from "#/features/engagement";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "./api";
 import { ShortList } from "./short-tile";
@@ -30,7 +30,7 @@ export function HashtagScreen({ tag }: { tag: string }) {
   return (
     <Page title={`#${name}`} back="/shorts/tags" wide>
       {hashtag.isError && !missing ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(hashtag.error, { namespace: "shorts" })} />
+        <LoadFailed error={hashtag.error} retry={() => void hashtag.refetch()} namespace="shorts" />
       ) : (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -107,7 +107,7 @@ export function TrendingTagsScreen() {
           ))}
         </div>
       ) : query.isError ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(query.error, { namespace: "shorts" })} />
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
       ) : query.data.length === 0 ? (
         <EmptyState emoji="🌱" title={t("tags.empty")} body={t("tags.emptyBody")} />
       ) : (
