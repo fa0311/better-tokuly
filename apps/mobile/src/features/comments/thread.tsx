@@ -1,23 +1,22 @@
 import { common, engagement, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
+import { COMMENT_INPUT_MAX, commentRefusal } from "@tokuly/core/engagement/rules";
 import { compactAge } from "@tokuly/core/format";
 import { Heart, MessageCircle, MoreHorizontal, Send, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserByline } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { LoadMore, loadMore } from "#/components/load-more";
+import { EmptyState, ErrorNote, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { type CommentOrder, useCommentActions, useReplies, useThread } from "./data";
-
-const MAX_COMMENT = 1000;
 
 export interface CommentThreadProps {
   subject: Subject;
@@ -58,7 +57,8 @@ export function CommentThread({
   layout = "page",
   closedNotice,
 }: CommentThreadProps) {
-  const { t, i18n } = useTranslation("mobile");
+  const { t, i18n } = useTranslation("comments");
+  const { t: te } = useTranslation("engagement");
   const signedIn = useMe() !== null;
   const [order, setOrder] = useState<CommentOrder>("top");
   const [replyTo, setReplyTo] = useState<engagement.Comment>();
@@ -73,9 +73,12 @@ export function CommentThread({
 
   const confirmRemove = (comment: engagement.Comment) =>
     void confirm({
-      title: t("comments.deleteTitle"),
-      description: comment.text,
-      confirmLabel: t("comments.delete"),
+      title: t("confirm.deleteTitle"),
+      description:
+        comment.replyCount > 0
+          ? t("confirm.deleteWithReplies", { count: comment.replyCount })
+          : t("confirm.deleteBody"),
+      confirmLabel: t("actions.delete"),
       danger: true,
       onConfirm: () => void actions.remove(comment),
     });
@@ -85,7 +88,7 @@ export function CommentThread({
           ? [
               {
                 key: "delete",
-                label: t("comments.delete"),
+                label: t("actions.delete"),
                 destructive: true,
                 onPress: () => confirmRemove(menuFor),
               },
@@ -96,7 +99,7 @@ export function CommentThread({
           : [
               {
                 key: "report",
-                label: t("comments.report"),
+                label: te("report.action"),
                 onPress: () => setReporting({ type: common.SubjectType.COMMENT, id: menuFor.id }),
               },
             ]),
@@ -109,7 +112,7 @@ export function CommentThread({
         testID="comments-off"
         className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft"
       >
-        {closedNotice ?? t("comments.off")}
+        {closedNotice ?? t("disabled")}
       </Text>
     ) : signedIn ? (
       <Composer
@@ -120,50 +123,46 @@ export function CommentThread({
           if (!written) return false;
           setReplyTo(undefined);
           // Held for the owner's review: it shows once approved.
-          if (written.comment?.status === engagement.CommentStatus.HELD) toast(t("comments.held"));
+          if (written.comment?.status === engagement.CommentStatus.HELD) toast(t("composer.held"));
           return true;
         }}
       />
     ) : null;
 
-  const list = thread.isPending ? (
-    <Spinner />
-  ) : comments.length === 0 ? (
-    open && <EmptyState emoji="💬" title={t("comments.empty")} />
-  ) : (
-    <View className="gap-1">
-      {comments.map((comment) => (
-        <CommentRow
-          key={comment.id}
-          subject={subject}
-          comment={comment}
-          renderText={renderText}
-          onLeave={onLeave}
-          onReply={open && signedIn ? setReplyTo : undefined}
-          onMore={setMenuFor}
-          onLike={(like) => void actions.like(comment, like)}
-        />
-      ))}
-      {thread.hasNextPage && (
-        <Button
-          variant="secondary"
-          loading={thread.isFetchingNextPage}
-          onPress={() => void thread.fetchNextPage()}
-        >
-          {t("comments.loadMore")}
-        </Button>
-      )}
-    </View>
+  const row = (comment: engagement.Comment) => (
+    <CommentRow
+      key={comment.id}
+      subject={subject}
+      comment={comment}
+      renderText={renderText}
+      onLeave={onLeave}
+      onReply={open && signedIn ? setReplyTo : undefined}
+      onMore={setMenuFor}
+      onLike={(target, like) => void actions.like(target, like)}
+    />
   );
+  // Before the rows, or instead of them: still reading, the read failed, nobody wrote yet.
+  const state = thread.isPending ? (
+    <Spinner />
+  ) : thread.isError && comments.length === 0 ? (
+    <LoadFailed
+      testID="comments-failed"
+      error={thread.error}
+      namespace="comments"
+      retry={() => void thread.refetch()}
+    />
+  ) : comments.length === 0 && open ? (
+    <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
+  ) : null;
 
   const header = (
     <View className="flex-row items-center gap-3">
       <Text className="text-lg font-black text-ink">
-        {t("comments.title")}
+        {t("title")}
         {total > 0 && (
           <Text className="text-base font-bold text-ink-soft">
             {"  "}
-            {t("comments.count", { count: total, formatted: total.toLocaleString(i18n.language) })}
+            {t("count", { formatted: total.toLocaleString(i18n.language) })}
           </Text>
         )}
       </Text>
@@ -173,8 +172,8 @@ export function CommentThread({
           value={order}
           onChange={setOrder}
           items={[
-            { value: "top", label: t("comments.top") },
-            { value: "new", label: t("comments.new") },
+            { value: "top", label: t("sort.top") },
+            { value: "new", label: t("sort.new") },
           ]}
         />
       </View>
@@ -185,7 +184,7 @@ export function CommentThread({
     <>
       <ActionSheet
         visible={menuFor !== undefined}
-        title={menuFor ? t("comments.moreOf", { name: nameOf(menuFor) }) : undefined}
+        title={menuFor ? t("actions.moreOf", { name: nameOf(menuFor) }) : undefined}
         actions={menu}
         onClose={() => setMenuFor(undefined)}
       />
@@ -197,23 +196,18 @@ export function CommentThread({
     return (
       <View testID="comment-thread" className="h-[520px] flex-shrink gap-3">
         <View className="px-4">{header}</View>
-        <ScrollView
+        <FlatList
           className="flex-1"
-          contentContainerClassName="px-2 pb-2"
+          contentContainerClassName="gap-1 px-2 pb-2"
           keyboardShouldPersistTaps="handled"
-          onScroll={({ nativeEvent }) => {
-            const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
-            if (
-              layoutMeasurement.height + contentOffset.y >= contentSize.height - 200 &&
-              thread.hasNextPage &&
-              !thread.isFetchingNextPage
-            )
-              void thread.fetchNextPage();
-          }}
-          scrollEventThrottle={200}
-        >
-          {list}
-        </ScrollView>
+          data={comments}
+          keyExtractor={(comment) => comment.id}
+          renderItem={({ item }) => row(item)}
+          ListEmptyComponent={state ?? undefined}
+          onEndReached={() => loadMore(thread)}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={<LoadMore query={thread} />}
+        />
         <View className="border-line border-t px-4 pt-2">{composer}</View>
         {sheets}
       </View>
@@ -223,7 +217,12 @@ export function CommentThread({
     <View testID="comment-thread" className="gap-4">
       {header}
       {composer}
-      {list}
+      {state ?? (
+        <View className="gap-1">
+          {comments.map(row)}
+          <LoadMore query={thread} button />
+        </View>
+      )}
       {sheets}
     </View>
   );
@@ -239,13 +238,15 @@ function Composer({
   /** Sends the text; true once it was written (the field empties). */
   onSend(text: string): Promise<boolean>;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("comments");
   const { colors } = useTheme();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  // The server's rule, checked here as it counts (code points of the cleaned text).
+  const refusal = commentRefusal(text, false);
   const send = async () => {
     const body = text.trim();
-    if (!body || sending) return;
+    if (refusal || sending) return;
     setSending(true);
     if (await onSend(body)) setText("");
     setSending(false);
@@ -255,12 +256,12 @@ function Composer({
       {replyTo && (
         <View className="flex-row items-center gap-2">
           <Text className="flex-1 text-xs font-bold text-ink-soft" numberOfLines={1}>
-            {t("comments.replyingTo", { name: nameOf(replyTo) })}
+            {t("composer.replyingTo", { name: nameOf(replyTo) })}
           </Text>
           <Pressable
             testID="comment-reply-cancel"
             accessibilityRole="button"
-            accessibilityLabel={t("comments.cancelReply")}
+            accessibilityLabel={t("composer.cancelReply")}
             onPress={onCancelReply}
             className="min-h-[44px] min-w-[44px] items-center justify-center"
           >
@@ -272,24 +273,25 @@ function Composer({
         <TextInput
           testID="comment-input"
           value={text}
-          maxLength={MAX_COMMENT}
+          maxLength={COMMENT_INPUT_MAX}
           multiline
           onChangeText={setText}
-          placeholder={replyTo ? t("comments.replyPlaceholder") : t("comments.placeholder")}
+          placeholder={replyTo ? t("composer.replyPlaceholder") : t("composer.placeholder")}
           placeholderTextColor={colors["ink-faint"]}
           className="max-h-28 flex-1 rounded-3xl bg-surface-2 px-4 py-2.5 text-base text-ink"
         />
         <Pressable
           testID="comment-send"
           accessibilityRole="button"
-          accessibilityLabel={t("comments.send")}
-          disabled={!text.trim() || sending}
+          accessibilityLabel={replyTo ? t("composer.reply") : t("composer.post")}
+          disabled={Boolean(refusal) || sending}
           onPress={() => void send()}
           className="min-h-[44px] min-w-[44px] items-center justify-center"
         >
           <Send color={colors.brand} size={24} />
         </Pressable>
       </View>
+      {refusal === "COMMENT_TOO_LONG" && <ErrorNote>{t("errors.COMMENT_TOO_LONG")}</ErrorNote>}
     </View>
   );
 }
@@ -311,14 +313,13 @@ function CommentRow({
   onLeave?(): void;
   onReply?(comment: engagement.Comment): void;
   onMore(comment: engagement.Comment): void;
-  onLike(like: boolean): void;
+  onLike(comment: engagement.Comment, like: boolean): void;
   reply?: boolean;
 }) {
-  const { t, i18n } = useTranslation("mobile");
+  const { t, i18n } = useTranslation("comments");
   const { colors } = useTheme();
   const [showReplies, setShowReplies] = useState(false);
   const replies = useReplies(subject, comment.id, showReplies);
-  const actions = useCommentActions(subject);
   const liked = comment.viewer?.reaction?.kind === engagement.ReactionKind.LIKE;
   const likes = Number(comment.likeCount);
   const name = nameOf(comment);
@@ -347,9 +348,9 @@ function CommentRow({
         <Pressable
           testID={`comment-like-${comment.id}`}
           accessibilityRole="button"
-          accessibilityLabel={t("comments.like")}
+          accessibilityLabel={t("actions.like")}
           accessibilityState={{ selected: liked }}
-          onPress={() => onLike(!liked)}
+          onPress={() => onLike(comment, !liked)}
           className="min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-1 px-2"
         >
           <Heart
@@ -363,7 +364,7 @@ function CommentRow({
           <Pressable
             testID={`comment-reply-${comment.id}`}
             accessibilityRole="button"
-            accessibilityLabel={t("comments.reply")}
+            accessibilityLabel={t("actions.reply")}
             onPress={() => onReply(comment)}
             className="min-h-[44px] min-w-[44px] items-center justify-center px-2"
           >
@@ -374,7 +375,7 @@ function CommentRow({
         <Pressable
           testID={`comment-more-${comment.id}`}
           accessibilityRole="button"
-          accessibilityLabel={t("comments.moreOf", { name })}
+          accessibilityLabel={t("actions.moreOf", { name })}
           onPress={() => onMore(comment)}
           className="min-h-[44px] min-w-[44px] items-center justify-center"
         >
@@ -385,13 +386,12 @@ function CommentRow({
         <Pressable
           testID={`comment-replies-${comment.id}`}
           accessibilityRole="button"
+          accessibilityState={{ expanded: showReplies }}
           onPress={() => setShowReplies((shown) => !shown)}
           className="min-h-[44px] justify-center pl-11"
         >
           <Text className="text-sm font-black text-brand">
-            {showReplies
-              ? t("comments.hideReplies")
-              : t("comments.replies", { count: comment.replyCount })}
+            {t("replies.toggle", { count: comment.replyCount })}
           </Text>
         </Pressable>
       )}
@@ -399,20 +399,36 @@ function CommentRow({
         (replies.isPending ? (
           <Spinner />
         ) : (
-          replies.data?.pages
-            .flatMap((page) => page.replies)
-            .map((child) => (
-              <CommentRow
-                key={child.id}
-                subject={subject}
-                comment={child}
-                renderText={renderText}
-                onLeave={onLeave}
-                onMore={onMore}
-                onLike={(like) => void actions.like(child, like)}
-                reply
-              />
-            ))
+          <>
+            {replies.data?.pages
+              .flatMap((page) => page.replies)
+              .map((child) => (
+                <CommentRow
+                  key={child.id}
+                  subject={subject}
+                  comment={child}
+                  renderText={renderText}
+                  onLeave={onLeave}
+                  onMore={onMore}
+                  onLike={onLike}
+                  reply
+                />
+              ))}
+            {replies.isError && (
+              <Text className="pl-11 text-sm font-bold text-ink-faint">{t("replies.error")}</Text>
+            )}
+            {replies.hasNextPage && (
+              <Pressable
+                testID={`comment-replies-more-${comment.id}`}
+                accessibilityRole="button"
+                disabled={replies.isFetchingNextPage}
+                onPress={() => void replies.fetchNextPage()}
+                className="min-h-[44px] justify-center pl-11"
+              >
+                <Text className="text-sm font-black text-brand">{t("replies.more")}</Text>
+              </Pressable>
+            )}
+          </>
         ))}
     </View>
   );

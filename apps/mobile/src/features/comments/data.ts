@@ -63,7 +63,7 @@ export function useReplies(subject: Subject, commentId: string, enabled: boolean
 /** Shows a refusal, unless the account changed meanwhile (whoever took over sees nothing of it). */
 export function showCommentError(error: unknown): void {
   if (error instanceof AccountChanged) return;
-  toast.error(errorMessage(error));
+  toast.error(errorMessage(error, { namespace: "comments" }));
 }
 
 /** Sends one request as the account in use; `null` when another account took over. */
@@ -108,13 +108,15 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
       run((service) => service.deleteComment({ commentId: comment.id })),
     /** Likes a comment, or takes the like back. */
     like: async (comment: engagement.Comment, like: boolean) => {
-      const reactions = api().service(engagement.ReactionService);
       const target = { type: common.SubjectType.COMMENT, id: comment.id };
       try {
-        await (like
-          ? reactions.setReaction({ subject: target, reaction: { kind: LIKE.kind, emoji: "" } })
-          : reactions.removeReaction({ subject: target }));
-        reread();
+        const done = await asAccount<unknown>((account) => {
+          const reactions = account.api.service(engagement.ReactionService);
+          return like
+            ? reactions.setReaction({ subject: target, reaction: { kind: LIKE.kind, emoji: "" } })
+            : reactions.removeReaction({ subject: target });
+        });
+        if (done) reread();
       } catch (error) {
         showCommentError(error);
       }

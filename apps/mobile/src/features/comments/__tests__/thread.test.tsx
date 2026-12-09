@@ -26,19 +26,29 @@ const comment = (id: string, user: typeof ME, text: string, extra: object = {}) 
     ...extra,
   });
 
-function server({ enabled = true } = {}) {
+function server({ enabled = true, failing = false } = {}) {
+  const state = { failing };
   const sent: { method: string; request: unknown }[] = [];
-  const service = {
-    listComments: async () => ({
-      comments: [comment("c1", YUI, "かわいい！", { replyCount: 1, likeCount: 2n })],
-      page: { nextCursor: "" },
-      totalCount: 1n,
-      commentsEnabled: enabled,
-    }),
-    listReplies: async () => ({
-      replies: [comment("r1", ME, "ありがとう", { parentId: "c1" })],
-      page: { nextCursor: "" },
-    }),
+  const service: Record<string, unknown> = {
+    listComments: async () => {
+      if (state.failing) throw new Error("away");
+      return listed();
+    },
+    listReplies: async ({ page }: { page?: { cursor?: string } }) =>
+      page?.cursor
+        ? { replies: [comment("r2", YUI, "またね", { parentId: "c1" })], page: { nextCursor: "" } }
+        : {
+            replies: [comment("r1", ME, "ありがとう", { parentId: "c1" })],
+            page: { nextCursor: "next" },
+          },
+  };
+  const listed = () => ({
+    comments: [comment("c1", YUI, "かわいい！", { replyCount: 1, likeCount: 2n })],
+    page: { nextCursor: "" },
+    totalCount: 1n,
+    commentsEnabled: enabled,
+  });
+  Object.assign(service, {
     createComment: async (request: unknown) => {
       sent.push({ method: "createComment", request });
       return { comment: comment("c9", ME, "x", { status: engagement.CommentStatus.PUBLISHED }) };
@@ -51,15 +61,17 @@ function server({ enabled = true } = {}) {
       sent.push({ method: "setReaction", request });
       return {};
     },
-  };
+  });
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
   useSessionStore.setState({
     state: { status: "signedIn", sessionId: "s1", me: { user: ME, timeZone: "Asia/Tokyo" } },
   } as never);
-  return { sent };
+  return { sent, state };
 }
 
 async function show(children: ReactNode) {
+  // Asked once: a refusal here is the answer, not something to wait out.
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -67,7 +79,7 @@ async function show(children: ReactNode) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </SafeAreaProvider>,
   );
 }
@@ -110,13 +122,52 @@ describe("CommentThread", () => {
     expect(screen.queryByTestId("sheet-delete")).toBeNull();
   });
 
+  it("reads on through a comment's replies", async () => {
+    server();
+    await show(<CommentThread subject={SUBJECT} />);
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-replies-c1")));
+    expect(await screen.findByText("ありがとう")).toBeOnTheScreen();
+    expect(screen.queryByText("またね")).toBeNull();
+    await act(() => fireEvent.press(screen.getByTestId("comment-replies-more-c1")));
+    expect(await screen.findByText("またね")).toBeOnTheScreen();
+    expect(screen.queryByTestId("comment-replies-more-c1")).toBeNull();
+  });
+
+  it("says a thread did not arrive and reads it again, instead of saying nobody wrote", async () => {
+    const { state } = server({ failing: true });
+    await show(<CommentThread subject={SUBJECT} />);
+    expect(await screen.findByTestId("comments-failed")).toBeOnTheScreen();
+    expect(screen.queryByText("まだコメントがないよ")).toBeNull();
+    state.failing = false;
+    await act(() => fireEvent.press(screen.getByTestId("comments-failed-retry")));
+    expect(await screen.findByText("かわいい！")).toBeOnTheScreen();
+  });
+
+  it("keeps a comment over the server's length from being sent, counted as the server counts", async () => {
+    const { sent } = server();
+    await show(<CommentThread subject={SUBJECT} />);
+    // 1000 emoji are 2000 UTF-16 units and still fit; one more does not.
+    await act(async () =>
+      fireEvent.changeText(await screen.findByTestId("comment-input"), "😀".repeat(1000)),
+    );
+    expect(screen.getByTestId("comment-send")).toBeEnabled();
+    await act(() => fireEvent.changeText(screen.getByTestId("comment-input"), "😀".repeat(1001)));
+    expect(screen.getByTestId("comment-send")).toBeDisabled();
+    expect(screen.getByText("コメントは1000文字までだよ")).toBeOnTheScreen();
+    expect(sent).toEqual([]);
+  });
+
   it("asks before deleting one's own reply, in the app's own question", async () => {
     const { sent } = server();
     await show(<CommentThread subject={SUBJECT} />);
     await act(async () => fireEvent.press(await screen.findByTestId("comment-replies-c1")));
     await act(async () => fireEvent.press(await screen.findByTestId("comment-more-r1")));
     await act(() => fireEvent.press(screen.getByTestId("sheet-delete")));
-    expect(pendingConfirms().at(-1)).toMatchObject({ description: "ありがとう", danger: true });
+    expect(pendingConfirms().at(-1)).toMatchObject({
+      title: "このコメントを削除する？",
+      description: "削除すると元に戻せません。",
+      danger: true,
+    });
     await answerNextConfirm(true);
     expect(sent).toContainEqual({ method: "deleteComment", request: { commentId: "r1" } });
   });
