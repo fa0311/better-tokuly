@@ -86,7 +86,9 @@ allowed. Console values a section does not pass its checks with are set aside, t
 start-up and on every reload (`console_rejected`); the server then starts without them.
 
 **Server stats** count rows of the tables listed in `stats.rs` `CONTENT_TABLES` (tables that do not exist are
-skipped); a domain with a new main table adds a line there. Stamp pack and payout review are RPCs of stamp and wallet
+skipped); a domain with a new main table adds a line there. They also list the alerts that fire, asked from the
+monitoring stack's Alertmanager (`alerts.rs`, [`monitoring.md`](../operate/monitoring.md)); without one configured
+the dashboard shows none, and one that does not answer is reported as unknown, never as "nothing wrong". Stamp pack and payout review are RPCs of stamp and wallet
 (admin may depend on identity only), gated by `ctx.require_role`.
 
 ## For other domains
@@ -172,5 +174,6 @@ Data exporter `moderation`; role gates `moderator` / `admin`.
 
 `TOKULY_ADMIN_USER` (bootstrap address), `TOKULY_ADMIN_STATS_TIME_ZONE` (what "today" means in statistics),
 `TOKULY_ANNOUNCEMENT_NOTIFY_*` (broadcast audience and chunk size), `TOKULY_MODERATOR_SANCTIONS_PER_HOUR`,
-`TOKULY_MODERATOR_REVEALS_PER_HOUR`, `TOKULY_MODERATION_EVIDENCE_DAYS`. Keys, defaults and which are
+`TOKULY_MODERATOR_REVEALS_PER_HOUR`, `TOKULY_MODERATION_EVIDENCE_DAYS`, `TOKULY_ADMIN_ALERTMANAGER_URL` (where the
+dashboard's alerts come from). Keys, defaults and which are
 console-editable are in `tokuly.example.toml`.

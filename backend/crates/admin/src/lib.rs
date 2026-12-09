@@ -40,6 +40,7 @@ use tokuly_identity::Identity;
 
 mod accounts;
 mod actions;
+mod alerts;
 pub mod announcements;
 mod announcements_svc;
 mod audit;

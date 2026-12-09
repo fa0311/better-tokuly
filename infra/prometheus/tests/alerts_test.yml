@@ -1,0 +1,385 @@
+# `promtool test rules infra/prometheus/tests/alerts_test.yml`: each alert fires on the series
+# it is written for and stays quiet on a healthy server.
+rule_files:
+  - ../rules/alerts.yml
+evaluation_interval: 1m
+
+tests:
+  # A healthy server: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="health",service="api"}'
+        values: "1x120"
+      - series: 'up{job="postgres",instance="postgres-exporter:9187"}'
+        values: "1x120"
+      - series: 'pg_up'
+        values: "1x120"
+      - series: 'redis_up'
+        values: "1x120"
+      - series: 'container_start_time_seconds{service="api",project="tokuly"}'
+        values: "1000x120"
+      - series: 'tokuly_outbox_oldest_age_seconds'
+        values: "0x120"
+      - series: 'tokuly_dead_letters'
+        values: "0x120"
+      - series: 'tokuly_consumer_pending{consumer="search"}'
+        values: "0 20 0 3 0x116"
+      - series: 'node_filesystem_avail_bytes{mountpoint="/",fstype="ext4",device="/dev/sda1"}'
+        values: "600x120"
+      - series: 'node_filesystem_size_bytes{mountpoint="/",fstype="ext4",device="/dev/sda1"}'
+        values: "1000x120"
+      - series: 'redis_memory_used_bytes'
+        values: "100x120"
+      - series: 'redis_memory_max_bytes'
+        values: "1000x120"
+      - series: 'tokuly_backup_last_run_success'
+        values: "1x120"
+      - series: 'tokuly_backup_last_success_timestamp_seconds'
+        values: "0x120"
+    alert_rule_test:
+      - { eval_time: 2h, alertname: ServiceDown, exp_alerts: [] }
+      - { eval_time: 2h, alertname: MetricsTargetDown, exp_alerts: [] }
+      - { eval_time: 2h, alertname: ContainerRestarting, exp_alerts: [] }
+      - { eval_time: 2h, alertname: OutboxStuck, exp_alerts: [] }
+      - { eval_time: 2h, alertname: DeadLetters, exp_alerts: [] }
+      - { eval_time: 2h, alertname: QueueBacklog, exp_alerts: [] }
+      - { eval_time: 2h, alertname: DiskSpaceLow, exp_alerts: [] }
+      - { eval_time: 2h, alertname: DiskFullWithinAWeek, exp_alerts: [] }
+      - { eval_time: 2h, alertname: ValkeyNearMaxMemory, exp_alerts: [] }
+      - { eval_time: 2h, alertname: BackupFailed, exp_alerts: [] }
+      - { eval_time: 2h, alertname: BackupTooOld, exp_alerts: [] }
+      - { eval_time: 2h, alertname: NoBackup, exp_alerts: [] }
+
+  # Services: a failing health check, an exporter that cannot be read, a restart loop, a kill at the limit.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="health",service="worker",instance="http://worker:8083/healthz"}'
+        values: "1 0x10"
+      - series: 'up{job="nats",instance="nats-exporter:7777"}'
+        values: "0x10"
+      - series: 'up{job="health",instance="http://worker:8083/healthz"}'
+        values: "0x10"
+      - series: 'pg_up'
+        values: "0x10"
+      - series: 'container_start_time_seconds{service="api",project="tokuly"}'
+        values: "100 100 200 300 400 400x10"
+      - series: 'container_oom_events_total{service="worker",project="tokuly"}'
+        values: "0 0 1 1x10"
+      - series: 'container_memory_working_set_bytes{service="search",project="tokuly"}'
+        values: "950x30"
+      - series: 'container_spec_memory_limit_bytes{service="search",project="tokuly"}'
+        values: "1000x30"
+      - series: 'container_memory_working_set_bytes{service="tiles",project="tokuly"}'
+        values: "950x30"
+      - series: 'container_spec_memory_limit_bytes{service="tiles",project="tokuly"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: health, service: worker, instance: "http://worker:8083/healthz" }
+            exp_annotations:
+              summary: "worker does not answer its health check"
+              description: "The health address of worker has failed for two minutes. `docker compose ps` and `docker compose logs worker` say why."
+      - eval_time: 6m
+        alertname: MetricsTargetDown
+        exp_alerts:
+          - exp_labels: { severity: warning, job: nats, instance: "nats-exporter:7777" }
+            exp_annotations:
+              summary: "Prometheus cannot read nats"
+              description: "The metrics of nats (nats-exporter:7777) have not been read for five minutes: the service or its exporter is down."
+      - eval_time: 2m
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "PostgreSQL does not accept connections"
+              description: "The exporter cannot connect to PostgreSQL. Nothing in Tokuly works without it."
+      - eval_time: 5m
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels: { severity: warning, service: api, project: tokuly }
+            exp_annotations:
+              summary: "api (tokuly) keeps restarting"
+              description: "The container of api started 3 times in fifteen minutes. `docker compose logs api` shows what ends it."
+      - eval_time: 5m
+        alertname: ContainerOutOfMemory
+        exp_alerts:
+          - exp_labels: { severity: warning, service: worker, project: tokuly }
+            exp_annotations:
+              summary: "worker (tokuly) was killed at its memory limit"
+              description: "The kernel killed a process of worker because the container reached its `mem_limit`. Raise it in `.env` (docs/operate/hardware.md)."
+      # A container without a limit (0) never counts as near it.
+      - eval_time: 20m
+        alertname: ContainerNearMemoryLimit
+        exp_alerts:
+          - exp_labels: { severity: warning, service: search, project: tokuly }
+            exp_annotations:
+              summary: "search (tokuly) uses 95% of its memory limit"
+              description: "It is killed and restarted when it reaches the limit. Raise the service's limit in `.env` (docs/operate/hardware.md)."
+
+  # The API: one request in ten fails.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="tokuly-api",http_response_status_code="200"}'
+        values: "0+540x30"
+      - series: 'http_server_request_duration_seconds_count{job="tokuly-api",http_response_status_code="500"}'
+        values: "0+60x30"
+      # The realtime gateway's errors are not the API's.
+      - series: 'http_server_request_duration_seconds_count{job="tokuly-realtime",http_response_status_code="500"}'
+        values: "0+6000x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ApiErrorRate
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "10% of the API's requests fail"
+              description: "More than 5% of requests have answered with a server error for ten minutes. The Tokuly dashboard shows which RPCs."
+
+  # The API: every request takes between 2.5 and 5 seconds.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_bucket{job="tokuly-api",le="2.5"}'
+        values: "0x30"
+      - series: 'http_server_request_duration_seconds_bucket{job="tokuly-api",le="5"}'
+        values: "0+600x30"
+      - series: 'http_server_request_duration_seconds_bucket{job="tokuly-api",le="+Inf"}'
+        values: "0+600x30"
+      - series: 'http_server_request_duration_seconds_count{job="tokuly-api",http_response_status_code="200"}'
+        values: "0+600x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ApiSlow
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "The API's 95th percentile is 4.875s"
+              description: "One request in twenty has taken more than two seconds for fifteen minutes. The Tokuly dashboard shows the slow RPCs; the Infrastructure dashboard, the database behind them."
+
+  # Events and jobs.
+  - interval: 1m
+    input_series:
+      - series: 'tokuly_outbox_oldest_age_seconds{job="tokuly-worker"}'
+        values: "0 400+60x20"
+      - series: 'tokuly_dead_letters{job="tokuly-worker"}'
+        values: "0 2x60"
+      - series: 'tokuly_consumer_pending{consumer="notify",stream="EVENTS"}'
+        values: "600+10x90"
+      # A large backlog that shrinks is someone catching up.
+      - series: 'tokuly_consumer_pending{consumer="search",stream="EVENTS"}'
+        values: "90000-100x90"
+      - series: 'tokuly_jobs_runs_total{tokuly_job="media.transcode",outcome="ok"}'
+        values: "0 1x90"
+      - series: 'tokuly_jobs_runs_total{tokuly_job="media.transcode",outcome="buried"}'
+        values: "0 0 1 2 3 4x86"
+      - series: 'tokuly_jobs_runs_total{tokuly_job="notify.push",outcome="buried"}'
+        values: "0 0 1 2 3 4x86"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: OutboxStuck
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "Events have waited 13m 40s in the outbox"
+              description: "The worker's relay does not publish events: notifications, feeds, search and counters stand still. Check the worker and NATS."
+      - eval_time: 15m
+        alertname: DeadLetters
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "2 messages were given up on"
+              description: "Events or jobs failed for the last time. The staff console's dead letters say where and why; send them round again once the cause is fixed."
+      - eval_time: 80m
+        alertname: QueueBacklog
+        exp_alerts:
+          - exp_labels: { severity: warning, consumer: notify }
+            exp_annotations:
+              summary: "notify has 1400 messages waiting and does not catch up"
+              description: "The backlog of this consumer has not shrunk for half an hour: its work is slower than what arrives, or it is stuck on one message."
+      - eval_time: 20m
+        alertname: TranscodesFailing
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "More than half of the video transcodes fail"
+              description: "Uploaded videos stay in processing. The worker's log has FFmpeg's error; on a GPU server, check the Infrastructure dashboard's GPU row."
+      - eval_time: 20m
+        alertname: JobsFailing
+        exp_alerts:
+          - exp_labels: { severity: warning, tokuly_job: notify.push }
+            exp_annotations:
+              summary: "The job notify.push failed for good 4 times in an hour"
+              description: "Each of these runs used up its retries. The worker's log has the errors."
+
+  # Databases.
+  - interval: 1m
+    input_series:
+      - series: 'pg_stat_activity_count{state="active"}'
+        values: "50x20"
+      - series: 'pg_stat_activity_count{state="idle"}'
+        values: "35x20"
+      - series: 'pg_settings_max_connections'
+        values: "100x20"
+      - series: 'redis_memory_used_bytes{instance="valkey"}'
+        values: "900x20 990x20"
+      - series: 'redis_memory_max_bytes{instance="valkey"}'
+        values: "1000x41"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresConnectionsNearLimit
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "PostgreSQL uses 85% of its connections"
+              description: "At the limit new connections are refused. The backend's pools are set by `TOKULY_DATABASE_MAX_CONNECTIONS`, the limit by `max_connections` in compose.yaml."
+      - eval_time: 15m
+        alertname: ValkeyNearMaxMemory
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: valkey }
+            exp_annotations:
+              summary: "Valkey uses 90% of its memory"
+              description: "At `maxmemory` Valkey refuses writes (it never evicts): rate limits and sign-outs fail. Raise `VALKEY_MAXMEMORY` and `VALKEY_MEM_LIMIT` in `.env`."
+      - eval_time: 30m
+        alertname: ValkeyAtMaxMemory
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: valkey }
+            exp_annotations:
+              summary: "Valkey is full and refuses writes"
+              description: "Raise `VALKEY_MAXMEMORY` and `VALKEY_MEM_LIMIT` in `.env` and run `docker compose up -d`."
+
+  # Disks: one at 10% free, one at 3%, one that still has most of its space while it shrinks, and a tmpfs that is full.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{mountpoint="/",fstype="ext4",device="/dev/sda1"}'
+        values: "100x2900"
+      - series: 'node_filesystem_size_bytes{mountpoint="/",fstype="ext4",device="/dev/sda1"}'
+        values: "1000x2900"
+      - series: 'node_filesystem_avail_bytes{mountpoint="/mnt/nas",fstype="nfs4",device="nas:/tokuly"}'
+        values: "30x2900"
+      - series: 'node_filesystem_size_bytes{mountpoint="/mnt/nas",fstype="nfs4",device="nas:/tokuly"}'
+        values: "1000x2900"
+      - series: 'node_filesystem_avail_bytes{mountpoint="/data",fstype="xfs",device="/dev/sdb1"}'
+        values: "2900000-100x2900"
+      - series: 'node_filesystem_size_bytes{mountpoint="/data",fstype="xfs",device="/dev/sdb1"}'
+        values: "3000000x2900"
+      - series: 'node_filesystem_avail_bytes{mountpoint="/run",fstype="tmpfs",device="tmpfs"}'
+        values: "0x2900"
+      - series: 'node_filesystem_size_bytes{mountpoint="/run",fstype="tmpfs",device="tmpfs"}'
+        values: "1000x2900"
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: DiskSpaceLow
+        exp_alerts:
+          - exp_labels: { severity: warning, mountpoint: /, fstype: ext4, device: /dev/sda1 }
+            exp_annotations:
+              summary: "/ has 10% free"
+              description: "Less than 15% of / (/dev/sda1) is free."
+          - exp_labels: { severity: warning, mountpoint: /mnt/nas, fstype: nfs4, device: "nas:/tokuly" }
+            exp_annotations:
+              summary: "/mnt/nas has 3% free"
+              description: "Less than 15% of /mnt/nas (nas:/tokuly) is free."
+      - eval_time: 1h
+        alertname: DiskSpaceCritical
+        exp_alerts:
+          - exp_labels: { severity: critical, mountpoint: /mnt/nas, fstype: nfs4, device: "nas:/tokuly" }
+            exp_annotations:
+              summary: "/mnt/nas is almost full (3% free)"
+              description: "PostgreSQL stops and uploads fail on a full disk. Free space or move media to another disk (docs/operate/hardware.md)."
+      # /data shrinks, but at this rate it lasts longer than a week.
+      - eval_time: 40h
+        alertname: DiskFullWithinAWeek
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{mountpoint="/data",fstype="xfs",device="/dev/sdb1"}'
+        values: "900000-100x2900"
+      - series: 'node_filesystem_size_bytes{mountpoint="/data",fstype="xfs",device="/dev/sdb1"}'
+        values: "3000000x2900"
+    alert_rule_test:
+      - eval_time: 30h
+        alertname: DiskFullWithinAWeek
+        exp_alerts:
+          - exp_labels: { severity: warning, mountpoint: /data, fstype: xfs, device: /dev/sdb1 }
+            exp_annotations:
+              summary: "/data is full within a week at this rate"
+              description: "At the growth of the last day /data runs out of space in less than seven days."
+
+  # The certificate: ten days left, then two.
+  - interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="certificate",instance="https://edge:443"}'
+        values: "864000x12100"
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: CertificateExpiresSoon
+        exp_alerts:
+          - exp_labels: { severity: warning, job: certificate, instance: "https://edge:443" }
+            exp_annotations:
+              summary: "The HTTPS certificate ends in 9d 22h 0m 0s"
+              description: "Caddy has not renewed it. `docker compose logs edge` has the reason (ports 80 and 443 reachable from outside, the domain's DNS)."
+      - eval_time: 2h
+        alertname: CertificateExpiresVerySoon
+        exp_alerts: []
+      - eval_time: 200h
+        alertname: CertificateExpiresVerySoon
+        exp_alerts:
+          - exp_labels: { severity: critical, job: certificate, instance: "https://edge:443" }
+            exp_annotations:
+              summary: "The HTTPS certificate ends in 1d 16h 0m 0s"
+              description: "Browsers and the apps refuse the site once it has ended. `docker compose logs edge` has the reason."
+
+  # Backups: a failed run, a last success two days ago, and a server that never made one.
+  - interval: 1m
+    input_series:
+      - series: 'tokuly_backup_last_run_success'
+        values: "0x3000"
+      - series: 'tokuly_backup_last_success_timestamp_seconds'
+        values: "0x3000"
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "The last backup failed"
+              description: "The last run of the backup ended with an error; its output says where."
+      - eval_time: 20h
+        alertname: BackupTooOld
+        exp_alerts: []
+      - eval_time: 48h
+        alertname: BackupTooOld
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "The last successful backup is 2d 0h 0m 0s old"
+              description: "A nightly backup has been missed (docs/operate/backup.md)."
+  - interval: 1m
+    input_series:
+      - series: 'up{job="node"}'
+        values: "1x5000"
+    alert_rule_test:
+      - { eval_time: 48h, alertname: NoBackup, exp_alerts: [] }
+      - eval_time: 80h
+        alertname: NoBackup
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "No backup has been made"
+              description: "This server has run for three days without a recorded backup (docs/operate/backup.md)."
+
+  # Notifications that are not delivered.
+  - interval: 1m
+    input_series:
+      - series: 'alertmanager_notifications_failed_total{integration="discord"}'
+        values: "0+1x30"
+      - series: 'alertmanager_notifications_failed_total{integration="email"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: NotificationsFailing
+        exp_alerts:
+          - exp_labels: { severity: warning, integration: discord }
+            exp_annotations:
+              summary: "Alerts are not delivered by discord"
+              description: "Alertmanager failed to send notifications; `docker compose logs alertmanager` has the answer it got. The staff console and Alertmanager's page still list the alerts."

@@ -37,8 +37,9 @@ Each limit is a variable in `.env` (`POSTGRES_MEM_LIMIT`, `WORKER_MEM_LIMIT`, â€
 with either file: a machine between the two sizes starts from `compose.small.yaml` and raises what it uses most,
 PostgreSQL (`POSTGRES_SHARED_BUFFERS`, `POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRES_MEM_LIMIT`) and the worker first.
 
-The limits add up to more than a small machine's RAM: the services never all peak together. The `monitoring` and
-`observability` profiles are not in the budget ([`monitoring.md`](monitoring.md)).
+The limits add up to more than a small machine's RAM: the services never all peak together. The `monitoring` profile
+adds about 2.2 GB of limits (under 1 GB in use) and `observability` 2 GB; neither is in the budget
+([`monitoring.md`](monitoring.md)).
 
 - Valkey never evicts (`noeviction`): it also holds revoked sessions, and losing them would let revoked tokens work.
   At `maxmemory` writes are refused and the server logs it.

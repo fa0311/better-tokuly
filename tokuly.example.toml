@@ -849,6 +849,12 @@
 # (TOKULY_MODERATION_EVIDENCE_DAYS; console; restart: api, worker)
 # moderation_evidence_days = 90
 
+# Address of the monitoring stack's Alertmanager, inside the deployment (the Compose stack:
+# `http://alertmanager:9093`). The staff console's dashboard then lists the alerts that fire. Empty:
+# it shows none.
+# (TOKULY_ADMIN_ALERTMANAGER_URL; restart: api, worker)
+# alertmanager_url = ""
+
 [feed]
 
 # Days an activity entry is kept before the retention sweep deletes it. 0 keeps entries forever.

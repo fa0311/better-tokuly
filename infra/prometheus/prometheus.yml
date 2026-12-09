@@ -5,6 +5,8 @@
 #   and the storage service (TOKULY_STORAGE_METRICS_ENDPOINT). The pushing service's
 #   `service.name` becomes the `job` label.
 # - Scraping, below: the services' own endpoints and the exporters next to them.
+#
+# rules/ holds the alerts; Alertmanager (infra/alertmanager) sends them to the operator.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -19,6 +21,14 @@ storage:
   tsdb:
     # OTLP senders batch their points: a sample may arrive a little late.
     out_of_order_time_window: 30m
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
 
 scrape_configs:
   - job_name: prometheus
@@ -39,3 +49,57 @@ scrape_configs:
   - job_name: livekit
     static_configs:
       - targets: ["livekit:6789"]
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+  # The host: CPU, memory, disks, network, and the files of the textfile directory (the backup's outcome).
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+  # The containers of this stack: memory against the limit, restarts, kills at the limit.
+  - job_name: containers
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    metric_relabel_configs:
+      - source_labels: [container_label_com_docker_compose_service]
+        target_label: service
+      # Every Compose project on this host is seen: `project` tells them apart.
+      - source_labels: [container_label_com_docker_compose_project]
+        target_label: project
+      - regex: container_label_.*
+        action: labeldrop
+      # Kept: the containers of Compose projects, and the host as a whole (`id="/"`).
+      - source_labels: [__name__, service, id]
+        regex: container_.*;;/.+
+        action: drop
+
+  # Health addresses, asked every 15 s through the blackbox exporter; `service` names the Compose service.
+  - job_name: health
+    metrics_path: /probe
+    static_configs:
+      - { targets: ["http://api:8081/readyz"], labels: { service: api, __param_module: http_2xx } }
+      - { targets: ["http://realtime:8082/healthz"], labels: { service: realtime, __param_module: http_2xx } }
+      - { targets: ["http://worker:8083/healthz"], labels: { service: worker, __param_module: http_2xx } }
+      - { targets: ["http://web:3000/"], labels: { service: web, __param_module: http_2xx } }
+      - { targets: ["http://edge:80/"], labels: { service: edge, __param_module: http_reachable } }
+      - { targets: ["http://storage:9000/health"], labels: { service: storage, __param_module: http_2xx } }
+      - { targets: ["http://search:7700/health"], labels: { service: search, __param_module: http_2xx } }
+      - { targets: ["mediamtx:8888"], labels: { service: mediamtx, __param_module: tcp } }
+    relabel_configs: &probe
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # The HTTPS certificate the edge serves. The target file is written when Prometheus starts, and
+  # only for a public address that is https (compose.yaml): without a domain there is no certificate.
+  - job_name: certificate
+    metrics_path: /probe
+    scrape_interval: 5m
+    params:
+      module: [certificate]
+    file_sd_configs:
+      - files: ["/prometheus/targets/certificate.json"]
+    relabel_configs: *probe
