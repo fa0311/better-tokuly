@@ -1,6 +1,7 @@
+import { MAX_PRIMARY_ITEMS, SETTINGS_GROUPS } from "@tokuly/core/navigation";
 import { targetOf } from "#/features/notifications/target";
 import { SERVER_URL } from "#/lib/config";
-import { HUB_ENTRIES, waitingInHub } from "../hub";
+import { HUB, waitingInHub } from "../hub";
 import { screenFor } from "../links";
 import { SCREENS } from "../screens";
 import { SETTINGS_CARDS, SETTINGS_ROWS } from "../settings";
@@ -11,65 +12,56 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
 /** What the features plug in today: moving them onto the seams changed nothing a person sees. */
 describe("the features on the seams", () => {
-  it("the tabs, in the bar's order, with their counters", () => {
+  it("the tabs: the five primary items, in the bar's order, with their counters", () => {
     expect(TABS.map((tab) => [tab.name, tab.badge, tab.noHeader ?? false])).toEqual([
       ["map", undefined, true],
       ["chats", "chat", false],
       ["notes", undefined, false],
       ["shorts", undefined, true],
-      ["inbox", "notifications", false],
       ["me", "hub", false],
     ]);
-    // A seventh area goes to the hub, or takes the place of one that moves there.
-    expect(TABS.length).toBeLessThanOrEqual(6);
+    // The same five as the web (`@tokuly/core/navigation`); a sixth area is a sub-page or a hub entry.
+    expect(TABS.length).toBe(MAX_PRIMARY_ITEMS);
     expect(TABS.map((tab) => tab.title())).toEqual([
       "マップ",
       "チャット",
       "ノート",
       "みる",
-      "お知らせ",
       "じぶん",
     ]);
   });
 
   it("the hub and the settings", () => {
-    expect(HUB_ENTRIES.map((entry) => [entry.id, entry.href])).toEqual([
-      ["friends", "/friends"],
-      ["moments", "/moments"],
-      ["search", "/search"],
-      ["video", "/watch"],
-      ["community", "/communities"],
-      ["plans", "/plans"],
-      ["news", "/news"],
-      ["quest", "/quest"],
-      ["wallet", "/wallet"],
-      ["live", "/live"],
-      ["spaces", "/spaces"],
-      ["ask", "/ask"],
-      ["school", "/school"],
-      ["places", "/places"],
-      ["footprints", "/footprints"],
-      ["history", "/history"],
-      ["stamps", "/stamps"],
-      ["emoji", "/emoji"],
-      ["more", "/more"],
-      ["settings", "/settings"],
+    expect(HUB.map((section) => [section.id, section.entries.map((entry) => entry.id)])).toEqual([
+      ["connect", ["friends", "plans", "community", "spaces"]],
+      ["fun", ["quest", "ask", "school"]],
+      ["create", ["create", "stamps"]],
+      ["account", ["wallet", "settings"]],
     ]);
-    // What waits behind an entry (a friend request) still shows on the bar, on the hub's tab.
-    expect(waitingInHub({ friends: 2, chat: 5 })).toBe(2);
-    expect(SETTINGS_ROWS.map((row) => row.id)).toEqual([
-      "profile",
-      "account",
-      "privacy",
-      "federation",
-      "notifications",
-      "security",
-      "import",
-      "accounts",
-      "server",
-      "web",
-      "licenses",
+    // What waits behind an entry (a friend request) or the bell still shows on the bar, on the hub's tab.
+    expect(waitingInHub({ friends: 2, notifications: 3, chat: 5 })).toBe(5);
+    expect(SETTINGS_ROWS.map((row) => [row.group, row.id])).toEqual([
+      ["account", "profile"],
+      ["account", "account"],
+      ["privacy", "privacy"],
+      ["connections", "federation"],
+      ["notifications", "notifications"],
+      ["account", "security"],
+      ["connections", "import"],
+      ["account", "accounts"],
+      ["appearance", "appearance"],
+      ["connections", "connections"],
+      ["data", "data"],
+      ["features", "features"],
+      ["about", "server"],
+      ["about", "web"],
+      ["about", "developers"],
+      ["about", "licenses"],
     ]);
+    // Every group has a row, natively or on the web.
+    expect(new Set(SETTINGS_ROWS.map((row) => row.group))).toEqual(
+      new Set(SETTINGS_GROUPS.map((group) => group.id)),
+    );
     expect(SETTINGS_CARDS.map((card) => card.id)).toEqual([]);
   });
 
@@ -144,6 +136,7 @@ describe("the features on the seams", () => {
       "notes/new-channel",
       "notes/tag/[tag]",
       "notes/user/[id]",
+      "notifications",
       "places/[id]/check-in",
       "places/[id]/edit",
       "places/[id]/index",
@@ -240,7 +233,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/invite/abc")).toBe("/invite/abc");
     expect(screenFor("/friends/requests")).toBe("/friends");
     expect(screenFor("/map")).toBe("/map");
-    expect(screenFor("/notifications")).toBe("/inbox");
+    expect(screenFor("/notifications")).toBe("/notifications");
     expect(screenFor("/notes/n1")).toBe("/notes/n1");
     expect(screenFor("/notes/tags/ramen")).toBe("/notes/tag/ramen");
     expect(screenFor("/shorts/s567?via=notification")).toBe("/shorts/shared/s567?via=notification");
@@ -286,7 +279,7 @@ describe("the features on the seams", () => {
   it("keep the link's query and fragment", () => {
     expect(screenFor("/watch/abc123?t=90")).toBe("/watch/abc123?t=90");
     expect(screenFor("/notes/n1?comment=c9#c9")).toBe("/notes/n1?comment=c9#c9");
-    expect(screenFor("/notifications?tab=mentions")).toBe("/inbox?tab=mentions");
+    expect(screenFor("/notifications?tab=mentions")).toBe("/notifications?tab=mentions");
     // The web view opens the whole link, its query and fragment included.
     expect(screenFor("/wallet/earnings?range=30d#top")).toBe(
       `/web?path=${encodeURIComponent("/wallet/earnings?range=30d#top")}`,

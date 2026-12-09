@@ -13,8 +13,8 @@ env:
 
 # The history is under the own profile; today is marked on the account's calendar.
 - runFlow:
-    file: ../subflows/open-hub.yaml
-    env: { ENTRY: history }
+    file: ../subflows/open-section.yaml
+    env: { TAB: tab-map, SECTION: history }
 - extendedWaitUntil:
     visible: { id: "history-month-totals" }
     timeout: 15000

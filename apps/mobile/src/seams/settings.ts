@@ -1,3 +1,4 @@
+import type { SettingsGroupId } from "@tokuly/core/navigation";
 import type { LucideIcon } from "lucide-react-native";
 import type { ComponentType } from "react";
 import cards from "#/generated/seams/settings-card";
@@ -10,7 +11,7 @@ import rows from "#/generated/seams/settings-rows";
  * rows from `src/features/<area>/settings-rows.ts`:
  *
  *   export default [
- *     { id: "accounts", order: 10, icon: Users, label: () => i18n.t("mobile:settings.accounts"),
+ *     { id: "accounts", group: "account", order: 10, icon: Users, label: () => i18n.t("mobile:settings.accounts"),
  *       onPress: () => router.push("/accounts") },
  *   ] satisfies SettingsRow[];
  *
@@ -22,6 +23,8 @@ import rows from "#/generated/seams/settings-rows";
 export interface SettingsRow {
   /** Unique among the rows; the row's test ID is `settings-<id>`. */
   id: string;
+  /** The group of `@tokuly/core/navigation` the row is listed in, as on the web. */
+  group: SettingsGroupId;
   /** Position in the list, ascending: the account's own settings below 10, accounts 10, the web's settings 20, licences 30. */
   order: number;
   icon: LucideIcon;
@@ -43,6 +46,11 @@ const byOrder = (a: { id: string; order: number }, b: { id: string; order: numbe
 
 /** Every row, in display order. */
 export const SETTINGS_ROWS: SettingsRow[] = rows.flat().sort(byOrder);
+
+/** The rows of one group, in display order. */
+export function rowsOf(group: SettingsGroupId): SettingsRow[] {
+  return SETTINGS_ROWS.filter((row) => row.group === group);
+}
 
 /** Every card, in display order. */
 export const SETTINGS_CARDS: SettingsCard[] = [...cards].sort(byOrder);
