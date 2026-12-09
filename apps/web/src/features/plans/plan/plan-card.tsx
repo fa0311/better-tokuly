@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
-import { planTimeText, rsvpKey, untilText } from "@tokuly/core/plans";
+import { planDay, planTimeText, rsvpKey, untilText } from "@tokuly/core/plans";
 import { CheckSquare, MapPin, MessageCircle, Receipt } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
-import { AvatarStack } from "../parts";
+import { AvatarStack, PlanEmoji } from "../parts";
 
 const RSVP_TONE: Record<number, string> = {
   [plans.Rsvp.GOING]: "bg-lime text-[#17122b]",
@@ -38,12 +38,7 @@ export function PlanCard({ plan }: { plan: plans.Plan }) {
         (cancelled || plan.over) && "opacity-75",
       )}
     >
-      <span
-        className="grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-brand-soft text-3xl"
-        aria-hidden
-      >
-        {plan.emoji || "📅"}
-      </span>
+      <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, planTimeZone())} size="md" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span

@@ -6,6 +6,7 @@ import {
   formatDay,
   isHostLike,
   openItemCount,
+  planDay,
   planTimeText,
   todayYmd,
   untilText,
@@ -165,7 +166,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
       />
       <View className="gap-4 rounded-card bg-surface p-4" style={sticker(colors)}>
         <View className="flex-row items-start gap-4">
-          <PlanEmoji emoji={plan.emoji} size="lg" />
+          <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, zone)} size="lg" />
           <View className="flex-1 gap-1.5">
             <Text testID="plan-title" className="text-2xl font-black leading-8 text-ink">
               {plan.title}

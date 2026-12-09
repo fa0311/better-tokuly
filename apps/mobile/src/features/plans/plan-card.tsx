@@ -1,5 +1,5 @@
 import { plans } from "@tokuly/api";
-import { planTimeText, untilText } from "@tokuly/core/plans";
+import { planDay, planTimeText, untilText } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { MapPin } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -24,7 +24,7 @@ export function PlanCard({ plan, zone }: { plan: plans.Plan; zone: string }) {
       className={`flex-row gap-3 rounded-card bg-surface p-4 ${cancelled || plan.over ? "opacity-75" : ""}`}
       style={sticker(colors)}
     >
-      <PlanEmoji emoji={plan.emoji} size="md" />
+      <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, zone)} size="md" />
       <View className="flex-1 gap-1">
         <View className="flex-row items-center gap-2">
           <Text
