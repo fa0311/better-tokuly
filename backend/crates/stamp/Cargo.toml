@@ -17,6 +17,7 @@ tokuly-identity.workspace = true
 tokuly-media.workspace = true
 tokuly-wallet.workspace = true
 tokio.workspace = true
+futures.workspace = true
 async-trait.workspace = true
 connectrpc.workspace = true
 buffa.workspace = true
@@ -42,4 +43,3 @@ resvg.workspace = true
 
 [dev-dependencies]
 tokuly-testkit.workspace = true
-futures.workspace = true
