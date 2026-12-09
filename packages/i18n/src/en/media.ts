@@ -29,19 +29,11 @@ export default {
   camera: {
     title: "Camera",
     explain: {
-      title: "Can we use your camera?",
-      body: "It takes photos and videos right here. Without it, you can still choose from your library.",
+      body: "It takes photos and videos right here. Nothing goes anywhere until you send it!",
       microphone: "To record sound with videos, we'll ask for the microphone next.",
-    },
-    allow: "Use the camera",
-    denied: {
-      title: "The camera isn't allowed",
-      body: "Allow the camera from the 🔒 (site settings) in the address bar to take photos here.",
-      app: "Turn on the camera (and the microphone, for sound) for Tokuly in the Settings app.",
     },
     unavailable: "This browser can't take photos here. Use your device's camera or your library.",
     system: "Use the device camera",
-    openSettings: "Open Settings",
     photo: "Photo",
     video: "Video",
     mode: "What to take",

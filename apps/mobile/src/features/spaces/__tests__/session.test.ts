@@ -6,7 +6,7 @@ import { testQueryClient } from "#/testing/query";
 import { enterSpace, leaveVenue, toggleMicrophone, useAudioSession } from "../session";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("../microphone", () => ({ microphoneAllowed: async () => true }));
+jest.mock("#/components/permission", () => ({ askPermission: async () => true }));
 jest.mock("livekit-client", () => ({
   RoomEvent: new Proxy({}, { get: (_target, name) => String(name) }),
   DisconnectReason: { DUPLICATE_IDENTITY: 2, PARTICIPANT_REMOVED: 4, ROOM_DELETED: 5 },

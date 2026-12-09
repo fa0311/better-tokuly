@@ -11,6 +11,7 @@ import { languageDirection } from "@tokuly/i18n/language";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { Toaster } from "sonner";
+import { PermissionHost } from "#/components/permission";
 import { PWA_LINKS, PWA_META } from "#/features/pwa/head";
 import { BOOT_SCRIPT } from "#/lib/appearance";
 import { useBottomSheetHeight } from "#/lib/bottom-sheets";
@@ -157,6 +158,7 @@ function RootComponent() {
   return (
     <>
       <Outlet />
+      <PermissionHost />
       {/*
         Phones: see `usePhoneToastPlace`. Wide screens have room next to the header's controls:
         there toasts stay at the top.

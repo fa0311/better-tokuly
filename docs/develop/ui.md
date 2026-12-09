@@ -220,7 +220,7 @@ more menu.
 On the web these are `useAddMedia` (the sheet, the general camera and the editor, given the surface's
 `MediaRules`: kinds and the formats the server takes, files, how many, frame, longest video, tools) and, for the stamp maker, `CutoutEditor`;
 the capture screens of their own use `LiveVideo`, `ShutterButton`, `SwitchCameraButton`, `CameraPermission`
-and `useCameraAccess`, and what is not media (a subtitle, a theme) `useFilePicker`, all from
+(the camera's `PermissionNote`) and `useCameraAccess`, and what is not media (a subtitle, a theme) `useFilePicker`, all from
 `features/media`. A file input or a camera opened anywhere else in `features/` fails the lint
 (`lint/no-file-input.grit`). `e2e/media.spec.ts` takes, chooses, edits and sends on a note and a chat
 message.
@@ -246,11 +246,26 @@ a picture's pixels.
   otherwise installing it to the home screen; at a calm moment, dismissible, and beside any feature that works
   better or only in the app.
 
+Both apps keep these with the same names in `components/permission.tsx`: `askPermission(kind, words)` for a
+feature that needs a permission from a tap (true at once when it is allowed; otherwise our explanation in a
+dialog, then the system's prompt from its button; already refused, the way to allow it, answering false),
+`usePermission(kind)` for a screen that shows the state as it changes, and `PermissionNote` for a screen with
+nothing to show without it (a camera): the explanation or the refused state in the page. A feature may pass
+its own `title`, `reason` and `fallback`; the general words are the shared `permissions` namespace. Below
+them is the device's module, the only code that reads permissions, asks the system or opens its settings:
+`lib/permissions.ts` on the web (with `currentPosition`, `watchPosition` and `userMedia`, the calls whose first
+use prompts, and the steps per browser, `browserFamily`), `platform/permissions.ts` in the app (with
+`openPermissionSettings`). An explanation card a feature draws itself (sharing the position, turning push
+on) calls that module's `requestPermission` from its button. The lint rules `no-permission-request.grit`
+(`apps/web/lint`, `apps/mobile/lint`) fail on the platform's calls anywhere else; `e2e/permissions.spec.ts`
+checks the explanation, a later and a refusal.
+
 ## The two apps
 
 The app is the web made native ([`product.md`](../product.md#rules)): the same areas, names, order, icons and
 states, laid out the phone's way. A primitive that one app has, the other has under the same name with the same
-behaviour (sheet, dialog and confirm, menu, tabs, choice chips, toast, sortable, identity, skeleton, empty state), so a
+behaviour (sheet, dialog and confirm, menu, tabs, choice chips, toast, sortable, identity, permission, skeleton,
+empty state), so a
 screen can be carried over by reading it. In the app, a sticker-outlined block is a `Card` (a quiet one a
 `Panel`), a label over a control is a `Field` (`TextField` is one), a number in a range is a `Slider`, and the
 end of a paged list is `LoadMore` (`loadMore(query)` for a list's `onEndReached`).

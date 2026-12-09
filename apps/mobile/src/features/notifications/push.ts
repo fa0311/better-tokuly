@@ -13,7 +13,6 @@ import { APNS_SANDBOX } from "#/lib/config";
 import { onVoipTokenChange, voipDeviceToken } from "#/platform/call-screen";
 import { platform } from "#/platform/device";
 import {
-  askPushPermission,
   clearPresented,
   devicePushToken,
   dropDevicePushToken,
@@ -21,6 +20,7 @@ import {
   type PushPermission,
   readPushPermission,
 } from "#/platform/notifications";
+import { requestPermission } from "#/platform/permissions";
 import { readJson, readSecure, writeJson, writeSecure } from "#/platform/secure-storage";
 
 export const pushClient = () => api().service(notify.PushService);
@@ -174,7 +174,10 @@ export async function startPush(userId: string, sessionId: string): Promise<void
 export async function enablePush(): Promise<void> {
   const { userId } = usePush.getState();
   if (!userId) return;
-  const permission = await askPushPermission();
+  // The card that called this is our explanation: the system's prompt comes from its tap.
+  const answer = await requestPermission("notifications");
+  const permission: PushPermission =
+    answer === "granted" ? "granted" : answer === "ask" ? "undetermined" : "denied";
   usePush.setState({ permission });
   if (permission !== "granted" || !usePush.getState().available) return;
   await setChoice(userId, "on");

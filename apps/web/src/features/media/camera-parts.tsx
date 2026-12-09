@@ -1,9 +1,11 @@
-import { Camera, Circle, ImagePlus, RefreshCcw, Square } from "lucide-react";
+import { Circle, ImagePlus, RefreshCcw, Square } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { PermissionNote } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { cn } from "#/lib/cn";
+import { permissionState, permissionSupported } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
-import { cameraFailure, cameraPermission, cameraSupported } from "./stream";
+import { cameraFailure } from "./stream";
 
 /**
  * What every capture screen shares (the general camera, いまの瞬間, the POV camera): the
@@ -130,8 +132,8 @@ export type CameraAccess =
 
 /**
  * Whether the camera may open: at once where the browser has already allowed it, otherwise only
- * after the person taps our explanation (docs/develop/ui.md, "Permissions"). `fail` turns an
- * error of opening the camera into the state to show.
+ * after the person taps our explanation (`PermissionNote`, docs/develop/ui.md, "Permissions").
+ * `fail` turns an error of opening the camera into the state to show.
  */
 export function useCameraAccess(): {
   access: CameraAccess;
@@ -139,14 +141,14 @@ export function useCameraAccess(): {
   fail(error: unknown): void;
 } {
   const [access, setAccess] = useState<CameraAccess>(() =>
-    cameraSupported() ? "checking" : "missing",
+    permissionSupported("camera") ? "checking" : "missing",
   );
   useEffect(() => {
-    if (!cameraSupported()) return;
+    if (!permissionSupported("camera")) return;
     let cancelled = false;
-    void cameraPermission().then((state) => {
+    void permissionState("camera").then((state) => {
       if (cancelled) return;
-      setAccess(state === "granted" ? "granted" : state === "denied" ? "denied" : "ask");
+      setAccess(state === "unsupported" ? "missing" : state);
     });
     return () => {
       cancelled = true;
@@ -160,9 +162,8 @@ export function useCameraAccess(): {
 }
 
 /**
- * Our explanation before the browser's prompt, and the state after a refusal: what the camera is
- * for, what works without it (`alternatives`: the library, the device's own camera), and how to
- * allow it later.
+ * The camera's `PermissionNote`: our explanation before the browser's prompt, and the state after
+ * a refusal, with what works without it (`alternatives`: the library, the device's own camera).
  */
 export function CameraPermission({
   access,
@@ -179,38 +180,16 @@ export function CameraPermission({
   className?: string;
 }) {
   const { t } = useTranslation("media");
-  const title =
-    access === "denied"
-      ? t("camera.denied.title")
-      : access === "missing"
-        ? t("camera.noDevice")
-        : t("camera.explain.title");
   return (
-    <div
-      className={cn("flex flex-col items-center gap-3 p-6 text-center", className)}
-      data-testid="camera-permission"
-      data-access={access}
-    >
-      <span className="sticker grid size-16 place-items-center rounded-3xl bg-sun text-[#17122b]">
-        <Camera className="size-8" />
-      </span>
-      <p className="text-lg font-black">{title}</p>
-      <p className="max-w-80 text-sm text-ink-soft">
-        {access === "denied"
-          ? t("camera.denied.body")
-          : access === "missing"
-            ? t("camera.unavailable")
-            : microphone
-              ? `${t("camera.explain.body")} ${t("camera.explain.microphone")}`
-              : t("camera.explain.body")}
-      </p>
-      {access === "ask" && (
-        <Button icon={<Camera className="size-4" />} onClick={onAllow} data-testid="camera-allow">
-          {t("camera.allow")}
-        </Button>
-      )}
-      {alternatives}
-    </div>
+    <PermissionNote
+      kind="camera"
+      state={access === "missing" ? "unsupported" : access}
+      onAllowed={onAllow}
+      reason={t("camera.explain.body")}
+      extra={microphone ? t("camera.explain.microphone") : undefined}
+      alternatives={alternatives}
+      className={className}
+    />
   );
 }
 

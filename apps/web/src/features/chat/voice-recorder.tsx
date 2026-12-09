@@ -1,6 +1,7 @@
 import { Mic, Send, Trash2 } from "lucide-react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { askPermission } from "#/components/permission";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { describeFile, type OutgoingFile } from "./attachments";
@@ -67,6 +68,8 @@ export function VoiceRecorderControl({
     const mine = { cancelled: false };
     attempt.current = mine;
     try {
+      if (!(await askPermission("microphone", { reason: t("voice.why") }))) return;
+      if (mine.cancelled) return;
       const started = await VoiceRecorder.start((level) =>
         setLevels((current) => [...current.slice(-(LIVE_BARS - 1)), level]),
       );

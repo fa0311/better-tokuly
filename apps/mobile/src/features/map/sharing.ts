@@ -18,12 +18,11 @@ import {
   type LocationAccess,
   readBattery,
   readLocationAccess,
-  askBackgroundAccess as requestAlways,
-  askForegroundAccess as requestWhileUsing,
   startBackgroundUpdates,
   stopBackgroundUpdates,
   watchForeground,
 } from "#/platform/location";
+import { requestPermission } from "#/platform/permissions";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
 import { useLocations } from "./locations-store";
 import { loadSequence, takeSequence } from "./sequence";
@@ -167,7 +166,9 @@ export async function refreshAccess(): Promise<void> {
 export async function turnOn(): Promise<void> {
   const { userId } = useSharing.getState();
   if (!userId) return;
-  const access = await requestWhileUsing();
+  // The sharing card that called this is our explanation: the system's prompt comes from its tap.
+  await requestPermission("location");
+  const access = await readLocationAccess();
   useSharing.setState({ access });
   if (access.foreground !== "granted") return;
   // Sharing again: a stop the server never heard of is void, and one on its way is not told again.
@@ -177,7 +178,8 @@ export async function turnOn(): Promise<void> {
 
 /** The second step: "always", so friends keep getting fixes while the app is closed. */
 export async function askAlways(): Promise<void> {
-  useSharing.setState({ access: await requestAlways() });
+  await requestPermission("backgroundLocation");
+  useSharing.setState({ access: await readLocationAccess() });
 }
 
 /** Stops sharing from this device and tells the server, so no pin stays looking live. */

@@ -24,6 +24,7 @@ import news from "./news";
 import notelists from "./notelists";
 import notes from "./notes";
 import notifications from "./notifications";
+import permissions from "./permissions";
 import places from "./places";
 import plans from "./plans";
 import profile from "./profile";
@@ -51,6 +52,7 @@ export default {
   federation,
   chat,
   notifications,
+  permissions,
   stories,
   shorts,
   video,

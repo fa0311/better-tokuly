@@ -53,8 +53,6 @@ export default {
     lead: {
       on: "This browser gets your notifications even when Tokuly is closed!",
       off: "Turn it on to hear from your friends right away, even when Tokuly isn't open!",
-      denied:
-        "Your browser is blocking notifications for this site. Allow “Notifications” in the site settings next to the address bar, then try again.",
       unsupported: "Sorry, this browser doesn't support push notifications.",
       install:
         "On iPhone and iPad, push works once you add Tokuly to your Home Screen from the Share menu!",

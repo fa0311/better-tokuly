@@ -47,7 +47,8 @@ behaviour ([`docs/develop/ui.md`](../../docs/develop/ui.md#the-two-apps)): `Butt
 `TextField` and `Field`, `SelectField`, `SwitchRow`, `Slider`, `Card`, `Panel` and `Chip`, `Page`,
 `Section`, `Row`, `EmptyState`, `Spinner`, `ErrorNote`, `LoadMore`, `Tabs` with `TabPages` and
 `TabSwipe`, `ChoiceChips`, `SwipeableRow`, `Sortable` with `SortableGrip`, `Sheet`, `ActionSheet` (the web's `Menu`),
-`PickerSheet`, `FullScreenModal`, `ConfirmDialog` and `confirm()`, `toast`. A feature that needs
+`PickerSheet`, `FullScreenModal`, `ConfirmDialog` and `confirm()`, `toast`, and for permissions
+`askPermission`, `usePermission` and `PermissionNote` over `platform/permissions.ts`. A feature that needs
 something they cannot do extends them; it never writes its own.
 
 Logic comes from `packages/` ([`packages/README.md`](../../packages/README.md)): `@tokuly/core`,

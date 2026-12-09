@@ -361,16 +361,13 @@ jest.mock("react-native-vision-camera", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
     Camera: (props: object) => React.createElement(View, { testID: "camera-preview", ...props }),
-    useCameraPermission: () => ({
-      hasPermission: true,
-      canRequestPermission: false,
-      requestPermission: async () => true,
-    }),
-    useMicrophonePermission: () => ({
-      hasPermission: true,
-      canRequestPermission: false,
-      requestPermission: async () => true,
-    }),
+    // Read through `#/platform/permissions`; a test of the refused state sets these itself.
+    VisionCamera: {
+      cameraPermissionStatus: "authorized",
+      microphonePermissionStatus: "authorized",
+      requestCameraPermission: async () => true,
+      requestMicrophonePermission: async () => true,
+    },
     useCameraDevice: (position: string) => ({
       position,
       hasFlash: false,

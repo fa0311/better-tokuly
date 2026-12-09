@@ -136,7 +136,6 @@ export default {
     startGroup: "{{count}}人でグループをつくる",
     groupName: "グループ名（例: 放課後メンバー）",
     camera: "カメラで撮る",
-    photoDenied: "写真へのアクセスが許可されてないよ。設定アプリで許可してね",
     sending: "送信中…",
     uploading: "アップロード中 {{percent}}%",
     loadingOlder: "前のメッセージを読み込み中…",
@@ -188,15 +187,6 @@ export default {
     },
   },
   camera: {
-    explain: {
-      title: "カメラをつかってもいい？",
-      body: "記憶やショートを撮るのに使うよ！動画に音も入れるなら、次にマイクもきくね。",
-    },
-    blocked: {
-      title: "カメラが許可されてないよ",
-      body: "設定アプリで Tokuly のカメラ（音も入れるならマイクも）をオンにしてね。",
-    },
-    allow: "カメラをゆるす",
     close: "とじる",
     flip: "カメラをきりかえ",
     flash: { off: "フラッシュなし", auto: "オート", on: "フラッシュ" },
@@ -410,8 +400,6 @@ export default {
     reminderAsk: {
       title: "止まる前にお知らせしてもいい？",
       body: "アプリを閉じたままだと、タイマーは{{minutes}}分くらいで止まっちゃうんだ。止まりそうなとき、通知でお知らせするね！",
-      later: "あとで",
-      allow: "お知らせをオンにする",
     },
     reminderOff:
       "通知がオフだから、止まる前のお知らせが届かないよ。勉強中はアプリを開いたままにしてね！（{{minutes}}分くらい閉じたままだと止まるよ）",

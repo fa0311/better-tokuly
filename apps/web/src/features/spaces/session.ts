@@ -22,6 +22,7 @@ import type { DisconnectReason, Room } from "livekit-client";
 import pRetry from "p-retry";
 import { toast } from "sonner";
 import { create } from "zustand";
+import { askPermission } from "#/components/permission";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import {
@@ -614,6 +615,7 @@ async function setMicrophone(on: boolean): Promise<void> {
     toast(t("toast.micDuringCall"), { icon: "📞" });
     return;
   }
+  if (on && !(await askPermission("microphone"))) return;
   try {
     await room.localParticipant.setMicrophoneEnabled(on);
     update({ micOn: room.localParticipant.isMicrophoneEnabled });

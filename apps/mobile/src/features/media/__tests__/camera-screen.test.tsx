@@ -3,14 +3,18 @@ import { CameraScreen } from "../camera-screen";
 
 // The camera itself is the edge (the emulator has none): permissions, outputs and the recorder.
 const mockCamera = {
-  hasPermission: true,
-  canRequestPermission: false,
-  requestPermission: jest.fn(async () => true),
+  status: "authorized",
+  request: jest.fn(async () => {
+    mockCamera.status = "authorized";
+    return true;
+  }),
 };
 const mockMicrophone = {
-  hasPermission: true,
-  canRequestPermission: false,
-  requestPermission: jest.fn(),
+  status: "authorized",
+  request: jest.fn(async () => {
+    mockMicrophone.status = "authorized";
+    return true;
+  }),
 };
 const mockCapture = jest.fn(async () => ({ filePath: "/tmp/photo.jpg" }));
 let mockFinish: (path: string) => void = () => {};
@@ -28,8 +32,16 @@ jest.mock("react-native-vision-camera", () => {
   return {
     Camera: (props: object) =>
       require("react").createElement(View, { testID: "camera-preview", ...props }),
-    useCameraPermission: () => mockCamera,
-    useMicrophonePermission: () => mockMicrophone,
+    VisionCamera: {
+      get cameraPermissionStatus() {
+        return mockCamera.status;
+      },
+      get microphonePermissionStatus() {
+        return mockMicrophone.status;
+      },
+      requestCameraPermission: () => mockCamera.request(),
+      requestMicrophonePermission: () => mockMicrophone.request(),
+    },
     useCameraDevice: (position: string) => ({
       position,
       hasFlash: position === "back",
@@ -42,23 +54,40 @@ jest.mock("react-native-vision-camera", () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockCamera.hasPermission = true;
-  mockCamera.canRequestPermission = false;
+  mockCamera.status = "authorized";
+  mockMicrophone.status = "authorized";
 });
 
 describe("CameraScreen", () => {
   it("explains why before asking for the camera, then the microphone", async () => {
-    mockCamera.hasPermission = false;
-    mockCamera.canRequestPermission = true;
-    mockMicrophone.canRequestPermission = true;
+    mockCamera.status = "not-determined";
+    mockMicrophone.status = "not-determined";
     await render(
       <CameraScreen limitSeconds={60} photos onCapture={jest.fn()} onClose={jest.fn()} />,
     );
-    expect(screen.getByText("カメラをつかってもいい？")).toBeOnTheScreen();
-    expect(mockCamera.requestPermission).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByTestId("camera-allow"));
-    await waitFor(() => expect(mockMicrophone.requestPermission).toHaveBeenCalled());
-    mockMicrophone.canRequestPermission = false;
+    expect(await screen.findByText("カメラをつかってもいい？")).toBeOnTheScreen();
+    expect(mockCamera.request).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("permission-allow"));
+    await waitFor(() => expect(mockMicrophone.request).toHaveBeenCalled());
+    expect(await screen.findByTestId("camera-preview")).toBeOnTheScreen();
+  });
+
+  it("refused, says so and leads to the settings, with the library and a way out", async () => {
+    mockCamera.status = "denied";
+    const onChooseImage = jest.fn();
+    await render(
+      <CameraScreen
+        limitSeconds={60}
+        photos
+        onChooseImage={onChooseImage}
+        onCapture={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    expect(await screen.findByText("カメラがオフになってるよ")).toBeOnTheScreen();
+    expect(screen.getByTestId("permission-settings")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("写真をえらぶ"));
+    expect(onChooseImage).toHaveBeenCalled();
   });
 
   it("shows the story limit before anything is recorded, and a tap takes a photo with the flash chosen", async () => {

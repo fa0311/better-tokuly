@@ -240,6 +240,7 @@ export default {
     dropHere: "ここにドロップして送ろう！",
   },
   voice: {
+    why: "ボイスメッセージを録音するのに使うよ。録音中だけ使うよ！",
     record: "ボイスメッセージを録音",
     hint: "タップで録音スタート、長押しなら離すと送信",
     recording: "録音中 {{time}}",
@@ -274,6 +275,7 @@ export default {
   },
   link: { playHere: "タップで再生", play: "{{title}}を再生" },
   location: {
+    why: "ピンを、いまいるところに置くのに使うよ。",
     shareTitle: "位置情報を送る",
     shareLead: "マップを動かして、ピンの場所をえらんでね",
     denied: "現在地がわからないので、マップを動かして場所をえらんでね",
@@ -377,6 +379,7 @@ export default {
     saved: "保存済み",
   },
   call: {
+    cameraWhy: "ビデオ通話で、あなたの顔を相手に見せるのに使うよ。",
     startVoice: "音声通話",
     startVideo: "ビデオ通話",
     title: "{{name}}との通話",

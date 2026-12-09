@@ -558,6 +558,7 @@ export default {
     chart: "視聴者数（直近30分）",
   },
   publish: {
+    cameraWhy: "ライブで、あなたの映像を届けるのに使うよ。配信をはじめるまで、だれにも見えないよ！",
     camera: "カメラ",
     screen: "画面共有",
     cameraDevice: "カメラ",

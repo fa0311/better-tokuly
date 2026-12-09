@@ -2,10 +2,12 @@ import { RTCView } from "@livekit/react-native-webrtc";
 import { Camera, Mic, MicOff, Radio, RefreshCw, Square, VideoOff } from "lucide-react-native";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { PermissionNote, usePermission } from "#/components/permission";
 import { currentAccount } from "#/features/session/account";
 import { useTheme } from "#/lib/theme";
+import { openPermissionSettings } from "#/platform/permissions";
 import {
   flipCamera,
   openBroadcast,
@@ -26,11 +28,32 @@ export function BroadcastPanel({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const { phase, media, front, muted, problem, lost } = useBroadcast();
+  // Nothing opens by itself: our explanation first, the system's prompt from its button.
+  const camera = usePermission("camera");
+  const microphone = usePermission("microphone");
+  const missing =
+    camera.state !== "granted" ? camera : microphone.state !== "granted" ? microphone : null;
+  const allowed = missing === null;
 
   useEffect(() => {
+    if (!allowed) return;
     const account = currentAccount();
     if (account) void openBroadcast(account, streamId);
-  }, [streamId]);
+  }, [streamId, allowed]);
+
+  if (missing) {
+    const kind = missing === camera ? "camera" : "microphone";
+    return (
+      <View testID="broadcast-panel" className="rounded-card bg-surface">
+        <PermissionNote
+          kind={kind}
+          state={missing.state === "granted" ? "checking" : missing.state}
+          reason={kind === "camera" ? t("publish.cameraWhy") : undefined}
+          onAllowed={missing.refresh}
+        />
+      </View>
+    );
+  }
 
   const send = () => {
     const account = currentAccount();
@@ -62,7 +85,7 @@ export function BroadcastPanel({ streamId }: { streamId: string }) {
               )}
             </Text>
             {problem === "denied" && (
-              <Button size="sm" variant="secondary" onPress={() => void Linking.openSettings()}>
+              <Button size="sm" variant="secondary" onPress={() => void openPermissionSettings()}>
                 {t("publish.openSettings")}
               </Button>
             )}

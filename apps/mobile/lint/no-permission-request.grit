@@ -1,0 +1,25 @@
+// A permission is asked one way (docs/develop/ui.md, "Permissions and the first run"): our
+// explanation first, the system's prompt from a tap on it, a refusal shown as a state with the way
+// to the system settings. That is `askPermission`, `usePermission` and `PermissionNote` of
+// `#/components/permission` over `#/platform/permissions`; nothing else asks the system or opens
+// its settings page.
+language js
+
+or {
+  `PermissionsAndroid`,
+  `$_.requestPermissionsAsync($_)`,
+  `$_.requestForegroundPermissionsAsync($_)`,
+  `$_.requestBackgroundPermissionsAsync($_)`,
+  `$_.requestMediaLibraryPermissionsAsync($_)`,
+  `$_.requestCameraPermissionsAsync($_)`,
+  `$_.requestCameraPermission($_)`,
+  `$_.requestMicrophonePermission($_)`,
+  `useCameraPermission`,
+  `useMicrophonePermission`,
+  `askForegroundAccess`,
+  `askBackgroundAccess`,
+  `askPushPermission`,
+  `Linking.openSettings`
+} as $found where {
+  register_diagnostic(span=$found, message="Ask for a permission through `askPermission` / `usePermission` / `PermissionNote` (`#/components/permission`); the system's prompts and its settings page are reached only through `#/platform/permissions`.", severity="error")
+}

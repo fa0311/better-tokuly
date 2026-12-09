@@ -828,7 +828,8 @@ test("blocked notifications are explained instead of asked for again", async ({
   );
   await page.goto("/notifications/settings");
   await expect(page.getByText("ブロック中", { exact: true })).toBeVisible();
-  await expect(page.getByText(/通知がブラウザでブロックされているよ/)).toBeVisible();
+  // The steps of this browser (Chrome here) to allow it again.
+  await expect(page.getByText(/サイトの設定」をひらき、通知を「許可」にしてね/)).toBeVisible();
   await expect(page.getByRole("button", { name: "プッシュ通知をオンにする" })).toHaveCount(0);
 });
 

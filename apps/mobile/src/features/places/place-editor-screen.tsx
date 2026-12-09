@@ -40,6 +40,7 @@ import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, Page, Section, Spinner } from "#/components/page";
+import { askPermission } from "#/components/permission";
 import { Slider } from "#/components/slider";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -367,6 +368,8 @@ function EditorMap({ form, onMove }: { form: PlaceForm; onMove(center: LatLng): 
   const [start] = useState(form.center);
 
   const toDevice = async () => {
+    // Refused, the pin is moved by hand: nothing to say.
+    if (!(await askPermission("location"))) return;
     setLocating(true);
     const position = await devicePosition();
     setLocating(false);

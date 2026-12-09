@@ -177,6 +177,7 @@ export default {
     placePlaceholder: "場所のなまえ (例: 渋谷駅)",
     placeHint: "いまいる場所に、すきな名前をつけてタグづけできるよ。",
     placeSave: "タグづけ",
+    placeWhy: "ノートにつける場所を、いまいるところから決めるのに使うよ。",
     placeNoLocation: "位置情報が取れなかった…設定を確認してね",
     sensitive: "センシティブな内容としてかくす",
     sensitiveOn: "タップするまで内容がかくれるよ",

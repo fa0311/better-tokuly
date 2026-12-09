@@ -337,7 +337,7 @@ describe("the reminder's permission", () => {
         expect.objectContaining({
           title: "止まる前にお知らせしてもいい？",
           description: expect.stringContaining("15分くらい"),
-          confirmLabel: "お知らせをオンにする",
+          confirmLabel: "許可する",
         }),
       ]),
     );
@@ -391,7 +391,14 @@ describe("the reminder's permission", () => {
     expect(askPushPermission).not.toHaveBeenCalled();
     expect(calls).toEqual([`start:${school.StudyMode.STOPWATCH}`]);
 
+    // The OS says yes: read again, the permission is there.
+    jest.mocked(askPushPermission).mockImplementationOnce(async () => {
+      jest.mocked(readPushPermission).mockResolvedValue("granted");
+      return "granted";
+    });
     await fireEvent.press(screen.getByTestId("timer-reminder-on"));
+    // The same explanation first, then the OS's prompt.
+    await answerNextConfirm(true);
     await waitFor(() => expect(screen.queryByTestId("timer-reminder-off")).toBeNull());
     expect(askPushPermission).toHaveBeenCalledTimes(1);
   });

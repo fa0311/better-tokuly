@@ -3,6 +3,7 @@ import { notify } from "@tokuly/api";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
+import { watchPermissionState } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStore } from "#/stores/session";
 import { notifyKeys, pushClient } from "./api";
@@ -27,35 +28,20 @@ export type PushStatus = "loading" | "unsupported" | "unavailable" | "denied" | 
 
 const subscriptionKey = [...notifyKeys.devices, "subscription"] as const;
 
-function usePermission(): { permission: NotificationPermission; recheck(): void } {
+/** The browser's answer for notifications, as it changes (its site settings, another tab). */
+function useNotificationPermission(): { permission: NotificationPermission; recheck(): void } {
   const [permission, setPermission] = useState<NotificationPermission>(() =>
     pushSupported() ? Notification.permission : "denied",
   );
-  const recheck = () => {
-    if (pushSupported()) setPermission(Notification.permission);
-  };
-  useEffect(() => {
-    if (!pushSupported()) return;
-    // The answer can change behind our back, in the browser's site settings.
-    const update = () => setPermission(Notification.permission);
-    let status: PermissionStatus | undefined;
-    let gone = false;
-    void navigator.permissions
-      ?.query({ name: "notifications" })
-      .then((result) => {
-        if (gone) return;
-        status = result;
-        status.addEventListener("change", update);
-      })
-      .catch(() => {});
-    window.addEventListener("focus", update);
-    return () => {
-      gone = true;
-      status?.removeEventListener("change", update);
-      window.removeEventListener("focus", update);
-    };
-  }, []);
-  return { permission, recheck };
+  const [check, setCheck] = useState(0);
+  useEffect(
+    () =>
+      watchPermissionState("notifications", (state) =>
+        setPermission(state === "granted" ? "granted" : state === "ask" ? "default" : "denied"),
+      ),
+    [check],
+  );
+  return { permission, recheck: () => setCheck((n) => n + 1) };
 }
 
 /** The session push registrations are made for. */
@@ -75,7 +61,7 @@ export function usePush() {
   const queryClient = useQueryClient();
   const owner = useOwner();
   const supported = pushSupported();
-  const { permission, recheck } = usePermission();
+  const { permission, recheck } = useNotificationPermission();
 
   const config = useQuery({
     queryKey: notifyKeys.pushConfig,
@@ -124,7 +110,7 @@ export function usePush() {
     },
     onSuccess: () => toast.success(t("push.toast.enabled")),
     onError: (error) => {
-      // Closing the browser's prompt is an answer, not a problem.
+      // Closing or refusing the browser's prompt is an answer, not a problem: the card shows the state.
       if (error instanceof PushError && error.failure === "dismissed") return;
       toast.error(
         error instanceof PushError ? t(`push.failure.${error.failure}`) : errorMessage(error),

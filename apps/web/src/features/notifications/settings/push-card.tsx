@@ -6,6 +6,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { browserFamily } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { needsHomeScreenInstall } from "../push";
 import { type PushStatus, usePush } from "../use-push";
@@ -19,7 +20,7 @@ const CHANNEL_NAMES: Record<number, string> = {
 
 /** Push on this browser (on / off / why not), and every device of the account that receives pushes. */
 export function PushCard() {
-  const { t } = useTranslation("notifications");
+  const { t } = useTranslation(["notifications", "permissions"]);
   const push = usePush();
   const now = useNow();
   const [removing, setRemoving] = useState<notify.PushDevice | null>(null);
@@ -48,7 +49,9 @@ export function PushCard() {
           {push.status === "loading" ? (
             <Skeleton className="mt-2 h-10" />
           ) : (
-            <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t(lead(push.status))}</p>
+            <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+              {t(lead(push.status), { name: t("permissions:kinds.notifications.name") })}
+            </p>
           )}
         </div>
       </div>
@@ -174,5 +177,7 @@ export function PushCard() {
 function lead(status: Exclude<PushStatus, "loading">): string {
   if (status === "unsupported")
     return needsHomeScreenInstall() ? "push.lead.install" : "push.lead.unsupported";
+  // Blocked: the steps of this browser to allow it again.
+  if (status === "denied") return `permissions:browser.${browserFamily()}`;
   return `push.lead.${status}`;
 }

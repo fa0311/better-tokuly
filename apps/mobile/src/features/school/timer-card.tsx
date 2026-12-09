@@ -185,7 +185,7 @@ function Running({ session }: { session: school.StudySession }) {
   const paused = session.state === school.SessionState.PAUSED;
   const pomodoro = session.timer?.mode === school.StudyMode.POMODORO;
   const idleSeconds = useStudyTimer((state) => state.idleSeconds);
-  const reminders = useReminderPermission();
+  const reminders = useReminderPermission(idleSeconds);
   // Only a running timer is stopped by silence; a paused one waits.
   const running = session.state === school.SessionState.RUNNING;
 

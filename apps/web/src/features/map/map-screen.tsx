@@ -38,6 +38,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
 import { formatDistance } from "#/lib/format";
+import { browserFamily } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -626,7 +627,7 @@ function MapTitle() {
 
 /** Says why my own pin is missing, at the moment it matters, with the one thing to do about it. */
 function SharingNotice() {
-  const { t } = useTranslation("map");
+  const { t } = useTranslation(["map", "permissions"]);
   const state = useSharingState();
   const { start, confirmStop, stopFailed } = useSharing();
   if (state === "sharing" || state === "starting") return null;
@@ -672,7 +673,12 @@ function SharingNotice() {
         <span className={cn("block text-sm font-black", !failed && "text-ink")}>
           {t(`sharing.${copy}.title`)}
         </span>
-        {t(`sharing.${copy}.body`)}
+        {copy === "blocked"
+          ? // The steps of this browser to allow it again.
+            t(`permissions:browser.${browserFamily()}`, {
+              name: t("permissions:kinds.location.name"),
+            })
+          : t(`sharing.${copy}.body`)}
       </p>
       {action && (
         <button

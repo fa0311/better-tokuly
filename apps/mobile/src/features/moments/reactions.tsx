@@ -312,10 +312,6 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
       const result = await pickFromLibrary({ kinds: ["images"], limit: 1 });
       ensureActive(account);
       if (!result) return;
-      if ("denied" in result) {
-        toast.error(t("composer.photoPermission"));
-        return;
-      }
       const file = result.media[0];
       if (!file) return;
       void runForAccount(account, (active, signal) => uploadAndReact(active, signal, emoji, file));

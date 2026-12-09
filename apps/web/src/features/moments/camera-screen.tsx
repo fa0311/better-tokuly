@@ -11,6 +11,7 @@ import {
 import { ImagePlus, MapPin, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -27,6 +28,7 @@ import {
 } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { currentPosition } from "#/lib/permissions";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
@@ -210,7 +212,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
     mutationFn: async () => {
       if (!back || !front) throw new Error("two pictures");
       const [location, backAsset, frontAsset] = await Promise.all([
-        withPlace ? here().catch(() => null) : Promise.resolve(null),
+        withPlace ? here(t("camera.locationHint")).catch(() => null) : Promise.resolve(null),
         uploadAndProcess(named(back.blob, "back"), { purpose: media.AssetPurpose.MOMENT }),
         uploadAndProcess(named(front.blob, "front"), { purpose: media.AssetPurpose.MOMENT }),
       ]);
@@ -411,14 +413,13 @@ const named = (blob: Blob, side: string) =>
     ? blob
     : new File([blob], `moment-${side}-${Date.now()}.jpg`, { type: blob.type });
 
-/** Where the device is now, for a moment that carries its place. */
-function here(): Promise<{ lat: number; lng: number }> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error("no geolocation"));
-    navigator.geolocation.getCurrentPosition(
-      (position) => resolve({ lat: position.coords.latitude, lng: position.coords.longitude }),
-      reject,
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30_000 },
-    );
+/** Where the device is now, for a moment that carries its place (asked from the tap that posts). */
+async function here(reason: string): Promise<{ lat: number; lng: number } | null> {
+  if (!(await askPermission("location", { reason }))) return null;
+  const position = await currentPosition({
+    enableHighAccuracy: true,
+    timeout: 8000,
+    maximumAge: 30_000,
   });
+  return { lat: position.coords.latitude, lng: position.coords.longitude };
 }

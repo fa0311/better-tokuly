@@ -1,4 +1,5 @@
 import { peaksOf } from "@tokuly/core/chat";
+import { permissionSupported, userMedia } from "#/lib/permissions";
 
 /** Recording in the browser with `MediaRecorder`: voice messages and short videos. */
 
@@ -26,7 +27,7 @@ export function extensionOf(type: string): string {
 }
 
 export function canRecord(): boolean {
-  return typeof MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
+  return typeof MediaRecorder !== "undefined" && permissionSupported("microphone");
 }
 
 export interface VoiceRecording {
@@ -53,9 +54,9 @@ export class VoiceRecorder {
     private readonly recorder: MediaRecorder,
   ) {}
 
-  /** Asks for the microphone and starts recording. Rejects when it is refused or missing. */
+  /** Starts recording (ask for the microphone first). Rejects when it is refused or missing. */
   static async start(onLevel: (level: number) => void): Promise<VoiceRecorder> {
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await userMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
     });
     const type = recordingType("audio");

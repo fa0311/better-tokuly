@@ -126,7 +126,6 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
     );
     const result = await pickFromLibrary({ kinds, limit: Math.max(1, rules.max) });
     if (!result) return;
-    if ("denied" in result) return void toast.error(t("mobile:chat.photoDenied"));
     await take(result.media);
   };
   const openLibrary = () =>

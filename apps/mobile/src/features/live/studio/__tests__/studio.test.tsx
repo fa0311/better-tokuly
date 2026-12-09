@@ -21,7 +21,10 @@ jest.mock("expo-router", () => ({
   useFocusEffect: jest.fn(),
 }));
 jest.mock("expo-keep-awake", () => ({ useKeepAwake: jest.fn() }));
-jest.mock("#/platform/bluetooth", () => ({ askForBluetooth: async () => {} }));
+jest.mock("#/platform/permissions", () => ({
+  ...jest.requireActual("#/platform/permissions"),
+  permissionState: async () => "granted",
+}));
 jest.mock("#/platform/device", () => ({ deviceId: async () => "install-1" }));
 jest.mock("@tokuly/webrtc/session", () => ({
   MediaSessionError: class extends Error {

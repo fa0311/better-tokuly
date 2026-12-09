@@ -3,9 +3,11 @@ import { droppableConnection, holdAnswers, pushes } from "./races";
 import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 
 // Rooms and hangouts carry sound over LiveKit. Chrome's fake microphone (a beep) stands in for a
-// real one and no permission prompt appears. Launch options replace the ones of the configuration
-// as a whole, so its flags are repeated here.
+// real one and no permission prompt appears; the browser reports it as allowed, as it does once
+// someone has allowed it (our explanation comes only before that). Launch options replace the ones
+// of the configuration as a whole, so its flags are repeated here.
 test.use({
+  permissions: ["microphone"],
   launchOptions: {
     args: [
       "--use-angle=swiftshader",
@@ -36,6 +38,7 @@ interface Space {
 /** A second person's browser, signed in, at the size of the running project. */
 async function browserOf(browser: Browser, testInfo: TestInfo, account: Account): Promise<Page> {
   const context = await browser.newContext({
+    permissions: ["microphone"],
     baseURL: testInfo.project.use.baseURL,
     locale: "ja-JP",
     timezoneId: testInfo.project.use.timezoneId,

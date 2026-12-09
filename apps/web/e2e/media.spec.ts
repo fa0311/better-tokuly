@@ -202,9 +202,9 @@ test.describe("before the browser allows the camera", () => {
     await openChatSheet(page);
     await addMediaSheet(page).getByRole("button", { name: /^撮る/ }).click();
     const camera = page.getByTestId("general-camera");
-    await expect(camera.getByTestId("camera-permission")).toHaveAttribute("data-access", "ask");
+    await expect(camera.getByTestId("permission-camera")).toHaveAttribute("data-state", "ask");
     await expect(camera.getByTestId("camera-preview")).toHaveCount(0);
-    await camera.getByRole("button", { name: "カメラをつかう" }).click();
+    await camera.getByRole("button", { name: "許可する" }).click();
     await expect(camera.getByTestId("camera-preview")).toBeVisible();
     await camera.getByRole("button", { name: "とじる" }).click();
     await expect(camera).toHaveCount(0);

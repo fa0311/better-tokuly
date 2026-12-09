@@ -21,12 +21,12 @@ import {
 import { DisconnectReason, type Room, RoomEvent } from "livekit-client";
 import pRetry from "p-retry";
 import { create } from "zustand";
+import { askPermission } from "#/components/permission";
 import { toast } from "#/components/toast";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { closeRoom, openRoom } from "#/lib/livekit";
-import { microphoneAllowed } from "./microphone";
 
 /**
  * The room or hangout this phone is inside. There is at most one (the server
@@ -535,7 +535,17 @@ async function setMicrophone(on: boolean): Promise<void> {
   const session = room;
   if (!session) return;
   try {
-    if (on && !(await microphoneAllowed())) throw new Error("microphone refused");
+    // Refused, the room goes on: the person listens, and can turn it on later.
+    if (
+      on &&
+      !(await askPermission("microphone", {
+        title: i18n.t("mobile:spaces.microphoneAsk.title"),
+        reason: i18n.t("mobile:spaces.microphoneAsk.body"),
+      }))
+    ) {
+      if (room === session) update({ micOn: false });
+      return;
+    }
     await session.localParticipant.setMicrophoneEnabled(on);
     if (room === session) update({ micOn: session.localParticipant.isMicrophoneEnabled });
   } catch {

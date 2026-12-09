@@ -2,10 +2,12 @@ import type { chat } from "@tokuly/api";
 import { ExternalLink, LocateFixed, Send } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { onDemand } from "#/components/on-demand";
+import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { currentPosition, permissionState } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 
@@ -22,28 +24,49 @@ interface Position {
   lng: number;
 }
 
-/** The device's position, asked once (the app's own tracker may know it already). */
-function useDevicePosition(enabled: boolean): { position: Position | null; denied: boolean } {
+/**
+ * The device's position (the app's own tracker may know it already): read when the dialog opens
+ * only where the browser already allows it; otherwise `locate` asks, from the tap on the button.
+ */
+function useDevicePosition(
+  enabled: boolean,
+  reason: string,
+): { position: Position | null; denied: boolean; locate(): void } {
   const tracked = useLocations((state) => state.own);
   const [asked, setAsked] = useState<Position | null>(null);
   const [denied, setDenied] = useState(false);
   const known = Boolean(tracked);
+  const read = async (cancelled: () => boolean) => {
+    try {
+      const result = await currentPosition({
+        enableHighAccuracy: true,
+        timeout: 10_000,
+        maximumAge: 60_000,
+      });
+      if (!cancelled()) setAsked({ lat: result.coords.latitude, lng: result.coords.longitude });
+    } catch {
+      if (!cancelled()) setDenied(true);
+    }
+  };
   useEffect(() => {
-    if (!enabled || known || !navigator.geolocation) return;
+    if (!enabled || known) return;
     let cancelled = false;
-    navigator.geolocation.getCurrentPosition(
-      (result) =>
-        !cancelled && setAsked({ lat: result.coords.latitude, lng: result.coords.longitude }),
-      () => !cancelled && setDenied(true),
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
-    );
+    void permissionState("location").then((state) => {
+      if (cancelled) return;
+      if (state === "granted") void read(() => cancelled);
+      else setDenied(true);
+    });
     return () => {
       cancelled = true;
     };
   }, [enabled, known]);
   return {
     position: tracked ? { lat: tracked.lat, lng: tracked.lng } : asked,
-    denied: denied && !tracked,
+    denied: denied && !tracked && !asked,
+    locate: () =>
+      void askPermission("location", { reason }).then((granted) => {
+        if (granted) void read(() => false);
+      }),
   };
 }
 
@@ -61,7 +84,7 @@ export function LocationShareDialog({
   onShare(location: { lat: number; lng: number; name: string; address: string }): void;
 }) {
   const { t } = useTranslation("chat");
-  const device = useDevicePosition(open);
+  const device = useDevicePosition(open, t("location.why"));
   const [chosen, setChosen] = useState<Position | null>(null);
   const [name, setName] = useState("");
   // Each opening starts from the device's position again.
@@ -103,13 +126,16 @@ export function LocationShareDialog({
               />
             </Suspense>
           )}
-          {device.position && chosen && (
+          {(!device.position || chosen) && (
             <button
               type="button"
               aria-label={t("location.here")}
               title={t("location.here")}
-              onClick={() => setChosen(null)}
-              className="sticker-sm absolute right-3 bottom-3 grid size-10 place-items-center rounded-full bg-surface"
+              onClick={() => {
+                setChosen(null);
+                if (!device.position) device.locate();
+              }}
+              className="sticker-sm absolute right-3 bottom-3 grid size-11 place-items-center rounded-full bg-surface"
             >
               <LocateFixed className="size-5" />
             </button>

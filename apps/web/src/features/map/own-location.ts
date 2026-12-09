@@ -12,6 +12,12 @@ import { toast } from "sonner";
 import { create as createStore } from "zustand";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import {
+  currentPosition,
+  permissionSupported,
+  watchPermissionState,
+  watchPosition,
+} from "#/lib/permissions";
 import { realtime } from "#/lib/realtime";
 import { useLocations } from "#/stores/locations";
 import { onBeforeSignOut, useMe } from "#/stores/session";
@@ -346,14 +352,12 @@ export async function reportFreshFix(): Promise<OwnPosition | null> {
   // A reading the watch delivered a moment ago is fresh enough; otherwise ask for a new one.
   let position = known && Date.now() - known.recordedAt <= FRESH_FIX_MS ? known : null;
   if (!position) {
-    const result = await new Promise<GeolocationPosition | null>((resolve) =>
-      navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), {
-        enableHighAccuracy: true,
-        // A cached reading may be older than what the server already has: it would be dropped.
-        maximumAge: 0,
-        timeout: 5_000,
-      }),
-    );
+    const result = await currentPosition({
+      enableHighAccuracy: true,
+      // A cached reading may be older than what the server already has: it would be dropped.
+      maximumAge: 0,
+      timeout: 5_000,
+    }).catch(() => null);
     if (!result || !stillSharing()) return known;
     position = toOwnPosition(result);
     useLocations.getState().setOwn(position);
@@ -383,40 +387,22 @@ function toOwnPosition(result: GeolocationPosition): OwnPosition {
 function usePermissionWatch(): void {
   useEffect(() => {
     const { setPermission } = useSharing.getState();
-    if (!("geolocation" in navigator)) {
+    if (!permissionSupported("location")) {
       setPermission("unsupported");
       return;
     }
-    if (!navigator.permissions?.query) {
-      // No way to ask without prompting (older Safari): wait for the person to turn it on.
-      setPermission("prompt");
-      return;
-    }
-    let status: PermissionStatus | null = null;
-    let cancelled = false;
-    const update = () => {
-      if (!status) return;
+    // Browsers that cannot tell without prompting (older Safari) answer "ask": wait for the
+    // person to turn it on.
+    return watchPermissionState("location", (state) => {
       const before = useSharing.getState();
-      setPermission(status.state);
-      if (before.permission === "granted" && status.state !== "granted" && before.choice === "on") {
-        useLocations.getState().setOwn(null, status.state === "denied" ? "denied" : null);
+      const now = state === "ask" ? "prompt" : state;
+      setPermission(now);
+      if (before.permission === "granted" && now !== "granted" && before.choice === "on") {
+        useLocations.getState().setOwn(null, now === "denied" ? "denied" : null);
         // If this fails it stays on screen (the banner) and is retried: see `tellServerStopped`.
         void tellServerStopped();
       }
-    };
-    navigator.permissions.query({ name: "geolocation" }).then(
-      (result) => {
-        if (cancelled) return;
-        status = result;
-        update();
-        result.addEventListener("change", update);
-      },
-      () => setPermission("prompt"),
-    );
-    return () => {
-      cancelled = true;
-      status?.removeEventListener("change", update);
-    };
+    });
   }, []);
 }
 
@@ -518,7 +504,7 @@ export function useOwnLocationReporting(): void {
     let lastReport: LastReport | null = null;
     /** The newest fix, until it has been sent. */
     let unsent: OwnPosition | null = null;
-    let watchId: number | null = null;
+    let unwatchFixes: (() => void) | null = null;
 
     /** Sends the newest fix if it is time: at once for the first, then at the server's pace. */
     const flush = (force = false) => {
@@ -553,17 +539,17 @@ export function useOwnLocationReporting(): void {
     };
 
     const watch = () => {
-      if (watchId !== null || document.visibilityState !== "visible") return;
+      if (unwatchFixes !== null || document.visibilityState !== "visible") return;
       // Fresh readings only: every fix carries the time it was taken, and that is what is sent.
-      watchId = navigator.geolocation.watchPosition((result) => accept(result), fail, {
+      unwatchFixes = watchPosition((result) => accept(result), fail, {
         enableHighAccuracy: true,
         maximumAge: 0,
         timeout: 20_000,
       });
     };
     const unwatch = () => {
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-      watchId = null;
+      unwatchFixes?.();
+      unwatchFixes = null;
     };
 
     const heartbeat = setInterval(() => {
@@ -573,14 +559,9 @@ export function useOwnLocationReporting(): void {
       // Standing still produces no new readings: take one when the stationary interval is up.
       if (!lastReport || unsent) return;
       if (Date.now() - lastReport.at < realtime().cadence.stationarySeconds * 1000) return;
-      navigator.geolocation.getCurrentPosition(
+      currentPosition({ enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 }).then(
         (result) => accept(result, true),
         () => undefined,
-        {
-          enableHighAccuracy: true,
-          maximumAge: 0,
-          timeout: 15_000,
-        },
       );
     }, 1000);
 

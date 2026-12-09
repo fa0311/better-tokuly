@@ -401,6 +401,7 @@ function EditorMap({ form, onMove }: { form: Form; onMove(center: LatLng): void 
     setLocating(true);
     try {
       const position = await currentPosition();
+      if (!position) return;
       onMove(position);
       map.easeTo({ center: [position.lng, position.lat], duration: cameraMs(600) });
     } catch {
