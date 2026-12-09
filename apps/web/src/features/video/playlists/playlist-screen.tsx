@@ -11,13 +11,13 @@ import { playlistTitle } from "@tokuly/core/video";
 import { GripVertical, ListVideo, ListX, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { CommentThread } from "#/features/comments";
-import { EmojiText } from "#/features/emoji";
 import { ContentActions, MoreAction, SaveAction, ShareAction } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -25,7 +25,7 @@ import { nextCursor, playlistClient, videoKeys } from "../api";
 import { formatAge } from "../format";
 import { visibilityOption } from "../labels";
 import { announceTrafficSource } from "../playback-session";
-import { ChannelName, imageUrl, VideoCard, VideoCardSkeleton, VisibilityChip } from "../video-card";
+import { imageUrl, VideoCard, VideoCardSkeleton, VisibilityChip } from "../video-card";
 import { movedItem } from "./order";
 import { PlaylistFormDialog } from "./playlist-form";
 
@@ -182,23 +182,9 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
           </h2>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-ink-soft">
             {playlist.channel ? (
-              <Link
-                to="/c/$handle"
-                params={{ handle: playlist.channel.handle }}
-                className="hover:text-ink"
-              >
-                <ChannelName channel={playlist.channel} />
-              </Link>
+              <UserName channel={playlist.channel} className="hover:text-ink" />
             ) : (
-              playlist.owner && (
-                <Link
-                  to="/u/$handle"
-                  params={{ handle: playlist.owner.handle }}
-                  className="hover:text-ink"
-                >
-                  <EmojiText text={playlist.owner.displayName} />
-                </Link>
-              )
+              playlist.owner && <UserName user={playlist.owner} className="hover:text-ink" />
             )}
             <span>{t("playlist.items", { count: playlist.itemCount })}</span>
             {custom && playlist.updatedAt && (

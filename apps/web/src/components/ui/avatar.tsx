@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import { type IdentityProps, identityOf } from "@tokuly/core/identity";
 import { useState } from "react";
 import { cn } from "#/lib/cn";
 
@@ -37,8 +38,7 @@ function pickUrl(image: common.Image | undefined, pixels: number): string | unde
 
 const PIXELS = { xs: 24, sm: 32, md: 44, lg: 64, xl: 96 } as const;
 
-export interface AvatarProps {
-  user?: Pick<common.UserSummary, "id" | "displayName" | "handle" | "avatar" | "deleted">;
+export interface AvatarProps extends IdentityProps {
   size?: keyof typeof SIZES;
   /** Draws the ink outline that makes the avatar a "sticker" (map pins, headers). */
   outlined?: boolean;
@@ -48,14 +48,15 @@ export interface AvatarProps {
 }
 
 /**
- * A person's face: a rounded square, like the original Tokuly map marker.
- * Falls back to their initial on a colour derived from their ID, also when
- * the picture does not load.
+ * A person's or a channel's face, never a link: a rounded square, like the original Tokuly map
+ * marker. Falls back to their initial on a colour derived from their ID, also when the picture
+ * does not load. Features show people with `UserFace` (`#/components/identity`), which links it.
  */
-export function Avatar({ user, size = "md", outlined, online, className }: AvatarProps) {
-  const name = user?.displayName || user?.handle || "?";
+export function Avatar({ size = "md", outlined, online, className, ...who }: AvatarProps) {
+  const user = identityOf(who);
+  const name = user?.name || "?";
   const [failed, setFailed] = useState<string>();
-  const picked = user?.deleted ? undefined : pickUrl(user?.avatar, PIXELS[size]);
+  const picked = user?.deleted ? undefined : pickUrl(user?.image, PIXELS[size]);
   const url = picked === failed ? undefined : picked;
   return (
     <span className={cn("relative inline-block shrink-0", className)}>
@@ -67,7 +68,7 @@ export function Avatar({ user, size = "md", outlined, online, className }: Avata
           !url && (user?.deleted ? "bg-surface-3 text-ink-faint" : tintFor(user?.id ?? name)),
         )}
         style={
-          url && user?.avatar?.dominantColor ? { background: user.avatar.dominantColor } : undefined
+          url && user?.image?.dominantColor ? { background: user.image.dominantColor } : undefined
         }
       >
         {url ? (

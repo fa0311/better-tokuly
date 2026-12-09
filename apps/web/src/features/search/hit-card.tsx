@@ -1,7 +1,8 @@
 import { search } from "@tokuly/api";
 import { extraFlag, extraNumber, extraText, type HitExtra, hitExtra } from "@tokuly/core/search";
-import { BadgeCheck, EyeOff, ListVideo, MessageCircle, Reply, UsersRound } from "lucide-react";
+import { EyeOff, ListVideo, MessageCircle, Reply, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
+import { BotMark, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
@@ -35,7 +36,7 @@ export function HitCard({ hit, className }: { hit: search.SearchHit; className?:
 function Face({ hit, extra }: { hit: search.SearchHit; extra: HitExtra }) {
   switch (hit.kind) {
     case K.USER:
-      return <UserFace hit={hit} extra={extra} />;
+      return <PersonFace hit={hit} extra={extra} />;
     case K.CHANNEL:
       return <ChannelFace hit={hit} extra={extra} />;
     case K.NOTE:
@@ -105,12 +106,7 @@ function Meta({ children }: { children: ReactNode }) {
 
 const Dot = () => <span aria-hidden>·</span>;
 
-function Verified() {
-  const { t } = useTranslation("search");
-  return <BadgeCheck className="size-4 shrink-0 text-brand" aria-label={t("hit.verified")} />;
-}
-
-function UserFace({ hit, extra }: FaceProps) {
+function PersonFace({ hit, extra }: FaceProps) {
   const handle = extraText(extra, "handle") || hit.owner?.handle;
   return (
     <>
@@ -118,7 +114,8 @@ function UserFace({ hit, extra }: FaceProps) {
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1">
           <Title hit={hit} className="truncate" />
-          {(extraFlag(extra, "verified") || hit.owner?.verified) && <Verified />}
+          {(extraFlag(extra, "verified") || hit.owner?.verified) && <VerifiedMark />}
+          {hit.owner?.bot && <BotMark />}
         </span>
         {handle && <span className="truncate text-sm text-ink-soft">@{handle}</span>}
         <Snippet hit={hit} />
@@ -148,7 +145,7 @@ function ChannelFace({ hit, extra }: FaceProps) {
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1">
           <Title hit={hit} className="truncate" />
-          {extraFlag(extra, "verified") && <Verified />}
+          {extraFlag(extra, "verified") && <VerifiedMark />}
         </span>
         <Meta>
           {handle && <span className="truncate">@{handle}</span>}

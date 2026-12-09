@@ -14,6 +14,7 @@ import {
 import { Ban, Clapperboard, History, ListVideo, ThumbsDown, Undo2, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
@@ -26,7 +27,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { channelClient, feedClient, videoClient, videoKeys } from "./api";
 import { ChannelRow } from "./channel/channel-row";
-import { ChannelAvatar, VideoCard, VideoCardSkeleton, VideoGrid } from "./video-card";
+import { VideoCard, VideoCardSkeleton, VideoGrid } from "./video-card";
 
 const { VideoCategory } = video;
 
@@ -323,17 +324,18 @@ function SubscribedStrip() {
   return (
     <div className="scrollbar-none -mx-4 mt-4 flex items-start gap-3 overflow-x-auto px-4">
       {channels.map((channel) => (
-        <Link
+        <UserLink
           key={channel.id}
-          to="/c/$handle"
-          params={{ handle: channel.handle }}
+          channel={channel}
           className="flex w-16 shrink-0 flex-col items-center gap-1 text-center"
         >
-          <ChannelAvatar channel={channel} size="md" outlined />
-          <span className="w-full truncate text-[11px] font-bold text-ink-soft">
-            {channel.name}
-          </span>
-        </Link>
+          <UserFace channel={channel} link={false} size="md" outlined />
+          <UserName
+            channel={channel}
+            link={false}
+            className="w-full justify-center text-[11px] font-bold text-ink-soft"
+          />
+        </UserLink>
       ))}
       <Link
         to="/watch/channels"

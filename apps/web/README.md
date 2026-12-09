@@ -88,6 +88,7 @@ type. Two features can be built side by side without touching the same file.
 
 **Between features.** Use what is there before writing your own:
 
+- a person or a channel: the identity components (`#/components/identity`, [`ui.md`](../../docs/develop/ui.md#people-and-other-named-things));
 - text people wrote: `<EmojiText>`; a composer: `<EmojiSuggestBar>`; choosing an emoji:
   `<EmojiPicker>` (`unicodeOnly` where the RPC takes no `:shortcode:`), all from `features/emoji`;
 - sharing: `<ShareButton subject>`; a menu of your own: `useSubjectMenu(subject)`; a header

@@ -4,6 +4,7 @@ import { common, errorReason, live } from "@tokuly/api";
 import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserFace, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -26,7 +27,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { clipClient, liveKeys } from "../api";
-import { ChannelFace, ChannelTitle, formatMoment } from "../parts";
+import { formatMoment } from "../parts";
 import { clock } from "../player/live-player";
 import { ClipStrip } from "./clip-list";
 
@@ -198,17 +199,13 @@ function ClipView({ clip }: { clip: live.Clip }) {
           </Link>
         )}
         {clip.channel && (
-          <Link
-            to="/c/$handle"
-            params={{ handle: clip.channel.handle }}
-            className="flex items-center gap-2.5"
-          >
-            <ChannelFace channel={clip.channel} />
+          <div className="flex items-center gap-2.5">
+            <UserFace channel={clip.channel} besideName size="sm" />
             <span className="min-w-0 text-sm">
               <span className="block text-xs font-bold text-ink-faint">{t("clip.cutFrom")}</span>
-              <ChannelTitle channel={clip.channel} className="font-black" />
+              <UserName channel={clip.channel} className="font-black" />
             </span>
-          </Link>
+          </div>
         )}
         <div className="mt-1 flex flex-wrap gap-2">
           {clip.videoId ? (

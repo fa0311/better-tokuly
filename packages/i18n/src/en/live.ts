@@ -32,7 +32,6 @@ export default {
   },
   tiles: { watch: "Live", studio: "Go live" },
   back: "Back to live",
-  verified: "Verified channel",
   viewers: "{{formatted}} watching",
   status: {
     live: "On air",
@@ -351,7 +350,6 @@ export default {
     total: "Total",
     totalNet: "{{coins}} coins reach you",
     streamGone: "Deleted stream",
-    senderGone: "Deleted user",
     emptySentTitle: "You haven't sent a gift yet",
     emptySentBody: "Gifts you send to streamers are kept here.",
     emptyReceivedTitle: "No gifts yet",

@@ -2,7 +2,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useRouter } from "@tanstack/react-router";
 import { search } from "@tokuly/api";
 import { extraFlag, extraNumber, extraText, hitExtra, isKind, kindSlug } from "@tokuly/core/search";
-import { BadgeCheck, Clock, CornerDownLeft, Search, TrendingUp, X } from "lucide-react";
+import { Clock, CornerDownLeft, Search, TrendingUp, X } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -11,6 +11,7 @@ import {
   useContext,
   useRef,
 } from "react";
+import { VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
@@ -346,9 +347,7 @@ function HitFace({ hit }: { hit: search.SearchHit }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1">
           <span className="truncate font-bold">{hit.title}</span>
-          {extraFlag(extra, "verified") && (
-            <BadgeCheck className="size-4 shrink-0 text-brand" aria-label={t("hit.verified")} />
-          )}
+          {extraFlag(extra, "verified") && <VerifiedMark />}
         </span>
         <span className="block truncate text-xs text-ink-soft">{detail}</span>
       </span>

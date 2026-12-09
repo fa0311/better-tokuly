@@ -261,7 +261,6 @@ export default {
     level: { all: "All notifications", personalized: "Personalized", none: "No notifications" },
   },
   channel: {
-    verified: "Verified",
     subscribers: "{{formatted}} subscribers",
     videoCount: "{{formatted}} videos",
     edit: "Edit channel",

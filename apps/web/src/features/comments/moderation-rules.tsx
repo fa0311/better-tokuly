@@ -9,14 +9,14 @@ import { create, engagement, toDate } from "@tokuly/api";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { commentKeys, moderationClient } from "./api";
-import { AuthorAvatar, authorHandle, authorName } from "./author";
 
 const MAX_WORDS = 200;
 const MAX_WORD_LENGTH = 50;
@@ -185,7 +185,7 @@ export function BlockedCommenters() {
               }
             : data,
       );
-      toast.success(t("toast.unblocked", { name: authorName(blocked.commenter) }));
+      toast.success(t("toast.unblocked", { name: nameOf({ author: blocked.commenter }) }));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "comments" })),
   });
@@ -203,22 +203,21 @@ export function BlockedCommenters() {
       ) : (
         <div className="sticker rounded-card bg-surface p-2">
           {commenters.map((blocked) => (
-            <ListRow
+            <UserRow
               key={blocked.id}
-              leading={<AuthorAvatar author={blocked.commenter} size="md" />}
-              title={authorName(blocked.commenter) || t("item.unknown")}
-              subtitle={`@${authorHandle(blocked.commenter)} · ${toDate(blocked.createdAt)?.toLocaleDateString(i18n.language) ?? ""}`}
-              trailing={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  loading={unblock.isPending && unblock.variables?.id === blocked.id}
-                  onClick={() => unblock.mutate(blocked)}
-                >
-                  {t("blocked.unblock")}
-                </Button>
-              }
-            />
+              author={blocked.commenter}
+              className="px-3 py-2.5"
+              detail={toDate(blocked.createdAt)?.toLocaleDateString(i18n.language)}
+            >
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={unblock.isPending && unblock.variables?.id === blocked.id}
+                onClick={() => unblock.mutate(blocked)}
+              >
+                {t("blocked.unblock")}
+              </Button>
+            </UserRow>
           ))}
           <LoadMore query={list} />
         </div>

@@ -12,8 +12,7 @@
  *
  *   <VideoPlayer source={asset.video} subtitles={tracks} chapters={chapters} startAt={30} autoPlay />
  *
- * Channels: `ChannelAvatar` / `ChannelName` draw a `ChannelSummary`,
- * `SubscribeButton` subscribes to one. A feature adds a tab to every channel
+ * Channels are drawn by `#/components/identity`; `SubscribeButton` subscribes to one. A feature adds a tab to every channel
  * page (`/c/<handle>/<id>`) by default-exporting a `ChannelTab` from
  * `src/features/<area>/channel-tab.tsx` — see `ChannelTab`.
  *
@@ -28,8 +27,6 @@ export { type PlayerHandle, VideoPlayer, type VideoPlayerProps } from "./player/
 export { openSaveDialog } from "./save-target";
 export { SubscribeButton, type SubscribeButtonProps } from "./subscribe-button";
 export {
-  ChannelAvatar,
-  ChannelName,
   Thumbnail,
   VideoCard,
   type VideoCardProps,

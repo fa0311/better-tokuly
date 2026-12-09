@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UserFace, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -23,7 +24,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, useVideo } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
-import { ChannelAvatar } from "../video-card";
 import { ChangeVideoDialog } from "./change-video";
 import { PartyChat } from "./chat";
 import { InviteDialog } from "./invite";
@@ -287,10 +287,12 @@ export function PartyRoomView({
         </div>
 
         <div className="hidden items-center gap-3 px-4 py-3 lg:flex">
-          {party.video?.channel && <ChannelAvatar channel={party.video.channel} size="md" />}
+          {party.video?.channel && <UserFace channel={party.video.channel} besideName size="md" />}
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-black">{party.video?.title}</p>
-            <p className="truncate text-sm text-ink-soft">{party.video?.channel?.name}</p>
+            <p className="truncate text-sm text-ink-soft">
+              <UserName channel={party.video?.channel} />
+            </p>
           </div>
         </div>
         <p className="truncate px-4 py-2 text-sm font-black lg:hidden">{party.video?.title}</p>

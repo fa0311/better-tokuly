@@ -53,7 +53,6 @@ export default {
     elsewhere: "ほかにも見つかったよ",
   },
   hit: {
-    verified: "認証済み",
     noteCount: "ノート {{count}}件",
     subscribers: "登録者 {{formatted}}人",
     reply: "返信",

@@ -53,7 +53,6 @@ export default {
     elsewhere: "Also found in",
   },
   hit: {
-    verified: "Verified",
     noteCount: "Notes: {{count}}",
     subscribers: "Subscribers: {{formatted}}",
     reply: "Reply",

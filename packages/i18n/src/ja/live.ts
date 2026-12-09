@@ -32,7 +32,6 @@ export default {
   },
   tiles: { watch: "ライブ", studio: "ライブ配信する" },
   back: "ライブ一覧へ",
-  verified: "公式チャンネル",
   viewers: "{{formatted}}人が視聴中",
   status: {
     live: "配信中",
@@ -350,7 +349,6 @@ export default {
     total: "合計",
     totalNet: "うち受け取り {{coins}}コイン",
     streamGone: "削除された配信",
-    senderGone: "退会したユーザー",
     emptySentTitle: "まだギフトを贈っていないよ",
     emptySentBody: "推しの配信でギフトを贈ると、ここに残ります。",
     emptyReceivedTitle: "まだギフトは届いていないよ",

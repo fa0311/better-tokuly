@@ -32,10 +32,8 @@ export default {
   },
   item: {
     label: "Comment by {{name}}",
-    unknown: "Deleted user",
     pinned: "Pinned comment",
     creator: "Creator",
-    verified: "Verified",
     edited: "edited",
     hearted: "The creator loved this",
     jumpTo: "Jump to {{time}}",

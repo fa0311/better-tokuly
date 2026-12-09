@@ -260,7 +260,6 @@ export default {
     level: { all: "すべて通知", personalized: "おすすめだけ通知", none: "通知しない" },
   },
   channel: {
-    verified: "認証済み",
     subscribers: "登録者 {{formatted}}人",
     videoCount: "動画 {{formatted}}本",
     edit: "チャンネルを編集",

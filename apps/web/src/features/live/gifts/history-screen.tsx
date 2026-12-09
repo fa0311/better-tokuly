@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type live, toMillis } from "@tokuly/api";
 import { tierByLevel } from "@tokuly/core/live";
 import { useState } from "react";
-import { Avatar } from "#/components/ui/avatar";
+import { UserFace, UserName } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -15,7 +15,7 @@ import { BalancePill } from "#/features/wallet";
 import { useTranslation } from "#/lib/use-translation";
 import { giftClient, liveKeys, nextCursor, useGiftTiers } from "../api";
 import { tierStyle } from "../model";
-import { ChannelFace, formatMoment } from "../parts";
+import { formatMoment } from "../parts";
 
 type Tab = "sent" | "received";
 
@@ -35,19 +35,13 @@ function GiftRow({
   return (
     <li className="flex items-start gap-3 rounded-2xl px-2 py-3" data-testid="gift-row">
       {received ? (
-        <Avatar user={gift.sender} size="md" />
+        <UserFace user={gift.sender} besideName size="md" />
       ) : (
-        gift.channel && <ChannelFace channel={gift.channel} size="md" />
+        gift.channel && <UserFace channel={gift.channel} besideName size="md" />
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate font-black">
-          <EmojiText
-            text={
-              received
-                ? (gift.sender?.displayName ?? t("giftHistory.senderGone"))
-                : (gift.channel?.name ?? "")
-            }
-          />
+          {received ? <UserName user={gift.sender} /> : <UserName channel={gift.channel} />}
         </p>
         {gift.message && (
           <p className="mt-0.5 text-sm leading-snug break-words">

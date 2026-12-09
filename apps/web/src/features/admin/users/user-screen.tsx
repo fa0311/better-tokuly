@@ -14,6 +14,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -209,9 +210,7 @@ function Identity({ account }: { account: admin.AdminUser }) {
             <span className="truncate">
               {user.deleted ? t("common.deletedUser") : user.displayName || user.handle}
             </span>
-            {user.verified && (
-              <BadgeCheck className="size-5 shrink-0 text-brand" aria-label={t("users.verified")} />
-            )}
+            {user.verified && <VerifiedMark className="size-5" />}
           </p>
           {!user.deleted && (
             <p className="truncate text-sm font-bold text-ink-soft">@{user.handle}</p>

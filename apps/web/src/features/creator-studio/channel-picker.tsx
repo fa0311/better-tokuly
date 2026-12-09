@@ -1,5 +1,5 @@
 import type { video } from "@tokuly/api";
-import { ChannelAvatar } from "#/features/video";
+import { UserFace, UserName } from "#/components/identity";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { selectStudioChannel } from "./channel-selection";
@@ -54,8 +54,8 @@ export function ChannelPicker({
             onClick={() => onSelect(summary.id)}
             className={cn(optionStyle(active), "py-1 pr-4 pl-1.5")}
           >
-            <ChannelAvatar channel={summary} size="sm" />
-            <span className="max-w-32 truncate">{summary.name}</span>
+            <UserFace channel={summary} link={false} size="sm" />
+            <UserName channel={summary} link={false} className="max-w-32" />
           </button>
         );
       })}

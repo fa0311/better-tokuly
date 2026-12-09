@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UserFace, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -40,8 +41,6 @@ import { LiveChat } from "./chat/chat-panel";
 import { ClipStrip } from "./clips/clip-list";
 import { categoryOf, isOpenVisibility } from "./labels";
 import {
-  ChannelFace,
-  ChannelTitle,
   Countdown,
   formatCount,
   formatMoment,
@@ -152,7 +151,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
             className="flex w-full items-center gap-2.5 border-b-2 border-line px-3 py-2 text-left md:hidden"
             aria-label={t("info.open")}
           >
-            {summary.channel && <ChannelFace channel={summary.channel} />}
+            {summary.channel && <UserFace channel={summary.channel} link={false} size="sm" />}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-black">
                 <EmojiText text={summary.title} />
@@ -472,21 +471,14 @@ function StreamInfo({
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {channel && (
-          <Link
-            to="/c/$handle"
-            params={{ handle: channel.handle }}
-            className="flex min-w-0 flex-1 items-center gap-2.5"
-          >
-            <ChannelFace channel={channel} size="md" />
-            <span className="min-w-0">
-              <ChannelTitle channel={channel} className="font-black" />
-              <span className="block text-xs font-bold text-ink-faint">
-                {t("info.subscribers", {
-                  formatted: formatCount(channel.subscriberCount, i18n.language),
-                })}
-              </span>
-            </span>
-          </Link>
+          <UserRow
+            channel={channel}
+            className="flex-1 gap-2.5"
+            hideHandle
+            detail={t("info.subscribers", {
+              formatted: formatCount(channel.subscriberCount, i18n.language),
+            })}
+          />
         )}
         {channel && !owner && (
           <SubscribeButton

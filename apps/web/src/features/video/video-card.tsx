@@ -3,10 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { common, toMillis, video } from "@tokuly/api";
 import { imageUrl } from "@tokuly/core/video";
 import type { TFunction } from "i18next";
-import { BadgeCheck, Clock3, ListPlus, MoreVertical, Radio } from "lucide-react";
+import { Clock3, ListPlus, MoreVertical, Radio } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Avatar, type AvatarProps } from "#/components/ui/avatar";
+import { UserFace, UserName } from "#/components/identity";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
 import { useSubjectMenu } from "#/features/engagement";
@@ -20,56 +20,6 @@ import { announceTrafficSource } from "./playback-session";
 import { openSaveDialog } from "./save-target";
 
 const { ProcessingState, VideoStatus, VideoOrigin } = video;
-
-/** A channel shaped like the user `Avatar` draws. */
-export function channelFace(channel: common.ChannelSummary): NonNullable<AvatarProps["user"]> {
-  return {
-    id: channel.id,
-    displayName: channel.name,
-    handle: channel.handle,
-    avatar: channel.icon,
-    deleted: false,
-  };
-}
-
-export function ChannelAvatar({
-  channel,
-  size = "sm",
-  outlined,
-  className,
-}: {
-  channel: common.ChannelSummary;
-  size?: AvatarProps["size"];
-  outlined?: boolean;
-  className?: string;
-}) {
-  return (
-    <Avatar user={channelFace(channel)} size={size} outlined={outlined} className={className} />
-  );
-}
-
-/** A channel's name with its verified mark. */
-export function ChannelName({
-  channel,
-  className,
-}: {
-  channel: common.ChannelSummary;
-  className?: string;
-}) {
-  const { t } = useTranslation("video");
-  return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1", className)}>
-      <span className="truncate">{channel.name}</span>
-      {channel.verified && (
-        <BadgeCheck
-          className="size-4 shrink-0 text-brand"
-          role="img"
-          aria-label={t("channel.verified")}
-        />
-      )}
-    </span>
-  );
-}
 
 export { imageUrl };
 
@@ -286,14 +236,7 @@ export function VideoCard({
       </Link>
       <div className="flex min-w-0 flex-1 gap-2.5">
         {!row && channel && !hideChannel && (
-          <Link
-            to="/c/$handle"
-            params={{ handle: channel.handle }}
-            className="shrink-0 self-start"
-            aria-label={channel.name}
-          >
-            <ChannelAvatar channel={channel} />
-          </Link>
+          <UserFace channel={channel} size="sm" className="self-start" />
         )}
         <div className="min-w-0 flex-1">
           <h3
@@ -307,13 +250,10 @@ export function VideoCard({
             </Link>
           </h3>
           {channel && !hideChannel && (
-            <Link
-              to="/c/$handle"
-              params={{ handle: channel.handle }}
-              className="mt-0.5 flex max-w-full text-xs font-bold text-ink-soft hover:text-ink sm:text-sm"
-            >
-              <ChannelName channel={channel} />
-            </Link>
+            <UserName
+              channel={channel}
+              className="mt-0.5 flex text-xs font-bold text-ink-soft hover:text-ink sm:text-sm"
+            />
           )}
           <p className="truncate text-xs text-ink-soft sm:text-sm">{videoMeta(summary, t)}</p>
         </div>

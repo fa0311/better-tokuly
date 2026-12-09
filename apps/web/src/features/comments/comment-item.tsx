@@ -8,6 +8,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { common, create, engagement, toMillis } from "@tokuly/api";
 import { COMMENT_INPUT_MAX, commentTextRule } from "@tokuly/core/engagement/rules";
+import { sameAuthor } from "@tokuly/core/identity";
 import { journal } from "@tokuly/core/query";
 import {
   Ban,
@@ -26,6 +27,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -50,7 +52,6 @@ import {
   updateReplies,
   updateThread,
 } from "./api";
-import { AuthorAvatar, AuthorLink, authorName, sameAuthor, VerifiedMark } from "./author";
 import {
   withoutComment,
   withoutReply,
@@ -266,7 +267,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
       void queryClient.invalidateQueries({ queryKey: commentKeys.subject(thread.subject) });
       void queryClient.invalidateQueries({ queryKey: commentKeys.repliesOf(thread.subject) });
       void queryClient.invalidateQueries({ queryKey: commentKeys.blocked });
-      toast.success(t("toast.blocked", { name: authorName(comment.author) }));
+      toast.success(t("toast.blocked", { name: nameOf({ author: comment.author }) }));
     },
     onError: (error) => {
       setConfirming(null);
@@ -299,7 +300,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     {
       share: false,
       report: Boolean(viewer) && !viewer?.isAuthor && published,
-      label: `${authorName(comment.author)}: ${comment.text.slice(0, 80)}`,
+      label: `${nameOf({ author: comment.author })}: ${comment.text.slice(0, 80)}`,
     },
   );
   actions.push(...reportMenu.actions);
@@ -312,7 +313,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     });
 
   const isCreator = sameAuthor(comment.author, thread.subjectAuthor);
-  const name = authorName(comment.author);
+  const name = nameOf({ author: comment.author });
   const startReply = () => {
     if (onReply) onReply(comment);
     else {
@@ -333,9 +334,12 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         !published && "opacity-80",
       )}
     >
-      <AuthorLink author={comment.author} className="shrink-0 self-start">
-        <AuthorAvatar author={comment.author} size={isReply ? "xs" : "sm"} />
-      </AuthorLink>
+      <UserFace
+        author={comment.author}
+        besideName
+        size={isReply ? "xs" : "sm"}
+        className="self-start"
+      />
       <div className="min-w-0 flex-1">
         {comment.pinned && (
           <p className="mb-0.5 flex items-center gap-1 text-xs font-black text-ink-soft">
@@ -344,10 +348,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
           </p>
         )}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-          <AuthorLink author={comment.author} className="max-w-full truncate font-black">
-            {name || t("item.unknown")}
-          </AuthorLink>
-          <VerifiedMark author={comment.author} label={t("item.verified")} />
+          <UserName author={comment.author} className="font-black" />
           {isCreator && (
             <span className="inline-flex h-5 items-center rounded-full bg-ink px-2 text-[11px] font-black text-bg">
               {t("item.creator")}
