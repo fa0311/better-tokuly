@@ -1,0 +1,323 @@
+import { Image } from "expo-image";
+import { ChevronRight, Lock, MoreHorizontal } from "lucide-react-native";
+import { type ComponentType, type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Tabs } from "#/components/tabs";
+import { mediaUrl } from "#/lib/config";
+import { sticker, useTheme } from "#/lib/theme";
+
+/**
+ * The top of the one profile layout (`docs/develop/ui.md`, "Profiles"), the
+ * web's `ProfileLayout` in the app: a person (`/u/<handle>`), a channel
+ * (`/c/<handle>`) and a community (`/g/<handle>`) each keep their own screen
+ * and fill the same frame:
+ *
+ *   banner (picture or colour)
+ *   face · name with its marks · handle · `facts`
+ *   bio · `counts` (`ProfileCounts`)
+ *   one `primary` action, at most two `secondary` ones, the `more` button
+ *   `about`, `links` (`ProfileLinks`), `ownerOnly` (`ProfileOwnerOnly`), `cards`
+ *   `tabs` (`ProfileTabs`)
+ *
+ * A screen that scrolls a list (a channel's videos) puts it in the list's
+ * header; `ProfileLayout` is it on a scrolling page with the tab's page below.
+ */
+export function ProfileHeader({
+  banner,
+  face,
+  name,
+  handle,
+  facts,
+  bio,
+  counts,
+  primary,
+  secondary,
+  more,
+  about,
+  links,
+  ownerOnly,
+  cards,
+  tabs,
+}: ProfileHeaderProps) {
+  const { colors } = useTheme();
+  const picture = mediaUrl(banner.url);
+  return (
+    <View>
+      <View
+        className="h-28 w-full"
+        style={{ backgroundColor: banner.color || colors.brand }}
+        testID="profile-banner"
+      >
+        {picture ? (
+          <Image source={picture} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+        ) : null}
+      </View>
+      <View className="gap-4 px-4">
+        <View testID="profile-header">
+          <View className="-mt-12 self-start">{face}</View>
+          <View className="mt-3 flex-row">{name}</View>
+          <View className="flex-row flex-wrap items-center gap-x-2">{handle}</View>
+          {facts ? (
+            <View className="mt-2 flex-row flex-wrap items-center gap-2">{facts}</View>
+          ) : null}
+          {bio ? <View className="mt-3">{bio}</View> : null}
+          {counts}
+          {primary || secondary || more ? (
+            <View testID="profile-actions" className="mt-4 flex-row items-center gap-2">
+              {primary ? <View className="min-w-0 flex-1">{primary}</View> : null}
+              {secondary}
+              {more}
+            </View>
+          ) : null}
+        </View>
+        {about}
+        {links}
+        {ownerOnly}
+        {cards}
+        {tabs}
+      </View>
+    </View>
+  );
+}
+
+export interface ProfileHeaderProps {
+  /** A picture, else a colour of the face's. */
+  banner: { url?: string; color?: string };
+  /** The picture, large (`size="xl"`), not a link to this page. */
+  face: ReactNode;
+  /** `UserName` with its marks (or the community's name), not a link to this page. */
+  name: ReactNode;
+  /** `@handle` as `ProfileHandle`. */
+  handle: ReactNode;
+  facts?: ReactNode;
+  bio?: ReactNode;
+  counts?: ReactNode;
+  /** The one main action, full width: a `RelationButton`, メッセージ, プロフィールを編集. */
+  primary?: ReactNode;
+  /** One or two quieter actions beside it. */
+  secondary?: ReactNode;
+  /** Everything else one can do: `ProfileMoreButton`. */
+  more?: ReactNode;
+  about?: ReactNode;
+  links?: ReactNode;
+  ownerOnly?: ReactNode;
+  cards?: ReactNode;
+  tabs?: ReactNode;
+}
+
+/** `ProfileHeader` on a page that scrolls, the open tab's page (`children`) under it. */
+export function ProfileLayout({
+  children,
+  testID,
+  ...header
+}: ProfileHeaderProps & { children?: ReactNode; testID?: string }) {
+  return (
+    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <ScrollView
+        testID={testID}
+        contentContainerClassName="gap-4 pb-12"
+        keyboardShouldPersistTaps="handled"
+      >
+        <ProfileHeader {...header} />
+        {children ? <View className="gap-4 px-4">{children}</View> : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+/** The handle line: `@handle`, and what follows it (pronouns). */
+export function ProfileHandle({ text }: { text: string }) {
+  return <Text className="font-bold text-ink-soft">{text}</Text>;
+}
+
+/** The bio, as written. */
+export function ProfileBio({ children }: { children: string }) {
+  return <Text className="text-base leading-6 text-ink">{children}</Text>;
+}
+
+/** The numbers under the bio, each opening its list when it has one. */
+export function ProfileCounts({ children }: { children: ReactNode }) {
+  return (
+    <View testID="profile-counts" className="mt-3 flex-row flex-wrap gap-x-4">
+      {children}
+    </View>
+  );
+}
+
+/** One number of `ProfileCounts` (or of `ProfileOwnerOnly`): "12 フォロワー". */
+export function ProfileCount({
+  value,
+  label,
+  onPress,
+  testID,
+}: {
+  value: number | string;
+  label: string;
+  /** Opens its list. */
+  onPress?(): void;
+  testID?: string;
+}) {
+  const content = (
+    <Text className="text-sm">
+      <Text className="font-black text-ink">
+        {typeof value === "number" ? value.toLocaleString() : value}
+      </Text>{" "}
+      <Text className="font-bold text-ink-soft">{label}</Text>
+    </Text>
+  );
+  if (!onPress)
+    return (
+      <View testID={testID} className="min-h-11 justify-center">
+        {content}
+      </View>
+    );
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="link"
+      onPress={onPress}
+      className="min-h-11 justify-center active:opacity-60"
+    >
+      {content}
+    </Pressable>
+  );
+}
+
+/** The more button of a profile: one round button, everything but the main actions in a sheet. */
+export function ProfileMoreButton({
+  actions,
+  title,
+}: {
+  actions: SheetAction[];
+  /** Whose page it is, over the choices. */
+  title?: string;
+}) {
+  const { t } = useTranslation("common");
+  const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
+  if (actions.length === 0) return null;
+  return (
+    <>
+      <Pressable
+        testID="profile-more"
+        accessibilityRole="button"
+        accessibilityLabel={t("profile.more")}
+        onPress={() => setOpen(true)}
+        className="size-11 items-center justify-center rounded-full bg-surface"
+        style={sticker(colors, "sm")}
+      >
+        <MoreHorizontal size={20} color={colors.ink} />
+      </Pressable>
+      <ActionSheet visible={open} title={title} actions={actions} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/**
+ * What only the owner sees of their own page (profile views, invites, bumps),
+ * in one block that says so. Never rendered for a visitor.
+ */
+export function ProfileOwnerOnly({ children }: { children: ReactNode }) {
+  const { t } = useTranslation("common");
+  const { colors } = useTheme();
+  return (
+    <View
+      testID="profile-owner-only"
+      className="rounded-card border-2 border-dashed border-line p-4"
+    >
+      <View className="flex-row items-center gap-1.5">
+        <Lock size={14} color={colors["ink-soft"]} />
+        <Text accessibilityRole="header" className="text-xs font-black text-ink-soft">
+          {t("profile.ownerOnly")}
+        </Text>
+      </View>
+      <View className="mt-1 flex-row flex-wrap gap-x-4">{children}</View>
+    </View>
+  );
+}
+
+/** The per-person pages of other areas (質問箱, あしあと …), in one row that scrolls sideways. */
+export function ProfileLinks({ children }: { children: ReactNode }) {
+  const { t } = useTranslation("common");
+  return (
+    <ScrollView
+      testID="profile-links"
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityLabel={t("profile.links")}
+      className="-mx-4"
+      contentContainerClassName="gap-2 px-4 pb-1"
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
+/** One page of `ProfileLinks`: an emoji, its name, and a chevron. */
+export function ProfileLink({
+  emoji,
+  label,
+  onPress,
+  testID,
+}: {
+  emoji: string;
+  label: string;
+  onPress(): void;
+  testID?: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="link"
+      onPress={onPress}
+      className="h-11 flex-row items-center gap-1.5 rounded-full bg-surface ps-3.5 pe-2.5"
+      style={sticker(colors, "sm")}
+    >
+      <Text>{emoji}</Text>
+      <Text className="text-sm font-bold text-ink">{label}</Text>
+      <ChevronRight size={16} color={colors["ink-faint"]} />
+    </Pressable>
+  );
+}
+
+/**
+ * A tab of a profile, for the one tab mechanism of every profile: a person's
+ * tabs come from the features (`#/seams/profile`, slot `tab`). `P` is what
+ * the tab's page is handed.
+ */
+export interface ProfileTab<P> {
+  id: string;
+  /** Position on the rail, ascending. Leave gaps (10, 20, …). */
+  order: number;
+  /** The key of the tab's name, with its namespace: `"notes:profile.tabs.notes"`. */
+  label: string;
+  /** Only the owner of the page sees the tab. */
+  ownerOnly?: boolean;
+  Component: ComponentType<P>;
+}
+
+/** The rail of a profile's tabs (the shared `Tabs`), naming each by its key. */
+export function ProfileTabs({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: Pick<ProfileTab<never>, "id" | "label">[];
+  value: string;
+  onChange(id: string): void;
+}) {
+  const namespaces = [...new Set(tabs.map((tab) => tab.label.split(":")[0] ?? "common"))];
+  const { t } = useTranslation(namespaces);
+  return (
+    <Tabs
+      testID="profile-tabs"
+      value={value}
+      onChange={onChange}
+      items={tabs.map((tab) => ({ value: tab.id, label: t(tab.label) }))}
+    />
+  );
+}

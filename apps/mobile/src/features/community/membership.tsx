@@ -2,13 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
 import { isStaff, refreshMembership, storeCommunity } from "@tokuly/core/community";
 import { router } from "expo-router";
-import { Bell, Check } from "lucide-react-native";
+import { Bell } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { RelationButton } from "#/components/relation-button";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -30,16 +30,22 @@ const LEVELS = [
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
 /**
- * What the caller can do about their membership, by their standing: join
- * (or ask to), wait for an answer (and take the request back), or — once in
- * — choose what they are notified about and leave.
+ * 参加 / 参加を申請 / 申請中 / 参加中, the shared `RelationButton`: join (or
+ * ask to), take a request back (asked first), or, once in, choose what one is
+ * notified about and leave.
  */
-export function MembershipButton({ community: c }: { community: community.Community }) {
+export function MembershipButton({
+  community: c,
+  block,
+}: {
+  community: community.Community;
+  /** The page's main action: as wide as its place. */
+  block?: boolean;
+}) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState(false);
   const status = c.viewer?.status ?? S.NONE;
 
@@ -104,30 +110,41 @@ export function MembershipButton({ community: c }: { community: community.Commun
 
   if (status === S.REQUESTED)
     return (
-      <View className="gap-2">
-        <Text className="text-xs text-ink-soft">{t("join.requestedHint")}</Text>
-        <Button
-          testID="community-cancel-request"
-          variant="secondary"
-          loading={busy}
-          onPress={() => void run(() => communityClient().cancelJoinRequest({ communityId: c.id }))}
-        >
-          {t("join.cancel")}
-        </Button>
-      </View>
+      <RelationButton
+        testID="community-cancel-request"
+        kind="join"
+        state="requested"
+        block={block}
+        loading={busy}
+        onPress={() =>
+          void confirm({
+            title: t("join.cancelTitle"),
+            description: t("join.cancelBody", { name: c.name }),
+            confirmLabel: t("join.cancelConfirm"),
+            cancelLabel: t("cancel"),
+            onConfirm: () =>
+              void run(
+                () => communityClient().cancelJoinRequest({ communityId: c.id }),
+                () => toast(t("join.cancelled")),
+              ),
+          })
+        }
+      />
     );
 
   if (status !== S.MEMBER) {
     const open = c.visibility === community.CommunityVisibility.PUBLIC;
     return (
       <>
-        <Button
+        <RelationButton
           testID="community-join"
+          kind="join"
+          state="none"
+          reverse={!open}
+          block={block}
           loading={busy}
           onPress={() => (open ? void join() : setAsking(true))}
-        >
-          {open ? t("join.action") : t("join.request")}
-        </Button>
+        />
         <JoinRequestSheet
           community={c}
           visible={asking}
@@ -141,46 +158,39 @@ export function MembershipButton({ community: c }: { community: community.Commun
 
   const level = c.viewer?.notificationLevel ?? L.ALL;
   return (
-    <>
-      <Button
-        testID="community-joined"
-        variant="secondary"
-        loading={busy}
-        icon={<Check size={16} color={colors.ink} />}
-        onPress={() => setMenu(true)}
-      >
-        {t("joined")}
-      </Button>
-      <ActionSheet
-        visible={menu}
-        title={c.name}
-        onClose={() => setMenu(false)}
-        actions={[
-          ...LEVELS.map(({ level: each, key }) => ({
-            key: `notify-${key}`,
-            label: `${each === level ? "✓ " : ""}${t("notify.level")}: ${t(`notify.${key}`)}`,
-            onPress: () => void setLevel(each),
-          })),
-          ...(isStaff(c)
-            ? [
-                {
-                  key: "manage",
-                  label: t("manage.title"),
-                  onPress: () => router.push(webScreenHref(`/g/${c.handle}/manage`) as never),
-                },
-              ]
-            : []),
-          { key: "leave", label: t("leave.action"), destructive: true, onPress: leave },
-        ]}
-      >
+    <RelationButton
+      testID="community-joined"
+      kind="join"
+      state="active"
+      block={block}
+      loading={busy}
+      actionsTitle={c.name}
+      actionsHeader={
         <View className="flex-row items-center gap-2 px-4 pb-2">
           <Bell size={14} color={colors["ink-soft"]} />
           <Text className="flex-1 text-xs text-ink-soft">
             {t(`notify.${LEVELS.find((each) => each.level === level)?.key ?? "all"}Hint`)}
           </Text>
         </View>
-      </ActionSheet>
-    </>
+      }
+      actions={[
+        ...LEVELS.map(({ level: each, key }) => ({
+          key: `notify-${key}`,
+          label: `${each === level ? "✓ " : ""}${t("notify.level")}: ${t(`notify.${key}`)}`,
+          onPress: () => void setLevel(each),
+        })),
+        ...(isStaff(c)
+          ? [
+              {
+                key: "manage",
+                label: t("manage.title"),
+                onPress: () => router.push(webScreenHref(`/g/${c.handle}/manage`) as never),
+              },
+            ]
+          : []),
+        { key: "leave", label: t("leave.action"), destructive: true, onPress: leave },
+      ]}
+    />
   );
 }
 

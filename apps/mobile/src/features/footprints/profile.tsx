@@ -1,36 +1,47 @@
 import { formatPercent } from "@tokuly/core/footprints";
 import { router } from "expo-router";
-import { Footprints } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Row, Section } from "#/components/page";
-import { useTheme } from "#/lib/theme";
-import type { ProfileSection } from "#/seams/profile";
+import { ProfileCount, ProfileLink } from "#/components/profile";
+import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useFootprintStats } from "./data";
 
-/** A person's footprint summary on their profile, opening their scratch map. Hidden exactly when they hide it. */
-function FootprintCard({ userId }: { userId: string }) {
-  const { t } = useTranslation("footprints");
-  const { colors } = useTheme();
-  const stats = useFootprintStats(userId);
-  if (!stats.isSuccess || Number(stats.data.totalCellCount) === 0) return null;
+/** The owner's footprint numbers, in their own block: they lead to the scratch map. */
+function FootprintStats({ profile, isSelf }: ProfileSectionProps) {
+  const { t } = useTranslation("profile");
+  const stats = profile.stats;
+  if (!stats || !isSelf) return null;
   return (
-    <Section>
-      <Row
-        testID="profile-footprints"
-        icon={<Footprints size={18} color={colors.ink} />}
-        label={t("profile.explored", { percent: formatPercent(stats.data.world?.percent ?? 0) })}
-        hint={t("profile.countries", { count: stats.data.countryCount })}
-        onPress={() => router.push(`/footprints?user=${encodeURIComponent(userId)}`)}
+    <>
+      <ProfileCount
+        value={formatPercent(stats.exploredPercent)}
+        label={t("stats.explored")}
+        onPress={() => router.push("/footprints")}
       />
-    </Section>
+      <ProfileCount
+        value={stats.visitedCountryCount}
+        label={t("stats.countries")}
+        onPress={() => router.push("/footprints")}
+      />
+    </>
+  );
+}
+
+/** Someone else's scratch map, as much of it as they show. Hidden exactly when they hide it. */
+function FootprintsLink({ user, isSelf }: ProfileSectionProps) {
+  const { t } = useTranslation("footprints");
+  const stats = useFootprintStats(isSelf ? "" : user.id);
+  if (isSelf || !stats.isSuccess || Number(stats.data.totalCellCount) === 0) return null;
+  return (
+    <ProfileLink
+      testID="profile-footprints"
+      emoji="👣"
+      label={t("profile.link")}
+      onPress={() => router.push(`/footprints?user=${encodeURIComponent(user.id)}`)}
+    />
   );
 }
 
 export default [
-  {
-    id: "footprints",
-    slot: "content",
-    order: 8,
-    Component: ({ user, isSelf }) => (isSelf ? null : <FootprintCard userId={user.id} />),
-  },
+  { id: "footprints", slot: "own", order: 10, Component: FootprintStats },
+  { id: "footprints-link", slot: "link", order: 40, Component: FootprintsLink },
 ] satisfies ProfileSection[];

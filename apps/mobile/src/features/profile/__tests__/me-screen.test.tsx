@@ -5,7 +5,7 @@ import Me from "../../../../app/(app)/(tabs)/me";
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: { language: "ja" } }) }));
 jest.mock("#/features/profile/profile-screen", () => ({
-  ProfileScreen: ({ footer }: { footer: React.ReactNode }) => footer,
+  ProfileScreen: ({ hub }: { hub: React.ReactNode }) => hub,
 }));
 jest.mock("#/features/session/store", () => ({
   useMe: () => ({ user: { handle: "me" } }),

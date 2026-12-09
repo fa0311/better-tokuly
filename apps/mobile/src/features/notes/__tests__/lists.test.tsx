@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { common, create, notes } from "@tokuly/api";
+import { common, create, identity, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -12,7 +12,8 @@ import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ListScreen } from "../lists/list-screen";
 import { ListsScreen } from "../lists/lists-screen";
-import { AddToListButton } from "../lists/profile-lists";
+import { AddToListSheet } from "../lists/profile-lists";
+import notesProfile from "../profile";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
@@ -174,18 +175,23 @@ describe("note lists", () => {
   it("puts a person from their profile on a list", async () => {
     const written = listsOf();
     const user = create(common.UserSummarySchema, alice);
-    await show(<AddToListButton user={user} isSelf={false} />);
-    await fireEvent.press(screen.getByTestId("profile-add-to-list"));
+    await show(<AddToListSheet user={user} open onClose={() => {}} />);
     await fireEvent.press(await screen.findByTestId("add-to-l1-add"));
     await waitFor(() =>
       expect(written).toEqual([{ name: "add", request: { listId: "l1", userIds: ["u3"] } }]),
     );
   });
 
-  it("offers no list to put oneself on", async () => {
-    listsOf();
-    const user = create(common.UserSummarySchema, owner);
-    await show(<AddToListButton user={user} isSelf />);
-    expect(screen.queryByTestId("profile-add-to-list")).toBeNull();
+  it("offers リストに追加 in someone else's more sheet, not in one's own", () => {
+    const entry = notesProfile.find((section) => section.id === "notes-add-to-list");
+    if (entry?.slot !== "menu") throw new Error("the entry is a more-sheet entry");
+    const props = (isSelf: boolean, who: typeof alice) => ({
+      profile: create(identity.ProfileSchema, {}),
+      user: create(common.UserSummarySchema, who),
+      isSelf,
+      isFriend: false,
+    });
+    expect(entry.shown?.(props(false, alice))).toBe(true);
+    expect(entry.shown?.(props(true, owner))).toBe(false);
   });
 });

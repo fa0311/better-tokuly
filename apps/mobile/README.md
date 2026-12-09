@@ -75,7 +75,7 @@ there). Two features can be built side by side without touching the same file.
 | `background.tsx` | a component | runs on every screen while someone is signed in: realtime listeners, sync |
 | `lifecycle.ts` | `AccountLifecycle` | what the area owes an account that leaves this device |
 | `forget-user.ts` | `ForgetUser` | a friendship ended: that person's content leaves the area's cache |
-| `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot |
+| `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot (the web's): a number, the owner's own number, a link to its page about them, a more-sheet entry, a card, a tab |
 
 - The tab bar holds six at most: マップ (where the app opens), チャット, ノート, ショート, お知らせ,
   じぶん. Everything else is a `hub.ts` entry under the own profile, with its count; a new area that

@@ -1,11 +1,11 @@
 import type { common } from "@tokuly/api";
-import { Check, ListPlus, Plus } from "lucide-react-native";
+import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
-import { EmptyState, Section, Spinner } from "#/components/page";
+import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
 import { useAddMember } from "./actions";
@@ -13,25 +13,21 @@ import { useLists } from "./data";
 import { ListCard } from "./list-card";
 import { ListEditor } from "./list-editor";
 
-/** "リストに追加" among a profile's actions: puts the person on one or more of the viewer's lists. */
-export function AddToListButton({ user, isSelf }: { user: common.UserSummary; isSelf: boolean }) {
-  const { t } = useTranslation("notelists");
-  const { colors } = useTheme();
-  const [open, setOpen] = useState(false);
-  if (isSelf || user.deleted) return null;
-  return (
-    <>
-      <Button
-        testID="profile-add-to-list"
-        variant="secondary"
-        icon={<ListPlus size={18} color={colors.ink} />}
-        onPress={() => setOpen(true)}
-      >
-        {t("profile.addToList")}
-      </Button>
-      {open && <ListChoices user={user} onClose={() => setOpen(false)} />}
-    </>
-  );
+/**
+ * "リストに追加" from a profile's more sheet: puts the person on one or more of
+ * the viewer's lists.
+ */
+export function AddToListSheet({
+  user,
+  open,
+  onClose,
+}: {
+  user: common.UserSummary;
+  open: boolean;
+  onClose(): void;
+}) {
+  if (!open || user.deleted) return null;
+  return <ListChoices user={user} onClose={onClose} />;
 }
 
 function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): void }) {
@@ -120,19 +116,18 @@ function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): v
   );
 }
 
-/** A person's public lists, on their profile. Renders nothing while they have none. */
+/** A person's public lists: the profile's リスト tab. */
 export function ProfileLists({ user }: { user: common.UserSummary }) {
   const { t } = useTranslation("notelists");
   const lists = useLists(user.id);
   const shown = (lists.data ?? []).filter((list) => list.public);
-  if (shown.length === 0) return null;
+  if (lists.isPending) return <Spinner />;
+  if (shown.length === 0) return <EmptyState emoji="📋" title={t("profile.noPublicLists")} />;
   return (
-    <Section title={t("profile.publicLists")}>
-      <View testID="profile-lists" className="gap-2 p-2">
-        {shown.map((list) => (
-          <ListCard key={list.id} list={list} />
-        ))}
-      </View>
-    </Section>
+    <View testID="profile-lists" className="gap-2">
+      {shown.map((list) => (
+        <ListCard key={list.id} list={list} />
+      ))}
+    </View>
   );
 }

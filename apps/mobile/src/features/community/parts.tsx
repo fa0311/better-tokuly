@@ -13,7 +13,7 @@ import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
-const ICON_PIXELS = { sm: 40, md: 52, lg: 76 } as const;
+const ICON_PIXELS = { sm: 40, md: 52, lg: 76, xl: 96 } as const;
 
 /** A community's picture, or the emoji of its category on a tile. */
 export function CommunityIcon({

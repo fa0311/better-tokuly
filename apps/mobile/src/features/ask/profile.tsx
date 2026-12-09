@@ -1,7 +1,8 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { EmptyState, Spinner } from "#/components/page";
+import { ProfileLink } from "#/components/profile";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useAnswers, useBox } from "./data";
 import { QaCard } from "./parts";
@@ -9,47 +10,35 @@ import { QaCard } from "./parts";
 /** How many answers a profile shows before "more". */
 const SHOWN = 3;
 
-/** "質問する" on someone whose box is open, "質問箱" on one's own profile. */
-function ProfileAskButton({ user, isSelf }: ProfileSectionProps) {
+/** 質問する (someone whose box is open) or 質問箱 (one's own), in the profile's links. */
+function ProfileAskLink({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("ask");
   const { data: box } = useBox(isSelf ? "" : user.id);
-  if (isSelf)
-    return (
-      <Button
-        testID="profile-ask"
-        variant="lime"
-        onPress={() => router.push("/ask")}
-        icon={<Text>💌</Text>}
-      >
-        {t("profile.myBox")}
-      </Button>
-    );
-  if (!box?.open) return null;
+  if (!isSelf && !box?.open) return null;
   return (
-    <Button
+    <ProfileLink
       testID="profile-ask"
-      variant="lime"
-      onPress={() => router.push(`/ask/u/${user.handle}`)}
-      icon={<Text>💌</Text>}
-    >
-      {t("profile.ask")}
-    </Button>
+      emoji="💌"
+      label={isSelf ? t("profile.myBox") : t("profile.ask")}
+      onPress={() => router.push(isSelf ? "/ask" : `/ask/u/${user.handle}`)}
+    />
   );
 }
 
-/** The newest answers a person published. Nothing while there are none. */
+/** The newest answers a person published: the profile's Q&A tab. */
 function ProfileAnswers({ user }: ProfileSectionProps) {
   const { t } = useTranslation("ask");
   const answers = useAnswers(user.id);
   const questions = answers.data?.pages[0]?.questions ?? [];
-  if (questions.length === 0) return null;
+  if (answers.isPending) return <Spinner />;
+  if (questions.length === 0) return <EmptyState emoji="💌" title={t("profile.empty")} />;
   const more = questions.length > SHOWN || Boolean(answers.hasNextPage);
   return (
     <View testID="profile-answers" className="gap-3">
-      <View className="flex-row items-center justify-between px-1">
-        <Text className="text-xs font-black tracking-wider text-ink-soft uppercase">
-          💌 {t("profile.title")}
-        </Text>
+      {questions.slice(0, SHOWN).map((question) => (
+        <QaCard key={question.id} question={question} />
+      ))}
+      <View className="flex-row justify-end px-1">
         {more && (
           <Pressable
             testID="profile-answers-all"
@@ -60,14 +49,17 @@ function ProfileAnswers({ user }: ProfileSectionProps) {
           </Pressable>
         )}
       </View>
-      {questions.slice(0, SHOWN).map((question) => (
-        <QaCard key={question.id} question={question} />
-      ))}
     </View>
   );
 }
 
 export default [
-  { id: "ask-button", slot: "action", order: 30, Component: ProfileAskButton },
-  { id: "ask-answers", slot: "content", order: 40, Component: ProfileAnswers },
+  { id: "ask", slot: "link", order: 10, Component: ProfileAskLink },
+  {
+    id: "ask-answers",
+    slot: "tab",
+    order: 60,
+    label: "ask:profile.title",
+    Component: ProfileAnswers,
+  },
 ] satisfies ProfileSection[];

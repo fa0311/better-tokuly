@@ -30,6 +30,10 @@ export interface ButtonProps {
   variant?: keyof typeof VARIANTS;
   size?: keyof typeof SIZES;
   icon?: ReactNode;
+  /** After the words: a chevron when the button opens more. */
+  trailing?: ReactNode;
+  /** The words in another colour than the variant's (a quiet button in the brand colour). */
+  tint?: ColorName;
   loading?: boolean;
   disabled?: boolean;
   block?: boolean;
@@ -50,6 +54,8 @@ export function Button({
   variant = "primary",
   size = "md",
   icon,
+  trailing,
+  tint,
   loading,
   disabled,
   block,
@@ -60,7 +66,11 @@ export function Button({
   const [pressed, setPressed] = useState(false);
   const look = VARIANTS[variant];
   const { fontSize, ...box } = SIZES[size];
-  const ink = look.ink ? colors[look.ink] : FIXED_INK[variant as keyof typeof FIXED_INK];
+  const ink = tint
+    ? colors[tint]
+    : look.ink
+      ? colors[look.ink]
+      : FIXED_INK[variant as keyof typeof FIXED_INK];
   const fill = look.fill ? colors[look.fill] : pressed ? colors["surface-2"] : "transparent";
   const inactive = disabled || loading;
   return (
@@ -97,6 +107,7 @@ export function Button({
       ) : (
         children
       )}
+      {loading ? null : trailing}
     </Pressable>
   );
 }

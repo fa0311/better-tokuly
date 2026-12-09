@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type Api, common, engagement, federation } from "@tokuly/api";
-import { federationKeys, followStateText, hostOfAddress } from "@tokuly/core/federation";
+import { federationKeys, hostOfAddress } from "@tokuly/core/federation";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
+import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
@@ -175,21 +176,22 @@ export function RemoteAccountView({
     >
       {t("account.unblock")}
     </Button>
-  ) : following ? (
-    <Button
-      testID="remote-unfollow"
-      variant="secondary"
+  ) : (
+    <RelationButton
+      testID={following ? "remote-unfollow" : "remote-follow"}
+      kind="follow"
+      state={
+        account.followState === federation.RemoteFollowState.PENDING
+          ? "requested"
+          : following
+            ? "active"
+            : "none"
+      }
       size="sm"
       disabled={busy}
-      onPress={() => void unfollow()}
-      accessibilityLabel={t("account.unfollow")}
-    >
-      {t(followStateText(account.followState))}
-    </Button>
-  ) : (
-    <Button testID="remote-follow" size="sm" disabled={busy} onPress={() => void follow()}>
-      {t("account.follow")}
-    </Button>
+      accessibilityLabel={following ? t("account.unfollow") : undefined}
+      onPress={following ? () => void unfollow() : () => void follow()}
+    />
   );
   const names = (
     <View className="min-w-0 flex-1">
