@@ -1,0 +1,15 @@
+// A page scrolls in `Scroller` (`#/components/ui/scroller`), which the router knows: going back returns to
+// the place, a new page starts at the top. An element of its own that fills the screen and scrolls (`h-full`
+// or `h-dvh` with `overflow-y-auto`) is one the router does not know, so its page keeps the place of the
+// page before and loses its own on the way back.
+language js
+
+or {
+  JsxString() as $class,
+  JsStringLiteralExpression() as $class,
+  JsTemplateChunkElement() as $class
+} where {
+  $class <: r"(?s).*\boverflow-(?:y-)?auto\b.*",
+  $class <: r"(?s).*(?:^|[\s\"'`])(?:h-full|h-dvh|h-screen)(?:[\s\"'`]|$).*",
+  register_diagnostic(span=$class, message="A page that scrolls by itself is not known to the router: back loses the place and a new page keeps the old one. Use `Scroller` from `#/components/ui/scroller` (`Page` has one); name a second one beside it (`name`).", severity="error")
+}

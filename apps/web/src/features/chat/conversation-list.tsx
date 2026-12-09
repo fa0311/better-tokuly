@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { ContextActions, Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { useLinkedMiniApp } from "#/features/miniapps";
 import { FreeFriendsStrip } from "#/features/plans";
@@ -97,8 +98,10 @@ export function ConversationList({
         />
       </div>
 
-      <div
-        className="min-h-0 flex-1 overflow-y-auto px-2 pb-32 md:pb-4"
+      <Scroller
+        name="conversations"
+        view={filter}
+        className="min-h-0 flex-1 px-2 pb-32 md:pb-4"
         data-testid="conversation-list"
       >
         {/* Who is free right now: "あそぼ!" starts right where the conversations are. */}
@@ -147,7 +150,7 @@ export function ConversationList({
         ) : (
           <LoadMore query={list} />
         )}
-      </div>
+      </Scroller>
 
       <NewChatDialog open={creating} onOpenChange={setCreating} onOpen={onOpen} />
       <ConversationDialogs dialog={dialog} myId={myId} onClose={() => setDialog(null)} />

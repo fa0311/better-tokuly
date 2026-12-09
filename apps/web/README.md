@@ -145,7 +145,8 @@ type. Two features can be built side by side without touching the same file.
 - A component in its own chunk comes from `onDemand(load, whenFailed)` (`#/components/on-demand`),
   never `React.lazy`. Other split-off code loads through `loadNow` or `loadModule`
   (`#/lib/load-module`), never a bare `import()`. Both are lint rules (`lint/*.grit`): code that
-  fails to arrive must leave only its part off and load again.
+  fails to arrive must leave only its part off and load again. A screen-filling element that
+  scrolls outside `<Scroller>` is a lint rule too.
 
 **Text**
 

@@ -10,6 +10,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
@@ -42,7 +43,7 @@ export function ServersScreen() {
   const { t } = useTranslation("federation");
   const access = useStaffAccess();
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller>
       <header className="glass sticky top-0 z-20 border-b-2 border-line">
         <div className="flex h-14 items-center gap-2 px-4">
           <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("staff.title")}</h1>
@@ -55,7 +56,7 @@ export function ServersScreen() {
           <EmptyState emoji="🔐" title={t("staff.gateTitle")} body={t("staff.gateBody")} />
         )}
       </div>
-    </div>
+    </Scroller>
   );
 }
 

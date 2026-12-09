@@ -18,6 +18,7 @@ import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { EmptyState } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
@@ -127,7 +128,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
 
   return (
     <div className="flex h-full flex-col md:flex-row" data-testid="live-room" data-status={status}>
-      <div className="shrink-0 md:min-w-0 md:flex-1 md:overflow-y-auto md:px-6 md:pt-4 md:pb-10">
+      <Scroller className="h-auto shrink-0 overflow-visible md:h-full md:min-w-0 md:flex-1 md:overflow-y-auto md:px-6 md:pt-4 md:pb-10">
         <div className="relative mx-auto max-w-5xl">
           <Link
             to="/live"
@@ -166,7 +167,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
             <StreamInfo stream={stream} offset={() => livePlayer.current?.offsetSeconds() ?? 0} />
           </div>
         </div>
-      </div>
+      </Scroller>
       {replay ? (
         <ChatReplay
           streamId={streamId}

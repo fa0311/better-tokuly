@@ -1,4 +1,12 @@
-import { type ComponentProps, createContext, type ReactNode, useContext, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "#/lib/cn";
 
 /**
@@ -14,9 +22,10 @@ import { cn } from "#/lib/cn";
  * keeps its component.
  *
  * A page has exactly one. A screen that needs the whole height (a
- * conversation, a room) puts the `Scroller` around the list that scrolls; a
- * deck column names the scrollers inside it (`ScrollerScope`), since several
- * columns are on screen at once and each keeps its own place.
+ * conversation, a room) puts the `Scroller` around the list that scrolls, and
+ * names any second one beside it (`name`); a deck column names the scrollers
+ * inside it (`ScrollerScope`), since several columns are on screen at once and
+ * each keeps its own place.
  */
 
 /** The restoration id of the page's scroller: what the router resets on a new navigation. */
@@ -53,9 +62,36 @@ export function useScroller(): ScrollerState {
  * The one scrolling element of a page. Takes the props of a `div`; it fills
  * the height it is given (`h-full`) and scrolls vertically.
  */
-export function Scroller({ className, children, ref, ...props }: ComponentProps<"div">) {
-  const id = useContext(ScopeContext);
+export function Scroller({
+  name,
+  view,
+  className,
+  children,
+  ref,
+  ...props
+}: ComponentProps<"div"> & {
+  /**
+   * For a screen that scrolls two things side by side (a conversation list
+   * next to the conversation): each but the page's own is named. A named
+   * scroller keeps its place when the page changes, as the router carries it
+   * over; the page's own starts at the top.
+   */
+  name?: string;
+  /**
+   * What it shows, when a control outside it chooses that without navigating
+   * (a filter above a list): another view starts at the top.
+   */
+  view?: string;
+}) {
+  const scope = useContext(ScopeContext);
+  const id = name ? `${scope}/${name}` : scope;
   const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const shown = useRef(view);
+  useLayoutEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    element?.scrollTo({ top: 0 });
+  }, [view, element]);
   return (
     <div
       {...props}

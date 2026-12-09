@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { BackButton, useDefaultBack } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -28,7 +29,7 @@ export function ConsolePage({
   const { t } = useTranslation("common");
   const defaultBack = useDefaultBack();
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller>
       <header className="glass sticky top-0 z-20 border-b-2 border-line">
         <div className="flex h-14 items-center gap-2 px-4">
           {back === undefined && defaultBack !== undefined && <BackButton to={defaultBack} />}
@@ -47,7 +48,7 @@ export function ConsolePage({
         </div>
       </header>
       <div className="px-4 pt-4 pb-32 md:pb-10">{children}</div>
-    </div>
+    </Scroller>
   );
 }
 

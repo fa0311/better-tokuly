@@ -23,6 +23,7 @@ import { TextArea } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { EmojiText } from "#/features/emoji";
@@ -56,7 +57,7 @@ export function ReviewScreen() {
   const waiting = queue.data?.pages[0]?.pendingCount;
 
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller>
       <header className="glass sticky top-0 z-20 border-b-2 border-line">
         <div className="flex h-14 items-center gap-2 px-4">
           <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("review.title")}</h1>
@@ -96,7 +97,7 @@ export function ReviewScreen() {
           </>
         )}
       </div>
-    </div>
+    </Scroller>
   );
 }
 

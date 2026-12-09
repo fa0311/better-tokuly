@@ -9,6 +9,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -51,7 +52,7 @@ export function CallHistoryScreen() {
         </Link>
         <h1 className="min-w-0 flex-1 truncate px-1 text-xl font-black">{t("calls.history")}</h1>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <Scroller className="min-h-0 flex-1">
         <div className="mx-auto max-w-2xl px-3 pt-4 pb-10">
           <Tabs<Filter>
             className="mb-3"
@@ -85,7 +86,7 @@ export function CallHistoryScreen() {
           )}
           <LoadMore query={calls} />
         </div>
-      </div>
+      </Scroller>
     </div>
   );
 }

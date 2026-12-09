@@ -1,6 +1,7 @@
 import { errorReason, type Timestamp, toDate } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
 import type { ReactNode } from "react";
+import { Scroller } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -16,7 +17,7 @@ export function StaffPage({
   children: ReactNode;
 }) {
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller>
       <header className="glass sticky top-0 z-20 border-b-2 border-line">
         <div className="flex h-14 items-center gap-2 px-4">
           <h1 className="min-w-0 flex-1 truncate text-lg font-black">{title}</h1>
@@ -24,7 +25,7 @@ export function StaffPage({
         </div>
       </header>
       <div className="px-4 pt-4 pb-32 md:pb-10">{children}</div>
-    </div>
+    </Scroller>
   );
 }
 

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -33,7 +34,7 @@ export function PromptsScreen() {
   const { t } = useTranslation("moments");
   const access = useStaffAccess();
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller>
       <header className="glass sticky top-0 z-20 border-b-2 border-line">
         <div className="flex h-14 items-center gap-2 px-4">
           <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("staff.title")}</h1>
@@ -46,7 +47,7 @@ export function PromptsScreen() {
           <EmptyState emoji="🔐" title={t("staff.gate.title")} body={t("staff.gate.body")} />
         )}
       </div>
-    </div>
+    </Scroller>
   );
 }
 

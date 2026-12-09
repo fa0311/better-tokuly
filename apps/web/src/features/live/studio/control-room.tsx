@@ -21,6 +21,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { EmptyState } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { Tabs } from "#/components/ui/tabs";
 import { EmojiText } from "#/features/emoji";
@@ -103,7 +104,7 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
     which === "chat" ? (
       <LiveChat stream={stream} header={false} className="h-full" />
     ) : (
-      <div className="h-full overflow-y-auto p-4">
+      <Scroller name="pane" view={which} className="p-4">
         {which === "viewers" ? (
           ended ? (
             <EmptyState emoji="👀" title={t("viewersList.endedTitle")} />
@@ -115,7 +116,7 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
         ) : (
           <ReceivedGifts channelId={summary.channel?.id ?? ""} streamId={summary.id} />
         )}
-      </div>
+      </Scroller>
     );
 
   return (
@@ -138,16 +139,13 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
       </div>
       <div className="flex min-h-0 flex-1">
         {/* The broadcast column stays mounted while other panes show: leaving it must not stop the camera. */}
-        <div
-          className={cn(
-            "min-w-0 flex-1 overflow-y-auto px-4 pt-4 pb-10 md:block",
-            pane !== "stream" && "hidden",
-          )}
+        <Scroller
+          className={cn("min-w-0 flex-1 px-4 pt-4 pb-10 md:block", pane !== "stream" && "hidden")}
         >
           <div className="mx-auto flex max-w-3xl flex-col gap-4">
             <BroadcastColumn stream={stream} />
           </div>
-        </div>
+        </Scroller>
         <div
           className={cn(
             "min-h-0 flex-1 flex-col md:flex md:w-[24rem] md:flex-none md:border-l-2 md:border-line",

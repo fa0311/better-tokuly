@@ -55,8 +55,13 @@ two versions drift apart and the difference is what people notice.
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route
   params or search params included, and a tab list in the page's sticky header brings it back to the top of
-  the new view.
-- Focusing a field never moves the page unless the person tapped that field.
+  the new view. A screen that needs the whole height puts one around the list that scrolls and names a
+  second one beside it; a lint rule (`lint/no-page-scroller.grit`) fails on any other element that fills
+  the screen and scrolls.
+- Focusing a field never moves the page unless the person tapped that field. On the web a field that takes
+  the focus as it appears does so through `focusOnOpen` (`lib/focus.ts`; `TextField` and `TextArea` use it
+  for `autoFocus`): without scrolling, and on a touch screen only right after a tap; focus moved by code
+  passes `preventScroll`.
 
 ## Sheets, dialogs and menus
 

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
 import { walletKeys } from "@tokuly/core/wallet";
 import { EmptyState } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { walletAdminClient } from "../api";
@@ -43,7 +44,7 @@ export function AdminWalletScreen({
   const tab = search.tab && tabs.includes(search.tab) ? search.tab : "payouts";
 
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller>
       <header className="glass sticky top-0 z-20 border-b-2 border-line">
         <div className="flex h-14 items-center gap-2 px-4">
           <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("staff.title")}</h1>
@@ -85,6 +86,6 @@ export function AdminWalletScreen({
           </>
         )}
       </div>
-    </div>
+    </Scroller>
   );
 }
