@@ -17,17 +17,24 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
   const extras = profile.extras;
   if (!extras) return null;
   const en = i18n.language.startsWith("en");
-  const facts: { label: string; value: string }[] = [];
-  if (extras.mbti) facts.push({ label: t("about.mbti"), value: extras.mbti });
+  // Keyed by what the fact is: its label is empty until the strings arrive.
+  const facts: { id: string; label: string; value: string }[] = [];
+  if (extras.mbti) facts.push({ id: "mbti", label: t("about.mbti"), value: extras.mbti });
   if (extras.bloodType)
     facts.push({
+      id: "bloodType",
       label: t("about.bloodType"),
       value: t(`blood.${identity.BloodType[extras.bloodType]}`),
     });
   if (extras.zodiac)
-    facts.push({ label: t("about.zodiac"), value: t(`zodiac.${identity.Zodiac[extras.zodiac]}`) });
+    facts.push({
+      id: "zodiac",
+      label: t("about.zodiac"),
+      value: t(`zodiac.${identity.Zodiac[extras.zodiac]}`),
+    });
   if (profile.birthday?.month)
     facts.push({
+      id: "birthday",
       label: t("view.birthday"),
       value: profile.birthday.year
         ? t("view.birthdayFull", {
@@ -63,7 +70,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
           style={accent ? { borderColor: accent } : undefined}
         >
           {facts.map((fact) => (
-            <div key={fact.label}>
+            <div key={fact.id}>
               <p className="text-xs font-bold text-ink-faint">{fact.label}</p>
               <p className="font-black">{fact.value}</p>
             </div>
