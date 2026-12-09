@@ -14,7 +14,13 @@ waits for its images, so the time until the images are in the registry is what c
   after. End to end and the dry run are started early and read when they finish.
 - Get ahead before the owner asks: stop merging features (every merge that touches the stack cancels `main`'s
   Stack run and starts it again, [`testing.md`](../develop/testing.md#runs-nobody-needs)), pin the candidate, start
-  Stack. A full Stack run is about 40 minutes; the tag's image job about 10 more with the cache.
+  Stack. A full Stack run is about 40 minutes without the cache and about 12 with it.
+- The tag does not build: it takes the images Stack published for the candidate's sources (`sha-<commit>`,
+  found by `tools/ci/image-source.sh`), runs the checks only a release has on them, and publishes those very
+  images under the version, about 9 minutes in all. So Stack is green on the candidate before the tag; when
+  no such images are found, the tag builds and checks them itself and takes as long as Stack does. A change
+  to how a release takes its images is tried first with Stack's manual run (`rehearse-release`), which
+  publishes under `rehearsal` instead of a version.
 - Give the owner one clock time for the images, tell them when they are there, and with it what changes for
   the deploy: new settings, migrations, Compose defaults, work done at the first start.
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
