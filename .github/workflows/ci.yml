@@ -143,16 +143,16 @@ jobs:
               - '.github/actions/setup-js/**'
             workflows:
               - '.github/**'
+            # The SDKs follow the API only when someone is asked to bring them up to date
+            # (sdk/README.md): a change to proto/ does not run their checks.
             sdk:
               - 'sdk/**'
-              - 'proto/**'
               - '.github/workflows/ci.yml'
             sdk-go:
               - 'sdk/go/**'
               - 'sdk/contract/**'
               - 'sdk/catalog/**'
               - 'sdk/ir/**'
-              - 'proto/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
             # the Dockerfiles and their contexts, the toolchain, the lock files, what only an image copies.

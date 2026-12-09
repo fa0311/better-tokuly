@@ -8,7 +8,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
       - '.github/workflows/sdk-java.yml'
   push:
     branches: [main]
@@ -17,7 +16,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
       - '.github/workflows/sdk-java.yml'
 
 concurrency:

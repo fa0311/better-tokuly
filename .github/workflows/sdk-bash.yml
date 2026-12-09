@@ -8,9 +8,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
-      - 'buf.yaml'
-      - 'buf.lock'
       - '.github/workflows/sdk-bash.yml'
   push:
     branches: [main]
@@ -19,9 +16,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
-      - 'buf.yaml'
-      - 'buf.lock'
       - '.github/workflows/sdk-bash.yml'
 
 concurrency:

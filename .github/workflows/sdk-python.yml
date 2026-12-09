@@ -13,9 +13,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
-      - 'buf.yaml'
-      - 'buf.lock'
       - '.github/workflows/sdk-python.yml'
   push:
     branches: [main]
@@ -24,9 +21,6 @@ on:
       - 'sdk/contract/**'
       - 'sdk/catalog/**'
       - 'sdk/ir/**'
-      - 'proto/**'
-      - 'buf.yaml'
-      - 'buf.lock'
       - '.github/workflows/sdk-python.yml'
 
 concurrency:
