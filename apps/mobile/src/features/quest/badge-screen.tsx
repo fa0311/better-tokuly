@@ -4,8 +4,8 @@ import { formatDay, formatShare, fraction, isHiddenSecret, tierKey } from "@toku
 import { router, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -186,7 +186,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
                 onPress={() => router.push(`/u/${friend.handle}`)}
                 className="flex-row items-center gap-3 rounded-2xl px-3 py-2 active:bg-surface-2"
               >
-                <Avatar user={friend} size="sm" />
+                <UserFace link={false} user={friend} size="sm" />
                 <Text numberOfLines={1} className="flex-1 font-bold text-ink">
                   {friend.displayName}
                 </Text>

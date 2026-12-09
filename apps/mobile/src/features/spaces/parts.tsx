@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { Headphones, Radio } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -52,7 +52,7 @@ export function Faces({
     <View className="flex-row">
       {users.slice(0, max).map((user, index) => (
         <View key={user?.id ?? index} style={{ marginLeft: index === 0 ? 0 : -8 }}>
-          <Avatar user={user} size="sm" outlined />
+          <UserFace link={false} user={user} size="sm" outlined />
         </View>
       ))}
     </View>

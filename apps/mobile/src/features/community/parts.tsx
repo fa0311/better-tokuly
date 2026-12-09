@@ -8,7 +8,7 @@ import { Lock, Megaphone, MessageCircle, Pin } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
@@ -148,7 +148,7 @@ export function Byline({
           disabled={!author?.handle || author.deleted}
           onPress={() => author && router.push(`/u/${author.handle}`)}
         >
-          <Avatar user={author} size="sm" />
+          <UserFace link={false} user={author} size="sm" />
         </Pressable>
       )}
       <View className="flex-1 flex-row flex-wrap items-center gap-x-1.5">

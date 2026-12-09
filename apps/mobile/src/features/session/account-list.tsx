@@ -5,8 +5,8 @@ import { LogOut, ShieldCheck } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { CodePrompt } from "./code-prompt";
@@ -53,7 +53,7 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
           testID="device-account"
           className="flex-row items-center gap-3 border-b border-line px-4 py-3"
         >
-          <Avatar user={account.user} size="md" />
+          <UserFace link={false} user={account.user} size="md" />
           <View className="min-w-0 flex-1">
             <Text numberOfLines={1} className="font-black text-ink">
               {account.user?.displayName}

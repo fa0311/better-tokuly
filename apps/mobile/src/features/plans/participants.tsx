@@ -7,8 +7,8 @@ import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { sticker, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
@@ -91,7 +91,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
               onPress={() => participant.user && router.push(`/u/${participant.user.handle}`)}
               className="flex-row items-center gap-3"
             >
-              <Avatar user={participant.user} size="sm" />
+              <UserFace link={false} user={participant.user} size="sm" />
               <View className="flex-1">
                 <View className="flex-row items-center gap-1.5">
                   <Text numberOfLines={1} className="shrink font-black text-ink">

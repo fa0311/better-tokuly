@@ -7,7 +7,7 @@ import { MicOff } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -71,7 +71,7 @@ export function StageTile({
         className="rounded-[22px] p-1"
         style={{ backgroundColor: speaking ? colors.lime : "transparent" }}
       >
-        <Avatar user={user} size="lg" outlined />
+        <UserFace link={false} user={user} size="lg" outlined />
         {muted && (
           <View
             accessibilityLabel={t("room.mutedLabel")}
@@ -117,7 +117,7 @@ export function AudienceTile({
       className="w-1/4 items-center gap-1 p-1.5"
     >
       <View>
-        <Avatar user={participant.user} outlined />
+        <UserFace link={false} user={participant.user} outlined />
         {participant.handRaisedAt && (
           <Text
             accessibilityLabel={t("room.handUpLabel")}

@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { useConversation } from "../data";
 import { useLive } from "../live";
@@ -103,7 +103,7 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
         <View className="flex-1 items-center justify-center gap-4 px-8">
           <View className="flex-row flex-wrap justify-center gap-3">
             {others.slice(0, 6).map((user) => (
-              <Avatar key={user.id} user={user} size="xl" />
+              <UserFace link={false} key={user.id} user={user} size="xl" />
             ))}
           </View>
           <Text numberOfLines={2} className="text-center text-2xl font-black text-white">

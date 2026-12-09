@@ -7,8 +7,8 @@ import { Pencil, Pin, PinOff, Repeat, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -185,7 +185,7 @@ function LoadedCountdown({ countdown }: { countdown: plans.Countdown }) {
         </View>
       ) : (
         <View className="flex-row items-center justify-center gap-2">
-          <Avatar user={countdown.owner} size="xs" />
+          <UserFace link={false} user={countdown.owner} size="xs" />
           <Text className="text-sm font-bold text-ink-soft">
             {t("plans:countdown.sharedBy", { name: nameOf(countdown.owner) })}
           </Text>

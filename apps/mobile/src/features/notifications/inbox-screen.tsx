@@ -15,8 +15,8 @@ import { UserRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -52,7 +52,7 @@ function itemsOf(entries: notify.Notification[], now: number): Item[] {
 
 function Face({ entry }: { entry: notify.Notification }) {
   const { colors } = useTheme();
-  if (entry.actor) return <Avatar user={entry.actor} size="md" />;
+  if (entry.actor) return <UserFace link={false} user={entry.actor} size="md" />;
   return (
     <View className="size-11 items-center justify-center rounded-xl bg-surface-3">
       {entry.actorUnnamed ? (

@@ -7,8 +7,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Linking, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { askToForward } from "./forward";
@@ -209,7 +209,7 @@ export function RemoteAccountView({
         onPress={() => openRemoteProfile(account.address)}
         className="flex-row items-center gap-3 px-4 py-3 active:bg-surface-2"
       >
-        <Avatar user={asUser(account)} size="md" />
+        <UserFace link={false} user={asUser(account)} size="md" />
         {names}
         {followButton}
       </Pressable>
@@ -227,7 +227,7 @@ export function RemoteAccountView({
         />
       ) : null}
       <View className="flex-row items-center gap-3">
-        <Avatar user={asUser(account)} size="lg" />
+        <UserFace link={false} user={asUser(account)} size="lg" />
         {names}
       </View>
       {account.summary ? (

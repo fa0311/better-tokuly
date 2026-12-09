@@ -9,8 +9,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useMe } from "#/features/session/store";
@@ -124,7 +124,7 @@ export function FlamesScreen() {
                     <Text className="w-7 text-center font-black text-ink">
                       {entry.rank <= 3 ? ["🥇", "🥈", "🥉"][entry.rank - 1] : String(entry.rank)}
                     </Text>
-                    <Avatar user={entry.user} size="sm" />
+                    <UserFace link={false} user={entry.user} size="sm" />
                     <Text numberOfLines={1} className="flex-1 font-bold text-ink">
                       {isMe ? t("flames.you") : entry.user?.displayName}
                     </Text>

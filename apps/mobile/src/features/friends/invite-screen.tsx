@@ -3,8 +3,8 @@ import { identity, social } from "@tokuly/api";
 import { friendQueries } from "@tokuly/core/friends";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { nameOf, UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { friendClient, useSendRequest } from "./data";
 
@@ -20,9 +20,9 @@ export function InviteScreen({ code }: { code: string }) {
   return (
     <Page testID="invite-screen">
       <View className="items-center gap-3 py-6">
-        <Avatar user={inviter} size="xl" outlined />
+        <UserFace user={inviter} size="xl" outlined />
         <Text className="text-center text-xl font-black text-ink">
-          {t("friends.invitedBy", { name: inviter.displayName })}
+          {t("friends.invitedBy", { name: nameOf({ user: inviter }) })}
         </Text>
         <Text className="text-center text-sm text-ink-soft">{t("friends.inviteLead")}</Text>
       </View>

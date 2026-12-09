@@ -9,8 +9,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -83,7 +83,7 @@ export function Sender({
         onPress={() => router.push(`/u/${user.handle}`)}
         className="min-w-0 shrink flex-row items-center gap-1.5"
       >
-        <Avatar user={user} size="xs" />
+        <UserFace link={false} user={user} size="xs" />
         <Text numberOfLines={1} className="shrink text-sm font-black text-ink">
           {user.displayName}
         </Text>
@@ -212,7 +212,7 @@ export function QaCard({
       </View>
       {answer && (
         <View className="flex-row gap-3 border-t-2 border-ink px-4 pt-3.5 pb-2">
-          <Avatar user={question.owner} size="sm" />
+          <UserFace link={false} user={question.owner} size="sm" />
           <View className="min-w-0 flex-1 gap-2">
             {answer.text ? (
               <Text testID="ask-answer" className="text-base leading-6 text-ink">

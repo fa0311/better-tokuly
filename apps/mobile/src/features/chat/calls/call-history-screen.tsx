@@ -8,8 +8,8 @@ import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
@@ -111,7 +111,7 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
         onPress={() => router.push(`/chat/${call.conversationId}`)}
         className="flex-1 flex-row items-center gap-3"
       >
-        <Avatar user={face} />
+        <UserFace link={false} user={face} />
         <View className="flex-1">
           <Text
             numberOfLines={1}

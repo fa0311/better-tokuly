@@ -5,8 +5,8 @@ import { ChevronRight, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
@@ -89,7 +89,7 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
           className="flex-row items-center gap-3 rounded-2xl border-2 border-line bg-surface px-3 py-2.5"
         >
           {friend ? (
-            <Avatar user={friend} size="sm" />
+            <UserFace link={false} user={friend} size="sm" />
           ) : (
             <View className="size-8 items-center justify-center rounded-[10px] border-2 border-dashed border-ink-faint">
               <Text className="text-ink-faint">?</Text>

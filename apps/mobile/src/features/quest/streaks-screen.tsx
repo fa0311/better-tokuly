@@ -18,8 +18,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { conversationClient } from "#/features/chat/data";
@@ -325,7 +325,7 @@ function StreakRow({
     >
       <View className="flex-row items-center gap-3">
         <Pressable onPress={() => router.push(`/u/${friend.handle}`)}>
-          <Avatar user={friend} outlined />
+          <UserFace link={false} user={friend} outlined />
         </Pressable>
         <View className="flex-1">
           <Text numberOfLines={1} className="font-black text-ink" style={ink}>
@@ -408,7 +408,7 @@ function LostRow({
       style={sticker(colors, "sm")}
     >
       <View style={{ opacity: 0.5 }}>
-        <Avatar user={friend} outlined />
+        <UserFace link={false} user={friend} outlined />
       </View>
       <View className="flex-1">
         <Text numberOfLines={1} className="font-black text-ink">

@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useStoryTray } from "./data";
@@ -31,7 +31,7 @@ function Ring({ reel, mine }: { reel: notes.StoryReel; mine: boolean }) {
         className="rounded-[22px] p-[3px]"
         style={{ borderWidth: 3, borderColor: unseen ? colors.pink : colors.line }}
       >
-        <Avatar user={user} size="lg" />
+        <UserFace link={false} user={user} size="lg" />
       </View>
       <Text
         numberOfLines={1}
@@ -79,7 +79,7 @@ export function StoryTray() {
               className="rounded-[22px] p-[3px]"
               style={{ borderWidth: 3, borderColor: "transparent" }}
             >
-              <Avatar user={me?.user} size="lg" />
+              <UserFace link={false} user={me?.user} size="lg" />
             </View>
             <Text numberOfLines={1} className="text-xs font-black text-brand">
               {t("tray.add")}

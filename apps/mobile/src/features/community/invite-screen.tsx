@@ -5,8 +5,8 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, communityClient, NS, useInvitePreview } from "./data";
@@ -56,7 +56,7 @@ export function InviteScreen({ code }: { code: string }) {
     <View className="flex-1 items-center gap-4 bg-bg px-6 pt-12" testID="invite-screen">
       {inviter && (
         <View className="flex-row items-center gap-2">
-          <Avatar user={inviter} size="sm" />
+          <UserFace link={false} user={inviter} size="sm" />
           <Text className="text-sm font-bold text-ink-soft">
             {t("invite.from", { name: inviter.displayName || inviter.handle })}
           </Text>

@@ -18,9 +18,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { UserFace } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -205,7 +205,7 @@ function Checklist({ plan }: { plan: plans.Plan }) {
                 </Text>
                 {claimer ? (
                   <View className="max-w-28 flex-row items-center gap-1.5 rounded-full bg-surface-2 py-1 pr-2.5 pl-1">
-                    <Avatar user={claimer} size="xs" />
+                    <UserFace link={false} user={claimer} size="xs" />
                     <Text numberOfLines={1} className="shrink text-xs font-black text-ink">
                       {item.claimedByUserId === myId ? t("plans:checklist.mine") : nameOf(claimer)}
                     </Text>

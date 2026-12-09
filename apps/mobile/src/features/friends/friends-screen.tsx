@@ -5,11 +5,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
+import { UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
-import { PersonRow } from "./friend-row";
 import { RequestActions } from "./requests";
 
 type Tab = "friends" | "requests";
@@ -68,7 +68,7 @@ function FriendList() {
           data={friends}
           keyExtractor={(friend) => friend.user?.id ?? ""}
           renderItem={({ item }) => (
-            <PersonRow user={item.user} online={item.online} detail={item.nickname || undefined} />
+            <UserRow user={item.user} online={item.online} detail={item.nickname || undefined} />
           )}
           ListEmptyComponent={
             query ? (
@@ -122,9 +122,9 @@ function RequestLists() {
           );
         const user = item.kind === "incoming" ? item.request.from : item.request.to;
         return (
-          <PersonRow user={user} note={requestNote(i18n, item.request)}>
+          <UserRow user={user} note={requestNote(i18n, item.request)}>
             <RequestActions request={item.request} incoming={item.kind === "incoming"} />
-          </PersonRow>
+          </UserRow>
         );
       }}
     />

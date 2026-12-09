@@ -2,8 +2,8 @@ import { router } from "expo-router";
 import { Inbox } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -34,7 +34,7 @@ export function BoxScreen({ handle }: { handle: string }) {
         onPress={() => router.push(`/u/${owner.handle}`)}
         className="flex-row items-center gap-3"
       >
-        <Avatar user={owner} size="lg" outlined />
+        <UserFace link={false} user={owner} size="lg" outlined />
         <View className="min-w-0 flex-1">
           <Text numberOfLines={1} className="text-xl font-black text-ink">
             {owner.displayName}

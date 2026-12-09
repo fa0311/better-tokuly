@@ -9,8 +9,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -102,7 +102,7 @@ export function NewChatScreen() {
                 onPress={() => toggle(item)}
                 className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3"
               >
-                <Avatar user={item.user} size="md" online={item.online} />
+                <UserFace link={false} user={item.user} size="md" online={item.online} />
                 <View className="min-w-0 flex-1">
                   <Text numberOfLines={1} className="font-black text-ink">
                     {item.nickname || item.user?.displayName}

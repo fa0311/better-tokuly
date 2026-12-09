@@ -2,7 +2,7 @@ import type { BottomTabBarProps } from "expo-router/build/layouts/Tabs";
 import { useEffect, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -69,7 +69,7 @@ export function FloatingMapTabBar({
           const badge = options.tabBarBadge;
           const icon =
             route.name === "me" && me?.user ? (
-              <Avatar user={me.user} size="sm" outlined />
+              <UserFace link={false} user={me.user} size="sm" outlined />
             ) : (
               options.tabBarIcon?.({ focused, color, size: 24 })
             );

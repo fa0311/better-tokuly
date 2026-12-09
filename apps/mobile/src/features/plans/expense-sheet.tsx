@@ -19,8 +19,8 @@ import { Check, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { ErrorNote } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -159,7 +159,7 @@ function ExpenseForm({
                   selected ? "border-ink bg-brand-soft" : "border-line bg-surface"
                 }`}
               >
-                <Avatar user={user} size="xs" />
+                <UserFace link={false} user={user} size="xs" />
                 <Text className="text-sm font-black text-ink">
                   {user.id === myId ? t("split.form.me", { name: nameOf(user) }) : nameOf(user)}
                 </Text>
@@ -205,7 +205,7 @@ function ExpenseForm({
                   >
                     {on && <Check size={16} strokeWidth={3} color={INK_ON_BRIGHT} />}
                   </View>
-                  <Avatar user={user} size="xs" />
+                  <UserFace link={false} user={user} size="xs" />
                   <Text numberOfLines={1} className="shrink font-bold text-ink">
                     {nameOf(user)}
                   </Text>

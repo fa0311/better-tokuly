@@ -4,11 +4,11 @@ import { router } from "expo-router";
 import { Globe, Lock, MoreHorizontal, UserPlus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { nameOf, UserFace, UserName, UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
@@ -74,7 +74,6 @@ function ListHeader({
   const { colors } = useTheme();
   const follow = useFollowList(list);
   const Icon = list.public ? Globe : Lock;
-  const owner = list.owner?.displayName || (list.owner && `@${list.owner.handle}`);
   return (
     <View className="gap-3 px-4 pt-3 pb-2">
       <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors, "md")}>
@@ -115,16 +114,10 @@ function ListHeader({
         </View>
         {list.description ? <Text className="text-sm text-ink">{list.description}</Text> : null}
         {!own && list.owner && (
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => router.push(`/u/${list.owner?.handle}`)}
-            className="flex-row items-center gap-2"
-          >
-            <Avatar user={list.owner} size="xs" />
-            <Text className="text-sm font-bold text-ink-soft">
-              {t("lists.by", { name: owner })}
-            </Text>
-          </Pressable>
+          <View testID="list-owner" className="flex-row items-center gap-2">
+            <UserFace user={list.owner} size="xs" />
+            <UserName user={list.owner} size="sm" className="font-bold text-ink-soft" />
+          </View>
         )}
       </View>
       <Tabs
@@ -231,34 +224,16 @@ function Members({
           </>
         }
         renderItem={({ item }) => (
-          <View
-            testID={`list-member-${item.handle}`}
-            className="flex-row items-center border-b border-line bg-surface"
-          >
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push(`/u/${item.handle}`)}
-              className="min-w-0 flex-1 flex-row items-center gap-3 px-4 py-3 active:bg-surface-2"
-            >
-              <Avatar user={item} />
-              <View className="min-w-0 flex-1">
-                <Text numberOfLines={1} className="font-black text-ink">
-                  {item.displayName || `@${item.handle}`}
-                </Text>
-                <Text numberOfLines={1} className="text-sm text-ink-soft">
-                  @{item.handle}
-                </Text>
-              </View>
-            </Pressable>
+          <UserRow testID={`list-member-${item.handle}`} user={item}>
             {own && (
               <IconButton
                 testID={`list-member-${item.handle}-remove`}
-                label={t("list.removeMember", { name: item.displayName || item.handle })}
+                label={t("list.removeMember", { name: nameOf({ user: item }) })}
                 icon={<X size={18} color={colors["ink-soft"]} />}
                 onPress={() => remove.mutate(item.id)}
               />
             )}
-          </View>
+          </UserRow>
         )}
         ListEmptyComponent={
           members.isPending ? (

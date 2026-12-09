@@ -7,8 +7,8 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { placeClient } from "#/features/places/data";
 import { sticker, useTheme } from "#/lib/theme";
 import { friendName } from "./data";
@@ -147,7 +147,13 @@ export function FriendCarousel({
               onPress={() => onPick(userId)}
               className={`w-16 items-center gap-1 active:opacity-70 ${pinState(location, now) === "live" ? "" : "opacity-70"}`}
             >
-              <Avatar user={friend?.user} size="lg" outlined online={Boolean(online[userId])} />
+              <UserFace
+                link={false}
+                user={friend?.user}
+                size="lg"
+                outlined
+                online={Boolean(online[userId])}
+              />
               <Text
                 numberOfLines={1}
                 className="w-full rounded-full bg-surface/90 px-1.5 text-center text-[10px] font-black text-ink"

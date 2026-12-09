@@ -4,8 +4,8 @@ import { askKeys } from "@tokuly/core/ask";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
@@ -84,7 +84,7 @@ function SentRow({ question }: { question: ask.Question }) {
             onPress={() => router.push(`/ask/u/${owner.handle}`)}
             className="min-w-0 shrink flex-row items-center gap-1.5"
           >
-            <Avatar user={owner} size="xs" />
+            <UserFace link={false} user={owner} size="xs" />
             <Text numberOfLines={1} className="shrink text-sm font-black text-ink">
               {t("sent.to", { name: owner.displayName })}
             </Text>

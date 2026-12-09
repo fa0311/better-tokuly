@@ -13,8 +13,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -115,7 +115,7 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
               onPress={() => event.organizer && router.push(`/u/${event.organizer.handle}`)}
               className="flex-row items-center gap-2"
             >
-              <Avatar user={event.organizer} size="sm" />
+              <UserFace link={false} user={event.organizer} size="sm" />
               <Text className="text-sm text-ink-soft">{t("event.organizer")}</Text>
               <Text numberOfLines={1} className="flex-1 text-sm font-bold text-ink">
                 {event.organizer.displayName || event.organizer.handle}
@@ -283,7 +283,7 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
               onPress={() => attendee.user && router.push(`/u/${attendee.user.handle}`)}
               className="flex-row items-center gap-3 rounded-2xl px-2 py-2"
             >
-              <Avatar user={attendee.user} size="sm" />
+              <UserFace link={false} user={attendee.user} size="sm" />
               <Text numberOfLines={1} className="flex-1 font-bold text-ink">
                 {attendee.user?.displayName || attendee.user?.handle}
               </Text>

@@ -37,7 +37,7 @@ src/features/<area>/ one folder per product area: screens, components, hooks, st
 src/seams/           where features plug into the app (below)
 src/platform/        the device: secure storage, install ID, location and the background task, file transfers
 src/lib/             the API client, realtime, the query client, i18n, theme, config
-src/components/      small native primitives (Button, TextField, Avatar, Page)
+src/components/      small native primitives (Button, TextField, Page), identity/ for people
 modules/             local Expo modules, native code of our own (each has a README)
 maestro/             end-to-end flows (Maestro), their scripts and fixtures
 ```

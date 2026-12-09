@@ -9,6 +9,7 @@ import { Check } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { UserRow } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
 import { useCustomCircles, useDirectCandidates } from "./data";
@@ -112,11 +113,13 @@ export function AudienceSheet({
                     {(friends.data ?? []).map((friend) => {
                       const on = people.has(friend.id);
                       return (
-                        <Pressable
+                        <UserRow
                           key={friend.id}
                           testID={`audience-person-${friend.handle}`}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked: on }}
+                          user={friend}
+                          size="sm"
+                          choice="checkbox"
+                          selected={on}
                           onPress={() => {
                             const next = new Set(people);
                             if (on) next.delete(friend.id);
@@ -127,18 +130,9 @@ export function AudienceSheet({
                               direct: true,
                             });
                           }}
-                          className="flex-row items-center gap-2 rounded-xl px-2 py-2"
                         >
-                          <View
-                            className={`size-5 items-center justify-center rounded border-2 border-ink ${on ? "bg-lime" : ""}`}
-                          >
-                            {on && <Check color="#17122b" size={12} strokeWidth={4} />}
-                          </View>
-                          <Text className="font-bold text-ink">
-                            {friend.displayName || friend.handle}
-                          </Text>
-                          <Text className="text-xs text-ink-faint">@{friend.handle}</Text>
-                        </Pressable>
+                          {on && <Check color={colors.brand} size={20} strokeWidth={3} />}
+                        </UserRow>
                       );
                     })}
                   </View>

@@ -6,8 +6,8 @@ import { Bell, BellRing } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, ScrollView, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -59,7 +59,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
           </Text>
         )}
         <View className="flex-row items-center gap-3">
-          <Avatar user={space.host} outlined />
+          <UserFace link={false} user={space.host} outlined />
           <View>
             <Text className="text-base font-black text-ink">{nameOf(space.host)}</Text>
             <Text className="text-xs text-ink-soft">{t("role.host")}</Text>

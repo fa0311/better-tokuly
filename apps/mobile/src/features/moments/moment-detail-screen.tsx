@@ -7,8 +7,8 @@ import { Flag, MapPin } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
@@ -84,7 +84,7 @@ export function MomentDetailScreen() {
   return (
     <Page testID="moment-detail">
       <View className="flex-row items-center gap-3 rounded-card bg-surface p-4">
-        <Avatar user={moment.author} size="lg" />
+        <UserFace link={false} user={moment.author} size="lg" />
         <View className="min-w-0 flex-1 gap-1">
           <Text numberOfLines={1} className="text-lg font-black text-ink">
             {moment.author?.displayName || moment.author?.handle || t("friends.someone")}

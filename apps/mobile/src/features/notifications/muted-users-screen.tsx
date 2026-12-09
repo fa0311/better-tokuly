@@ -5,8 +5,8 @@ import { VolumeX } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -81,7 +81,7 @@ function MutedUserRowBody({
       testID={`muted-user-${user.handle}`}
       className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3"
     >
-      <Avatar user={user} size="md" />
+      <UserFace link={false} user={user} size="md" />
       <View className="min-w-0 flex-1">
         <Text numberOfLines={1} className="font-black text-ink">
           {user.displayName}

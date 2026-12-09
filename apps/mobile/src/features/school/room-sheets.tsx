@@ -11,8 +11,8 @@ import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
@@ -131,7 +131,7 @@ export function InviteSheet({
                     onPress={() => uninvite.mutate(user.id)}
                     className="h-8 flex-row items-center gap-1.5 rounded-full bg-brand-soft pr-2 pl-1"
                   >
-                    <Avatar user={user} size="xs" />
+                    <UserFace link={false} user={user} size="xs" />
                     <Text numberOfLines={1} className="max-w-28 text-sm font-bold text-ink">
                       {user.displayName}
                     </Text>

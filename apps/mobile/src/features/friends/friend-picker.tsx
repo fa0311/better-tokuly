@@ -2,9 +2,9 @@ import type { common } from "@tokuly/api";
 import { Check } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { UserRow } from "#/components/identity";
 import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
@@ -94,25 +94,17 @@ export function FriendPicker({
             people.map((user) => {
               const selected = picked.some((other) => other.id === user.id);
               return (
-                <Pressable
+                <UserRow
                   key={user.id}
                   testID={`${testID}-${user.handle}`}
-                  accessibilityRole={single ? "radio" : "checkbox"}
-                  accessibilityState={single ? { selected } : { checked: selected }}
+                  user={user}
+                  size="sm"
+                  choice={single ? "radio" : "checkbox"}
+                  selected={selected}
                   onPress={() => toggle(user)}
-                  className={`flex-row items-center gap-3 rounded-2xl px-3 py-2 ${selected ? "bg-brand-soft" : "active:bg-surface-2"}`}
                 >
-                  <Avatar user={user} size="sm" />
-                  <View className="flex-1">
-                    <Text numberOfLines={1} className="font-black text-ink">
-                      {user.displayName || `@${user.handle}`}
-                    </Text>
-                    <Text numberOfLines={1} className="text-xs text-ink-soft">
-                      @{user.handle}
-                    </Text>
-                  </View>
                   {selected && <Check size={20} color={colors.brand} />}
-                </Pressable>
+                </UserRow>
               );
             })
           )}

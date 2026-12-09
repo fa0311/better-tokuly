@@ -14,9 +14,9 @@ import { ChevronRight, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
+import { UserFace } from "#/components/identity";
 import { Spinner } from "#/components/page";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
@@ -77,7 +77,7 @@ function AnniversaryCard({ anniversary }: { anniversary: plans.Anniversary }) {
       style={sticker(colors)}
     >
       <View>
-        <Avatar user={anniversary.partner} size="lg" outlined />
+        <UserFace link={false} user={anniversary.partner} size="lg" outlined />
         <Text className="absolute -right-1.5 -bottom-1.5 text-2xl">
           {anniversaryEmoji(anniversary)}
         </Text>
@@ -163,7 +163,7 @@ export function BirthdaysSection() {
               onPress={() => birthday.user && router.push(`/u/${birthday.user.handle}`)}
               className="flex-row items-center gap-3 rounded-2xl px-3 py-2.5 active:bg-surface-2"
             >
-              <Avatar user={birthday.user} size="sm" />
+              <UserFace link={false} user={birthday.user} size="sm" />
               <View className="flex-1">
                 <Text numberOfLines={1} className="font-bold text-ink">
                   {nameOf(birthday.user)}

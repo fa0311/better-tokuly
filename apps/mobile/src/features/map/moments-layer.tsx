@@ -3,8 +3,8 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
@@ -73,7 +73,7 @@ export function MomentMapPanel({
     return (
       <View className="gap-3" testID={`moment-map-preview-${selected.id}`}>
         <View className="flex-row items-center gap-3">
-          <Avatar user={selected.author} />
+          <UserFace link={false} user={selected.author} />
           <Text numberOfLines={1} className="flex-1 font-black text-ink">
             {name}
           </Text>

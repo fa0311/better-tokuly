@@ -9,7 +9,7 @@ import { Eye, Radio } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar, type AvatarSize } from "#/components/avatar";
+import { type FaceSize, UserFace } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 
 const { StreamStatus } = live;
@@ -94,10 +94,11 @@ export function ChannelFace({
   size = "sm",
 }: {
   channel: common.ChannelSummary;
-  size?: AvatarSize;
+  size?: FaceSize;
 }) {
   return (
-    <Avatar
+    <UserFace
+      link={false}
       size={size}
       user={{
         id: channel.id,

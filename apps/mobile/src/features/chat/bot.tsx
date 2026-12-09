@@ -6,8 +6,8 @@ import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { SwitchRow } from "#/components/form-rows";
+import { UserFace } from "#/components/identity";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -126,7 +126,7 @@ export function TalkToBotCard() {
         onPress={() => void open()}
         className={`flex-row items-center gap-3 px-4 py-3 ${data.botEnabled ? "" : "opacity-50"}`}
       >
-        <Avatar user={data.bot} size="md" />
+        <UserFace link={false} user={data.bot} size="md" />
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-1.5">
             <Text numberOfLines={1} className="shrink font-black text-ink">

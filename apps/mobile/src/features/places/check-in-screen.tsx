@@ -7,8 +7,8 @@ import { Check, UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { ErrorNote, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
@@ -98,7 +98,7 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: React.
               key={user.id}
               className="flex-row items-center gap-1.5 rounded-full bg-brand-soft py-1 pr-3 pl-1"
             >
-              <Avatar user={user} size="xs" />
+              <UserFace link={false} user={user} size="xs" />
               <Text numberOfLines={1} className="max-w-28 text-sm font-bold text-ink">
                 {user.displayName}
               </Text>

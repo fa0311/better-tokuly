@@ -6,7 +6,7 @@ import { Send } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useComment, useComments } from "#/features/engagement/data";
@@ -57,7 +57,7 @@ export function CommentsSheet({
             onEndReached={() => comments.hasNextPage && void comments.fetchNextPage()}
             renderItem={({ item }) => (
               <View className="flex-row gap-3 px-5 py-2.5">
-                <Avatar user={item.author?.user} size="sm" />
+                <UserFace link={false} user={item.author?.user} size="sm" />
                 <View className="flex-1 gap-0.5">
                   <Text className="text-xs font-black text-ink-soft">
                     {item.author?.channel?.name ?? item.author?.user?.displayName} ·{" "}

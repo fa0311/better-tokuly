@@ -4,8 +4,8 @@ import { rsvpKey } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Page } from "#/components/page";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 
@@ -47,7 +47,7 @@ export function AvatarStack({ users, total }: { users: common.UserSummary[]; tot
     <View className="flex-row items-center">
       {shown.map((user, index) => (
         <View key={user.id} style={{ marginLeft: index === 0 ? 0 : -8 }}>
-          <Avatar user={user} size="xs" />
+          <UserFace link={false} user={user} size="xs" />
         </View>
       ))}
       {more > 0 && <Text className="ml-1.5 text-xs font-black text-ink-soft">+{more}</Text>}

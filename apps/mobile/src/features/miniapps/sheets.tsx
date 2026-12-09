@@ -4,8 +4,8 @@ import { Check } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
@@ -219,7 +219,7 @@ export function FriendsSheet({
                 onPress={() => toggle(user)}
                 className={`flex-row items-center gap-3 rounded-2xl px-3 py-2 ${selected ? "bg-brand-soft" : ""} ${disabled ? "opacity-50" : ""}`}
               >
-                <Avatar user={user} size="sm" />
+                <UserFace link={false} user={user} size="sm" />
                 <View className="flex-1">
                   <Text numberOfLines={1} className="font-black text-ink">
                     {user.displayName || `@${user.handle}`}

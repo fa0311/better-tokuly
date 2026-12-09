@@ -16,8 +16,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { leaderboardClient, useLocalized } from "./data";
@@ -210,7 +210,7 @@ function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string
       className={`flex-row items-center gap-3 rounded-2xl px-2 py-2 ${entry.me ? "bg-brand-soft" : ""}`}
     >
       <Text className="w-8 text-center text-lg font-black text-ink">{rankMark(entry.rank)}</Text>
-      <Avatar user={user} size="sm" />
+      <UserFace link={false} user={user} size="sm" />
       <View className="flex-1 gap-1">
         <Text numberOfLines={1} className="font-black text-ink">
           {user?.displayName}

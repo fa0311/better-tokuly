@@ -11,8 +11,8 @@ import { Globe, Lock, Plus, Users } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -109,7 +109,7 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
             {room.title}
           </Text>
           <View className="flex-row items-center gap-1.5">
-            <Avatar user={room.host} size="xs" />
+            <UserFace link={false} user={room.host} size="xs" />
             <Text numberOfLines={1} className="shrink text-sm font-bold text-ink-soft">
               {room.host?.displayName ?? ""}
             </Text>
@@ -132,7 +132,7 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
         <View className="flex-row">
           {room.members.slice(0, 6).map((member, index) => (
             <View key={member.user?.id} style={index > 0 ? { marginLeft: -8 } : undefined}>
-              <Avatar user={member.user} size="sm" outlined />
+              <UserFace link={false} user={member.user} size="sm" outlined />
             </View>
           ))}
         </View>

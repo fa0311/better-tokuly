@@ -3,8 +3,8 @@ import { Plus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
@@ -50,20 +50,11 @@ export function AddMembers({ list, onClose }: { list: notes.NoteList; onClose():
           {rows.map(
             (result) =>
               result.user && (
-                <View
+                <UserRow
                   key={result.user.id}
                   testID={`add-member-${result.user.handle}`}
-                  className="flex-row items-center gap-3 rounded-2xl px-2 py-2"
+                  user={result.user}
                 >
-                  <Avatar user={result.user} />
-                  <View className="min-w-0 flex-1">
-                    <Text numberOfLines={1} className="font-black text-ink">
-                      {result.user.displayName || `@${result.user.handle}`}
-                    </Text>
-                    <Text numberOfLines={1} className="text-sm text-ink-soft">
-                      @{result.user.handle}
-                    </Text>
-                  </View>
                   {added.has(result.user.id) ? (
                     <Text className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
                       {t("add.added")}
@@ -89,7 +80,7 @@ export function AddMembers({ list, onClose }: { list: notes.NoteList; onClose():
                       {t("add.add")}
                     </Button>
                   )}
-                </View>
+                </UserRow>
               ),
           )}
         </ScrollView>

@@ -32,6 +32,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { PhotoStrip } from "#/features/media/photo-strip";
@@ -468,9 +469,12 @@ function Composer({
           )}
           {quote && (
             <View className="gap-1 rounded-2xl border border-line p-3">
-              <Text className="text-xs font-bold text-ink-soft">
-                {quote.author?.displayName || quote.author?.handle}
-              </Text>
+              <UserName
+                link={false}
+                user={quote.author}
+                size="xs"
+                className="font-bold text-ink-soft"
+              />
               <NoteRichText note={quote} numberOfLines={3} />
             </View>
           )}

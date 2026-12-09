@@ -1,7 +1,7 @@
 import type { geo, social } from "@tokuly/api";
 import { pinState } from "@tokuly/core/map";
 import { Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
+import { UserFace } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
 import { friendName } from "./data";
 import { pinLabel } from "./pin-label";
@@ -31,7 +31,7 @@ export function FriendPin({
       className="items-center"
       style={{ opacity: faded ? 0.6 : 1 }}
     >
-      <Avatar user={friend?.user} size="md" outlined online={online} />
+      <UserFace link={false} user={friend?.user} size="md" outlined online={online} />
       <View className="mt-1 rounded-full bg-surface px-2 py-0.5" style={sticker(colors, "sm")}>
         <Text numberOfLines={1} className="text-[11px] font-black text-ink">
           {pinLabel(location, now)}
@@ -70,7 +70,7 @@ export function CrowdPin({
             transform: [{ rotate: `${(index - 1) * 7}deg` }],
           }}
         >
-          <Avatar user={friend?.user} size="md" outlined />
+          <UserFace link={false} user={friend?.user} size="md" outlined />
         </View>
       ))}
       <View

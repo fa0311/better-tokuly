@@ -14,8 +14,8 @@ import { FileUp, MapPin, Plus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
@@ -325,7 +325,7 @@ function PlaceSearch() {
                         })}
                       >
                         {result.friendsVisited.slice(0, 3).map((friend) => (
-                          <Avatar key={friend.id} user={friend} size="xs" />
+                          <UserFace link={false} key={friend.id} user={friend} size="xs" />
                         ))}
                       </View>
                     ) : undefined

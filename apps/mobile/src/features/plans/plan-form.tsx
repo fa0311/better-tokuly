@@ -14,9 +14,9 @@ import { UserPlus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
 import { ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { UserFace } from "#/components/identity";
 import { ErrorNote, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
@@ -192,7 +192,7 @@ export function PlanForm({
               key={user.id}
               className="flex-row items-center gap-3 rounded-2xl bg-surface px-3 py-2"
             >
-              <Avatar user={user} size="sm" />
+              <UserFace link={false} user={user} size="sm" />
               <Text numberOfLines={1} className="flex-1 font-black text-ink">
                 {nameOf(user)}
               </Text>

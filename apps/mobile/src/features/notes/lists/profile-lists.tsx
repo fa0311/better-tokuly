@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { nameOf } from "#/components/identity";
 import { EmptyState, Section, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
@@ -40,7 +41,7 @@ function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): v
   const add = useAddMember();
   const [creating, setCreating] = useState(false);
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
-  const name = user.displayName || `@${user.handle}`;
+  const name = nameOf({ user });
   const rows = lists.data ?? [];
   return (
     <Sheet visible onClose={onClose} testID="add-to-list">

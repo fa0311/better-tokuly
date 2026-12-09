@@ -6,8 +6,8 @@ import { Pencil } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Avatar } from "#/components/avatar";
 import { Button } from "#/components/button";
+import { nameOf, UserFace, UserHandle, UserName } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { profileClient } from "#/lib/api";
 import { sticker, useTheme } from "#/lib/theme";
@@ -45,10 +45,10 @@ export function ProfileScreen({ handle, footer }: { handle: string; footer?: Rea
   return (
     <Page testID={`profile-${user.handle}`}>
       <View className="items-center gap-2 pt-4">
-        <Avatar user={user} size="xl" outlined />
-        <Text className="text-2xl font-black text-ink">{user.displayName}</Text>
-        <Text className="text-sm font-bold text-ink-soft">@{user.handle}</Text>
-        {profile.bot && <Text className="text-xs font-black text-brand">{t("bot")}</Text>}
+        {/* The profile itself: its face and name are not links to it. */}
+        <UserFace link={false} user={user} size="xl" outlined />
+        <UserName link={false} user={{ ...user, bot: user.bot || profile.bot }} size="xl" />
+        <UserHandle user={user} className="font-bold text-ink-soft" />
         {profile.status?.text || profile.status?.emoji ? (
           <Text className="rounded-full bg-surface px-3 py-1 text-sm text-ink">
             {profile.status.emoji} {profile.status.text}
@@ -98,7 +98,7 @@ export function ProfileScreen({ handle, footer }: { handle: string; footer?: Rea
       )}
       {stats && stats.daysSinceJoined > 0 && (
         <Text className="text-center text-xs text-ink-faint">
-          {t("joined", { name: user.displayName, count: stats.daysSinceJoined })}
+          {t("joined", { name: nameOf({ user }), count: stats.daysSinceJoined })}
         </Text>
       )}
       <ProfileSlotView slot="content" {...section} />

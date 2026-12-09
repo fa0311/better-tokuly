@@ -1,0 +1,18 @@
+/**
+ * How the app shows a person or a channel (`docs/develop/ui.md`, "People and other named things"):
+ * the same components, under the same names, as the web's `apps/web/src/components/identity`.
+ * Features never print `displayName` (`lint/no-display-name.grit`).
+ */
+export { type FaceSize, UserFace, type UserFaceProps } from "./face";
+export {
+  type ChannelLike,
+  type Identity,
+  type IdentityProps,
+  identityOf,
+  nameOf,
+  type PersonLike,
+  profileHref,
+} from "./identity";
+export { BotMark, VerifiedMark } from "./marks";
+export { type NameSize, UserHandle, UserName, type UserNameProps } from "./name";
+export { UserByline, UserRow, type UserRowProps } from "./row";
