@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabSwipe, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { CountdownList } from "./countdowns/countdown-list";
 import { usePlanList, usePlanZone, usePolls } from "./data";
@@ -50,7 +50,9 @@ export function PlansScreen() {
           { value: "moments", label: t("plans:tabs.moments") },
         ]}
       />
-      {tab === "plans" ? <PlanList /> : tab === "polls" ? <PollList /> : <CountdownList />}
+      <TabSwipe values={["plans", "polls", "moments"] as const} value={tab} onChange={setTab}>
+        {tab === "plans" ? <PlanList /> : tab === "polls" ? <PollList /> : <CountdownList />}
+      </TabSwipe>
       <Section>
         <Row
           testID="plans-calendar"

@@ -2,7 +2,7 @@ import { notes } from "@tokuly/api";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { Timeline } from "./timeline";
 
@@ -32,11 +32,14 @@ export function UserNotesScreen({ userId }: { userId: string }) {
           onChange={setTab}
         />
       </View>
-      <Timeline
-        key={tab}
-        source={{ kind: "user", userId, filter: FILTERS[tab] }}
-        empty={{ emoji: "📝", title: t(`profile.empty.${tab}.${who}`) }}
-      />
+      <TabPages values={Object.keys(FILTERS) as Tab[]} value={tab} onChange={setTab}>
+        {(page) => (
+          <Timeline
+            source={{ kind: "user", userId, filter: FILTERS[page] }}
+            empty={{ emoji: "📝", title: t(`profile.empty.${page}.${who}`) }}
+          />
+        )}
+      </TabPages>
     </View>
   );
 }

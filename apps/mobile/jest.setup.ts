@@ -200,3 +200,106 @@ afterEach(() => {
     jest.mocked(toast[kind]).mockClear();
   }
 });
+
+// The native pager (ViewPager2, UIPageViewController): tests see the page on screen only, as a
+// person does; `setPage` (a tap on the rail) moves it and says so, as the pager does.
+jest.mock("react-native-pager-view", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  const Pager = React.forwardRef<
+    unknown,
+    {
+      initialPage?: number;
+      testID?: string;
+      children: React.ReactNode;
+      onPageSelected?: (event: { nativeEvent: { position: number } }) => void;
+    }
+  >(function Pager({ initialPage = 0, testID, children, onPageSelected }, ref) {
+    const [page, show] = React.useState(initialPage);
+    React.useImperativeHandle(ref, () => ({
+      setPage(next: number) {
+        show(next);
+        onPageSelected?.({ nativeEvent: { position: next } });
+      },
+      setPageWithoutAnimation(next: number) {
+        show(next);
+      },
+    }));
+    // A swipe: `fireEvent(pager, "pageSelected", { nativeEvent: { position } })`.
+    const swiped = (event: { nativeEvent: { position: number } }) => {
+      show(event.nativeEvent.position);
+      onPageSelected?.(event);
+    };
+    return React.createElement(
+      View,
+      { testID, onPageSelected: swiped } as Record<string, unknown>,
+      React.Children.toArray(children)[page],
+    );
+  });
+  return { __esModule: true, default: Pager };
+});
+
+// Reanimated and Worklets run on the JavaScript thread in tests (their own mocks); Gesture
+// Handler's native module is its own mock.
+jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
+// Reanimated on the JavaScript thread: its own setup refuses to start under jest-expo's platforms
+// (4.7 initialises CSS animations JS Reanimated does not have), so tests get a still one. Shared
+// values are plain objects, animated styles are computed once, animations land at once.
+jest.mock("react-native-reanimated", () => {
+  const RN = jest.requireActual<typeof import("react-native")>("react-native");
+  const chain: unknown = new Proxy(() => chain, { get: () => chain, apply: () => chain });
+  const Animated = {
+    View: RN.View,
+    Text: RN.Text,
+    Image: RN.Image,
+    ScrollView: RN.ScrollView,
+    FlatList: RN.FlatList,
+    createAnimatedComponent: <T>(component: T) => component,
+  };
+  const still = {
+    __esModule: true,
+    default: Animated,
+    ...Animated,
+    useSharedValue: <T>(value: T) => ({ value, get: () => value, set: () => {} }),
+    useDerivedValue: <T>(compute: () => T) => ({ value: compute() }),
+    useAnimatedStyle: (style: () => object) => style(),
+    useAnimatedProps: (props: () => object) => props(),
+    useAnimatedRef: () => ({ current: null }),
+    useAnimatedReaction: () => {},
+    useAnimatedScrollHandler: () => () => {},
+    useScrollViewOffset: () => ({ value: 0 }),
+    useReducedMotion: () => false,
+    withTiming: <T>(value: T) => value,
+    withSpring: <T>(value: T) => value,
+    withDecay: () => 0,
+    withDelay: <T>(_delay: number, value: T) => value,
+    withSequence: <T>(...values: T[]) => values.at(-1),
+    withRepeat: <T>(value: T) => value,
+    cancelAnimation: () => {},
+    runOnJS:
+      <A extends unknown[]>(fn: (...args: A) => unknown) =>
+      (...args: A) =>
+        fn(...args),
+    runOnUI:
+      <A extends unknown[]>(fn: (...args: A) => unknown) =>
+      (...args: A) =>
+        fn(...args),
+    interpolate: (value: number) => value,
+    interpolateColor: () => "transparent",
+    measure: () => null,
+    scrollTo: () => {},
+    Extrapolation: { CLAMP: "clamp", EXTEND: "extend", IDENTITY: "identity" },
+    ReduceMotion: { System: "system", Always: "always", Never: "never" },
+    Easing: new Proxy({}, { get: () => () => () => 0 }),
+  };
+  // Layout animations (`FadeIn.duration(…)`, `LinearTransition`) and anything else: inert.
+  return new Proxy(still, {
+    get: (target, key) => (key in target ? target[key as keyof typeof target] : chain),
+  });
+});
+require("react-native-gesture-handler/jestSetup");
+// Screens render without the root view of the app's layout: a gesture's detector is its child.
+jest.mock("react-native-gesture-handler", () => ({
+  ...jest.requireActual<object>("react-native-gesture-handler"),
+  GestureDetector: ({ children }: { children: unknown }) => children,
+}));

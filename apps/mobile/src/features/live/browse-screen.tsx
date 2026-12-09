@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { webScreenHref } from "#/features/web/handoff";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { realtime } from "#/lib/realtime";
@@ -99,7 +99,9 @@ export function BrowseLiveScreen({ inWatchTab = false }: { inWatchTab?: boolean 
           onChange={setTab}
         />
       </View>
-      {tab === "now" ? <LiveNow /> : <Upcoming />}
+      <TabPages values={["now", "upcoming"] as const} value={tab} onChange={setTab}>
+        {(page) => (page === "now" ? <LiveNow /> : <Upcoming />)}
+      </TabPages>
     </View>
   );
 }

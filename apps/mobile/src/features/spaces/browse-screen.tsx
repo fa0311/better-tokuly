@@ -9,7 +9,7 @@ import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
 import { CountBadge, EmptyState, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -64,7 +64,9 @@ export function BrowseSpacesScreen() {
           onChange={setTab}
         />
       </View>
-      {tab === "discover" ? <Discover /> : <Hangouts />}
+      <TabPages values={["discover", "hangouts"] as const} value={tab} onChange={setTab}>
+        {(page) => (page === "discover" ? <Discover /> : <Hangouts />)}
+      </TabPages>
     </View>
   );
 }

@@ -8,7 +8,7 @@ import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabSwipe, Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -60,9 +60,15 @@ export function ListsScreen() {
             {t("lists.new")}
           </Button>
         </View>
-        {tab === "mine" && <MyLists onCreate={() => setCreating(true)} />}
-        {tab === "followed" && <FollowedLists />}
-        {tab === "containing" && <ListsWithMe />}
+        <TabSwipe
+          values={["mine", "followed", "containing"] as const}
+          value={tab}
+          onChange={setTab}
+        >
+          {tab === "mine" && <MyLists onCreate={() => setCreating(true)} />}
+          {tab === "followed" && <FollowedLists />}
+          {tab === "containing" && <ListsWithMe />}
+        </TabSwipe>
       </ScrollView>
       {creating && (
         <ListEditor

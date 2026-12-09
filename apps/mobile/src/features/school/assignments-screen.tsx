@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -26,8 +26,6 @@ export function AssignmentsScreen() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>("open");
-  const list = useAssignments(FILTERS[tab]);
-  const assignments = list.data?.assignments ?? [];
   const add = () => router.push("/school/new-assignment");
   return (
     <View className="flex-1 bg-bg" testID="school-assignments-screen">
@@ -51,38 +49,48 @@ export function AssignmentsScreen() {
           {t("assignments.addAction")}
         </Button>
       </View>
-      {list.isPending ? (
-        <Spinner />
-      ) : list.error && !list.data ? (
-        <View className="px-4">
-          <ErrorNote>{errorMessage(list.error, { namespace: NS })}</ErrorNote>
-        </View>
-      ) : (
-        <FlatList
-          testID="assignments"
-          data={assignments}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <AssignmentRow assignment={item} />}
-          onEndReached={() => {
-            if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-          }}
-          ListFooterComponent={list.isFetchingNextPage ? <Spinner /> : undefined}
-          contentContainerClassName="gap-1.5 px-4 pb-12"
-          refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}
-          ListEmptyComponent={
-            tab === "open" ? (
-              <EmptyState
-                emoji="🎒"
-                title={t("assignments.empty")}
-                body={t("assignments.emptyBody")}
-                action={<Button onPress={add}>{t("assignments.add")}</Button>}
-              />
-            ) : (
-              <EmptyState emoji="🗂️" title={t("assignments.emptyDone")} />
-            )
-          }
-        />
-      )}
+      <TabPages values={["open", "done", "all"] as const} value={tab} onChange={setTab}>
+        {(page) => <Assignments tab={page} onAdd={add} />}
+      </TabPages>
     </View>
+  );
+}
+
+/** One tab of the assignments, scrolling by itself. */
+function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
+  const { t } = useTranslation(NS);
+  const list = useAssignments(FILTERS[tab]);
+  const assignments = list.data?.assignments ?? [];
+  return list.isPending ? (
+    <Spinner />
+  ) : list.error && !list.data ? (
+    <View className="px-4">
+      <ErrorNote>{errorMessage(list.error, { namespace: NS })}</ErrorNote>
+    </View>
+  ) : (
+    <FlatList
+      testID="assignments"
+      data={assignments}
+      keyExtractor={(item) => item.id}
+      renderItem={({ item }) => <AssignmentRow assignment={item} />}
+      onEndReached={() => {
+        if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
+      }}
+      ListFooterComponent={list.isFetchingNextPage ? <Spinner /> : undefined}
+      contentContainerClassName="gap-1.5 px-4 pb-12"
+      refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}
+      ListEmptyComponent={
+        tab === "open" ? (
+          <EmptyState
+            emoji="🎒"
+            title={t("assignments.empty")}
+            body={t("assignments.emptyBody")}
+            action={<Button onPress={add}>{t("assignments.add")}</Button>}
+          />
+        ) : (
+          <EmptyState emoji="🗂️" title={t("assignments.emptyDone")} />
+        )
+      }
+    />
   );
 }

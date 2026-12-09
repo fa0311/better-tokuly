@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabPages, Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -50,7 +50,9 @@ export function CommunitiesScreen() {
           {t("create.short")}
         </Button>
       </View>
-      {tab === "my" ? <Mine onFind={() => setTab("find")} /> : <Find />}
+      <TabPages values={["my", "find"] as const} value={tab} onChange={setTab}>
+        {(page) => (page === "my" ? <Mine onFind={() => setTab("find")} /> : <Find />)}
+      </TabPages>
     </View>
   );
 }

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { AppState, FlatList, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
+import { useIsCurrentPage } from "#/components/tabs";
 import { useShortList } from "./data";
 import { ShortSlide } from "./slide";
 
@@ -107,7 +108,9 @@ function Pager({
       if (typeof shown === "number") setCurrent(shown);
     },
   ).current;
-  const watching = inFront && focused;
+  // A feed beside the one on screen (`TabPages`) is drawn, so a swipe shows it, but plays nothing.
+  const onScreen = useIsCurrentPage();
+  const watching = inFront && focused && onScreen;
 
   // Two shorts before the end, the next page is asked for (whatever the list's own scrolling says).
   const ahead = useRef(onEnd);

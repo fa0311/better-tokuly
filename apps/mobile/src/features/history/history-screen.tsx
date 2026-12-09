@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Page, Row, Section } from "#/components/page";
-import { Tabs } from "#/components/tabs";
+import { TabSwipe, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
 import { HistoryCalendar } from "./calendar";
 import { NS } from "./data";
@@ -12,6 +12,8 @@ import { RecordingOff } from "./recording-off";
 import { StatsPanel } from "./stats";
 
 type Tab = "calendar" | "visits" | "nights" | "stats";
+
+const HISTORY_TABS = ["calendar", "visits", "nights", "stats"] as const;
 
 /** `/history`: the diary nobody had to write — by day, by visit, by night, in numbers. */
 export function HistoryScreen() {
@@ -32,10 +34,12 @@ export function HistoryScreen() {
         value={tab}
         onChange={setTab}
       />
-      {tab === "calendar" && <HistoryCalendar />}
-      {tab === "visits" && <VisitsList />}
-      {tab === "nights" && <NightsList />}
-      {tab === "stats" && <StatsPanel />}
+      <TabSwipe values={HISTORY_TABS} value={tab} onChange={setTab}>
+        {tab === "calendar" && <HistoryCalendar />}
+        {tab === "visits" && <VisitsList />}
+        {tab === "nights" && <NightsList />}
+        {tab === "stats" && <StatsPanel />}
+      </TabSwipe>
       <Section>
         <Row
           testID="history-delete"
