@@ -7,6 +7,7 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
@@ -39,6 +40,7 @@ export function AccountsSection() {
   const { data, isPending } = useQuery(deviceAccountsQuery(authClient));
   const [asking, setAsking] = useState<identity.DeviceAccount | null>(null);
   const [code, setCode] = useState("");
+  const [removing, setRemoving] = useState<identity.DeviceAccount | null>(null);
 
   const switchTo = useMutation({
     mutationFn: ({ sessionId, totpCode }: { sessionId: string; totpCode?: string }) =>
@@ -56,6 +58,7 @@ export function AccountsSection() {
   const remove = useMutation({
     mutationFn: (sessionId: string) => authClient().removeDeviceAccount({ sessionId }),
     onSuccess: () => {
+      setRemoving(null);
       toast.success(t("removed"));
       return queryClient.invalidateQueries({ queryKey: accountKeys.deviceAccounts });
     },
@@ -113,11 +116,7 @@ export function AccountsSection() {
                       size="icon-sm"
                       variant="ghost"
                       aria-label={t("remove", { handle: account.user?.handle ?? "" })}
-                      onClick={() =>
-                        window.confirm(
-                          t("removeConfirm", { handle: account.user?.handle ?? "" }),
-                        ) && remove.mutate(account.sessionId)
-                      }
+                      onClick={() => setRemoving(account)}
                     >
                       <LogOut className="size-4" />
                     </Button>
@@ -153,6 +152,17 @@ export function AccountsSection() {
         </div>
       )}
       <p className="mt-4 px-1 text-sm leading-relaxed text-ink-soft">{t("privacyNote")}</p>
+
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={t("remove", { handle: removing?.user?.handle ?? "" })}
+        description={t("removeConfirm", { handle: removing?.user?.handle ?? "" })}
+        confirmLabel={t("removeAction")}
+        danger
+        loading={remove.isPending}
+        onConfirm={() => removing && remove.mutate(removing.sessionId)}
+      />
 
       <Dialog
         open={asking !== null}

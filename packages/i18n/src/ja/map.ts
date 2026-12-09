@@ -1,5 +1,5 @@
 export default {
-  world: "World",
+  world: "せかい",
   you: "あなた",
   recenter: "現在地へ",
   showEveryone: "みんなを表示",

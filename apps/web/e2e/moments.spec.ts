@@ -137,7 +137,7 @@ test("a moment after the window says how late it is", async ({ page, me, request
   await expect(cardOf(page, "Aoi").getByTestId("moment-lateness")).toHaveText("3時間遅れ");
 });
 
-test("a RealMoji face is taken on the way, sent, kept in the library and taken back", async ({
+test("a selfie reaction face is taken on the way, sent, kept in the library and taken back", async ({
   page,
   me,
   request,
@@ -151,7 +151,7 @@ test("a RealMoji face is taken on the way, sent, kept in the library and taken b
   const detail = page.getByTestId("moment-detail");
   const smile = detail.getByRole("button", { name: "😃 にっこり" });
   await smile.click();
-  const selfie = page.getByRole("dialog", { name: "RealMojiを撮る" });
+  const selfie = page.getByRole("dialog", { name: "顔リアクを撮る" });
   await expect(selfie.getByText("「😃 にっこり」の顔をしてパシャッ!")).toBeVisible();
   await shoot(page, "撮る");
   await expect(smile).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
@@ -174,7 +174,7 @@ test("a RealMoji face is taken on the way, sent, kept in the library and taken b
   await expect(detail.getByText("リアクション 0")).toBeVisible();
 
   await page.goto("/moments");
-  await page.getByRole("button", { name: "RealMoji" }).click();
+  await page.getByRole("button", { name: "顔リアク" }).click();
   const library = page.getByTestId("realmoji-library");
   await expect(
     library

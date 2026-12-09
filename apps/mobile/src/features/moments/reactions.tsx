@@ -44,7 +44,7 @@ const FACE_KEYS: Record<moments.RealmojiEmoji, string> = {
 
 const CHOICES = [...REALMOJI_FACES, moments.RealmojiEmoji.INSTANT];
 
-/** The newest RealMoji faces and the total reaction count for a Moment. */
+/** The newest selfie reaction faces and the total reaction count for a Moment. */
 export function MomentReactionStrip({
   moment,
   onPress,

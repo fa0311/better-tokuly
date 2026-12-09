@@ -42,7 +42,7 @@ export default {
     friendsEmpty: "No one has shared yet today",
     friendsEmptyBody: "Your friends' moments show up here!",
     calendar: "Calendar",
-    library: "RealMoji",
+    library: "Selfie reactions",
     settings: "Settings",
   },
   locked: {
@@ -78,7 +78,7 @@ export default {
     remove: "Take my reaction back",
     sending: "Sending…",
     failed: "Couldn't react. Please try again.",
-    needSelfie: "No RealMoji for this face yet. Take one now!",
+    needSelfie: "No selfie reaction for this face yet. Take one now!",
     own: "You can't react to your own moment",
   },
   report: {
@@ -121,13 +121,13 @@ export default {
     late: "Time's up! It'll be shared as late",
   },
   selfie: {
-    title: "Take a RealMoji",
+    title: "Take a selfie reaction",
     lead: 'Make a "{{face}}" face and snap!',
     shoot: "Take",
     pick: "Pick a picture",
   },
   library: {
-    title: "RealMoji library",
+    title: "Selfie reaction library",
     lead: "Save a selfie for each of the five faces and react with one tap!",
     take: "Take",
     retake: "Retake",

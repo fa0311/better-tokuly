@@ -14,7 +14,7 @@ import { reactionClient, useRealmojis } from "./api";
 import { faceKey } from "./faces";
 import { SelfieDialog } from "./selfie-dialog";
 
-/** The caller's RealMoji library: a selfie for each of the five faces, taken, retaken or removed. */
+/** The caller's selfie reaction library: a selfie for each of the five faces, taken, retaken or removed. */
 export function RealmojiLibraryDialog({ open, onClose }: { open: boolean; onClose(): void }) {
   const { t } = useTranslation("moments");
   const queryClient = useQueryClient();

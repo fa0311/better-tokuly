@@ -1160,7 +1160,7 @@ export default {
   MOMENT_LOCKED: "Share your own moment first!",
   MOMENT_NOT_FOUND: "You can't see this moment",
   NO_PROMPT_YET: "Today's moment hasn't come yet. Hang tight!",
-  NO_REALMOJI: "You haven't taken a RealMoji for this face yet",
+  NO_REALMOJI: "You haven't taken a selfie reaction for this face yet",
   OWN_MOMENT: "You can't react to your own moment",
   PROMPT_ALREADY_SENT:
     "Today's prompt for this region has already gone out (or is on its way). Try again tomorrow!",
