@@ -27,6 +27,7 @@ mod oshikatsu;
 mod political_history;
 mod school_life;
 mod small_animals;
+mod sol_vector_catalog;
 mod summer_night;
 mod travel_days;
 mod workday_messages;
