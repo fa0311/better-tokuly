@@ -14,6 +14,8 @@ development box) or [`mac.md`](docs/agents/environments/mac.md) (the Mac agent).
   [`docs/agents/delegate-brief.md`](docs/agents/delegate-brief.md); releasing: [`docs/agents/release.md`](docs/agents/release.md).
 - **Issues and pull requests**: [`CONTRIBUTING.md`](CONTRIBUTING.md); between the two agents:
   [`docs/agents/collaboration.md`](docs/agents/collaboration.md).
+- **UI and interaction rules**, binding for every screen of the web and the app:
+  [`docs/develop/ui.md`](docs/develop/ui.md).
 - **Reviewing**: [`docs/agents/review.md`](docs/agents/review.md); backend changes also
   [`docs/develop/backend/checklist.md`](docs/develop/backend/checklist.md).
 - **Code**: the README of the area ([`backend/`](backend/README.md) before any backend change,

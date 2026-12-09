@@ -1,0 +1,98 @@
+# UI and interaction rules
+
+What every screen of the web app and the phone app does the same way, so that a person who has learned one
+screen knows the others. The look (tokens, `sticker`, `pressable`, `glass`) and the code conventions are in
+[`apps/web/README.md`](../../apps/web/README.md) and [`apps/mobile/README.md`](../../apps/mobile/README.md);
+which web screens the app has is in [`mobile-parity.md`](mobile-parity.md).
+
+A rule here is kept by a shared component, and by a lint rule or a test wherever one can check it. A screen
+that needs something a shared component cannot do extends the component; it never writes its own version, since
+two versions drift apart and the difference is what people notice.
+
+## People and other named things
+
+- **One component shows a person.** Name, picture, handle, verified mark and bot mark come from the app's
+  identity components, never from `displayName` printed by a feature. A channel is shown by the same
+  components.
+- **The verified mark follows the name everywhere the name is shown**, as one icon with one label; so does the
+  bot mark. Other meanings (an official stamp pack, a verified link on a profile) use a different mark.
+- **What names something that has a page opens that page**: a person, a channel, a community, a place, a
+  sound, a hashtag, a playlist. Both the name and the picture are targets.
+- **Inside a row that is one control** (a conversation, a notification, a search hit, a choice in a picker) the
+  row is the only target and it goes where the row says; the name and the picture are then not links of their
+  own.
+- A deleted account is plain text with the deleted look, never a link.
+- Anything that can be tapped is at least 44 px in both directions and looks pressable; anything that cannot
+  does not look like a button, a chip or a link.
+
+## Navigation
+
+- **The primary items are the same in both apps**, in the same order, with the same names and icons.
+- **An area that belongs to a primary item is a sub-page of it**, reached through that item's section switcher
+  (as みる switches between 動画, ショート and ライブ) or its header, and is not an entry of the hub.
+- **The hub holds at most twelve entries**, grouped in titled sections. A new area joins an existing entry as a
+  sub-page unless it replaces one. The same hub (sections, order, names, icons, badges) is shown by both apps.
+- **Settings are groups of related pages**, at most eight on the first screen; a single-purpose page is a row
+  inside its group.
+- **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header.
+- Every page below a primary item has a way back in the same place; loading, empty and error states keep the
+  page's header.
+
+## Scroll
+
+- A page opens at its top. Going back returns to where the person was. Changing a tab, a filter or the thing
+  shown (another profile, another channel) starts at the top.
+- A conversation opens at the first unread message, or at the newest one.
+- A page has one scrolling element, the one its page component provides, and the router knows it; a screen
+  does not make its own.
+- Focusing a field never moves the page unless the person tapped that field.
+
+## Sheets, dialogs and menus
+
+- Every overlay comes from the shared primitives: on a phone a sheet from the bottom, on a wide screen a
+  centred dialog or an anchored menu.
+- **Every overlay closes by each of**: a tap outside it, the back button or back gesture, Escape, its close
+  control, and on a phone dragging the sheet down. Closing by back never leaves the page under it.
+- The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
+  call.
+- A full-screen viewer (pictures, stories) closes by back and by dragging down.
+
+## Gestures
+
+- **What looks swipeable swipes**: tabs that switch a view, galleries, the shorts feed, stories, sheets.
+- **Rows with one frequent action take it by a swipe** (dismiss a notification, archive or pin a conversation,
+  delete a draft); the same action is also in the row's menu.
+- **A list the person orders is dragged**, by a grip or a long press, with the shared sortable; never by up and
+  down buttons alone.
+- Timelines pull to refresh.
+- A gesture never scrolls or reloads the page behind it, and vertical scrolling keeps working inside a
+  horizontal swiper.
+- Every gesture has a visible control that does the same, and gestures come from the gesture libraries of the
+  app, not from hand-written pointer handlers.
+
+## Actions on content
+
+Notes, shorts, videos, live streams, clips and community posts share their actions: like or react, comment,
+share, save and the more menu are the same components with the same icons, order, colours and wording. The
+layout differs by surface (a rail over a short, a row under a note); the parts do not. Comments are one thread
+component and one sheet.
+
+## Permissions and the first run
+
+- **Our explanation comes before the system's prompt**: what is asked, why, and what works without it. The
+  system prompt opens only from a tap on that explanation, never when a screen opens.
+- **A refusal is a state, not an error**: the screen says how to allow it later (the app opens the system
+  settings; the web names the steps for the browser) and offers what works without it.
+- **After signing up, a short first run** sets the picture and name, offers location sharing, notifications
+  and finding friends, one step a screen. Every step can be skipped, the flow is never shown twice, and each
+  step stays reachable from the settings. Consent follows [`mobile.md`](mobile.md).
+- **The web leads to the app on a phone**: where the server names a store address, the web offers the app,
+  otherwise installing it to the home screen; at a calm moment, dismissible, and beside any feature that works
+  better or only in the app.
+
+## The two apps
+
+The app is the web made native ([`product.md`](../product.md#rules)): the same areas, names, order, icons and
+states, laid out the phone's way. A primitive that one app has, the other has under the same name with the same
+behaviour (sheet, dialog and confirm, menu, tabs, toast, sortable, identity, skeleton, empty state), so a
+screen can be carried over by reading it.

@@ -36,7 +36,10 @@ completion does not wake them.
   privacy, minors) get their fixes committed onto the pull request by the reviewer, then a second, narrower
   re-check. Verify claims yourself where cheap, first whatever the author's report says was not checked.
 - Backend changes are also checked against [`docs/develop/backend/checklist.md`](../develop/backend/checklist.md).
-- The reviewer or the lead merges, never the author:
+- A change that touches many files across areas (a refactor, a shared component applied everywhere) merges as
+  soon as its local checks pass, by its author, because it conflicts with everything else while it waits; its
+  review follows on `main` and the fixes are further pull requests. Risky ones are still reviewed first.
+- Otherwise the reviewer or the lead merges, never the author:
   `tools/agent/merge-pr.sh <pr> --sha <the head you reviewed>`; it refuses a pull request that moved since.
 - Merge after review and local checks without waiting for CI; CI failures are collected and fixed in batches.
   Everything is green before a release ([`release.md`](release.md)).

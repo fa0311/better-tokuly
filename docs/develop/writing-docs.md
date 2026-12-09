@@ -13,7 +13,7 @@ Before writing a fact, find the document that owns its topic.
 | README | repository root, `backend/`, `apps/*`, `packages/` | what the thing is, how to run it, the rules binding its code, a map of what is where |
 | Product | [`docs/product.md`](../product.md) | who Tokuly is for and the rules that bind every feature |
 | Operate | `docs/operate/` | running a server: configuration, hardware, backup, monitoring, demo data, third-party notices |
-| Develop | `docs/develop/` | how to build: the proto conventions, validation, testing, the backend topics (`backend/`), mobile rules, mini apps, this guide |
+| Develop | `docs/develop/` | how to build: the proto conventions, validation, testing, the backend topics (`backend/`), UI and interaction rules, mobile rules, mini apps, this guide |
 | Domains | `docs/domains/<domain>.md` | one domain's behaviour rules, API for other domains, events, realtime pushes, notifications, jobs |
 | Agents | `docs/agents/` | how agents work on the repository: rules, process, releases, review, the dev machine |
 | Contributing | [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | taking an issue and opening a pull request |

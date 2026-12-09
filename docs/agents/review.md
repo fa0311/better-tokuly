@@ -35,7 +35,8 @@ request only when your assignment says so: then commit the fixes onto its branch
 6. **Performance.** A query per row, a query without its index, unbounded results, request work that belongs in
    a job.
 
-Web and mobile changes also: dead-end flows, unhandled states (loading, empty, error, offline, signed out),
+Web and mobile changes also: anything against [`docs/develop/ui.md`](../develop/ui.md) (a name that does not
+open its page, a missing verified mark, an overlay or gesture written by hand, a new hub entry), dead-end flows, unhandled states (loading, empty, error, offline, signed out),
 text overflowing a 360 px screen, missing Japanese or English strings, controls without an accessible name,
 optimistic updates never rolled back, unbounded lists that are not virtualised, anything that works only in the
 dev server.
