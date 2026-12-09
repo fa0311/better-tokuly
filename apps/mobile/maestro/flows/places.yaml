@@ -34,11 +34,6 @@ env:
 - inputText: "e2e check-in"
 - hideKeyboard
 - tapOn: { id: "check-in-submit" }
-- runFlow:
-    when:
-      visible: "OK"
-    commands:
-      - tapOn: "OK"
 - extendedWaitUntil:
     visible: { id: "place-my-visits" }
     timeout: 15000

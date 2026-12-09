@@ -79,7 +79,6 @@ env:
     visible: { id: "hangout-invitation" }
     timeout: 15000
 - tapOn: { id: "hangout-accept" }
-- tapOn: "OK"
 - extendedWaitUntil:
     visible: { id: "hangout-card" }
     timeout: 10000

@@ -101,10 +101,6 @@ env:
     env: { ID: news-reset-history }
 - tapOn: { id: news-reset }
 - tapOn: "RESET|Reset|リセットする"
-- extendedWaitUntil:
-    visible: "Recommendations reset!|おすすめをリセットしたよ！"
-    timeout: 15000
-- tapOn: "OK"
 - runFlow:
     when:
       true: ${output.run == 'yes'}

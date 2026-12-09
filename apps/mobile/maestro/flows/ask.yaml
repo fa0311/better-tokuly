@@ -44,7 +44,6 @@ env:
 - tapOn: { id: "ask-audience-friends" }
 - hideKeyboard
 - tapOn: { id: "ask-answer-submit" }
-- tapOn: "OK"
 - tapOn: { id: "ask-inbox-tab-answered" }
 - extendedWaitUntil:
     visible: "e2e answer"

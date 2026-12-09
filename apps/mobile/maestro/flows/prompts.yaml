@@ -27,10 +27,6 @@ env:
 - inputText: "So kind!"
 - hideKeyboard
 - tapOn: { id: "prompt-response-send" }
-- runFlow:
-    when: { visible: "OK" }
-    commands:
-      - tapOn: "OK"
 - extendedWaitUntil:
     visible: { id: "my-response" }
     timeout: 15000

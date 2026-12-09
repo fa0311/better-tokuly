@@ -33,11 +33,7 @@ env:
     file: ../subflows/tap-in-view.yaml
     env: { ID: "form-create" }
 
-# "Stream created!", then its control room: the stream waits for an encoder, and the camera panel is open.
-- extendedWaitUntil:
-    visible: "(配信を作ったよ！|Stream created!)"
-    timeout: 20000
-- tapOn: "OK"
+# Its control room: the stream waits for an encoder, and the camera panel is open.
 - extendedWaitUntil:
     visible: { id: "control-room" }
     timeout: 20000
@@ -54,11 +50,7 @@ env:
     timeout: 10000
 # The dialog covers the screen, so this is its button, not the one under it.
 - tapOn: "(配信をとりやめる|Cancel stream)"
-# "Stream cancelled", then it is over.
-- extendedWaitUntil:
-    visible: "(配信をとりやめました|Stream cancelled)"
-    timeout: 15000
-- tapOn: "OK"
+# Then it is over.
 - extendedWaitUntil:
     visible: { id: "control-delete" }
     timeout: 15000

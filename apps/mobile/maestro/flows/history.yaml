@@ -50,11 +50,6 @@ env:
 - extendedWaitUntil:
     notVisible: { id: "history-memo-save" }
     timeout: 15000
-- runFlow:
-    when:
-      visible: "OK"
-    commands:
-      - tapOn: "OK"
 
 # Deleting the day leaves only the memo.
 - runFlow:
@@ -65,11 +60,6 @@ env:
     timeout: 15000
 - takeScreenshot: 47-history-delete
 - tapOn: { id: "history-delete-confirm" }
-- runFlow:
-    when:
-      visible: "OK"
-    commands:
-      - tapOn: "OK"
 - extendedWaitUntil:
     notVisible: "あさのカフェ"
     timeout: 15000

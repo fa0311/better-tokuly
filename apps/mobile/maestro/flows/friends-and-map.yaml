@@ -33,7 +33,10 @@ env:
 - takeScreenshot: 06-friends
 - tapOn: { id: "friends-tab-requests" }
 - tapOn: { id: "${'accept-' + output.friend}" }
-- tapOn: "OK"
+# Accepted: the request leaves the list.
+- extendedWaitUntil:
+    notVisible: { id: "${'accept-' + output.friend}" }
+    timeout: 15000
 - runFlow: ../subflows/back.yaml
 
 # Friends now: the friend is on the map, with a card. (MapLibre's map view does not expose its
@@ -95,7 +98,10 @@ env:
 - inputText: ${output.stranger}
 - hideKeyboard
 - tapOn: { id: "add-friend-send" }
-- tapOn: "OK"
+# Sent: the field empties, so the button is off again.
+- extendedWaitUntil:
+    visible: { id: "add-friend-send", enabled: false }
+    timeout: 15000
 - runFlow: ../subflows/dismiss-sheet.yaml
 - tapOn: { id: "friends-tab-requests" }
 - assertVisible: { id: "${'person-' + output.stranger}" }
