@@ -226,12 +226,13 @@ async fn the_for_you_feed_shows_only_what_the_viewer_may_see_in_feeds() {
         found.sort();
         found
     };
-    assert_eq!(mine(ctx.for_you_all(Some(&vera), 10).await), ["public"]);
-    // Without an account the block does not apply, and nothing is "own".
+    // The viewer's own short is in their feed like anyone's.
+    assert_eq!(mine(ctx.for_you_all(Some(&vera), 10).await), ["own", "public"]);
+    // Without an account the block does not apply.
     assert_eq!(mine(ctx.for_you_all(None, 10).await), ["blocked", "own", "public"]);
     // A friend gets the friends-only short too.
     ctx.befriend(&vera, &alice).await;
-    assert_eq!(mine(ctx.for_you_all(Some(&vera), 10).await), ["friends", "public"]);
+    assert_eq!(mine(ctx.for_you_all(Some(&vera), 10).await), ["friends", "own", "public"]);
 
     // A short deleted while its batch is being read drops out of the pages
     // still to come.

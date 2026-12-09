@@ -382,8 +382,9 @@ impl Shorts {
     }
 
     /// Takes in a batch of stays reported by `viewer`. Stays on shorts the
-    /// viewer may not see, on drafts and on the viewer's own shorts are
-    /// ignored. Every other stay marks its short as seen; what else it
+    /// viewer may not see and on drafts are ignored. A stay on the viewer's
+    /// own short marks it as seen, so that their feed moves on, and counts
+    /// for nothing. Every other stay marks its short as seen; what else it
     /// counts for is decided by two markers per viewer and short (see the
     /// module documentation), and by who the viewer is: a visitor, or an
     /// account too new to carry weight, adds to the view count that is
@@ -395,13 +396,23 @@ impl Shorts {
             Some(user_id) => self.carries_weight(user_id).await?,
             None => false,
         };
+        let (own, reports): (Vec<Report>, Vec<Report>) = reports
+            .into_iter()
+            .filter(|report| report.short.is_published() && access::can_watch(viewer, &report.short.facts()))
+            .partition(|report| viewer.is(report.short.owner_id));
+        if let (Some(user_id), false) = (viewer.user_id, own.is_empty()) {
+            let now_ms = now().timestamp_millis();
+            let key = seen_key(user_id);
+            let mut writes = redis::pipe();
+            for report in &own {
+                writes.cmd("ZADD").arg(&key).arg(now_ms).arg(report.short.id.simple().to_string()).ignore();
+            }
+            writes.cmd("ZREMRANGEBYRANK").arg(&key).arg(0).arg(-(self.cfg.seen_cap + 1)).ignore();
+            writes.cmd("EXPIRE").arg(&key).arg(self.cfg.seen_ttl_days.max(1) * 86_400).ignore();
+            writes.query_async::<()>(&mut core.cache.conn()).await?;
+        }
         let stays: Vec<(Report, Stay)> = reports
             .into_iter()
-            .filter(|report| {
-                report.short.is_published()
-                    && !viewer.is(report.short.owner_id)
-                    && access::can_watch(viewer, &report.short.facts())
-            })
             .map(|report| {
                 let stay =
                     measure(report.short.duration_seconds, report.watched_ms, report.completions, self.cfg.min_view_ms);

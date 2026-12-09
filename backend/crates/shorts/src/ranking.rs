@@ -25,7 +25,7 @@
 //! ones, the newest from followed channels, the newest from friends'
 //! channels (friends-only shorts included) and the best scored ones
 //! carrying a hashtag of shorts the viewer liked or saved. Never among
-//! them: the viewer's own shorts, shorts they marked "not interested",
+//! them: shorts they marked "not interested",
 //! shorts of anyone in a block with them, and (unless the pool is
 //! exhausted) shorts they have seen.
 //!
@@ -260,7 +260,7 @@ pub struct Candidate {
 }
 
 /// One candidate query: shorts the viewer's feeds may carry (the viewer as
-/// `$1`–`$6`, see `tokuly_video::access`), without their own, the ones
+/// `$1`–`$6`, see `tokuly_video::access`), without the ones
 /// they marked "not interested" and the ones in `$7` (seen), narrowed by
 /// `$filter` and cut to `$8` in `$order`.
 macro_rules! candidate_query {
@@ -270,8 +270,7 @@ macro_rules! candidate_query {
             $filter,
             " AND ",
             access::in_feed!(),
-            " AND ($1::uuid IS NULL OR s.owner_id <> $1)
-              AND NOT (s.id = ANY($7))
+            " AND NOT (s.id = ANY($7))
               AND NOT EXISTS (SELECT 1 FROM short_hidden x WHERE x.user_id = $1 AND x.short_id = s.id)
               ORDER BY ",
             $order,

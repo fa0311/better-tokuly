@@ -185,7 +185,7 @@ impl Shorts {
             let mut rows: Vec<ShortRow> = shorts::find_many(core, &ids)
                 .await?
                 .into_iter()
-                .filter(|row| !viewer.is(row.owner_id) && access::feeds_carry(viewer, &row.facts()))
+                .filter(|row| access::feeds_carry(viewer, &row.facts()))
                 .collect();
             viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
             let rows = self.without_hidden(viewer, rows).await?;

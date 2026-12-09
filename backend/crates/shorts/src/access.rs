@@ -151,8 +151,7 @@ pub fn sees_listed(viewer: &Viewer, short: &ShortFacts) -> bool {
 }
 
 /// Whether the short may appear in the viewer's feeds ([`in_feed!`]). Their
-/// own shorts qualify by the same rule as anyone's; the feeds that leave
-/// them out say so themselves.
+/// own shorts qualify by the same rule as anyone's.
 pub fn feeds_carry(viewer: &Viewer, short: &ShortFacts) -> bool {
     short.reachable(viewer) && short.reaches(viewer, short.visibility == PUBLIC)
 }
