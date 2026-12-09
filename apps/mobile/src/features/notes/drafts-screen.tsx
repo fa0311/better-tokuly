@@ -1,11 +1,13 @@
 import { FlashList } from "@shopify/flash-list";
 import { type notes, toMillis } from "@tokuly/api";
 import { router } from "expo-router";
+import { Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { EmptyState, Spinner } from "#/components/page";
+import { SwipeableRow } from "#/components/swipeable-row";
 import { toast } from "#/components/toast";
 import { reasonText } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -25,7 +27,7 @@ const when = (ms: number) =>
 /**
  * The drafts kept on the server (they follow the account to every device)
  * and the notes scheduled for later: a tap goes on writing one, a long
- * press posts it now or deletes it.
+ * press posts it now or deletes it, a swipe to the left deletes it.
  */
 export function DraftsScreen() {
   const { t } = useTranslation("notes");
@@ -34,6 +36,10 @@ export function DraftsScreen() {
   const publish = usePublishDraft();
   const remove = useDeleteDraft();
   const [menuFor, setMenuFor] = useState<notes.Draft | null>(null);
+  const deleteDraft = (draft: notes.Draft) =>
+    void remove(draft).then((gone) => {
+      if (gone) toast.success(t("drafts.deleted"));
+    });
   const list = drafts.data?.pages.flatMap((page) => page.drafts) ?? [];
 
   if (drafts.isPending) return <Spinner />;
@@ -43,42 +49,54 @@ export function DraftsScreen() {
         data={list}
         keyExtractor={(draft) => draft.id}
         renderItem={({ item }) => (
-          <Pressable
-            testID={`draft-${item.id}`}
-            accessibilityRole="button"
-            onPress={() => router.push(composeHref({ draft: item.id }))}
-            onLongPress={() => setMenuFor(item)}
-            className="gap-1 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
+          <SwipeableRow
+            testID={`draft-swipe-${item.id}`}
+            right={{
+              key: "delete",
+              label: t("drafts.delete"),
+              tone: "danger",
+              icon: <Trash2 size={20} color="white" />,
+              onPress: () => deleteDraft(item),
+            }}
           >
-            <Text className="text-base text-ink" numberOfLines={3}>
-              {item.content?.text || t("drafts.noText")}
-            </Text>
-            <View className="flex-row flex-wrap gap-x-3">
-              {item.attachments.length > 0 && (
-                <Text className="text-xs text-ink-soft">
-                  {t("drafts.attachments", { count: item.attachments.length })}
-                </Text>
-              )}
-              {item.scheduledAt && (
-                <Text className="text-xs font-bold text-brand">
-                  {t("drafts.scheduledAt", { time: when(toMillis(item.scheduledAt)) })}
-                </Text>
-              )}
-              {item.failureReason && (
-                <Text className="text-xs font-bold text-danger">
-                  {t("drafts.failed", {
-                    reason:
-                      reasonText(item.failureReason, { namespace: "notes" }) ?? item.failureReason,
-                  })}
-                </Text>
-              )}
-              {item.updatedAt && (
-                <Text className="ml-auto text-xs text-ink-faint">
-                  {when(toMillis(item.updatedAt))}
-                </Text>
-              )}
-            </View>
-          </Pressable>
+            <Pressable
+              testID={`draft-${item.id}`}
+              accessibilityRole="button"
+              onPress={() => router.push(composeHref({ draft: item.id }))}
+              onLongPress={() => setMenuFor(item)}
+              className="gap-1 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
+            >
+              <Text className="text-base text-ink" numberOfLines={3}>
+                {item.content?.text || t("drafts.noText")}
+              </Text>
+              <View className="flex-row flex-wrap gap-x-3">
+                {item.attachments.length > 0 && (
+                  <Text className="text-xs text-ink-soft">
+                    {t("drafts.attachments", { count: item.attachments.length })}
+                  </Text>
+                )}
+                {item.scheduledAt && (
+                  <Text className="text-xs font-bold text-brand">
+                    {t("drafts.scheduledAt", { time: when(toMillis(item.scheduledAt)) })}
+                  </Text>
+                )}
+                {item.failureReason && (
+                  <Text className="text-xs font-bold text-danger">
+                    {t("drafts.failed", {
+                      reason:
+                        reasonText(item.failureReason, { namespace: "notes" }) ??
+                        item.failureReason,
+                    })}
+                  </Text>
+                )}
+                {item.updatedAt && (
+                  <Text className="ml-auto text-xs text-ink-faint">
+                    {when(toMillis(item.updatedAt))}
+                  </Text>
+                )}
+              </View>
+            </Pressable>
+          </SwipeableRow>
         )}
         onEndReached={() => {
           if (drafts.hasNextPage && !drafts.isFetchingNextPage) void drafts.fetchNextPage();
@@ -103,10 +121,7 @@ export function DraftsScreen() {
                   key: "delete",
                   label: t("drafts.delete"),
                   destructive: true,
-                  onPress: () =>
-                    void remove(menuFor).then((gone) => {
-                      if (gone) toast.success(t("drafts.deleted"));
-                    }),
+                  onPress: () => deleteDraft(menuFor),
                 },
               ]
             : []

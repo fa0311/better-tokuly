@@ -16,6 +16,7 @@ import {
   unreadQuery,
   updateInboxLists,
   withRead,
+  withRemoved,
 } from "@tokuly/core/notifications";
 import { api } from "#/lib/api";
 
@@ -54,6 +55,26 @@ export async function markRead(
     });
     storeUnread(queryClient, response.unread);
     reread = sweeping || updateInboxLists(queryClient, apply) || reread;
+  } catch (error) {
+    reread = true;
+    throw error;
+  } finally {
+    if (reread) rereadInbox(queryClient);
+  }
+}
+
+/**
+ * Deletes entries, as the web's row menu does: gone from every list at once; a refusal has the
+ * lists read again, which brings them back.
+ */
+export async function removeNotifications(queryClient: QueryClient, ids: string[]): Promise<void> {
+  const removed = new Set(ids);
+  const apply = (pages: InboxPages) => withRemoved(pages, removed);
+  let reread = updateInboxLists(queryClient, apply);
+  try {
+    const response = await inboxClient().deleteNotifications({ notificationIds: ids });
+    storeUnread(queryClient, response.unread);
+    reread = updateInboxLists(queryClient, apply) || reread;
   } catch (error) {
     reread = true;
     throw error;

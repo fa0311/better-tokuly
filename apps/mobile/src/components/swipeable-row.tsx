@@ -1,0 +1,93 @@
+import * as Haptics from "expo-haptics";
+import type { ReactNode } from "react";
+import { useRef } from "react";
+import { Text, View } from "react-native";
+import Swipeable, {
+  type SwipeableMethods,
+  SwipeDirection,
+} from "react-native-gesture-handler/ReanimatedSwipeable";
+import { type ColorName, useTheme } from "#/lib/theme";
+
+export interface SwipeAction {
+  key: string;
+  label: string;
+  icon?: ReactNode;
+  /** The colour behind it: `danger` for what removes, `brand` for the rest. */
+  tone?: "brand" | "danger" | "ink";
+  onPress(): void;
+}
+
+const FILL: Record<NonNullable<SwipeAction["tone"]>, ColorName> = {
+  brand: "brand",
+  danger: "danger",
+  ink: "ink-soft",
+};
+
+/** How far a row is swiped before letting go takes its action. */
+const THRESHOLD = 88;
+
+/**
+ * A row whose one frequent action is a swipe away (mark read, archive, delete), as the web's
+ * rows offer it in their menu: swiped far enough and let go, the action runs and the row comes
+ * back (a removed row then leaves its list). `left` is revealed by a swipe to the right, `right`
+ * by a swipe to the left. The same actions are the row's accessibility actions, and every
+ * screen keeps them in the row's menu too: a swipe is never the only way.
+ */
+export function SwipeableRow({
+  left,
+  right,
+  children,
+  testID,
+}: {
+  left?: SwipeAction;
+  right?: SwipeAction;
+  children: ReactNode;
+  testID?: string;
+}) {
+  const row = useRef<SwipeableMethods>(null);
+  const actions = [left, right].filter((action): action is SwipeAction => action !== undefined);
+  const run = (action: SwipeAction | undefined) => {
+    row.current?.close();
+    if (!action) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    action.onPress();
+  };
+  return (
+    <Swipeable
+      ref={row}
+      friction={1.5}
+      leftThreshold={THRESHOLD}
+      rightThreshold={THRESHOLD}
+      overshootLeft={false}
+      overshootRight={false}
+      renderLeftActions={left ? () => <Behind action={left} side="left" /> : undefined}
+      renderRightActions={right ? () => <Behind action={right} side="right" /> : undefined}
+      // The direction is the row's movement: moving right shows the left panel.
+      onSwipeableOpen={(direction) => run(direction === SwipeDirection.RIGHT ? left : right)}
+    >
+      <View
+        testID={testID}
+        accessibilityActions={actions.map((action) => ({ name: action.key, label: action.label }))}
+        onAccessibilityAction={(event) =>
+          run(actions.find((action) => action.key === event.nativeEvent.actionName))
+        }
+      >
+        {children}
+      </View>
+    </Swipeable>
+  );
+}
+
+/** What shows under the row as it moves: the action's colour, icon and name, on the side it comes from. */
+function Behind({ action, side }: { action: SwipeAction; side: "left" | "right" }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      className={`flex-1 flex-row items-center gap-2 px-6 ${side === "left" ? "justify-start" : "justify-end"}`}
+      style={{ backgroundColor: colors[FILL[action.tone ?? "brand"]] }}
+    >
+      {action.icon}
+      <Text className="font-black text-white">{action.label}</Text>
+    </View>
+  );
+}

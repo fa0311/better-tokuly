@@ -3,13 +3,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import { isMuted, type ListFilter } from "@tokuly/core/chat";
 import { router } from "expo-router";
-import { History } from "lucide-react-native";
+import { Archive, ArchiveRestore, History, Pin, PinOff } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
+import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { PostsBanner } from "#/features/media/posts-banner";
@@ -125,6 +126,32 @@ function ConversationList({ filter }: { filter: ListFilter }) {
       ]
     : [];
 
+  // The swipes: pin to the right, archive to the left, as the menu's own entries.
+  const pinAction = (conversation: chat.Conversation): SwipeAction => {
+    const pinned = conversation.viewer?.pinned ?? false;
+    return {
+      key: "pin",
+      label: pinned ? t("menu.unpin") : t("menu.pin"),
+      icon: pinned ? <PinOff size={20} color="white" /> : <Pin size={20} color="white" />,
+      onPress: () => void run(setPreferences(queryClient, conversation.id, { pinned: !pinned })),
+    };
+  };
+  const archiveAction = (conversation: chat.Conversation): SwipeAction => {
+    const archived = conversation.viewer?.archived ?? false;
+    return {
+      key: "archive",
+      label: archived ? t("menu.unarchive") : t("menu.archive"),
+      tone: "ink",
+      icon: archived ? (
+        <ArchiveRestore size={20} color="white" />
+      ) : (
+        <Archive size={20} color="white" />
+      ),
+      onPress: () =>
+        void run(setPreferences(queryClient, conversation.id, { archived: !archived })),
+    };
+  };
+
   if (list.isPending) return <Spinner />;
   return (
     <>
@@ -138,7 +165,14 @@ function ConversationList({ filter }: { filter: ListFilter }) {
         data={conversations}
         keyExtractor={(conversation) => conversation.id}
         renderItem={({ item }) => (
-          <ConversationRow conversation={item} myId={myId} onLongPress={() => setMenuFor(item)} />
+          <SwipeableRow
+            testID={`chat-swipe-${item.id}`}
+            // A request is answered in its conversation, not pinned or filed away.
+            left={filter === "requests" ? undefined : pinAction(item)}
+            right={filter === "requests" ? undefined : archiveAction(item)}
+          >
+            <ConversationRow conversation={item} myId={myId} onLongPress={() => setMenuFor(item)} />
+          </SwipeableRow>
         )}
         onEndReached={() => {
           if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
