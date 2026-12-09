@@ -21,7 +21,7 @@ import { SCREENS } from "#/seams/screens";
  * here wears the account's colours (`AccountTheme`). A screen presented as a modal draws
  * its own sheets (`ModalSheetHost`).
  */
-export const unstable_settings = { initialRouteName: "(tabs)" };
+export const unstable_settings = { anchor: "(tabs)" };
 
 /** Someone signed out who opened a link in here signs in first; the link waits for them. */
 export default function AppLayout() {

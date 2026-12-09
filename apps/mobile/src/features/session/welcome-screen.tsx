@@ -25,7 +25,7 @@ export function WelcomeScreen() {
         <LogoMark size={88} />
         <Text className="text-5xl font-black tracking-tight text-ink">{tc("appName")}</Text>
         <Text className="text-2xl font-black text-brand">{t("landing.headline")}</Text>
-        <Text className="text-base text-ink-soft">{tc("tagline")}</Text>
+        <Text className="text-base text-ink-soft">{t("landing.lead")}</Text>
       </View>
       <View className="gap-4 px-6 pb-8">
         {parked.length > 0 && (
