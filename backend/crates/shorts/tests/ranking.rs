@@ -209,6 +209,7 @@ async fn the_for_you_feed_ranks_a_known_set_of_shorts() {
     assert_eq!(
         reasons(&personal),
         [
+            ("own", FEED_REASON_TRENDING),
             ("viral", FEED_REASON_TRENDING),
             ("good", FEED_REASON_TRENDING),
             ("prank2", FEED_REASON_TRENDING),
@@ -221,7 +222,7 @@ async fn the_for_you_feed_ranks_a_known_set_of_shorts() {
             ("tag", FEED_REASON_HASHTAG),
             ("new", FEED_REASON_NEW),
         ],
-        "no blocked creator, none of her own, friends-only from her friend"
+        "no blocked creator, her own like anyone's, friends-only from her friend"
     );
     let by_name = |items: &[FeedItem], name: &str| {
         items.iter().find(|item| item_short(item).caption.starts_with(name)).cloned().unwrap()
@@ -240,24 +241,24 @@ async fn the_for_you_feed_ranks_a_known_set_of_shorts() {
     // ── 4. Paging is stable while shorts arrive ──
     ctx.forget_served(&vera).await;
     let first = ctx.for_you(Some(&vera), 3, "").await;
-    assert_eq!(names(&first.items), ["viral", "good", "prank2"]);
+    assert_eq!(names(&first.items), ["own", "viral", "good"]);
     let cursor = first.page.as_option().unwrap().next_cursor.clone();
     assert!(first.page.as_option().unwrap().has_more);
     let late = ctx.short(&new_user, &new_channel, "late 途中で投稿された大人気動画").await;
     engagement(&ctx, &late.id, 0, 80_000, 0, 0).await;
     ctx.shorts.run_ranking().await.unwrap();
     let second = ctx.for_you(Some(&vera), 3, &cursor).await;
-    assert_eq!(names(&second.items), ["boring", "good2", "liked"], "the batch being read does not move");
-    assert_eq!(names(&ctx.for_you(Some(&vera), 3, &cursor).await.items), ["boring", "good2", "liked"]);
+    assert_eq!(names(&second.items), ["prank2", "boring", "good2"], "the batch being read does not move");
+    assert_eq!(names(&ctx.for_you(Some(&vera), 3, &cursor).await.items), ["prank2", "boring", "good2"]);
     // A new batch has the new short, and none of the six the feed already
     // put in front of her, though she has not reported watching any of them
     // (clients prefetch, and report late).
     let fresh_batch = ctx.for_you(Some(&vera), 2, "").await;
-    assert_eq!(names(&fresh_batch.items), ["late", "friend"]);
+    assert_eq!(names(&fresh_batch.items), ["late", "liked"]);
     // The cursor of the batch that was replaced reads on in the new one,
     // after what was served: nothing twice, nothing skipped.
     let carried_on = ctx.for_you(Some(&vera), 3, &cursor).await;
-    assert_eq!(names(&carried_on.items), ["followed", "old", "tag"]);
+    assert_eq!(names(&carried_on.items), ["friend", "followed", "old"]);
     // One batch per viewer in Valkey, however often she asks for a new one.
     let stored: Vec<String> = redis::cmd("KEYS")
         .arg(format!("shorts:foryou:{}*", vera.id.simple()))
@@ -273,7 +274,7 @@ async fn the_for_you_feed_ranks_a_known_set_of_shorts() {
     let after = feed(&ctx, Some(&vera)).await;
     assert_eq!(
         names(&after),
-        ["late", "viral", "prank2", "boring", "liked", "good2", "friend", "followed", "old", "tag", "new"],
+        ["late", "own", "viral", "prank2", "boring", "liked", "good2", "friend", "followed", "old", "tag", "new"],
         "`good` is gone; its channel's `good2` and its hashtag's `prank2` fell"
     );
     assert!(viewer_state(&ctx.get(Some(&vera), &good.id).await.unwrap()).not_interested, "it still opens by link");
@@ -285,7 +286,7 @@ async fn the_for_you_feed_ranks_a_known_set_of_shorts() {
     // Taking it back restores the feed.
     let undo = UndoNotInterestedRequest { short_id: good.id.clone(), ..Default::default() };
     let _: UndoNotInterestedResponse = ctx.call(FEEDS, "UndoNotInterested", Some(&vera), &undo).await.unwrap();
-    assert_eq!(names(&feed(&ctx, Some(&vera)).await)[..6], ["late", "viral", "good", "prank2", "boring", "good2"]);
+    assert_eq!(names(&feed(&ctx, Some(&vera)).await)[..6], ["late", "own", "viral", "good", "prank2", "boring"]);
 
     // ── 6. Seen shorts do not come back ──
     let _lock = playback_lock().await;
@@ -298,7 +299,7 @@ async fn the_for_you_feed_ranks_a_known_set_of_shorts() {
     let recorded = ctx.report(Some(&vera), seen).await;
     assert_eq!((recorded.accepted, recorded.views_counted), (3, 2));
     let unseen = feed(&ctx, Some(&vera)).await;
-    assert_eq!(names(&unseen), ["prank2", "good2", "boring", "liked", "friend", "followed", "old", "tag", "new"]);
+    assert_eq!(names(&unseen), ["own", "prank2", "good2", "boring", "liked", "friend", "followed", "old", "tag", "new"]);
     assert!(unseen.iter().all(|item| !item.repeat && !viewer_state(item_short(item)).seen));
     assert!(viewer_state(&ctx.get(Some(&vera), &viral.id).await.unwrap()).seen);
     assert!(names(&feed(&ctx, Some(&newbie)).await).contains(&"viral"), "what vera saw is still new to others");
@@ -310,8 +311,8 @@ async fn the_for_you_feed_ranks_a_known_set_of_shorts() {
         .collect();
     ctx.report(Some(&vera), rest).await;
     let again = feed(&ctx, Some(&vera)).await;
-    assert_eq!(names(&again)[..3], ["late", "viral", "good"]);
-    assert_eq!(again.len(), 12);
+    assert_eq!(names(&again)[..3], ["late", "own", "viral"]);
+    assert_eq!(again.len(), 13);
     assert!(again.iter().all(|item| item.repeat && viewer_state(item_short(item)).seen));
     let page_info = ctx.for_you(Some(&vera), 30, "").await.page.as_option().cloned().unwrap();
     assert!(

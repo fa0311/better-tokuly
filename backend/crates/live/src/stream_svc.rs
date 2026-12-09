@@ -471,7 +471,7 @@ impl LiveStreamService for Live {
             // channel.
             let mut candidates: Vec<StreamRow> = viewer
                 .query_as(sqlx::AssertSqlSafe(format!(
-                    "SELECT {} FROM live_streams s WHERE {ON_AIR_OR_SCHEDULED} AND s.owner_id <> $1 AND {} ORDER BY {ON_AIR_FIRST} LIMIT $7",
+                    "SELECT {} FROM live_streams s WHERE {ON_AIR_OR_SCHEDULED} AND {} ORDER BY {ON_AIR_FIRST} LIMIT $7",
                     stream_columns!(),
                     in_feed!(),
                 )))

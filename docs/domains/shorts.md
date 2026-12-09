@@ -46,7 +46,8 @@ Vertical videos on the channels of [video](video.md).
   short's age. A short nobody has seen scores lowest, not zero.
 - **Signals count once** per account and short in a period (a view and a watch
   sample per viewer and a few hours; a like, comment, save and share per
-  account and week). The owner's own actions never count, and a claimed
+  account and week). The owner's own actions never count (watching their own short only
+  marks it seen in their feed), and a claimed
   signal is given back if its write fails.
 - **Only accounts that have been around carry weight.** Visitors (counted
   per IPv4 address or IPv6 /64) and young accounts add to the shown view count
@@ -54,7 +55,7 @@ Vertical videos on the channels of [video](video.md).
 - **Candidates** for a viewer: newest public, best scored, newest from
   followed channels, newest from friends' channels (friends-only included) and
   best scored with a hashtag of shorts the viewer liked or saved recently.
-  Never their own, "not interested" ones, those of anyone in a block with
+  Never "not interested" ones, those of anyone in a block with
   them, suspended authors or seen shorts (unless nothing else is left: then
   items are ranked again and flagged `repeat`).
 - **Personal rank** boosts friends' and followed channels and liked hashtags
