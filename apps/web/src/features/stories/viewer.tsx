@@ -1,4 +1,3 @@
-import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, type notes, toMillis } from "@tokuly/api";
 import { reelStart, type StorySegment, storySegments } from "@tokuly/core/stories";
@@ -29,6 +28,7 @@ import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiPicker, ReportDialog, useBurst } from "#/features/engagement";
 import { imageUrl, isVideo, useVideoSource } from "#/features/notes";
@@ -63,7 +63,13 @@ function motionOff(): boolean {
   );
 }
 
-type Sheet = "viewers" | "delete" | "report" | "highlight" | "editHighlight" | "deleteHighlight";
+type OpenSheet =
+  | "viewers"
+  | "delete"
+  | "report"
+  | "highlight"
+  | "editHighlight"
+  | "deleteHighlight";
 
 /**
  * Stories full screen: a tap on the right goes on, a tap on the left goes
@@ -87,7 +93,7 @@ export function StoryViewer({
     segment: startOf(reels[startReel]!, startStoryId),
   }));
   const [holding, setHolding] = useState(false);
-  const [sheet, setSheet] = useState<Sheet>();
+  const [sheet, setSheet] = useState<OpenSheet>();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -369,265 +375,262 @@ export function StoryViewer({
       ];
 
   return (
-    <BaseDialog.Root open onOpenChange={(open) => !open && close()}>
-      <BaseDialog.Portal>
-        <BaseDialog.Popup
-          aria-label={t("viewer.label", { name: reel.user?.displayName ?? "" })}
-          data-testid="story-viewer"
-          data-paused={holding}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black text-white outline-none transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 sm:bg-black/90"
-          ref={popup}
-          initialFocus={popup}
+    // Back and Escape close it, and so does dragging it down: the stage by its own handler, the
+    // rest as a sheet.
+    <Sheet
+      open
+      onOpenChange={(open) => !open && close()}
+      fullScreen
+      title={t("viewer.label", { name: reel.user?.displayName ?? "" })}
+      data-testid="story-viewer"
+      data-paused={String(holding)}
+      className="flex-row items-center justify-center sm:bg-black/90"
+      popupRef={popup}
+      initialFocus={popup}
+    >
+      <button
+        type="button"
+        aria-label={t("viewer.previous")}
+        onClick={previous}
+        className="mr-3 hidden size-11 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25 sm:grid"
+      >
+        <ChevronLeft className="size-6" />
+      </button>
+
+      <div className="relative flex size-full flex-col overflow-hidden bg-black sm:aspect-[9/16] sm:h-[min(92dvh,56rem)] sm:w-auto sm:shrink-0 sm:rounded-[1.75rem] sm:border-2 sm:border-white/25">
+        {/* The picture or video, and the surface that takes taps, holds and swipes. */}
+        <div
+          className="absolute inset-0 touch-none select-none"
+          // Its own gestures (a swipe down closes too): the sheet does not drag from here.
+          data-base-ui-swipe-ignore=""
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          data-testid="story-stage"
         >
-          <BaseDialog.Title className="sr-only">
-            {t("viewer.label", { name: reel.user?.displayName ?? "" })}
-          </BaseDialog.Title>
-          <button
-            type="button"
-            aria-label={t("viewer.previous")}
-            onClick={previous}
-            className="mr-3 hidden size-11 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25 sm:grid"
+          <SegmentMedia
+            key={segment.key}
+            segment={segment}
+            video={video}
+            muted={muted}
+            onReady={() => setReady(true)}
+          />
+          {!ready && (
+            <span className="absolute inset-0 grid place-items-center">
+              <Spinner className="size-8 text-white/80" />
+            </span>
+          )}
+          {holding && (
+            <span className="absolute inset-0 grid place-items-center bg-black/20">
+              <span className="grid size-14 place-items-center rounded-full bg-black/55">
+                <Pause className="size-6 fill-current" />
+              </span>
+            </span>
+          )}
+        </div>
+
+        <div
+          className={cn(
+            "pointer-events-none relative z-10 bg-gradient-to-b from-black/65 to-transparent px-3 pt-safe pb-8 transition-opacity",
+            holding && "opacity-0",
+          )}
+        >
+          <div
+            className="flex gap-1"
+            role="progressbar"
+            aria-valuemin={1}
+            aria-valuemax={segments.length}
+            aria-valuenow={position.segment + 1}
           >
-            <ChevronLeft className="size-6" />
-          </button>
-
-          <div className="relative flex size-full flex-col overflow-hidden bg-black sm:aspect-[9/16] sm:h-[min(92dvh,56rem)] sm:w-auto sm:shrink-0 sm:rounded-[1.75rem] sm:border-2 sm:border-white/25">
-            {/* The picture or video, and the surface that takes taps, holds and swipes. */}
-            <div
-              className="absolute inset-0 touch-none select-none"
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerCancel}
-              data-testid="story-stage"
-            >
-              <SegmentMedia
-                key={segment.key}
-                segment={segment}
-                video={video}
-                muted={muted}
-                onReady={() => setReady(true)}
-              />
-              {!ready && (
-                <span className="absolute inset-0 grid place-items-center">
-                  <Spinner className="size-8 text-white/80" />
-                </span>
-              )}
-              {holding && (
-                <span className="absolute inset-0 grid place-items-center bg-black/20">
-                  <span className="grid size-14 place-items-center rounded-full bg-black/55">
-                    <Pause className="size-6 fill-current" />
-                  </span>
-                </span>
-              )}
-            </div>
-
-            <div
-              className={cn(
-                "pointer-events-none relative z-10 bg-gradient-to-b from-black/65 to-transparent px-3 pt-safe pb-8 transition-opacity",
-                holding && "opacity-0",
-              )}
-            >
-              <div
-                className="flex gap-1"
-                role="progressbar"
-                aria-valuemin={1}
-                aria-valuemax={segments.length}
-                aria-valuenow={position.segment + 1}
-              >
-                {segments.map((item, index) => (
-                  <span
-                    key={item.key}
-                    className="h-1 flex-1 overflow-hidden rounded-full bg-white/35"
-                  >
-                    <span
-                      ref={index === position.segment ? bar : undefined}
-                      className="block h-full origin-left bg-white"
-                      style={{ transform: `scaleX(${index < position.segment ? 1 : 0})` }}
-                    />
-                  </span>
-                ))}
-              </div>
-              <div className="pointer-events-auto mt-2.5 flex items-center gap-2.5">
-                {reel.user && (
-                  <UserLink
-                    user={reel.user}
-                    onClick={close}
-                    className="flex min-w-0 flex-1 items-center gap-2.5"
-                  >
-                    <Avatar user={reel.user} size="sm" />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-black">
-                        {reel.highlight ? (
-                          reel.highlight.title
-                        ) : (
-                          <UserName user={reel.user} link={false} />
-                        )}
-                      </span>
-                      <span className="block truncate text-xs text-white/75">
-                        {reel.highlight ? (
-                          <UserName user={reel.user} link={false} />
-                        ) : (
-                          `@${reel.user.handle}`
-                        )}{" "}
-                        · {compactAge(toMillis(story.createdAt))}
-                      </span>
-                    </span>
-                  </UserLink>
-                )}
-                {segmentIsVideo && (
-                  <button
-                    type="button"
-                    aria-label={muted ? t("viewer.unmute") : t("viewer.mute")}
-                    onClick={() => setMuted(!muted)}
-                    className="grid size-9 place-items-center rounded-full hover:bg-white/15"
-                  >
-                    {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
-                  </button>
-                )}
-                <Menu
-                  trigger={
-                    <button
-                      type="button"
-                      aria-label={t("viewer.menu")}
-                      className="grid size-9 place-items-center rounded-full hover:bg-white/15"
-                    >
-                      <Ellipsis className="size-5" />
-                    </button>
-                  }
-                  actions={actions}
+            {segments.map((item, index) => (
+              <span key={item.key} className="h-1 flex-1 overflow-hidden rounded-full bg-white/35">
+                <span
+                  ref={index === position.segment ? bar : undefined}
+                  className="block h-full origin-left bg-white"
+                  style={{ transform: `scaleX(${index < position.segment ? 1 : 0})` }}
                 />
-                <BaseDialog.Close
-                  aria-label={t("viewer.close")}
+              </span>
+            ))}
+          </div>
+          <div className="pointer-events-auto mt-2.5 flex items-center gap-2.5">
+            {reel.user && (
+              <UserLink
+                user={reel.user}
+                onClick={close}
+                className="flex min-w-0 flex-1 items-center gap-2.5"
+              >
+                <Avatar user={reel.user} size="sm" />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-black">
+                    {reel.highlight ? (
+                      reel.highlight.title
+                    ) : (
+                      <UserName user={reel.user} link={false} />
+                    )}
+                  </span>
+                  <span className="block truncate text-xs text-white/75">
+                    {reel.highlight ? (
+                      <UserName user={reel.user} link={false} />
+                    ) : (
+                      `@${reel.user.handle}`
+                    )}{" "}
+                    · {compactAge(toMillis(story.createdAt))}
+                  </span>
+                </span>
+              </UserLink>
+            )}
+            {segmentIsVideo && (
+              <button
+                type="button"
+                aria-label={muted ? t("viewer.unmute") : t("viewer.mute")}
+                onClick={() => setMuted(!muted)}
+                className="grid size-9 place-items-center rounded-full hover:bg-white/15"
+              >
+                {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
+              </button>
+            )}
+            <Menu
+              trigger={
+                <button
+                  type="button"
+                  aria-label={t("viewer.menu")}
                   className="grid size-9 place-items-center rounded-full hover:bg-white/15"
                 >
-                  <X className="size-5" />
-                </BaseDialog.Close>
-              </div>
-            </div>
-
-            <div className="flex-1" />
-
-            <div
-              className={cn(
-                "pointer-events-none relative z-10 bg-gradient-to-t from-black/75 to-transparent px-4 pt-10 pb-safe transition-opacity",
-                holding && "opacity-0",
-              )}
-            >
-              {story.title && (
-                <p className="text-lg font-black leading-snug break-words">{story.title}</p>
-              )}
-              {segment.item.caption && (
-                <p className="mt-1 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-white/90">
-                  {segment.item.caption}
-                </p>
-              )}
-              <div className="pointer-events-auto mt-3 mb-1">
-                {mine ? (
-                  <OwnerBar story={story} onOpen={() => setSheet("viewers")} />
-                ) : (
-                  // biome-ignore lint/a11y/useSemanticElements: a row of emoji buttons, not a form group.
-                  <div
-                    className="relative flex items-center justify-between gap-1"
-                    role="group"
-                    aria-label={t("viewer.react")}
-                  >
-                    {QUICK_REACTIONS.map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        aria-label={emoji}
-                        aria-pressed={myReaction === emoji}
-                        onClick={() => void react(emoji)}
-                        className={cn(
-                          "grid size-11 place-items-center rounded-full text-2xl transition-transform active:scale-125",
-                          myReaction === emoji
-                            ? "bg-white/30 ring-2 ring-white"
-                            : "bg-white/10 hover:bg-white/20",
-                        )}
-                      >
-                        <span aria-hidden>{emoji}</span>
-                      </button>
-                    ))}
-                    <EmojiPickerButton
-                      current={
-                        myReaction && !QUICK_REACTIONS.includes(myReaction) ? myReaction : undefined
-                      }
-                      onOpenChange={setPickerOpen}
-                      onPick={(emoji) => void react(emoji)}
-                      label={t("viewer.moreReactions")}
-                    />
-                    <span className="pointer-events-none absolute top-0 left-1/2 text-2xl">
-                      {burst}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            aria-label={t("viewer.next")}
-            onClick={next}
-            className="ml-3 hidden size-11 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25 sm:grid"
-          >
-            <ChevronRight className="size-6" />
-          </button>
-
-          {sheet === "viewers" && (
-            <ViewersDialog storyId={story.id} onClose={() => setSheet(undefined)} />
-          )}
-          {sheet === "highlight" && (
-            <HighlightPicker storyId={story.id} onClose={() => setSheet(undefined)} />
-          )}
-          {sheet === "editHighlight" && reel.highlight && (
-            <HighlightEditor
-              highlight={reel.highlight}
-              onClose={() => setSheet(undefined)}
-              onSaved={close}
-            />
-          )}
-          <ConfirmDialog
-            open={sheet === "deleteHighlight"}
-            onOpenChange={(open) => !open && setSheet(undefined)}
-            title={t("highlights.deleteTitle", { title: reel.highlight?.title ?? "" })}
-            description={t("highlights.deleteBody")}
-            confirmLabel={t("highlights.delete")}
-            danger
-            onConfirm={async () => {
-              if (reel.highlight && (await deleteHighlight(reel.highlight))) close();
-              else setSheet(undefined);
-            }}
-          />
-          <ConfirmDialog
-            open={sheet === "delete"}
-            onOpenChange={(open) => !open && setSheet(undefined)}
-            title={t("viewer.deleteTitle")}
-            description={t("viewer.deleteBody")}
-            confirmLabel={t("viewer.delete")}
-            danger
-            onConfirm={async () => {
-              try {
-                await storyClient().deleteStory({ storyId: story.id });
-                removeStory(queryClient, story.id);
-                setRemoved(new Set(removed).add(story.id));
-                toast(t("viewer.deleted"));
-              } catch (error) {
-                toast.error(errorMessage(error, { namespace: "stories" }));
+                  <Ellipsis className="size-5" />
+                </button>
               }
-              setSheet(undefined);
-            }}
-          />
-          <ReportDialog
-            subject={{ type: common.SubjectType.STORY, id: story.id }}
-            open={sheet === "report"}
-            onOpenChange={(open) => !open && setSheet(undefined)}
-            label={t("viewer.reportLabel", { handle: reel.user?.handle ?? "" })}
-          />
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+              actions={actions}
+            />
+            <SheetClose
+              aria-label={t("viewer.close")}
+              className="grid size-9 place-items-center rounded-full hover:bg-white/15"
+            >
+              <X className="size-5" />
+            </SheetClose>
+          </div>
+        </div>
+
+        <div className="flex-1" />
+
+        <div
+          className={cn(
+            "pointer-events-none relative z-10 bg-gradient-to-t from-black/75 to-transparent px-4 pt-10 pb-safe transition-opacity",
+            holding && "opacity-0",
+          )}
+        >
+          {story.title && (
+            <p className="text-lg font-black leading-snug break-words">{story.title}</p>
+          )}
+          {segment.item.caption && (
+            <p className="mt-1 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-white/90">
+              {segment.item.caption}
+            </p>
+          )}
+          <div className="pointer-events-auto mt-3 mb-1">
+            {mine ? (
+              <OwnerBar story={story} onOpen={() => setSheet("viewers")} />
+            ) : (
+              // biome-ignore lint/a11y/useSemanticElements: a row of emoji buttons, not a form group.
+              <div
+                className="relative flex items-center justify-between gap-1"
+                role="group"
+                aria-label={t("viewer.react")}
+              >
+                {QUICK_REACTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={emoji}
+                    aria-pressed={myReaction === emoji}
+                    onClick={() => void react(emoji)}
+                    className={cn(
+                      "grid size-11 place-items-center rounded-full text-2xl transition-transform active:scale-125",
+                      myReaction === emoji
+                        ? "bg-white/30 ring-2 ring-white"
+                        : "bg-white/10 hover:bg-white/20",
+                    )}
+                  >
+                    <span aria-hidden>{emoji}</span>
+                  </button>
+                ))}
+                <EmojiPickerButton
+                  current={
+                    myReaction && !QUICK_REACTIONS.includes(myReaction) ? myReaction : undefined
+                  }
+                  onOpenChange={setPickerOpen}
+                  onPick={(emoji) => void react(emoji)}
+                  label={t("viewer.moreReactions")}
+                />
+                <span className="pointer-events-none absolute top-0 left-1/2 text-2xl">
+                  {burst}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        aria-label={t("viewer.next")}
+        onClick={next}
+        className="ml-3 hidden size-11 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25 sm:grid"
+      >
+        <ChevronRight className="size-6" />
+      </button>
+
+      {sheet === "viewers" && (
+        <ViewersDialog storyId={story.id} onClose={() => setSheet(undefined)} />
+      )}
+      {sheet === "highlight" && (
+        <HighlightPicker storyId={story.id} onClose={() => setSheet(undefined)} />
+      )}
+      {sheet === "editHighlight" && reel.highlight && (
+        <HighlightEditor
+          highlight={reel.highlight}
+          onClose={() => setSheet(undefined)}
+          onSaved={close}
+        />
+      )}
+      <ConfirmDialog
+        open={sheet === "deleteHighlight"}
+        onOpenChange={(open) => !open && setSheet(undefined)}
+        title={t("highlights.deleteTitle", { title: reel.highlight?.title ?? "" })}
+        description={t("highlights.deleteBody")}
+        confirmLabel={t("highlights.delete")}
+        danger
+        onConfirm={async () => {
+          if (reel.highlight && (await deleteHighlight(reel.highlight))) close();
+          else setSheet(undefined);
+        }}
+      />
+      <ConfirmDialog
+        open={sheet === "delete"}
+        onOpenChange={(open) => !open && setSheet(undefined)}
+        title={t("viewer.deleteTitle")}
+        description={t("viewer.deleteBody")}
+        confirmLabel={t("viewer.delete")}
+        danger
+        onConfirm={async () => {
+          try {
+            await storyClient().deleteStory({ storyId: story.id });
+            removeStory(queryClient, story.id);
+            setRemoved(new Set(removed).add(story.id));
+            toast(t("viewer.deleted"));
+          } catch (error) {
+            toast.error(errorMessage(error, { namespace: "stories" }));
+          }
+          setSheet(undefined);
+        }}
+      />
+      <ReportDialog
+        subject={{ type: common.SubjectType.STORY, id: story.id }}
+        open={sheet === "report"}
+        onOpenChange={(open) => !open && setSheet(undefined)}
+        label={t("viewer.reportLabel", { handle: reel.user?.handle ?? "" })}
+      />
+    </Sheet>
   );
 }
 

@@ -71,7 +71,9 @@ full screen, for viewers), `Menu`, `ContextActions` and `SelectField`; the excep
 prop. Sheets over the map are `MapSheet` (`features/map`): a `Sheet` that leaves the map usable on phones, where
 a tap on the map itself is the tap outside.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls.
-`e2e/overlays.spec.ts` checks each way of closing.
+`e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
+fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none`) and on `role="dialog"` outside
+`components/ui`. The ringing call is a banner its buttons answer, not an overlay.
 
 In the app they are the primitives of `apps/mobile/src/components`: `Sheet` (the platform's own bottom
 sheet, which closes by drag, back and a tap outside), `ActionSheet` for a list of choices, and

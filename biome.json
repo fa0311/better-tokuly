@@ -79,6 +79,10 @@
       "plugins": ["./apps/web/lint/no-bare-import.grit"]
     },
     {
+      "includes": ["apps/web/src/**", "!apps/web/src/components/ui/**"],
+      "plugins": ["./apps/web/lint/no-hand-rolled-overlay.grit"]
+    },
+    {
       "includes": [
         "apps/mobile/src/features/**",
         "!apps/mobile/src/features/**/__tests__/**",

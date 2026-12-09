@@ -1,0 +1,20 @@
+// An overlay of its own misses what the shared ones do: closing by a tap outside, Escape, back
+// without leaving the page, and dragging the sheet down (`docs/develop/ui.md`, "Sheets, dialogs
+// and menus"). Overlays come from `components/ui` (Dialog, Modal, Popover, Sheet, Menu); a
+// full-screen layer that only decorates (`pointer-events-none`) is not an overlay.
+language js
+
+or {
+  `$string` where {
+    $string <: or {
+      string(),
+      JsxString()
+    },
+    $string <: r".*\bfixed inset-0\b.*",
+    not $string <: r".*\bpointer-events-none\b.*",
+    register_diagnostic(span=$string, message="A full-screen layer of its own is an overlay that does not close by back, outside tap or drag. Use `Dialog`, `Modal`, `Popover` or `Sheet` from `#/components/ui` (a `Sheet` with `fullScreen` for a viewer); a layer that only decorates is `pointer-events-none`.", severity="error")
+  },
+  `role="dialog"` as $role where {
+    register_diagnostic(span=$role, message="A dialog of its own does not close by back, outside tap or drag. Use `Dialog`, `Modal`, `Popover` or `Sheet` from `#/components/ui`.", severity="error")
+  }
+}
