@@ -299,7 +299,10 @@ async fn the_for_you_feed_ranks_a_known_set_of_shorts() {
     let recorded = ctx.report(Some(&vera), seen).await;
     assert_eq!((recorded.accepted, recorded.views_counted), (3, 2));
     let unseen = feed(&ctx, Some(&vera)).await;
-    assert_eq!(names(&unseen), ["own", "prank2", "good2", "boring", "liked", "friend", "followed", "old", "tag", "new"]);
+    assert_eq!(
+        names(&unseen),
+        ["own", "prank2", "good2", "boring", "liked", "friend", "followed", "old", "tag", "new"]
+    );
     assert!(unseen.iter().all(|item| !item.repeat && !viewer_state(item_short(item)).seen));
     assert!(viewer_state(&ctx.get(Some(&vera), &viral.id).await.unwrap()).seen);
     assert!(names(&feed(&ctx, Some(&newbie)).await).contains(&"viral"), "what vera saw is still new to others");
