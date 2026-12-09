@@ -45,7 +45,8 @@ function SignOutCard() {
 
   return (
     <Group title={t("data.signOut.title")} lead={t("data.signOut.lead")}>
-      <div className="flex flex-wrap gap-2">
+      {/* One under the other, each free to wrap: the longer one is wider than a phone. */}
+      <div className="flex flex-col items-start gap-2">
         <Button
           size="sm"
           variant="secondary"
@@ -63,6 +64,7 @@ function SignOutCard() {
           loading={busy === "browser"}
           disabled={busy !== null}
           onClick={signOutBrowser}
+          className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
         >
           {t("data.signOut.browser")}
         </Button>
