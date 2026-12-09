@@ -51,6 +51,28 @@ build_gate() { # command...
   exec 8>&-
   return $status
 }
+# One extra development server of a kind (`web-here`'s Vite, `metro-here`'s Metro) besides the
+# shared one: each is 1.5 GB or more, and five agents each running their own filled the container's
+# memory. The next one waits for the one running (who holds it: run/<kind>-here.holder); the shared
+# server is never counted. Stopping the first (`*-here-stop`) lets the waiting one start.
+extra_server_gate() { # kind (web | metro), name: waits, then holds the lock while the caller starts it
+  local kind=$1 name=$2 f pid other said=
+  exec 7>"$RUN/$kind-here.lock"
+  flock 7
+  while :; do
+    other=
+    for f in "$RUN/$kind"-*.pid; do
+      [ -f "$f" ] || continue
+      n=${f##*/"$kind"-}; n=${n%.pid}
+      case "$n" in "$name" | build | *.*) continue ;; esac
+      pid=$(cat "$f" 2>/dev/null) || continue
+      kill -0 "$pid" 2>/dev/null && ps -o args= -p "$pid" | grep -qE 'vite dev|expo start' && other=$n
+    done
+    [ -z "$other" ] && break
+    [ -n "$said" ] || echo "$kind-here: ${other}'s server is the one extra $kind server allowed; waiting for it to stop ($kind-here-stop $other)" >&2
+    said=1; sleep 10
+  done
+}
 # The tokuly.toml a Compose deployment starts with, so the browser tests meet the same settings.
 first_config() { "$REPO/tools/init-env.sh" --config "$RUN/tokuly-$1.toml"; export TOKULY_CONFIG="$RUN/tokuly-$1.toml"; }
 # A binary built before the checkout's last backend or proto commit tests an API the checkout no longer has.
@@ -136,6 +158,18 @@ case "${1:-}" in
     # Expo rewrites the tracked tsconfig.json when it starts; the checkout stays clean.
     for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/metro.log" 2>/dev/null && break; sleep 1; done
     git -C "$REPO" checkout -q -- apps/mobile/tsconfig.json || true ;;
+  metro-here)
+    # Metro for this worktree's JavaScript besides the shared one: one extra at a time (the next waits).
+    #   dev.sh metro-here <name> <port>      stop: metro-here-stop <name>
+    name=${2:?name}; port=${3:?port}
+    stop_one "metro-$name"
+    extra_server_gate metro "$name"
+    cd "$(git rev-parse --show-toplevel)/apps/mobile"; node scripts/seams.js >/dev/null
+    EXPO_PUBLIC_TOKULY_URL=http://localhost:53000 EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
+      setsid nohup pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/metro-$name.log" 2>&1 & record_pid "metro-$name"
+    for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/metro-$name.log" 2>/dev/null && break; sleep 1; done
+    git checkout -q -- tsconfig.json || true ;;
+  metro-here-stop) stop_one "metro-${2:?name}" ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event
     # streams, analytics database and search indexes, so it can run next to the shared API.
@@ -169,10 +203,11 @@ case "${1:-}" in
     # logs: $TOKULY_DEV_HOME/logs/web-<name>.log
     name=${2:?name}; port=${3:?port}; api=${4:-58081}
     stop_one "web-$name"
+    extra_server_gate web "$name"
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
     TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
       TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
-      setsid nohup pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 >"$LOGS/web-$name.log" 2>&1 & record_pid "web-$name" ;;
+      setsid nohup pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 7>&- >"$LOGS/web-$name.log" 2>&1 & record_pid "web-$name" ;;
   web-build-here)
     # A production build of the checkout you are in, served as CI's browser tests use it. Run the
     # browser tests against this: a development server sends a page's hundreds of modules one by
@@ -192,5 +227,5 @@ case "${1:-}" in
     record_pid "web-$name" ;;
   web-here-stop) stop_one "web-${2:?name}" ;;
   stop) stop_one api; stop_one web ;;
-  *) echo "usage: dev.sh api [fresh] | web | metro | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
+  *) echo "usage: dev.sh api [fresh] | web | metro | metro-here <name> <port> | metro-here-stop <name> | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
 esac

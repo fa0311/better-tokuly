@@ -16,11 +16,12 @@ set -u
 # masquerading as a compiler of that name and waits on itself forever.
 REAL="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/sccache"
 SLOTS_DIR="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/rustc-slots"
-SLOTS=${RUSTC_GATE_SLOTS:-14}
+SLOTS=${RUSTC_GATE_SLOTS:-8}
 HEAVY_SLOTS=${RUSTC_GATE_HEAVY_SLOTS:-1}
 BUSY=222 # flock's exit code when a slot is taken; no compiler exits with it
 BIG_MB=${RUSTC_GATE_BIG_MB:-12000}         # what a big compilation takes at its peak
-RESERVE_MB=${RUSTC_GATE_RESERVE_MB:-10000} # left free: memguard's 8 GB and the small compilations
+RESERVE_MB=${RUSTC_GATE_RESERVE_MB:-5000}  # left free after a big compilation reaches its peak: memguard's 2.5 GB and the small compilations
+START_MB=${RUSTC_GATE_START_MB:-3500}      # headroom any compilation waits for before it starts (memguard stops things below 2.5 GB)
 
 # The server of this sccache build, for compilations and sccache's own commands alike. Not the
 # default port: a server cannot be stopped while it compiles, so the previous build's server
@@ -108,20 +109,29 @@ count_big() {
   done
 }
 
-# Memory left, in MB: the lower of the host's and what is left under this container's own memory
-# limit (cgroup v2), which is lower than the host's here: past it the kernel kills whatever it
-# likes, the shared services included, long before the host's MemAvailable drops.
+# Memory left, in MB, as memguard counts it: under the container's own limit (cgroup v2) the limit
+# minus anonymous and shared memory and the kernel's unreclaimable memory. The file cache is not
+# used memory (the kernel frees it when needed): counting it made every build wait or be killed
+# while 15 GB were free. Past the limit the kernel kills whatever is largest, the shared services
+# included, long before the host's MemAvailable drops.
 mem_available_mb() {
-  local host max cur inactive
-  host=$(awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo)
-  max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || true)
-  if [ -n "$max" ] && [ "$max" != max ]; then
-    cur=$(cat /sys/fs/cgroup/memory.current 2>/dev/null || echo 0)
-    inactive=$(awk '$1 == "inactive_file" {print $2}' /sys/fs/cgroup/memory.stat 2>/dev/null || echo 0)
-    max=$(( (max - cur + ${inactive:-0}) / 1048576 ))
-    [ "$max" -lt "$host" ] && host=$max
-  fi
-  echo "$host"
+  local max
+  max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
+  if [ "$max" = max ]; then awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo; return; fi
+  awk -v max="$max" '
+    $1 == "anon" {a=$2} $1 == "shmem" {s=$2} $1 == "kernel" {k=$2} $1 == "slab_reclaimable" {r=$2}
+    END {printf "%d\n", (max - a - s - k + r) / 1048576}' /sys/fs/cgroup/memory.stat
+}
+
+# An ordinary compilation (0.2-0.7 GB) waits until there is memory for it before it starts: a
+# compilation killed in the middle by memguard or the kernel is work lost and rerun, which is
+# worse for everyone than a short wait.
+wait_for_start() {
+  local said='' avail
+  while avail=$(mem_available_mb); [ "$avail" -lt "$START_MB" ]; do
+    [ -n "$said" ] || echo "rustc-gate: waits for memory (${avail} MB free under the container's limit, ${START_MB} MB needed to start)" >&2
+    said=1; sleep 5
+  done
 }
 
 # One big compilation is admitted at a time, when the memory free after all of them reach their
@@ -155,6 +165,10 @@ admit() {
   exec {lock}>&-
 }
 
+# The kernel's OOM killer takes compilers before the shared services (adjustments can only be
+# raised without privilege: the services stay at the container's 800, a compilation goes to 900).
+echo 900 > /proc/$$/oom_score_adj 2>/dev/null || true
+
 # The API crate waits for memory and then for its slot; the other big ones only for memory.
 case " $* " in
   *" --crate-name tokuly_proto "*) if monolithic_api; then admit "$@"; dir="$SLOTS_DIR/heavy"; count=$HEAVY_SLOTS
@@ -162,6 +176,7 @@ case " $* " in
   *) is_big " $* " && { admit "$@"; exec "$REAL" "$@"; }
      dir="$SLOTS_DIR/normal"; count=$SLOTS ;;
 esac
+wait_for_start
 
 # Take the first free slot...
 for slot in $(seq 1 "$count"); do

@@ -62,8 +62,19 @@ grep -q machine-gate "$repo/apps/web/playwright.config.ts" 2>/dev/null \
 
 # WebGL of the browser tests: on the card when it has room, software otherwise (the gate decides per run).
 if [ -e /dev/dri/renderD128 ] && command -v nvidia-smi >/dev/null; then
-  note "GPU for browser WebGL: $(nvidia-smi --query-gpu=name,memory.free --format=csv,noheader 2>/dev/null | head -1) free (tests need 700 MB free, one run at a time)"
+  note "GPU for browser WebGL: $(nvidia-smi --query-gpu=name,memory.free --format=csv,noheader 2>/dev/null | head -1) free (a test run needs 170 MB per worker and 100 more, one run at a time)"
 else note "no GPU: browser tests render WebGL in software"; fi
+
+# The kernel's OOM killer (memguard writes the counters; a rise means the memory budget in linux.md is exceeded).
+prom="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/memory.prom"
+if [ -f "$prom" ]; then
+  note "memory: $(awk '/headroom/ {printf "%s MB headroom under the limit, ", $2} /oom_kill/ {printf "oom_kill %s", $2}' "$prom")"
+  recent=$(awk -F'\t' -v since="$(( $(date +%s) - 3600 ))" '$1 >= since' "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/oom-counters.tsv" 2>/dev/null | wc -l)
+  [ "$recent" -eq 0 ] && ok "the kernel's OOM killer did not run in the last hour" || bad "the kernel's OOM killer ran $recent time(s) in the last hour (logs/oom-counters.tsv, memguard.log)"
+else bad "memguard does not write run/memory.prom: restart it (docs/agents/environments/linux.md)"; fi
+# One Metro for everybody (:58085), and at most one extra server of each kind besides the shared ones.
+metros=$(pgrep -fc 'expo/bin/cli start' 2>/dev/null || true)
+[ "${metros:-0}" -le 2 ] && note "Metro servers running: ${metros:-0} (the shared one, and at most one extra)" || bad "${metros} Metro processes: more than one extra server (dev.sh metro-here)"
 
 # The prepaid API key file: not used any more, but while it is on disk it stays
 # private and out of the repo.

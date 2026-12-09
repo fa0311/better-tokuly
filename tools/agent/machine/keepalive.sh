@@ -9,7 +9,12 @@
 #   setsid nohup tools/agent/machine/keepalive.sh >> $TOKULY_DEV_HOME/logs/keepalive.log 2>&1 &
 # The Android emulator is stopped after TOKULY_EMULATOR_IDLE_MIN (20) minutes in which nobody held
 # its lock: idle, it still takes a core and more; `android.sh use` starts it again.
-# Services are also given a low OOM score (they go down last), every few looks.
+# Services are also given a low OOM score every few looks where the container allows it (it does not
+# here: without CAP_SYS_RESOURCE a score cannot be lowered, every process starts at 800, and the
+# order is made by raising: compilations 900, test browsers 1000). Stale Playwright browsers (their
+# parent gone, ten minutes old) and Chrome's orphaned crash handlers are stopped by parent and age,
+# never by name alone, and a worktree's Vite or Metro server nobody has connected to for
+# TOKULY_EXTRA_SERVER_IDLE_MIN (30) minutes is stopped.
 #   TOKULY_KEEPALIVE_INTERVAL=5 seconds between looks, TOKULY_KEEPALIVE_COOLDOWN=120 seconds before
 #   a service is started again.
 set -u
@@ -47,7 +52,7 @@ context() {
 protect() {
   local pid p
   for p in "$RUN"/*.pid; do
-    case "$p" in */mediamtx-* | */api-* | */web-*) continue ;; esac
+    case "$p" in */mediamtx-* | */api-* | */web-* | */metro-*) continue ;; esac
     pid=$(cat "$p" 2>/dev/null) || continue
     [ -w "/proc/$pid/oom_score_adj" ] && echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$pid/oom_score_adj" 2>/dev/null
   done
@@ -65,7 +70,7 @@ watched_pids() { # name pid, one per line
   pid=$(postmaster_pid); [ -n "$pid" ] && echo "postgres $pid"
   for p in "$RUN"/*.pid; do
     n=${p##*/}; n=${n%.pid}
-    case "$n" in mediamtx-* | api-* | web-* | rustc-* | emulator | keepalive) continue ;; esac
+    case "$n" in mediamtx-* | api-* | web-* | metro-* | rustc-* | emulator | keepalive) continue ;; esac
     pid=$(cat "$p" 2>/dev/null) && [ -n "$pid" ] && echo "$n $pid"
   done
 }
@@ -132,6 +137,50 @@ stop_idle_emulator() {
   fi
 }
 
+# Stale test browsers and orphaned crash handlers. A Playwright browser exits by itself when its runner
+# dies (the pipe closes), so this is the safety net: a browser of a test profile that has no parent
+# any more (its parent is pid 1) and is ten minutes old, with everything below it; a crash handler
+# five minutes old with no Chrome process of the same age beside it (a browser starts its handlers in
+# its first seconds: the desktop's Chrome keeps its own). Never by name alone.
+kill_tree() { local c; for c in $(pgrep -P "$1"); do kill_tree "$c"; done; kill -9 "$1" 2>/dev/null; }
+reap_stale_browsers() {
+  local kind pid
+  ps -eo pid=,ppid=,etimes=,comm=,args= --no-headers | awk '
+    { pid=$1; ppid=$2; age=$3; comm=$4; line=$0 }
+    comm == "chrome" && line !~ /--type=/ { root[pid]=age
+      if (ppid == 1 && age > 600 && line ~ /--user-data-dir=\/tmp\/playwright_chromiumdev_profile-/) print "browser", pid }
+    comm ~ /^chrome_crashpad/ && ppid == 1 && age > 300 { handler[pid]=age }
+    END { for (h in handler) { ok=0; for (r in root) { d=root[r]-handler[h]; if (d < 0) d=-d; if (d <= 6) ok=1 }
+          if (!ok) print "handler", h } }' | while read -r kind pid; do
+    say "reaping a stale Chrome $kind (pid $pid, parent gone): $(ps -o etimes=,rss= -p "$pid" | awk '{printf "%d min old, %d MB", $1/60, $2/1024}')"
+    echo "$(date '+%F %T') keepalive: stale Chrome $kind pid $pid (parent gone)" >>"$LOGS/kills.log"
+    if [ "$kind" = browser ]; then kill_tree "$pid"; else kill -9 "$pid" 2>/dev/null; fi
+  done
+}
+
+# A worktree's extra Vite or Metro server nobody is connected to: after the idle time it is stopped, so
+# the one extra slot of each kind is not held by a forgotten server (dev.sh *-here-stop).
+declare -A extra_idle
+stop_idle_extras() {
+  local f n pid args port conns
+  for f in "$RUN"/web-*.pid "$RUN"/metro-*.pid; do
+    [ -f "$f" ] || continue
+    n=${f##*/}; n=${n%.pid}
+    pid=$(cat "$f" 2>/dev/null) || continue
+    args=$(ps -o args= -p "$pid" 2>/dev/null) || continue
+    case "$args" in *"vite dev"* | *"expo start"*) ;; *) continue ;; esac
+    port=$(sed -n 's/.*--port \([0-9]*\).*/\1/p' <<<"$args")
+    [ -n "$port" ] || continue
+    conns=$(ss -Htn state established "( sport = :$port )" 2>/dev/null | wc -l)
+    if [ "$conns" -gt 0 ]; then extra_idle[$n]=0; else extra_idle[$n]=$(( ${extra_idle[$n]:-0} + 15 )); fi
+    if [ "${extra_idle[$n]}" -ge $(( ${TOKULY_EXTRA_SERVER_IDLE_MIN:-30} * 60 )) ]; then
+      say "stopping $n: nobody connected to :$port for $(( extra_idle[$n] / 60 )) minutes ($(context))"
+      case "$n" in web-*) "$DEV" web-here-stop "${n#web-}" ;; metro-*) "$DEV" metro-here-stop "${n#metro-}" ;; esac >>"$LOGS/keepalive-start.log" 2>&1 9>&-
+      extra_idle[$n]=0
+    fi
+  done
+}
+
 say "keepalive started (pid $$) from $HERE: looks every ${INTERVAL}s, starts what stays down again after ${COOLDOWN}s ($(context))"
 prev_oom=$(oom_kills); prev_big=$(big_processes)
 rm -f "$RUN/keepalive.died"
@@ -161,6 +210,8 @@ while :; do
 
   protect
   stop_idle_emulator
+  stop_idle_extras
+  [ $((tick % 12)) -eq 0 ] && reap_stale_browsers
   # The infrastructure: one `up` brings back whatever is down (it leaves the rest alone).
   infra_down=""
   postgres_up || infra_down="postgres"
