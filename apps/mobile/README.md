@@ -46,7 +46,7 @@ The primitives of `src/components` mirror the web's `components/ui` under the sa
 behaviour ([`docs/develop/ui.md`](../../docs/develop/ui.md#the-two-apps)): `Button`, `IconButton`,
 `TextField` and `Field`, `SelectField`, `SwitchRow`, `Slider`, `Card`, `Panel` and `Chip`, `Page`,
 `Section`, `Row`, `EmptyState`, `Spinner`, `ErrorNote`, `LoadMore`, `Tabs` with `TabPages` and
-`TabSwipe`, `SwipeableRow`, `Sortable` with `SortableGrip`, `Sheet`, `ActionSheet` (the web's `Menu`),
+`TabSwipe`, `ChoiceChips`, `SwipeableRow`, `Sortable` with `SortableGrip`, `Sheet`, `ActionSheet` (the web's `Menu`),
 `PickerSheet`, `FullScreenModal`, `ConfirmDialog` and `confirm()`, `toast`. A feature that needs
 something they cannot do extends them; it never writes its own.
 

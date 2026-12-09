@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
@@ -37,7 +38,6 @@ import {
   shortClient,
   shortKeys,
 } from "../api";
-import { ChoiceChips } from "../sort-chips";
 
 const { ShortStatus } = shorts;
 

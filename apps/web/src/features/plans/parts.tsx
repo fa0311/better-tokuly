@@ -61,48 +61,6 @@ export function useNow(intervalMs = 30_000): number {
   return now;
 }
 
-/** A choice among a few options, as chips that wrap; the chosen one is inked. */
-export function ChoiceChips<T extends string | number>({
-  options,
-  value,
-  onChange,
-  label,
-  className,
-}: {
-  options: { value: T; label: ReactNode }[];
-  value: T;
-  onChange(value: T): void;
-  /** Names the group for assistive technology. */
-  label: string;
-  className?: string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className={cn("flex flex-wrap gap-2", className)}>
-      {options.map((option) => {
-        const active = option.value === value;
-        return (
-          // biome-ignore lint/a11y/useSemanticElements: a chip group, not a form field.
-          <button
-            key={String(option.value)}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "inline-flex h-10 items-center gap-1.5 rounded-full border-2 px-4 text-sm font-bold transition-colors",
-              active
-                ? "border-ink bg-brand text-on-brand"
-                : "border-line bg-surface text-ink-soft hover:border-ink-faint",
-            )}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /**
  * The face of a plan on its tile: its emoji, or else the month and day it is on (a calendar
  * emoji would show a date of its own), or a calendar emoji while the day is to be decided.

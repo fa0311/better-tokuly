@@ -19,6 +19,7 @@ import {
 } from "@tokuly/core/plans/rules";
 import { ChevronDown, SmilePlus } from "lucide-react";
 import { useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { withForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -27,7 +28,6 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
 import { FriendChips } from "../friend-picker";
-import { ChoiceChips } from "../parts";
 
 const QUICK_EMOJI = ["🎤", "🍜", "🎬", "🛍️", "⚽", "📚", "🎡", "☕", "🎮", "🎂"];
 

@@ -5,6 +5,7 @@ import { CalendarClock, ChevronDown, Moon, PartyPopper, Sun, Zap } from "lucide-
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
@@ -15,7 +16,6 @@ import { useMe } from "#/stores/session";
 import { answerFreeStatus, freeClient, keys, useFriends } from "../api";
 import { fromDateTimeInput, planTimeZone, toDateTimeInput } from "../dates";
 import { FriendChips } from "../friend-picker";
-import { ChoiceChips } from "../parts";
 import { rememberAudience, rememberedAudience } from "./model";
 
 /** A `datetime-local` value as the API's timestamp, read on the account's clock. */

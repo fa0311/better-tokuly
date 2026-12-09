@@ -6,6 +6,7 @@ import { SmilePlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
@@ -15,7 +16,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { anniversaryClient, keys } from "../api";
 import { todayYmd } from "../dates";
 import { FriendChips } from "../friend-picker";
-import { ChoiceChips } from "../parts";
 
 /** Creates a countdown, or changes one: what, which day, every year or once, and who sees it. */
 export function CountdownDialog({

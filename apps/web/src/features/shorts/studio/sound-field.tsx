@@ -3,13 +3,13 @@ import type { shorts } from "@tokuly/api";
 import { type SoundChoice, soundTitle } from "@tokuly/core/shorts";
 import { Music2, X } from "lucide-react";
 import { useState } from "react";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { ListRow } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "../api";
-import { ChoiceChips } from "../sort-chips";
 
 /** Sound attribution of a new short: its own audio, a sound picked from the ones in use, or a track by name. */
 export function SoundField({

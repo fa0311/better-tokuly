@@ -13,6 +13,7 @@ import {
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { ChoiceChips } from "#/components/ui/choice-chips";
 import { reasonOf, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -21,7 +22,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { pollClient, rememberPoll } from "../api";
 import { formatDay, fromDateTimeInput, planTimeZone } from "../dates";
 import { FriendChips } from "../friend-picker";
-import { ChoiceChips } from "../parts";
 import { DatePicker } from "./date-picker";
 
 /** The candidates a poll form makes: the days, as whole days or at each of the times. */

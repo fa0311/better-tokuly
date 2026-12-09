@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
+import { ChoiceChips } from "#/components/choice-chips";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
@@ -23,7 +24,6 @@ const FILTERS: Record<Filter, plans.PlanListFilter> = {
 };
 const EMPTY_EMOJI: Record<Filter, string> = { upcoming: "🎈", invited: "💌", past: "📼" };
 
-/** The rest of "あそぶ", on the web for now. */
 /**
  * "あそぶ": who is free right now, then the viewer's plans or their date
  * polls (with how many wait for an answer) or countdowns, and the calendar.
@@ -87,11 +87,12 @@ function PlanList() {
       >
         {t("plans:plan.new")}
       </Button>
-      <Tabs<Filter>
+      <ChoiceChips<Filter>
         testID="plans-filter"
+        label={t("plans:plan.filter.label")}
         value={filter}
         onChange={setFilter}
-        items={[
+        options={[
           { value: "upcoming", label: t("plans:plan.filter.upcoming") },
           {
             value: "invited",
