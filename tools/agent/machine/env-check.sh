@@ -62,7 +62,7 @@ grep -q machine-gate "$repo/apps/web/playwright.config.ts" 2>/dev/null \
 
 # WebGL of the browser tests: on the card when it has room, software otherwise (the gate decides per run).
 if [ -e /dev/dri/renderD128 ] && command -v nvidia-smi >/dev/null; then
-  note "GPU for browser WebGL: $(nvidia-smi --query-gpu=name,memory.free --format=csv,noheader 2>/dev/null | head -1) free (tests need 700 MB free, one run at a time)"
+  note "GPU for browser WebGL: $(nvidia-smi --query-gpu=name,memory.free --format=csv,noheader 2>/dev/null | head -1) free (a test run needs 170 MB per worker and 100 more, one run at a time)"
 else note "no GPU: browser tests render WebGL in software"; fi
 
 # The kernel's OOM killer (memguard writes the counters; a rise means the memory budget in linux.md is exceeded).

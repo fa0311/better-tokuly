@@ -21,7 +21,7 @@ import { join } from "node:path";
  * uses the GPU only when the renderer is the card; any failure means software, never a failed run.
  *
  * Settings: `TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `TOKULY_E2E_SHOTS`, `TOKULY_E2E_GPU` (`auto`, `on`, `off`),
- * `TOKULY_E2E_GPU_RUNS`, `TOKULY_E2E_GPU_MIN_FREE_MB`, or the same keys in camel case in
+ * `TOKULY_E2E_GPU_RUNS`, `TOKULY_E2E_GPU_MIN_FREE_MB` (default: 170 per browser plus 100), or the same keys in camel case in
  * `$TOKULY_DEV_HOME/e2e-gate.json`; `TOKULY_E2E_GATE=off` skips the slots (workers stay bounded;
  * `--workers` overrides them); `TOKULY_E2E_CHROME_FLAGS` adds Chrome flags.
  */
@@ -211,14 +211,15 @@ async function probeRenderer(): Promise<string> {
  * Decides this process's renderer, once, and passes it on to the workers through the environment.
  * Returns what to release at the end.
  */
-export async function chooseRenderer(what: string): Promise<() => Promise<void>> {
+export async function chooseRenderer(what: string, browsers = 1): Promise<() => Promise<void>> {
   const nothing = async () => {};
   const mode = process.env.TOKULY_E2E_GPU ?? String(fileSettings().gpu ?? "auto");
   process.env.TOKULY_E2E_RENDERER = "software";
   if (!onMachine || mode === "off" || !existsSync("/dev/dri/renderD128")) return nothing;
   const say = (text: string) => console.error(`gpu: ${text}`);
   const free = gpuFreeMb();
-  const need = setting("gpuMinFreeMb", 700);
+  // A test browser holds about 170 MB of the card (the emulator on the host GPU another 170).
+  const need = setting("gpuMinFreeMb", browsers * 170 + 100);
   if (mode !== "on" && (free === undefined || free < need)) {
     say(
       `software WebGL (${free === undefined ? "no GPU answers" : `${free} MB free, ${need} needed`})`,
@@ -248,7 +249,7 @@ export default async function globalSetup(): Promise<(() => Promise<void>) | und
   if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return undefined;
   const what = process.argv.slice(2).join(" ");
   const releaseSlot = await takeSlot("playwright", setting("runs", 2), what);
-  const releaseGpu = releaseSlot ? await chooseRenderer(what) : undefined;
+  const releaseGpu = releaseSlot ? await chooseRenderer(what, e2eWorkers() ?? 4) : undefined;
   return async () => {
     await releaseGpu?.();
     await releaseSlot?.();

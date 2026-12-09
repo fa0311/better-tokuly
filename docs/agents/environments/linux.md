@@ -51,8 +51,8 @@ Copy this section into each delegate's brief.
 - One extra development server of a kind besides the shared ones: `dev.sh web-here` (Vite) and `dev.sh metro-here <name> <port>`
   (Metro) wait while another worktree's runs, and `keepalive.sh` stops one nobody has connected to for half an hour.
   `pnpm start` in `apps/mobile` refuses here: Metro runs once, on :58085, serving the main checkout.
-- The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has 700 MB free (the
-  production server and the development API keep the rest); otherwise in software, as in CI. The run's first
+- The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has room for its browsers (170 MB
+  each and 100 more: 610 MB for three workers; the production server, the development API and the emulator keep the rest); otherwise in software, as in CI. The run's first
   line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
 - The emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
 
@@ -140,7 +140,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   `ssh-vm.sh '<command>'`.
 - **GPU** (RTX 3080 Ti, 12 GB, shared with the production server and the development API's models): headless Chrome
   renders WebGL2 on it with `--use-angle=vulkan` (`--use-gl=angle --use-angle=gl-egl` and `--enable-gpu` land on
-  llvmpipe here). One test browser holds about 150 MB of it. ML runs keep their environment, datasets, caches and checkpoints under `$TOKULY_DEV_HOME/ml/`, never
+  llvmpipe here). One test browser holds about 170 MB of it, the emulator on `-gpu host` another 170. ML runs keep their environment, datasets, caches and checkpoints under `$TOKULY_DEV_HOME/ml/`, never
   in the repository, and use only public data or `tokuly news-training-export` output of the dev database.
 - **The Android release key** ([`release.md`](../release.md#the-android-release-key)): `android-release.p12`
   (PKCS12) and `android-release.env` in `$TOKULY_DEV_HOME/secrets/`, mode 600.
