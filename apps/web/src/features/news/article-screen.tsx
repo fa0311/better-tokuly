@@ -11,6 +11,7 @@ import {
 import { BookOpen, Dices, ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { HashtagLink } from "#/components/named-links";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu } from "#/components/ui/menu";
@@ -29,7 +30,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { newsAdminClient, newsClient, recordClick } from "./api";
-import { ArticlePicture, FeedbackButtons, PublishedAt, SourceIcon, TagLink } from "./parts";
+import { ArticlePicture, FeedbackButtons, PublishedAt, SourceIcon } from "./parts";
 
 /**
  * `/news/$articleId`: what the app knows about an article — excerpt, source,
@@ -156,10 +157,10 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
         </section>
 
         {article.tags.length > 0 && (
-          <ul aria-label={t("article.tags")} className="flex flex-wrap gap-2">
+          <ul aria-label={t("article.tags")} className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
             {article.tags.map((tag) => (
               <li key={tag} className="max-w-full">
-                <TagLink tag={tag} className="h-8 px-3 text-sm" />
+                <HashtagLink tag={tag} scope="news" />
               </li>
             ))}
           </ul>

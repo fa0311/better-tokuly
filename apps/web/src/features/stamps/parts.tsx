@@ -4,6 +4,7 @@ import { statusKey } from "@tokuly/core/stamps";
 import { BadgeCheck, Check, Clapperboard, Heart, Search, Sparkles, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { UserName } from "#/components/identity";
+import { HashtagLink } from "#/components/named-links";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
@@ -377,17 +378,17 @@ export function PackGridSkeleton({ count = 6, className }: { count?: number; cla
   );
 }
 
-/** A tag people can follow into the store. */
-export function TagLink({ tag, count }: { tag: string; count?: number }) {
+/** A tag people can follow into the store, as one of a row of tags to browse, with its count. */
+export function TagPill({ tag, count }: { tag: string; count?: number }) {
   return (
-    <Link
-      to="/stamps/browse"
-      search={{ tag }}
-      className="pressable sticker-sm inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3.5 text-sm font-bold"
+    <HashtagLink
+      tag={tag}
+      scope="stamps"
+      className="pressable sticker-sm h-9 shrink-0 gap-1.5 rounded-full bg-surface px-3.5 text-sm text-ink hover:no-underline"
+      icon={<span className="text-brand">#</span>}
     >
-      <span className="text-brand">#</span>
       {tag}
       {count !== undefined && <span className="text-xs text-ink-faint">{count}</span>}
-    </Link>
+    </HashtagLink>
   );
 }

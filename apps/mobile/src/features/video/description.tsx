@@ -9,6 +9,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
+import { HashtagLink } from "#/components/named-links";
 
 /** A creator's free text with its web addresses (the browser) and clock times (the player) tappable. */
 export function LinkedText({
@@ -112,8 +113,13 @@ export function Description({
         </View>
       ) : null}
       {open && item.tags.length > 0 ? (
-        <Text className="text-sm font-bold text-brand">
-          {item.tags.map((tag) => `#${tag}`).join("  ")}
+        <Text className="text-sm">
+          {item.tags.map((tag, index) => (
+            <Text key={tag}>
+              {index > 0 ? "  " : ""}
+              <HashtagLink tag={tag} scope="videos" />
+            </Text>
+          ))}
         </Text>
       ) : null}
       {hasMore ? (

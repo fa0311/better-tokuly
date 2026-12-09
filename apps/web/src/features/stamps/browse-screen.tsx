@@ -10,7 +10,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
 import { type BrowseSearch, PRICES, type Price, SECTIONS, type Section } from "./browse-search";
-import { PackCard, PackGridSkeleton, SearchField, TagLink } from "./parts";
+import { PackCard, PackGridSkeleton, SearchField, TagPill } from "./parts";
 
 const SECTION_VALUE: Record<Section, stamp.StoreSection> = {
   popular: stamp.StoreSection.POPULAR,
@@ -116,7 +116,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
             className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0"
           >
             {tags.data.tags.map((item) => (
-              <TagLink key={item.tag} tag={item.tag} count={item.packCount} />
+              <TagPill key={item.tag} tag={item.tag} count={item.packCount} />
             ))}
           </nav>
         )}

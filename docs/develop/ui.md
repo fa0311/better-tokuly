@@ -21,6 +21,10 @@ two versions drift apart and the difference is what people notice.
 - **Inside a row that is one control** (a conversation, a notification, a search hit, a choice in a picker) the
   row is the only target and it goes where the row says; the name and the picture are then not links of their
   own.
+- Other named things go through `components/named-links.tsx` of each app, under the same names: `PlaceLink`,
+  `CommunityLink`, `HashtagLink` (with the `scope` whose tag page it opens), `SoundLink`, `PlaylistLink`,
+  `MiniAppLink` and `PlanLink`. A name with no page (a place nobody picked from the map) is plain text, never a
+  chip.
 - A deleted account is plain text with the deleted look, never a link.
 - The components, under the same names in both apps: `UserFace` (the picture), `UserName` (the name with its
   custom emoji, then `VerifiedMark`, then `BotMark`), `UserHandle`, `UserRow` (face, name, handle, a detail

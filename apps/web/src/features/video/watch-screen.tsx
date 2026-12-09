@@ -595,7 +595,13 @@ function UpNext({
         )}
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-sm leading-snug font-black">{next.title}</span>
-          <span className="block truncate text-xs text-white/70">{next.channel?.name}</span>
+          {next.channel && (
+            <UserName
+              channel={next.channel}
+              link={false}
+              className="block truncate text-xs text-white/70"
+            />
+          )}
         </span>
       </button>
       <div className="flex gap-2">

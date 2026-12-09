@@ -8,6 +8,7 @@ import {
 } from "@tokuly/core/video";
 import { ChevronDown, ChevronUp, Gamepad2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { HashtagLink } from "#/components/named-links";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -123,7 +124,9 @@ export function Description({
               aria-label={t("watch.tags")}
             >
               {item.tags.map((tag) => (
-                <li key={tag}>#{tag}</li>
+                <li key={tag}>
+                  <HashtagLink tag={tag} scope="videos" />
+                </li>
               ))}
             </ul>
           )}

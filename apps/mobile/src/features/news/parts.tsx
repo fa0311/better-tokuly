@@ -4,7 +4,6 @@ import { linkPreviewImage } from "@tokuly/core/media";
 import { toggledFeedback } from "@tokuly/core/news";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
-import { router } from "expo-router";
 import { Dices, Globe, ThumbsDown, ThumbsUp } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -92,22 +91,6 @@ export function RandomPickChip() {
         {t("random.label")}
       </Text>
     </View>
-  );
-}
-
-/** A tag that opens the list filtered by it. */
-export function TagChip({ tag }: { tag: string }) {
-  return (
-    <Pressable
-      testID={`news-tag-${tag}`}
-      accessibilityRole="link"
-      onPress={() => router.push(newsHref({ tag }) as never)}
-      className="h-8 max-w-full justify-center rounded-full bg-surface-2 px-3 active:bg-surface-3"
-    >
-      <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
-        #{tag}
-      </Text>
-    </Pressable>
   );
 }
 

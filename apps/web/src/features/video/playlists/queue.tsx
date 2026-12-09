@@ -4,6 +4,7 @@ import { video } from "@tokuly/api";
 import { nextInQueue, playlistTitle } from "@tokuly/core/video";
 import { ListVideo, Play } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { UserName } from "#/components/identity";
 import { LoadMore } from "#/components/ui/load-more";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -123,7 +124,13 @@ export function PlaylistQueue({
               <Thumbnail video={item} sizes={96} className="w-24 shrink-0 rounded-lg" />
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-sm leading-snug font-bold">{item.title}</span>
-                <span className="block truncate text-xs text-ink-soft">{item.channel?.name}</span>
+                {item.channel && (
+                  <UserName
+                    channel={item.channel}
+                    link={false}
+                    className="block truncate text-xs text-ink-soft"
+                  />
+                )}
               </span>
             </Link>
           );

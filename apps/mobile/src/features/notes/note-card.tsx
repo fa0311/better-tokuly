@@ -8,6 +8,7 @@ import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { nameOf, UserByline, UserFace, UserName } from "#/components/identity";
+import { PlaceLink } from "#/components/named-links";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { SERVER_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
@@ -171,7 +172,12 @@ export function NoteBody({ note }: { note: notes.Note }) {
       {note.quote && <QuoteEmbed quote={note.quote} />}
       {note.linkPreview?.url && !note.quote && <LinkPreview preview={note.linkPreview} />}
       {note.place?.name && (
-        <Text className="text-xs font-bold text-ink-soft">📍 {note.place.name}</Text>
+        <PlaceLink
+          placeId={note.place.placeId}
+          icon="📍 "
+          name={note.place.name}
+          className="text-xs font-bold text-ink-soft"
+        />
       )}
     </View>
   );

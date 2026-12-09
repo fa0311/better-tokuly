@@ -30,7 +30,8 @@ describe("appStores", () => {
   it("names only https store pages, by platform", () => {
     expect(
       appStores({
-        TOKULY_ANDROID_STORE_URL: " https://play.google.com/store/apps/details?id=app.tokuly.mobile ",
+        TOKULY_ANDROID_STORE_URL:
+          " https://play.google.com/store/apps/details?id=app.tokuly.mobile ",
         TOKULY_IOS_STORE_URL: "http://apps.apple.com/app/id1",
       }),
     ).toEqual({

@@ -5,6 +5,7 @@ import { stampKeys } from "@tokuly/core/stamps";
 import { BadgeCheck, Check, Download, Pencil } from "lucide-react";
 import { useState } from "react";
 import { UserName } from "#/components/identity";
+import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -29,7 +30,6 @@ import {
   StampGrid,
   StampTile,
   StatusChip,
-  TagLink,
 } from "./parts";
 import { PurchaseDialog } from "./purchase";
 import { StampSheet } from "./stamp-sheet";
@@ -132,11 +132,11 @@ export function PackScreen({ packId }: { packId: string }) {
             </p>
           )}
           {summary.tags.length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
               {summary.tags.map((tag) => (
-                <TagLink key={tag} tag={tag} />
+                <HashtagLink key={tag} tag={tag} scope="stamps" />
               ))}
-            </div>
+            </p>
           )}
           <dl className="grid grid-cols-2 gap-2 border-t-2 border-line pt-3 text-center">
             <div>

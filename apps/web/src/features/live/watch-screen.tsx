@@ -13,6 +13,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserName, UserRow } from "#/components/identity";
+import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -521,7 +522,7 @@ function StreamInfo({
           {stream.tags.length > 0 && (
             <p className="mt-1.5 flex flex-wrap gap-x-2 font-bold text-brand-strong">
               {stream.tags.map((tag) => (
-                <span key={tag}>#{tag}</span>
+                <HashtagLink key={tag} tag={tag} scope="live" />
               ))}
             </p>
           )}

@@ -5,6 +5,7 @@ import { circleOf, imageUrl, type ShortSettings, soundTitle } from "@tokuly/core
 import { BarChart3, Music2, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { SoundLink } from "#/components/named-links";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -181,16 +182,15 @@ function EditForm({ short }: { short: shorts.Short }) {
       <FormSection title={t("create.details")}>
         <CaptionField value={caption} onChange={setCaption} />
         {short.sound && (
-          <Link
-            to="/sound/$soundId"
-            params={{ soundId: short.sound.id }}
+          <SoundLink
+            soundId={short.sound.id}
             className="flex items-center gap-2 text-sm font-bold text-ink-soft hover:text-ink"
+            icon={<Music2 className="size-4 shrink-0" aria-hidden />}
           >
-            <Music2 className="size-4 shrink-0" aria-hidden />
             <span className="truncate">
               <EmojiText text={soundTitle(short.sound, (name) => t("sound.original", { name }))} />
             </span>
-          </Link>
+          </SoundLink>
         )}
       </FormSection>
 

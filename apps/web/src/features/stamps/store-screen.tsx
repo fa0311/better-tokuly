@@ -9,7 +9,7 @@ import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
-import { PackCard, PackRow, SearchField, SectionHeading, TagLink } from "./parts";
+import { PackCard, PackRow, SearchField, SectionHeading, TagPill } from "./parts";
 
 type BrowseSection = "featured" | "popular" | "new" | "official";
 
@@ -65,7 +65,7 @@ export function StoreScreen() {
             {data.tags.length > 0 && (
               <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
                 {data.tags.slice(0, 16).map((tag) => (
-                  <TagLink key={tag.tag} tag={tag.tag} count={tag.packCount} />
+                  <TagPill key={tag.tag} tag={tag.tag} count={tag.packCount} />
                 ))}
               </div>
             )}
