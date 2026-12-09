@@ -96,6 +96,23 @@ export default {
       down: "応答なし",
       latency: "{{ms}} ms",
     },
+    storage: {
+      title: "メディアの保存量",
+      total: "合計 {{size}}",
+      totalWithGrowth: "合計 {{size}}、{{growth}}",
+      perDay: "1日 {{sign}}{{size}}",
+      measuredAt: "{{time}} に計測",
+      detail: "{{name}}: {{count}} ファイル",
+      kinds: {
+        originals: "アップロードされた元ファイル",
+        video: "再生用の動画",
+        img: "画像",
+        anim: "アニメーション",
+        audio: "音声",
+        file: "ファイル",
+        other: "その他",
+      },
+    },
     content: {
       title: "コンテンツ数",
       hint: "多い順",

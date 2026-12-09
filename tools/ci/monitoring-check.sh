@@ -37,6 +37,7 @@ for expr in \
   'container_spec_memory_limit_bytes{service="postgres"} > 0' \
   'container_start_time_seconds{service="worker"}' \
   'tokuly_outbox_oldest_age_seconds' \
+  'tokuly_storage_bytes{kind="originals"} > 0' \
   'pg_settings_max_connections' \
   'redis_memory_max_bytes > 0'; do
   for _ in $(seq 1 24); do

@@ -73,6 +73,11 @@ scrape_configs:
         regex: container_.*;;/.+
         action: drop
 
+  # The NVIDIA card, where compose.gpu.yaml runs its exporter (the target file is written at start).
+  - job_name: gpu
+    file_sd_configs:
+      - files: ["/prometheus/targets/gpu.json"]
+
   # Health addresses, asked every 15 s through the blackbox exporter; `service` names the Compose service.
   - job_name: health
     metrics_path: /probe
