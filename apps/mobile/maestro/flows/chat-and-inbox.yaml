@@ -62,6 +62,26 @@ env:
     visible: "いいね、またあとで！"
     timeout: 20000
 
+# Pinned from the message's menu, found again in the pins and by search, each opening it here.
+- longPressOn: "いいね、またあとで！"
+- tapOn: { id: "sheet-pin" }
+- tapOn: { id: "conversation-menu" }
+- tapOn: { id: "sheet-pins" }
+- extendedWaitUntil:
+    visible: { id: "chat-pins" }
+    timeout: 10000
+- tapOn: "いいね、またあとで！"
+- extendedWaitUntil:
+    visible: { id: "conversation-screen" }
+    timeout: 10000
+- tapOn: { id: "conversation-info-open" }
+- tapOn: { id: "info-search" }
+- inputText: "hello"
+- tapOn: "hello from the phone"
+- extendedWaitUntil:
+    visible: { id: "conversation-screen" }
+    timeout: 10000
+
 # A voice call: it rings until the friend answers, and hanging up closes it.
 - tapOn: { id: "conversation-call" }
 - tapOn: { id: "sheet-call-voice" }

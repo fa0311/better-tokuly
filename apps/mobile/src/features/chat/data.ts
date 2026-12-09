@@ -191,3 +191,21 @@ export async function respondToRequest(
   );
   unreadTotals.refresh(queryClient);
 }
+
+/** Pins or unpins a message for everyone in the conversation; the list of pins is read again. */
+export async function pinMessage(
+  queryClient: QueryClient,
+  message: chat.Message,
+  pinned: boolean,
+): Promise<void> {
+  await storeAnswer<{ message?: chat.Message }>(queryClient, message.conversationId, () =>
+    pinned
+      ? messageClient().pinMessage({ messageId: message.id })
+      : messageClient().unpinMessage({ messageId: message.id }),
+  );
+  void queryClient.invalidateQueries({ queryKey: chatKeys.pinned(message.conversationId) });
+}
+
+/** Makes sure a message is in the timeline (a search hit, a pin): the window around it when it is not. */
+export const showMessage = (queryClient: QueryClient, conversationId: string, messageId: string) =>
+  pager.showMessage(queryClient, conversationId, messageId);

@@ -54,7 +54,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/chat` (talk, requests, archive; pin and archive by swipe) | `(tabs)/chats` | partial |
 | `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]` | partial |
-| a conversation's info panel (pin, mute, archive, a group's name, icon and members, hide, leave) | `chat/[id]/info`, from the header; the header's menu and a row's long press share the web's entries | partial: no search, pins or media yet |
+| a conversation's info panel (search, pins, media; pin, mute, archive; a group's name, icon and members; hide, leave) | `chat/[id]/info`, from the header, with `chat/[id]/search`, `chat/[id]/pins` and `chat/[id]/media`; the header's menu and a row's long press share the web's entries | same |
 | the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ; pictures only, no videos, files, voice or place) and ミニアプリ | partial |
 | new chat, new group | `new-chat` | unchecked |
 | `/chat/calls` | `chat/calls` | unchecked |

@@ -235,6 +235,20 @@ describe("a direct conversation's info", () => {
   });
 });
 
+describe("the ways to find something in it", () => {
+  it("open search, pins and media over the conversation", async () => {
+    server(direct);
+    await show("d1");
+    for (const panel of ["search", "pins", "media"]) {
+      await fireEvent.press(await screen.findByTestId(`info-${panel}`));
+      expect(router.push).toHaveBeenLastCalledWith({
+        pathname: `/chat/[id]/${panel}`,
+        params: { id: "d1" },
+      });
+    }
+  });
+});
+
 describe("a conversation that is gone", () => {
   it("says so instead of the info", async () => {
     server(new Error("not found"));

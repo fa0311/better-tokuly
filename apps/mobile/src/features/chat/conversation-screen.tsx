@@ -3,7 +3,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, errorReason } from "@tokuly/api";
 import { abilitiesOf, canWrite, isGroup, peerOf, type Row } from "@tokuly/core/chat";
 import { router } from "expo-router";
-import { ChevronLeft, Info, MoreVertical, Phone, Sparkles } from "lucide-react-native";
+import {
+  ChevronLeft,
+  Images,
+  Info,
+  MoreVertical,
+  Phone,
+  Pin,
+  Search,
+  Sparkles,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
@@ -14,6 +23,7 @@ import { confirm } from "#/components/confirm";
 import { nameOf, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -25,7 +35,15 @@ import { Composer } from "./composer";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
 import { ConversationAvatar } from "./conversation-row";
-import { deleteMessage, markRead, toggleReaction, useCapabilities, useConversation } from "./data";
+import {
+  deleteMessage,
+  markRead,
+  pinMessage,
+  toggleReaction,
+  useCapabilities,
+  useConversation,
+} from "./data";
+import { useJump } from "./jump";
 import { useLive, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
 import { useMessageWindow } from "./message-window";
@@ -172,6 +190,27 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
             onPress: () =>
               router.push({ pathname: "/chat/[id]/info", params: { id: conversation.id } }),
           },
+          {
+            key: "search",
+            label: t("info.search"),
+            icon: <Search size={20} color={colors.ink} />,
+            onPress: () =>
+              router.push({ pathname: "/chat/[id]/search", params: { id: conversation.id } }),
+          },
+          {
+            key: "pins",
+            label: t("info.pins"),
+            icon: <Pin size={20} color={colors.ink} />,
+            onPress: () =>
+              router.push({ pathname: "/chat/[id]/pins", params: { id: conversation.id } }),
+          },
+          {
+            key: "media",
+            label: t("info.media"),
+            icon: <Images size={20} color={colors.ink} />,
+            onPress: () =>
+              router.push({ pathname: "/chat/[id]/media", params: { id: conversation.id } }),
+          },
           ...menu,
         ]}
         onClose={() => setMenuOpen(false)}
@@ -275,6 +314,21 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
     };
   }, [id, active]);
 
+  // A message asked for from search, pins or media: the timeline holds it by now; scroll to it.
+  const jump = useJump((state) => (state.target?.conversationId === id ? state.target : null));
+  const rows = window.rows;
+  useEffect(() => {
+    if (!jump) return;
+    const index = rows.findIndex(
+      (row) => row.type === "message" && row.message.id === jump.messageId,
+    );
+    if (index < 0) return;
+    useJump.getState().done();
+    requestAnimationFrame(() =>
+      list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }),
+    );
+  }, [jump, rows]);
+
   // Reading: at the bottom of a conversation on screen, what arrives is read as it comes.
   const reading = active && atEnd && !window.hasNewer && !window.loading;
   useEffect(() => {
@@ -327,6 +381,18 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       actions.push({ key: "reply", label: t("message.reply"), onPress: () => setReplyTo(message) });
     if (abilities.edit)
       actions.push({ key: "edit", label: t("message.edit"), onPress: () => setEditing(message) });
+    if (abilities.pin)
+      actions.push({
+        key: "pin",
+        label: message.pinned ? t("message.unpin") : t("message.pin"),
+        onPress: () =>
+          void run(
+            asAccount(() => pinMessage(queryClient, message, !message.pinned)).then((answer) => {
+              if (answer !== undefined)
+                toast.success(message.pinned ? t("toast.unpinned") : t("toast.pinned"));
+            }),
+          ),
+      });
     if (abilities.delete)
       actions.push({
         key: "delete",
