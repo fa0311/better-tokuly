@@ -18,7 +18,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { faceKey } from "./faces";
 
 /**
- * Takes one selfie for a RealMoji: the front camera, or a picture picked
+ * Takes one selfie for a selfie reaction: the front camera, or a picture picked
  * where there is none. `onShot` gets the picture; the dialog closes itself.
  */
 export function SelfieDialog({

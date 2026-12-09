@@ -17,12 +17,12 @@ import { SelfieDialog } from "./selfie-dialog";
 
 type Reaction = MessageInitShape<typeof moments.ReactRequestSchema>["reaction"];
 
-/** A selfie for a RealMoji, uploaded and ready. */
+/** A selfie for a selfie reaction, uploaded and ready. */
 const uploadSelfie = async (picture: File) =>
   (await uploadAndProcess(picture, { purpose: media.AssetPurpose.REALMOJI })).id;
 
 /**
- * Reacting to a friend's unlocked moment: one of the five RealMoji faces
+ * Reacting to a friend's unlocked moment: one of the five selfie reaction faces
  * (a face not in the library yet is taken on the way), ⚡ a selfie taken
  * just for this, or a stamp. One reaction per person; the one already
  * chosen is lit, and tapping it again takes it back.
@@ -168,7 +168,7 @@ export function ReactionStrip({ moment }: { moment: moments.Moment }) {
   );
 }
 
-/** One reaction: the RealMoji selfie (or the stamp) in a circle, the emoji in the corner. */
+/** One reaction: the selfie (or the stamp) in a circle, the emoji in the corner. */
 export function ReactionFace({
   reaction,
   size,

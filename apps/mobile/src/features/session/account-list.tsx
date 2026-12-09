@@ -21,7 +21,6 @@ import { removeParkedAccount, switchAccount } from "./session";
  */
 export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }) {
   const { t } = useTranslation("accounts");
-  const { t: tc } = useTranslation("common");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<identity.DeviceAccount | null>(null);
@@ -43,8 +42,9 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
 
   const confirmRemove = (account: identity.DeviceAccount) =>
     void confirm({
-      title: t("removeConfirm", { handle: account.user?.handle ?? "" }),
-      confirmLabel: tc("actions.ok"),
+      title: t("remove", { handle: account.user?.handle ?? "" }),
+      description: t("removeConfirm"),
+      confirmLabel: t("removeAction"),
       danger: true,
       onConfirm: () => remove.mutate(account),
     });

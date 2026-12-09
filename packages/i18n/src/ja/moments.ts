@@ -42,7 +42,7 @@ export default {
     friendsEmpty: "今日はまだ誰もシェアしてないよ",
     friendsEmptyBody: "ともだちがシェアしたらここに並ぶよ!",
     calendar: "カレンダー",
-    library: "RealMoji",
+    library: "顔リアク",
     settings: "設定",
   },
   locked: {
@@ -78,7 +78,7 @@ export default {
     remove: "リアクションを取り消す",
     sending: "送信中…",
     failed: "リアクションできなかったよ。もう一度試してね。",
-    needSelfie: "この顔のRealMojiをまだ撮ってないよ。いま撮ろう!",
+    needSelfie: "この顔の顔リアクをまだ撮ってないよ。いま撮ろう!",
     own: "自分の瞬間にはリアクションできないよ",
   },
   report: {
@@ -120,13 +120,13 @@ export default {
     late: "時間切れ! 遅れてシェアになるよ",
   },
   selfie: {
-    title: "RealMojiを撮る",
+    title: "顔リアクを撮る",
     lead: "「{{face}}」の顔をしてパシャッ!",
     shoot: "撮る",
     pick: "写真をえらぶ",
   },
   library: {
-    title: "RealMojiライブラリ",
+    title: "顔リアクのライブラリ",
     lead: "5つの顔の自撮りを登録しておくと、タップひとつでリアクションできるよ!",
     take: "撮る",
     retake: "撮り直す",

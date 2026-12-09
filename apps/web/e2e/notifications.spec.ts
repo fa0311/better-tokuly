@@ -261,7 +261,7 @@ test("opening an entry marks it read and goes where it points", async ({ page, r
   await expect(row(page, "haruさんから").getByText("未読", { exact: true })).toHaveCount(0);
 });
 
-test("a RealMoji on my moment arrives in the inbox and opens the moment", async ({
+test("a selfie reaction on my moment arrives in the inbox and opens the moment", async ({
   page,
   request,
   me,

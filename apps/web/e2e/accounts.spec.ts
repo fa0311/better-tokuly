@@ -38,12 +38,12 @@ test("a second account is added beside the first and the two switch back and for
   );
 
   // Signing the second out of this device leaves the first signed in.
-  page.once("dialog", (dialog) => void dialog.accept());
   await page
     .getByTestId("device-account")
     .filter({ hasText: `@${second.handle}` })
     .getByRole("button", { name: /この端末からログアウト/ })
     .click();
+  await page.getByRole("dialog").getByRole("button", { name: "ログアウト", exact: true }).click();
   await expect(page.getByTestId("device-account")).toHaveCount(1);
   await expect(page.getByTestId("device-account")).toContainText(`@${me.handle}`);
 });

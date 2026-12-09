@@ -38,7 +38,7 @@ export default {
     passwordRequired: "パスワードを入れてね",
   },
   signUp: {
-    title: "Tokulyの初期セットアップを始めよう！",
+    title: "Tokulyをはじめよう！",
     displayName: "なまえ",
     displayNameHint: "ともだちに表示される名前",
     handle: "ハンドル",

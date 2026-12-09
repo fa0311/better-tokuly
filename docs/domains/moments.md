@@ -23,7 +23,7 @@ nobody can prepare, and you see your friends only once you shared yours.
   one friend asking another in their conversation, with no clock shared by
   anyone. A moment is the same moment for everyone, once a day, and you see
   nothing until you share yours. None of them is posted as another.
-- **Reactions**: a RealMoji (a selfie making one of five faces, kept in a
+- **Reactions**: a selfie reaction (a selfie making one of five faces, kept in a
   library; ⚡ for one taken on the spot) or a stamp, one per person. A reaction
   holds the library picture it was made with, so changing the library changes
   nothing already sent.
@@ -118,7 +118,7 @@ asks the social graph and the account's state):
   of the age group: location on for adults, off for minors (no `minor` reads as
   a minor's); never once the person set it themselves.
 - `identity.user.deleted` — its moments with every reaction on them, its
-  reactions on others', its RealMoji library, settings and deliveries go at
+  reactions on others', its selfie reaction library, settings and deliveries go at
   once; uploads released.
 - `admin.content.removed` — `SUBJECT_TYPE_MOMENT`: deleted (`moderation`),
   kept for reports like an owner's deletion; `SUBJECT_TYPE_MOMENT_REACTION`:
