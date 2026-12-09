@@ -146,8 +146,13 @@ describe("LibraryScreen", () => {
       nativeEvent: { actionName: "later" },
     });
     await waitFor(() => expect(calls).toContain("order p2,p1"));
-    const names = screen.getAllByText(/スタンプ$/).map((node) => node.props.children);
-    expect(names).toEqual(["いぬスタンプ", "ねこスタンプ"]);
+    // The new order is drawn once the cache's change reaches the screen.
+    await waitFor(() =>
+      expect(screen.getAllByText(/スタンプ$/).map((node) => node.props.children)).toEqual([
+        "いぬスタンプ",
+        "ねこスタンプ",
+      ]),
+    );
   });
 });
 
