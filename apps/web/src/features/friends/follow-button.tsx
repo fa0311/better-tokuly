@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, social, toDate } from "@tokuly/api";
-import { BellRing, Check, ChevronDown, Clock, UserMinus, UserPlus, VolumeX } from "lucide-react";
+import { BellRing, Clock, UserMinus, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -22,7 +23,8 @@ const MUTE_SECONDS = [
 ] as const;
 
 /**
- * Follow / フォロー中 / リクエスト済み for one person. Following someone opens
+ * フォロー / フォローバック / 申請中 / フォロー中 / 相互フォロー for one person,
+ * as a `RelationButton`. Following someone opens
  * a sheet with their notifications, mute and unfollow; a pending request can
  * be withdrawn. Renders nothing for the viewer and for someone they blocked.
  */
@@ -31,12 +33,16 @@ export function FollowButton({
   relation,
   locked,
   size = "sm",
+  block,
+  className,
 }: {
   user: common.UserSummary;
   relation: social.FollowRelation | undefined;
   /** The account approves its followers (known on profiles; lists learn it on follow). */
   locked?: boolean;
   size?: "sm" | "md";
+  block?: boolean;
+  className?: string;
 }) {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
@@ -76,19 +82,30 @@ export function FollowButton({
 
   if (!relation || relation.self || relation.blocked) return null;
 
-  if (state === social.FollowState.FOLLOWING)
-    return (
-      <>
-        <Button
-          size={size}
-          variant="secondary"
-          icon={<Check className="size-4" />}
-          aria-haspopup="dialog"
-          onClick={() => setSheet(true)}
-        >
-          {t("button.following")}
-          <ChevronDown className="size-4" aria-hidden />
-        </Button>
+  const following = state === social.FollowState.FOLLOWING;
+  const requested = state === social.FollowState.REQUESTED;
+  return (
+    <>
+      <RelationButton
+        kind="follow"
+        state={
+          following ? (relation.followsYou ? "mutual" : "active") : requested ? "requested" : "none"
+        }
+        reverse={relation.followsYou}
+        size={size}
+        block={block}
+        className={className}
+        loading={follow.isPending}
+        onClick={
+          following
+            ? () => setSheet(true)
+            : requested
+              ? () => setWithdrawing(true)
+              : () => follow.mutate()
+        }
+        data-testid="follow-button"
+      />
+      {following && (
         <FollowingSheet
           open={sheet}
           onOpenChange={setSheet}
@@ -97,15 +114,8 @@ export function FollowButton({
           unfollowing={unfollow.isPending}
           onUnfollow={() => unfollow.mutate()}
         />
-      </>
-    );
-
-  if (state === social.FollowState.REQUESTED)
-    return (
-      <>
-        <Button size={size} variant="secondary" onClick={() => setWithdrawing(true)}>
-          {t("button.requested")}
-        </Button>
+      )}
+      {requested && (
         <ConfirmDialog
           open={withdrawing}
           onOpenChange={setWithdrawing}
@@ -115,18 +125,8 @@ export function FollowButton({
           loading={unfollow.isPending}
           onConfirm={() => unfollow.mutate()}
         />
-      </>
-    );
-
-  return (
-    <Button
-      size={size}
-      icon={<UserPlus className="size-4" />}
-      loading={follow.isPending}
-      onClick={() => follow.mutate()}
-    >
-      {relation.followsYou ? t("button.followBack") : t("button.follow")}
-    </Button>
+      )}
+    </>
   );
 }
 

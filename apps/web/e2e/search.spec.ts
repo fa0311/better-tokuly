@@ -437,8 +437,8 @@ test.describe("explore", () => {
     const card = people.getByRole("listitem").filter({ hasText: friendOfFriend.displayName });
     await expect(card).toBeVisible();
     await expect(card.getByRole("link")).toHaveAttribute("href", `/u/${friendOfFriend.handle}`);
-    await card.getByRole("button", { name: "追加" }).click();
-    await expect(card).toContainText("リクエスト済み");
+    await card.getByRole("button", { name: "ともだちになる" }).click();
+    await expect(card).toContainText("申請中");
     const outgoing = await rpc<{ requests?: { to?: { id: string } }[] }>(
       request,
       "tokuly.social.v1.FriendService/ListFriendRequests",

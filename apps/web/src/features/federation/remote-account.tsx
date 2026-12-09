@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, federation } from "@tokuly/api";
-import { followStateText, hostOfAddress } from "@tokuly/core/federation";
-import { Bot, ExternalLink, EyeOff, Globe } from "lucide-react";
+import { hostOfAddress } from "@tokuly/core/federation";
+import { Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-react";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
+import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { ReportDialog } from "#/features/engagement";
@@ -146,20 +147,32 @@ export function RemoteAccountCard({
     <Button variant="secondary" size="sm" disabled={busy} onClick={() => actions.unblock.mutate()}>
       {t("account.unblock")}
     </Button>
-  ) : following ? (
-    <Button
-      variant="secondary"
+  ) : (
+    <RelationButton
+      kind="follow"
+      state={
+        state === federation.RemoteFollowState.PENDING
+          ? "requested"
+          : state === federation.RemoteFollowState.FOLLOWING
+            ? "active"
+            : "none"
+      }
       size="sm"
       disabled={busy}
-      onClick={() => actions.unfollow.mutate()}
-      title={t("account.unfollow")}
-    >
-      {t(followStateText(state))}
-    </Button>
-  ) : (
-    <Button size="sm" disabled={busy} onClick={() => actions.follow.mutate()}>
-      {t("account.follow")}
-    </Button>
+      onClick={following ? () => actions.unfollow.mutate() : () => actions.follow.mutate()}
+      actions={
+        following
+          ? [
+              {
+                label: t("account.unfollow"),
+                icon: <UserMinus />,
+                danger: true,
+                onSelect: () => actions.unfollow.mutate(),
+              },
+            ]
+          : undefined
+      }
+    />
   );
 
   const name = (

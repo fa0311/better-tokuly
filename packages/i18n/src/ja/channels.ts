@@ -21,6 +21,7 @@ export default {
   following: "フォロー中",
   followed: "フォローしたよ!ホームにノートが流れてくるよ",
   unfollowed: "フォローをやめたよ",
+  unfollow: "フォローをやめる",
   post: "このチャンネルに投稿",
   pinned: "ピン留め",
   timelineEmpty: "まだノートがないよ",

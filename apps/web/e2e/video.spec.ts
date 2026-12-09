@@ -880,7 +880,7 @@ test("a viewer subscribes on the channel page and chooses notifications; the own
     page.getByTestId("video-card").filter({ hasText: video.title }).first(),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "登録する" }).click();
+  await page.getByRole("button", { name: "登録", exact: true }).click();
   await expect(page.getByText(`「${channel.name}」を登録しました！`)).toBeVisible();
   await expect(page.getByTestId("subscriber-count")).toHaveText("登録者 1人");
 
@@ -926,7 +926,7 @@ test("a viewer subscribes on the channel page and chooses notifications; the own
   await page.goto(`/c/${channel.handle}`);
   await page.getByRole("button", { name: `「${channel.name}」の登録と通知` }).click();
   await page.getByRole("menuitem", { name: "登録を解除" }).click();
-  await expect(page.getByRole("button", { name: "登録する" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "登録", exact: true })).toBeVisible();
 });
 
 test("drafts and scheduled videos are the owner's alone; a video can be unpublished and deleted", async ({

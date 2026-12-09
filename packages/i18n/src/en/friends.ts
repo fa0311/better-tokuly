@@ -66,10 +66,28 @@ export default {
     toFriends: "See your friends",
     home: "Home",
   },
+  confirm: {
+    withdraw: {
+      title: "Withdraw the request?",
+      body: "Your friend request to {{name}} will be withdrawn.",
+      action: "Withdraw",
+    },
+    remove: {
+      title: "Remove from friends?",
+      body: "You and {{name}} will no longer be friends. Becoming friends again takes a new request.",
+      action: "Remove",
+    },
+    block: {
+      title: "Block?",
+      body: "You and {{name}} will no longer see each other. Friendship and follows end too.",
+      action: "Block",
+    },
+  },
   toast: {
     sent: "Request sent!",
     accepted: "You're friends now!",
     removed: "Removed",
     cancelled: "Cancelled",
+    blocked: "Blocked",
   },
 } as const;

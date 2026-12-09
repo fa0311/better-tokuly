@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
-import { Archive, Pin, PinOff, Settings, SquarePen, Trash2 } from "lucide-react";
+import { Archive, Pin, PinOff, Settings, SquarePen, Trash2, UserMinus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
@@ -119,15 +120,25 @@ export function ChannelPage({ channelId }: { channelId: string }) {
             </p>
             {signedIn && (
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button
+                <RelationButton
+                  kind="follow"
+                  state={data.following ? "active" : "none"}
                   size="sm"
-                  variant={data.following ? "secondary" : "lime"}
                   loading={follow.isPending}
-                  aria-pressed={data.following}
-                  onClick={() => follow.mutate(!data.following)}
-                >
-                  {data.following ? t("following") : t("follow")}
-                </Button>
+                  onClick={() => follow.mutate(true)}
+                  actions={
+                    data.following
+                      ? [
+                          {
+                            label: t("unfollow"),
+                            icon: <UserMinus />,
+                            danger: true,
+                            onSelect: () => follow.mutate(false),
+                          },
+                        ]
+                      : undefined
+                  }
+                />
                 {canPost && (
                   <Button
                     size="sm"

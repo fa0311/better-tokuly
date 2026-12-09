@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type common, errorReason, identity, social } from "@tokuly/api";
+import { errorReason, identity, social } from "@tokuly/api";
 import { friendKeys, friendQueries, requestNote } from "@tokuly/core/friends";
-import { Check, ChevronRight, Copy, Radar, Star, UserPlus, X } from "lucide-react";
+import { Check, ChevronRight, Copy, Radar, Star, X } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -24,6 +24,7 @@ import { useLocations } from "#/stores/locations";
 import { useFollowRequestCount } from "./follow-data";
 import { FollowRequests } from "./follow-requests";
 import { FollowSuggestions } from "./follow-suggestions";
+import { FriendButton } from "./friend-button";
 import { RowsSkeleton, SearchInput, SectionTitle } from "./parts";
 
 const friendClient = () => api().service(social.FriendService);
@@ -230,59 +231,6 @@ function Requests() {
   );
 }
 
-/** The add/requested/friends control next to a person. */
-function RelationshipButton({
-  user,
-  relationship,
-  source,
-}: {
-  user: common.UserSummary;
-  relationship: identity.Relationship;
-  source: social.FriendSource;
-}) {
-  const { t } = useTranslation("friends");
-  const queryClient = useQueryClient();
-  const [current, setCurrent] = useState(relationship);
-  const add = useMutation({
-    mutationFn: () =>
-      friendClient().sendFriendRequest({ target: { case: "userId", value: user.id }, source }),
-    onSuccess: (response) => {
-      setCurrent(response.relationship);
-      toast.success(
-        response.relationship === identity.Relationship.FRIENDS
-          ? t("toast.accepted")
-          : t("toast.sent"),
-      );
-      return queryClient.invalidateQueries({ queryKey: friendKeys.all });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-
-  if (current === identity.Relationship.SELF) return null;
-  if (current === identity.Relationship.FRIENDS)
-    return (
-      <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
-        {t("actions.friends")}
-      </span>
-    );
-  if (current === identity.Relationship.REQUEST_SENT)
-    return (
-      <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
-        {t("actions.requested")}
-      </span>
-    );
-  return (
-    <Button
-      size="sm"
-      icon={<UserPlus className="size-4" />}
-      loading={add.isPending}
-      onClick={() => add.mutate()}
-    >
-      {current === identity.Relationship.REQUEST_RECEIVED ? t("actions.accept") : t("actions.add")}
-    </Button>
-  );
-}
-
 function Find() {
   const { t } = useTranslation("friends");
   const [query, setQuery] = useState("");
@@ -320,10 +268,11 @@ function Find() {
                     }
                     className="rounded-2xl px-3 py-2.5"
                   >
-                    <RelationshipButton
+                    <FriendButton
                       user={result.user}
                       relationship={result.relationship}
                       source={social.FriendSource.HANDLE}
+                      size="sm"
                     />
                   </UserRow>
                 ),
@@ -351,10 +300,11 @@ function Find() {
                       }
                       className="rounded-2xl px-3 py-2.5"
                     >
-                      <RelationshipButton
+                      <FriendButton
                         user={suggestion.user}
                         relationship={identity.Relationship.NONE}
                         source={social.FriendSource.SUGGESTION}
+                        size="sm"
                       />
                     </UserRow>
                   ),
@@ -480,10 +430,11 @@ function Nearby() {
                   note={t("nearby.distance", { meters: Math.round(nearby.distanceMeters) })}
                   className="rounded-2xl px-3 py-2.5"
                 >
-                  <RelationshipButton
+                  <FriendButton
                     user={nearby.user}
                     relationship={nearby.relationship}
                     source={social.FriendSource.NEARBY}
+                    size="sm"
                   />
                 </UserRow>
               ),

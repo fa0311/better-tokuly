@@ -66,10 +66,28 @@ export default {
     toFriends: "ともだちを見る",
     home: "ホームへ",
   },
+  confirm: {
+    withdraw: {
+      title: "申請を取り消す？",
+      body: "{{name}}さんへのともだち申請を取り消すよ。",
+      action: "取り消す",
+    },
+    remove: {
+      title: "ともだちから削除する？",
+      body: "{{name}}さんとのともだちをやめるよ。またともだちになるには、もう一度申請が必要です。",
+      action: "削除する",
+    },
+    block: {
+      title: "ブロックする？",
+      body: "{{name}}さんとお互いに表示されなくなります。ともだちやフォローも解除されます。",
+      action: "ブロックする",
+    },
+  },
   toast: {
     sent: "リクエストを送りました！",
     accepted: "ともだちになりました！",
     removed: "削除しました",
     cancelled: "取り消しました",
+    blocked: "ブロックしました",
   },
 } as const;

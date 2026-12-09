@@ -286,7 +286,7 @@ test("a restricted community shows its front door; a join request is answered an
   await page.goto(`/g/${community.handle}`);
   await expect(page.getByText("ここから先はメンバーだけ")).toBeVisible();
   await expect(page.getByText("メンバーだけのひみつ")).toBeHidden();
-  await page.getByRole("button", { name: "参加リクエスト" }).click();
+  await page.getByRole("button", { name: "参加を申請" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("何年何組？").fill("2年B組です");
   await dialog.getByRole("button", { name: "リクエストを送る" }).click();
