@@ -8,7 +8,7 @@ import { Lock, Megaphone, MessageCircle, Pin } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
@@ -126,11 +126,6 @@ export function Byline({
   extra?: ReactNode;
 }) {
   const { t, i18n } = useTranslation(NS);
-  const name = pseudonym
-    ? pseudonymName(pseudonym, i18n.language)
-    : author?.deleted
-      ? t("post.deletedUser")
-      : author?.displayName || author?.handle || "";
   return (
     <View className="flex-row items-center gap-2">
       {pseudonym ? (
@@ -143,18 +138,16 @@ export function Byline({
           <Text className="text-base">{pseudonym.emoji || "🫥"}</Text>
         </View>
       ) : (
-        <Pressable
-          accessibilityRole="button"
-          disabled={!author?.handle || author.deleted}
-          onPress={() => author && router.push(`/u/${author.handle}`)}
-        >
-          <UserFace link={false} user={author} size="sm" />
-        </Pressable>
+        <UserFace user={author} size="sm" />
       )}
       <View className="flex-1 flex-row flex-wrap items-center gap-x-1.5">
-        <Text numberOfLines={1} className="shrink text-sm font-black text-ink">
-          {name}
-        </Text>
+        {pseudonym ? (
+          <Text numberOfLines={1} className="shrink text-sm font-black text-ink">
+            {pseudonymName(pseudonym, i18n.language)}
+          </Text>
+        ) : (
+          <UserName user={author} size="sm" />
+        )}
         {mine && <Text className="text-xs font-bold text-brand">{t("post.mine")}</Text>}
         {extra}
         {at && <Text className="text-xs text-ink-faint">{compactAge(i18n, toMillis(at))}</Text>}

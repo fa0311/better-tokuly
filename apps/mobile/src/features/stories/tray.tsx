@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useStoryTray } from "./data";
@@ -12,7 +12,7 @@ function Ring({ reel, mine }: { reel: notes.StoryReel; mine: boolean }) {
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
   const user = reel.user;
-  const name = user?.displayName ?? "";
+  const name = nameOf({ user });
   const unseen = !mine && reel.hasUnseen;
   return (
     <Pressable
@@ -33,12 +33,18 @@ function Ring({ reel, mine }: { reel: notes.StoryReel; mine: boolean }) {
       >
         <UserFace link={false} user={user} size="lg" />
       </View>
-      <Text
-        numberOfLines={1}
-        className={`text-xs ${unseen ? "font-black text-ink" : "text-ink-soft"}`}
-      >
-        {mine ? t("tray.mine") : name}
-      </Text>
+      {mine ? (
+        <Text numberOfLines={1} className="text-xs text-ink-soft">
+          {t("tray.mine")}
+        </Text>
+      ) : (
+        <UserName
+          link={false}
+          user={user}
+          size="xs"
+          className={unseen ? "font-black text-ink" : "text-ink-soft"}
+        />
+      )}
     </Pressable>
   );
 }

@@ -50,6 +50,8 @@ export interface UserFaceProps extends IdentityProps {
   /** Replaces opening the profile (a surface whose tap does something else, as live chat's). */
   onPress?: () => void;
   onLongPress?: () => void;
+  /** Runs just before the profile opens: a sheet the face is in closes first. */
+  onOpen?: () => void;
   testID?: string;
 }
 
@@ -64,6 +66,7 @@ export function UserFace({
   link = true,
   onPress,
   onLongPress,
+  onOpen,
   testID,
   ...who
 }: UserFaceProps) {
@@ -119,7 +122,14 @@ export function UserFace({
       accessibilityRole="link"
       accessibilityLabel={nameOf(who)}
       hitSlop={slop}
-      onPress={onPress ?? (() => href && router.push(href))}
+      onPress={
+        onPress ??
+        (() => {
+          if (!href) return;
+          onOpen?.();
+          router.push(href);
+        })
+      }
       onLongPress={onLongPress}
     >
       {face}

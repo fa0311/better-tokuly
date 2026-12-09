@@ -1,11 +1,10 @@
 import { community, toMillis } from "@tokuly/api";
 import { isMember, isSiteModerator } from "@tokuly/core/community";
-import { router } from "expo-router";
 import { Search } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { FlatList, Text, TextInput, View } from "react-native";
+import { UserRow } from "#/components/identity";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
@@ -117,30 +116,20 @@ function MemberRow({ member }: { member: community.Member }) {
   const user = member.user;
   const timedOut = member.timeoutUntil && toMillis(member.timeoutUntil) > Date.now();
   return (
-    <Pressable
+    <UserRow
       testID={`member-${user?.handle ?? ""}`}
-      accessibilityRole="button"
-      disabled={!user?.handle || user.deleted}
-      onPress={() => user && router.push(`/u/${user.handle}`)}
-      className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
-    >
-      <UserFace link={false} user={user} />
-      <View className="flex-1 gap-0.5">
-        <Text numberOfLines={1} className="text-base font-black text-ink">
-          {user?.deleted ? t("post.deletedUser") : user?.displayName || user?.handle}
-        </Text>
-        {user?.handle && !user.deleted && (
-          <Text numberOfLines={1} className="text-xs text-ink-soft">{`@${user.handle}`}</Text>
-        )}
-        {timedOut && member.timeoutUntil && (
+      user={user}
+      note={
+        timedOut && member.timeoutUntil ? (
           <Text className="text-xs font-bold text-danger">
             {`${t("members.timedOut")} · ${t("members.timedOutUntil", {
               time: new Date(toMillis(member.timeoutUntil)).toLocaleString(i18n.language),
             })}`}
           </Text>
-        )}
-      </View>
+        ) : undefined
+      }
+    >
       <RoleChip role={member.role} />
-    </Pressable>
+    </UserRow>
   );
 }

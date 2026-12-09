@@ -7,10 +7,10 @@ import { router } from "expo-router";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import { Alert, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -95,22 +95,15 @@ export function NewChatScreen() {
           renderItem={({ item }) => {
             const selected = pickedIds.has(item.user?.id);
             return (
-              <Pressable
+              <UserRow
                 testID={`pick-${item.user?.handle}`}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: selected }}
+                user={item.user}
+                online={item.online}
+                detail={item.nickname || undefined}
+                choice="checkbox"
+                selected={selected}
                 onPress={() => toggle(item)}
-                className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3"
               >
-                <UserFace link={false} user={item.user} size="md" online={item.online} />
-                <View className="min-w-0 flex-1">
-                  <Text numberOfLines={1} className="font-black text-ink">
-                    {item.nickname || item.user?.displayName}
-                  </Text>
-                  <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
-                    @{item.user?.handle}
-                  </Text>
-                </View>
                 <View
                   className={`h-7 w-7 items-center justify-center rounded-full border-2 ${
                     selected ? "border-brand bg-brand" : "border-line"
@@ -118,7 +111,7 @@ export function NewChatScreen() {
                 >
                   {selected && <Check size={16} color={colors["on-brand"]} />}
                 </View>
-              </Pressable>
+              </UserRow>
             );
           }}
           ListEmptyComponent={
@@ -157,7 +150,7 @@ export function NewChatScreen() {
           >
             {picked.length === 1
               ? tm("chat.startDirect", {
-                  name: picked[0]!.nickname || picked[0]!.user?.displayName,
+                  name: picked[0]!.nickname || nameOf({ user: picked[0]!.user }),
                 })
               : tm("chat.startGroup", { count: picked.length + 1 })}
           </Button>

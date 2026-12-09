@@ -3,18 +3,20 @@ import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { type FaceSize, UserFace } from "./face";
 import { type IdentityProps, identityOf, profileHref } from "./identity";
-import { UserHandle, UserName } from "./name";
+import { type NameSize, UserHandle, UserName } from "./name";
 
 export interface UserRowProps extends IdentityProps {
   /** After the handle, on its line (「3日前」, 「ともだち」). */
   detail?: string;
-  /** A line of its own under the handle, up to two lines long. */
-  note?: string;
+  /** A line of its own under the handle, up to two lines long (text, or a line of its own make). */
+  note?: ReactNode;
   online?: boolean;
   size?: FaceSize;
   /** What the row does instead of opening the profile (a choice in a picker, a conversation). */
   onPress?: () => void;
   onLongPress?: () => void;
+  /** Runs just before the profile opens: a sheet the row is in closes first. */
+  onOpen?: () => void;
   /** Controls at the row's end (follow, remove), each a target of its own. */
   children?: ReactNode;
   testID?: string;
@@ -39,6 +41,7 @@ export function UserRow({
   size = "md",
   onPress,
   onLongPress,
+  onOpen,
   children,
   testID,
   choice,
@@ -61,7 +64,14 @@ export function UserRow({
             : undefined
       }
       disabled={disabled || (!onPress && !href)}
-      onPress={onPress ?? (() => href && router.push(href))}
+      onPress={
+        onPress ??
+        (() => {
+          if (!href) return;
+          onOpen?.();
+          router.push(href);
+        })
+      }
       onLongPress={onLongPress}
       className={`min-h-[44px] flex-row items-center gap-3 ${
         choice
@@ -78,11 +88,13 @@ export function UserRow({
             {detail}
           </Text>
         ) : null}
-        {note ? (
+        {typeof note === "string" && note ? (
           <Text numberOfLines={2} className="text-xs text-ink-soft">
             {note}
           </Text>
-        ) : null}
+        ) : typeof note === "string" ? null : (
+          note
+        )}
       </View>
       {children}
     </Pressable>
@@ -96,22 +108,30 @@ export function UserRow({
  */
 export function UserByline({
   size = "md",
+  nameSize,
+  nameClassName,
   meta,
   showHandle = true,
+  onOpen,
   children,
   ...who
 }: IdentityProps & {
   size?: FaceSize;
+  nameSize?: NameSize;
+  /** The name's weight and colour (`UserName`'s `className`). */
+  nameClassName?: string;
   meta?: ReactNode;
   showHandle?: boolean;
+  /** Runs just before the profile opens: a sheet the byline is in closes first. */
+  onOpen?: () => void;
   children?: ReactNode;
 }) {
   return (
     <View className="flex-row gap-3">
-      <UserFace {...who} size={size} />
+      <UserFace {...who} size={size} onOpen={onOpen} />
       <View className="min-w-0 flex-1 gap-1.5">
         <View className="flex-row items-center gap-1.5">
-          <UserName {...who} />
+          <UserName {...who} size={nameSize} className={nameClassName} onOpen={onOpen} />
           {showHandle && <UserHandle {...who} className="text-ink-faint" />}
           {meta}
         </View>

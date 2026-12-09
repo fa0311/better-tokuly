@@ -1,13 +1,13 @@
 import { live } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { authorName, chatTextParts, mentionOf, tierByLevel } from "@tokuly/core/live";
+import { chatTextParts, mentionOf, tierByLevel } from "@tokuly/core/live";
 import { Image } from "expo-image";
+import { router } from "expo-router";
 import { Swords } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { identityOf, profileHref, UserFace, UserName } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
-import { ChannelFace } from "./parts";
 
 const { ChatMessageKind, ChatRole } = live;
 
@@ -23,26 +23,34 @@ const ROLE_KEYS: Partial<Record<live.ChatRole, string>> = {
   [ChatRole.SUBSCRIBER]: "subscriber",
 };
 
-function AuthorFace({ message }: { message: live.ChatMessage }) {
-  const channel = message.author?.channel;
-  if (channel) return <ChannelFace channel={channel} size="xs" />;
-  return <UserFace link={false} user={message.author?.user} size="xs" />;
-}
-
-/** The author's name with the badge of their standing on the channel (spelled out, not only coloured). */
-function AuthorName({ message }: { message: live.ChatMessage }) {
+/**
+ * The author's name with the badge of their standing on the channel (spelled out, not only
+ * coloured). In live chat a tap on the name mentions the person (where the reader can write and the
+ * author has an account to mention); a long press, or a tap on the face, opens the profile.
+ */
+function AuthorName({
+  message,
+  onMention,
+}: {
+  message: live.ChatMessage;
+  onMention?(message: live.ChatMessage): void;
+}) {
   const { t } = useTranslation("live");
   const roleKey = ROLE_KEYS[message.role];
   const owner = message.role === ChatRole.OWNER;
   const moderator = message.role === ChatRole.MODERATOR;
+  const href = profileHref(identityOf({ author: message.author }));
+  const mention = onMention && mentionOf(message) ? () => onMention(message) : undefined;
   return (
     <View className="flex-row items-center gap-1">
-      <Text
-        numberOfLines={1}
-        className={`shrink text-[13px] font-black ${owner ? "text-live" : moderator ? "text-brand-strong" : "text-ink-soft"}`}
-      >
-        {authorName(message)}
-      </Text>
+      <UserName
+        testID="chat-author"
+        author={message.author}
+        size="sm"
+        className={`font-black ${owner ? "text-live" : moderator ? "text-brand-strong" : "text-ink-soft"}`}
+        onPress={mention}
+        onLongPress={href && (() => router.push(href))}
+      />
       {roleKey && (
         <Text
           className={`rounded px-1 text-[10px] font-black ${owner ? "bg-live text-white" : moderator ? "bg-brand text-on-brand" : "bg-surface-3 text-ink-soft"}`}
@@ -76,7 +84,7 @@ export function GiftBubble({
         className="h-8 max-w-40 flex-row items-center gap-1.5 rounded-full border-2 border-ink pr-3 pl-1"
         style={{ backgroundColor: colors.background }}
       >
-        <UserFace link={false} user={message.author?.user} size="xs" />
+        <UserFace link={false} author={message.author} size="xs" />
         <Text numberOfLines={1} className="text-xs font-black" style={{ color: colors.text }}>
           🪙 {coins}
         </Text>
@@ -89,11 +97,9 @@ export function GiftBubble({
       style={{ backgroundColor: colors.background }}
     >
       <View className="flex-row items-center gap-2 px-3 py-2">
-        <UserFace link={false} user={message.author?.user} size="sm" />
+        <UserFace author={message.author} size="sm" />
         <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="text-[13px] font-black" style={{ color: colors.text }}>
-            {authorName(message)}
-          </Text>
+          <UserName author={message.author} size="sm" color={colors.text} />
           <Text
             accessibilityLabel={t("gift.coinsLabel", { coins })}
             className="text-base font-black"
@@ -138,7 +144,7 @@ function MessageText({ text, selfHandle }: { text: string; selfHandle?: string }
 /**
  * One line of the live chat: a message, a stamp, a gift or something the
  * server announces. A long press opens what can be done with it; a tap on
- * the name starts a reply.
+ * the name starts a reply, a long press on it or a tap on the face opens the profile.
  */
 export function ChatLine({
   message,
@@ -193,16 +199,9 @@ export function ChatLine({
       onLongPress={onMore && (() => onMore(message))}
       className="flex-row items-start gap-2 px-3 py-1"
     >
-      <AuthorFace message={message} />
+      <UserFace testID="chat-author-face" author={message.author} size="xs" />
       <View className="min-w-0 flex-1">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("chat.mention")}
-          disabled={!onMention || !mentionOf(message)}
-          onPress={() => onMention?.(message)}
-        >
-          <AuthorName message={message} />
-        </Pressable>
+        <AuthorName message={message} onMention={onMention} />
         {message.kind === ChatMessageKind.STAMP ? (
           stampUrl ? (
             <Image

@@ -1,4 +1,4 @@
-import { type common, toMillis, video } from "@tokuly/api";
+import { toMillis, video } from "@tokuly/api";
 import { formatAge, formatClock, formatCount, imageUrl } from "@tokuly/core/video";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { type FaceSize, UserFace } from "#/components/identity";
+import { UserFace } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import i18n from "#/lib/i18n";
 import { useSaveTo } from "./data";
@@ -36,35 +36,6 @@ export function sourceOf(via: string | undefined): video.TrafficSource {
   return Number.isInteger(value) && value in TrafficSource && value !== 0
     ? (value as video.TrafficSource)
     : TrafficSource.DIRECT;
-}
-
-export function openChannel(channel: Pick<common.ChannelSummary, "handle">): void {
-  router.push({ pathname: "/c/[handle]", params: { handle: channel.handle } });
-}
-
-/** A channel drawn as a face: channels have no user, the avatar takes their icon and name. */
-export function ChannelAvatar({
-  channel,
-  size = "sm",
-}: {
-  channel: common.ChannelSummary | undefined;
-  size?: FaceSize;
-}) {
-  return (
-    <UserFace
-      link={false}
-      size={size}
-      user={
-        channel && {
-          id: channel.id,
-          displayName: channel.name,
-          handle: channel.handle,
-          avatar: channel.icon,
-          deleted: false,
-        }
-      }
-    />
-  );
 }
 
 /** "チャンネル · 1.2万回視聴 · 3日前" — or what state one's own unpublished video is in. */
@@ -194,13 +165,7 @@ export function VideoCard({
       >
         <Thumbnail summary={summary} width={(width ?? 360) - 32} />
         <View className="flex-row gap-3">
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={summary.channel?.name}
-            onPress={() => summary.channel && openChannel(summary.channel)}
-          >
-            <ChannelAvatar channel={summary.channel} size="md" />
-          </Pressable>
+          <UserFace channel={summary.channel} size="md" />
           <View className="flex-1 gap-0.5">
             <Text numberOfLines={2} className="text-base leading-snug font-black text-ink">
               {summary.title}

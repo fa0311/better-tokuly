@@ -30,6 +30,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { videoClient } from "#/features/video/data";
@@ -42,15 +43,7 @@ import { ReportSheet } from "./actions";
 import { ChatLine } from "./chat-line";
 import { LiveChat } from "./chat-panel";
 import { chatClient, shareStream, streamClient, useGiftTiers, useStream } from "./data";
-import {
-  ChannelFace,
-  Countdown,
-  formatMoment,
-  LiveMark,
-  StreamCard,
-  thumbnailOf,
-  ViewerCount,
-} from "./parts";
+import { Countdown, formatMoment, LiveMark, StreamCard, thumbnailOf, ViewerCount } from "./parts";
 import { LivePlayer } from "./player";
 import { useLiveRoom, useWatchingReport } from "./room";
 
@@ -544,16 +537,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
   return (
     <View className="gap-2 border-b-2 border-line px-3 py-2">
       <View className="flex-row items-center gap-2.5">
-        {channel && (
-          <Pressable
-            testID="live-channel"
-            accessibilityRole="button"
-            accessibilityLabel={channel.name}
-            onPress={() => openPath(`/c/${channel.handle}`)}
-          >
-            <ChannelFace channel={channel} size="sm" />
-          </Pressable>
-        )}
+        {channel && <UserFace testID="live-channel" channel={channel} size="sm" />}
         <View className="min-w-0 flex-1">
           <Text testID="live-title" numberOfLines={1} className="text-sm font-black text-ink">
             {summary.title}

@@ -7,7 +7,7 @@ import { Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import {
   MessageMiniAppCard,
@@ -19,9 +19,8 @@ import {
 import { StampImage } from "#/features/stamps/stamp-image";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
-import { BotMark } from "./bot";
 import { joinCall, startCall, useCallSession } from "./calls/session";
-import { callText, clock, contentText, displayName, replyText, systemText } from "./text";
+import { callText, clock, contentText, replyText, systemText } from "./text";
 
 const STAMP_SIZE = 140;
 
@@ -236,14 +235,18 @@ export function MessageBubble({
     >
       {!mine && group && (
         <View style={{ width: 32 }}>
-          {first && <UserFace link={false} user={message.sender} size="sm" />}
+          {first && <UserFace testID="message-sender-face" user={message.sender} size="sm" />}
         </View>
       )}
       <View className={`max-w-[78%] gap-1 ${mine ? "items-end" : "items-start"}`}>
         {!mine && group && first && (
-          <View className="flex-row items-center gap-1 px-1">
-            <Text className="text-xs font-bold text-ink-soft">{displayName(message.sender)}</Text>
-            <BotMark user={message.sender} />
+          <View className="flex-row items-center px-1">
+            <UserName
+              testID="message-sender"
+              user={message.sender}
+              size="xs"
+              className="font-bold text-ink-soft"
+            />
           </View>
         )}
         <Pressable
@@ -258,12 +261,12 @@ export function MessageBubble({
             <View
               className={`rounded-xl border-l-4 px-2 py-1 ${onBrand ? "border-on-brand/60 bg-black/10" : "border-brand bg-surface-2"}`}
             >
-              <Text
-                numberOfLines={1}
-                className={`text-xs font-black ${onBrand ? "text-on-brand" : "text-ink"}`}
-              >
-                {displayName(message.replyTo.sender)}
-              </Text>
+              <UserName
+                link={false}
+                user={message.replyTo.sender}
+                size="xs"
+                className={`font-black ${onBrand ? "text-on-brand" : "text-ink"}`}
+              />
               <Text
                 numberOfLines={2}
                 className={`text-xs ${onBrand ? "text-on-brand" : "text-ink-soft"}`}

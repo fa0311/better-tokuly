@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
-import { chatKeys, missedBy, playTime, readConversation } from "@tokuly/core/chat";
+import { chatKeys, isGroup, missedBy, playTime, readConversation } from "@tokuly/core/chat";
 import { compactAge } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react-native";
@@ -9,14 +9,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { callClient, useCapabilities } from "../data";
-import { displayName, titleOf } from "../text";
+import { titleOf } from "../text";
 import { joinCall, startCall } from "./session";
 
 type Filter = "all" | "missed";
@@ -85,8 +85,8 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
   const name = conversation
     ? titleOf(conversation, myId)
     : others.length > 1
-      ? others.map(displayName).join(t("people.separator"))
-      : displayName(face);
+      ? others.map((user) => nameOf({ user })).join(t("people.separator"))
+      : nameOf({ user: face });
   const Icon = missed ? PhoneMissed : outgoing ? PhoneOutgoing : PhoneIncoming;
   const outcome = live
     ? t("calls.live")
@@ -113,12 +113,20 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
       >
         <UserFace link={false} user={face} />
         <View className="flex-1">
-          <Text
-            numberOfLines={1}
-            className={`text-base font-black ${missed ? "text-danger" : "text-ink"}`}
-          >
-            {name}
-          </Text>
+          {face && others.length <= 1 && !(conversation && isGroup(conversation)) ? (
+            <UserName
+              link={false}
+              user={face}
+              className={`font-black ${missed ? "text-danger" : "text-ink"}`}
+            />
+          ) : (
+            <Text
+              numberOfLines={1}
+              className={`text-base font-black ${missed ? "text-danger" : "text-ink"}`}
+            >
+              {name}
+            </Text>
+          )}
           <View className="flex-row items-center gap-1.5">
             <Icon size={14} color={tint} />
             {call.video && <Video size={14} color={tint} />}

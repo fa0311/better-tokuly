@@ -1,4 +1,4 @@
-import { type common, live, toMillis } from "@tokuly/api";
+import { live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { durationClock } from "@tokuly/core/format";
 import { countdownParts } from "@tokuly/core/live";
@@ -9,7 +9,7 @@ import { Eye, Radio } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { type FaceSize, UserFace } from "#/components/identity";
+import { UserFace, UserName } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 
 const { StreamStatus } = live;
@@ -88,29 +88,6 @@ export function ViewerCount({ count, light }: { count: bigint; light?: boolean }
   );
 }
 
-/** A channel's icon in the shape of a person's avatar. */
-export function ChannelFace({
-  channel,
-  size = "sm",
-}: {
-  channel: common.ChannelSummary;
-  size?: FaceSize;
-}) {
-  return (
-    <UserFace
-      link={false}
-      size={size}
-      user={{
-        id: channel.id,
-        displayName: channel.name,
-        handle: channel.handle,
-        avatar: channel.icon,
-        deleted: false,
-      }}
-    />
-  );
-}
-
 /** What a card says under its title: on air with its audience, when it starts, or that it is over. */
 function CardStatus({ summary }: { summary: live.StreamSummary }) {
   const { t } = useTranslation("live");
@@ -167,16 +144,12 @@ export function StreamCard({
         )}
       </View>
       <View className="flex-row gap-2.5">
-        {channel && <ChannelFace channel={channel} size="sm" />}
+        {channel && <UserFace channel={channel} size="sm" />}
         <View className="min-w-0 flex-1 gap-0.5">
           <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
             {summary.title}
           </Text>
-          {channel && (
-            <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
-              {channel.name}
-            </Text>
-          )}
+          {channel && <UserName channel={channel} size="xs" className="font-bold text-ink-soft" />}
           <CardStatus summary={summary} />
         </View>
       </View>

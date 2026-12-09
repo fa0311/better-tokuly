@@ -25,6 +25,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { nameOf } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { PhotoStrip } from "#/features/media/photo-strip";
@@ -309,7 +310,7 @@ function ReplyRow({ reply, onReply }: { reply: community.Reply; onReply(): void 
           <Text numberOfLines={2} className="text-xs text-ink-soft">
             {quoted.unavailable
               ? t("reply.quoteGone")
-              : `${quoted.pseudonym ? pseudonymName(quoted.pseudonym, i18n.language) : (quoted.author?.displayName ?? "")}: ${quoted.excerpt}`}
+              : `${quoted.pseudonym ? pseudonymName(quoted.pseudonym, i18n.language) : nameOf({ user: quoted.author })}: ${quoted.excerpt}`}
           </Text>
         </View>
       )}
@@ -409,7 +410,7 @@ function ReplyComposer({
   const replyName = replyTo
     ? replyTo.pseudonym
       ? pseudonymName(replyTo.pseudonym, i18n.language)
-      : (replyTo.author?.displayName ?? "")
+      : nameOf({ user: replyTo.author })
     : "";
   return (
     <View className="gap-1.5 border-t border-line bg-surface px-3 pt-2 pb-2">

@@ -35,6 +35,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { mediaUrl, webLink } from "#/lib/config";
@@ -45,7 +46,7 @@ import { Chapters, Description } from "./description";
 import { usePlaybackReport } from "./playback";
 import { openSaveSheet } from "./save-sheet";
 import { SubscribeButton } from "./subscribe-button";
-import { ChannelAvatar, openChannel, sourceOf, VideoCard, videoMeta } from "./video-card";
+import { sourceOf, VideoCard, videoMeta } from "./video-card";
 
 const { Rating, VideoStatus, TrafficSource } = video;
 
@@ -202,22 +203,15 @@ function Watch({
 
         {channel ? (
           <View className="flex-row items-center gap-3">
-            <Pressable
-              testID="watch-channel"
-              accessibilityRole="link"
-              onPress={() => openChannel(channel)}
-              className="flex-1 flex-row items-center gap-3"
-            >
-              <ChannelAvatar channel={channel} size="md" />
+            <View className="flex-1 flex-row items-center gap-3">
+              <UserFace channel={channel} size="md" />
               <View className="flex-1">
-                <Text numberOfLines={1} className="font-black text-ink">
-                  {channel.name}
-                </Text>
+                <UserName testID="watch-channel" channel={channel} />
                 <Text numberOfLines={1} className="text-xs text-ink-soft">
                   <SubscriberCount channel={channel} />
                 </Text>
               </View>
-            </Pressable>
+            </View>
             {isOwner ? (
               <Button
                 size="sm"

@@ -7,13 +7,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
+import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { mediaUrl } from "#/lib/config";
 import { useChannelPage, useChannelPlaylists, useChannelVideos } from "./data";
 import { PlaylistRow } from "./playlist-row";
 import { SubscribeButton } from "./subscribe-button";
-import { ChannelAvatar, VideoCard } from "./video-card";
+import { VideoCard } from "./video-card";
 
 const { ChannelVideoSort, TrafficSource } = video;
 
@@ -90,16 +91,10 @@ export function ChannelScreen({ handle }: { handle: string }) {
               <Image source={banner} style={{ width, height: width / 4 }} contentFit="cover" />
             ) : null}
             <View className="flex-row items-center gap-3 px-4 pt-2">
-              <ChannelAvatar channel={summary} size="lg" />
+              {/* The channel's own page: its face and name are not links to it. */}
+              <UserFace link={false} channel={summary} size="lg" />
               <View className="flex-1 gap-0.5">
-                <Text
-                  testID="channel-name"
-                  numberOfLines={1}
-                  className="text-xl font-black text-ink"
-                >
-                  {summary.name}
-                  {summary.verified ? " ✔︎" : ""}
-                </Text>
+                <UserName testID="channel-name" link={false} channel={summary} size="xl" />
                 <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
                   @{summary.handle} ·{" "}
                   {t("channel.subscribers", {

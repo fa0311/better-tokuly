@@ -23,7 +23,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
@@ -313,10 +313,14 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
             ))}
           </View>
           <View className="flex-row items-center gap-2">
-            <UserFace link={false} user={reel.user} size="sm" />
-            <Text className="font-black text-white" numberOfLines={1}>
-              {mine ? t("tray.mine") : reel.user?.displayName}
-            </Text>
+            <UserFace testID="story-author-face" user={reel.user} size="sm" />
+            {mine ? (
+              <Text className="font-black text-white" numberOfLines={1}>
+                {t("tray.mine")}
+              </Text>
+            ) : (
+              <UserName testID="story-author" user={reel.user} className="font-black text-white" />
+            )}
             {posted > 0 && (
               <Text className="text-sm text-white/70">{compactAge(i18n, posted)}</Text>
             )}
@@ -412,7 +416,7 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
                     onFocus={() => setTyping(true)}
                     onBlur={() => setTyping(false)}
                     placeholder={tm("stories.replyPlaceholder", {
-                      name: reel.user?.displayName ?? "",
+                      name: nameOf({ user: reel.user }),
                     })}
                     placeholderTextColor="rgba(255,255,255,0.6)"
                     className="flex-1 rounded-full border border-white/50 px-4 py-2.5 text-base text-white"
