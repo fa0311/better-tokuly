@@ -8364,6 +8364,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "unicode-normalization",
+ "unicode-segmentation",
  "url",
  "uuid",
  "wana_kana",

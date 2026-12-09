@@ -252,7 +252,7 @@ pub(crate) fn plain_excerpt(markdown: &str, max_chars: usize) -> String {
             words.push(text);
         }
     }
-    notices::truncate_chars(&words.join(" "), max_chars)
+    tokuly_core::text::shorten(&words.join(" "), max_chars)
 }
 
 /// Removes inline Markdown: `![alt](url)` disappears, `[text](url)` keeps

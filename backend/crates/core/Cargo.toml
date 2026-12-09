@@ -51,6 +51,7 @@ uuid.workspace = true
 chrono.workspace = true
 url.workspace = true
 unicode-normalization.workspace = true
+unicode-segmentation.workspace = true
 wana_kana.workspace = true
 headers.workspace = true
 accept-language.workspace = true
