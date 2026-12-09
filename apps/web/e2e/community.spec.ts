@@ -368,7 +368,8 @@ test("an anonymous channel never names the author; an uninvolved moderator can l
   await lookup.getByLabel("確認する理由（必須）").fill("通報の対応のため");
   await lookup.getByRole("button", { name: "記録して確認する" }).click();
   await expect(lookup.getByText(`@${author.handle}`)).toBeVisible();
-  await lookup.getByRole("button", { name: "閉じる" }).click();
+  // The footer's button (the dialog's own close control has the same name).
+  await lookup.getByText("閉じる", { exact: true }).click();
   await expect(staff.getByText(author.handle)).toBeHidden();
 
   // The lookup is on the log, without the answer.

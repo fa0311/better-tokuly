@@ -1,8 +1,8 @@
 /**
  * Serves the sample mini app (割り勘) for development and the browser tests:
  * its page, its script and the SDK, TypeScript with the types stripped, so
- * there is nothing to build, and the SDK's one dependency (valibot) as its
- * published module. Not for production.
+ * there is nothing to build, and the SDK's dependencies (valibot, @scure/base) as
+ * their published modules. Not for production.
  *
  *   pnpm --filter @tokuly/miniapp-sample start        # http://127.0.0.1:5180
  *
@@ -19,7 +19,11 @@ import { join, normalize } from "node:path";
 
 const HERE = import.meta.dirname;
 const SDK = join(HERE, "../../packages/miniapp/src");
-const VALIBOT = join(SDK, "../node_modules/valibot/dist/index.mjs");
+/** The SDK's dependencies, as their published modules (`index.html`'s import map names them). */
+const VENDOR: Record<string, string> = {
+  "/vendor/valibot.js": join(SDK, "../node_modules/valibot/dist/index.mjs"),
+  "/vendor/scure-base.js": join(SDK, "../node_modules/@scure/base/index.js"),
+};
 
 export interface SampleServer {
   /** `http://127.0.0.1:<port>`. */
@@ -81,11 +85,12 @@ async function respond(
       body: html.replace("%HOST_ORIGINS%", hosts),
     };
   }
-  if (path === "/vendor/valibot.js")
+  const vendor = VENDOR[path];
+  if (vendor)
     return {
       status: 200,
       type: "text/javascript; charset=utf-8",
-      body: await readFile(VALIBOT, "utf8"),
+      body: await readFile(vendor, "utf8"),
     };
   // `/app.ts` and the SDK under `/sdk/`, nothing else.
   const file = path === "/app.ts" ? join(HERE, "src/app.ts") : sdkFile(path);
