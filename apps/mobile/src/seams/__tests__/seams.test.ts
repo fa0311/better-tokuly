@@ -69,6 +69,7 @@ describe("the features on the seams", () => {
     const names = SCREENS.map((screen) => screen.name).sort();
     expect(names).toEqual([
       "accounts",
+      "activity",
       "add-account",
       "add-friend",
       "ask/answer/[id]",

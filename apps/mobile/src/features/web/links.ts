@@ -12,7 +12,6 @@ import { webScreenHref } from "./handoff";
  * accepts (identity's `handoff::WEB_ROUTES`).
  */
 const WEB_ONLY = [
-  "activity",
   "admin",
   "announcements",
   "bookmarks",

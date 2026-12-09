@@ -80,6 +80,7 @@ export function NotesScreen() {
   const more: SheetAction[] = [
     { key: "drafts", label: t("drafts.title"), onPress: () => router.push("/notes/drafts") },
     { key: "clips", label: tm("notes.clips"), onPress: () => router.push("/notes/clips") },
+    { key: "activity", label: t("shortcuts.activity"), onPress: () => router.push("/activity") },
     {
       key: "channels",
       label: t("channels:title"),
