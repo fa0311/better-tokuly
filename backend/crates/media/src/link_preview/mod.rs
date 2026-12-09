@@ -45,12 +45,30 @@ const MAX_URL_LENGTH: usize = 2048;
 /// usable as a traffic amplifier against someone else's site.
 const HOST_FETCHES_PER_MINUTE: u32 = 30;
 
+/// How the fetcher names itself. Many sites (TikTok, Reddit, newspapers)
+/// hand their Open Graph tags only to the crawlers they know and a
+/// script-only page to everyone else, so the name says what this is, a
+/// link-preview bot, and whose markup it reads, as the bots of other
+/// messengers do.
+fn crawler_user_agent(public_url: &str) -> String {
+    format!("Mozilla/5.0 (compatible; TokulyBot/1.0; +{public_url}) facebookexternalhit/1.1 Twitterbot/1.0")
+}
+
+/// The second try: some sites answer unknown bots slowly or not at all and
+/// an ordinary browser at once.
+const BROWSER_USER_AGENT: &str =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
 const HTML_ACCEPT: &str = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5";
 const JSON_ACCEPT: &str = "application/json";
 
 /// The link preview fetcher: a guarded HTTP client and its policy.
 pub struct Previews {
+    /// Asks as a link-preview crawler ([`crawler_user_agent`]).
     client: reqwest::Client,
+    /// Asks as a browser would ([`BROWSER_USER_AGENT`]): the second try for a
+    /// page the first one got nothing from.
+    browser: reqwest::Client,
     policy: Policy,
     /// Bounds the pictures [`image_proxy`] fetches and decodes at once.
     work_slots: tokio::sync::Semaphore,
@@ -189,10 +207,9 @@ fn preview_from_oembed(requested: &Url, embed: &Embed, document: Option<OEmbed>)
 
 impl Previews {
     pub fn new(policy: Policy, public_url: &str) -> anyhow::Result<Self> {
-        // Sites vary their markup by client; identify as a link-preview bot.
-        let user_agent = format!("Mozilla/5.0 (compatible; TokulyBot/1.0; +{public_url})");
         Ok(Self {
-            client: fetch::guarded_client(policy, &user_agent)?,
+            client: fetch::guarded_client(policy, &crawler_user_agent(public_url))?,
+            browser: fetch::guarded_client(policy, BROWSER_USER_AGENT)?,
             policy,
             work_slots: tokio::sync::Semaphore::new(image_proxy::WORK_SLOTS),
             decode_slots: tokio::sync::Semaphore::new(image_proxy::DECODE_SLOTS),
@@ -247,19 +264,34 @@ impl Previews {
             .is_ok()
     }
 
+    /// The preview of a page: asked as a crawler, and once more as a browser
+    /// when that got nothing a second look could change.
     async fn fetch_page(&self, url: &Url) -> Option<LinkPreview> {
-        match fetch::fetch(&self.client, self.policy, url.clone(), HTML_ACCEPT).await {
-            Ok(page)
-                if page.content_type.starts_with("text/html") || page.content_type.starts_with("application/xhtml") =>
-            {
-                preview_from_html(url, &page)
-            }
-            Ok(page) if page.content_type.starts_with("image/") => Some(preview_from_image(url, &page)),
-            Ok(_) => None,
-            Err(error) => {
-                log_failure(url, &error);
+        let first = match self.page_preview(&self.client, url).await {
+            Ok(preview) => return Some(preview),
+            Err(reason) => reason,
+        };
+        if !first.worth_asking_as_a_browser() {
+            log_no_preview(url, &first, None);
+            return None;
+        }
+        match self.page_preview(&self.browser, url).await {
+            Ok(preview) => Some(preview),
+            Err(second) => {
+                log_no_preview(url, &first, Some(&second));
                 None
             }
+        }
+    }
+
+    async fn page_preview(&self, client: &reqwest::Client, url: &Url) -> Result<LinkPreview, NoPreview> {
+        let page = fetch::fetch(client, self.policy, url.clone(), HTML_ACCEPT).await.map_err(NoPreview::Fetch)?;
+        if page.content_type.starts_with("text/html") || page.content_type.starts_with("application/xhtml") {
+            preview_from_html(url, &page).ok_or(NoPreview::NoMetadata)
+        } else if page.content_type.starts_with("image/") {
+            Ok(preview_from_image(url, &page))
+        } else {
+            Err(NoPreview::NotAPage(page.content_type))
         }
     }
 
@@ -270,7 +302,7 @@ impl Previews {
             Some(endpoint) => match fetch::fetch(&self.client, self.policy, endpoint, JSON_ACCEPT).await {
                 Ok(page) => serde_json::from_slice::<OEmbed>(&page.body).ok(),
                 Err(error) => {
-                    log_failure(url, &error);
+                    log_no_preview(url, &NoPreview::Fetch(error), None);
                     None
                 }
             },
@@ -312,15 +344,62 @@ impl Previews {
     }
 }
 
+/// A picture of a preview that could not be fetched, with its reason (the
+/// host only, as below).
 fn log_failure(url: &Url, error: &FetchError) {
+    let host = url.host_str().unwrap_or_default();
     match error {
+        FetchError::Refused(refusal) => tracing::warn!(host, %refusal, "link preview refused"),
+        reason => tracing::info!(host, %reason, "link preview picture not fetched"),
+    }
+}
+
+/// Why a page has no preview.
+#[derive(Debug)]
+enum NoPreview {
+    /// The page could not be fetched.
+    Fetch(FetchError),
+    /// The answer is neither a page nor a picture.
+    NotAPage(String),
+    /// A page without a title, a description or a picture: often the
+    /// script-only shell a site hands a client it does not know.
+    NoMetadata,
+}
+
+impl NoPreview {
+    /// Whether asking again as a browser could change the answer. Not for
+    /// what no client gets (a page that is gone, something that is not a
+    /// page) nor for what we refuse to reach.
+    fn worth_asking_as_a_browser(&self) -> bool {
+        match self {
+            Self::NoMetadata | Self::Fetch(FetchError::Timeout | FetchError::Network(_)) => true,
+            Self::Fetch(FetchError::Status(status)) => {
+                !matches!(*status, reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::GONE)
+            }
+            Self::NotAPage(_) | Self::Fetch(FetchError::Refused(_) | FetchError::TooManyRedirects) => false,
+        }
+    }
+}
+
+impl std::fmt::Display for NoPreview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Fetch(error) => error.fmt(f),
+            Self::NotAPage(content_type) => write!(f, "not a page: {content_type}"),
+            Self::NoMetadata => f.write_str("no title, description or picture in the page"),
+        }
+    }
+}
+
+/// Every link without a preview is logged with its reason: the host only,
+/// never the path or the query (a link in a private message is private).
+fn log_no_preview(url: &Url, first: &NoPreview, as_browser: Option<&NoPreview>) {
+    let host = url.host_str().unwrap_or_default();
+    let as_browser = as_browser.map(ToString::to_string).unwrap_or_default();
+    match first {
         // Worth seeing: someone pointed the fetcher at something internal.
-        FetchError::Refused(refusal) => {
-            tracing::warn!(host = url.host_str().unwrap_or_default(), %refusal, "link preview refused")
-        }
-        other => {
-            tracing::debug!(host = url.host_str().unwrap_or_default(), error = %other, "link preview fetch failed")
-        }
+        NoPreview::Fetch(FetchError::Refused(refusal)) => tracing::warn!(host, %refusal, "link preview refused"),
+        reason => tracing::info!(host, %reason, as_browser, "no link preview"),
     }
 }
 
