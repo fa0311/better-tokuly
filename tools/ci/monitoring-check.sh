@@ -30,6 +30,9 @@ done
 echo "$jobs jobs, none down"
 
 step "The host and the containers are reported"
+# Not asked for here: `tokuly_storage_bytes`. The worker measures the object store once an hour
+# from its start, so whether a fresh stack has the series yet is a matter of timing (it failed
+# on one architecture and passed on the other). Its own test is in the admin crate.
 for expr in \
   'node_filesystem_avail_bytes{mountpoint="/"}' \
   'node_memory_MemAvailable_bytes' \
@@ -37,7 +40,6 @@ for expr in \
   'container_spec_memory_limit_bytes{service="postgres"} > 0' \
   'container_start_time_seconds{service="worker"}' \
   'tokuly_outbox_oldest_age_seconds' \
-  'tokuly_storage_bytes{kind="originals"} > 0' \
   'pg_settings_max_connections' \
   'redis_memory_max_bytes > 0'; do
   for _ in $(seq 1 24); do
