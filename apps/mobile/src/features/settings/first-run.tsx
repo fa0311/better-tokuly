@@ -19,6 +19,7 @@ import { FollowSuggestions } from "#/features/friends/follow-suggestions";
 import { InviteCard } from "#/features/friends/invite-card";
 import { SharingCard } from "#/features/map/sharing-card";
 import { PushCard } from "#/features/notifications/push-card";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -90,9 +91,11 @@ function FirstRun({ userId, step }: { userId: string; step: FirstRunStep }) {
       return false;
     }
     try {
-      const response = await api()
-        .service(identity.AccountService)
-        .updateProfile({ displayName: trimmed });
+      // As the account whose first run this is; an answer for one that left is dropped.
+      const response = await asAccount((account) =>
+        account.api.service(identity.AccountService).updateProfile({ displayName: trimmed }),
+      );
+      if (!response) return false;
       if (response.me) api().session.updateMe(response.me);
       return true;
     } catch (e) {

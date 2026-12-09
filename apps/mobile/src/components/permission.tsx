@@ -129,7 +129,7 @@ export function usePermission(
  */
 export function PermissionNote({
   kind,
-  state,
+  state: given,
   onAllowed,
   reason,
   fallback,
@@ -149,6 +149,11 @@ export function PermissionNote({
   const { t } = useTranslation("permissions");
   const { colors } = useTheme();
   const [asking, setAsking] = useState(false);
+  // What the system's prompt just answered. Android shows it without the app leaving the
+  // foreground, so nothing re-reads `state`: without this a refusal left "allow" on screen,
+  // a button that then did nothing.
+  const [refused, setRefused] = useState<Exclude<PermissionState, "granted" | "ask">>();
+  const state = given === "ask" && refused ? refused : given;
   const words = lines(kind, { reason, fallback });
   const Icon = ICONS[kind];
   const allow = async () => {
@@ -156,6 +161,7 @@ export function PermissionNote({
     const answer = await requestPermission(kind);
     setAsking(false);
     if (answer === "granted") onAllowed();
+    else if (answer !== "ask") setRefused(answer);
   };
   const title =
     state === "denied" || state === "unsupported"
