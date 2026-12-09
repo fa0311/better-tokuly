@@ -12,9 +12,9 @@ describe("where a server path goes", () => {
 
   it("opens what only the web has in the web view, signed in, not the inbox", () => {
     expect(pushRoute("/school/xyz")).toBe(`/web?path=${encodeURIComponent("/school/xyz")}`);
-    expect(targetOf("/notes/channels/abc")).toEqual({
+    expect(targetOf("/developers/apps/abc")).toEqual({
       type: "screen",
-      href: `/web?path=${encodeURIComponent("/notes/channels/abc")}`,
+      href: `/web?path=${encodeURIComponent("/developers/apps/abc")}`,
     });
     expect(pushRoute("/settings/data")).toBe(`/web?path=${encodeURIComponent("/settings/data")}`);
     expect(pushRoute("/settings/privacy")).toBe("/settings/privacy");

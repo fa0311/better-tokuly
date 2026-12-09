@@ -6,6 +6,7 @@ import auth from "./auth";
 import channels from "./channels";
 import chat from "./chat";
 import clips from "./clips";
+import comments from "./comments";
 import common from "./common";
 import community from "./community";
 import emoji from "./emoji";
@@ -77,6 +78,7 @@ export default {
   stamps,
   emoji,
   engagement,
+  comments,
   wallet,
   mobile,
   news,
