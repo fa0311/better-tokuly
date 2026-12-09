@@ -48,6 +48,23 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/history` (calendar, visits, nights, stats) | `history` | partial |
 | `/history/$date` | `history/[date]` | partial |
 
+## Chat, friends, notifications
+
+| web route | app screen | status |
+|---|---|---|
+| `/chat` (talk, requests, archive; pin and archive by swipe) | `(tabs)/chats` | partial |
+| `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]` | partial |
+| a conversation's info panel (mute, a group's name, icon and members, leave) | — | missing |
+| the composer's add-media sheet | attach sheet (写真をえらぶ, カメラで撮る, ミニアプリ) | partial |
+| new chat, new group | `new-chat` | unchecked |
+| `/chat/calls` | `chat/calls` | unchecked |
+| `/friends` (friends, requests) | `friends` | partial |
+| `/friends/follow-requests` | — | missing |
+| `/u/$handle` | `u/[handle]` | partial |
+| `/notifications` (all, unread; read and delete by swipe) | `(tabs)/inbox` | partial |
+| `/notifications/settings` | `settings/notifications` | same |
+| `/search` | `search` | unchecked |
+
 ## Notes
 
 | web route | app screen | status |
