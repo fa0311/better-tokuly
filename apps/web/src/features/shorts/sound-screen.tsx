@@ -3,10 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { shorts } from "@tokuly/api";
 import { imageUrl } from "@tokuly/core/shorts";
 import { Music2, Plus } from "lucide-react";
+import { UserName } from "#/components/identity";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
-import { ChannelName } from "#/features/video";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "./api";
@@ -57,13 +57,7 @@ export function SoundScreen({ soundId }: { soundId: string }) {
               <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm font-bold text-ink-soft">
                 {original ? (
                   sound.channel ? (
-                    <Link
-                      to="/c/$handle"
-                      params={{ handle: sound.channel.handle }}
-                      className="inline-flex min-w-0 hover:text-ink"
-                    >
-                      <ChannelName channel={sound.channel} />
-                    </Link>
+                    <UserName channel={sound.channel} className="hover:text-ink" />
                   ) : (
                     t("sound.originGone")
                   )

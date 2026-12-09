@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
@@ -35,7 +36,6 @@ import {
   type ReceivedFilter,
   useHeldCount,
 } from "./api";
-import { authorName } from "./author";
 import { ContextRow } from "./context-row";
 import { BlockedCommenters, Rules } from "./moderation-rules";
 import type { ModerationTab } from "./moderation-search";
@@ -227,7 +227,7 @@ function Received({ queue }: { queue?: boolean }) {
       void queryClient.invalidateQueries({ queryKey: commentKeys.received });
       void queryClient.invalidateQueries({ queryKey: commentKeys.blocked });
       refreshCounts();
-      toast.success(t("toast.blocked", { name: authorName(original.author) }));
+      toast.success(t("toast.blocked", { name: nameOf({ author: original.author }) }));
     },
     onError: (error) => {
       setConfirming(null);
@@ -368,7 +368,7 @@ function Received({ queue }: { queue?: boolean }) {
                           onSelect: () =>
                             setAuthorOf({
                               commentId: comment.id,
-                              name: authorName(comment.author),
+                              name: nameOf({ author: comment.author }),
                             }),
                         },
                         {
@@ -398,7 +398,7 @@ function Received({ queue }: { queue?: boolean }) {
           subject={{ type: common.SubjectType.COMMENT, id: reporting.id }}
           open
           onOpenChange={(open) => !open && setReporting(null)}
-          label={`${authorName(reporting.author)}: ${reporting.text.slice(0, 80)}`}
+          label={`${nameOf({ author: reporting.author })}: ${reporting.text.slice(0, 80)}`}
         />
       )}
       <ConfirmDialog
@@ -415,7 +415,7 @@ function Received({ queue }: { queue?: boolean }) {
         open={confirming?.kind === "block"}
         onOpenChange={(open) => !open && setConfirming(null)}
         title={t("confirm.blockTitle", {
-          name: confirming ? authorName(confirming.comment.author) : "",
+          name: confirming ? nameOf({ author: confirming.comment.author }) : "",
         })}
         description={t("confirm.blockBody")}
         confirmLabel={t("actions.block")}

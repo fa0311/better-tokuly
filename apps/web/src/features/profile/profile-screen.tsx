@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { BotMark, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -134,8 +135,8 @@ export function ProfileScreen({ handle }: { handle: string }) {
             className="block [&>span]:size-28 [&>span]:rounded-[2rem]"
           />
         </StoryRing>
-        <h1 className="mt-3 truncate text-2xl font-black">
-          <EmojiText text={user.displayName} /> {user.verified && <span title="verified">✅</span>}
+        <h1 className="mt-3 flex text-2xl font-black">
+          <UserName user={user} link={false} />
         </h1>
         <p className="truncate font-bold text-ink-soft">
           @{user.handle}
@@ -143,20 +144,15 @@ export function ProfileScreen({ handle }: { handle: string }) {
             <span className="ml-2 text-sm font-bold text-ink-faint">{profile.extras.pronouns}</span>
           )}
         </p>
-        {profile.bot && (
-          <p className="mt-2 inline-flex flex-wrap items-center gap-2 text-sm font-bold">
-            <span className="rounded-full border-2 border-ink bg-sky px-2.5 py-0.5 text-xs font-black text-[#17122b]">
-              🤖 {t("bot")}
-            </span>
-            {profile.botOwner && (
-              <Link
-                to="/u/$handle"
-                params={{ handle: profile.botOwner.handle }}
-                className="text-ink-soft underline-offset-4 hover:underline"
-              >
-                {t("botOwner", { handle: profile.botOwner.handle })}
-              </Link>
-            )}
+        {profile.bot && !user.bot && <BotMark className="mt-2" />}
+        {profile.bot && profile.botOwner && (
+          <p className="mt-2 text-sm font-bold">
+            <UserLink
+              user={profile.botOwner}
+              className="text-ink-soft underline-offset-4 hover:underline"
+            >
+              {t("botOwner", { handle: profile.botOwner.handle })}
+            </UserLink>
           </p>
         )}
 

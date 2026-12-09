@@ -120,6 +120,21 @@ export async function createAccount(
   return toAccount(auth);
 }
 
+/** Signs up a fresh account and gives it the verified mark, as staff do. */
+export async function createVerifiedAccount(
+  request: APIRequestContext,
+  name: string,
+): Promise<Account> {
+  const account = await createAccount(request, name);
+  await rpc(
+    request,
+    "tokuly.admin.v1.UserAdminService/SetUserVerified",
+    { userId: account.userId, verified: true, note: "e2e: verified mark" },
+    await adminAccount(request),
+  );
+  return account;
+}
+
 /** A fresh access token for an account (roles and other claims are re-read). */
 export async function refreshAccount(
   request: APIRequestContext,

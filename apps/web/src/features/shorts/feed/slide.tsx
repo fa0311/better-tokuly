@@ -4,9 +4,10 @@ import { imageUrl, type SlideLoad, soundTitle } from "@tokuly/core/shorts";
 import type { TFunction } from "i18next";
 import { Heart, Music2, Play, Shuffle, Volume2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
-import { ChannelAvatar, ChannelName, SubscribeButton } from "#/features/video";
+import { SubscribeButton } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useShortLike } from "../actions";
@@ -203,14 +204,10 @@ export function ShortSlide({
           )}
           {channel && (
             <div className="flex items-center gap-2">
-              <Link
-                to="/c/$handle"
-                params={{ handle: channel.handle }}
-                className="flex min-w-0 items-center gap-2 font-black"
-              >
-                <ChannelAvatar channel={channel} size="sm" outlined />
-                <ChannelName channel={channel} className="[&_svg]:text-white" />
-              </Link>
+              <UserLink channel={channel} className="flex min-w-0 items-center gap-2 font-black">
+                <UserFace channel={channel} link={false} size="sm" outlined />
+                <UserName channel={channel} link={false} className="[&_svg]:text-white" />
+              </UserLink>
               {!own && !short.viewer?.subscribed && (
                 <span className="[text-shadow:none]">
                   <SubscribeButton channel={channel} subscribed={false} size="sm" />

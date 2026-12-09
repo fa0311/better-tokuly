@@ -29,7 +29,7 @@ import {
   updateThread,
   useCommentIdentities,
 } from "./api";
-import { channelFace } from "./author";
+
 import { withComment, withReply, withReplyCountMoved } from "./cache";
 import { formatClock } from "./clock";
 import { completeMention, mentionAtCaret } from "./text";
@@ -224,7 +224,6 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
 
   if (!me?.user) return null;
   const expanded = active || text.length > 0 || stamp !== null || image !== null;
-  const face = channel ? channelFace(channel) : me.user;
   const nowAt = thread.video ? Math.floor(thread.video.currentTime()) : 0;
 
   return (
@@ -235,7 +234,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
         submit();
       }}
     >
-      <Avatar user={face} size={replyTo ? "xs" : "sm"} className="mt-1" />
+      <Avatar channel={channel} user={me.user} size={replyTo ? "xs" : "sm"} className="mt-1" />
       <div className="relative min-w-0 flex-1">
         <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
           <textarea
@@ -377,7 +376,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                     },
                     ...(identities.data ?? []).map((candidate) => ({
                       label: `${candidate.name} (@${candidate.handle})`,
-                      icon: <Avatar user={channelFace(candidate)} size="xs" />,
+                      icon: <Avatar channel={candidate} size="xs" />,
                       onSelect: () => chooseIdentity(candidate.id),
                     })),
                   ]}

@@ -24,6 +24,7 @@
     "./footprints/hexes": "./src/footprints/hexes.ts",
     "./friends": "./src/friends/index.ts",
     "./history": "./src/history/index.ts",
+    "./identity": "./src/identity/index.ts",
     "./map": "./src/map/index.ts",
     "./media": "./src/media/index.ts",
     "./miniapps": "./src/miniapps/index.ts",

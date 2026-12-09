@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
-import { BadgeCheck } from "lucide-react";
+import { VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -31,9 +31,7 @@ export function UserCell({
           <span className="truncate font-bold">
             {user.deleted ? t("common.deletedUser") : user.displayName || user.handle}
           </span>
-          {user.verified && (
-            <BadgeCheck className="size-4 shrink-0 text-brand" aria-label={t("users.verified")} />
-          )}
+          {user.verified && <VerifiedMark />}
         </span>
         {!user.deleted && (
           <span className="block truncate text-xs text-ink-soft">@{user.handle}</span>

@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { video } from "@tokuly/api";
 import { Eye, Pencil, Star } from "lucide-react";
-import { ChannelAvatar, ChannelName, formatCount } from "#/features/video";
+import { UserFace, UserName } from "#/components/identity";
+import { formatCount } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -23,10 +24,10 @@ export function ChannelHeading({
       )}
       data-testid="studio-channel"
     >
-      <ChannelAvatar channel={summary} size={compact ? "md" : "lg"} outlined />
+      <UserFace channel={summary} size={compact ? "md" : "lg"} outlined />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-xl font-black">
-          <ChannelName channel={summary} className="max-w-full" />
+          <UserName channel={summary} />
           {channel.viewer?.isDefault && (
             <span className="inline-flex h-6 items-center gap-1 rounded-full bg-sun px-2.5 text-xs font-black text-[#17122b]">
               <Star className="size-3.5 fill-current" />

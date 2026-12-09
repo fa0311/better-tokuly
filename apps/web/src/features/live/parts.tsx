@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { type common, live, toMillis } from "@tokuly/api";
+import { live, toMillis } from "@tokuly/api";
 import { countdownParts } from "@tokuly/core/live";
 import { imageUrl } from "@tokuly/core/media";
 import { formatterLocale } from "@tokuly/i18n/language";
-import { BadgeCheck, CalendarClock, Eye, Radio } from "lucide-react";
+import { CalendarClock, Eye, Radio } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Avatar } from "#/components/ui/avatar";
+import { UserFace, UserName } from "#/components/identity";
 import { Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { accountTimeZone } from "#/lib/account-time";
@@ -54,50 +54,6 @@ export function formatMoment(
 
 /** The smallest stored rendition that still covers `pixels` on a 2x screen (`@tokuly/core/media`). */
 export { imageUrl };
-
-export function ChannelFace({
-  channel,
-  size = "sm",
-  className,
-}: {
-  channel: common.ChannelSummary;
-  size?: "xs" | "sm" | "md" | "lg";
-  className?: string;
-}) {
-  return (
-    <Avatar
-      user={{
-        id: channel.id,
-        displayName: channel.name,
-        handle: channel.handle,
-        avatar: channel.icon,
-        deleted: false,
-      }}
-      size={size}
-      className={className}
-    />
-  );
-}
-
-export function ChannelTitle({
-  channel,
-  className,
-}: {
-  channel: common.ChannelSummary;
-  className?: string;
-}) {
-  const { t } = useTranslation("live");
-  return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1", className)}>
-      <span className="truncate">
-        <EmojiText text={channel.name} />
-      </span>
-      {channel.verified && (
-        <BadgeCheck className="size-4 shrink-0 text-brand" role="img" aria-label={t("verified")} />
-      )}
-    </span>
-  );
-}
 
 /** The red "LIVE" mark. The word says it; the colour only backs it up. */
 export function LiveMark({ className }: { className?: string }) {
@@ -174,7 +130,7 @@ export function StreamPicture({
         <img src={url} alt="" loading="lazy" className="size-full object-cover" />
       ) : (
         <span className="grid size-full place-items-center bg-gradient-to-br from-brand-soft to-surface-3">
-          {stream.channel && <ChannelFace channel={stream.channel} size="lg" />}
+          {stream.channel && <UserFace channel={stream.channel} link={false} size="lg" />}
         </span>
       )}
       {children}
@@ -230,13 +186,19 @@ export function StreamCard({
         )}
       </StreamPicture>
       <span className="flex min-w-0 flex-1 gap-2.5">
-        {layout === "grid" && stream.channel && <ChannelFace channel={stream.channel} />}
+        {layout === "grid" && stream.channel && (
+          <UserFace channel={stream.channel} link={false} size="sm" />
+        )}
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 font-black leading-snug group-hover:text-brand-strong">
             <EmojiText text={stream.title} />
           </span>
           {stream.channel && (
-            <ChannelTitle channel={stream.channel} className="mt-0.5 text-sm text-ink-soft" />
+            <UserName
+              channel={stream.channel}
+              link={false}
+              className="mt-0.5 flex text-sm text-ink-soft"
+            />
           )}
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs font-bold text-ink-faint">
             {stream.game ? (

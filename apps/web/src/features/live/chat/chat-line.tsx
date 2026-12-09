@@ -1,7 +1,7 @@
 import { live } from "@tokuly/api";
-import { authorName, mentionOf, tierByLevel } from "@tokuly/core/live";
+import { mentionOf, tierByLevel } from "@tokuly/core/live";
 import { MoreHorizontal, Swords } from "lucide-react";
-import { Avatar } from "#/components/ui/avatar";
+import { UserFace, UserName } from "#/components/identity";
 import { CoinIcon } from "#/components/ui/coins";
 import { EmojiText } from "#/features/emoji";
 import { StampImage } from "#/features/stamps";
@@ -9,15 +9,9 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { ROLE_KEYS } from "../labels";
 import { tierStyle } from "../model";
-import { ChannelFace, formatCount } from "../parts";
+import { formatCount } from "../parts";
 
 const { ChatMessageKind, ChatRole } = live;
-
-function AuthorFace({ message }: { message: live.ChatMessage }) {
-  const channel = message.author?.channel;
-  if (channel) return <ChannelFace channel={channel} size="xs" className="mt-0.5 shrink-0" />;
-  return <Avatar user={message.author?.user} size="xs" className="mt-0.5 shrink-0" />;
-}
 
 /** The author's name with the badge of their standing on the channel (spelled out, not only coloured). */
 function AuthorName({ message, className }: { message: live.ChatMessage; className?: string }) {
@@ -25,18 +19,18 @@ function AuthorName({ message, className }: { message: live.ChatMessage; classNa
   const roleKey = ROLE_KEYS[message.role];
   return (
     <span className={cn("inline-flex max-w-full items-center gap-1 align-baseline", className)}>
-      <span
-        className={cn(
-          "truncate text-[13px] font-black",
+      <UserName
+        author={message.author}
+        link={false}
+        className="text-[13px] font-black"
+        textClassName={
           message.role === ChatRole.OWNER
             ? "text-live"
             : message.role === ChatRole.MODERATOR
               ? "text-brand-strong"
-              : "text-ink-soft",
-        )}
-      >
-        <EmojiText text={authorName(message)} />
-      </span>
+              : "text-ink-soft"
+        }
+      />
       {roleKey && (
         <span
           className={cn(
@@ -107,7 +101,7 @@ export function GiftBubble({
         data-testid="gift-highlight"
         data-tier={gift?.tier}
       >
-        <Avatar user={message.author?.user} size="xs" />
+        <UserFace author={message.author} link={false} size="xs" />
         <span className="truncate">{coins}</span>
       </span>
     );
@@ -120,10 +114,10 @@ export function GiftBubble({
       data-tier={gift?.tier}
     >
       <div className="flex items-center gap-2 px-3 py-2">
-        <Avatar user={message.author?.user} size="sm" />
+        <UserFace author={message.author} link={false} size="sm" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-black opacity-90">
-            <EmojiText text={authorName(message)} />
+            <UserName author={message.author} link={false} />
           </div>
           <div
             className="flex items-center gap-1 text-base font-black"
@@ -214,7 +208,7 @@ export function ChatLine({
       className="group/line flex items-start gap-2 px-3 py-1 hover:bg-surface-2"
       data-testid="chat-line"
     >
-      <AuthorFace message={message} />
+      <UserFace author={message.author} link={false} size="xs" className="mt-0.5" />
       <div className="min-w-0 flex-1 text-[15px] leading-snug">
         {name}
         {message.kind === ChatMessageKind.STAMP ? (

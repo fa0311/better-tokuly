@@ -1,12 +1,12 @@
 import { engagement, toMillis } from "@tokuly/api";
 import { ImageOff } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
+import { UserFace, UserName } from "#/components/identity";
 import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
-import { AuthorAvatar, AuthorLink, authorName } from "./author";
 
 const { CommentStatus, HoldReason } = engagement;
 
@@ -95,18 +95,10 @@ export function ContextRow({
       className="sticker flex flex-col gap-3 rounded-card bg-surface p-4"
     >
       <div className="flex items-start gap-3">
-        {showAuthor && (
-          <AuthorLink author={comment.author} className="shrink-0">
-            <AuthorAvatar author={comment.author} size="sm" />
-          </AuthorLink>
-        )}
+        {showAuthor && <UserFace author={comment.author} besideName size="sm" />}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            {showAuthor && (
-              <AuthorLink author={comment.author} className="max-w-full truncate font-black">
-                {authorName(comment.author) || t("item.unknown")}
-              </AuthorLink>
-            )}
+            {showAuthor && <UserName author={comment.author} className="font-black" />}
             <span className="text-xs text-ink-faint">
               {compactAge(toMillis(comment.createdAt))}
             </span>

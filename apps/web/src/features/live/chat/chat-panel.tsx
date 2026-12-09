@@ -4,6 +4,7 @@ import { activeHighlights, authorName, giftEntry, mentionOf, pollVisible } from 
 import { BarChart3, Pin, Settings2, Users, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
@@ -49,7 +50,7 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
       />
       <p className="min-w-0 flex-1 text-sm leading-snug break-words">
         <span className="mr-1.5 font-black text-brand-strong">
-          <EmojiText text={authorName(pinned)} />
+          <UserName author={pinned.author} link={false} />
         </span>
         <EmojiText text={pinned.text} />
       </p>

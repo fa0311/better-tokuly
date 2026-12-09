@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import { common, type video } from "@tokuly/api";
 import { Clapperboard, Pencil } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { SubjectMoreButton } from "#/features/engagement";
@@ -10,7 +11,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { channelClient, videoKeys } from "../api";
 import { formatCount } from "../format";
 import { SubscribeButton } from "../subscribe-button";
-import { ChannelAvatar, ChannelName } from "../video-card";
 import { CHANNEL_TABS } from "./tabs";
 
 /** The channel page's data: header and home sections in one read, shared by the layout and every tab. */
@@ -89,15 +89,16 @@ export function ChannelLayout({ handle }: { handle: string }) {
       </div>
       <div className="mx-auto max-w-6xl px-4">
         <header className="flex flex-col gap-4 pt-4 sm:flex-row sm:items-center">
-          <ChannelAvatar
+          <UserFace
             channel={summary}
+            link={false}
             size="xl"
             outlined
             className="-mt-12 self-start sm:mt-0"
           />
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-black" data-testid="channel-name">
-              <ChannelName channel={summary} className="max-w-full" />
+              <UserName channel={summary} link={false} />
             </h1>
             <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm font-bold text-ink-soft">
               <span>@{summary.handle}</span>

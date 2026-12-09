@@ -22,9 +22,14 @@ two versions drift apart and the difference is what people notice.
   row is the only target and it goes where the row says; the name and the picture are then not links of their
   own.
 - A deleted account is plain text with the deleted look, never a link.
-- In the app the components are `UserFace`, `UserName`, `UserHandle`, `UserRow` and `UserByline`, with
-  `VerifiedMark`, `BotMark` and `nameOf` for a sentence or a label (`apps/mobile/src/components/identity`).
-  `apps/mobile/lint/no-display-name.grit` fails a feature that reads `displayName`.
+- The components, under the same names in both apps: `UserFace` (the picture), `UserName` (the name with its
+  custom emoji, then `VerifiedMark`, then `BotMark`), `UserHandle`, `UserRow` (face, name, handle, a detail
+  and a note, then the row's controls), `UserByline` (who wrote a post, at its head) and `nameOf` (plain text
+  for sentences, labels and toasts); the web adds `UserLink` for anything else that opens the page. Each
+  takes `user`, `channel` or `author` (the channel it acted as, else the person), read by `identityOf`
+  (`@tokuly/core/identity` on the web; the app has its own copy), and `link={false}` inside a row that is
+  one control. They are in `src/components/identity/` of each app; their labels are in the shared `common`
+  namespace. `apps/mobile/lint/no-display-name.grit` fails an app feature that reads `displayName`.
 - Anything that can be tapped is at least 44 px in both directions and looks pressable; anything that cannot
   does not look like a button, a chip or a link.
 

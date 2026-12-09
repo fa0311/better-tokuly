@@ -5,6 +5,7 @@ import { blockKind, rateVideo, startPosition, type WatchSearch } from "@tokuly/c
 import { BarChart3, Clock3, ListPlus, PartyPopper, Pencil, ThumbsDown } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UserFace, UserName } from "#/components/identity";
 import { BackRow, EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import {
@@ -28,7 +29,7 @@ import { type PlayerHandle, VideoPlayer } from "./player/player";
 import { PlaylistQueue, usePlaylistQueue } from "./playlists/queue";
 import { openSaveDialog } from "./save-target";
 import { SubscribeButton } from "./subscribe-button";
-import { ChannelAvatar, ChannelName, imageUrl, VideoCard, VideoCardSkeleton } from "./video-card";
+import { imageUrl, VideoCard, VideoCardSkeleton } from "./video-card";
 
 const { Rating, VideoStatus, TrafficSource } = video;
 
@@ -198,23 +199,16 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
             {channel && (
               <div className="flex min-w-0 items-center gap-3">
-                <Link
-                  to="/c/$handle"
-                  params={{ handle: channel.handle }}
-                  className="shrink-0"
-                  aria-label={channel.name}
-                >
-                  <ChannelAvatar channel={channel} size="md" outlined />
-                </Link>
-                <Link to="/c/$handle" params={{ handle: channel.handle }} className="min-w-0">
-                  <ChannelName channel={channel} className="max-w-full font-black" />
+                <UserFace channel={channel} besideName size="md" outlined />
+                <div className="min-w-0">
+                  <UserName channel={channel} className="font-black" />
                   <span className="block truncate text-sm text-ink-soft">
                     {t("channel.subscribers", {
                       count: Number(channel.subscriberCount),
                       formatted: formatCount(channel.subscriberCount),
                     })}
                   </span>
-                </Link>
+                </div>
                 {isOwner ? (
                   <Link
                     to="/studio/videos/$videoId"

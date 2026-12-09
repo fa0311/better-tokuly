@@ -32,10 +32,8 @@ export default {
   },
   item: {
     label: "{{name}}さんのコメント",
-    unknown: "退会したユーザー",
     pinned: "固定されたコメント",
     creator: "投稿者",
-    verified: "認証済み",
     edited: "編集済み",
     hearted: "投稿者がハートをつけました",
     jumpTo: "{{time}} にジャンプ",
