@@ -7,6 +7,7 @@ const INK = "text-[#17122b]";
 export default [
   {
     id: "dev-authorized",
+    group: "connections",
     order: 35,
     to: "/developers/authorized",
     icon: ShieldCheck,
@@ -16,6 +17,7 @@ export default [
   },
   {
     id: "dev",
+    group: "about",
     order: 95,
     to: "/developers",
     icon: Code,

@@ -5,6 +5,7 @@ import { useWideEnough } from "./deck-store";
 /** The row of `/settings` that turns the deck on: only where there is room for it. */
 export default {
   id: "deck",
+  group: "appearance",
   order: 65,
   to: "/settings/deck",
   icon: Columns3,

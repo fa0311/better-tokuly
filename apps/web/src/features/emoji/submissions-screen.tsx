@@ -9,8 +9,9 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { StudioPage } from "#/features/creator-studio/studio-page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient } from "./api";
@@ -45,9 +46,7 @@ export function SubmissionsScreen() {
   const limits = profile.data;
 
   return (
-    <Page
-      title={t("submissions.title")}
-      back="/emoji"
+    <StudioPage
       actions={
         <Link
           to="/emoji/new-emoji"
@@ -125,7 +124,7 @@ export function SubmissionsScreen() {
         )}
         <LoadMore query={list} />
       </div>
-    </Page>
+    </StudioPage>
   );
 }
 

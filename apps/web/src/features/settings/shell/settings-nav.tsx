@@ -1,12 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { SETTINGS_GROUPS, type SettingsGroupId } from "@tokuly/core/navigation";
 import { ChevronRight, LogOut } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { UserLink, UserName } from "#/components/identity";
+import { NavIcon, TINT_CLASS } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { SETTINGS_NAMESPACES, SETTINGS_SECTIONS, type SettingsSection } from "#/seams/settings";
+import { groupPath, rowsOf, SETTINGS_NAMESPACES, type SettingsSection } from "#/seams/settings";
 import { signOut as signOutOfApp, useMe } from "#/stores/session";
 
 /** Who is signed in, leading to their public profile (to check how an edit looks). */
@@ -32,24 +34,66 @@ export function IdentityCard() {
   );
 }
 
-/** The list of settings sections. `activeId` marks the one that is open next to it. */
-export function SettingsNav({ activeId }: { activeId?: string }) {
+/**
+ * The groups of the settings: the first screen. `activeGroup` marks the group
+ * that is open next to the list on wide screens, whose rows are listed under
+ * it (`activeRow` the one open).
+ */
+export function SettingsNav({
+  activeGroup,
+  activeRow,
+}: {
+  activeGroup?: SettingsGroupId;
+  activeRow?: string;
+}) {
   const { t } = useTranslation("settings");
+  const { t: name } = useTranslation(["common", ...SETTINGS_NAMESPACES], { useSuspense: false });
   return (
     <nav aria-label={t("title")}>
       <ul className="flex flex-col gap-1">
-        {SETTINGS_SECTIONS.map((section) => (
-          <SectionRow key={section.id} section={section} active={section.id === activeId} />
-        ))}
+        {SETTINGS_GROUPS.map((group) => {
+          const open = group.id === activeGroup;
+          const rows = rowsOf(group.id);
+          return (
+            <li key={group.id}>
+              <RowLink
+                to={groupPath(group.id)}
+                active={open && (rows.length === 1 || activeRow === undefined)}
+                icon={<NavIcon name={group.icon} className="size-5" />}
+                tint={`${TINT_CLASS[group.tint]} text-[#17122b]`}
+                title={name(group.label)}
+                hint={name(group.hint)}
+              />
+              {open && rows.length > 1 && (
+                <ul className="mt-1 ml-6 flex flex-col gap-1 border-l-2 border-line pl-2">
+                  {rows.map((row) => (
+                    <SettingsRowItem key={row.id} section={row} active={row.id === activeRow} />
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </nav>
+  );
+}
+
+/** The rows of one group, as its page lists them. */
+export function SettingsRows({ group }: { group: SettingsGroupId }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {rowsOf(group).map((row) => (
+        <SettingsRowItem key={row.id} section={row} active={false} />
+      ))}
+    </ul>
   );
 }
 
 const noAttention = () => undefined;
 const shown = () => false;
 
-function SectionRow({ section, active }: { section: SettingsSection; active: boolean }) {
+function SettingsRowItem({ section, active }: { section: SettingsSection; active: boolean }) {
   const Icon = section.icon;
   // Sections that want the person's attention say why, with a dot.
   const note = (section.useAttention ?? noAttention)();
@@ -58,37 +102,67 @@ function SectionRow({ section, active }: { section: SettingsSection; active: boo
   if (hidden) return null;
   return (
     <li>
-      <Link
-        to={section.to}
-        aria-current={active ? "page" : undefined}
+      <RowLink
+        to={String(section.to)}
+        active={active}
+        icon={<Icon className="size-5" />}
+        tint={section.tint}
+        title={name(section.title)}
+        hint={note ?? name(section.hint)}
+        attention={Boolean(note)}
+      />
+    </li>
+  );
+}
+
+function RowLink({
+  to,
+  active,
+  icon,
+  tint,
+  title,
+  hint,
+  attention = false,
+}: {
+  to: string;
+  active: boolean;
+  icon: ReactNode;
+  tint: string;
+  title: string;
+  hint: string;
+  attention?: boolean;
+}) {
+  return (
+    <Link
+      to={to}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors",
+        active ? "bg-brand-soft" : "hover:bg-surface-2",
+      )}
+    >
+      <span
         className={cn(
-          "flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors",
-          active ? "bg-brand-soft" : "hover:bg-surface-2",
+          "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink",
+          tint,
         )}
       >
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-black">{title}</span>
         <span
           className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink",
-            section.tint,
+            "block truncate text-sm",
+            attention ? "font-bold text-danger" : "text-ink-soft",
           )}
         >
-          <Icon className="size-5" />
+          {hint}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-black">{name(section.title)}</span>
-          <span
-            className={cn(
-              "block truncate text-sm",
-              note ? "font-bold text-danger" : "text-ink-soft",
-            )}
-          >
-            {note ?? name(section.hint)}
-          </span>
-        </span>
-        {note && <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-pink" />}
-        <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-      </Link>
-    </li>
+      </span>
+      {attention && <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-pink" />}
+      <ChevronRight className="size-5 shrink-0 text-ink-faint" />
+    </Link>
   );
 }
 

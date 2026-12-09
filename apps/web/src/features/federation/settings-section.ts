@@ -4,6 +4,7 @@ import type { SettingsSection } from "#/seams/settings";
 /** The row of `/settings` that leads to federation: the account on other servers. */
 export default {
   id: "federation",
+  group: "connections",
   order: 44,
   to: "/settings/federation",
   icon: Globe,

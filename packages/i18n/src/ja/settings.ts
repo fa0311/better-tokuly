@@ -17,6 +17,9 @@ export default {
     notifications: { title: "お知らせ", hint: "プッシュ通知・おやすみ時間・ミュート" },
     appearance: { title: "見た目", hint: "テーマ・ドパガキ度・カラー" },
     connections: { title: "連携サービス", hint: "Spotifyとつなぐ" },
+    ask: { title: "質問箱", hint: "受けつける相手・ひとこと・通知" },
+    school: { title: "スクール", hint: "学校・時間割・勉強の目標" },
+    admin: { title: "管理コンソール", hint: "スタッフ用：モデレーション・ユーザー・設定" },
     data: { title: "あなたのデータ", hint: "エクスポート・アカウント削除" },
   },
 

@@ -11,16 +11,16 @@ import {
   feedVideos,
   hasUploadsQuery,
 } from "@tokuly/core/video";
-import { Ban, Clapperboard, History, ListVideo, ThumbsDown, Undo2, Users } from "lucide-react";
+import { Ban, Clapperboard, ThumbsDown, Undo2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
-import { EmptyState, Page } from "#/components/ui/page";
+import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { WatchNavigation } from "#/features/watch/watch-navigation";
+import { WatchPage } from "#/features/watch/watch-page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -38,11 +38,9 @@ const { VideoCategory } = video;
 export function FeedsScreen({
   search,
   onSearchChange,
-  createAction,
 }: {
   search: FeedSearch;
   onSearchChange(search: FeedSearch): void;
-  createAction: ReactNode;
 }) {
   const { t } = useTranslation("video");
   const feed = search.feed ?? "home";
@@ -106,38 +104,7 @@ export function FeedsScreen({
     });
 
   return (
-    <Page
-      wide
-      title={t("feeds.title")}
-      actions={
-        <nav className="flex items-center gap-0.5" aria-label={t("feeds.shortcuts")}>
-          <div className="mr-1">{createAction}</div>
-          <HeaderLink
-            to="/watch/history"
-            label={t("history.title")}
-            icon={<History className="size-5" />}
-          />
-          <HeaderLink
-            to="/watch/playlists"
-            label={t("playlist.libraryTitle")}
-            icon={<ListVideo className="size-5" />}
-          />
-          <HeaderLink
-            to="/watch/channels"
-            label={t("subscriptions.title")}
-            icon={<Users className="size-5" />}
-          />
-          <HeaderLink
-            to="/studio"
-            label={t("studio.title")}
-            icon={<Clapperboard className="size-5" />}
-          />
-        </nav>
-      }
-    >
-      <div className="mb-4">
-        <WatchNavigation />
-      </div>
+    <WatchPage>
       <Tabs<Feed>
         value={feed}
         onChange={setFeed}
@@ -230,28 +197,7 @@ export function FeedsScreen({
           </>
         )}
       </div>
-    </Page>
-  );
-}
-
-function HeaderLink({
-  to,
-  label,
-  icon,
-}: {
-  to: "/watch/history" | "/watch/playlists" | "/watch/channels" | "/studio";
-  label: string;
-  icon: ReactNode;
-}) {
-  return (
-    <Link
-      to={to}
-      aria-label={label}
-      title={label}
-      className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink sm:size-10"
-    >
-      {icon}
-    </Link>
+    </WatchPage>
   );
 }
 

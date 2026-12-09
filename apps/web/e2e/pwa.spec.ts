@@ -1,5 +1,5 @@
 import { type APIRequestContext, test as base, type Page } from "@playwright/test";
-import { expect as baseExpect, createAccount, rpc, test } from "./support";
+import { expect as baseExpect, createAccount, openSettingsRow, rpc, test } from "./support";
 
 // These tests share a machine with many other builds and browsers: a cold page
 // or a busy API can take a while to answer. Waiting longer costs nothing when
@@ -277,13 +277,13 @@ test("the service worker takes over the app and keeps only public, static files"
   me: _me,
 }) => {
   await page.goto("/me");
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
   await controlled(page);
   await expect.poll(() => storedPaths(page)).toContain("/offline.html");
 
   // A second load goes through the worker; then look at what it kept.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
   await page.waitForLoadState("networkidle");
   const stored = await storedPaths(page);
   for (const path of stored)
@@ -309,14 +309,14 @@ test("the worker takes over even when the offline page cannot be fetched, and st
   // Installing must not wait on the offline page: push and the rest of the worker come first.
   await page.context().route("**/offline.html", (route) => route.abort());
   await page.goto("/me");
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
   await controlled(page);
   expect(await storedPaths(page)).not.toContain("/offline.html");
 
   // Once it can be fetched, a page load catches up.
   await page.context().unroute("**/offline.html");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
   await expect.poll(() => storedPaths(page)).toContain("/offline.html");
 });
 
@@ -326,7 +326,7 @@ test("without a connection a page load ends on the offline page, which brings th
   me: _me,
 }) => {
   await page.goto("/me");
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
   await controlled(page);
   await expect.poll(() => storedPaths(page)).toContain("/offline.html");
 
@@ -369,7 +369,7 @@ test("a pill says so while the device is offline, and only then", async ({
   me: _me,
 }) => {
   await page.goto("/me");
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
   const pill = page.getByRole("status").filter({ hasText: "オフラインだよ" });
   await expect(pill).toHaveCount(0);
 
@@ -460,10 +460,7 @@ test("'later' leaves the running version alone, and the app page keeps offering 
   await expect(offer).toHaveCount(0);
 
   await page.getByRole("main").getByRole("link", { name: "設定" }).click();
-  await page
-    .getByRole("navigation", { name: "設定" })
-    .getByRole("link", { name: /^アプリとして使う/ })
-    .click();
+  await openSettingsRow(page, "about", /^アプリとして使う/);
   await expect(page.getByText("更新あり")).toBeVisible();
   expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? "")).toMatch(
     /\/sw\.js$/,
@@ -485,7 +482,7 @@ test("the offer to install waits for a calm page, and one tap opens the browser'
   await expect(installBanner(page)).toHaveCount(0);
 
   await mainNav(page).getByRole("link", { name: "じぶん" }).click();
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
   // The hub's tiles arrive with their code, after the heading: the page is complete once the
   // last section is there.
   await expect(
@@ -525,10 +522,7 @@ test("'later' keeps the offer away, also after a reload, while the settings go o
   // Through the settings to the app page, without loading a new document (that would drop the browser's offer).
   await page.getByRole("main").getByRole("link", { name: "設定" }).click();
   await expect(installBanner(page)).toHaveCount(0);
-  await page
-    .getByRole("navigation", { name: "設定" })
-    .getByRole("link", { name: /^アプリとして使う/ })
-    .click();
+  await openSettingsRow(page, "about", /^アプリとして使う/);
   await expect(page).toHaveURL(/\/pwa$/);
   await page.getByRole("button", { name: "インストールする" }).click();
   await expect.poll(() => page.evaluate(() => window.__installPrompts)).toBe(1);
@@ -661,10 +655,7 @@ test("the settings lead to the app page, which says how the app stands on this d
   me: _me,
 }) => {
   await page.goto("/settings");
-  await page
-    .getByRole("navigation", { name: "設定" })
-    .getByRole("link", { name: /^アプリとして使う/ })
-    .click();
+  await openSettingsRow(page, "about", /^アプリとして使う/);
   await expect(page).toHaveURL(/\/pwa$/);
   await expect(page.getByRole("heading", { level: 1, name: "アプリとして使う" })).toBeVisible();
 

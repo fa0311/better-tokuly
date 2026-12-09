@@ -17,6 +17,9 @@ export default {
     notifications: { title: "Notifications", hint: "Push, quiet hours, mutes" },
     appearance: { title: "Appearance", hint: "Theme, dopamine level, colour" },
     connections: { title: "Connections", hint: "Connect Spotify" },
+    ask: { title: "Question box", hint: "Who can ask, your line, notifications" },
+    school: { title: "School", hint: "Your school, timetable, study goal" },
+    admin: { title: "Admin console", hint: "Staff: moderation, users, settings" },
     data: { title: "Your data", hint: "Export, delete account" },
   },
 

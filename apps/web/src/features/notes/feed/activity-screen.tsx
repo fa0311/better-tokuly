@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type feed, fromDate, toMillis } from "@tokuly/api";
-import { Ellipsis, EyeOff, Sparkles, Trash2 } from "lucide-react";
+import { CalendarHeart, Ellipsis, EyeOff, Sparkles, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -43,8 +44,8 @@ export function ActivityScreen({
 
   return (
     <Page
-      title={t("activity.title")}
-      back="/me"
+      title={t("common:nav.notes")}
+      section="notes"
       actions={
         tab === "mine" && (
           <Menu
@@ -80,12 +81,36 @@ export function ActivityScreen({
           { value: "reports", label: t("activity.tabs.reports") },
         ]}
       />
+      {tab === "mine" && <PastLinks />}
       {tab === "mine" && <MyLog />}
       {tab === "friends" && <FriendsLog />}
       {tab === "reports" && <ReportsList />}
       {sheet === "clear" && <ClearDialog onClose={() => setSheet(undefined)} />}
       {sheet === "preferences" && <PreferencesDialog onClose={() => setSheet(undefined)} />}
     </Page>
+  );
+}
+
+/** The viewer's own past in other shapes: the stories kept, and the summaries of a period. */
+function PastLinks() {
+  const { t } = useTranslation("notes");
+  const links = [
+    { to: "/stories/archive", label: t("shortcuts.archive"), icon: CalendarHeart },
+    { to: "/recap", label: t("shortcuts.recap"), icon: Sparkles },
+  ] as const;
+  return (
+    <div className="mb-4 flex flex-wrap gap-2">
+      {links.map(({ to, label, icon: Icon }) => (
+        <Link
+          key={to}
+          to={to}
+          className="pressable sticker-sm inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 font-bold"
+        >
+          <Icon aria-hidden className="size-4" />
+          {label}
+        </Link>
+      ))}
+    </div>
   );
 }
 

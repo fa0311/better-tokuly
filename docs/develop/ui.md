@@ -90,6 +90,9 @@ channel and a community.
 - **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header.
 - Every page below a primary item has a way back in the same place; loading, empty and error states keep the
   page's header.
+- The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
+  menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
+  `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.
 
 ## Scroll
 

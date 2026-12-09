@@ -5,10 +5,9 @@ import { ArrowDown, ArrowUp, CornerDownLeft, Search, X } from "lucide-react";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Modal } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
-import { useStaffAccess } from "#/features/admin";
 import { useTranslation } from "#/lib/use-translation";
 import { COMMAND_NAMESPACES, PALETTE_COMMANDS } from "#/seams/commands";
-import { HUB_NAMESPACES, HUB_TILES } from "#/seams/hub";
+import { HUB_NAMESPACES, PLACES } from "#/seams/hub";
 import { submitSearch } from "./api";
 import { useHasKeyboard } from "./hooks";
 import { closeQuickSearch, usePalette } from "./palette";
@@ -56,14 +55,9 @@ function Palette({ field }: { field: RefObject<HTMLInputElement | null> }) {
   const keyboard = useHasKeyboard();
   const [text, setText] = useState(() => usePalette.getState().query);
   const typeahead = useSuggestions(text);
-  const isStaff = useStaffAccess().staff;
   // Parts of the app come first: the palette is also the launcher.
   const suggestions = [
-    ...destinationSuggestions(
-      text,
-      HUB_TILES.filter((tile) => isStaff || !tile.staffOnly),
-      (tile) => tileName(tile.label),
-    ),
+    ...destinationSuggestions(text, PLACES, (tile) => tileName(tile.label)),
     ...commandSuggestions(text, PALETTE_COMMANDS, (key) => commandText(key)),
     ...typeahead.suggestions,
   ];

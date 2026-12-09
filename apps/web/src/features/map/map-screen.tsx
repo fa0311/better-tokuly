@@ -31,7 +31,9 @@ import {
 } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import * as v from "valibot";
+import { NotificationsBell } from "#/components/notifications-bell";
 import { onDemand } from "#/components/on-demand";
+import { SectionSwitcher } from "#/components/section-switcher";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
@@ -557,6 +559,7 @@ function TopChrome() {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 md:left-[25.5rem]">
       <div ref={ref} className="flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
+        <SectionSwitcher parent="map" onMap />
         <MapTitle />
         <StoryTray />
         <div className="flex flex-wrap items-start gap-2">
@@ -746,6 +749,8 @@ function MapButtons() {
       aria-orientation="vertical"
       aria-label={t("controls.label")}
     >
+      {/* Wide screens have the notifications in the rail. */}
+      <NotificationsBell className="glass sticker-sm pressable size-12 md:hidden" />
       <RoundButton label={t("list.title")} onClick={() => open({ kind: "friends" })}>
         <Users className="size-5" />
       </RoundButton>

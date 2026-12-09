@@ -98,6 +98,7 @@ export function InboxScreen({
   return (
     <Page
       wide
+      section="notifications"
       title={t("title")}
       actions={
         <>

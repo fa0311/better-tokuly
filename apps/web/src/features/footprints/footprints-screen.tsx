@@ -109,8 +109,8 @@ function MyFootprints() {
 
   return (
     <Page
-      title={t("title")}
-      back="/me"
+      title={t("common:nav.map")}
+      section="map"
       wide
       actions={
         <Button

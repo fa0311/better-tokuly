@@ -12,6 +12,7 @@ import {
   failToLoadStrings,
   mailedVerificationToken,
   mailpitIsUp,
+  openSettingsRow,
   PASSWORD,
   rpc,
   signInAs,
@@ -38,7 +39,12 @@ const toast = (page: Page, message: string) =>
 
 /** The card with the signed-in person: in the side pane on wide screens, on the settings home on phones. */
 async function identityCard(page: Page) {
-  if (!isWide(page)) await page.getByRole("link", { name: "もどる" }).click();
+  // Phones go back from the page to its group, then to the list of groups.
+  if (!isWide(page)) {
+    await page.getByRole("link", { name: "もどる" }).click();
+    await expect(page).toHaveURL(/\/settings\/group\//);
+    await page.getByRole("link", { name: "もどる" }).click();
+  }
   return page.getByRole("link", { name: /プロフィールを見る/ });
 }
 
@@ -112,31 +118,41 @@ const getSettings = async (request: APIRequestContext, as: Account) =>
 
 // ── Home ────────────────────────────────────────────────────────────
 
-test("the settings home lists every section and opens each of them", async ({ page, me: _me }) => {
-  await page.goto("/settings");
-  const sections = page.getByRole("navigation", { name: "設定" });
-  for (const [title, path] of [
-    ["プロフィール", "/settings/profile"],
-    ["アカウント", "/settings/account"],
-    ["アカウント切り替え", "/settings/accounts"],
-    ["セキュリティ", "/settings/security"],
-    ["プライバシー", "/settings/privacy"],
-    ["見た目", "/settings/appearance"],
-    ["連携サービス", "/settings/connections"],
-    ["あなたのデータ", "/settings/data"],
+test("the settings home lists the groups, and each group opens its pages", async ({
+  page,
+  me: _me,
+}) => {
+  for (const [group, title, path] of [
+    ["account", "プロフィール", "/settings/profile"],
+    ["account", "アカウント", "/settings/account"],
+    ["account", "アカウント切り替え", "/settings/accounts"],
+    ["account", "セキュリティ", "/settings/security"],
+    ["privacy", "プライバシー", "/settings/privacy"],
+    ["appearance", "見た目", "/settings/appearance"],
+    ["connections", "連携サービス", "/settings/connections"],
   ] as const) {
+    await page.goto("/settings");
+    const groups = page.getByRole("navigation", { name: "設定" });
+    await groups.locator(`a[href="/settings/group/${group}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`/settings/group/${group}$`));
     // The row's name is its title and then its hint ("アカウント" is not "アカウント切り替え").
     const name = new RegExp(`^${title}(?!切り替え)`);
-    await sections.getByRole("link", { name }).click();
+    await page.getByRole("main").getByRole("navigation").last().getByRole("link", { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(heading(page, title)).toBeVisible();
-    // Phones show one thing at a time; wide screens highlight the section in the list.
+    // Wide screens highlight the page under its open group; phones go back to the group.
     if (isWide(page)) {
-      await expect(sections.locator('[aria-current="page"]')).toHaveAttribute("href", path);
+      await expect(groups.locator('[aria-current="page"]')).toHaveAttribute("href", path);
     } else {
       await page.getByRole("link", { name: "もどる" }).click();
+      await expect(page).toHaveURL(new RegExp(`/settings/group/${group}$`));
     }
   }
+  // A group of one page opens that page itself.
+  await page.goto("/settings");
+  await expect(
+    page.getByRole("navigation", { name: "設定" }).getByRole("link", { name: /^あなたのデータ/ }),
+  ).toHaveAttribute("href", "/settings/data");
 });
 
 test("a row whose strings cannot load shows no raw keys, and its words come once they arrive", async ({
@@ -146,9 +162,13 @@ test("a row whose strings cannot load shows no raw keys, and its words come once
   // The licenses' strings fail to arrive, as when the connection drops right as settings open.
   const letThrough = await failToLoadStrings(page, "licenses");
   await page.goto("/me");
-  await page.getByRole("main").getByRole("link", { name: "設定" }).click();
-  const sections = page.getByRole("navigation", { name: "設定" });
-  await expect(sections.getByRole("link", { name: /^プロフィール/ })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
+  await page
+    .getByRole("navigation", { name: "設定" })
+    .locator('a[href="/settings/group/about"]')
+    .click();
+  const sections = page.getByRole("navigation", { name: "このアプリについて", exact: true });
+  await expect(sections.getByRole("link", { name: /^アプリとして使う/ })).toBeVisible();
 
   await letThrough();
   await expect(sections).not.toContainText("settingsRow");
@@ -162,10 +182,7 @@ test("the licenses credit the map and place data, each with its licence", async 
   me: _me,
 }) => {
   await page.goto("/settings");
-  await page
-    .getByRole("navigation", { name: "設定" })
-    .getByRole("link", { name: /^ライセンス表記/ })
-    .click();
+  await openSettingsRow(page, "about", /^ライセンス表記/);
   await expect(heading(page, "ライセンス表記")).toBeVisible();
   for (const [name, license] of [
     ["GeoNames", "CC-BY-4.0"],
@@ -771,11 +788,13 @@ test("the next person to sign in on the same browser gets their own settings, no
     .toBe(false);
 
   // Sign out and in again without ever reloading the page, as someone handing over a shared computer would.
-  await (isWide(page)
-    ? page.getByRole("link", { name: /^あなたのデータ/ })
-    : page.getByRole("link", { name: "もどる" })
-  ).click();
-  if (!isWide(page)) await page.getByRole("link", { name: /^あなたのデータ/ }).click();
+  // Phones go back to the group, then to the list of groups.
+  if (!isWide(page)) {
+    await page.getByRole("link", { name: "もどる" }).click();
+    await expect(page).toHaveURL(/\/settings\/group\/privacy$/);
+    await page.getByRole("link", { name: "もどる" }).click();
+  }
+  await page.getByRole("link", { name: /^あなたのデータ/ }).click();
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.getByRole("link", { name: "ログイン" }).first().click();
@@ -786,10 +805,7 @@ test("the next person to sign in on the same browser gets their own settings, no
 
   await page.getByRole("link", { name: "じぶん" }).click();
   await page.getByRole("main").getByRole("link", { name: "設定" }).click();
-  await page
-    .getByRole("navigation", { name: "設定" })
-    .getByRole("link", { name: /^プライバシー/ })
-    .click();
+  await openSettingsRow(page, "privacy", /^プライバシー(?!と安全)/);
   await expect(page.getByRole("switch", { name: /バッテリー残量/ })).toBeChecked();
 });
 

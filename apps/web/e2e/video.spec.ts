@@ -1165,17 +1165,22 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   await friendPage.context().close();
 });
 
-test("the hub leads to the studio, the history and the playlists", async ({ page, me: _me }) => {
+test("the hub leads to the studio; みる's library to the history and the playlists", async ({
+  page,
+  me: _me,
+}) => {
   await page.goto("/me");
-  for (const [label, href] of [
-    ["スタジオ", "/studio"],
-    ["再生履歴", "/watch/history"],
-    ["再生リスト", "/watch/playlists"],
+  await expect(
+    page.getByRole("main").getByRole("link", { name: "つくる", exact: true }),
+  ).toHaveAttribute("href", "/studio");
+  for (const [label, path] of [
+    ["再生履歴", /\/watch\/history$/],
+    ["再生リスト", /\/watch\/playlists$/],
   ] as const) {
-    await expect(page.getByRole("main").getByRole("link", { name: label })).toHaveAttribute(
-      "href",
-      href,
-    );
+    await page.goto("/watch");
+    await page.getByRole("button", { name: "ライブラリ" }).click();
+    await page.getByRole("menuitem", { name: label }).click();
+    await expect(page).toHaveURL(path);
   }
 });
 

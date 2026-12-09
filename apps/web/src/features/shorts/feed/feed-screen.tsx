@@ -14,10 +14,10 @@ import {
   VolumeX,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { SectionSwitcher } from "#/components/section-switcher";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
-import { WatchNavigation } from "#/features/watch/watch-navigation";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
@@ -99,7 +99,7 @@ export function FeedScreen({
   const tab: FeedTab = search.tab ?? "forYou";
   return (
     <Stage
-      navigation={<WatchNavigation overlay />}
+      navigation={<SectionSwitcher parent="watch" onMedia />}
       bar={
         <>
           <BaseTabs.Root

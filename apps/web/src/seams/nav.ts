@@ -1,3 +1,5 @@
+import { PRIMARY_ITEMS, type PrimaryId, SUB_PAGES } from "@tokuly/core/navigation";
+
 /**
  * Which primary destination a page belongs to, so the tab bar and the rail
  * highlight the right item on nested routes.
@@ -8,8 +10,10 @@
  *
  *   export default { primary: "notes", paths: ["/notes", "/tag", "/stories"] } satisfies NavClaim;
  *
- * A path claims itself and everything below it. Pages nobody claims belong
- * to the hub ("me"): that is where people open them from.
+ * A path claims itself and everything below it. The sub-pages of a primary
+ * item (`SUB_PAGES` of `@tokuly/core/navigation`) are claimed by it without a
+ * file. Pages nobody claims belong to the hub ("me"): that is where people
+ * open them from.
  */
 export type PrimaryNav =
   | "map"
@@ -31,9 +35,18 @@ const modules = import.meta.glob<{ default: NavClaim | NavClaim[] }>("../feature
   eager: true,
 });
 
+const PRIMARY_IDS = new Set<string>(PRIMARY_ITEMS.map((item) => item.id));
+
+/** The sub-pages of the primary items, claimed by them. */
+const SUB_PAGE_CLAIMS: NavClaim[] = Object.entries(SUB_PAGES)
+  .filter(([parent]) => PRIMARY_IDS.has(parent))
+  .map(([parent, pages]) => ({
+    primary: parent as PrimaryId,
+    paths: (pages ?? []).map((page) => page.path),
+  }));
+
 // The longest prefix wins, so "/watch/history" could sit elsewhere than "/watch".
-const CLAIMS = Object.values(modules)
-  .flatMap((module) => module.default)
+const CLAIMS = [...Object.values(modules).flatMap((module) => module.default), ...SUB_PAGE_CLAIMS]
   .flatMap((claim) => claim.paths.map((path) => ({ path, primary: claim.primary })))
   .sort((a, b) => b.path.length - a.path.length);
 

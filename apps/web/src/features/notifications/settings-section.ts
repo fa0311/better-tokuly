@@ -4,6 +4,7 @@ import type { SettingsSection } from "#/seams/settings";
 /** The row of `/settings` that leads to the notification settings. */
 export default {
   id: "notifications",
+  group: "notifications",
   order: 50,
   to: "/notifications/settings",
   icon: Bell,

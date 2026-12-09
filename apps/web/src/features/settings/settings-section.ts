@@ -25,6 +25,7 @@ const strings = (id: string) => ({
 export default [
   {
     id: "profile",
+    group: "account",
     order: 10,
     to: "/settings/profile",
     icon: UserRound,
@@ -33,6 +34,7 @@ export default [
   },
   {
     id: "accounts",
+    group: "account",
     order: 25,
     to: "/settings/accounts",
     icon: Users,
@@ -41,6 +43,7 @@ export default [
   },
   {
     id: "account",
+    group: "account",
     order: 20,
     to: "/settings/account",
     icon: AtSign,
@@ -54,6 +57,7 @@ export default [
   },
   {
     id: "security",
+    group: "account",
     order: 30,
     to: "/settings/security",
     icon: ShieldCheck,
@@ -62,6 +66,7 @@ export default [
   },
   {
     id: "privacy",
+    group: "privacy",
     order: 40,
     to: "/settings/privacy",
     icon: EyeOff,
@@ -70,6 +75,7 @@ export default [
   },
   {
     id: "appearance",
+    group: "appearance",
     order: 60,
     to: "/settings/appearance",
     icon: Palette,
@@ -78,6 +84,7 @@ export default [
   },
   {
     id: "connections",
+    group: "connections",
     order: 80,
     to: "/settings/connections",
     icon: Link2,
@@ -86,6 +93,7 @@ export default [
   },
   {
     id: "data",
+    group: "data",
     order: 90,
     to: "/settings/data",
     icon: HardDriveDownload,

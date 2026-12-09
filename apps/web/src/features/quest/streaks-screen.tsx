@@ -29,7 +29,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { streakClient } from "./api";
-import { ProgressBar, QuestNav, SectionTitle, useRemainingText } from "./parts";
+import { ProgressBar, SectionTitle, useRemainingText } from "./parts";
 
 /**
  * `/quest/streaks`: every friend streak 🔥 — how many days, whose turn it is
@@ -93,8 +93,7 @@ export function StreaksScreen() {
   });
 
   return (
-    <Page title={t("streaks.title")} back="/quest" actions={<BalancePill />}>
-      <QuestNav />
+    <Page title={t("title")} section="quest" wide actions={<BalancePill />}>
       {query.isPending ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-24" />

@@ -94,8 +94,8 @@ export function ListsScreen() {
   const [creating, setCreating] = useState(false);
   return (
     <NotesPage
-      title={t("lists.title")}
-      back="/notes"
+      title={t("common:nav.notes")}
+      section="notes"
       actions={
         <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
           {t("lists.new")}

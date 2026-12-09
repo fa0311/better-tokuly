@@ -1,14 +1,3 @@
-import { Link } from "@tanstack/react-router";
-import {
-  Bookmark,
-  CalendarHeart,
-  History,
-  ListChecks,
-  NotebookPen,
-  Radio,
-  Sparkles,
-  VolumeX,
-} from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { Button } from "#/components/ui/button";
 import { EmptyState } from "#/components/ui/page";
@@ -64,21 +53,12 @@ export function NotesScreen({
   return (
     <NotesPage
       title={t("title")}
+      section="notes"
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
-      actions={
-        <Link
-          to="/bookmarks"
-          aria-label={t("shell.bookmarks")}
-          className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink lg:hidden"
-        >
-          <Bookmark className="size-5" />
-        </Link>
-      }
       toolbar={<Tabs<NotesTab> items={items} value={tab ?? "home"} onChange={onTabChange} />}
       aside={
-        <div className="sticky top-32 flex flex-col gap-4">
+        <div className="sticky top-44 flex flex-col gap-4">
           <TrendingHashtags layout="panel" />
-          <Shortcuts />
         </div>
       }
     >
@@ -158,38 +138,5 @@ export function NotesScreen({
       )}
       <ComposeButton />
     </NotesPage>
-  );
-}
-
-/** Ways into the viewer's own corners, for wide screens (phones find them on the "me" page). */
-function Shortcuts() {
-  const { t } = useTranslation("notes");
-  const links = [
-    { to: "/bookmarks", label: t("shortcuts.bookmarks"), icon: Bookmark, tint: "bg-sky" },
-    { to: "/activity", label: t("shortcuts.activity"), icon: History, tint: "bg-mint" },
-    { to: "/stories/archive", label: t("shortcuts.archive"), icon: CalendarHeart, tint: "bg-pink" },
-    { to: "/recap", label: t("shortcuts.recap"), icon: Sparkles, tint: "bg-sun" },
-    { to: "/notes/drafts", label: t("shortcuts.drafts"), icon: NotebookPen, tint: "bg-lime" },
-    { to: "/settings/notes", label: t("shortcuts.mutes"), icon: VolumeX, tint: "bg-coral" },
-    { to: "/notes/lists", label: t("notelists:tile"), icon: ListChecks, tint: "bg-sky" },
-    { to: "/notes/antennas", label: t("notelists:antennaTile"), icon: Radio, tint: "bg-lime" },
-  ] as const;
-  return (
-    <nav aria-label={t("shortcuts.title")} className="rounded-card bg-surface p-2">
-      {links.map((link) => (
-        <Link
-          key={link.to}
-          to={link.to}
-          className="flex items-center gap-3 rounded-2xl px-2 py-2 font-bold hover:bg-surface-2"
-        >
-          <span
-            className={`grid size-8 place-items-center rounded-xl border-2 border-ink text-[#17122b] ${link.tint}`}
-          >
-            <link.icon className="size-4" />
-          </span>
-          {link.label}
-        </Link>
-      ))}
-    </nav>
   );
 }

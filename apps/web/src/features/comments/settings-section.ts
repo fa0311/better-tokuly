@@ -6,6 +6,7 @@ import { useHeldCount } from "./api";
 /** The row of `/settings` that leads to comment moderation: held comments, rules, blocked words. */
 export default {
   id: "comments",
+  group: "privacy",
   order: 45,
   to: "/settings/comments",
   icon: MessageSquareText,

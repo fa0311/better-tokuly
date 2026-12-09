@@ -41,7 +41,7 @@ export function PlacesScreen({ tab, query }: { tab: PlacesTab; query: string }) 
     void navigate({ to: "/places", search: next === "mine" ? {} : { tab: next }, replace: true });
 
   return (
-    <Page title={t("title")} back="/me">
+    <Page title={t("common:nav.map")} section="map">
       <div className="flex flex-wrap gap-2">
         <Button
           variant="lime"

@@ -21,7 +21,6 @@ import { leaderboardClient, useLocalized } from "./api";
 import {
   BadgeMedal,
   LevelPill,
-  QuestNav,
   SectionTitle,
   TitlePill,
   useBadgeName,
@@ -54,8 +53,7 @@ export function RankingScreen({
   const period = chosen?.period;
 
   return (
-    <Page title={t("ranking.title")} wide back="/quest">
-      <QuestNav className="lg:max-w-xl" />
+    <Page title={t("title")} wide section="quest">
       <div className="grid gap-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
         <div className="flex flex-col gap-7">
           <SeasonCard />

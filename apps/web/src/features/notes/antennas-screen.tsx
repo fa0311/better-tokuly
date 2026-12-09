@@ -48,8 +48,8 @@ export function AntennasScreen() {
   );
   return (
     <NotesPage
-      title={t("antennas.title")}
-      back="/notes"
+      title={t("common:nav.notes")}
+      section="notes"
       actions={
         <Button
           size="sm"

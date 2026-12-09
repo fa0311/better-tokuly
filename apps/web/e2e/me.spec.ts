@@ -23,25 +23,32 @@ test("the hub shows who is signed in and leads to their profile", async ({ page,
   await expect(page).toHaveURL(new RegExp(`/u/${me.handle}$`));
 });
 
-test("the hub links to every personal area, and the admin console only for staff", async ({
+test("the hub links to every personal area, the bell to the notifications, and nothing twice", async ({
   page,
   me: _me,
 }) => {
   await page.goto("/me");
+  const main = page.getByRole("main");
+  // The bell is in the hub on phones and in the rail on wide screens.
+  await expect(
+    page.getByRole("link", { name: "お知らせ", exact: true }).locator("visible=true"),
+  ).toHaveAttribute("href", "/notifications");
   for (const [label, path] of [
     ["ともだち", "/friends"],
-    ["お知らせ", "/notifications"],
-    ["スタンプ", "/stamps"],
+    ["スタンプ・絵文字", "/stamps"],
+    ["つくる", "/studio"],
     ["ウォレット", "/wallet"],
     ["設定", "/settings"],
-    ["アップデート情報", "/announcements"],
   ] as const) {
-    await expect(page.getByRole("main").getByRole("link", { name: label })).toHaveAttribute(
+    await expect(main.getByRole("link", { name: label, exact: true })).toHaveAttribute(
       "href",
       path,
     );
   }
-  await expect(page.getByRole("main").getByRole("link", { name: "管理" })).toHaveCount(0);
+  // Signing out, the staff console and the update notes are elsewhere: settings, the notifications.
+  await expect(main.getByRole("button", { name: "ログアウト" })).toHaveCount(0);
+  await expect(main.getByRole("link", { name: /管理/ })).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "アップデート情報" })).toHaveCount(0);
 });
 
 test("a badge whose count cannot load leaves the hub alone, and counts once the device is back online", async ({
@@ -155,11 +162,13 @@ test("signing out returns to the landing page and locks the app again", async ({
 
 test("staff also get the admin console", async ({ page, request }) => {
   await signInAs(page, await adminAccount(request));
-  await page.goto("/me");
-  await expect(page.getByRole("main").getByRole("link", { name: "管理" })).toHaveAttribute(
-    "href",
-    "/admin",
-  );
+  await page.goto("/settings/group/about");
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("link", { name: /管理コンソール/ })
+      .first(),
+  ).toHaveAttribute("href", "/admin");
 });
 
 base("visitors without a session are sent to the login page", async ({ page }) => {

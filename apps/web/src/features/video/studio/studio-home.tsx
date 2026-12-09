@@ -56,7 +56,7 @@ export function StudioHome() {
 
   if (query.isPending) {
     return (
-      <StudioPage format="video" title={t("studio.title")} back="/studio">
+      <StudioPage>
         <Skeleton className="h-28 rounded-card" />
         <Skeleton className="mt-4 h-64 rounded-card" />
       </StudioPage>
@@ -64,16 +64,16 @@ export function StudioHome() {
   }
   if (query.isError) {
     return (
-      <StudioPage format="video" title={t("studio.title")} back="/studio">
+      <StudioPage>
         <EmptyState emoji="😵‍💫" title={errorMessage(query.error, { namespace: "video" })} />
       </StudioPage>
     );
   }
   const summary = channel?.summary;
-  if (!channel || !summary) return <StudioWelcome format="video" />;
+  if (!channel || !summary) return <StudioWelcome />;
 
   return (
-    <StudioPage format="video" title={t("studio.title")} back="/studio">
+    <StudioPage>
       <ChannelPicker channels={channels} selectedId={summary.id} />
 
       <ChannelHeading channel={channel} />

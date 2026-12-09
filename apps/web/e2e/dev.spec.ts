@@ -714,12 +714,14 @@ test("the API reference lists the API, links deep, and its try-it panel returns 
   await expect(answer.getByText("401")).toBeVisible();
 });
 
-test("the hub and the settings lead to the developer pages", async ({ page, me: _me }) => {
-  await page.goto("/me");
-  await expect(page.getByRole("main").getByRole("link", { name: "デベロッパー" })).toHaveAttribute(
-    "href",
-    "/developers",
-  );
+test("the settings lead to the developer pages", async ({ page, me: _me }) => {
+  await page.goto("/settings/group/about");
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("link", { name: /デベロッパー/ })
+      .last(),
+  ).toHaveAttribute("href", "/developers");
   await page.goto("/developers");
   for (const [label, path] of [
     ["アクセストークン", "/developers/tokens"],
@@ -734,8 +736,8 @@ test("the hub and the settings lead to the developer pages", async ({ page, me: 
       path,
     );
   }
-  await page.goto("/settings");
-  await expect(page.getByRole("link", { name: /連携アプリ/ }).first()).toHaveAttribute(
+  await page.goto("/settings/group/connections");
+  await expect(page.getByRole("link", { name: /^連携アプリ/ }).last()).toHaveAttribute(
     "href",
     "/developers/authorized",
   );

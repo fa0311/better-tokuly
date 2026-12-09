@@ -22,7 +22,7 @@ export function StoreScreen() {
   const empty = data && data.featured.length + data.popular.length + data.newest.length === 0;
 
   return (
-    <Page title={t("title")} wide actions={<BalancePill />}>
+    <Page title={t("common:nav.stampsAndEmoji")} section="stamps" wide actions={<BalancePill />}>
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <SearchField

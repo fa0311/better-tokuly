@@ -10,6 +10,8 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 640;
 /** A tap on what is behind the overlay, near the top of the screen. */
 async function tapOutside(page: Page): Promise<void> {
   const viewport = page.viewportSize()!;
+  // A toast (such as the first XP of the day) sits at the top of a phone, above the backdrop.
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
   if (isPhone(page)) await page.touchscreen.tap(viewport.width / 2, 40);
   else await page.mouse.click(viewport.width - 20, viewport.height / 2);
 }
@@ -101,7 +103,7 @@ test("a link inside a dialog ends on its page, one back press from the dialog's 
 }) => {
   await page.goto("/notes");
   await page.goto("/me");
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "クイック検索" });
   await expect(palette).toBeVisible();
@@ -134,7 +136,7 @@ test("Escape and then a link, or a new address, end on the new page", async ({ p
   await page.keyboard.press("Escape");
   await page.goto("/me");
   await expect(page).toHaveURL(/\/me$/);
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await expect(page.getByTestId("me-hub")).toBeVisible();
 });
 
 test("a menu closes by a tap outside, Escape and back", async ({ page, me: _ }) => {
@@ -150,7 +152,10 @@ test("a menu closes by a tap outside, Escape and back", async ({ page, me: _ }) 
 
   await trigger.click();
   await expect(menu).toBeVisible();
-  await tapOutside(page);
+  // The header is full of controls: the tap goes to the page's title.
+  const title = await page.getByRole("heading", { level: 1, name: "みる" }).boundingBox();
+  if (isPhone(page)) await page.touchscreen.tap(title!.x + 10, title!.y + title!.height / 2);
+  else await page.mouse.click(title!.x + 10, title!.y + title!.height / 2);
   await expect(menu).toBeHidden();
 
   await trigger.click();

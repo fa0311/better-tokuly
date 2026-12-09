@@ -39,7 +39,7 @@ export function FriendsScreen() {
   const followRequests = useFollowRequestCount();
 
   return (
-    <Page title={t("title")}>
+    <Page title={t("common:nav.friends")} section="friends">
       <Tabs<Tab>
         className="mb-4"
         value={tab}

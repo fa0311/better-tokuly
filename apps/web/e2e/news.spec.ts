@@ -465,16 +465,11 @@ test.describe("reading the news", () => {
     }
   });
 
-  test("a filter without articles says so and leads back; the header leads to the update log", async ({
-    page,
-    me: _me,
-  }) => {
+  test("a filter without articles says so and leads back", async ({ page, me: _me }) => {
     await page.goto(`/news?tag=${unique("none")}`);
     await expect(page.getByText("この条件のニュースは見つからなかった…")).toBeVisible();
     await page.getByRole("link", { name: "絞り込みを外す" }).click();
     await expect(page).toHaveURL(/\/news$/);
-    await page.getByRole("link", { name: "アップデート情報" }).first().click();
-    await expect(page).toHaveURL(/\/announcements$/);
   });
 
   test("an article that is gone says so, and the server's own article address leads to the page", async ({
@@ -489,11 +484,14 @@ test.describe("reading the news", () => {
     await expect(page).toHaveURL(/\/news$/);
   });
 
-  test("the hub has a news tile", async ({ page, me: _me }) => {
-    await page.goto("/me");
-    await page.getByRole("main").getByRole("link", { name: "ニュース" }).click();
+  test("news is a sub-page of みる", async ({ page, me: _me }) => {
+    await page.goto("/watch");
+    await page
+      .getByRole("navigation", { name: "みるのメニュー" })
+      .getByRole("link", { name: "ニュース" })
+      .click();
     await expect(page).toHaveURL(/\/news$/);
-    await expect(page.getByRole("heading", { level: 1, name: "ニュース" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "みる" })).toBeVisible();
   });
 });
 

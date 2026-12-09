@@ -11,7 +11,8 @@ import {
 import { Heart, Megaphone, RotateCw, Rss, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page } from "#/components/ui/page";
+import { EmptyState } from "#/components/ui/page";
+import { WatchPage } from "#/features/watch/watch-page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -37,19 +38,9 @@ export function NewsScreen({ params }: { params: NewsParams }) {
   const { filtered, narrowed, recommended } = listShape(params, list.data?.pages[0]);
 
   return (
-    <Page
-      title={t("title")}
-      wide
+    <WatchPage
       actions={
         <>
-          <Link
-            to="/announcements"
-            className="pressable sticker-sm inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-sm font-bold"
-            aria-label={t("header.announcements")}
-          >
-            <Megaphone className="size-4" />
-            <span className="hidden sm:inline">{t("header.announcements")}</span>
-          </Link>
           <Link
             to="/news/interests"
             aria-label={t("header.interests")}
@@ -135,7 +126,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
           <LoadMore query={list} showEnd={articles.length > 8} />
         </>
       )}
-    </Page>
+    </WatchPage>
   );
 }
 

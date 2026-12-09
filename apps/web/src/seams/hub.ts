@@ -1,74 +1,70 @@
-import type { LinkProps } from "@tanstack/react-router";
-import type { ComponentType } from "react";
+import {
+  HUB_ENTRIES,
+  type HubSectionId,
+  hubSections as hubSectionsOf,
+  type IconName,
+  placesInApp,
+  type Tint,
+} from "@tokuly/core/navigation";
+import { NAV_ICONS, TINT_CLASS } from "#/components/nav-icon";
 import { namespacesOf } from "#/lib/i18n";
 
 /**
- * Hub tiles: every feature's way in from the hub (`/me`), the launcher and
- * the quick search.
- *
- * A feature default-exports its tiles from `src/features/<area>/hub.tsx`:
- *
- *   export default [
- *     {
- *       id: "plans",
- *       section: "play",
- *       order: 20,
- *       to: "/plans",
- *       label: "plans:tile",
- *       icon: CalendarHeart,
- *       tint: "bg-lime",
- *       badge: "plans",                 // a key of `#/stores/badges`, optional
- *     },
- *   ] satisfies HubTile[];
- *
- * Nothing else needs editing: the hub, the launcher and the quick search
- * collect the files. A widget on the hub page instead of the plain tile is
- * the area's `hub-card.tsx` (`#/seams/hub-cards`).
+ * The hub (`/me`) and the places of the app the quick search offers, drawn from the shared
+ * navigation (`@tokuly/core/navigation`): its entries, sections, names, icons and tints are the
+ * same in both apps, and a new area joins an entry as a sub-page there rather than adding a tile
+ * here. What a feature still adds to the hub page is a card in place of its entry's tile
+ * (`hub-card.tsx`, `#/seams/hub-cards`); its count is its `badges.ts`.
  */
 export interface HubTile {
-  /** Unique across the app; the area's name, or `<area>-<what>` for a second tile. */
   id: string;
-  /** The named group of the hub the tile belongs to. */
-  section: HubSectionId;
-  /** Position inside the section, ascending. Leave gaps (10, 20, …). */
-  order: number;
-  to: NonNullable<LinkProps["to"]>;
-  /** The key of the tile's name, with its namespace: `"plans:tile"`. */
+  to: string;
+  /** The key of the name, with its namespace: `"common:nav.wallet"`. */
   label: string;
-  icon: ComponentType<{ className?: string }>;
-  /** Background of the icon bubble: one of the ink-on-colour tokens (`bg-sky`, `bg-lime`, `bg-sun`, …). */
+  iconName: IconName;
+  icon: (typeof NAV_ICONS)[IconName];
+  /** Background of the icon bubble. */
   tint: string;
   /** Key of the unread counter to show (`#/stores/badges`). */
   badge?: string;
-  /** Only accounts with a staff role see the tile. */
-  staffOnly?: boolean;
-  /** Other words people look for it by in the quick search ("friends", "ともだち"). */
-  keywords?: string[];
+  /** Other words people look for it by in the quick search. */
+  keywords?: readonly string[];
 }
 
-/** The hub's sections, in display order. Titles are `hub.sections.<id>` in the `common` strings. */
-export const HUB_SECTIONS = ["play", "out", "make", "me"] as const;
-export type HubSectionId = (typeof HUB_SECTIONS)[number];
-
-const modules = import.meta.glob<{ default: HubTile[] }>("../features/*/hub.tsx", { eager: true });
-
-/** Every tile, by section and order. */
-export const HUB_TILES: HubTile[] = Object.values(modules)
-  .flatMap((module) => module.default)
-  .sort(
-    (a, b) =>
-      HUB_SECTIONS.indexOf(a.section) - HUB_SECTIONS.indexOf(b.section) ||
-      a.order - b.order ||
-      a.id.localeCompare(b.id),
-  );
-
-/** What `useTranslation` loads before the tiles' names show. */
-export const HUB_NAMESPACES = namespacesOf(HUB_TILES.map((tile) => tile.label));
-
-/** The tiles an account sees, grouped by section (empty sections left out). */
-export function hubSections(isStaff: boolean): { id: HubSectionId; tiles: HubTile[] }[] {
-  return HUB_SECTIONS.map((id) => ({
-    id,
-    tiles: HUB_TILES.filter((tile) => tile.section === id && (isStaff || !tile.staffOnly)),
-  })).filter((section) => section.tiles.length > 0);
+function tileOf(place: {
+  id: string;
+  path: string;
+  label: string;
+  icon: IconName;
+  tint: Tint;
+  badge?: string;
+  keywords?: readonly string[];
+}): HubTile {
+  return {
+    id: place.id,
+    to: place.path,
+    label: place.label,
+    iconName: place.icon,
+    icon: NAV_ICONS[place.icon],
+    tint: TINT_CLASS[place.tint],
+    badge: place.badge,
+    keywords: place.keywords,
+  };
 }
+
+/** The hub's entries, by section, in order. */
+export function hubSections(): { id: HubSectionId; tiles: HubTile[] }[] {
+  return hubSectionsOf().map((section) => ({
+    id: section.id,
+    tiles: section.entries.map(tileOf),
+  }));
+}
+
+/** Every place of the app, once each, for the quick search. */
+export const PLACES: HubTile[] = placesInApp().map(tileOf);
+
+/** What `useTranslation` loads before the names show. */
+export const HUB_NAMESPACES = namespacesOf([
+  ...PLACES.map((place) => place.label),
+  ...HUB_ENTRIES.map((entry) => entry.label),
+]);

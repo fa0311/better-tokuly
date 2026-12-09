@@ -39,7 +39,8 @@ export function PlansScreen({
 
   return (
     <Page
-      title={t("title")}
+      title={t("common:nav.plans")}
+      section="plans"
       wide
       actions={
         <Link

@@ -8,8 +8,9 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { StudioPage } from "#/features/creator-studio/studio-page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { formatCount, studioClient } from "./api";
@@ -74,7 +75,7 @@ export function StudioScreen() {
   );
 
   return (
-    <Page title={t("studio.title")} back="/stamps" wide>
+    <StudioPage>
       <div className="flex flex-col gap-5">
         <CreatorCard profile={profile.data} loading={profile.isPending} />
 
@@ -144,7 +145,7 @@ export function StudioScreen() {
         official={official}
         onSubmit={create}
       />
-    </Page>
+    </StudioPage>
   );
 }
 
