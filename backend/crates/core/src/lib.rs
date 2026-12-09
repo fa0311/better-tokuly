@@ -37,6 +37,7 @@ pub mod language;
 pub mod links;
 pub mod livekit;
 pub mod mail;
+pub mod models;
 pub mod outbound;
 pub mod page;
 pub mod presence;

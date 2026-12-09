@@ -7,6 +7,10 @@
 //! (`TOKULY_NEWS_RANKER_ONNXRUNTIME`, as the media cut-out loads it); the GPU
 //! when that library has CUDA and the machine can run it, the CPU otherwise.
 //! Anything missing or mismatched leaves the deterministic ranking in place.
+//!
+//! The artifact is checked when the server starts; the session is loaded on
+//! first use and released when idle ([`tokuly_core::models`]). A request that
+//! finds it unloaded is ranked without it while it loads.
 use std::{
     collections::{HashMap, HashSet},
     fs::File,
@@ -23,7 +27,10 @@ use ort::{
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 use tokenizers::{Tokenizer, utils::truncation::TruncationParams};
-use tokuly_core::time::Time;
+use tokuly_core::{
+    models::{Lease, Model, ModelPolicy, onnx},
+    time::Time,
+};
 
 const FORMAT: &str = "tokuly-news-ranker";
 const FORMAT_VERSION: u32 = 1;
@@ -77,18 +84,26 @@ struct Manifest {
 
 /// An ONNX text classifier trained by `tools/news-recommender`.
 pub(crate) struct NewsRanker {
-    session: Mutex<Session>,
+    session: Model<RankerSession>,
     tokenizer: Tokenizer,
     pad_id: i64,
     max_history: usize,
-    /// Where inference runs: `"GPU"` (CUDA) or `"CPU"`.
-    device: &'static str,
+}
+
+/// The model in memory, while it is loaded.
+pub(crate) struct RankerSession {
+    session: Mutex<Session>,
 }
 
 impl NewsRanker {
-    /// Loads a versioned artifact, rejecting incomplete or mismatched files and
-    /// a model other than the pinned one.
-    pub(crate) fn load(directory: &Path, pinned_sha256: &str, runtime: &Path) -> anyhow::Result<Self> {
+    /// Checks a versioned artifact, rejecting incomplete or mismatched files and
+    /// a model other than the pinned one. The session is loaded on first use.
+    pub(crate) fn load(
+        directory: &Path,
+        pinned_sha256: &str,
+        runtime: &Path,
+        policy: ModelPolicy,
+    ) -> anyhow::Result<Self> {
         let manifest_path = directory.join("manifest.json");
         let manifest: Manifest = serde_json::from_reader(
             File::open(&manifest_path).with_context(|| format!("open {}", manifest_path.display()))?,
@@ -120,25 +135,17 @@ impl NewsRanker {
             .map_err(|error| anyhow::anyhow!("configure news tokenizer: {error}"))?;
         let pad_id = tokenizer.token_to_id("[PAD]").context("news tokenizer has no [PAD] token")? as i64;
 
-        let environment = ort::init_from(runtime)
-            .map_err(|error| anyhow::anyhow!("ONNX Runtime at {}: {error}", runtime.display()))?
-            .with_name("news-ranker")
-            .with_telemetry(false)
-            .build()
-            .context("initialize ONNX Runtime")?;
-        let (session, device) = open_session(&environment, &model_path)?;
-        let input_names: HashSet<&str> = session.inputs().iter().map(|input| input.name()).collect();
-        ensure!(input_names.contains("input_ids"), "news model has no input_ids input");
-        ensure!(input_names.contains("attention_mask"), "news model has no attention_mask input");
-        ensure!(input_names.contains("token_type_ids"), "news model has no token_type_ids input");
-        ensure!(input_names.len() == 3, "news model has unsupported inputs: {input_names:?}");
-        ensure!(session.outputs().iter().any(|output| output.name() == "logits"), "news model has no logits output");
-
-        Ok(Self { session: Mutex::new(session), tokenizer, pad_id, max_history: manifest.max_history, device })
+        let runtime = runtime.to_path_buf();
+        let session = Model::new("news-ranker", policy, move || {
+            let (model_path, runtime) = (model_path.clone(), runtime.clone());
+            async move { tokio::task::spawn_blocking(move || RankerSession::open(&model_path, &runtime)).await? }
+        });
+        Ok(Self { session, tokenizer, pad_id, max_history: manifest.max_history })
     }
 
-    pub(crate) fn device(&self) -> &'static str {
-        self.device
+    /// The session if it is loaded; otherwise `None` while it loads in the background.
+    pub(crate) fn session(&self) -> Option<Lease<RankerSession>> {
+        self.session.ready()
     }
 
     pub(crate) fn max_history(&self) -> usize {
@@ -149,6 +156,7 @@ impl NewsRanker {
     /// The caller runs this on a blocking thread because ONNX inference is CPU work.
     pub(crate) fn score(
         &self,
+        session: &RankerSession,
         history: &[ArticleFeatures],
         candidates: &[ArticleFeatures],
         now: Time,
@@ -157,7 +165,7 @@ impl NewsRanker {
         ensure!(!candidates.is_empty(), "news model needs at least one candidate");
 
         // Do not spend CPU tokenizing requests that cannot run inference now.
-        let mut session = self.session.try_lock().map_err(|_| anyhow::anyhow!("news model is busy"))?;
+        let mut session = session.session.try_lock().map_err(|_| anyhow::anyhow!("news model is busy"))?;
         let history_start = history.len().saturating_sub(self.max_history);
         let history_text =
             history[history_start..].iter().map(|article| article.text(now)).collect::<Vec<_>>().join(" [SEP] ");
@@ -213,8 +221,24 @@ impl NewsRanker {
     }
 }
 
-/// A session for `model`: on the GPU when the library has CUDA and the machine
-/// can run it, otherwise (or when CUDA fails to start) on the CPU.
+impl RankerSession {
+    /// Loads the model on the GPU when the library has CUDA and the machine can
+    /// run it, otherwise (or when CUDA fails to start, a full GPU included) on
+    /// the CPU.
+    fn open(model: &Path, runtime: &Path) -> anyhow::Result<Self> {
+        let environment = onnx::environment(runtime)?;
+        let (session, device) = open_session(&environment, model)?;
+        let input_names: HashSet<&str> = session.inputs().iter().map(|input| input.name()).collect();
+        ensure!(input_names.contains("input_ids"), "news model has no input_ids input");
+        ensure!(input_names.contains("attention_mask"), "news model has no attention_mask input");
+        ensure!(input_names.contains("token_type_ids"), "news model has no token_type_ids input");
+        ensure!(input_names.len() == 3, "news model has unsupported inputs: {input_names:?}");
+        ensure!(session.outputs().iter().any(|output| output.name() == "logits"), "news model has no logits output");
+        tracing::info!(device, "news ranking model ready");
+        Ok(Self { session: Mutex::new(session) })
+    }
+}
+
 fn open_session(environment: &ort::environment::Environment, model: &Path) -> anyhow::Result<(Session, &'static str)> {
     let builder = || -> anyhow::Result<ort::session::builder::SessionBuilder> {
         Session::builder(environment)?
@@ -222,7 +246,7 @@ fn open_session(environment: &ort::environment::Environment, model: &Path) -> an
             .map_err(|error| anyhow::anyhow!("configure ONNX Runtime threads: {error}"))
     };
     let on_gpu = builder()?
-        .with_execution_providers([ort::ep::CUDA::default().build().error_on_failure()])
+        .with_execution_providers([onnx::cuda()])
         .map_err(|error| anyhow::anyhow!("{error}"))
         .and_then(|mut builder| builder.commit_from_file(model).map_err(anyhow::Error::from));
     match on_gpu {
@@ -249,15 +273,15 @@ fn sha256_file(path: &Path) -> anyhow::Result<String> {
 
 /// The ranker the configuration names, or `None` (off): nothing configured, no
 /// pinned checksum, or an artifact that does not load.
-pub(crate) fn load_configured(cfg: &crate::config::FeedConfig) -> Option<NewsRanker> {
+pub(crate) fn load_configured(cfg: &crate::config::FeedConfig, policy: ModelPolicy) -> Option<NewsRanker> {
     let directory = cfg.news_ranker_model_dir.as_deref()?;
     let Some(pinned) = cfg.news_ranker_model_sha256.as_deref().filter(|pin| !pin.trim().is_empty()) else {
         tracing::warn!(model_dir = %directory.display(), "news ranking model not pinned (TOKULY_NEWS_RANKER_MODEL_SHA256); using non-ML ranking");
         return None;
     };
-    match NewsRanker::load(directory, pinned, &cfg.news_ranker_onnxruntime) {
+    match NewsRanker::load(directory, pinned, &cfg.news_ranker_onnxruntime, policy) {
         Ok(model) => {
-            tracing::info!(model_dir = %directory.display(), device = model.device(), "loaded news ranking model");
+            tracing::info!(model_dir = %directory.display(), "news ranking model checked; it loads on first use");
             Some(model)
         }
         Err(error) => {
@@ -282,6 +306,8 @@ pub(crate) fn reorder_by_scores<T: Copy>(order: &mut [T], positions: &[usize], s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const POLICY: ModelPolicy = ModelPolicy { idle: std::time::Duration::from_secs(300), keep_loaded: false };
 
     #[test]
     fn the_model_reorders_only_its_slots_best_first() {
@@ -316,11 +342,12 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         artifact(&directory, b"not really a model");
         let runtime = Path::new("libonnxruntime.so");
-        let error = NewsRanker::load(&directory, &"0".repeat(64), runtime).err().expect("another pin is refused");
+        let error =
+            NewsRanker::load(&directory, &"0".repeat(64), runtime, POLICY).err().expect("another pin is refused");
         assert!(error.to_string().contains("not the pinned one"), "{error}");
         // The right pin gets past the checks to the files themselves (here: not a tokenizer).
         let pinned = hex::encode(Sha256::digest(b"not really a model"));
-        let error = NewsRanker::load(&directory, &pinned, runtime).err().expect("not a real artifact");
+        let error = NewsRanker::load(&directory, &pinned, runtime, POLICY).err().expect("not a real artifact");
         assert!(!error.to_string().contains("pinned"), "{error}");
         std::fs::remove_dir_all(&directory).unwrap();
     }
@@ -328,22 +355,23 @@ mod tests {
     #[test]
     fn nothing_runs_unless_configured_and_pinned() {
         let mut cfg = crate::config::FeedConfig::default();
-        assert!(load_configured(&cfg).is_none(), "off by default");
+        assert!(load_configured(&cfg, POLICY).is_none(), "off by default");
         cfg.news_ranker_model_dir = Some(std::env::temp_dir());
-        assert!(load_configured(&cfg).is_none(), "a directory without a pin stays off");
+        assert!(load_configured(&cfg, POLICY).is_none(), "a directory without a pin stays off");
     }
 
     /// Real inference with a trained artifact on the library
     /// `TOKULY_TEST_ONNXRUNTIME` names (its GPU build runs on the GPU):
     /// `TOKULY_NEWS_RANKER_TEST_DIR` and `TOKULY_NEWS_RANKER_TEST_SHA256`, e.g.
     /// `$TOKULY_DEV_HOME/ml/news-ranker/<run>`.
-    #[test]
+    #[tokio::test]
     #[ignore = "needs a trained artifact outside the repository"]
-    fn a_trained_artifact_scores_candidates() {
+    async fn a_trained_artifact_scores_candidates() {
         let directory = std::path::PathBuf::from(std::env::var("TOKULY_NEWS_RANKER_TEST_DIR").unwrap());
         let pinned = std::env::var("TOKULY_NEWS_RANKER_TEST_SHA256").unwrap();
         let runtime = std::path::PathBuf::from(std::env::var("TOKULY_TEST_ONNXRUNTIME").unwrap());
-        let ranker = NewsRanker::load(&directory, &pinned, &runtime).expect("the artifact loads");
+        let ranker = NewsRanker::load(&directory, &pinned, &runtime, POLICY).expect("the artifact loads");
+        let session = ranker.session.get().await.expect("the session loads");
         let now = tokuly_core::time::now();
         let article = |outlet: &str, tag: &str, hours: i64| ArticleFeatures {
             outlet: outlet.into(),
@@ -354,8 +382,8 @@ mod tests {
         let candidates =
             [article("BBC", "football", 2), article("Guardian", "politics", 2), article("BBC", "sport", 50)];
         let started = std::time::Instant::now();
-        let scores = ranker.score(&history, &candidates, now).expect("scores");
-        eprintln!("{}: scores {scores:?} in {:?}", ranker.device(), started.elapsed());
+        let scores = ranker.score(&session, &history, &candidates, now).expect("scores");
+        eprintln!("scores {scores:?} in {:?}", started.elapsed());
         assert_eq!(scores.len(), 3);
         assert!(scores.iter().all(|score| score.is_finite()));
     }

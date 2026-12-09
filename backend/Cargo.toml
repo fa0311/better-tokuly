@@ -224,10 +224,13 @@ parking_lot = "0.13"
 arc-swap = "1.9"
 moka = { version = "0.12", features = ["future"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
-# ONNX Runtime for the models (stamp cut-out, news ranker), loaded at run time from the
+# ONNX Runtime for the models (stamp cut-out, news ranker; one environment per process,
+# tokuly_core::models::onnx), loaded at run time from the
 # library their settings name (CUDA when the library and the GPU are there).
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "tracing", "load-dynamic", "cuda", "api-31"] }
 ndarray = "0.17"
+# GPU memory per process and per card (NVML, loaded at run time), for the models' metrics.
+nvml-wrapper = "0.13"
 png = "0.18"
 thumbhash = "0.1"
 tempfile = "3.27"

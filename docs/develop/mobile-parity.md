@@ -17,7 +17,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/settings` (home: the eight groups) | `settings/index` (the groups as sections; missing pages open on the web) | same |
+| `/settings` (home) | `settings/index` | partial |
 | `/settings/profile` | `settings/profile` | partial |
 | `/settings/profile-book` | — | missing |
 | `/settings/accounts` | `accounts` | same |
@@ -43,7 +43,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/reactions` | — | missing |
 | `/notifications/settings` | `settings/notifications` | same |
 | `/quest/settings` | — | missing |
-| `/me` | the profile tab with the hub under it (the same sections and entries) | same |
+| `/me` | the profile tab with the hub under it | partial |
 | `/activity` | web screen | missing |
 | `/history` (calendar, visits, nights, stats) | `history` | partial |
 | `/history/$date` | `history/[date]` | partial |
@@ -61,7 +61,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/friends` (friends, requests) | `friends` | partial |
 | `/friends/follow-requests` | — | missing |
 | `/u/$handle` | `u/[handle]` | partial |
-| `/notifications` (all, unread; read and delete by swipe) | `notifications`, behind the bell | partial |
+| `/notifications` (all, unread; read and delete by swipe) | `(tabs)/inbox` | partial |
 | `/notifications/settings` | `settings/notifications` | same |
 | `/search` | `search` | unchecked |
 

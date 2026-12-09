@@ -30,7 +30,9 @@ pictures and videos as media assets.
   CPU) and returns its mask; every editor applies it (the stamp maker, the
   editor after taking or choosing a picture). Nothing is stored. Where the
   model cannot run it answers `CUTOUT_UNAVAILABLE` and the editors cut by
-  colour; 20 a minute per account, shared with the deprecated stamp RPC.
+  colour; 20 a minute per account, shared with the deprecated stamp RPC. The
+  model is loaded on use and released when idle
+  ([hardware](../operate/hardware.md#what-stays-in-gpu-memory)).
 - **Recordings** longer than their purpose allows fail with `MEDIA_TOO_LONG`
   before anything is transcoded. The length is measured from the packets, not
   the container header, so a file cannot understate it; the limit is told to

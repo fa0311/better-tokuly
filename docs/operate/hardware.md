@@ -63,3 +63,25 @@ checked against a pinned SHA-256 and kept in the `stamp-models` volume.
 
 `TOKULY_MEDIA_CUTOUT_DEVICE` is `gpu`, `cpu` or `off`. Without a GPU the editor cuts by colour; `cpu` runs a lighter model
 at tens of seconds and several GB of memory per photo, for servers that can spare them.
+
+### What stays in GPU memory
+
+A model is loaded on its first use and released after `TOKULY_MODEL_IDLE_SECONDS` (default 300) without one, so
+between uses the card is free for video encoding and everything else. A use that comes while the model is
+released loads it again.
+
+| Model | Loaded | While loaded |
+|---|---|---|
+| The cut-out | on the first 「背景を消す」 after an idle time; that request waits a few seconds longer | up to 4.4 GB with the CUDA context (BiRefNet at 1024 × 1024 in half precision; measured before the memory arena grew by what is asked for rather than doubling) |
+| The news ranker, when configured | on the first recommended list; lists asked for during the load are ranked without it | not measured |
+
+After its models are released a process keeps the CUDA context ONNX Runtime opened: 250 MB, measured with ONNX
+Runtime 1.32. A process that never loaded a model on the GPU holds nothing.
+
+- `TOKULY_MODEL_KEEP_LOADED=true` keeps every model from its first use on (and loads the cut-out when the server
+  starts), for a server whose GPU does nothing else.
+- A GPU without room fails the load: the cut-out answers `CUTOUT_UNAVAILABLE` and the editors cut by colour, and it is
+  tried again a minute later; the news ranker runs on the CPU instead.
+- Loads, releases, the time each load took and the GPU memory each model holds are logged and exported as
+  `tokuly.model.loads`, `tokuly.model.releases`, `tokuly.model.load_duration` and `tokuly.model.gpu_memory`
+  ([monitoring](monitoring.md)).

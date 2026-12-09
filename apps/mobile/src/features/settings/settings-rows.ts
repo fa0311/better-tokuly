@@ -6,7 +6,6 @@ import type { SettingsRow } from "#/seams/settings";
 export default [
   {
     id: "profile",
-    group: "account",
     order: 2,
     icon: UserRound,
     label: () => i18n.t("settings:sections.profile.title"),
@@ -15,7 +14,6 @@ export default [
   },
   {
     id: "account",
-    group: "account",
     order: 3,
     icon: AtSign,
     label: () => i18n.t("settings:sections.account.title"),
@@ -24,7 +22,6 @@ export default [
   },
   {
     id: "privacy",
-    group: "privacy",
     order: 4,
     icon: ShieldHalf,
     label: () => i18n.t("settings:sections.privacy.title"),
@@ -33,7 +30,6 @@ export default [
   },
   {
     id: "security",
-    group: "account",
     order: 6,
     icon: LockKeyhole,
     label: () => i18n.t("settings:sections.security.title"),
@@ -42,7 +38,6 @@ export default [
   },
   {
     id: "licenses",
-    group: "about",
     order: 30,
     icon: Scale,
     label: () => i18n.t("mobile:settings.licenses"),

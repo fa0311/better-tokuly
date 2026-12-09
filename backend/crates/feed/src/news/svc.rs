@@ -185,6 +185,8 @@ impl Feed {
     /// ranker remains the fallback and keeps its exploration positions.
     async fn rerank_with_model(&self, user_id: Uuid, rows: &[CandidateRow], order: &mut [Ranked], now: Time) {
         let Some(model) = self.news_ranker.as_ref() else { return };
+        // Not loaded (after its idle time): this list is ranked without it while it loads.
+        let Some(session) = model.session() else { return };
         let history = match self.model_history(user_id, model.max_history()).await {
             Ok(history) if !history.is_empty() => history,
             Ok(_) => return,
@@ -213,7 +215,7 @@ impl Feed {
         }
 
         let model = model.clone();
-        let result = tokio::task::spawn_blocking(move || model.score(&history, &features, now)).await;
+        let result = tokio::task::spawn_blocking(move || model.score(&session, &history, &features, now)).await;
         let scores = match result {
             Ok(Ok(scores)) if scores.len() == positions.len() => scores,
             Ok(Ok(_)) => {

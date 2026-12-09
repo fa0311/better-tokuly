@@ -181,6 +181,17 @@
 # (TOKULY_LIVEKIT_API_SECRET; secret; restart: api, realtime, worker)
 # livekit_api_secret = ""
 
+# Seconds a model (the cut-out, the news ranker) stays loaded after its last use; then its memory,
+# on the GPU above all, goes back to video encoding and everything else. The next use loads it
+# again, which takes a few seconds.
+# (TOKULY_MODEL_IDLE_SECONDS; console; restart: api, realtime, worker)
+# model_idle_seconds = 300
+
+# Keep every model loaded from its first use on, never releasing it: for a server whose GPU does
+# nothing else.
+# (TOKULY_MODEL_KEEP_LOADED; console; restart: api, realtime, worker)
+# model_keep_loaded = false
+
 # OTLP gRPC endpoint (e.g. `http://otel:4317`). Empty disables export.
 # (TOKULY_OTLP_ENDPOINT; restart: api, realtime, worker)
 # otlp_endpoint = ""
