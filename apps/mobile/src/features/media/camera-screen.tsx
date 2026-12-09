@@ -3,20 +3,20 @@ import { clock } from "@tokuly/core/shorts";
 import { Camera as CameraIcon, RefreshCw, X, Zap, ZapOff } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Camera,
   type FlashMode,
   type Recorder,
   useCameraDevice,
-  useCameraPermission,
-  useMicrophonePermission,
   usePhotoOutput,
   useVideoOutput,
 } from "react-native-vision-camera";
 import { Button } from "#/components/button";
+import { PermissionNote, usePermission } from "#/components/permission";
 import i18n from "#/lib/i18n";
+import { requestPermission } from "#/platform/permissions";
 import type { LocalMedia } from "./posts";
 
 const FLASH_ORDER: FlashMode[] = ["off", "auto", "on"];
@@ -47,44 +47,41 @@ export function zoomStops(device: {
 
 /** Asks for the camera (and, to record with sound, the microphone), explaining why first. */
 function PermissionCard({
-  onAllow,
+  state,
+  photoOnly,
+  onAllowed,
   onChooseImage,
-  blocked,
   onClose,
 }: {
-  onAllow(): void;
+  state: "ask" | "denied" | "unsupported" | "checking";
+  photoOnly: boolean;
+  onAllowed(): void;
   onChooseImage?: () => void;
-  blocked: boolean;
   onClose(): void;
 }) {
   const { t } = useTranslation("mobile");
+  const { t: tm } = useTranslation("media");
   return (
-    <SafeAreaView
-      className="flex-1 items-center justify-center gap-4 bg-bg px-8"
-      testID="camera-permission"
-    >
-      <Text className="text-5xl">📸</Text>
-      <Text className="text-center text-xl font-black text-ink">
-        {t(blocked ? "camera.blocked.title" : "camera.explain.title")}
-      </Text>
-      <Text className="text-center text-base text-ink-soft">
-        {t(blocked ? "camera.blocked.body" : "camera.explain.body")}
-      </Text>
-      {onChooseImage && (
-        <Button variant="secondary" onPress={onChooseImage}>
-          {t("camera.choosePhoto")}
-        </Button>
-      )}
-      {blocked ? (
-        <Button onPress={() => void Linking.openSettings()}>{t("sharing.openSettings")}</Button>
-      ) : (
-        <Button testID="camera-allow" onPress={onAllow}>
-          {t("camera.allow")}
-        </Button>
-      )}
-      <Button variant="ghost" onPress={onClose}>
-        {t("camera.close")}
-      </Button>
+    <SafeAreaView className="flex-1 items-center justify-center bg-bg" testID="camera-permission">
+      <PermissionNote
+        kind="camera"
+        state={state}
+        onAllowed={onAllowed}
+        reason={tm("camera.explain.body")}
+        extra={photoOnly ? undefined : tm("camera.explain.microphone")}
+        alternatives={
+          <>
+            {onChooseImage && (
+              <Button variant="secondary" onPress={onChooseImage}>
+                {t("camera.choosePhoto")}
+              </Button>
+            )}
+            <Button variant="ghost" onPress={onClose}>
+              {t("camera.close")}
+            </Button>
+          </>
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -122,20 +119,22 @@ export function CameraScreen({
 }) {
   const { t } = useTranslation("mobile");
   const { t: tm } = useTranslation("media");
-  const camera = useCameraPermission();
-  const microphone = useMicrophonePermission();
+  const camera = usePermission("camera");
+  const microphone = usePermission("microphone");
   const [position, setPosition] = useState<"back" | "front">(initialPosition);
   const [flash, setFlash] = useState<FlashMode>("off");
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [captureError, setCaptureError] = useState(false);
-  const [asked, setAsked] = useState(false);
   /** The zoom stop chosen; until one is, pinching zooms freely. */
   const [zoom, setZoom] = useState<number | undefined>(undefined);
   const recorder = useRef<Recorder | null>(null);
   const device = useCameraDevice(position);
   const photoOutput = usePhotoOutput({ containerFormat: "jpeg", quality: 0.9 });
-  const videoOutput = useVideoOutput({ enableAudio: microphone.hasPermission, fileType: "mp4" });
+  const videoOutput = useVideoOutput({
+    enableAudio: microphone.state === "granted",
+    fileType: "mp4",
+  });
 
   useEffect(() => {
     if (!recording) return;
@@ -144,16 +143,19 @@ export function CameraScreen({
     return () => clearInterval(timer);
   }, [recording]);
 
-  if (!camera.hasPermission) {
-    const ask = async () => {
-      setAsked(true);
-      if (await camera.requestPermission())
-        if (!photoOnly && microphone.canRequestPermission) await microphone.requestPermission();
-    };
+  if (camera.state !== "granted") {
     return (
       <PermissionCard
-        blocked={asked && !camera.canRequestPermission}
-        onAllow={() => void ask()}
+        state={camera.state}
+        photoOnly={Boolean(photoOnly)}
+        onAllowed={() =>
+          void (async () => {
+            // The microphone was named on the same explanation: its prompt follows the camera's.
+            if (!photoOnly && microphone.state === "ask") await requestPermission("microphone");
+            microphone.refresh();
+            camera.refresh();
+          })()
+        }
         onChooseImage={onChooseImage}
         onClose={onClose}
       />

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { Linking, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { openPermissionSettings } from "#/platform/permissions";
 import { disablePush, enablePush, usePush, usePushStatus } from "./push";
 
 /**
@@ -38,7 +39,7 @@ export function PushCard({ compact }: { compact?: boolean }) {
         </Button>
       )}
       {status === "denied" && (
-        <Button size="sm" variant="secondary" onPress={() => void Linking.openSettings()}>
+        <Button size="sm" variant="secondary" onPress={() => void openPermissionSettings()}>
           {t("sharing.openSettings")}
         </Button>
       )}

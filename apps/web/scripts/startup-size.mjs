@@ -30,6 +30,9 @@
  * root to 221.7 kB and the background features to 128.8 kB.
  * Since #1456 every dialog is a sheet that drags on phones (Base UI's Drawer, 12 kB), which took
  * the map past 1050 kB; the heaviest route's budget is 1065 kB since.
+ * Since #1531 every page holds the permission host (`components/permission-host.tsx`: the queue of
+ * questions, the dialog itself loads with the first one) and the shared `permissions` strings'
+ * chunk names, which took the root to 256.1 kB; the root budget is 256.2 kB since.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

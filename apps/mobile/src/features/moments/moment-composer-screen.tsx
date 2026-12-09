@@ -15,11 +15,12 @@ import { router } from "expo-router";
 import { CalendarDays, Camera, RotateCcw, Users } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
@@ -30,7 +31,7 @@ import { AccountChanged, currentAccount, ensureActive } from "#/features/session
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { askForegroundAccess, currentPosition, readLocationAccess } from "#/platform/location";
+import { currentPosition } from "#/platform/location";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useMomentToday } from "./data";
 
@@ -108,15 +109,9 @@ export function MomentComposerScreen() {
       setLocationChoice(false);
       return;
     }
-    const current = await readLocationAccess();
-    const access = current.foreground === "granted" ? current : await askForegroundAccess();
-    if (access.foreground !== "granted") {
+    // Refused, the moment goes on without a place; `askPermission` offers the settings.
+    if (!(await askPermission("location", { reason: t("camera.locationHint") }))) {
       setLocationChoice(false);
-      // A refusal is a state: the moment goes on without a place, and the settings are one tap away.
-      toast(t("camera.locationFailed"), {
-        description: t("composer.continueWithoutLocation"),
-        action: { label: t("composer.openSettings"), onClick: () => void Linking.openSettings() },
-      });
       return;
     }
     setLocationChoice(true);
@@ -159,10 +154,6 @@ export function MomentComposerScreen() {
       const result = await pickFromLibrary({ kinds: ["images"], limit: 1 });
       ensureActive(account);
       if (!result) return;
-      if ("denied" in result) {
-        toast.error(t("composer.photoPermission"));
-        return;
-      }
       const picked = result.media[0];
       if (!picked) return;
       await capture(side, picked, account);
@@ -223,10 +214,9 @@ export function MomentComposerScreen() {
 
       let location: { lat: number; lng: number } | undefined;
       if (includeLocation) {
-        let access = await readLocationAccess();
-        if (access.foreground !== "granted") access = await askForegroundAccess();
+        const allowed = await askPermission("location", { reason: t("camera.locationHint") });
         ensureActive(account);
-        if (access.foreground === "granted" && access.servicesEnabled) {
+        if (allowed) {
           let position: Awaited<ReturnType<typeof currentPosition>> = null;
           try {
             position = await currentPosition();

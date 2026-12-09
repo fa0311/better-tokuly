@@ -1,7 +1,10 @@
 import { openRoom } from "../livekit";
 
 jest.mock("livekit-client", () => ({ Room: class {} }));
-jest.mock("#/platform/bluetooth", () => ({ askForBluetooth: async () => {} }));
+jest.mock("#/platform/permissions", () => ({
+  ...jest.requireActual("#/platform/permissions"),
+  permissionState: async () => "granted",
+}));
 
 describe("openRoom", () => {
   it("has whoever held the voice let go first: one microphone, one audio session", async () => {

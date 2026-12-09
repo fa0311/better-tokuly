@@ -559,6 +559,7 @@ export default {
     chart: "Viewers (last 30 minutes)",
   },
   publish: {
+    cameraWhy: "To show you on your live stream. Nobody sees anything until you go live!",
     camera: "Camera",
     screen: "Screen share",
     cameraDevice: "Camera",

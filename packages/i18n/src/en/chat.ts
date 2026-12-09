@@ -245,6 +245,7 @@ export default {
     dropHere: "Drop here to send!",
   },
   voice: {
+    why: "To record voice messages, only while you record!",
     record: "Record a voice message",
     hint: "Tap to record, or hold and let go to send",
     recording: "Recording {{time}}",
@@ -279,6 +280,7 @@ export default {
   },
   link: { playHere: "Tap to play", play: "Play {{title}}" },
   location: {
+    why: "To put the pin where you are now.",
     shareTitle: "Share a location",
     shareLead: "Move the map to put the pin where you want",
     denied: "We can't tell where you are, so move the map to pick a spot",
@@ -382,6 +384,7 @@ export default {
     saved: "Saved",
   },
   call: {
+    cameraWhy: "To show you to the others in a video call.",
     startVoice: "Voice call",
     startVideo: "Video call",
     title: "Call with {{name}}",

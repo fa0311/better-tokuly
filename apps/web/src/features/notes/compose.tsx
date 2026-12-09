@@ -40,6 +40,7 @@ import {
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { UserName } from "#/components/identity";
+import { askPermission } from "#/components/permission";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -52,6 +53,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { isInputMethodKey } from "#/lib/input-method";
+import { currentPosition } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { postNote } from "./actions";
@@ -796,16 +798,20 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: PlaceDraft): void; onCa
       onSave({ name: trimmed, lat: known.lat, lng: known.lng });
       return;
     }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) =>
-        onSave({ name: trimmed, lat: position.coords.latitude, lng: position.coords.longitude }),
-      () => {
+    void (async () => {
+      setLocating(true);
+      if (!(await askPermission("location", { reason: t("compose.placeWhy") }))) {
+        setLocating(false);
+        return;
+      }
+      try {
+        const position = await currentPosition({ maximumAge: 60_000, timeout: 10_000 });
+        onSave({ name: trimmed, lat: position.coords.latitude, lng: position.coords.longitude });
+      } catch {
         setLocating(false);
         toast.error(t("compose.placeNoLocation"));
-      },
-      { maximumAge: 60_000, timeout: 10_000 },
-    );
+      }
+    })();
   };
 
   return (

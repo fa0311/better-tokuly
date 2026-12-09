@@ -27,6 +27,7 @@ export const NAMESPACES = [
   "notelists",
   "notes",
   "notifications",
+  "permissions",
   "places",
   "plans",
   "profile",

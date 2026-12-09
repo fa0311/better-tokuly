@@ -4,7 +4,7 @@ import { type MediaSession, MediaSessionError, publishOverWhip } from "@tokuly/w
 import { create } from "zustand";
 import { type Account, ensureActive, isActive } from "#/features/session/account";
 import { giveBackVoice, takeVoice, type VoiceHolder } from "#/lib/livekit";
-import { captureAllowed } from "./permissions";
+import { permissionState } from "#/platform/permissions";
 
 /**
  * Going live from the phone: the camera and microphone are captured here and
@@ -77,7 +77,12 @@ export async function openBroadcast(account: Account, streamId: string): Promise
   owner = account;
   set({ ...IDLE, phase: "opening", streamId });
   try {
-    if (!(await captureAllowed()))
+    // The panel asked first (`PermissionNote`); a permission taken back since is a refusal.
+    const [camera, microphone] = await Promise.all([
+      permissionState("camera"),
+      permissionState("microphone"),
+    ]);
+    if (camera !== "granted" || microphone !== "granted")
       throw Object.assign(new Error("denied"), { name: "NotAllowedError" });
     await takeVoice(voice);
     const media = await mediaDevices.getUserMedia({

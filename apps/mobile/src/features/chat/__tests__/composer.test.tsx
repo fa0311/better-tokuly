@@ -44,6 +44,7 @@ jest.mock("expo-image-manipulator", () => {
 jest.mock("expo-image-picker", () => ({
   UIImagePickerPreferredAssetRepresentationMode: { Compatible: "compatible" },
   requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  getMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true })),
   requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true })),
   launchCameraAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),

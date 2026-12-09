@@ -217,10 +217,7 @@ export default {
       title: "Share where you are!",
       body: "Turn on location and you appear on your friends' maps.",
     },
-    blocked: {
-      title: "Location is blocked",
-      body: 'Allow "Location" from the lock icon in the address bar, then reload the page.',
-    },
+    blocked: { title: "Location is blocked" },
     stopped: { title: "Sharing is paused", body: "Friends still see your last spot." },
     unsupported: {
       title: "This browser cannot share location",

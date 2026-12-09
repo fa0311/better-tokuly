@@ -1,5 +1,6 @@
 import { LocalFileError } from "@tokuly/core/errors";
 import * as ImagePicker from "expo-image-picker";
+import { askPermission } from "#/components/permission";
 import type { LocalMedia } from "./posts";
 
 function fromAsset(asset: ImagePicker.ImagePickerAsset): LocalMedia {
@@ -32,19 +33,19 @@ export async function fromPicker<T>(open: () => Promise<T>): Promise<T> {
   }
 }
 
-export type PickResult = { media: LocalMedia[] } | { denied: true } | null;
+export type PickResult = { media: LocalMedia[] } | null;
 
 /**
  * Photos and videos from the library. iPhone photos (HEIC) come as JPEG:
  * the server decodes those and strips what they carry. `null` when nothing
- * was picked; rejects with `LocalFileError` when the library failed (`fromPicker`).
+ * was picked (or the library was not allowed); rejects with `LocalFileError` when the library failed (`fromPicker`).
  */
 export async function pickFromLibrary(options: {
   kinds: ("images" | "videos")[];
   limit: number;
 }): Promise<PickResult> {
-  const permission = await fromPicker(ImagePicker.requestMediaLibraryPermissionsAsync);
-  if (!permission.granted) return { denied: true };
+  // Refused, nothing is picked: `askPermission` has said how to allow it, and the camera remains.
+  if (!(await askPermission("photos"))) return null;
   const result = await fromPicker(() =>
     ImagePicker.launchImageLibraryAsync({
       mediaTypes: options.kinds,

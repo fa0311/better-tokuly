@@ -1,12 +1,6 @@
-import { useEffect, useState } from "react";
-import { AppState, Linking } from "react-native";
-import { confirm } from "#/components/confirm";
+import { askPermission, usePermission } from "#/components/permission";
 import i18n from "#/lib/i18n";
-import {
-  askPushPermission,
-  type PushPermission,
-  readPushPermission,
-} from "#/platform/notifications";
+import { permissionState } from "#/platform/permissions";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
 
 /**
@@ -20,47 +14,35 @@ import { readSecure, writeSecure } from "#/platform/secure-storage";
 export const ASKED_KEY = "school.reminders.asked";
 
 /**
- * Before the first start on this device: says why, then shows the OS
- * prompt. Asks once, and only while the OS can still ask; resolves with the
- * answer and never rejects (declining, or failing to ask, still starts the timer).
+ * Before the first start on this device: says why (`askPermission`), then shows the OS prompt.
+ * Asks once, and only while the OS can still ask; never rejects (declining, or failing to ask,
+ * still starts the timer).
  */
-export async function askForReminders(idleSeconds: number): Promise<PushPermission> {
-  const permission = await readPushPermission().catch((): PushPermission => "denied");
-  if (permission !== "undetermined") return permission;
+export async function askForReminders(idleSeconds: number): Promise<void> {
+  const permission = await permissionState("notifications").catch(() => "denied" as const);
+  if (permission !== "ask") return;
   try {
-    if (await readSecure(ASKED_KEY)) return permission;
+    if (await readSecure(ASKED_KEY)) return;
     await writeSecure(ASKED_KEY, "1");
   } catch {
     // A phone that cannot note the answer would be asked at every start: the timer starts without asking.
-    return permission;
+    return;
   }
-  const yes = await confirm({
-    title: i18n.t("mobile:school.reminderAsk.title"),
-    description: i18n.t("mobile:school.reminderAsk.body", {
-      minutes: Math.round(idleSeconds / 60),
-    }),
-    confirmLabel: i18n.t("mobile:school.reminderAsk.allow"),
-    cancelLabel: i18n.t("mobile:school.reminderAsk.later"),
-  });
-  if (!yes) return "undetermined";
-  return askPushPermission().catch(() => "denied" as const);
+  await askPermission("notifications", reminderWords(idleSeconds)).catch(() => false);
 }
 
-/** The permission as it is now: read again whenever the app comes back (it may have been changed in the settings). */
-export function useReminderPermission() {
-  const [permission, setPermission] = useState<PushPermission | undefined>(undefined);
-  useEffect(() => {
-    const read = () => void readPushPermission().then(setPermission, () => setPermission("denied"));
-    read();
-    const appState = AppState.addEventListener("change", (state) => {
-      if (state === "active") read();
-    });
-    return () => appState.remove();
-  }, []);
-  /** The prompt while the OS can still show it, the system settings after that. */
-  const turnOn = async () => {
-    if (permission === "undetermined") setPermission(await askPushPermission());
-    else await Linking.openSettings();
+function reminderWords(idleSeconds: number) {
+  return {
+    title: i18n.t("mobile:school.reminderAsk.title"),
+    reason: i18n.t("mobile:school.reminderAsk.body", { minutes: Math.round(idleSeconds / 60) }),
   };
-  return { permission, turnOn };
+}
+
+/**
+ * The permission as it is now (read again whenever the app comes back: it may have been changed
+ * in the settings), and `turnOn`: the explanation and the prompt, or the system settings.
+ */
+export function useReminderPermission(idleSeconds: number) {
+  const { state, ask } = usePermission("notifications", reminderWords(idleSeconds));
+  return { permission: state === "checking" ? undefined : state, turnOn: ask };
 }

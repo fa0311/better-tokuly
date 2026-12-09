@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { openPermissionSettings } from "#/platform/permissions";
 import {
   askAlways,
   confirmStop,
@@ -68,7 +69,7 @@ export function SharingCard() {
       {state === "blocked" && (
         <>
           <Title title={t("sharing.blocked.title")} body={t("sharing.blocked.body")} />
-          <Button block onPress={() => void Linking.openSettings()}>
+          <Button block onPress={() => void openPermissionSettings()}>
             {t("sharing.openSettings")}
           </Button>
         </>

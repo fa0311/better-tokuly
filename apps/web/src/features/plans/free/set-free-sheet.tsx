@@ -4,6 +4,7 @@ import { freeClock } from "@tokuly/core/plans";
 import { CalendarClock, ChevronDown, Moon, PartyPopper, Sun, Zap } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
@@ -11,6 +12,7 @@ import { TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { currentPosition, permissionState } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerFreeStatus, freeClient, keys, useFriends } from "../api";
@@ -24,17 +26,15 @@ function fromInput(value: string) {
   return date ? fromDate(date) : undefined;
 }
 
-/** The device's position, or nothing when it is not available or not allowed. */
-function roughPosition(): Promise<common.LatLng | undefined> {
-  return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(undefined);
-    navigator.geolocation.getCurrentPosition(
-      (position) =>
-        resolve({ lat: position.coords.latitude, lng: position.coords.longitude } as common.LatLng),
-      () => resolve(undefined),
-      { maximumAge: 300_000, timeout: 5_000 },
-    );
-  });
+/** The device's position, or nothing when it is not available or not allowed (asked when switched on). */
+async function roughPosition(): Promise<common.LatLng | undefined> {
+  if ((await permissionState("location")) !== "granted") return undefined;
+  try {
+    const position = await currentPosition({ maximumAge: 300_000, timeout: 5_000 });
+    return { lat: position.coords.latitude, lng: position.coords.longitude } as common.LatLng;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -187,7 +187,12 @@ export function SetFreeSheet({
                 label={t("free.sheet.area")}
                 hint={t("free.sheet.areaHint")}
                 checked={withArea}
-                onChange={setWithArea}
+                onChange={(on) => {
+                  if (!on) return setWithArea(false);
+                  void askPermission("location", { reason: t("free.sheet.areaHint") }).then(
+                    setWithArea,
+                  );
+                }}
               />
             </div>
           )}

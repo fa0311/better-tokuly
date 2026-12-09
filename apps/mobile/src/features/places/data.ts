@@ -4,12 +4,7 @@ import { historyQueries } from "@tokuly/core/history";
 import { type LatLng, placeKeys, placeQueries, withDismissed } from "@tokuly/core/places";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
-import {
-  askForegroundAccess,
-  positionSoon,
-  RECENT_FIX_MS,
-  readLocationAccess,
-} from "#/platform/location";
+import { positionSoon, RECENT_FIX_MS, readLocationAccess } from "#/platform/location";
 
 export { asAccount };
 
@@ -87,13 +82,12 @@ export function useDismissed(userId: string) {
 }
 
 /**
- * Where the phone is, for a new place's pin or a check-in "here" (the
- * permission is asked for if it never was); `null` when the phone cannot
- * or may not tell. Nothing sends it anywhere by itself.
+ * Where the phone is, for a new place's pin or a check-in "here" (ask first, with
+ * `askPermission("location")`); `null` when the phone cannot or may not tell. Nothing sends it
+ * anywhere by itself.
  */
 export async function devicePosition(): Promise<DevicePosition | null> {
-  let access = await readLocationAccess();
-  if (access.foreground === "undetermined") access = await askForegroundAccess();
+  const access = await readLocationAccess();
   if (access.foreground !== "granted" || !access.servicesEnabled) return null;
   const fix = await positionSoon();
   return fix ? { lat: fix.lat, lng: fix.lng, at: fix.recordedAt } : null;

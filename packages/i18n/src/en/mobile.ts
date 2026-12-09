@@ -136,7 +136,6 @@ export default {
     startGroup: "Start a group of {{count}}",
     groupName: "Group name (e.g. After-school crew)",
     camera: "Take a photo",
-    photoDenied: "Tokuly can't see your photos. Allow it in the Settings app",
     sending: "Sending…",
     uploading: "Uploading {{percent}}%",
     loadingOlder: "Loading earlier messages…",
@@ -188,15 +187,6 @@ export default {
     },
   },
   camera: {
-    explain: {
-      title: "Can Tokuly use the camera?",
-      body: "It's for taking stories and shorts! To record sound with videos, we'll ask for the microphone next.",
-    },
-    blocked: {
-      title: "The camera isn't allowed",
-      body: "Turn on the camera (and the microphone, for sound) for Tokuly in the Settings app.",
-    },
-    allow: "Allow the camera",
     close: "Close",
     flip: "Switch camera",
     flash: { off: "No flash", auto: "Auto", on: "Flash" },
@@ -405,8 +395,6 @@ export default {
     reminderAsk: {
       title: "Can we ping you before it stops?",
       body: "Left closed, the timer stops by itself after about {{minutes}} minutes. We'll send a notification when it's about to!",
-      later: "Not now",
-      allow: "Turn on reminders",
     },
     reminderOff:
       "Notifications are off, so you won't get the heads-up. Keep the app open while you study! (Left closed for about {{minutes}} minutes, it stops)",

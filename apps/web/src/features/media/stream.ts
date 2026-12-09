@@ -1,3 +1,4 @@
+import { permissionSupported, userMedia } from "#/lib/permissions";
 import type { Facing } from "./rules";
 
 /**
@@ -7,21 +8,7 @@ import type { Facing } from "./rules";
  */
 
 export function cameraSupported(): boolean {
-  return typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
-}
-
-/**
- * What the browser says of the camera permission without asking: `granted` opens the camera at
- * once, `denied` is a state to explain, `prompt` waits for our explanation first. Browsers that
- * cannot tell answer `prompt`.
- */
-export async function cameraPermission(): Promise<PermissionState> {
-  try {
-    const status = await navigator.permissions.query({ name: "camera" as PermissionName });
-    return status.state;
-  } catch {
-    return "prompt";
-  }
+  return permissionSupported("camera");
 }
 
 /** Opens the camera facing `facing`; with `audio`, the microphone too where it is allowed. */
@@ -34,12 +21,12 @@ export async function openCamera(
     width: { ideal: 1920 },
     height: { ideal: 1440 },
   };
-  if (!audio) return navigator.mediaDevices.getUserMedia({ video, audio: false });
+  if (!audio) return userMedia({ video, audio: false });
   try {
-    return await navigator.mediaDevices.getUserMedia({ video, audio: true });
+    return await userMedia({ video, audio: true });
   } catch {
     // No microphone (or it was refused): photos and silent videos still work.
-    return navigator.mediaDevices.getUserMedia({ video, audio: false });
+    return userMedia({ video, audio: false });
   }
 }
 

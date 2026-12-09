@@ -1,0 +1,17 @@
+// A permission is asked one way (docs/develop/ui.md, "Permissions and the first run"): our
+// explanation first, the browser's prompt from a tap on it, a refusal shown as a state. That is
+// `askPermission`, `usePermission` and `PermissionNote` of `#/components/permission`; the APIs whose
+// first use prompts (position, camera and microphone, notifications) are called through
+// `#/lib/permissions`, never by a feature.
+language js
+
+or {
+  `navigator.geolocation` as $found,
+  `$_.getUserMedia($_)` as $found,
+  `Notification.requestPermission($_)` as $found,
+  `$_.permissions.query($_)` as $found,
+  `DeviceMotionEvent.requestPermission($_)` as $found,
+  `DeviceOrientationEvent.requestPermission($_)` as $found
+} where {
+  register_diagnostic(span=$found, message="Ask for a permission through `askPermission` / `usePermission` / `PermissionNote` (`#/components/permission`), and use the device through `#/lib/permissions` (`currentPosition`, `watchPosition`, `userMedia`).", severity="error")
+}

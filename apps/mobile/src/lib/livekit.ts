@@ -1,6 +1,8 @@
 import { AndroidAudioTypePresets, AudioSession, registerGlobals } from "@livekit/react-native";
 import { Room } from "livekit-client";
-import { askForBluetooth } from "#/platform/bluetooth";
+import { askPermission } from "#/components/permission";
+import i18n from "#/lib/i18n";
+import { permissionState } from "#/platform/permissions";
 
 /**
  * The phone's side of LiveKit, for rooms and calls alike: WebRTC's globals,
@@ -65,4 +67,22 @@ export async function openRoom(owner: VoiceHolder): Promise<Room> {
 export async function closeRoom(room: Room): Promise<void> {
   await room.disconnect().catch(() => {});
   await AudioSession.stopAudioSession().catch(() => {});
+}
+
+/** Asked at most once while the app runs: a "no" keeps the phone's own speaker and earpiece. */
+let bluetoothAsked = false;
+
+/**
+ * Android 12 and later let the sound go to a Bluetooth headset only with BLUETOOTH_CONNECT, asked
+ * when a room, a hangout or a call first takes the voice. The answer only changes where the sound
+ * goes: entering never waits on a "yes", and a refusal is not asked about again.
+ */
+async function askForBluetooth(): Promise<void> {
+  if (bluetoothAsked) return;
+  bluetoothAsked = true;
+  if ((await permissionState("bluetooth")) !== "ask") return;
+  await askPermission("bluetooth", {
+    title: i18n.t("mobile:spaces.bluetoothAsk.title"),
+    reason: i18n.t("mobile:spaces.bluetoothAsk.body"),
+  });
 }

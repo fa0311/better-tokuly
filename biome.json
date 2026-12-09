@@ -137,6 +137,27 @@
       "plugins": ["./apps/mobile/lint/no-alert.grit"]
     },
     {
+      "includes": [
+        "apps/mobile/src/**",
+        "apps/mobile/app/**",
+        "!apps/mobile/src/platform/permissions.ts",
+        "!apps/mobile/src/platform/bluetooth.android.ts",
+        "!apps/mobile/src/platform/location.ts",
+        "!apps/mobile/src/platform/notifications.ts",
+        "!apps/mobile/src/**/__tests__/**"
+      ],
+      "plugins": ["./apps/mobile/lint/no-permission-request.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!apps/web/src/lib/permissions.ts",
+        "!apps/web/src/**/*.test.ts",
+        "!apps/web/src/**/*.test.tsx"
+      ],
+      "plugins": ["./apps/web/lint/no-permission-request.grit"]
+    },
+    {
       "includes": ["apps/web/src/**", "!apps/web/src/components/ui/scroller.tsx"],
       "plugins": ["./apps/web/lint/no-page-scroller.grit"]
     }

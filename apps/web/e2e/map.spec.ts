@@ -983,7 +983,8 @@ test("with location blocked the map says how to allow it, and starts once it is 
   const notice = page.getByTestId("sharing-notice");
   await notice.getByRole("button", { name: "オンにする" }).click({ timeout: 30_000 });
   await expect(notice).toContainText("位置情報がブロックされてるよ");
-  await expect(notice).toContainText("「位置情報」を許可して");
+  // The steps of this browser (Chrome here) to allow it again.
+  await expect(notice).toContainText("位置情報を「許可」にしてね");
   await expect(page.getByTestId("own-pin")).toHaveCount(0);
 
   await context.grantPermissions(["geolocation"]);

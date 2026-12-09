@@ -10,6 +10,7 @@ import type {
 } from "livekit-client";
 import { toast } from "sonner";
 import { create } from "zustand";
+import { askPermission } from "#/components/permission";
 import i18n from "#/lib/i18n";
 import { loadLiveKit, sessionWriters, startRoomAudio } from "#/lib/livekit";
 import { claimAudioFocus, releaseAudioFocus } from "#/stores/audio-focus";
@@ -201,13 +202,16 @@ async function connect(
   if (!mine()) return;
   update({ phase: "connected", audioBlocked: !session.canPlaybackAudio });
 
-  try {
-    await session.localParticipant.setMicrophoneEnabled(true);
-    update({ micOn: true });
-  } catch {
-    toast.error(t("call.toast.noMicrophone"));
+  // Refused, the call goes on: the person hears the others and can turn the microphone on later.
+  if (await askPermission("microphone")) {
+    try {
+      await session.localParticipant.setMicrophoneEnabled(true);
+      update({ micOn: true });
+    } catch {
+      toast.error(t("call.toast.noMicrophone"));
+    }
   }
-  if (video && mine()) {
+  if (video && mine() && (await askPermission("camera", { reason: t("call.cameraWhy") }))) {
     try {
       await session.localParticipant.setCameraEnabled(true, cameraCapture(VideoPresets, true));
       update({ cameraOn: true });
@@ -341,6 +345,7 @@ export function setMinimized(minimized: boolean): void {
 export async function toggleMicrophone(): Promise<void> {
   const active = useCallSession.getState().active;
   if (!room || !active) return;
+  if (!active.micOn && !(await askPermission("microphone"))) return;
   try {
     await room.localParticipant.setMicrophoneEnabled(!active.micOn);
     update({ micOn: !active.micOn });
@@ -352,6 +357,7 @@ export async function toggleMicrophone(): Promise<void> {
 export async function toggleCamera(): Promise<void> {
   const active = useCallSession.getState().active;
   if (!room || !active) return;
+  if (!active.cameraOn && !(await askPermission("camera", { reason: t("call.cameraWhy") }))) return;
   try {
     await room.localParticipant.setCameraEnabled(!active.cameraOn);
     update({ cameraOn: !active.cameraOn });

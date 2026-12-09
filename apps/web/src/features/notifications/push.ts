@@ -3,6 +3,7 @@ import { readStorage } from "@tokuly/core/stored";
 import * as v from "valibot";
 import i18n from "#/lib/i18n";
 import { loadNow } from "#/lib/load-module";
+import { permissionState, requestPermission } from "#/lib/permissions";
 import { pushClient } from "./api";
 
 /**
@@ -199,18 +200,23 @@ async function register(
 }
 
 /**
- * Turns push on for this browser: asks for permission when the browser has
- * not been asked yet (so only ever call this from a tap), subscribes and
- * registers. Throws `PushError`, or the API error of the registration.
+ * Turns push on for this browser: opens the browser's prompt when it has not
+ * been asked yet (so only ever call this from a tap on our explanation, the
+ * inbox's card or the settings' one), subscribes and registers. A refusal just
+ * now is `dismissed`: the card then shows the refused state. Throws `PushError`, or the API error of the registration.
  */
 export async function enablePush(owner: PushOwner): Promise<notify.PushDevice | undefined> {
   if (!pushSupported()) throw new PushError("unsupported");
-  const permission =
-    Notification.permission === "default"
-      ? await Notification.requestPermission()
-      : Notification.permission;
+  const before = await permissionState("notifications");
+  const permission = before === "ask" ? await requestPermission("notifications") : before;
   if (permission !== "granted")
-    throw new PushError(permission === "denied" ? "denied" : "dismissed");
+    throw new PushError(
+      permission === "denied" && before === "denied"
+        ? "denied"
+        : permission === "unsupported"
+          ? "unsupported"
+          : "dismissed",
+    );
   const config = await pushClient().getPushConfig({});
   return register(await subscribe(config.vapidPublicKey), owner);
 }

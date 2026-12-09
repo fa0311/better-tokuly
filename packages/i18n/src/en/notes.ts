@@ -180,6 +180,7 @@ export default {
     placePlaceholder: "Place name (e.g. Shibuya)",
     placeHint: "Give the spot you're at a name of your choosing and tag it.",
     placeSave: "Tag",
+    placeWhy: "To tag the note with where you are now.",
     placeNoLocation: "Couldn't get your location… check your settings",
     sensitive: "Hide as sensitive content",
     sensitiveOn: "The content stays hidden until tapped",
