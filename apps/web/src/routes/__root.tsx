@@ -32,7 +32,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       ...(loaderData
-        ? [{ title: loaderData.title }, { name: "description", content: loaderData.description }]
+        ? [
+            { title: loaderData.title },
+            { name: "description", content: loaderData.description },
+            // What other products show for a link to this page.
+            ...loaderData.cardMeta,
+          ]
         : []),
       // Theme colour and the tags that make the installed app look like one.
       ...PWA_META,
@@ -41,6 +46,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "stylesheet", href: appCss },
       // Icons, the manifest and the launch images.
       ...PWA_LINKS,
+      ...(loaderData?.cardLinks ?? []),
     ],
   }),
   shellComponent: RootDocument,
