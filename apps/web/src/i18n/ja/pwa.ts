@@ -4,6 +4,9 @@ export default {
   settingsRow: { title: "アプリとして使う", hint: "ホーム画面に追加・オフライン・容量" },
 
   banner: {
+    appTitle: "アプリで使おう！",
+    appBody: "マップも通知も、アプリならもっとスムーズだよ",
+    toStore: "ストアへ",
     label: "ホーム画面に追加",
     title: "ホーム画面に追加しよう！",
     body: "すぐ開けて、通知も届くよ",

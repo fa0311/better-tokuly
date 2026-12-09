@@ -49,3 +49,9 @@ export function manualInstall(userAgent: string, maxTouchPoints: number): Manual
   if (userAgent.includes("Macintosh") && /Safari\//.test(userAgent)) return "mac-dock";
   return "none";
 }
+
+/** Which store's app fits this device: a phone or tablet only. */
+export function storePlatform(userAgent: string, maxTouchPoints: number): "ios" | "android" | null {
+  if (isIos(userAgent, maxTouchPoints)) return "ios";
+  return /Android/.test(userAgent) ? "android" : null;
+}

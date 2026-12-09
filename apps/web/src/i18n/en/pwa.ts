@@ -4,6 +4,9 @@ export default {
   settingsRow: { title: "Use as an app", hint: "Home Screen, offline, storage" },
 
   banner: {
+    appTitle: "Get the app!",
+    appBody: "The map and notifications run smoother in the app",
+    toStore: "Store",
     label: "Add to Home Screen",
     title: "Add to your Home Screen!",
     body: "Opens in a tap, with notifications",

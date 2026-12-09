@@ -84,3 +84,7 @@ app for your domain and tell the server its signing key:
   `/.well-known/assetlinks.json`; unset, it answers 404.
 
 iOS has no Universal Links, which need the builder's Apple team ID and entitlements; use 「アプリで開く」.
+
+Where the app is in the stores, the web offers it to visitors on a phone (once, on a calm page, dismissible; never in
+the installed web app): `TOKULY_ANDROID_STORE_URL` and `TOKULY_IOS_STORE_URL`, each the `https` address of the app's
+store page. Unset for a platform, the web offers adding itself to the home screen there instead.

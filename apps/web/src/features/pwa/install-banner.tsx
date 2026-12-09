@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { useTranslation } from "#/lib/use-translation";
+import { useAppStoreUrl } from "./app-store";
 import {
   hasGuide,
   installOfferSnoozed,
@@ -32,13 +33,16 @@ const CALM_PAGES = new Set([
 const SETTLE_MS = 2500;
 
 /**
- * The floating offer to put Tokuly on the home screen. It is an overlay above
+ * The floating offer of the app on a phone: the store's page where the
+ * deployment names one (`useAppStoreUrl`), otherwise putting Tokuly on the
+ * home screen. Never in the installed app. It is an overlay above
  * the tab bar, so nothing on the page moves when it comes or goes; "later"
  * keeps it away for a month.
  */
 export function InstallBanner() {
   const { t } = useTranslation("pwa");
   const way = useInstallWay();
+  const store = useAppStoreUrl();
   const online = useOnline();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [snoozed, setSnoozed] = useState(installOfferSnoozed);
@@ -50,7 +54,7 @@ export function InstallBanner() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const offered = way === "prompt" || hasGuide(way);
+  const offered = way !== "installed" && (Boolean(store) || way === "prompt" || hasGuide(way));
   if (!offered || snoozed || !settled || !online || !CALM_PAGES.has(pathname.replace(/\/+$/, "")))
     return null;
 
@@ -82,14 +86,33 @@ export function InstallBanner() {
           className="size-11 shrink-0 rounded-[22%] border-2 border-ink"
         />
         <div className="min-w-0 flex-1 [word-break:auto-phrase]">
-          <p className="font-black leading-snug">{t("banner.title")}</p>
+          <p className="font-black leading-snug">
+            {store ? t("banner.appTitle") : t("banner.title")}
+          </p>
           <p className="text-[13px] font-normal leading-snug text-ink-soft">
-            {way === "ios-in-app" ? t("banner.inAppBody") : t("banner.body")}
+            {store
+              ? t("banner.appBody")
+              : way === "ios-in-app"
+                ? t("banner.inAppBody")
+                : t("banner.body")}
           </p>
         </div>
-        <Button size="sm" className="shrink-0" loading={busy} onClick={install}>
-          {way === "prompt" ? t("banner.install") : t("banner.howTo")}
-        </Button>
+        {store ? (
+          <Button
+            size="sm"
+            className="shrink-0"
+            onClick={() => {
+              window.open(store, "_blank", "noopener");
+              dismiss();
+            }}
+          >
+            {t("banner.toStore")}
+          </Button>
+        ) : (
+          <Button size="sm" className="shrink-0" loading={busy} onClick={install}>
+            {way === "prompt" ? t("banner.install") : t("banner.howTo")}
+          </Button>
+        )}
         {/* On the corner, so it takes no room from the text; the ring around it widens what a finger can hit. */}
         <button
           type="button"
