@@ -8,16 +8,19 @@ import {
   Check,
   Crown,
   EyeOff,
+  Images,
   LogOut,
   MoreHorizontal,
   Pencil,
+  Pin,
+  Search,
   Shield,
   ShieldOff,
   UserMinus,
   UserPlus,
   UserRound,
 } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import * as v from "valibot";
@@ -82,6 +85,8 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
   const viewer = conversation.viewer;
   const group = isGroup(conversation);
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
+  const openPanel = (panel: "search" | "pins" | "media") =>
+    router.push({ pathname: `/chat/[id]/${panel}`, params: { id: conversation.id } });
 
   return (
     <Page testID="conversation-info">
@@ -90,6 +95,27 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
       ) : (
         <PeerIdentity conversation={conversation} myId={me.id} />
       )}
+
+      <View className="flex-row gap-2">
+        <Shortcut
+          testID="info-search"
+          icon={<Search size={20} color={colors.ink} />}
+          label={t("info.search")}
+          onPress={() => openPanel("search")}
+        />
+        <Shortcut
+          testID="info-pins"
+          icon={<Pin size={20} color={colors.ink} />}
+          label={t("info.pins")}
+          onPress={() => openPanel("pins")}
+        />
+        <Shortcut
+          testID="info-media"
+          icon={<Images size={20} color={colors.ink} />}
+          label={t("info.media")}
+          onPress={() => openPanel("media")}
+        />
+      </View>
 
       {accepted && viewer && (
         <Section>
@@ -147,6 +173,31 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
         onGone={() => router.dismissTo("/chats")}
       />
     </Page>
+  );
+}
+
+/** One of the three ways to find something in the conversation, as a tile. */
+function Shortcut({
+  icon,
+  label,
+  onPress,
+  testID,
+}: {
+  icon: ReactNode;
+  label: string;
+  onPress(): void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      onPress={onPress}
+      className="min-h-16 flex-1 items-center justify-center gap-1 rounded-2xl bg-surface py-3 active:bg-surface-2"
+    >
+      {icon}
+      <Text className="text-xs font-bold text-ink">{label}</Text>
+    </Pressable>
   );
 }
 
