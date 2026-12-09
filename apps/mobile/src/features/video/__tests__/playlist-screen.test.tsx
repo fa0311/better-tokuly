@@ -66,11 +66,14 @@ describe("PlaylistScreen order", () => {
     await waitFor(() =>
       expect(moves).toEqual([{ playlistId: "pl1", videoId: "c", afterVideoId: "a" }]),
     );
-    expect(screen.getAllByText(/つめ$/).map((node) => node.props.children)).toEqual([
-      "ひとつめ",
-      "みっつめ",
-      "ふたつめ",
-    ]);
+    // The new order is drawn once the cache's change reaches the screen.
+    await waitFor(() =>
+      expect(screen.getAllByText(/つめ$/).map((node) => node.props.children)).toEqual([
+        "ひとつめ",
+        "みっつめ",
+        "ふたつめ",
+      ]),
+    );
   });
 
   it("moves a video to the front with no neighbour before it", async () => {
