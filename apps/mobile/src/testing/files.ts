@@ -1,0 +1,57 @@
+/**
+ * The app's own storage for tests: `jest.mock("expo-file-system", () => require("#/testing/files").fileSystem)`.
+ * Files are text, kept by their path for the whole test file (a "cold start" finds them again);
+ * `files` is what is on the disk.
+ */
+export const files = new Map<string, string>();
+
+const join = (parts: unknown[]) =>
+  parts
+    .map((part) => (typeof part === "string" ? part : (part as { path: string }).path))
+    .join("/");
+
+class Directory {
+  readonly path: string;
+  constructor(...parts: unknown[]) {
+    this.path = join(parts);
+  }
+  get name() {
+    return this.path.split("/").pop() ?? "";
+  }
+  get exists() {
+    return [...files.keys()].some((path) => path.startsWith(`${this.path}/`));
+  }
+  create() {}
+  list() {
+    return [...files.keys()]
+      .filter((path) => path.startsWith(`${this.path}/`))
+      .map((path) => new File(path));
+  }
+}
+
+class File {
+  readonly path: string;
+  constructor(...parts: unknown[]) {
+    this.path = join(parts);
+  }
+  get name() {
+    return this.path.split("/").pop() ?? "";
+  }
+  get exists() {
+    return files.has(this.path);
+  }
+  create() {
+    files.set(this.path, "");
+  }
+  async text() {
+    return files.get(this.path) ?? "";
+  }
+  writeSync(text: string) {
+    files.set(this.path, text);
+  }
+  delete() {
+    files.delete(this.path);
+  }
+}
+
+export const fileSystem = { Paths: { document: "documents" }, Directory, File };

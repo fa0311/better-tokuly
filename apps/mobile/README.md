@@ -109,6 +109,24 @@ Several accounts share a phone, so a feature captures the account before it awai
 through `asAccount`, and leaves in `lifecycle.ts`. UI copy is Japanese first
 ([`docs/product.md`](../../docs/product.md#rules)).
 
+## What the device keeps
+
+Besides the accounts' tokens (secure storage), the app keeps two things in its own files
+(`src/features/session/kept.ts`, `src/platform/kept.ts`), so that a start shows what was last seen
+before the network answers, and at all without one:
+
+- who is signed in, as the server last described the account: without the network the session
+  starts as that account (`Session.restore(remembered)`), sends nothing, and refreshes at the
+  first request once the server answers;
+- per account, the queries `@tokuly/core/query` names (`isKept`: the chat list and the last
+  message windows, the friends, the home timeline, the notification inbox, the own profile),
+  shortened and bounded in size and age, restored into the account's query cache before its
+  screens draw and read again as soon as they are shown.
+
+To keep another list, add its key to `isKept` and `keptPrefixes` in `packages/core/src/query/persist.ts`
+and bump `KEPT_VERSION` when a kept shape changes. An account's files go when it signs out; no
+account reads another's.
+
 ## Checks
 
 ```sh

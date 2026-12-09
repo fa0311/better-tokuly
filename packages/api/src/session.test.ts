@@ -6,6 +6,7 @@ import {
   type AuthResponse,
   AuthResponseSchema,
   AuthService,
+  MeSchema,
 } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { type RefreshTokenStore, Session } from "./session.js";
 
@@ -131,6 +132,66 @@ describe("Session", () => {
       expect(await session.restore()).toBe(false);
       expect(session.state.status).toBe("signedOut");
       expect(store.token).toBe("rt-start");
+    });
+
+    describe("with the account the app remembered", () => {
+      const remembered = () => ({
+        me: create(MeSchema, { user: { id: "alice", handle: "alice" } }),
+        sessionId: "s1",
+      });
+
+      it("starts as that account when the server cannot be reached, and refreshes at the first request", async () => {
+        const { fake, transport } = server();
+        fake.answer = () => Promise.reject(new ConnectError("offline", Code.Unavailable));
+        const store = memoryStore();
+        const session = new Session(transport, store);
+        expect(await session.restore(remembered())).toBe(false);
+        expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
+        // Nothing is sent in its name without a token.
+        expect(await session.accessToken()).toBeNull();
+        expect(session.state.status).toBe("signedIn");
+        fake.answer = () => Promise.resolve(tokens("alice"));
+        expect(await session.accessToken()).toMatch(/^at-alice-/);
+        expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
+      });
+
+      it("is signed out when the server refuses the token, now or once it answers", async () => {
+        const { fake, transport } = server();
+        fake.answer = () => Promise.reject(new ConnectError("no", Code.Unauthenticated));
+        const refused = new Session(transport, memoryStore());
+        await refused.restore(remembered());
+        expect(refused.state.status).toBe("signedOut");
+
+        fake.answer = () => Promise.reject(new ConnectError("offline", Code.Unavailable));
+        const store = memoryStore();
+        const later = new Session(transport, store);
+        await later.restore(remembered());
+        fake.answer = () => Promise.reject(new ConnectError("no", Code.Unauthenticated));
+        expect(await later.accessToken()).toBeNull();
+        expect(later.state.status).toBe("signedOut");
+        expect(store.token).toBeNull();
+      });
+
+      it("is nobody when the device holds no token", async () => {
+        const { transport } = server();
+        const session = new Session(transport, memoryStore(null));
+        await session.restore(remembered());
+        expect(session.state.status).toBe("signedOut");
+      });
+
+      // What the app kept is that account's: it is never shown under another's tokens.
+      it("goes stale when the token turns out to be somebody else's", async () => {
+        const { fake, transport } = server();
+        fake.answer = () => Promise.reject(new ConnectError("offline", Code.Unavailable));
+        const session = new Session(transport, memoryStore());
+        await session.restore(remembered());
+        const changes: string[] = [];
+        session.onAccountChange(({ userId }) => changes.push(userId));
+        fake.answer = () => Promise.resolve(tokens("mallory", "s9"));
+        await expect(session.accessToken()).rejects.toThrow();
+        expect(changes).toEqual(["mallory"]);
+        expect(session.isStale).toBe(true);
+      });
     });
 
     it("waits out a rate limit as the server names it, with every caller on one attempt", async () => {
