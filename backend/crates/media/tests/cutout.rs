@@ -7,7 +7,7 @@ use support::*;
 use tokuly_proto::media::*;
 
 fn request(image: Vec<u8>) -> CutOutSubjectRequest {
-    CutOutSubjectRequest { image: image.into(), ..Default::default() }
+    CutOutSubjectRequest { image, ..Default::default() }
 }
 
 async fn cut_out(

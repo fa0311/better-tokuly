@@ -437,7 +437,7 @@ async fn the_deprecated_cut_out_answers_from_the_media_cut_out() {
     let ctx = start().await;
     let user = ctx.app.user("cutter").await;
     let call = |image: Vec<u8>| {
-        let request = CutOutSubjectRequest { image: image.into(), ..Default::default() };
+        let request = CutOutSubjectRequest { image, ..Default::default() };
         let (ctx, user) = (&ctx, &user);
         async move { ctx.call::<_, CutOutSubjectResponse>("Library", "CutOutSubject", Some(user), &request).await }
     };
