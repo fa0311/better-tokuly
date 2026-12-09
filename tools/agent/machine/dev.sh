@@ -36,8 +36,8 @@ pair_mediamtx() { # name port
     MTX_WEBRTCLOCALUDPADDRESS="127.0.0.1:$(($2 + 5))" MTX_APIADDRESS="127.0.0.1:$(($2 + 6))" \
     MTX_PLAYBACKADDRESS="127.0.0.1:$(($2 + 7))" MTX_RTMPADDRESS="127.0.0.1:$(($2 + 8))" \
     MTX_SRTADDRESS="127.0.0.1:$(($2 + 9))" MTX_PATHDEFAULTS_RECORDPATH="$recordings/%path/%s-%f" \
-    nohup "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/mediamtx" "$REPO/infra/mediamtx/mediamtx.yml" \
-    >"$LOGS/mediamtx-$1.log" 2>&1 & echo $! >"$RUN/mediamtx-$1.pid"
+    setsid nohup "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/mediamtx" "$REPO/infra/mediamtx/mediamtx.yml" \
+    >"$LOGS/mediamtx-$1.log" 2>&1 & record_pid "mediamtx-$1"
 }
 # The tokuly.toml a Compose deployment starts with, so the browser tests meet the same settings.
 first_config() { "$REPO/tools/init-env.sh" --config "$RUN/tokuly-$1.toml"; export TOKULY_CONFIG="$RUN/tokuly-$1.toml"; }
@@ -49,7 +49,27 @@ not_older_than_checkout() {
     exit 1
   }
 }
-stop_one() { [ -f "$RUN/$1.pid" ] && kill "$(cat "$RUN/$1.pid")" 2>/dev/null || true; rm -f "$RUN/$1.pid"; }
+# The start time of a process, to tell it from a later one that got its PID.
+started_at() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
+# Remember what was just started in the background under <name> (its PID is $!): the pid file, and
+# the start time `stop_one` checks the PID against.
+record_pid() { echo $! >"$RUN/$1.pid"; started_at $! >"$RUN/$1.start"; echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$!/oom_score_adj" 2>/dev/null || true; }
+# Stops what this script started under <name>, only if the PID in the file still is that process
+# (a PID is reused: a stale file must not take down a stranger). Every kill is logged with who asked.
+stop_one() {
+  local pid started
+  [ -f "$RUN/$1.pid" ] || return 0
+  pid=$(cat "$RUN/$1.pid"); started=$(cat "$RUN/$1.start" 2>/dev/null || true)
+  if kill -0 "$pid" 2>/dev/null; then
+    if [ -n "$started" ] && [ "$(started_at "$pid")" != "$started" ]; then
+      echo "$(date '+%F %T') dev.sh stop $1: pid $pid is $(ps -o args= -p "$pid" | cut -c1-100), not what was started: left alone" >>"$LOGS/kills.log"
+    else
+      echo "$(date '+%F %T') dev.sh stop $1: pid $pid ($(ps -o args= -p "$pid" | cut -c1-100)), asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
+      kill "$pid" 2>/dev/null || true
+    fi
+  fi
+  rm -f "$RUN/$1.pid" "$RUN/$1.start"
+}
 case "${1:-}" in
   api)
     stop_one api
@@ -72,7 +92,7 @@ case "${1:-}" in
     export TOKULY_RT_PUBLIC_WT_URL=https://127.0.0.1:54433/rt TOKULY_RT_PUBLIC_WS_URL=ws://localhost:58082/rt/ws
     # Web engineers in their own checkouts run dev servers on 53010-53039 against this API.
     export TOKULY_RT_ALLOWED_ORIGINS="$(for p in $(seq 53010 53039); do printf 'http://localhost:%s,' "$p"; done | sed 's/,$//')"
-    nohup "$BIN" all >"$LOGS/tokuly.log" 2>&1 & echo $! >"$RUN/api.pid"
+    setsid nohup "$BIN" all >"$LOGS/tokuly.log" 2>&1 & record_pid api
     # Until the first stable release migrations are edited in place (docs/develop/backend/database.md), and the kept
     # database then refuses the new binary:
     # recreate it once, as `dev.sh api fresh` would.
@@ -92,7 +112,7 @@ case "${1:-}" in
     cd "$REPO/apps/web"; browser_addresses 58081
     TOKULY_DEV_API_URL=http://127.0.0.1:58081 TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
       TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
-      nohup pnpm exec vite dev --port 53000 --host 127.0.0.1 >"$LOGS/web.log" 2>&1 & echo $! >"$RUN/web.pid" ;;
+      setsid nohup pnpm exec vite dev --port 53000 --host 127.0.0.1 >"$LOGS/web.log" 2>&1 & record_pid web ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event
     # streams, analytics database and search indexes, so it can run next to the shared API.
@@ -118,7 +138,7 @@ case "${1:-}" in
     export TOKULY_RT_WS_LISTEN="127.0.0.1:$((port + 1))" TOKULY_RT_WT_LISTEN="0.0.0.0:$((port + 2))"
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://localhost:$((port + 1))/rt/ws"
     [ -z "${TOKULY_MEDIAMTX_API_URL:-}" ] || pair_mediamtx "$name" "$port"
-    nohup "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & echo $! >"$RUN/api-$name.pid" ;;
+    setsid nohup "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name" ;;
   api-here-stop) stop_one "api-${2:?name}"; stop_one "mediamtx-$2" ;;
   web-here)
     # A dev server for the checkout you are in (a git worktree):
@@ -129,7 +149,7 @@ case "${1:-}" in
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
     TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
       TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
-      nohup pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 >"$LOGS/web-$name.log" 2>&1 & echo $! >"$RUN/web-$name.pid" ;;
+      setsid nohup pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 >"$LOGS/web-$name.log" 2>&1 & record_pid "web-$name" ;;
   web-build-here)
     # A production build of the checkout you are in, served as CI's browser tests use it. Run the
     # browser tests against this: a development server sends a page's hundreds of modules one by
@@ -145,8 +165,8 @@ case "${1:-}" in
     # Content-Security-Policy has to allow it. A pair's API (`api-here`) links them on this origin.
     if [ "$api" = 58081 ]; then export TOKULY_MEDIA_URL=http://localhost:53000/media; fi
     pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
-    PORT=$port HOST=127.0.0.1 nohup node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
-    echo $! >"$RUN/web-$name.pid" ;;
+    PORT=$port HOST=127.0.0.1 setsid nohup node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
+    record_pid "web-$name" ;;
   web-here-stop) stop_one "web-${2:?name}" ;;
   stop) stop_one api; stop_one web ;;
   *) echo "usage: dev.sh api [fresh] | web | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;

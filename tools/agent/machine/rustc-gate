@@ -79,7 +79,7 @@ esac
 # workspace when they generate code (`cargo check` and clippy do not). A slot says nothing about
 # memory: five of them started together, and memguard killed one after another, each after ten
 # minutes of work. So they wait for memory instead of a slot, before they start (admit).
-# There is no cgroup or systemd in this container to do it (/sys/fs/cgroup is read-only).
+# There is no systemd in this container to do it, and the cgroup's limit is read-only.
 # Every proto package is a crate of its own (the largest takes about 2 GB) and
 # tokuly_proto only puts them together (0.7 GB): an ordinary compilation. A branch from before
 # the split still compiles the whole API as tokuly_proto (13 GB): that one stays heavy.
@@ -108,6 +108,22 @@ count_big() {
   done
 }
 
+# Memory left, in MB: the lower of the host's and what is left under this container's own memory
+# limit (cgroup v2), which is lower than the host's here: past it the kernel kills whatever it
+# likes, the shared services included, long before the host's MemAvailable drops.
+mem_available_mb() {
+  local host max cur inactive
+  host=$(awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+  max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || true)
+  if [ -n "$max" ] && [ "$max" != max ]; then
+    cur=$(cat /sys/fs/cgroup/memory.current 2>/dev/null || echo 0)
+    inactive=$(awk '$1 == "inactive_file" {print $2}' /sys/fs/cgroup/memory.stat 2>/dev/null || echo 0)
+    max=$(( (max - cur + ${inactive:-0}) / 1048576 ))
+    [ "$max" -lt "$host" ] && host=$max
+  fi
+  echo "$host"
+}
+
 # One big compilation is admitted at a time, when the memory free after all of them reach their
 # peak stays above RESERVE_MB, or when no big compilation runs: then nothing that waiting would
 # free holds the memory. The admission is a flock(2) lock like the slots. It is held until the
@@ -123,7 +139,7 @@ admit() {
   flock --wait 5 "$lock" || { say "another big compilation waits before it"; flock "$lock"; }
   while :; do
     count_big
-    avail=$(awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+    avail=$(mem_available_mb)
     { [ $((avail - pending - BIG_MB)) -ge "$RESERVE_MB" ] || [ "$running" -eq 0 ]; } && break
     say "$((avail / 1000)) GB free; $running big compilation(s) running will take $((pending / 1000)) GB more"
     sleep 5

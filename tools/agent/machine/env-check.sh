@@ -51,6 +51,7 @@ pkg-config --exists webkit2gtk-4.1 libsoup-3.0 dbus-1 && ok "Tauri build deps in
 # Guards.
 pgrep -f 'memguard.sh' >/dev/null && ok "memguard running" || bad "memguard not running (see docs/agents/environments/linux.md)"
 pgrep -f 'diskguard.sh' >/dev/null && ok "diskguard running" || bad "diskguard not running"
+pgrep -f 'machine/keepalive.sh' >/dev/null && ok "keepalive running (shared services, guards)" || bad "keepalive not running (see docs/agents/environments/linux.md)"
 
 # The prepaid API key file: not used any more, but while it is on disk it stays
 # private and out of the repo.

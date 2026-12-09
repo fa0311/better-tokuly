@@ -2,7 +2,7 @@
 # Keeps the disk from filling up while many agents build: under the threshold, removes build
 # outputs that nothing has touched for a while from the build directories (cargo rebuilds them
 # when they are needed again, mostly from the shared cache). Start after a reboot:
-#   nohup $TOKULY_DEV_HOME/diskguard.sh > $TOKULY_DEV_HOME/logs/diskguard.log 2>&1 &
+#   setsid nohup tools/agent/machine/diskguard.sh >> $TOKULY_DEV_HOME/logs/diskguard.log 2>&1 &
 # A build directory keeps each crate's outputs in
 # debug/build/<crate>/<hash>/: whole <hash> directories go, oldest first,
 # then incremental state; never the main checkout's API binary (target/main/debug/tokuly).
@@ -19,7 +19,10 @@ idle_targets() {
     grep -qxF "$d" <<<"$busy" || echo "$d"
   done
 }
+echo "$(date '+%F %T') diskguard started (pid $$): cleans build outputs below ${THRESHOLD_GB} GB free, $(free_gb) GB now"
+beat=$SECONDS
 while sleep 60; do
+  [ $((SECONDS - beat)) -ge 3600 ] && { echo "$(date '+%F %T') diskguard alive: $(free_gb) GB free, nothing removed"; beat=$SECONDS; }
   before=$(free_gb)
   [ "$before" -ge "$THRESHOLD_GB" ] && continue
   mapfile -t idle < <(idle_targets)
