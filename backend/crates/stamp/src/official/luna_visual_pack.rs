@@ -186,14 +186,14 @@ pub fn small_animals_pack() -> PackDesign {
         description: "あいさつやお礼、応援に使える、個性豊かな小さな動物たちのスタンプです。",
         tags: &["公式", "動物", "日常", "あいさつ", "かわいい"],
         stamps: vec![
-            stamp("hello-cat", "よろしくにゃ!", "🐱", &["hello", "greeting", "cat"], 0),
-            stamp("sleepy-fox", "おやすみなさい", "🦊", &["sleep", "goodnight", "fox"], 1),
-            stamp("thumbs-up-bear", "いいね!", "🐻", &["great", "approve", "bear"], 2),
-            stamp("welcome-penguin", "いらっしゃい!", "🐧", &["welcome", "hello", "penguin"], 3),
-            stamp("thanks-rabbit", "ありがとう", "🐰", &["thanks", "gratitude", "rabbit"], 4),
-            stamp("happy-turtle", "ゆっくりいこう", "🐢", &["slow", "relax", "turtle"], 5),
-            stamp("warm-piglet", "ほっとひと息", "🐷", &["comfort", "relax", "piglet"], 6),
-            stamp("surprised-chick", "えっ!?", "🐥", &["surprise", "shock", "chick"], 7),
+            stamp("hello-cat", "よろしくにゃ!", "🐱", &["hello", "greeting", "cat", "ねこ", "猫", "あいさつ"], 0),
+            stamp("sleepy-fox", "おやすみなさい", "🦊", &["sleep", "goodnight", "fox", "きつね", "おやすみ"], 1),
+            stamp("thumbs-up-bear", "いいね!", "🐻", &["great", "approve", "bear", "くま", "いいね"], 2),
+            stamp("welcome-penguin", "いらっしゃい!", "🐧", &["welcome", "hello", "penguin", "ペンギン", "歓迎"], 3),
+            stamp("thanks-rabbit", "ありがとう", "🐰", &["thanks", "gratitude", "rabbit", "うさぎ", "ありがとう"], 4),
+            stamp("happy-turtle", "ゆっくりいこう", "🐢", &["slow", "relax", "turtle", "かめ", "ゆっくり"], 5),
+            stamp("warm-piglet", "ほっとひと息", "🐷", &["comfort", "relax", "piglet", "ぶた", "ひとやすみ"], 6),
+            stamp("surprised-chick", "えっ!?", "🐥", &["surprise", "shock", "chick", "ひよこ", "びっくり"], 7),
         ],
     }
 }
