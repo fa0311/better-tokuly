@@ -6,10 +6,12 @@ import type { LinkTarget } from "#/seams/links";
  * `live.reminder` push, a friend going live, a shared link) open here, and
  * so do the streamer's new-stream form and control room. What else lives
  * under `/live` or `/studio/live` — the gift history, the clip editor, the
- * studio's tools — is the web's: it opens in the web view, signed in.
+ * studio's tools — is the web's: it opens in the web view, signed in. A
+ * clip (`/clip/<id>`) has its own page here.
  */
 export default [
   { path: /^\/live\/?$/, screen: () => "/live" },
+  { path: /^\/clip\/([^/]+)\/?$/, screen: (match) => `/clip/${match[1]}` },
   { path: /^\/studio\/live\/new\/?$/, screen: () => "/live/studio/new" },
   {
     path: /^\/studio\/live\/(?!(?:new|overlays|moderation)$)([^/]+)\/?$/,

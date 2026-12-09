@@ -1,0 +1,115 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { create, live } from "@tokuly/api";
+import { router } from "expo-router";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { currentAccount, isActive } from "#/features/session/account";
+import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
+import { testQueryClient } from "#/testing/query";
+import { ClipScreen } from "../clip-screen";
+
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+  Stack: { Screen: () => null },
+}));
+jest.mock("expo-video", () => {
+  const { View } = require("react-native");
+  return {
+    VideoView: () => require("react").createElement(View),
+    useVideoPlayer: () => ({ play: jest.fn(), pause: jest.fn() }),
+  };
+});
+
+const CLIP = create(live.ClipSchema, {
+  id: "c1",
+  shortId: "abc",
+  title: "神プレイ",
+  status: live.ClipStatus.READY,
+  playback: { hlsUrl: "https://media.example/clip/abc.m3u8" },
+  videoId: "v1",
+  startSeconds: 95,
+  durationSeconds: 12,
+  canDelete: true,
+  creator: { id: "u2", handle: "hana", displayName: "はな" },
+});
+
+/** The clip (or none); what was sent. `switchFirst` answers a write only after the account switched. */
+function serve({ clip = CLIP as live.Clip | null, switchFirst = false } = {}) {
+  let switched = false;
+  const sent: string[] = [];
+  const client = {
+    service: () => ({
+      getClip: async () => {
+        if (!clip)
+          throw new ConnectError("", Code.NotFound, { "x-tokuly-error": "CLIP_NOT_FOUND" });
+        return { clip };
+      },
+      getEngagement: async () => ({}),
+      listComments: async () => ({ comments: [], commentsEnabled: true, page: {} }),
+      deleteClip: async (request: { clipId: string }) => {
+        sent.push(`delete ${request.clipId}`);
+        if (switchFirst) switched = true;
+        return {};
+      },
+    }),
+  };
+  jest.mocked(api).mockReturnValue(client as never);
+  jest
+    .mocked(currentAccount)
+    .mockReturnValue({ sessionId: "s1", userId: "u1", api: client } as never);
+  jest.mocked(isActive).mockImplementation(() => !switched);
+  return sent;
+}
+
+async function show() {
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>
+        <ClipScreen clipId="abc" />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+}
+
+describe("a clip", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  it("plays, and leads to the moment of the video it was cut from", async () => {
+    serve();
+    await show();
+    expect(await screen.findByTestId("clip-player")).toBeOnTheScreen();
+    expect(screen.getByTestId("clip-title")).toHaveTextContent("神プレイ");
+    expect(await screen.findByTestId("comment-thread")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("clip-source"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/watch/[videoId]",
+      params: { videoId: "v1", t: "95" },
+    });
+  });
+
+  it("says so when the clip is gone", async () => {
+    serve({ clip: null });
+    await show();
+    expect(await screen.findByText("このクリップは見つかりません")).toBeOnTheScreen();
+  });
+
+  it("is deleted as the account that asked, and not left for another", async () => {
+    const sent = serve({ switchFirst: true });
+    await show();
+    await fireEvent.press(await screen.findByTestId("clip-more"));
+    await fireEvent.press(await screen.findByTestId("sheet-delete"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(sent).toEqual(["delete c1"]));
+    expect(router.back).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
+  });
+});
