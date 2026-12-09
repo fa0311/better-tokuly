@@ -21,6 +21,30 @@ import type { LocalMedia } from "./posts";
 
 const FLASH_ORDER: FlashMode[] = ["off", "auto", "on"];
 
+/** The zoom stops offered, relative to the main lens (as a phone's own camera labels them). */
+const ZOOM_STOPS = [0.5, 1, 2, 3, 5] as const;
+
+/**
+ * The zoom stops a device offers: each label (0.5×, 1×, 2×…) with the device zoom factor it
+ * is. A device made of several lenses counts its factors from the widest one, so 1× (the main
+ * lens) is its first lens switch; a single lens counts from 1. Stops outside what the device
+ * can do are left out, and a device with one stop shows none.
+ */
+export function zoomStops(device: {
+  minZoom?: number;
+  maxZoom?: number;
+  zoomLensSwitchFactors?: number[];
+}): { label: number; factor: number }[] {
+  const { minZoom, maxZoom } = device;
+  if (minZoom === undefined || maxZoom === undefined) return [];
+  const neutral =
+    minZoom >= 1 && device.zoomLensSwitchFactors?.length ? device.zoomLensSwitchFactors[0]! : 1;
+  const stops = ZOOM_STOPS.map((label) => ({ label, factor: label * neutral })).filter(
+    ({ factor }) => factor >= minZoom - 0.001 && factor <= maxZoom + 0.001,
+  );
+  return stops.length > 1 ? stops : [];
+}
+
 /** Asks for the camera (and, to record with sound, the microphone), explaining why first. */
 function PermissionCard({
   onAllow,
@@ -97,6 +121,7 @@ export function CameraScreen({
   onClose(): void;
 }) {
   const { t } = useTranslation("mobile");
+  const { t: tm } = useTranslation("media");
   const camera = useCameraPermission();
   const microphone = useMicrophonePermission();
   const [position, setPosition] = useState<"back" | "front">(initialPosition);
@@ -105,6 +130,8 @@ export function CameraScreen({
   const [elapsed, setElapsed] = useState(0);
   const [captureError, setCaptureError] = useState(false);
   const [asked, setAsked] = useState(false);
+  /** The zoom stop chosen; until one is, pinching zooms freely. */
+  const [zoom, setZoom] = useState<number | undefined>(undefined);
   const recorder = useRef<Recorder | null>(null);
   const device = useCameraDevice(position);
   const photoOutput = usePhotoOutput({ containerFormat: "jpeg", quality: 0.9 });
@@ -134,6 +161,7 @@ export function CameraScreen({
   }
 
   const hasFlash = Boolean(device?.hasFlash || device?.hasTorch);
+  const stops = device ? zoomStops(device) : [];
 
   const takePhoto = async () => {
     if (!device) return setCaptureError(true);
@@ -196,6 +224,7 @@ export function CameraScreen({
           isActive
           outputs={[photoOutput, videoOutput]}
           torchMode={recording && flash === "on" && device.hasTorch ? "on" : "off"}
+          zoom={zoom}
           enableNativeZoomGesture
           enableNativeTapToFocusGesture
         />
@@ -264,6 +293,34 @@ export function CameraScreen({
                       { limit },
                     )}
               </Text>
+              {stops.length > 0 && (
+                <View
+                  className="flex-row gap-1 rounded-full bg-black/40 p-1"
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel={tm("camera.zoom")}
+                >
+                  {stops.map(({ label, factor }) => {
+                    const chosen = zoom === undefined ? label === 1 : zoom === factor;
+                    return (
+                      <Pressable
+                        key={label}
+                        testID={`camera-zoom-${label}`}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: chosen }}
+                        accessibilityLabel={tm("camera.zoomLevel", { zoom: label })}
+                        onPress={() => setZoom(factor)}
+                        className={`min-w-11 items-center justify-center rounded-full px-2 py-2 ${chosen ? "bg-white/90" : ""}`}
+                      >
+                        <Text
+                          className={`text-sm font-black ${chosen ? "text-black" : "text-white"}`}
+                        >
+                          {`${label}×`}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
               <View className="w-full flex-row items-center justify-around">
                 <View style={{ width: 48 }} />
                 <Pressable
@@ -292,7 +349,10 @@ export function CameraScreen({
                     accessibilityRole="button"
                     accessibilityLabel={t("camera.flip")}
                     disabled={recording}
-                    onPress={() => setPosition(position === "back" ? "front" : "back")}
+                    onPress={() => {
+                      setPosition(position === "back" ? "front" : "back");
+                      setZoom(undefined);
+                    }}
                     className="rounded-full bg-black/40 p-3"
                   >
                     <RefreshCw color="white" size={24} />

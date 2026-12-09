@@ -1,9 +1,9 @@
 import { media } from "@tokuly/api";
 import { useEffect, useRef, useState } from "react";
-import { pickFromLibrary } from "#/features/media/pick";
 import { uploadFile } from "#/features/media/upload";
-import { type Account, currentAccount, isActive } from "#/features/session/account";
+import type { Account } from "#/features/session/account";
 import { forgetFiles, keepFile } from "#/platform/transfer";
+import { useAddMedia } from "./add-media";
 
 export interface PendingPhoto {
   key: string;
@@ -77,26 +77,23 @@ export function usePhotoUploads(max: number, initial: PendingPhoto[] = []) {
     }
   };
 
-  /** Picks photos from the library; `"denied"` when the library may not be read. */
-  const pick = async (): Promise<"denied" | undefined> => {
-    const account = currentAccount();
-    const room = max - photos.length;
-    if (!account || room <= 0) return;
-    const result = await pickFromLibrary({ kinds: ["images"], limit: room });
-    if (!result) return;
-    if ("denied" in result) return "denied";
-    // The library was open for a while: the pictures belong to whoever opened it, in the composer still open.
-    if (closed.current || !isActive(account)) return;
-    const added = result.media.map((picked) => ({
-      picked,
-      key: `photo-${Date.now()}-${counter++}`,
-    }));
-    setPhotos((current) => [
-      ...current,
-      ...added.map(({ picked, key }) => ({ key, uri: picked.uri, progress: 0 })),
-    ]);
-    for (const { picked, key } of added) void upload(account, key, picked);
-  };
+  // The sheet (撮る, ライブラリ) and the editor; what comes back belongs to the account that
+  // opened it, in the composer still open (`useAddMedia` drops the rest).
+  const adder = useAddMedia({
+    rules: { kinds: ["image"], max: Math.max(0, max - photos.length) },
+    onAdd: (picked, account) => {
+      if (closed.current) return;
+      const added = picked.map((media) => ({
+        picked: media,
+        key: `photo-${Date.now()}-${counter++}`,
+      }));
+      setPhotos((current) => [
+        ...current,
+        ...added.map(({ picked, key }) => ({ key, uri: picked.uri, progress: 0 })),
+      ]);
+      for (const { picked, key } of added) void upload(account, key, picked);
+    },
+  });
 
   const remove = (key: string) => {
     aborts.current.get(key)?.abort();
@@ -110,7 +107,9 @@ export function usePhotoUploads(max: number, initial: PendingPhoto[] = []) {
     photos,
     clear,
     full: photos.length >= max,
-    pick,
+    /** Opens the add-media sheet; `node` must be rendered. */
+    pick: adder.open,
+    node: adder.node,
     remove,
     busy: photos.some((photo) => !photo.assetId && !photo.error),
     failed: photos.some((photo) => photo.error !== undefined),

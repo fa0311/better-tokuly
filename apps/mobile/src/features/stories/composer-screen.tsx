@@ -11,16 +11,13 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { FullScreenModal } from "#/components/full-screen-modal";
 import { UserRow } from "#/components/identity";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { friendClient } from "#/features/friends/data";
-import { CameraScreen } from "#/features/media/camera-screen";
-import { recordingLimit, useRecordingLimits } from "#/features/media/limits";
-import { pickFromLibrary } from "#/features/media/pick";
+import { useAddMedia } from "#/features/media/add-media";
+import { useRecordingLimits } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
-import { useTrimmer } from "#/features/media/trim-screen";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
@@ -55,53 +52,23 @@ export function StoryComposerScreen() {
   const [title, setTitle] = useState("");
   const [audience, setAudience] = useState(notes.StoryAudience.FRIENDS);
   const [picked, setPicked] = useState<string[]>([]);
-  const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
-  const trimmer = useTrimmer();
   const friends = useQuery({
     ...friendQueries.list(friendClient, ""),
     enabled: audience === notes.StoryAudience.CLOSE_FRIENDS,
   });
 
-  /** Videos longer than the server takes are cut down first (or left out). */
-  const toLimit = async (added: LocalMedia[]): Promise<LocalMedia[]> => {
-    const fitted: LocalMedia[] = [];
-    for (const item of added) {
-      if (
-        item.kind !== "video" ||
-        !item.duration ||
-        item.duration <= recordingLimit(media.AssetPurpose.STORY)
-      ) {
-        fitted.push(item);
-        continue;
-      }
-      const trimmed = await trimmer.trim(item, recordingLimit(media.AssetPurpose.STORY));
-      if (trimmed) fitted.push(trimmed);
-    }
-    return fitted;
-  };
-  const add = async (added: LocalMedia[]) => {
-    const fitted = await toLimit(added);
-    setItems((held) =>
-      [
-        ...held,
-        ...fitted.map((media) => ({ key: `item-${++itemsMade}`, media, caption: "" })),
-      ].slice(0, MAX_ITEMS),
-    );
-  };
-  const pick = async () => {
-    try {
-      const result = await pickFromLibrary({
-        kinds: ["images", "videos"],
-        limit: MAX_ITEMS - items.length,
-      });
-      if (!result) return;
-      if ("denied" in result) return toast.error(tm("chat.photoDenied"));
-      await add(result.media);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "stories" }));
-    }
-  };
+  // The camera, the library, the editor and the trimmer (a video over the limit is cut first).
+  const adder = useAddMedia({
+    rules: { kinds: ["image", "video"], max: MAX_ITEMS - items.length, maxVideoSeconds: limit },
+    onAdd: (added) =>
+      setItems((held) =>
+        [
+          ...held,
+          ...added.map((media) => ({ key: `item-${++itemsMade}`, media, caption: "" })),
+        ].slice(0, MAX_ITEMS),
+      ),
+  });
 
   const post = async () => {
     setBusy(true);
@@ -141,7 +108,7 @@ export function StoryComposerScreen() {
             variant="secondary"
             icon={<Images color={colors.ink} size={18} />}
             disabled={items.length >= MAX_ITEMS}
-            onPress={() => void pick()}
+            onPress={adder.openLibrary}
           >
             {items.length
               ? t("create.addMore", { count: MAX_ITEMS - items.length })
@@ -152,7 +119,7 @@ export function StoryComposerScreen() {
             variant="secondary"
             icon={<Camera color={colors.ink} size={18} />}
             disabled={items.length >= MAX_ITEMS}
-            onPress={() => setCamera(true)}
+            onPress={adder.openCamera}
           >
             {tm("chat.camera")}
           </Button>
@@ -302,18 +269,7 @@ export function StoryComposerScreen() {
           {t("create.post")}
         </Button>
       </ScrollView>
-      {trimmer.element}
-      <FullScreenModal visible={camera} animation="slide" onClose={() => setCamera(false)}>
-        <CameraScreen
-          limitSeconds={limit}
-          photos
-          onClose={() => setCamera(false)}
-          onCapture={(captured) => {
-            setCamera(false);
-            void add([captured]);
-          }}
-        />
-      </FullScreenModal>
+      {adder.node}
     </SafeAreaView>
   );
 }

@@ -31,7 +31,6 @@ import {
   withLabel,
   zoomForRadius,
 } from "@tokuly/core/places";
-import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { ImagePlus, LocateFixed } from "lucide-react-native";
 import { useRef, useState } from "react";
@@ -45,7 +44,8 @@ import { Slider } from "#/components/slider";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
-import { fromPicker } from "#/features/media/pick";
+import { useAddMedia } from "#/features/media/add-media";
+import type { LocalMedia } from "#/features/media/posts";
 import { errorMessage } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -146,27 +146,18 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 
-  const pickPhoto = async () => {
-    const permission = await fromPicker(ImagePicker.requestMediaLibraryPermissionsAsync);
-    if (!permission.granted) return;
-    const picked = await fromPicker(() =>
-      ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 0.9,
-        exif: false,
-        preferredAssetRepresentationMode:
-          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      }),
-    );
-    const image = picked.canceled ? undefined : picked.assets[0];
-    if (!image) return;
+  const photo = useAddMedia({
+    rules: { kinds: ["image"], max: 1 },
+    onAdd: ([image]) => void uploadPhoto(image),
+  });
+  const uploadPhoto = async (image: LocalMedia) => {
     setUploading(true);
     try {
       const asset = await uploadAndProcess(
         {
           uri: image.uri,
-          name: image.fileName ?? "place.jpg",
-          type: image.mimeType ?? "image/jpeg",
+          name: image.name,
+          type: image.contentType,
         },
         { purpose: media.AssetPurpose.PLACE_PHOTO },
       );
@@ -330,7 +321,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
               variant="secondary"
               size="sm"
               loading={uploading}
-              onPress={() => void pickPhoto()}
+              onPress={photo.open}
             >
               {form.photoUrl ? t("editor.photoChange") : t("editor.photoAdd")}
             </Button>
@@ -357,6 +348,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
       >
         {placeId ? t("editor.save") : t("editor.create")}
       </Button>
+      {photo.node}
     </Page>
   );
 }

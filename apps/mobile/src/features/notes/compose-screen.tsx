@@ -475,18 +475,15 @@ function Composer({
             accessibilityRole="button"
             accessibilityLabel={t("compose.addMedia")}
             disabled={photos.full}
-            onPress={async () => {
-              try {
-                if ((await photos.pick()) === "denied") toast.error(tm("chat.photoDenied"));
-              } catch (error) {
-                toast.error(errorMessage(error, { namespace: "notes" }));
-              }
+            onPress={() => {
+              photos.pick();
               setTouched(true);
             }}
             className="rounded-full p-2.5"
           >
             <ImagePlus color={colors.brand} size={22} />
           </Pressable>
+          {photos.node}
           <Pressable
             testID="note-add-emoji"
             accessibilityRole="button"

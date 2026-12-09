@@ -4,6 +4,9 @@ env:
   PASSWORD: tokuly-e2e-pass
 ---
 - runScript: ../scripts/chat-friends.js
+# The emulator has no camera: the photo sent below is a picture put in the library.
+- addMedia:
+    - "../fixtures/story.jpg"
 - runFlow: ../subflows/launch.yaml
 - tapOn: { id: "welcome-sign-in" }
 - runFlow:
@@ -34,6 +37,24 @@ env:
 - extendedWaitUntil:
     visible: "hello from the phone"
     timeout: 15000
+
+# A photo, through the add-media sheet and the editor: chosen, turned, sent.
+- tapOn: { id: "composer-photo" }
+- tapOn: { id: "sheet-library" }
+- runFlow: ../subflows/pick-first-media.yaml
+- extendedWaitUntil:
+    visible: { id: "media-editor-preview" }
+    timeout: 15000
+- tapOn: { id: "media-editor-rotate" }
+- tapOn: { id: "media-editor-done" }
+- extendedWaitUntil:
+    notVisible: { id: "media-editor" }
+    timeout: 10000
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    notVisible: "送信中…"
+    timeout: 30000
+- takeScreenshot: 03b-photo-sent
 
 # Receive one, live, while the conversation is open.
 - runScript: ../scripts/friend-replies.js

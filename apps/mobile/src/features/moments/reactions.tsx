@@ -9,13 +9,13 @@ import {
 } from "@tokuly/core/moments";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { Sticker } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Modal, Pressable, Text, View } from "react-native";
 import { UserFace } from "#/components/identity";
 import { CameraScreen } from "#/features/media/camera-screen";
+import { pickFromLibrary } from "#/features/media/pick";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
 import {
@@ -307,31 +307,16 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
     const account = currentAccount();
     if (!account) return;
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      // The library, as everywhere; the realmoji keeps its own camera.
+      const result = await pickFromLibrary({ kinds: ["images"], limit: 1 });
       ensureActive(account);
-      if (!permission.granted) {
+      if (!result) return;
+      if ("denied" in result) {
         Alert.alert(t("composer.photoPermission"));
         return;
       }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 0.9,
-        exif: false,
-        preferredAssetRepresentationMode:
-          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      });
-      ensureActive(account);
-      if (result.canceled || !result.assets?.length) return;
-      const selected = result.assets[0];
-      if (!selected) return;
-      const contentType = selected.mimeType ?? "image/jpeg";
-      const extension = contentType === "image/png" ? "png" : "jpg";
-      const file: LocalMedia = {
-        uri: selected.uri,
-        kind: "image",
-        name: selected.fileName ?? `realmoji-${extension}`,
-        contentType,
-      };
+      const file = result.media[0];
+      if (!file) return;
       void runForAccount(account, (active, signal) => uploadAndReact(active, signal, emoji, file));
     } catch (error) {
       if (!(error instanceof AccountChanged)) Alert.alert(t("composer.captureFailed"));

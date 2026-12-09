@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, emoji } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import * as ImagePicker from "expo-image-picker";
@@ -9,6 +9,7 @@ import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { Composer } from "../composer";
+import { send } from "../outbox";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/lib/realtime", () => ({ realtime: () => ({ sendTyping: jest.fn() }) }));
@@ -18,6 +19,28 @@ jest.mock("../data", () => ({
   useCapabilities: () => ({ maxTextLength: 12, maxAttachments: 4 }),
 }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("#/features/session/account", () => ({
+  ...jest.requireActual<object>("#/features/session/account"),
+  currentAccount: () => ({ sessionId: "main", userId: "u1", api: {} }),
+  isActive: () => true,
+}));
+// The editor's turn: a 300 × 200 picture comes back 200 × 300.
+jest.mock("expo-image-manipulator", () => {
+  const image = {
+    width: 200,
+    height: 300,
+    saveAsync: async () => ({ uri: "file:///edited.jpg", width: 200, height: 300 }),
+  };
+  const context = {
+    rotate: () => context,
+    crop: () => context,
+    renderAsync: async () => image,
+  };
+  return {
+    ImageManipulator: { manipulate: () => context },
+    SaveFormat: { JPEG: "jpeg", PNG: "png" },
+  };
+});
 jest.mock("expo-image-picker", () => ({
   UIImagePickerPreferredAssetRepresentationMode: { Compatible: "compatible" },
   requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true })),
@@ -86,15 +109,64 @@ describe("Composer", () => {
     expect(screen.getByTestId("composer-input").props.value).toBe("1234567");
   });
 
-  // An emulator has no camera; an iCloud photo may not download: the tap says so instead of nothing.
-  it.each([
-    ["camera", ImagePicker.launchCameraAsync],
-    ["library", ImagePicker.launchImageLibraryAsync],
-  ] as const)("says the %s could not open the photo", async (source, launch) => {
-    jest.mocked(launch).mockRejectedValueOnce(new Error("no camera available"));
+  // An iCloud photo may not download: the tap says so instead of nothing.
+  it("says the library could not open the photo", async () => {
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockRejectedValueOnce(new Error("no photo"));
     await openComposer();
     await fireEvent.press(screen.getByTestId("composer-photo"));
-    await fireEvent.press(screen.getByTestId(`sheet-${source}`));
+    await fireEvent.press(screen.getByTestId("sheet-library"));
     expect(said).toHaveBeenCalledWith("ファイルを読み込めなかったよ。もう一度えらんでね");
+  });
+
+  it("sends a photo taken with the camera, as it is", async () => {
+    await openComposer();
+    await fireEvent.press(screen.getByTestId("composer-photo"));
+    // The limits are said before anything is chosen.
+    expect(screen.getByText("写真 · 4件まで")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("sheet-camera"));
+    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent.press(await screen.findByTestId("media-editor-skip"));
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    expect(send).toHaveBeenCalledWith(
+      expect.anything(),
+      "c1",
+      expect.objectContaining({
+        photos: [expect.objectContaining({ uri: "file:///tmp/camera-photo.jpg" })],
+      }),
+    );
+  });
+
+  it("sends a photo from the library turned in the editor", async () => {
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          uri: "file:///library.jpg",
+          type: "image",
+          mimeType: "image/jpeg",
+          fileName: "library.jpg",
+          width: 300,
+          height: 200,
+        },
+      ],
+    } as never);
+    await openComposer();
+    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("sheet-library"));
+    await fireEvent.press(await screen.findByTestId("media-editor-rotate"));
+    await waitFor(() =>
+      expect(screen.getByTestId("media-editor-preview").props.source).toEqual([
+        { uri: "file:///edited.jpg" },
+      ]),
+    );
+    await fireEvent.press(screen.getByTestId("media-editor-done"));
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    expect(send).toHaveBeenCalledWith(
+      expect.anything(),
+      "c1",
+      expect.objectContaining({
+        photos: [expect.objectContaining({ uri: "file:///edited.jpg", width: 200, height: 300 })],
+      }),
+    );
   });
 });

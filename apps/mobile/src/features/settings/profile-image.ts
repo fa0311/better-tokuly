@@ -43,13 +43,14 @@ export function framing(source: Size, frame: ProfileFrame) {
  * size never sits in memory.
  */
 export async function fitToFrame(
-  image: { uri: string } & Size,
+  image: { uri: string } & Partial<Size>,
   frame: ProfileFrame,
 ): Promise<{ uri: string; type: "image/jpeg" }> {
-  const regionWidth = Math.min(image.width, image.height * frame.aspect);
-  // The picker's size is a hint only: what was decoded is measured again below.
+  const regionWidth =
+    image.width && image.height ? Math.min(image.width, image.height * frame.aspect) : 0;
+  // The picker's size is a hint only (the camera gives none): what was decoded is measured again below.
   const load =
-    regionWidth > frame.width
+    image.width && regionWidth > frame.width
       ? { maxWidth: Math.ceil((image.width * frame.width) / regionWidth) }
       : {};
   const decoded = await ImageManipulator.manipulate(image.uri, load).renderAsync();

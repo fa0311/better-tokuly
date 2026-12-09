@@ -11,7 +11,6 @@ import {
 } from "@tokuly/core/moments";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { CalendarDays, Camera, RotateCcw, Users } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -24,6 +23,7 @@ import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
+import { pickFromLibrary } from "#/features/media/pick";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
@@ -155,34 +155,17 @@ export function MomentComposerScreen() {
   const pickPhoto = async (side: Side, account = currentAccount()) => {
     if (!account) return;
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      // The library, as everywhere; the two sides keep their own camera.
+      const result = await pickFromLibrary({ kinds: ["images"], limit: 1 });
       ensureActive(account);
-      if (!permission.granted) {
+      if (!result) return;
+      if ("denied" in result) {
         toast.error(t("composer.photoPermission"));
         return;
       }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 0.9,
-        exif: false,
-        preferredAssetRepresentationMode:
-          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      });
-      ensureActive(account);
-      if (result.canceled || !result.assets[0]) return;
-      const asset = result.assets[0];
-      const contentType = asset.mimeType ?? "image/jpeg";
-      const extension = contentType === "image/png" ? "png" : "jpg";
-      await capture(
-        side,
-        {
-          uri: asset.uri,
-          kind: "image",
-          name: asset.fileName ?? `moment-${side}.${extension}`,
-          contentType,
-        },
-        account,
-      );
+      const picked = result.media[0];
+      if (!picked) return;
+      await capture(side, picked, account);
     } catch (error) {
       if (error instanceof AccountChanged) return;
       toast.error(t("composer.captureFailed"));

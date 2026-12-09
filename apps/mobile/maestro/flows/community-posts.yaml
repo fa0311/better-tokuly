@@ -34,7 +34,7 @@ env:
 - inputText: "lunch poll"
 - hideKeyboard
 - tapOn: { id: "compose-add-photo" }
-- runFlow: ../subflows/pick-first-media.yaml
+- runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
     visible: { id: "photo-strip" }
     timeout: 15000
@@ -75,7 +75,7 @@ env:
 
 # Replies: a picture alone, then a stamp that goes out the moment it is picked.
 - tapOn: { id: "reply-add-photo" }
-- runFlow: ../subflows/pick-first-media.yaml
+- runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
     visible: { id: "photo-strip" }
     timeout: 15000

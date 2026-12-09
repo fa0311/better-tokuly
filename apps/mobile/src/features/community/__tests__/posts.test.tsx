@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, community, create } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -144,14 +144,17 @@ describe("a new thread", () => {
   it("carries a stamp and the pictures uploaded as the account that picked them", async () => {
     const { written, account } = boardsOf();
     jest.mocked(pickFromLibrary).mockResolvedValue({
-      media: [{ uri: "file:///cat.jpg", name: "cat.jpg", contentType: "image/jpeg" }],
+      media: [
+        { uri: "file:///cat.jpg", kind: "image", name: "cat.jpg", contentType: "image/jpeg" },
+      ],
     } as never);
     jest.mocked(uploadFile).mockResolvedValue({ id: "asset-1" } as never);
     await show(<ComposeThreadScreen handle="neko" />);
     await fireEvent.changeText(await screen.findByTestId("compose-title"), "うちのねこ");
-    await act(async () => {
-      fireEvent.press(screen.getByTestId("compose-add-photo"));
-    });
+    // The add-media sheet, the library, the editor left as it is.
+    await fireEvent.press(screen.getByTestId("compose-add-photo"));
+    await fireEvent.press(screen.getByTestId("sheet-library"));
+    await fireEvent.press(await screen.findByTestId("media-editor-skip"));
     await waitFor(() => expect(uploadFile).toHaveBeenCalled());
     expect(jest.mocked(uploadFile).mock.calls[0]?.[0]).toBe(account);
     await fireEvent.press(screen.getByTestId("compose-add-stamp"));
@@ -191,13 +194,15 @@ describe("a reply", () => {
   it("sends the pictures alone", async () => {
     const { written } = boardsOf();
     jest.mocked(pickFromLibrary).mockResolvedValue({
-      media: [{ uri: "file:///cat.jpg", name: "cat.jpg", contentType: "image/jpeg" }],
+      media: [
+        { uri: "file:///cat.jpg", kind: "image", name: "cat.jpg", contentType: "image/jpeg" },
+      ],
     } as never);
     jest.mocked(uploadFile).mockResolvedValue({ id: "asset-9" } as never);
     await show(<ThreadScreen handle="neko" threadId="abc" />);
-    await act(async () => {
-      fireEvent.press(await screen.findByTestId("reply-add-photo"));
-    });
+    await fireEvent.press(await screen.findByTestId("reply-add-photo"));
+    await fireEvent.press(screen.getByTestId("sheet-library"));
+    await fireEvent.press(await screen.findByTestId("media-editor-skip"));
     await waitFor(() => expect(screen.getByTestId("reply-send")).not.toBeDisabled());
     await fireEvent.press(screen.getByTestId("reply-send"));
     await waitFor(() => expect(written).toHaveLength(1));

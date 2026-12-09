@@ -10,7 +10,6 @@ import {
   suggestionsOfImport,
 } from "@tokuly/core/footprints";
 import { labelMeta, placeKeys } from "@tokuly/core/places";
-import * as DocumentPicker from "expo-document-picker";
 import { FileUp } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,6 +20,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useAccountTimeZone } from "#/features/history/data";
+import { type PickedFile, pickFile } from "#/features/media/files";
 import { asAccount, placeClient, useSuggestions } from "#/features/places/data";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
@@ -88,11 +88,11 @@ function NewImport({ running }: { running: boolean }) {
   const [progress, setProgress] = useState<number | null>(null);
 
   const start = useMutation({
-    mutationFn: async (file: DocumentPicker.DocumentPickerAsset) => {
+    mutationFn: async (file: PickedFile) => {
       setProgress(0);
       return asAccount(async () => {
         const asset = await uploadAndProcess(
-          { uri: file.uri, name: file.name, type: file.mimeType ?? "" },
+          { uri: file.uri, name: file.name, type: file.contentType ?? "" },
           { purpose: media.AssetPurpose.LOCATION_IMPORT, onProgress: setProgress },
         );
         setProgress(1);
@@ -109,11 +109,10 @@ function NewImport({ running }: { running: boolean }) {
   });
   // Any file: the server tells the format from its content, and phones call GPX files many names.
   const pick = async () => {
-    const picked = await DocumentPicker.getDocumentAsync({
-      type: "*/*",
-      copyToCacheDirectory: true,
+    const file = await pickFile().catch((error: unknown) => {
+      toast.error(errorMessage(error));
+      return null;
     });
-    const file = picked.canceled ? undefined : picked.assets[0];
     if (file) start.mutate(file);
   };
 

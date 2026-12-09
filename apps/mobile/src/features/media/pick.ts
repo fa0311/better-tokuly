@@ -13,6 +13,8 @@ function fromAsset(asset: ImagePicker.ImagePickerAsset): LocalMedia {
     contentType,
     // The picker gives milliseconds.
     duration: asset.duration ? asset.duration / 1000 : undefined,
+    width: asset.width || undefined,
+    height: asset.height || undefined,
   };
 }
 
