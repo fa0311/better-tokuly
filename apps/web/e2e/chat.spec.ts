@@ -1078,7 +1078,7 @@ test("a group's members are mentioned, see who read, and are managed by its owne
   await expect(read).toHaveText("既読 1");
   await read.click();
   await expect(page.getByTestId("receipt-list")).toContainText("aoi");
-  await page.getByRole("dialog").getByRole("button", { name: "close" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
 
   // The owner adds a friend, makes someone an admin and removes someone.
   await page.getByRole("button", { name: "テスト勉強会のトーク情報" }).click();

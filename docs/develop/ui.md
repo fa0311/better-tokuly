@@ -60,6 +60,11 @@ two versions drift apart and the difference is what people notice.
   call.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
 
+On the web these are kept by the primitives of `components/ui`: `Dialog` and `ConfirmDialog` (a `Sheet` on
+phones, Base UI's Drawer), `Sheet`, `Menu` and `SelectField`; the exceptions are their `dismissible` prop.
+Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls.
+`e2e/overlays.spec.ts` checks each way of closing.
+
 ## Gestures
 
 - **What looks swipeable swipes**: tabs that switch a view, galleries, the shorts feed, stories, sheets.

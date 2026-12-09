@@ -159,7 +159,7 @@ test.describe("wallet home", () => {
     // Its details open on a tap, and the earnings filter leaves it out.
     await row.click();
     await expect(page.getByRole("dialog").getByText("連続日数")).toBeVisible();
-    await page.getByRole("dialog").getByRole("button", { name: "close" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
     await page.getByRole("tab", { name: "収益" }).click();
     await expect(page.getByText("収益はまだこれから！")).toBeVisible();
 

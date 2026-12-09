@@ -1,7 +1,8 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { cn } from "#/lib/cn";
+import { useBackToClose } from "#/lib/overlay-history";
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -29,10 +30,14 @@ export function SelectField<T extends string>({
   className?: string;
 }) {
   const items = options.map((option) => ({ value: option.value, label: option.label }));
+  const [open, setOpen] = useState(false);
+  useBackToClose(open, () => setOpen(false));
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       <BaseSelect.Root
         items={items}
+        open={open}
+        onOpenChange={(next) => setOpen(next)}
         value={value}
         onValueChange={(next) => next !== null && onChange(next as T)}
         disabled={disabled}

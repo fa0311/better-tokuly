@@ -80,7 +80,7 @@ test("ひま: two taps set it, a friend sees it live and answers in one tap", as
   const sheet = friendPage.getByRole("dialog");
   await expect(sheet.getByText("「あそぼ！」を送ったよ")).toBeVisible();
   await expect(sheet.getByRole("button", { name: "予定をたてる" })).toBeVisible();
-  await sheet.getByRole("button", { name: "close" }).click();
+  await sheet.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(tile.getByRole("button", { name: "送った" })).toBeVisible();
 
   // The answer arrives live on the owner's page.

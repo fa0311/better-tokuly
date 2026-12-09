@@ -18,11 +18,11 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
+import { useMediaQuery } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 import { useDeck, useRecentEmoji } from "./api";
 import { useCatalog } from "./catalog";
@@ -177,18 +177,6 @@ export function EmojiPicker({
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>
-  );
-}
-
-function useMediaQuery(query: string): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const list = window.matchMedia(query);
-      list.addEventListener("change", notify);
-      return () => list.removeEventListener("change", notify);
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
   );
 }
 

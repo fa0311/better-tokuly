@@ -5,7 +5,8 @@ import { Dialog } from "./dialog";
 
 /**
  * Asks before doing something that cannot be undone (or costs coins).
- * The caller owns `open` and closes it when `onConfirm` has finished.
+ * The caller owns `open` and closes it when `onConfirm` has finished; while `loading`, nothing
+ * else closes it.
  */
 export function ConfirmDialog({
   open,
@@ -40,6 +41,7 @@ export function ConfirmDialog({
       onOpenChange={onOpenChange}
       title={title}
       description={description}
+      dismissible={!loading}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={loading}>

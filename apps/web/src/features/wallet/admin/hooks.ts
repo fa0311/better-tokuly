@@ -1,18 +1,5 @@
-import { useSyncExternalStore } from "react";
+import { useMediaQuery } from "#/lib/media-query";
 import { useMe } from "#/stores/session";
-
-/** Whether a CSS media query matches right now (the staff page only renders in the browser). */
-function useMediaQuery(query: string): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const media = window.matchMedia(query);
-      media.addEventListener("change", notify);
-      return () => media.removeEventListener("change", notify);
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
-  );
-}
 
 /** Room for a list and its detail side by side. */
 export const useIsWide = () => useMediaQuery("(min-width: 1024px)");

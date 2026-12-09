@@ -1,0 +1,149 @@
+import { Drawer } from "@base-ui/react/drawer";
+import type { ComponentProps, ReactElement, ReactNode, RefObject } from "react";
+import { useStandsOnBottom } from "#/lib/bottom-sheets";
+import { cn } from "#/lib/cn";
+import { useBackToClose } from "#/lib/overlay-history";
+
+type Popup = ComponentProps<typeof Drawer.Popup>;
+
+export interface SheetProps {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /**
+   * The name of the sheet, for screen readers only (a sheet that shows its name puts a
+   * `SheetTitle` where it belongs instead).
+   */
+  title?: ReactNode;
+  children: ReactNode;
+  /**
+   * False while the sheet must wait (an answer on its way, a ringing call): outside taps, Escape,
+   * back and dragging leave it open. The code still closes it.
+   */
+  dismissible?: boolean;
+  /**
+   * False keeps what is behind usable (the map under its sheet): no backdrop, no focus trap, and
+   * outside taps do not close it.
+   */
+  modal?: boolean;
+  /**
+   * Heights it rests at, smallest first: fractions of the screen's height (0.5), pixels (148) or
+   * `"20rem"`. Dragging moves between them; below the smallest it closes. Without them it rests
+   * at its content's height.
+   */
+  snapPoints?: (number | string)[];
+  snapPoint?: number | string | null;
+  onSnapPointChange?(snapPoint: number | string | null): void;
+  /** The element that opens it (it must forward its props and ref). */
+  trigger?: ReactElement<Record<string, unknown>>;
+  className?: string;
+  initialFocus?: Popup["initialFocus"];
+  finalFocus?: Popup["finalFocus"];
+  /** Kept pointing at the sheet's element. */
+  popupRef?: RefObject<HTMLDivElement | null>;
+  "aria-label"?: string;
+  "data-testid"?: string;
+}
+
+/**
+ * A sheet rising from the bottom of the screen: what every overlay is on a phone. It closes by a tap
+ * outside, Escape, back and by being dragged down (Base UI's Drawer); its grabber shows it can be.
+ * `Dialog` and `Popover` use it below `sm`; a feature that is a sheet at every width uses it
+ * directly.
+ */
+export function Sheet({
+  open,
+  onOpenChange,
+  title,
+  children,
+  dismissible = true,
+  modal = true,
+  snapPoints,
+  snapPoint,
+  onSnapPointChange,
+  trigger,
+  className,
+  initialFocus,
+  finalFocus,
+  popupRef,
+  ...rest
+}: SheetProps) {
+  const sheet = useStandsOnBottom(popupRef);
+  useBackToClose(open, () => onOpenChange(false), { dismissible });
+  const snapProps =
+    snapPoints === undefined
+      ? {}
+      : {
+          snapPoints,
+          ...(snapPoint !== undefined && { snapPoint }),
+          ...(onSnapPointChange && {
+            onSnapPointChange: (next: number | string | null) => onSnapPointChange(next),
+          }),
+        };
+  return (
+    <Drawer.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && !dismissible) {
+          details.cancel();
+          return;
+        }
+        onOpenChange(next);
+      }}
+      modal={modal}
+      disablePointerDismissal={!dismissible}
+      {...snapProps}
+    >
+      {trigger && <Drawer.Trigger render={trigger} />}
+      <Drawer.Portal>
+        {modal && (
+          <Drawer.Backdrop
+            className={cn(
+              "fixed inset-0 z-50 bg-overlay opacity-[calc(1-var(--drawer-swipe-progress,0))]",
+              "transition-opacity duration-300 data-[swiping]:duration-0",
+              "data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
+            )}
+          />
+        )}
+        <Drawer.Viewport
+          className={cn(
+            "fixed inset-0 z-50 flex items-end justify-center",
+            !modal && "pointer-events-none",
+          )}
+        >
+          <Drawer.Popup
+            ref={sheet}
+            initialFocus={initialFocus}
+            finalFocus={finalFocus}
+            {...rest}
+            className={cn(
+              "sticker-lg flex max-h-[92dvh] w-full flex-col rounded-t-[2rem] bg-surface outline-none",
+              "pointer-events-auto touch-auto overscroll-contain",
+              "[transform:translateY(calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
+              "transition-transform duration-300 ease-out-soft data-[swiping]:select-none data-[swiping]:duration-0",
+              "data-[ending-style]:[transform:translateY(100%)] data-[starting-style]:[transform:translateY(100%)]",
+              "data-[ending-style]:duration-[calc(var(--drawer-swipe-strength,1)*300ms)]",
+              className,
+            )}
+          >
+            <span
+              aria-hidden
+              data-sheet-grabber=""
+              className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-surface-3"
+            />
+            {title !== undefined && <Drawer.Title className="sr-only">{title}</Drawer.Title>}
+            {children}
+          </Drawer.Popup>
+        </Drawer.Viewport>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}
+
+/**
+ * The part of a sheet a mouse drag does not move (text can be selected there); a touch drag
+ * still does where the content is not scrolling.
+ */
+export const SheetContent = Drawer.Content;
+export const SheetTitle = Drawer.Title;
+export const SheetClose = Drawer.Close;
+export const SheetDescription = Drawer.Description;

@@ -539,7 +539,7 @@ test("the composer completes hashtags and keeps an unfinished note as a draft", 
   await expect(field).toHaveValue(`たべた #${hashtag} `);
 
   // Closing keeps the text; it is back the next time, and can be thrown away.
-  await page.getByRole("dialog").getByRole("button", { name: "close" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(page.getByText("下書きに保存したよ")).toBeVisible();
   await openComposer(page);
   await expect(composer(page).getByRole("textbox", { name: "今何してる?" })).toHaveValue(

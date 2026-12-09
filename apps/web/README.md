@@ -127,7 +127,9 @@ type. Two features can be built side by side without touching the same file.
   things you can press, `glass` for chrome above the map. Colours are the semantic tokens, never
   raw hex. Both themes must work: check `data-theme="dark"`.
 - Use the primitives in `components/ui` before writing new ones; extend them when a pattern
-  repeats. Non-map screens use `<Page>`. Toasts are `toast` from `sonner`.
+  repeats. Non-map screens use `<Page>`. Toasts are `toast` from `sonner`. Overlays are
+  `Dialog`, `ConfirmDialog`, `Sheet`, `Menu` and `SelectField`; they close by back through
+  `useBackToClose` (`#/lib/overlay-history`).
 - Motion comes from the theme's CSS animations or `motion`. Durations scale with `var(--dopa)`
   (ドパガキ度); at 0 and under `prefers-reduced-motion` everything must work without movement.
 - Phones first: every screen works at 360 px wide with the floating tab bar (`<Page>` leaves room

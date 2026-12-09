@@ -43,7 +43,10 @@ export function Slider({
       thumbAlignment="edge"
       className={cn("w-full", className)}
     >
-      <BaseSlider.Control className="flex h-11 w-full touch-none select-none items-center data-[disabled]:opacity-50">
+      <BaseSlider.Control
+        data-base-ui-swipe-ignore=""
+        className="flex h-11 w-full touch-none select-none items-center data-[disabled]:opacity-50"
+      >
         <BaseSlider.Track className="h-4 w-full rounded-full border-2 border-ink bg-surface-3">
           <BaseSlider.Indicator className="rounded-full bg-lime" />
           <BaseSlider.Thumb

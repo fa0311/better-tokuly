@@ -84,6 +84,8 @@ export function ImageCropDialog({
     >
       <div
         role="application"
+        // Dragging the picture moves the frame, not the sheet it is in.
+        data-base-ui-swipe-ignore=""
         aria-label={t("settings:profile.crop.frame")}
         className={cn(
           "sticker relative mx-auto w-full overflow-hidden bg-surface-3",

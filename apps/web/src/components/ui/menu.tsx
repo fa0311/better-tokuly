@@ -1,6 +1,7 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { cn } from "#/lib/cn";
+import { useBackToClose } from "#/lib/overlay-history";
 
 export interface MenuAction {
   label: string;
@@ -31,8 +32,14 @@ export function Menu({
   /** The popup's layer (and anything else on its positioner): above a full-screen layer such as a call. */
   className?: string;
 }) {
+  const [open, setOpenState] = useState(false);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
+  useBackToClose(open, () => setOpen(false));
   return (
-    <BaseMenu.Root onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
+    <BaseMenu.Root open={open} onOpenChange={(next) => setOpen(next)}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner align={align} sideOffset={8} className={cn(className, "outline-none")}>

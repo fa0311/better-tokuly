@@ -1,8 +1,9 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Search, X } from "lucide-react";
-import { type ReactElement, type ReactNode, useSyncExternalStore } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
+import { useMediaQuery } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 
 /** Small building blocks shared by the chat screens. */
@@ -129,19 +130,6 @@ export function SectionTitle({ children, className }: { children: ReactNode; cla
     <h2 className={cn("px-3 pt-3 pb-1 text-xs font-black text-ink-faint", className)}>
       {children}
     </h2>
-  );
-}
-
-/** Whether a CSS media query matches, kept current. */
-export function useMediaQuery(query: string): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const list = window.matchMedia(query);
-      list.addEventListener("change", notify);
-      return () => list.removeEventListener("change", notify);
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
   );
 }
 
