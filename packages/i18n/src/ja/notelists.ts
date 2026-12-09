@@ -74,6 +74,8 @@ export default {
     noLists: "まだリストがないよ",
     createFirst: "リストを作る",
     publicLists: "公開リスト",
+    listsTab: "リスト",
+    noPublicLists: "公開しているリストはまだないよ",
   },
   antennas: {
     title: "アンテナ",

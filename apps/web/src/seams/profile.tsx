@@ -1,5 +1,6 @@
 import type { common, identity } from "@tokuly/api";
 import { type ComponentType, type ReactNode, useState } from "react";
+import type { ProfileTab } from "#/components/profile";
 import type { MenuAction } from "#/components/ui/menu";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -15,6 +16,7 @@ import { useTranslation } from "#/lib/use-translation";
  *         <ProfilePlans cards={profile.cards} user={user} isSelf={isSelf} />
  *       ) },
  *     { id: "ask", slot: "link", order: 10, Component: AskLink },        // a <ProfileLink>
+ *     { id: "shorts", slot: "tab", order: 40, label: "shorts:profile.title", Component: ProfileShorts },
  *     { id: "notes-add-to-list", slot: "menu", order: 10, label: "notelists:profile.addToList",
  *       icon: <ListPlus />, shown: ({ isSelf }) => !isSelf, Dialog: AddToListDialog },
  *   ] satisfies ProfileSection[];
@@ -28,7 +30,7 @@ import { useTranslation } from "#/lib/use-translation";
  * the person goes in the more menu (`menu`); a page of the feature about the
  * person is a `link`.
  */
-export type ProfileSection = ProfileComponentSection | ProfileMenuSection;
+export type ProfileSection = ProfileComponentSection | ProfileMenuSection | ProfileTabSection;
 
 interface SectionBase {
   /** Unique across the app: the area's name, or `<area>-<what>`. */
@@ -40,6 +42,16 @@ interface SectionBase {
 export interface ProfileComponentSection extends SectionBase {
   slot: ProfileSlot;
   Component: ComponentType<ProfileSectionProps>;
+}
+
+/**
+ * A tab of the profile (`?tab=<id>`), the same `ProfileTab` as a channel's:
+ * the page under the rail while it is chosen. Not shown for a blocked person.
+ */
+export interface ProfileTabSection extends ProfileTab<ProfileSectionProps> {
+  slot: "tab";
+  /** Whether the tab is offered for this profile (default: always). */
+  shown?(props: ProfileSectionProps): boolean;
 }
 
 /** An entry of the profile's more menu, and the dialog it opens. */
@@ -59,10 +71,12 @@ export interface ProfileMenuSection extends SectionBase {
  * - `stat`: a `ProfileCount` among the header's numbers, which everyone sees;
  * - `link`: a `ProfileLink` to the feature's page about the person, in the one row of them;
  * - `own`: a `ProfileCount` of the owner's own block (`ProfileOwnerOnly`), never shown to others;
- * - `card`: cards under them (free now, countdowns, highlights, the プロフ帳);
- * - `content`: the long lists at the bottom (answers, notes). Not shown for a blocked person.
+ * - `card`: cards under them (free now, countdowns, highlights, the プロフ帳).
+ *
+ * The long lists (notes, shorts, answers) are tabs (`ProfileTabSection`), the
+ * first of them chosen when the profile opens.
  */
-export type ProfileSlot = "status" | "stat" | "link" | "own" | "card" | "content";
+export type ProfileSlot = "status" | "stat" | "link" | "own" | "card";
 
 export interface ProfileSectionProps {
   profile: identity.Profile;
@@ -80,6 +94,13 @@ const modules = import.meta.glob<{ default: ProfileSection[] }>("../features/*/p
 const SECTIONS: ProfileSection[] = Object.values(modules)
   .flatMap((module) => module.default)
   .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+
+const TABS = SECTIONS.filter((section): section is ProfileTabSection => section.slot === "tab");
+
+/** The tabs offered on one profile, in order. */
+export function profileTabs(props: ProfileSectionProps): ProfileTabSection[] {
+  return TABS.filter((tab) => (tab.shown?.(props) ?? true) && (!tab.ownerOnly || props.isSelf));
+}
 
 const MENU = SECTIONS.filter((section): section is ProfileMenuSection => section.slot === "menu");
 const MENU_NAMESPACES = [...new Set(MENU.map((entry) => entry.label.split(":")[0] ?? "common"))];

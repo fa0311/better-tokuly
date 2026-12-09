@@ -131,3 +131,30 @@ test("a channel and a community use the same frame: 登録 and 参加 are the ma
   await page.keyboard.press("Escape");
   expect(await moreMenu(page)).toEqual(["チャットで送る", "リンクをコピー", "通報する"]);
 });
+
+test("a person's lists are tabs of the one rail, and the open tab is in the address", async ({
+  page,
+  request,
+  me: _me,
+}) => {
+  const someone = await createAccount(request, "Tabby");
+  await page.goto(`/u/${someone.handle}`);
+  const tabs = page.getByRole("tablist");
+  await expect(tabs.getByRole("tab")).toHaveText([
+    "ノート",
+    "返信",
+    "メディア",
+    "ショート",
+    "いいね",
+    "Q&A",
+    "リスト",
+    "ログ",
+  ]);
+  await expect(tabs.getByRole("tab", { name: "ノート" })).toHaveAttribute("aria-selected", "true");
+  await tabs.getByRole("tab", { name: "Q&A" }).click();
+  await expect(page).toHaveURL(new RegExp(`/u/${someone.handle}\\?tab=answers$`));
+  await expect(page.getByText("まだ公開した回答はないよ")).toBeVisible();
+  await page.goto(`/u/${someone.handle}?tab=lists`);
+  await expect(tabs.getByRole("tab", { name: "リスト" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("公開しているリストはまだないよ")).toBeVisible();
+});

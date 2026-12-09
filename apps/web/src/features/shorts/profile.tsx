@@ -2,13 +2,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { FeedContext } from "@tokuly/core/shorts";
 import { ChevronRight } from "lucide-react";
+import { LoadMore } from "#/components/ui/load-more";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { listQuery } from "./lists";
 import { ShortTile } from "./short-tile";
-
-/** How many shorts a profile shows before "see all". */
-const SHOWN = 6;
 
 /**
  * The shorts of a person on their profile, across their channels, as the
@@ -21,37 +20,34 @@ function ProfileShorts({ user }: ProfileSectionProps) {
   const { t } = useTranslation("shorts");
   const context: FeedContext = { kind: "user", key: user.id };
   const query = useInfiniteQuery({ ...listQuery(context), staleTime: 60_000 });
-  const list = (query.data?.pages ?? []).flatMap((page) => page.entries).slice(0, SHOWN);
-  if (list.length === 0) return null;
+  const list = (query.data?.pages ?? []).flatMap((page) => page.entries);
+  if (query.isPending) return <Skeleton className="h-48" />;
+  if (list.length === 0) return <EmptyState emoji="🎬" title={t("profile.empty")} />;
   const handles = new Set(list.map(({ short }) => short.channel?.handle ?? ""));
   const handle = handles.size === 1 ? ([...handles][0] ?? "") : "";
 
   return (
-    <section className="mt-5" aria-labelledby="profile-shorts" data-testid="profile-shorts">
-      <div className="mb-2 flex items-center justify-between gap-2 px-1">
-        <h2 id="profile-shorts" className="font-black">
-          {t("profile.title")}
-        </h2>
-        {handle && (
-          <Link
-            to="/c/$handle/$tab"
-            params={{ handle, tab: "shorts" }}
-            className="flex items-center text-sm font-bold text-ink-soft hover:text-ink"
-          >
-            {t("profile.all")}
-            <ChevronRight className="size-4" />
-          </Link>
-        )}
-      </div>
-      <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
+    <section aria-label={t("profile.title")} data-testid="profile-shorts">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {list.map(({ short }) => (
-          <ShortTile key={short.id} short={short} context={context} className="w-28 shrink-0" />
+          <ShortTile key={short.id} short={short} context={context} />
         ))}
       </div>
+      <LoadMore query={query} />
+      {handle && (
+        <Link
+          to="/c/$handle/$tab"
+          params={{ handle, tab: "shorts" }}
+          className="mt-3 flex min-h-11 items-center justify-center gap-1 text-sm font-bold text-ink-soft hover:text-ink"
+        >
+          {t("profile.all")}
+          <ChevronRight className="size-4" />
+        </Link>
+      )}
     </section>
   );
 }
 
 export default [
-  { id: "shorts", slot: "content", order: 30, Component: ProfileShorts },
+  { id: "shorts", slot: "tab", order: 40, label: "shorts:profile.title", Component: ProfileShorts },
 ] satisfies ProfileSection[];

@@ -9,8 +9,7 @@ export default {
     },
   },
   sections: {
-    profile: { title: "プロフィール", hint: "アイコン・なまえ・ひとこと" },
-    profileBook: { title: "プロフ帳", hint: "MBTI・推し・好きなもの・質問カード" },
+    profile: { title: "プロフィール", hint: "アイコン・なまえ・ひとこと・プロフ帳" },
     accounts: { title: "アカウント切り替え", hint: "メイン・裏垢・クリエイター用をこの端末で" },
     account: { title: "アカウント", hint: "メール・パスワード・ことば" },
     security: { title: "セキュリティ", hint: "パスキー・2段階認証・デバイス" },

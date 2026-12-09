@@ -117,7 +117,6 @@ test("the settings home lists every section and opens each of them", async ({ pa
   const sections = page.getByRole("navigation", { name: "設定" });
   for (const [title, path] of [
     ["プロフィール", "/settings/profile"],
-    ["プロフ帳", "/settings/profile-book"],
     ["アカウント", "/settings/account"],
     ["アカウント切り替え", "/settings/accounts"],
     ["セキュリティ", "/settings/security"],

@@ -1,12 +1,13 @@
 import type { video } from "@tokuly/api";
-import type { ComponentType } from "react";
+import type { ProfileTab } from "#/components/profile";
 import { ChannelAbout } from "./channel-about";
 import { ChannelPlaylists } from "./channel-playlists";
 import { ChannelSubscribers } from "./channel-subscribers";
 import { ChannelVideos } from "./channel-videos";
 
 /**
- * A tab of the channel page, shown at `/c/<handle>/<id>`.
+ * A tab of the channel page, shown at `/c/<handle>/<id>`: the same
+ * `ProfileTab` as a person's profile tabs (`#/seams/profile`).
  *
  * Other features add theirs without touching this folder: default-export a
  * `ChannelTab` from `src/features/<area>/channel-tab.tsx` and it appears on
@@ -20,16 +21,7 @@ import { ChannelVideos } from "./channel-videos";
  *     Component: ({ channel }) => <ChannelShorts channelId={channel.summary?.id ?? ""} />,
  *   } satisfies ChannelTab;
  */
-export interface ChannelTab {
-  /** The path segment after the handle; letters, digits and dashes. */
-  id: string;
-  order: number;
-  /** The key of the tab's name, with its namespace: `"shorts:channelTab"`. */
-  label: string;
-  /** Only the channel's owner sees the tab. */
-  ownerOnly?: boolean;
-  Component: ComponentType<{ channel: video.Channel }>;
-}
+export type ChannelTab = ProfileTab<{ channel: video.Channel }>;
 
 const label = (key: string) => `video:channel.tabs.${key}`;
 

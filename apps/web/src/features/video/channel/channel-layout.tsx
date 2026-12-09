@@ -12,9 +12,9 @@ import {
   ProfileMissing,
   ProfileMoreButton,
   ProfileSkeleton,
+  ProfileTabs,
 } from "#/components/profile";
 import { EmptyState } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { useSubjectMenu } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, videoKeys } from "../api";
@@ -149,7 +149,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
       }
       tabs={
         <div ref={tabBar}>
-          <Tabs
+          <ProfileTabs
             value={active}
             onChange={(next) =>
               void (next === "home"
@@ -159,10 +159,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
                     params: { handle: summary.handle, tab: next },
                   }))
             }
-            items={[
-              { value: "home", label: t("channel.tabs.home") },
-              ...tabs.map((tab) => ({ value: tab.id, label: t(tab.label) })),
-            ]}
+            tabs={[{ id: "home", label: "video:channel.tabs.home" }, ...tabs]}
           />
         </div>
       }

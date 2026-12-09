@@ -60,12 +60,18 @@ two versions drift apart and the difference is what people notice.
   they explored are shown only on their own profile, in the one block that says so (`ProfileOwnerOnly`).
 - **Pages of other areas about the person** (質問箱, クエスト, クリップ, あしあと, a creator's stamps) are
   linked from one row, `ProfileLinks`; on じぶん the hub below holds them instead.
+- **What the person wrote lives in tabs**, one rail from the shared `Tabs`: ノート, 返信, メディア, ショート,
+  いいね, Q&A, リスト and ログ; the open tab is in the address (`?tab=`), and each tab says so when it is
+  empty. A channel's tabs (ホーム and the areas') are the same rail.
+- **One way in to editing**: プロフィールを編集 opens `/settings/profile`, and プロフ帳 is a part of that page,
+  not a page of its own. A channel's and a community's editors keep their own place.
 - Signing out is in the settings, not on the own profile.
 
 On the web these are `#/components/profile` (`ProfileLayout`, `ProfileCounts` and `ProfileCount`,
-`ProfileMoreButton`, `ProfileOwnerOnly`, `ProfileLinks` and `ProfileLink`, `ProfileActionLink`); a feature
-adds to a person's profile through `#/seams/profile` (`stat`, `own`, `link`, `menu` and the rest), never a
-button beside the main action. `e2e/profile.spec.ts` walks the own profile, a stranger's, a friend's, a
+`ProfileMoreButton`, `ProfileOwnerOnly`, `ProfileLinks` and `ProfileLink`, `ProfileActionLink`, `ProfileTab`
+and `ProfileTabs`); a feature adds to a person's profile through `#/seams/profile` (`stat`, `own`, `link`,
+`menu`, `tab` and the rest), never a button beside the main action, and a channel tab (`ChannelTab`) is a
+`ProfileTab` too. `e2e/profile.spec.ts` walks the own profile, a stranger's, a friend's, a
 channel and a community.
 
 ## Navigation

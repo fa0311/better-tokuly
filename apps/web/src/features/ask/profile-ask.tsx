@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
 import { ProfileLink } from "#/components/profile";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { useAnswers, useBox } from "./api";
-import { SectionTitle } from "./parts";
 import { QaCard } from "./qa-card";
 
 /** How many answers a profile shows before "more". */
@@ -43,35 +43,30 @@ export function ProfileAskLink({
   );
 }
 
-/** The newest published answers of a person, for their profile. Renders nothing while there are none. */
+/** The newest published answers of a person: the Q&A tab of their profile. */
 export function ProfileAnswers({ user }: { user: Pick<common.UserSummary, "id" | "handle"> }) {
   const { t } = useTranslation("ask");
   const answers = useAnswers(user.id);
   const questions = answers.data?.pages[0]?.questions ?? [];
-  if (questions.length === 0) return null;
+  if (answers.isPending) return <Skeleton className="h-32" />;
+  if (questions.length === 0) return <EmptyState emoji="💌" title={t("profile.empty")} />;
   const more = questions.length > PREVIEW || Boolean(answers.hasNextPage);
   return (
-    <section data-testid="profile-answers">
-      <SectionTitle
-        action={
-          more ? (
-            <Link
-              to="/ask/u/$handle"
-              params={{ handle: user.handle }}
-              className="text-sm font-bold text-brand"
-            >
-              {t("profile.more")}
-            </Link>
-          ) : undefined
-        }
-      >
-        💌 {t("profile.title")}
-      </SectionTitle>
+    <section data-testid="profile-answers" aria-label={t("profile.title")}>
       <div className="flex flex-col gap-4">
         {questions.slice(0, PREVIEW).map((question) => (
           <QaCard key={question.id} question={question} />
         ))}
       </div>
+      {more && (
+        <Link
+          to="/ask/u/$handle"
+          params={{ handle: user.handle }}
+          className="mt-4 flex min-h-11 items-center justify-center text-sm font-bold text-brand"
+        >
+          {t("profile.more")}
+        </Link>
+      )}
     </section>
   );
 }

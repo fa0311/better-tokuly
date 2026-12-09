@@ -531,7 +531,7 @@ test("a public answer appears on the Q&A page, on the profile, and on the public
   await expect(qaCard(page, "得意な教科は?")).toContainText("体育だけは自信ある!");
   await open(page, `/ask/u/${me.handle}`);
   await expect(qaCard(page, "得意な教科は?")).toContainText("体育だけは自信ある!");
-  await open(page, `/u/${me.handle}`);
+  await open(page, `/u/${me.handle}?tab=answers`);
   await expect(page.getByTestId("profile-answers")).toContainText("体育だけは自信ある!");
 
   // Someone without an account sees the box and the answer, and is led to sign up to ask.

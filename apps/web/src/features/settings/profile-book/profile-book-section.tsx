@@ -49,7 +49,7 @@ const OSHI_IMAGE: MediaRules = { kinds: ["image"], max: 1, aspect: 1 };
 
 import { useMe } from "#/stores/session";
 import { adoptMe } from "../data";
-import { Group, SettingsPage } from "../shell/settings-page";
+import { Group } from "../shell/settings-page";
 
 // How many of each the API takes (the requests' rules).
 const MAX_CARDS = maxItems(identity.ProfileQaCardListSchema, "items") ?? Infinity;
@@ -151,23 +151,27 @@ function AudienceSelect({
  * The プロフ帳 editor: MBTI, blood type, pronouns, the long bio, theme,
  * 推し, favourite things, links, the pinned song and question cards, each
  * with who sees it. Every part is a form of its own, saved on its own, with
- * the server's rules (`@tokuly/core/profile/rules`).
+ * the server's rules (`@tokuly/core/profile/rules`). A part of the one
+ * profile editor (`/settings/profile#profile-book`), after the name and bio.
  */
-export function ProfileBookSection() {
+export function ProfileBookGroups() {
   const { t } = useTranslation(NS);
   const me = useMe();
   const extras = me?.extras ?? create(identity.ProfileExtrasSchema);
   if (!me) return null;
   return (
-    <SettingsPage title={t("title")}>
-      <p className="mb-6 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
+    <section id="profile-book" aria-labelledby="profile-book-title" className="mt-10 scroll-mt-20">
+      <h2 id="profile-book-title" className="px-1 text-2xl font-black">
+        {t("title")}
+      </h2>
+      <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       <AboutGroup key={`about-${extras.mbti}-${extras.pronouns}`} extras={extras} />
       <CardsGroup extras={extras} />
       <OshiGroup extras={extras} />
       <TagsGroup extras={extras} />
       <LinksGroup extras={extras} />
       <SongGroup extras={extras} />
-    </SettingsPage>
+    </section>
   );
 }
 

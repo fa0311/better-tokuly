@@ -637,6 +637,7 @@ test("the creator edits, pins and deletes a short; it shows on the channel and t
 
   // My own profile shows my shorts.
   await page.goto(`/u/${me.handle}`);
+  await page.getByRole("tab", { name: "ショート" }).click();
   await expect(page.getByTestId("profile-shorts").getByTestId("short-tile")).toHaveCount(1);
 
   await page.goto("/shorts/studio");
@@ -763,7 +764,7 @@ test("friends-only and private shorts stay out of reach of others, by link and i
   // The creator's profile shows what is public, and opens it in the list of their shorts.
   const caption = `みんなに ${suffix()}`;
   const open = await makeShort(request, owner, caption);
-  await page.goto(`/u/${owner.handle}`);
+  await page.goto(`/u/${owner.handle}?tab=shorts`);
   const tiles = page.getByTestId("profile-shorts").getByTestId("short-tile");
   await expect(tiles).toHaveCount(1);
   await expect(tiles).toContainText(caption);

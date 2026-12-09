@@ -20,4 +20,6 @@ export {
   ProfileMoreButton,
   ProfileOwnerOnly,
   ProfileSkeleton,
+  type ProfileTab,
+  ProfileTabs,
 } from "./profile-layout";

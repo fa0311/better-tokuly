@@ -1,6 +1,5 @@
 import {
   AtSign,
-  BookHeart,
   EyeOff,
   HardDriveDownload,
   Link2,
@@ -31,14 +30,6 @@ export default [
     icon: UserRound,
     tint: `bg-sky ${INK}`,
     ...strings("profile"),
-  },
-  {
-    id: "profile-book",
-    order: 15,
-    to: "/settings/profile-book",
-    icon: BookHeart,
-    tint: `bg-pink ${INK}`,
-    ...strings("profileBook"),
   },
   {
     id: "accounts",

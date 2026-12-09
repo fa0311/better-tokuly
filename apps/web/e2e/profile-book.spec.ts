@@ -12,8 +12,10 @@ test("the プロフ帳 is filled in and each part reaches its own audience", asy
   browser,
   request,
 }) => {
+  // The プロフ帳 is a part of the one profile editor; its old address leads there.
   await page.goto("/settings/profile-book");
-  await expect(page.getByRole("heading", { level: 1, name: "プロフ帳" })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/profile#profile-book$/);
+  await expect(page.getByRole("heading", { level: 2, name: "プロフ帳" })).toBeVisible();
 
   // About me: MBTI for friends only.
   await page.getByLabel("MBTI", { exact: true }).fill("enfp");

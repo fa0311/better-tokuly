@@ -9,8 +9,7 @@ export default {
     },
   },
   sections: {
-    profile: { title: "Profile", hint: "Picture, name, bio" },
-    profileBook: { title: "Profile book", hint: "MBTI, faves, favourite things, question cards" },
+    profile: { title: "Profile", hint: "Picture, name, bio, profile book" },
     accounts: { title: "Switch accounts", hint: "Main, alt and creator accounts on this device" },
     account: { title: "Account", hint: "Email, password, language" },
     security: { title: "Security", hint: "Passkeys, 2-step, devices" },
