@@ -331,12 +331,17 @@ pub mod onnx {
     }
 
     /// Whether `error`, an error of ONNX Runtime as text, says the GPU (or the
-    /// session's memory limit) had no room: the arena's, CUDA's and cuDNN's
-    /// wording.
+    /// session's memory limit) had no room: the arena's wording for the card
+    /// and for the limit, CUDA's and cuDNN's.
     pub fn out_of_gpu_memory(error: &str) -> bool {
-        ["Failed to allocate memory for requested buffer", "out of memory", "CUDNN_STATUS_ALLOC_FAILED"]
-            .iter()
-            .any(|wording| error.contains(wording))
+        [
+            "Failed to allocate memory for requested buffer",
+            "is smaller than requested bytes",
+            "out of memory",
+            "CUDNN_STATUS_ALLOC_FAILED",
+        ]
+        .iter()
+        .any(|wording| error.contains(wording))
     }
 
     #[cfg(test)]
@@ -349,6 +354,10 @@ pub mod onnx {
             assert!(out_of_gpu_memory(
                 "Non-zero status code returned while running Resize node. Name:'/decoder/Resize_7' Status Message: \
                  bfc_arena.cc:360 AllocateRawInternal Failed to allocate memory for requested buffer of size 805306368"
+            ));
+            // The session's own limit.
+            assert!(out_of_gpu_memory(
+                "bfc_arena.cc:360 AllocateRawInternal Available memory of 1048576 is smaller than requested bytes of 411041792"
             ));
             assert!(out_of_gpu_memory("CUDA failure 2: out of memory ; GPU=0 ; hostname=h ; file=cuda_allocator.cc"));
             assert!(!out_of_gpu_memory("Load model from weights.onnx failed: Protobuf parsing failed."));
