@@ -5,21 +5,27 @@ import { useEffect, useLayoutEffect, useRef } from "react";
  * The back button closes the topmost overlay instead of leaving the page under it.
  *
  * Each open overlay owns one history entry above the page's own: the page's URL and router state
- * again, marked with how many overlays are open (`tokulyOverlay`). Back pops one entry, and the
- * overlay above that depth closes. Closing an overlay any other way (outside tap, Escape, its
- * close control, a drag, the code) removes its entry again, so no stale entry is left to make a
- * later back press do nothing.
+ * again, marked with its depth (`tokulyOverlay`). Back pops one entry, and the overlays above that
+ * depth close. The router never sees these entries: they are pushed with the browser's own
+ * `pushState` (the router wraps the instance's), and a pop between two entries of the same router
+ * entry is stopped before the router's listener (same key: nothing to navigate). A pop that moves
+ * to another router entry is a navigation; open overlays close with it.
  *
- * The router never sees these entries: they are pushed with the browser's own `pushState`
- * (the router wraps the instance's), and a pop between two entries of the same router entry is
- * stopped before the router's listener (same key: nothing to navigate). A pop that moves to
- * another router entry is a navigation; open overlays close with it.
+ * Nothing here ever moves through the history by itself, except in answer to a back or forward
+ * press: a traversal is asynchronous, and one started when an overlay closes would cancel a
+ * navigation started in the same moment (a link inside a sheet, Escape and then a link). So an
+ * overlay that closes any other way (outside tap, Escape, its close control, a drag, the code)
+ * leaves its entry in place as a spare:
  *
- * - A reload with overlay entries on top drops them (no overlay is open after a reload).
- * - An overlay that refuses to close (`dismissible: false`: an answer on its way, a ringing call)
- *   gets its entry back, so a second back press does not leave the page either.
- * - The app's own back controls (`router.history.back()`) skip the overlay entries and go to the
- *   previous page.
+ * - the next overlay opened on the page takes it instead of pushing one;
+ * - the router's next push replaces it, so a page reached from an overlay sits right above the page
+ *   it was opened on;
+ * - a back press that lands on it and has nothing left to close goes on to the page before, so
+ *   every press does what it shows.
+ *
+ * An overlay that refuses to close (`dismissible: false`: an answer on its way, a ringing call)
+ * gets its entry back, so a second back press does not leave the page either. The app's own back
+ * controls (`router.history.back()`) skip the overlay entries and go to the previous page.
  */
 
 const MARK = "tokulyOverlay";
@@ -32,9 +38,8 @@ interface Overlay {
 /** Open overlays, bottom first. */
 const stack: Overlay[] = [];
 let router: AnyRouter | undefined;
-/** A pop we started to remove entries; it closes nothing. */
-let expectingPop = false;
-let expectingPopTimer: ReturnType<typeof setTimeout> | undefined;
+/** The depth of the entry the browser is on, as last seen: tells a back pop from a forward one. */
+let here = 0;
 /** The router's key before a navigation by back, while its blockers may still undo it. */
 let navigatedFrom: string | undefined;
 let scheduled: ReturnType<typeof setTimeout> | undefined;
@@ -58,34 +63,21 @@ function pushEntry(depth: number): void {
   const state = { ...(window.history.state as State), [MARK]: depth };
   // The router wraps `window.history.pushState` and would take this for a navigation.
   History.prototype.pushState.call(window.history, state, "");
+  here = depth;
 }
 
-function go(delta: number): void {
-  expectingPop = true;
-  clearTimeout(expectingPopTimer);
-  // A pop that never comes (nothing to go back to) must not swallow the next real one.
-  expectingPopTimer = setTimeout(() => {
-    expectingPop = false;
-  }, 1000);
-  window.history.go(delta);
-}
-
-/** Brings the overlay entries on top of the current router entry to the number of open overlays. */
+/** Pushes an entry for each open overlay that has none above the current router entry. */
 function sync(): void {
-  if (!router || expectingPop) return;
+  if (!router) return;
   router.history.flush();
   const state = window.history.state as State;
   // The router is between a navigation and the browser; it calls again when it has settled.
   if (keyOf(state) !== routerKey()) return;
-  const depth = depthOf(state);
-  if (depth > stack.length) go(stack.length - depth);
-  for (let next = depth + 1; next <= stack.length; next++) pushEntry(next);
+  here = depthOf(state);
+  for (let next = here + 1; next <= stack.length; next++) pushEntry(next);
 }
 
-/**
- * After closes: on the next task, so that a navigation started in the same handler (a link inside
- * a menu) has reached the browser first and its entry is not taken back.
- */
+/** After closes and navigations: once the router has written its entry to the browser. */
 function schedule(): void {
   clearTimeout(scheduled);
   scheduled = setTimeout(sync, 0);
@@ -96,31 +88,43 @@ function onPopState(event: PopStateEvent): void {
   const state = event.state as State;
   const from = navigatedFrom;
   navigatedFrom = undefined;
+  const before = here;
+  here = depthOf(state);
   if (keyOf(state) !== routerKey()) {
     // Another router entry: a navigation, the router's to handle. What was open over the page
-    // closes; the entries settle once the router has moved (or a blocker has kept it).
+    // closes; overlays that stay get their entries once the router has moved (or a blocker has
+    // kept it).
     navigatedFrom = routerKey() as string | undefined;
     for (const overlay of [...stack].reverse()) if (overlay.dismissible) overlay.close();
     schedule();
     return;
   }
   // The router's blocker putting back the entry a navigation left: the router's own pop.
-  if (from !== undefined && from === routerKey() && !expectingPop) return;
+  if (from !== undefined && from === routerKey()) return;
   event.stopImmediatePropagation();
-  if (expectingPop) {
-    expectingPop = false;
-    clearTimeout(expectingPopTimer);
-    sync();
-    return;
-  }
-  const depth = depthOf(state);
-  for (let index = stack.length - 1; index >= depth; index--) {
+  // Forward onto an entry whose overlay has closed: it stays a spare.
+  if (here >= before) return;
+  let closed = false;
+  for (let index = stack.length - 1; index >= here; index--) {
     const overlay = stack[index]!;
     if (!overlay.dismissible) continue;
     stack.splice(index, 1);
     overlay.close();
+    closed = true;
   }
-  // Entries back for overlays that stay, or away for ones above a depth jumped over.
+  if (!closed && here >= stack.length) {
+    // Back left a spare entry. The press is for the topmost overlay, or, with none open, for the
+    // page itself: on to the entry below the page's.
+    const top = stack.at(-1);
+    if (top?.dismissible) {
+      stack.pop();
+      top.close();
+    } else if (!top) {
+      window.history.go(-(here + 1));
+      return;
+    }
+  }
+  // Entries back for overlays that stay.
   schedule();
 }
 
@@ -134,12 +138,26 @@ export function followOverlays(next: AnyRouter): void {
     return;
   }
   router = next;
+  here = depthOf(window.history.state as State);
   // Capture listeners on the window run before the router's (a plain listener), so a pop between
   // overlay entries can be kept from it.
   window.addEventListener("popstate", onPopState, { capture: true });
-  // A navigation by the router leaves the open overlays without an entry above the new one, or
-  // lands on entries of overlays that have closed.
+  // A navigation by the router leaves the open overlays without an entry above the new one.
   next.history.subscribe(schedule);
+  // The router's push from an overlay entry takes that entry's place, so the page reached from an
+  // overlay sits right above the page it was opened on, and no closed overlay's entry is left
+  // between them. These are the router's own wrappers of the browser's functions.
+  const push = window.history.pushState;
+  const replace = window.history.replaceState;
+  window.history.pushState = function (this: History, ...args) {
+    const fromOverlay = here > 0 && keyOf(args[0] as State) !== undefined;
+    (fromOverlay ? replace : push).apply(this, args);
+    here = depthOf(window.history.state as State);
+  };
+  window.history.replaceState = function (this: History, ...args) {
+    replace.apply(this, args);
+    here = depthOf(window.history.state as State);
+  };
   // The app's back controls leave the page, not the topmost overlay.
   const history = next.history;
   const back = history.back.bind(history);
@@ -149,8 +167,6 @@ export function followOverlays(next: AnyRouter): void {
     if (depth > 0) history.go(-(depth + 1), options);
     else back(options);
   };
-  // Entries left by a reload.
-  schedule();
 }
 
 /** Whether `followOverlays` has run (it has not in unit tests and on the server). */
@@ -185,9 +201,8 @@ export function useBackToClose(
     sync();
     return () => {
       const index = stack.indexOf(overlay);
-      if (index === -1) return;
-      stack.splice(index, 1);
-      schedule();
+      if (index !== -1) stack.splice(index, 1);
+      // Its entry stays as a spare.
     };
   }, [open]);
 }
