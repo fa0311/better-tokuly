@@ -26,11 +26,11 @@ on:
   schedule:
     - cron: "30 17 * * *" # 02:30 in Japan, before iOS end to end (03:00) and Stack (04:00)
 
-# One run per branch at a time. On main the running one finishes (its pass rate is what tells
-# whether main is green, docs/agents/release.md); elsewhere a newer run replaces it.
+# One run per branch at a time: a newer run replaces it, on main too (runs start nightly or by
+# hand, so a newer one on main is one somebody asked for; docs/develop/testing.md#runs-nobody-needs).
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read # check out the source
@@ -324,11 +324,14 @@ jobs:
         env:
           EXPO_PUBLIC_TOKULY_URL: ${{ env.SERVER }}
           EXPO_PUBLIC_TOUCH_LOG: "1"
-          GRADLE_OPTS: -Xmx3g -Dorg.gradle.workers.max=2
+          GRADLE_OPTS: -Dorg.gradle.workers.max=2
+          # The heap of the build itself (the Gradle daemon; GRADLE_OPTS only sizes the launcher). The
+          # template's 2 GB no longer fits R8 over the whole app.
+          GRADLE_JVMARGS: -Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g
         run: |
           pnpm exec expo prebuild --platform android --no-install
           cd android
-          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --build-cache
+          ./gradlew "$GRADLE_JVMARGS" assembleRelease -PreactNativeArchitectures=x86_64 --build-cache
           mkdir -p "$RUNNER_TEMP/apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/tokuly.apk"
 

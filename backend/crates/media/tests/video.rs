@@ -6,7 +6,7 @@ mod support;
 use std::time::Duration;
 
 use support::*;
-use tokuly_media::MediaConfig;
+use tokuly_media::{MediaConfig, VideoEncoder};
 use tokuly_proto::media::*;
 
 /// Fetches a text object (playlist, VTT) that must exist.
@@ -278,6 +278,89 @@ async fn purposes_cap_the_ladder_and_long_videos_skip_the_mp4() {
     assert_eq!((info.width, info.height), (854, 480));
     // Playback starts on the best rung that suits a phone.
     assert_eq!(variants(&text(&h, &info.hls_url).await)[0].0, "480p/index.m3u8");
+}
+
+/// A harness that encodes on the GPU, or `None` (with a message) where no
+/// hardware encoder passes its trial encode: CI and most laptops.
+async fn start_on_gpu(cfg: MediaConfig) -> Option<Harness> {
+    let h = start_with(MediaConfig { video_encoder: VideoEncoder::Auto, ..cfg }).await;
+    match &h.media.ffmpeg().video_encoders().await.h264 {
+        Some(hardware) => {
+            eprintln!("encoding with {}", hardware.label());
+            Some(h)
+        }
+        None => {
+            eprintln!("skipped: no usable hardware video encoder on this machine");
+            None
+        }
+    }
+}
+
+/// The `#EXTINF` durations of a media playlist.
+fn segment_seconds(playlist: &str) -> Vec<f64> {
+    playlist
+        .lines()
+        .filter_map(|line| line.strip_prefix("#EXTINF:"))
+        .filter_map(|rest| rest.trim_end_matches(',').parse().ok())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_hardware_encoder_writes_the_same_ladder() {
+    // One session at a time: the two rungs are encoded in two passes.
+    let Some(h) = start_on_gpu(MediaConfig { gpu_encode_sessions: 1, ..Default::default() }).await else { return };
+    let alice = h.app.user("alice").await;
+    let dir = fixture_dir();
+    let source = video(dir.path(), "landscape.mp4", VideoSpec { seconds: 9, ..Default::default() }).await;
+    let uploaded = upload_video(&h, &alice, AssetPurpose::ASSET_PURPOSE_VIDEO, &source).await;
+    h.media.process_now(asset_id(&uploaded)).await.unwrap();
+    let asset = h.get_asset(&alice, &uploaded.id).await.unwrap();
+    assert_eq!(asset.status, AssetStatus::ASSET_STATUS_READY, "{}", asset.error);
+
+    let info = asset.video.as_option().expect("video info");
+    assert!((info.duration_seconds - 9.0).abs() < 0.2, "{}", info.duration_seconds);
+    let renditions: Vec<(&str, &str, i32, i32)> =
+        info.renditions.iter().map(|r| (r.name.as_str(), r.codec.as_str(), r.width, r.height)).collect();
+    assert_eq!(renditions, vec![("360p", "h264", 640, 360), ("240p", "h264", 426, 240), ("audio", "aac", 0, 0)]);
+    let master = text(&h, &info.hls_url).await;
+    let listed = variants(&master);
+    assert_eq!(listed.len(), 2, "{master}");
+    for (uri, attributes) in &listed {
+        // High profile, tied to the one audio rendition, as the CPU writes it.
+        assert!(attributes.contains("CODECS=\"avc1.64") && attributes.contains("AUDIO=\"audio\""), "{attributes}");
+        let playlist_url = sibling(&info.hls_url, uri);
+        let (_, segments) = check_media_playlist(&h, &playlist_url).await;
+        assert_eq!(segments, 3);
+        // A keyframe on every segment boundary, in every rung: 4 s, 4 s and the rest.
+        assert_eq!(segment_seconds(&text(&h, &playlist_url).await), vec![4.0, 4.0, 1.0], "{uri}");
+        let first = h.media_object(&sibling(&playlist_url, "seg_00000.m4s")).await.expect("first segment");
+        assert!(!contains(&first, b"x264 - core"), "{uri} was encoded by libx264, not by the hardware encoder");
+    }
+    check_media_playlist(&h, &sibling(&info.hls_url, "audio/index.m3u8")).await;
+    assert!(h.media_object(&info.mp4_url).await.is_some(), "the MP4 is remuxed from the top rung");
+    assert!(info.poster.as_option().is_some() && h.media_object(&info.preview_url).await.is_some());
+}
+
+#[tokio::test]
+async fn a_hardware_encoder_keeps_portrait_recordings_upright() {
+    let Some(h) = start_on_gpu(MediaConfig::default()).await else { return };
+    let alice = h.app.user("alice").await;
+    let dir = fixture_dir();
+    let landscape = video(dir.path(), "silent.mp4", VideoSpec { audio: false, ..Default::default() }).await;
+    let source = rotated(&landscape, 90).await;
+    let uploaded = upload_video(&h, &alice, AssetPurpose::ASSET_PURPOSE_SHORT, &source).await;
+    h.media.process_now(asset_id(&uploaded)).await.unwrap();
+    let asset = h.get_asset(&alice, &uploaded.id).await.unwrap();
+    assert_eq!(asset.status, AssetStatus::ASSET_STATUS_READY, "{}", asset.error);
+    let info = asset.video.as_option().unwrap();
+    let sizes: Vec<(&str, i32, i32)> = info.renditions.iter().map(|r| (r.name.as_str(), r.width, r.height)).collect();
+    assert_eq!(sizes, vec![("360p", 360, 640), ("240p", 240, 426)]);
+    let poster = info.poster.as_option().unwrap();
+    assert_eq!((poster.width, poster.height), (360, 640));
+    for (uri, _) in variants(&text(&h, &info.hls_url).await) {
+        let first = h.media_object(&sibling(&sibling(&info.hls_url, &uri), "seg_00000.m4s")).await.expect("segment");
+        assert!(!contains(&first, b"x264 - core"), "{uri} was encoded by libx264");
+    }
 }
 
 #[tokio::test]

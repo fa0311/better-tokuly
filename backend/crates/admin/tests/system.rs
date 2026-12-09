@@ -329,3 +329,55 @@ async fn moderation_data_is_part_of_the_personal_data_export() {
     assert!(!raw.contains("社内メモ") && !raw.contains(&moderator.id.to_string()));
     assert_eq!(exporter.export(moderator.id).await.unwrap()["actions"].as_array().unwrap().len(), 0);
 }
+
+#[tokio::test]
+async fn storage_is_measured_by_kind_with_its_growth_per_day() {
+    use tokuly_core::storage::Bucket;
+
+    let (app, admin) = start().await;
+    let boss = app.user_with_roles("boss", &["admin"]).await;
+    assert!(stats(&app, &boss).await.storage.is_empty(), "nothing is known before the first measurement");
+
+    let id = Uuid::now_v7();
+    let storage = &app.core.storage;
+    storage.put(Bucket::Private, &format!("originals/{id}/source.mp4"), vec![0u8; 1000], "video/mp4").await.unwrap();
+    storage.put(Bucket::Media, &format!("video/{id}/720p/1.m4s"), vec![0u8; 300], "video/mp4").await.unwrap();
+    storage.put(Bucket::Media, &format!("video/{id}/720p/2.m4s"), vec![0u8; 200], "video/mp4").await.unwrap();
+    storage.put(Bucket::Media, &format!("img/{id}/512-abcd.webp"), vec![0u8; 50], "image/webp").await.unwrap();
+
+    // The worker's timer measures when nothing was measured yet.
+    admin.run_maintenance().await;
+    let usage = stats(&app, &boss).await.storage;
+    let of = |usage: &[StorageUsage], bucket: &str, kind: &str| {
+        usage.iter().find(|row| row.bucket == bucket && row.kind == kind).cloned().unwrap_or_else(|| {
+            panic!("{bucket}/{kind} is missing from {usage:?}");
+        })
+    };
+    // The buckets are shared by the tests of a run: at least what this test stored.
+    let originals = of(&usage, "private", "originals");
+    let video = of(&usage, "media", "video");
+    assert!(originals.bytes >= 1000 && originals.objects >= 1, "{originals:?}");
+    assert!(video.bytes >= 500 && video.objects >= 2, "{video:?}");
+    assert!(of(&usage, "media", "img").bytes >= 50);
+    assert!(originals.measured_at.is_set());
+    assert_eq!(originals.growth_bytes_per_day, None, "one day says nothing about growth");
+    assert!(usage.windows(2).all(|pair| pair[0].bytes >= pair[1].bytes), "largest first: {usage:?}");
+
+    // Two days ago the originals were 400 bytes smaller and there was no video yet.
+    sqlx::query(
+        "INSERT INTO admin_storage_usage (day, bucket, kind, bytes, objects, measured_at)
+         VALUES ((now() AT TIME ZONE 'UTC')::date - 2, 'private', 'originals', $1, 1, now() - interval '2 days')",
+    )
+    .bind(originals.bytes - 400)
+    .execute(&app.core.db)
+    .await
+    .unwrap();
+    let usage = stats(&app, &boss).await.storage;
+    assert_eq!(of(&usage, "private", "originals").growth_bytes_per_day, Some(200));
+    assert_eq!(of(&usage, "media", "video").growth_bytes_per_day, Some(video.bytes / 2));
+
+    // Measured a moment ago: the next pass of the timer does not list the buckets again.
+    let measured_at = of(&usage, "private", "originals").measured_at;
+    admin.run_maintenance().await;
+    assert_eq!(of(&stats(&app, &boss).await.storage, "private", "originals").measured_at, measured_at);
+}

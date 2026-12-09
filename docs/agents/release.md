@@ -1,8 +1,24 @@
 # Releasing
 
 The lead cuts a release whenever it can be released: `main` has changes users would notice since the last tag,
-and CI, Stack and End to end are green on the commit. A release is a tag; `.github/workflows/release.yml` does
+and CI, Stack and End to end are green on the commit (for a pre-release the server's part is enough, see below). A release is a tag; `.github/workflows/release.yml` does
 the rest.
+
+## The server first
+
+A release is the server, which carries the web; the apps follow. The owner deploys the server by hand and
+waits for its images, so the time until the images are in the registry is what counts.
+
+- The tag waits for the server only: the backend's jobs of CI and the image build of Stack on the candidate.
+  A red that belongs to the apps (the Android build, Maestro, the app's strings) does not hold the tag; fix it
+  after. End to end and the dry run are started early and read when they finish.
+- Get ahead before the owner asks: stop merging features (every merge that touches the stack cancels `main`'s
+  Stack run and starts it again, [`testing.md`](../develop/testing.md#runs-nobody-needs)), pin the candidate, start
+  Stack. A full Stack run is about 40 minutes; the tag's image job about 10 more with the cache.
+- Give the owner one clock time for the images, tell them when they are there, and with it what changes for
+  the deploy: new settings, migrations, Compose defaults, work done at the first start.
+- `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
+  job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 
 ## Before the tag
 
@@ -38,7 +54,9 @@ release notes, above GitHub's generated list of changes. `release.yml` refuses a
 ## What a release carries
 
 The server images in the GitHub Container Registry, the self-host kit, and the apps people install: the
-Android APK and Tokuly Studio for Linux, Windows and macOS. The repository variable `APP_SERVER_URL`, when
+Android APK and Tokuly Studio for Linux, Windows and macOS. The server comes first: the images are published
+and the Release is made even when an app's build fails; run that job again and add its file with
+`gh release upload` (and `SHA256SUMS` again). The repository variable `APP_SERVER_URL`, when
 set, is the server the apps offer at first launch (https only).
 
 ## The Android release key

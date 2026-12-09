@@ -30,6 +30,40 @@ pub enum Bucket {
     Private,
 }
 
+impl Bucket {
+    /// The name the bucket goes by in metrics and statistics.
+    pub fn label(self) -> &'static str {
+        match self {
+            Bucket::Media => "media",
+            Bucket::Private => "private",
+        }
+    }
+}
+
+/// What a bucket holds under one first key segment (`originals`, `video`, …).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KindUsage {
+    pub kind: String,
+    pub bytes: u64,
+    pub objects: u64,
+}
+
+/// The kind of an object: the first segment of its key. Every domain keeps
+/// one kind of thing under one prefix (`originals/<asset>/…`).
+fn kind_of(key: &str) -> &str {
+    match key.split_once('/') {
+        Some((kind, _)) if !kind.is_empty() => kind,
+        _ => "other",
+    }
+}
+
+/// Adds a page of objects to the totals per kind.
+fn add_usage(totals: &mut std::collections::BTreeMap<String, (u64, u64)>, key: &str, size: u64) {
+    let total = totals.entry(kind_of(key).to_owned()).or_default();
+    total.0 += size;
+    total.1 += 1;
+}
+
 #[derive(Clone)]
 pub struct Storage {
     internal: Client,
@@ -244,6 +278,38 @@ impl Storage {
         Ok(())
     }
 
+    /// What the bucket holds, by kind (the first segment of the key), largest
+    /// first. Lists the whole bucket, a thousand objects per request: for a
+    /// periodic measurement, never inside a request.
+    pub async fn usage_by_kind(&self, bucket: Bucket) -> AppResult<Vec<KindUsage>> {
+        let name = self.bucket_name(bucket);
+        let mut totals = std::collections::BTreeMap::new();
+        let mut token: Option<String> = None;
+        loop {
+            let page = self
+                .internal
+                .list_objects_v2()
+                .bucket(name)
+                .set_continuation_token(token.clone())
+                .send()
+                .await
+                .map_err(|e| s3_err("list", format!("{e:?}")))?;
+            for object in page.contents() {
+                if let Some(key) = object.key() {
+                    add_usage(&mut totals, key, object.size().unwrap_or_default().max(0) as u64);
+                }
+            }
+            token = page.next_continuation_token().map(str::to_owned);
+            if token.is_none() {
+                break;
+            }
+        }
+        let mut usage: Vec<KindUsage> =
+            totals.into_iter().map(|(kind, (bytes, objects))| KindUsage { kind, bytes, objects }).collect();
+        usage.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.kind.cmp(&b.kind)));
+        Ok(usage)
+    }
+
     /// Deletes every object under a key prefix (e.g. all renditions of an asset).
     pub async fn delete_prefix(&self, bucket: Bucket, prefix: &str) -> AppResult<u64> {
         let name = self.bucket_name(bucket);
@@ -433,5 +499,28 @@ impl Storage {
             .await
             .map_err(|e| s3_err("abort multipart", format!("{e:?}")))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn objects_are_counted_under_the_first_segment_of_their_key() {
+        let mut totals = std::collections::BTreeMap::new();
+        for (key, size) in [
+            ("originals/a/source.mp4", 1000),
+            ("originals/b/source", 24),
+            ("video/a/720p/segment-1.m4s", 300),
+            ("loose-file", 7),
+            ("/odd", 1),
+        ] {
+            add_usage(&mut totals, key, size);
+        }
+        assert_eq!(totals["originals"], (1024, 2));
+        assert_eq!(totals["video"], (300, 1));
+        assert_eq!(totals["other"], (8, 2));
+        assert_eq!(totals.len(), 3);
     }
 }

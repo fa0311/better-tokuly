@@ -43,6 +43,13 @@ pub struct AdminConfig {
     #[arg(long, env = "TOKULY_MODERATION_EVIDENCE_DAYS", default_value_t = 90)]
     pub moderation_evidence_days: i32,
 
+    /// Minutes between two measurements of what the object store holds, by
+    /// kind (the dashboard's storage numbers and the `tokuly.storage.*`
+    /// metrics). A measurement lists every object, a thousand per request.
+    /// 0 turns it off.
+    #[arg(long, env = "TOKULY_ADMIN_STORAGE_USAGE_INTERVAL_MINUTES", default_value_t = 60)]
+    pub storage_usage_interval_minutes: u32,
+
     /// Address of the monitoring stack's Alertmanager, inside the deployment
     /// (the Compose stack: `http://alertmanager:9093`). The staff console's
     /// dashboard then lists the alerts that fire. Empty: it shows none.
@@ -60,6 +67,7 @@ impl Default for AdminConfig {
             moderator_sanctions_per_hour: 120,
             moderator_reveals_per_hour: 30,
             moderation_evidence_days: 90,
+            storage_usage_interval_minutes: 60,
             alertmanager_url: String::new(),
         }
     }
@@ -106,6 +114,7 @@ impl AdminConfig {
         "moderator_sanctions_per_hour",
         "moderator_reveals_per_hour",
         "moderation_evidence_days",
+        "storage_usage_interval_minutes",
     ];
 }
 

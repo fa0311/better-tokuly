@@ -10,6 +10,13 @@
 # When a caller asks for tags, the images that passed are published to the
 # GitHub Container Registry under those tags for both architectures.
 # Used by the Stack workflow (`edge`) and the Release workflow (a version).
+#
+# A release does not build and check again what main already built and checked: when the
+# images of the released commit are in the registry (Stack published them as `sha-<commit>`
+# after every check passed; a commit that changed nothing an image is made of shares the
+# images of the last one that did, `tools/ci/image-source.sh`), the release takes those, runs
+# only its own two checks on them and gives them the version's tags. Otherwise it builds and
+# checks as Stack does.
 name: Images
 
 on:
@@ -28,8 +35,46 @@ on:
 permissions: {}
 
 jobs:
+  plan:
+    name: Images that already passed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # the history, to find the commit the images were made of
+      packages: read # look for its images
+    timeout-minutes: 10
+    outputs:
+      # `sha-<12 hex>` of the commit whose images are used: this commit's when they are built here.
+      source: ${{ steps.find.outputs.source }}
+      found: ${{ steps.find.outputs.found }}
+    env:
+      REGISTRY: ghcr.io/${{ github.repository }}
+      RELEASE: ${{ inputs.release }}
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.release && '0' || '1' }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Look for the released commit's images
+        id: find
+        run: |
+          found=false
+          source="sha-${GITHUB_SHA::12}"
+          if [ "$RELEASE" = true ]; then
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            if passed="$(tools/ci/image-source.sh "$REGISTRY")"; then
+              found=true
+              source="$passed"
+            fi
+          fi
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "images: $source (already passed: $found)" >> "$GITHUB_STEP_SUMMARY"
+
   stack:
     name: Compose stack (${{ matrix.arch }})
+    needs: plan
     permissions:
       contents: read # check out the source (and its tags for a release)
       packages: write # the build caches, and this architecture's images once they pass
@@ -49,6 +94,9 @@ jobs:
       REGISTRY: ghcr.io/${{ github.repository }}
       ARCH: ${{ matrix.arch }}
       RELEASE: ${{ inputs.release }}
+      # The images already passed every check on main (see the top of this file).
+      PASSED: ${{ needs.plan.outputs.found }}
+      SOURCE: ${{ needs.plan.outputs.source }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,6 +123,7 @@ jobs:
       # build ran the 16 GB amd64 runner out of memory. Its layers (third-party crates, the API
       # crate, the rest: see the Dockerfile) are cached in the registry, per architecture.
       - name: Build the backend image
+        if: needs.plan.outputs.found != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -85,24 +134,38 @@ jobs:
           cache-from: type=registry,ref=${{ env.REGISTRY }}/ci-cache:backend-release-${{ matrix.arch }}
           cache-to: type=registry,ref=${{ env.REGISTRY }}/ci-cache:backend-release-${{ matrix.arch }},mode=max
       - name: Build the other images
+        if: needs.plan.outputs.found != 'true'
         run: docker compose build web tiles postgres
+      - name: Take the images that passed
+        if: needs.plan.outputs.found == 'true'
+        run: |
+          for image in backend web tiles postgres; do
+            docker pull -q "$REGISTRY/$image:$SOURCE-$ARCH"
+            docker tag "$REGISTRY/$image:$SOURCE-$ARCH" "$REGISTRY/$image:candidate"
+          done
 
+      # Images that passed are started only where a release check follows (amd64).
       - name: Start the stack
+        if: needs.plan.outputs.found != 'true' || matrix.arch == 'amd64'
         run: tools/ci/stack-up.sh
 
       - name: End-to-end checks
+        if: needs.plan.outputs.found != 'true'
         run: tools/ci/smoke.sh http://localhost
 
       - name: Monitoring reads every service and takes an alert
+        if: needs.plan.outputs.found != 'true'
         run: tools/ci/monitoring-check.sh
 
       - name: Data survives a restart
+        if: needs.plan.outputs.found != 'true'
         run: |
           docker compose down
           tools/ci/stack-up.sh
           tools/ci/smoke.sh http://localhost
 
       - name: Data survives a backup and a restore
+        if: needs.plan.outputs.found != 'true'
         run: |
           tools/ci/backup-roundtrip.sh --destroy-this-stack http://localhost
           tools/ci/smoke.sh http://localhost
@@ -140,17 +203,20 @@ jobs:
       - name: Push this architecture's images
         if: inputs.tags != ''
         run: |
-          for image in backend web tiles postgres; do
-            docker tag "$REGISTRY/$image:candidate" "$REGISTRY/$image:sha-${GITHUB_SHA::12}-$ARCH"
-            docker push "$REGISTRY/$image:sha-${GITHUB_SHA::12}-$ARCH"
-          done
+          # Images that passed on main are in the registry under their own commit already.
+          if [ "$PASSED" != true ]; then
+            for image in backend web tiles postgres; do
+              docker tag "$REGISTRY/$image:candidate" "$REGISTRY/$image:sha-${GITHUB_SHA::12}-$ARCH"
+              docker push "$REGISTRY/$image:sha-${GITHUB_SHA::12}-$ARCH"
+            done
+          fi
           if [ "$RELEASE" = true ] && [ "$ARCH" = amd64 ]; then
             docker push "$REGISTRY/ci-demo-data:sha-${GITHUB_SHA::12}"
           fi
 
   publish:
     name: Publish for both architectures
-    needs: stack
+    needs: [plan, stack]
     if: inputs.tags != ''
     runs-on: ubuntu-latest
     permissions:
@@ -160,6 +226,7 @@ jobs:
       REGISTRY: ghcr.io/${{ github.repository }}
       TAGS: ${{ inputs.tags }}
       RELEASE: ${{ inputs.release }}
+      SOURCE: ${{ needs.plan.outputs.source }}
       GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -170,7 +237,7 @@ jobs:
           for image in backend web tiles postgres; do
             names=()
             for tag in "$sha" $TAGS; do names+=(-t "$REGISTRY/$image:$tag"); done
-            docker buildx imagetools create "${names[@]}" "$REGISTRY/$image:$sha-amd64" "$REGISTRY/$image:$sha-arm64"
+            docker buildx imagetools create "${names[@]}" "$REGISTRY/$image:$SOURCE-amd64" "$REGISTRY/$image:$SOURCE-arm64"
           done
           if [ "$RELEASE" = true ]; then
             for tag in $TAGS; do docker buildx imagetools create -t "$REGISTRY/ci-demo-data:$tag" "$REGISTRY/ci-demo-data:$sha"; done

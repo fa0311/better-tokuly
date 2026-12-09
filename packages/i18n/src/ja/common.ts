@@ -1,6 +1,7 @@
 export default {
   document: {
     title: "Tokuly — ともだちと位置情報共有を楽しもう！",
+    invite: "Tokulyへの招待がとどいたよ！",
     description:
       "位置情報共有、チャット、ノート、動画、ライブ、ショートがひとつになったアプリ。Your now to your friends.",
     notFound: "ページが見つかりません",

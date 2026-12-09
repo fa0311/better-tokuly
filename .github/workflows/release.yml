@@ -153,11 +153,14 @@ jobs:
           TOKULY_APP_VERSION: ${{ needs.version.outputs.version }}
           TOKULY_ANDROID_VERSION_CODE: ${{ github.run_number }}
           KEYSTORE_PASSWORD: ${{ needs.version.outputs.dry-run == 'false' && secrets.ANDROID_KEYSTORE_PASSWORD || 'dry-run-only' }}
-          GRADLE_OPTS: -Xmx4g -Dorg.gradle.workers.max=2
+          GRADLE_OPTS: -Dorg.gradle.workers.max=2
+          # The heap of the build itself (the Gradle daemon; GRADLE_OPTS only sizes the launcher). The
+          # template's 2 GB no longer fits R8 over the whole app.
+          GRADLE_JVMARGS: -Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g
         run: |
           pnpm exec expo prebuild --platform android --no-install
           cd android
-          ./gradlew assembleRelease --build-cache \
+          ./gradlew "$GRADLE_JVMARGS" assembleRelease --build-cache \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias=tokuly \
@@ -253,7 +256,10 @@ jobs:
     name: GitHub Release
     needs: [version, images, android, studio]
     # Skipped with the images already; said here too, so a dry run can never publish.
-    if: needs.version.outputs.dry-run == 'false'
+    # The server comes first: the Release is made once the images are out, with the apps that
+    # were built. An app whose build failed is added by hand after its job was run again
+    # (`gh release upload`, then SHA256SUMS again).
+    if: ${{ !cancelled() && needs.version.outputs.dry-run == 'false' && needs.images.result == 'success' }}
     permissions:
       contents: write # create the GitHub Release and upload its files
     runs-on: ubuntu-latest
@@ -295,7 +301,7 @@ jobs:
           # The Compose stack pinned to this version: unpack, run tools/init-env.sh, docker compose up -d.
           kit="tokuly-selfhost-$VERSION"
           mkdir -p "dist/$kit/tools" "dist/$kit/infra" "dist/$kit/config"
-          cp compose.yaml compose.small.yaml compose.gpu.yaml LICENSE tokuly.example.toml docs/operate/third-party.md "$notices" "dist/$kit/"
+          cp compose.yaml compose.small.yaml compose.gpu.yaml compose.vaapi.yaml LICENSE tokuly.example.toml docs/operate/third-party.md "$notices" "dist/$kit/"
           cp config/README.md "dist/$kit/config/"
           sed "s/^TOKULY_VERSION=.*/TOKULY_VERSION=$VERSION/" .env.example > "dist/$kit/.env.example"
           cp tools/init-env.sh tools/backup.sh tools/restore.sh tools/alert-test.sh "dist/$kit/tools/"
@@ -303,6 +309,7 @@ jobs:
           cp -r infra/caddy infra/livekit infra/mediamtx infra/clickhouse infra/prometheus infra/grafana infra/alertmanager infra/blackbox "dist/$kit/infra/"
           tar -C dist -czf "dist/$kit.tar.gz" "$kit" && rm -r "dist/$kit"
           # The apps, under names without spaces (Tauri names its bundles after "Tokuly Studio").
+          mkdir -p apps # none was built: the Release still carries the server
           find apps -type f \( -name '*.apk' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
             -o -name '*.exe' -o -name '*.dmg' \) | while read -r file; do
             name=$(basename "$file"); cp "$file" "dist/${name// /-}"

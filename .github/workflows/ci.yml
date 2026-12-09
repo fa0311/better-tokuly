@@ -12,13 +12,14 @@ on:
   push:
     branches: [main]
 
-# A newer push replaces the run of a pull request's branch. On main a run that started is let
-# finish, and of the pushes waiting behind it only the newest runs next: main always reaches a
-# finished run to tell whether it is green (a release needs one, docs/agents/release.md), and
-# the runners still never queue more than one run behind the merges.
+# A newer push replaces the run before it, on a pull request's branch and on main: the newest
+# commit's run starts at once instead of waiting behind runs nobody reads any more. Nothing goes
+# unchecked on main: a push is compared with the last commit whose run finished (`changes`), so
+# the newest run checks what the cancelled ones would have. The rule for every workflow is in
+# docs/develop/testing.md#runs-nobody-needs.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read # check out the source
@@ -50,16 +51,17 @@ jobs:
       sdk: ${{ steps.filter.outputs.sdk }}
       sdk-go: ${{ steps.filter.outputs.sdk-go }}
       images: ${{ steps.filter.outputs.images }}
+      compose-env: ${{ steps.filter.outputs.compose-env }}
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      # A push is compared with the commit before it. On main the pushes queued behind a running
-      # run are replaced by the newest (see `concurrency`), and what a replaced run did not check,
-      # the next one would not check either: a push is compared with the last commit whose run
-      # finished instead.
+      # A push is compared with the commit before it. On main a newer push cancels the run before
+      # it (see `concurrency`), and what a cancelled run did not check, the next one would not
+      # check either: a push is compared with the last commit whose run finished (passed or
+      # failed, never cancelled) instead.
       - name: Last commit whose run finished
         id: base
         if: github.event_name == 'push'
@@ -174,6 +176,13 @@ jobs:
               - 'docs/operate/third-party.md'
               - 'LICENSE'
               - '.github/workflows/ci.yml'
+            # What `docker compose up` reads on a new machine.
+            compose-env:
+              - '.env.example'
+              - 'tools/init-env.sh'
+              - 'compose.yaml'
+              - 'tools/ci/env-example.sh'
+              - '.github/workflows/ci.yml'
       - name: Choose the crates to build and test
         id: packages
         env:
@@ -227,6 +236,21 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: infra/postgres
+
+  # `.env.example` assigns each variable once, and the `.env` tools/init-env.sh writes from it on
+  # a clean checkout runs the Compose profiles the file names (tools/ci/env-example.sh). Seconds:
+  # Compose only reads the files, nothing is started.
+  compose-env:
+    name: "Compose: .env.example"
+    needs: changes
+    if: needs.changes.outputs.compose-env == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/ci/env-example.sh
 
   # ── Documentation ───────────────────────────────────────────────────────────
   # Every relative link and anchor in the Markdown files, and every `docs/….md` path named in the

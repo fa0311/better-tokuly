@@ -1,16 +1,21 @@
 # Builds the Docker images and checks the whole Compose stack end to end, on
 # amd64 and arm64 (see images.yml). When that passes on main, the images are
 # published to the GitHub Container Registry as `edge` — what
-# `docker compose up` pulls by default.
+# `docker compose up` pulls by default. A pull request that changes the
+# workflow, its scripts or `.env.example` runs the same checks without publishing.
 name: Stack
 
 on:
   workflow_dispatch:
+    inputs:
+      rehearse-release:
+        description: Run the image job as a release does (the images that passed on main, the release checks) and publish under the tag `rehearsal`
+        type: boolean
+        default: false
   # Every night (04:00 JST), in case a base image moved.
   schedule:
     - cron: "0 19 * * *"
-  # Whenever something that ends up in an image changes, so `edge` follows main
-  # (a run that has started finishes; of the pushes that arrive meanwhile, the newest runs next).
+  # Whenever something that ends up in an image changes, so `edge` follows main.
   push:
     branches: [main]
     paths:
@@ -26,32 +31,64 @@ on:
       - config/**
       - .dockerignore
       - tools/init-env.sh
-      - tools/ci/smoke.sh
-      - tools/ci/stack-up.sh
-      - tools/ci/monitoring-check.sh
       - tools/alert-test.sh
-      - tools/ci/backup-roundtrip.sh
       - tools/backup.sh
       - tools/restore.sh
+      # Every script of tools/ci but the ones known to belong to other workflows: a script
+      # added for a new check is in without anyone listing it.
+      - tools/ci/**
+      - "!tools/ci/backend-packages.sh"
+      - "!tools/ci/test-archive.sh"
+      - "!tools/ci/domain-boundaries.py"
+      - "!tools/ci/doc-links.py"
+      - "!tools/ci/env-example.sh"
+      - "!tools/ci/maestro-*"
+      - "!tools/ci/migrations-upgrade.sh"
+      - "!tools/ci/native-stack.sh"
+      - "!tools/ci/registry-image.sh"
       - .github/workflows/stack.yml
       - .github/workflows/images.yml
+  # A pull request that changes how the stack is built or checked runs it once before it is
+  # merged: a step that never ran does not reach main. Nothing is published from it. What only
+  # a release does is tried with the manual run above (`rehearse-release`).
+  pull_request:
+    paths:
+      - .github/workflows/stack.yml
+      - .github/workflows/images.yml
+      - .env.example
+      - tools/init-env.sh
+      - tools/ci/**
+      - "!tools/ci/backend-packages.sh"
+      - "!tools/ci/test-archive.sh"
+      - "!tools/ci/domain-boundaries.py"
+      - "!tools/ci/doc-links.py"
+      - "!tools/ci/env-example.sh"
+      - "!tools/ci/maestro-*"
+      - "!tools/ci/migrations-upgrade.sh"
+      - "!tools/ci/native-stack.sh"
+      - "!tools/ci/registry-image.sh"
 
-# One run per branch at a time. On main the running one finishes and only the newest push
-# waits (the ones between are dropped): merges come faster than a run takes, and a run that is
-# always cancelled never publishes `edge`. Elsewhere (a manual run on a branch) a newer run
-# replaces it.
+# One run per branch at a time: a newer run replaces it, on main too. Every run builds and
+# checks the whole stack of its commit, so the newest run covers what the cancelled one would
+# have; `edge` follows main once the merges pause for the length of a run, and the nightly run
+# publishes it at the latest (docs/develop/testing.md#runs-nobody-needs).
 concurrency:
   group: stack-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 # Nothing for the workflow; the images job says what it needs.
 permissions: {}
 
 jobs:
   images:
+    # A fork's pull request cannot write the build caches to the registry: its author asks for
+    # a run by hand on a branch of this repository.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read # check out the source
       packages: write # publish the images that passed (edge) and the build caches
     uses: $/.github/workflows/images.yml
     with:
-      tags: ${{ github.ref_name == 'main' && 'edge' || '' }}
+      # A rehearsal publishes under a tag that is no version, from any branch.
+      tags: ${{ inputs.rehearse-release && 'rehearsal' || (github.ref_name == 'main' && 'edge' || '') }}
+      release: ${{ inputs.rehearse-release == true }}

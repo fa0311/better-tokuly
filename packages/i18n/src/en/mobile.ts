@@ -86,7 +86,6 @@ export default {
       again: "Search again",
       none: "Nobody in your contacts can be found on Tokuly yet",
       noEmails: "No email addresses were found in your contacts",
-      left_one: "You have many contacts: {{count}} more could not be searched",
       left_other: "You have many contacts: {{count}} more could not be searched",
       invite: "Invite the ones who are not here yet!",
       inviteAction: "Send the invite link",

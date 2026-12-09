@@ -5,8 +5,9 @@
 //!   first-deployment admin when that address is verified;
 //! - the `admin.announcement.broadcast` job;
 //! - a once-a-minute timer that lifts expired suspensions, lets go of the
-//!   evidence of cases resolved long ago and queues the broadcast of
-//!   announcements whose publish time has come.
+//!   evidence of cases resolved long ago, queues the broadcast of
+//!   announcements whose publish time has come and, when it is due, measures
+//!   what the object store holds (`storage.rs`).
 use std::time::Duration;
 
 use tokuly_core::{
@@ -55,6 +56,11 @@ impl Admin {
             Ok(0) => {}
             Ok(queued) => tracing::info!(queued, "announcement broadcasts queued"),
             Err(e) => tracing::error!(error = %e, "queueing announcement broadcasts failed"),
+        }
+        match self.measure_storage_if_due().await {
+            Ok(false) => {}
+            Ok(true) => tracing::info!("object storage measured by kind"),
+            Err(e) => tracing::error!(error = %e, "measuring the object storage failed"),
         }
     }
 

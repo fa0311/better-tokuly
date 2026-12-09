@@ -96,6 +96,23 @@ export default {
       down: "Not responding",
       latency: "{{ms}} ms",
     },
+    storage: {
+      title: "Media storage",
+      total: "{{size}} in total",
+      totalWithGrowth: "{{size}} in total, {{growth}}",
+      perDay: "{{sign}}{{size}} a day",
+      measuredAt: "measured {{time}}",
+      detail: "{{name}}: {{count}} files",
+      kinds: {
+        originals: "Uploads as they came",
+        video: "Video for playback",
+        img: "Images",
+        anim: "Animations",
+        audio: "Audio",
+        file: "Files",
+        other: "Other",
+      },
+    },
     content: {
       title: "Content volume",
       hint: "Largest first",

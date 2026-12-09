@@ -1,6 +1,7 @@
 export default {
   document: {
     title: "Tokuly — Share your location with friends!",
+    invite: "You are invited to Tokuly!",
     description:
       "Share your location, chat, post notes, watch videos, go live and share shorts in one app. Your now to your friends.",
     notFound: "Page not found",
