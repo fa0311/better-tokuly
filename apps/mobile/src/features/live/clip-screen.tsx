@@ -12,7 +12,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { UserRow } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
@@ -34,6 +34,7 @@ import { clock, formatMoment } from "./parts";
 
 const { ClipStatus } = live;
 const TITLE_MAX = 64;
+const PROCESSING_POLL_MS = 4000;
 
 export const clipClient = () => api().service(live.ClipService);
 
@@ -49,6 +50,9 @@ function useClip(clipId: string) {
         throw error;
       }
     },
+    // A clip still being cut is asked for again until it is ready or failed.
+    refetchInterval: (query) =>
+      query.state.data?.status === ClipStatus.PROCESSING ? PROCESSING_POLL_MS : false,
   });
 }
 
@@ -56,12 +60,15 @@ function useClip(clipId: string) {
 export function ClipScreen({ clipId }: { clipId: string }) {
   const { t } = useTranslation("live");
   const query = useClip(clipId);
-  if (query.isPending) return <Spinner />;
   return (
-    <Page testID="clip-screen">
+    <Page testID="clip-screen" refresh={() => query.refetch()}>
       <Stack.Screen options={{ title: t("clip.pageTitle") }} />
       {query.data ? (
         <ClipView clip={query.data} />
+      ) : query.isPending ? (
+        <Spinner />
+      ) : query.isError ? (
+        <ErrorNote>{errorMessage(query.error, { namespace: "live" })}</ErrorNote>
       ) : (
         <EmptyState emoji="✂️" title={t("clip.notFoundTitle")} body={t("clip.notFoundBody")} />
       )}
@@ -136,7 +143,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
     if (!answer?.clip) return;
     queryClient.setQueryData(liveKeys.clip(answer.clip.shortId), answer.clip);
     queryClient.setQueryData(liveKeys.clip(answer.clip.id), answer.clip);
-    void queryClient.invalidateQueries({ queryKey: ["live", "clip", "list"] });
+    void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
     setRenaming(false);
     toast.success(t("clip.renamed"));
   };

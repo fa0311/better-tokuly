@@ -152,13 +152,17 @@ export function FollowRequests() {
         ) : (
           <Text className="px-4 py-3 text-sm text-ink-soft">{t("requests.emptyIncoming")}</Text>
         )}
-        <LoadMore query={incoming} />
+        <LoadMore query={incoming} button />
         <Text className="px-4 pt-1 text-xs text-ink-faint">{t("requests.silent")}</Text>
       </View>
       <View>
         <SectionTitle>{t("requests.outgoing")}</SectionTitle>
         {outgoing.isPending ? (
           <Spinner />
+        ) : outgoing.isError ? (
+          <Text className="px-4 py-3 text-sm text-danger">
+            {errorMessage(outgoing.error, { namespace: "follows" })}
+          </Text>
         ) : outgoingRows.length ? (
           outgoingRows.map(
             (request) =>
@@ -183,7 +187,7 @@ export function FollowRequests() {
         ) : (
           <Text className="px-4 py-3 text-sm text-ink-soft">{t("requests.emptyOutgoing")}</Text>
         )}
-        <LoadMore query={outgoing} />
+        <LoadMore query={outgoing} button />
       </View>
     </View>
   );

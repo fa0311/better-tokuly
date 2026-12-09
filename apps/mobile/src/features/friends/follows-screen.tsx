@@ -8,9 +8,10 @@ import { errorReason, identity, social } from "@tokuly/api";
 import { followKeys, refreshFollows } from "@tokuly/core/friends";
 import { profileQuery } from "@tokuly/core/profile";
 import { useNavigation } from "expo-router";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Text, View } from "react-native";
+import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
@@ -95,11 +96,8 @@ function FollowList({
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState("");
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(filter.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [filter]);
+  // The request follows the typing a moment later.
+  const [query] = useDebounce(filter.trim(), 300);
   const key = followKeys.list(userId, LISTS[tab], query);
   const list = useInfiniteQuery({
     queryKey: key,

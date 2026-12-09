@@ -1,10 +1,11 @@
 import { stamp } from "@tokuly/api";
 import { router } from "expo-router";
 import { LibraryBig, Search, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useDebounce } from "use-debounce";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { useTheme } from "#/lib/theme";
@@ -27,13 +28,9 @@ export function StoreScreen({
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const [text, setText] = useState(linked.trim().slice(0, 64));
-  const [query, setQuery] = useState(text);
   const [tag, setTag] = useState(linkedTag.trim().replace(/^#+/, "").toLowerCase().slice(0, 64));
-  // The search follows typing a moment later.
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(text.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [text]);
+  // The request follows the typing a moment later.
+  const [query] = useDebounce(text.trim(), 300);
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="stamp-store">

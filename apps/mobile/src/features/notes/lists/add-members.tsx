@@ -1,8 +1,9 @@
 import type { notes } from "@tokuly/api";
 import { Plus } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
@@ -17,11 +18,8 @@ export function AddMembers({ list, onClose }: { list: notes.NoteList; onClose():
   const { t } = useTranslation("notelists");
   const { colors } = useTheme();
   const [text, setText] = useState("");
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(text.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [text]);
+  // The request follows the typing a moment later.
+  const [query] = useDebounce(text.trim(), 300);
   const results = useUserSearch(query);
   const add = useAddMember();
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
