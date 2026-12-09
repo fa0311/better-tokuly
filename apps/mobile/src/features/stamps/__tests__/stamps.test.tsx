@@ -2,11 +2,11 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, stamp } from "@tokuly/api";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PackScreen } from "../pack-screen";
 import { StampPicker } from "../picker";
@@ -93,8 +93,6 @@ async function show(children: ReactNode) {
     </SafeAreaProvider>,
   );
 }
-
-beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
 afterEach(() => jest.restoreAllMocks());
 
 describe("PackScreen", () => {
@@ -104,7 +102,7 @@ describe("PackScreen", () => {
     await fireEvent.press(await screen.findByTestId("pack-install"));
     await waitFor(() => expect(calls).toEqual(["install"]));
     expect(await screen.findByTestId("pack-uninstall")).toBeOnTheScreen();
-    expect(Alert.alert).toHaveBeenCalledWith("追加しました！ピッカーから使えるよ");
+    expect(said).toHaveBeenCalledWith("追加しました！ピッカーから使えるよ");
   });
 
   it("shows nothing of an answer that came after the person switched accounts", async () => {
@@ -113,7 +111,7 @@ describe("PackScreen", () => {
     await fireEvent.press(await screen.findByTestId("pack-install"));
     await waitFor(() => expect(calls).toEqual(["install"]));
     expect(screen.getByTestId("pack-install")).toBeOnTheScreen();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });
 

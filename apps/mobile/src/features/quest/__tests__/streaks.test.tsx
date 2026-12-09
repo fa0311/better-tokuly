@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, fromDate, quest } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -73,8 +72,6 @@ function show(children: ReactNode) {
     </SafeAreaProvider>,
   );
 }
-
-beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
 afterEach(() => {
   jest.clearAllMocks();
   jest.restoreAllMocks();

@@ -1,6 +1,6 @@
-import { Alert } from "react-native";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { asViewer, showPlanError } from "../actions";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -29,7 +29,6 @@ describe("asViewer", () => {
   });
 
   it("drops a refusal once another account took over, so the next account is not told of it", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     const answer = asViewer(async () => {
       signedIn("ura");
       throw new Error("この予定は見つかりませんでした");
@@ -38,6 +37,6 @@ describe("asViewer", () => {
       return "refused";
     });
     await expect(answer).resolves.toBeNull();
-    expect(alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });

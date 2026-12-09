@@ -5,9 +5,11 @@ import { answerSpace, isModerator, onStage, spacesKeys } from "@tokuly/core/spac
 import { router } from "expo-router";
 import { MicOff } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -32,9 +34,9 @@ export function useRoomAction(spaceId: string) {
   return async (call: () => Promise<unknown>, done?: string) => {
     try {
       await call();
-      if (done) Alert.alert(done);
+      if (done) toast.success(done);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "spaces" }));
+      toast.error(errorMessage(error, { namespace: "spaces" }));
     }
     void queryClient.invalidateQueries({ queryKey: spacesKeys.everyParticipants(spaceId) });
   };
@@ -172,13 +174,16 @@ export function PersonSheet({
   const staged = onStage(participant.role);
   const service = spaceClient();
 
-  const confirm = (title: string, body: string, label: string, action: () => void) =>
-    Alert.alert(title, body, [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: label, style: "destructive", onPress: action },
-    ]);
+  const askFirst = (title: string, body: string, label: string, action: () => void) =>
+    void confirm({
+      title: title,
+      description: body,
+      confirmLabel: label,
+      danger: true,
+      onConfirm: action,
+    });
   const remove = (ban: boolean) =>
-    confirm(
+    askFirst(
       t(ban ? "confirm.banTitle" : "confirm.removeTitle", { name }),
       t(ban ? "confirm.banBody" : "confirm.removeBody"),
       t(ban ? "person.ban" : "person.remove"),
@@ -243,7 +248,7 @@ export function PersonSheet({
           key: "transfer",
           label: t("person.transferHost"),
           onPress: () =>
-            confirm(
+            askFirst(
               t("confirm.transferTitle", { name }),
               t("confirm.transferBody"),
               t("person.transferHost"),

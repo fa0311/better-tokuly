@@ -4,10 +4,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, fromDate, geo, toDate } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { DayScreen } from "../day-screen";
 import { DeleteHistoryScreen } from "../delete-screen";
@@ -139,7 +139,6 @@ async function show(children: ReactNode) {
 }
 
 beforeEach(() => {
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
   jest.spyOn(Date, "now").mockReturnValue(NOW);
 });
 afterEach(() => {
@@ -282,7 +281,7 @@ describe("deleting history", () => {
     await fireEvent.press(screen.getByTestId("history-delete-confirm"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(router.back).not.toHaveBeenCalled();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
     expect(queryClient.getQueryData(["geo", "places", "mine"])).toEqual({ places: [] });
   });
 
@@ -314,7 +313,7 @@ describe("deleting history", () => {
     await waitFor(() => expect(written).toHaveLength(1));
     await close();
     written[0]?.answer();
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    await waitFor(() => expect(said).toHaveBeenCalled());
     expect(queryClient.getQueryData(["geo", "places", "mine"])).toBeUndefined();
     expect(router.back).not.toHaveBeenCalled();
   });

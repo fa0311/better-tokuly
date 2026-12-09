@@ -5,10 +5,11 @@ import { router } from "expo-router";
 import { Camera, Film } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Modal, Text, View } from "react-native";
+import { Modal, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
 import { useRecordingLimits } from "#/features/media/limits";
 import { pickFromLibrary } from "#/features/media/pick";
@@ -40,7 +41,7 @@ export function UploadScreen() {
 
   const take = (item: LocalMedia) => {
     if (item.duration && item.duration > limit)
-      return Alert.alert(tm("videoStudio.tooLong", { limit: durationLimit(i18n, limit) }));
+      return toast.error(tm("videoStudio.tooLong", { limit: durationLimit(i18n, limit) }));
     setPicked(item);
     // The file's name is a first title, unless the person already wrote one.
     setTitle((current) => current || titleFromFile(item.name));
@@ -49,10 +50,10 @@ export function UploadScreen() {
     try {
       const result = await pickFromLibrary({ kinds: ["videos"], limit: 1 });
       if (!result) return;
-      if ("denied" in result) return Alert.alert(tm("chat.photoDenied"));
+      if ("denied" in result) return toast.error(tm("chat.photoDenied"));
       if (result.media[0]) take(result.media[0]);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "video" }));
+      toast.error(errorMessage(error, { namespace: "video" }));
     }
   };
 
@@ -73,7 +74,7 @@ export function UploadScreen() {
       );
       router.replace("/studio");
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "video" }));
+      toast.error(errorMessage(error, { namespace: "video" }));
     } finally {
       setBusy(false);
     }

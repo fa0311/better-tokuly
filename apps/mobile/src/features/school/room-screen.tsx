@@ -24,12 +24,14 @@ import {
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -43,7 +45,7 @@ import { takeSession, useStudyTimer } from "./session";
 import { SubjectChoice } from "./subject-choice";
 import { TimerFace, useTicker } from "./timer-card";
 
-const fail = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
 /** A reaction floating over the timer for a few seconds. */
 interface Burst {
@@ -199,7 +201,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
     onSuccess: (response) => {
       if (!response) return;
       takeSession(response.session);
-      Alert.alert(
+      toast.success(
         t("rooms.leftToast", {
           time: studyTime(response.session?.studiedSeconds ?? 0, i18n.language),
         }),
@@ -212,7 +214,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
     mutationFn: () => asAccount(() => roomClient().closeStudyRoom({ roomId: room.id })),
     onSuccess: (response) => {
       if (!response) return;
-      Alert.alert(t("rooms.closedToast"));
+      toast(t("rooms.closedToast"));
       toList();
     },
     onError: fail,
@@ -265,16 +267,19 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
           category,
           text: "",
         });
-      Alert.alert(t("mobile:school.report.sent"));
+      toast.success(t("mobile:school.report.sent"));
     } catch (error) {
       fail(error);
     }
   };
   const confirmClose = () =>
-    Alert.alert(t("rooms.closeTitle"), t("rooms.closeBody"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: t("rooms.close"), style: "destructive", onPress: () => close.mutate() },
-    ]);
+    void confirm({
+      title: t("rooms.closeTitle"),
+      description: t("rooms.closeBody"),
+      confirmLabel: t("rooms.close"),
+      danger: true,
+      onConfirm: () => close.mutate(),
+    });
 
   const menu: SheetAction[] = isHost
     ? [

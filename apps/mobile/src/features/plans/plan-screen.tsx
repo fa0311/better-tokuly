@@ -24,8 +24,9 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf } from "#/components/identity";
 import { Page, Row, Section, Spinner } from "#/components/page";
@@ -90,11 +91,14 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
     onError: showPlanError,
   });
 
-  const confirm = (title: string, body: string, label: string, run: () => void) =>
-    Alert.alert(title, body, [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: label, style: "destructive", onPress: run },
-    ]);
+  const askFirst = (title: string, body: string, label: string, run: () => void) =>
+    void confirm({
+      title: title,
+      description: body,
+      confirmLabel: label,
+      danger: true,
+      onConfirm: run,
+    });
   const actions: SheetAction[] = [
     ...(isHostLike(plan) && !cancelled
       ? [
@@ -118,7 +122,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
             label: t("plans:plan.menu.leave"),
             destructive: true,
             onPress: () =>
-              confirm(
+              askFirst(
                 t("plans:plan.leaveTitle"),
                 t("plans:plan.leaveBody"),
                 t("plans:plan.leaveConfirm"),
@@ -133,7 +137,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
             label: t("plans:plan.menu.cancel"),
             destructive: true,
             onPress: () =>
-              confirm(
+              askFirst(
                 t("plans:plan.cancelTitle"),
                 t("plans:plan.cancelBody"),
                 t("plans:plan.cancelConfirm"),

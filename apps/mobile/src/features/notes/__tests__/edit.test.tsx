@@ -2,9 +2,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, fromDate, notes } from "@tokuly/api";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { EditNoteSheet, HistorySheet } from "../edit-sheet";
 
@@ -53,8 +53,6 @@ function show(children: ReactNode) {
     </SafeAreaProvider>,
   );
 }
-
-beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
 afterEach(() => {
   mockActive = true;
   jest.clearAllMocks();
@@ -87,7 +85,7 @@ describe("editing a note", () => {
     await fireEvent.press(screen.getByTestId("note-edit-save"));
     await waitFor(() => expect(sent).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
 

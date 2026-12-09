@@ -12,10 +12,11 @@ import { router } from "expo-router";
 import { BarChart3, ImagePlus, Sticker, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { StampPicker } from "#/features/stamps/picker";
@@ -85,11 +86,11 @@ export function ComposeThreadScreen({ handle, channel }: { handle: string; chann
       const { thread } = answer;
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
-      if (thread?.state === community.PostState.HIDDEN) Alert.alert(t("compose.held"));
+      if (thread?.state === community.PostState.HIDDEN) toast(t("compose.held"));
       router.back();
       if (thread) router.push(`/g/${c.handle}/t/${thread.shortId}`);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     } finally {
       setSending(false);
     }
@@ -150,9 +151,9 @@ export function ComposeThreadScreen({ handle, channel }: { handle: string; chann
           disabled={photos.full}
           onPress={async () => {
             try {
-              if ((await photos.pick()) === "denied") Alert.alert(tm("chat.photoDenied"));
+              if ((await photos.pick()) === "denied") toast.error(tm("chat.photoDenied"));
             } catch (error) {
-              Alert.alert(errorMessage(error, { namespace: NS }));
+              toast.error(errorMessage(error, { namespace: NS }));
             }
           }}
           className={`rounded-full p-2.5 ${photos.full ? "opacity-40" : ""}`}

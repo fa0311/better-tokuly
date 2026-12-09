@@ -1,8 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Alert } from "react-native";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { MutedUsersScreen } from "../muted-users-screen";
 
@@ -58,7 +58,6 @@ describe("muted users settings", () => {
 
   it("says nothing under the next account when it took over during the unmute", async () => {
     const calls = service(() => signIn("session-b"));
-    const alert = jest.spyOn(Alert, "alert").mockClear();
     await render(
       <QueryClientProvider client={testQueryClient()}>
         <MutedUsersScreen />
@@ -70,6 +69,6 @@ describe("muted users settings", () => {
 
     await waitFor(() => expect(calls).toHaveLength(1));
     await waitFor(() => expect(screen.getByTestId("unmute-aoi")).toBeEnabled());
-    expect(alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });

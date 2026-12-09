@@ -19,7 +19,6 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   FlatList,
   KeyboardAvoidingView,
@@ -32,6 +31,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { videoClient } from "#/features/video/data";
@@ -180,11 +180,11 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
     try {
       const answer = await client.setReminder({ streamId, enabled });
       setReminder(answer.enabled);
-      Alert.alert(t(answer.enabled ? "upcoming.reminderOn" : "upcoming.reminderOff"));
+      toast(t(answer.enabled ? "upcoming.reminderOn" : "upcoming.reminderOff"));
       refreshStream(queryClient, streamId);
     } catch (error) {
       setReminder(!enabled);
-      Alert.alert(errorMessage(error, { namespace: "live" }));
+      toast.error(errorMessage(error, { namespace: "live" }));
     } finally {
       setBusy(false);
     }

@@ -4,10 +4,11 @@ import { formatDay, planKeys, todayYmd } from "@tokuly/core/plans";
 import { ChevronRight, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
+import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
@@ -46,7 +47,7 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
       void queryClient.invalidateQueries({ queryKey: planKeys.calendars });
       onClose();
       if (kind === "couple")
-        Alert.alert(t("plans:anniv.invited", { name: nameOf({ user: friend }) }));
+        toast.success(t("plans:anniv.invited", { name: nameOf({ user: friend }) }));
     },
     onError: showPlanError,
   });

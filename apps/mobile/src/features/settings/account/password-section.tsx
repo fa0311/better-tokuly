@@ -3,10 +3,11 @@ import { identity } from "@tokuly/api";
 import { changePasswordRule, currentPasswordRule } from "@tokuly/core/session/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { Button } from "#/components/button";
 import { Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { refreshMe } from "../data";
 import { securityKeys } from "../security-screen";
@@ -44,7 +45,7 @@ export function PasswordSection({ me }: { me: identity.Me }) {
       setError(null);
       // The server signed every other device out.
       void query.invalidateQueries({ queryKey: securityKeys.sessions });
-      Alert.alert(hadPassword ? t("account.password.changed") : t("account.password.created"));
+      toast.success(hadPassword ? t("account.password.changed") : t("account.password.created"));
     },
     onError: (failure) => setError(refusal(failure, FIELD_OF_REASON)),
   });

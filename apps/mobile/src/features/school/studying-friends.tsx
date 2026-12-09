@@ -4,10 +4,11 @@ import { lastCheerStillCounts, studyTime } from "@tokuly/core/school";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
 import { ErrorNote, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { asAccount, NS, studyClient, useAccountNow, useStudyingFriends } from "./data";
@@ -95,8 +96,8 @@ function CheerButton({ userId, name }: { userId: string; name: string }) {
     onError: (error) => {
       if (lastCheerStillCounts(error)) {
         setSent(true);
-        Alert.alert(t("study.cheerTooSoon"));
-      } else Alert.alert(errorMessage(error, { namespace: NS }));
+        toast.error(t("study.cheerTooSoon"));
+      } else toast.error(errorMessage(error, { namespace: NS }));
     },
   });
   return (

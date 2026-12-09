@@ -7,6 +7,7 @@ import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PlanChecklistScreen } from "../checklist-screen";
 import { PlanCommentsScreen } from "../comments-screen";
@@ -250,13 +251,12 @@ describe("PlanChecklistScreen", () => {
 describe("PlanSplitScreen", () => {
   it("shows where the viewer stands, and records a transfer they received", async () => {
     const { sent } = server();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     await show(<PlanSplitScreen planId="p1" />);
     expect(await screen.findByTestId("my-balance")).toHaveTextContent("あと1,500円 もらえるよ");
     expect(screen.getByText("お弁当")).toBeOnTheScreen();
 
     await act(() => fireEvent.press(screen.getByTestId("transfer-received-yui")));
-    await confirmAlert(alert);
+    await answerNextConfirm(true);
     expect(sent).toEqual([
       {
         method: "settleTransfer",

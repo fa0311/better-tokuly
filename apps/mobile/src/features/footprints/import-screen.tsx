@@ -14,10 +14,12 @@ import * as DocumentPicker from "expo-document-picker";
 import { FileUp } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { Page, Section } from "#/components/page";
+import { toast } from "#/components/toast";
 import { useAccountTimeZone } from "#/features/history/data";
 import { asAccount, placeClient, useSuggestions } from "#/features/places/data";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -99,10 +101,10 @@ function NewImport({ running }: { running: boolean }) {
     },
     onSuccess: (answer) => {
       if (!answer) return;
-      Alert.alert(t("import.started"));
+      toast(t("import.started"));
       void queryClient.invalidateQueries({ queryKey: importKeys.all });
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
     onSettled: () => setProgress(null),
   });
   // Any file: the server tells the format from its content, and phones call GPX files many names.
@@ -174,7 +176,7 @@ function ImportCard({ item }: { item: geo.Import }) {
     for (const queryKey of [importKeys.all, footprintKeys.all, placeKeys.all])
       void queryClient.invalidateQueries({ queryKey });
   };
-  const fail = (error: Error) => Alert.alert(errorMessage(error, { namespace: NS }));
+  const fail = (error: Error) => toast.error(errorMessage(error, { namespace: NS }));
 
   const share = useMutation({
     mutationFn: (on: boolean) =>
@@ -190,22 +192,30 @@ function ImportCard({ item }: { item: geo.Import }) {
   const undo = useMutation({
     mutationFn: () => asAccount(() => importClient().undoImport({ importId: item.id })),
     onSuccess: (answer) => {
-      if (answer) Alert.alert(t("import.undone"));
+      if (answer) toast.success(t("import.undone"));
       refresh(answer);
     },
     onError: fail,
   });
   // Stopping drops what was read so far, as the web asks first (#1066): a tap alone does not.
   const confirmCancel = () =>
-    Alert.alert(t("import.cancelTitle"), t("import.cancelBody"), [
-      { text: t("import.cancelUpload"), style: "cancel" },
-      { text: t("import.cancel"), style: "destructive", onPress: () => cancel.mutate() },
-    ]);
+    void confirm({
+      title: t("import.cancelTitle"),
+      description: t("import.cancelBody"),
+      confirmLabel: t("import.cancel"),
+      cancelLabel: t("import.cancelUpload"),
+      danger: true,
+      onConfirm: () => cancel.mutate(),
+    });
   const confirmUndo = () =>
-    Alert.alert(t("import.undoTitle"), t("import.undoBody"), [
-      { text: t("import.cancelUpload"), style: "cancel" },
-      { text: t("import.undoConfirm"), style: "destructive", onPress: () => undo.mutate() },
-    ]);
+    void confirm({
+      title: t("import.undoTitle"),
+      description: t("import.undoBody"),
+      confirmLabel: t("import.undoConfirm"),
+      cancelLabel: t("import.cancelUpload"),
+      danger: true,
+      onConfirm: () => undo.mutate(),
+    });
 
   return (
     <View
@@ -311,7 +321,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
   const refresh = (answer: unknown) => {
     if (answer) void queryClient.invalidateQueries({ queryKey: placeKeys.all });
   };
-  const fail = (error: Error) => Alert.alert(errorMessage(error, { namespace: NS }));
+  const fail = (error: Error) => toast.error(errorMessage(error, { namespace: NS }));
 
   const accept = useMutation({
     mutationFn: (suggestion: geo.PlaceSuggestion) =>
@@ -325,7 +335,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
         }),
       ),
     onSuccess: (answer) => {
-      if (answer) Alert.alert(t("import.accepted", { name: answer.place?.name ?? "" }));
+      if (answer) toast.success(t("import.accepted", { name: answer.place?.name ?? "" }));
       refresh(answer);
     },
     onError: fail,

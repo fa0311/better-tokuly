@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { common, create, geo } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -96,7 +95,6 @@ async function show(children: ReactNode) {
 
 beforeEach(() => {
   mockParams = {};
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
   jest.mocked(positionSoon).mockResolvedValue({
     ...here,
     accuracyMeters: 10,

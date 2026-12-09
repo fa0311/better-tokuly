@@ -37,10 +37,16 @@ src/features/<area>/ one folder per product area: screens, components, hooks, st
 src/seams/           where features plug into the app (below)
 src/platform/        the device: secure storage, install ID, location and the background task, file transfers
 src/lib/             the API client, realtime, the query client, i18n, theme, config
-src/components/      small native primitives (Button, TextField, Page), identity/ for people
+src/components/      the web's primitives under the same names (below), identity/ for people
 modules/             local Expo modules, native code of our own (each has a README)
 maestro/             end-to-end flows (Maestro), their scripts and fixtures
 ```
+
+The primitives of `src/components` mirror the web's `components/ui` under the same names and
+behaviour ([`docs/develop/ui.md`](../../docs/develop/ui.md#the-two-apps)): `Button`, `IconButton`,
+`TextField`, `Page`, `Section`, `Row`, `EmptyState`, `Spinner`, `ErrorNote`, `Tabs`, `Sheet`,
+`ActionSheet`, `PickerSheet`, `ConfirmDialog` and `confirm()`, `toast`. A feature that needs
+something they cannot do extends them; it never writes its own.
 
 Logic comes from `packages/` ([`packages/README.md`](../../packages/README.md)): `@tokuly/core`,
 `@tokuly/i18n` (the phone's own screens are its `mobile` namespace), `@tokuly/api`,

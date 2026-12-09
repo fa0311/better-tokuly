@@ -3,11 +3,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { common, create, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 // The app sets its strings up at start; these screens alone load nothing that does.
 import "#/lib/i18n";
+
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ListScreen } from "../lists/list-screen";
 import { ListsScreen } from "../lists/lists-screen";
@@ -94,8 +95,6 @@ function show(children: ReactNode) {
     </SafeAreaProvider>,
   );
 }
-
-beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
 afterEach(() => {
   mockActive = true;
   jest.clearAllMocks();
@@ -137,7 +136,7 @@ describe("note lists", () => {
     await waitFor(() => expect(written).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(router.push).not.toHaveBeenCalled();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("takes someone off an own list and finds them gone", async () => {

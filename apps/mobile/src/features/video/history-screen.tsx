@@ -1,8 +1,9 @@
 import { FlashList } from "@shopify/flash-list";
 import { video } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
-import { Alert, Switch, Text, View } from "react-native";
+import { Switch, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { EmptyState, Spinner } from "#/components/page";
 import { useForget, useHistory, useHistorySettings } from "./data";
 import { VideoCard } from "./video-card";
@@ -22,10 +23,13 @@ export function HistoryScreen() {
   const paused = history.data?.pages[0]?.paused ?? false;
   const items = history.data?.pages.flatMap((page) => page.items) ?? [];
   const clear = () =>
-    Alert.alert(t("history.confirmClear"), t("history.confirmClearBody"), [
-      { text: t("actions.cancel"), style: "cancel" },
-      { text: t("history.clear"), style: "destructive", onPress: () => void settings.clear() },
-    ]);
+    void confirm({
+      title: t("history.confirmClear"),
+      description: t("history.confirmClearBody"),
+      confirmLabel: t("history.clear"),
+      danger: true,
+      onConfirm: () => void settings.clear(),
+    });
   return (
     <View className="flex-1 bg-bg" testID="video-history">
       <FlashList

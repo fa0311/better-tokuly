@@ -4,9 +4,11 @@ import { router } from "expo-router";
 import { Heart, MessageCircle, MoreHorizontal, Repeat2, SmilePlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Share, Text, View } from "react-native";
+import { Pressable, Share, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { confirm } from "#/components/confirm";
 import { nameOf } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { useEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
@@ -86,7 +88,7 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
         accessibilityLabel={t("actions.renote")}
         accessibilityState={{ selected: renoted, disabled: renoteActions.length === 0 }}
         onPress={() =>
-          renoteActions.length > 0 ? setSheet("renote") : Alert.alert(t("actions.renotePublicOnly"))
+          renoteActions.length > 0 ? setSheet("renote") : toast(t("actions.renotePublicOnly"))
         }
         className="h-9 flex-row items-center gap-1 rounded-full px-2"
         style={{ opacity: renoteActions.length > 0 ? 1 : 0.4 }}
@@ -263,14 +265,14 @@ function MoreSheet({
       label: t("menu.delete"),
       destructive: true,
       onPress: () =>
-        Alert.alert(t("delete.title"), t("delete.body"), [
-          { text: t("visibility.cancel"), style: "cancel" },
-          {
-            text: t("delete.confirm"),
-            style: "destructive",
-            onPress: () => void remove(note),
-          },
-        ]),
+        void confirm({
+          title: t("delete.title"),
+          description: t("delete.body"),
+          confirmLabel: t("delete.confirm"),
+          cancelLabel: t("visibility.cancel"),
+          danger: true,
+          onConfirm: () => void remove(note),
+        }),
     });
   } else {
     actions.push({

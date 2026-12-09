@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, identity, quest } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -108,7 +107,6 @@ async function show(children: ReactNode) {
 }
 
 describe("badges", () => {
-  beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
   afterEach(() => jest.clearAllMocks());
 
   it("lists the collection by family, tiers side by side, secrets as secrets", async () => {

@@ -3,12 +3,12 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, live } from "@tokuly/api";
 import { publishOverWhip } from "@tokuly/webrtc/session";
 import { router, useFocusEffect } from "expo-router";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
 import { api } from "#/lib/api";
+import { answerConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import lifecycle from "../../lifecycle";
 import { closeBroadcast, useBroadcast } from "../broadcast";
@@ -146,14 +146,12 @@ async function show(element: React.ReactElement) {
 
 /** Presses the destructive button of the confirmation the screen just asked. */
 function confirmed() {
-  const [, , buttons] = jest.mocked(Alert.alert).mock.calls.at(-1) ?? [];
-  buttons?.find((button) => button.style === "destructive")?.onPress?.();
+  answerConfirm(true);
 }
 
 beforeEach(async () => {
   await closeBroadcast();
   jest.clearAllMocks();
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 
 describe("the control room", () => {

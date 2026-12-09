@@ -5,11 +5,12 @@ import { router } from "expo-router";
 import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { conversationClient } from "#/features/chat/data";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useNow } from "#/features/map/clock";
@@ -266,7 +267,7 @@ function AnsweredSheet({ status, onClose }: { status: plans.FreeStatus | null; o
       onClose();
       if (conversation) router.push(`/chat/${conversation.id}`);
     } catch (error) {
-      Alert.alert(errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setOpening(false);
     }

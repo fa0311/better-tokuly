@@ -13,11 +13,12 @@ import { router } from "expo-router";
 import { Check, Plus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -190,9 +191,9 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
     onSuccess: (updated, following) => {
       if (!updated) return;
       storeChannel(queryClient, updated);
-      Alert.alert(t(following ? "followed" : "unfollowed"));
+      toast(t(following ? "followed" : "unfollowed"));
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "notes" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
   if (channel.isPending) return <Spinner />;
   const data = channel.data;
@@ -302,7 +303,7 @@ export function NewChannelScreen() {
       storeChannel(queryClient, channel);
       router.replace(`/notes/channels/${channel.id}`);
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "notes" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
   const swatch = (value: string, label: string) => {
     const on = value === color;

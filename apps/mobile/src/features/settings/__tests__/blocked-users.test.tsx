@@ -1,8 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Alert } from "react-native";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { BlockedUsersScreen } from "../blocked-users-screen";
 
@@ -36,7 +36,6 @@ function service(onUnblock = () => {}) {
 describe("blocked users settings", () => {
   it("lists blocked users and unblocks one after asking", async () => {
     const calls = service();
-    const alert = jest.spyOn(Alert, "alert").mockClear();
     await render(
       <QueryClientProvider client={testQueryClient()}>
         <BlockedUsersScreen />
@@ -46,8 +45,7 @@ describe("blocked users settings", () => {
     expect(await screen.findByText("AOI")).toBeOnTheScreen();
     expect(screen.getByText("REN")).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId("unblock-aoi"));
-    const buttons = alert.mock.calls[0]?.[2] ?? [];
-    buttons.find((button) => button.text === "ブロックを解除")?.onPress?.();
+    await answerNextConfirm(true);
 
     await waitFor(() =>
       expect(calls).toEqual([{ method: "unblockUser", request: { userId: "aoi" } }]),
@@ -59,7 +57,6 @@ describe("blocked users settings", () => {
   it("leaves the list alone when another account took over during the unblock", async () => {
     // The answer arrives under the next account: its list is not this one's.
     const calls = service(() => signIn("session-b"));
-    const alert = jest.spyOn(Alert, "alert").mockClear();
     await render(
       <QueryClientProvider client={testQueryClient()}>
         <BlockedUsersScreen />
@@ -68,11 +65,10 @@ describe("blocked users settings", () => {
 
     expect(await screen.findByText("AOI")).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId("unblock-aoi"));
-    const buttons = alert.mock.calls[0]?.[2] ?? [];
-    buttons.find((button) => button.text === "ブロックを解除")?.onPress?.();
+    await answerNextConfirm(true);
 
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(screen.getByText("AOI")).toBeOnTheScreen();
-    expect(alert).toHaveBeenCalledTimes(1);
+    expect(said).not.toHaveBeenCalled();
   });
 });

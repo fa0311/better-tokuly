@@ -3,7 +3,6 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { Code, ConnectError, common, create, notes, stamp } from "@tokuly/api";
 import { shouldRetry } from "@tokuly/core/query";
 import { router } from "expo-router";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -109,7 +108,6 @@ async function open(element: React.ReactElement) {
 beforeEach(() => {
   mockLeaveGuard = undefined;
   jest.mocked(router.back).mockClear();
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 
 describe("ComposeScreen", () => {
@@ -180,8 +178,7 @@ describe("ComposeScreen", () => {
     await fireEvent.changeText(await screen.findByTestId("note-text"), "あとで書く");
     expect(mockLeaveGuard).toBeDefined();
     await act(async () => mockLeaveGuard?.({ data: { action: { type: "GO_BACK" } } }));
-    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] ?? [];
-    await act(async () => buttons.find((button) => button.text === "下書き")?.onPress?.());
+    await fireEvent.press(await screen.findByTestId("sheet-draft"));
     await waitFor(() =>
       expect(alice.calls).toContainEqual({
         method: "saveDraft",

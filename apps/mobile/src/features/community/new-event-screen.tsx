@@ -10,11 +10,12 @@ import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, eventClient, NS, useCommunity } from "./data";
@@ -51,7 +52,7 @@ export function NewEventScreen({ handle }: { handle: string }) {
       void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
       router.replace(`/g/${c.handle}/e/${event.id}`);
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   if (!c) return <Spinner />;
   const half = (children: React.ReactNode) => <View className="flex-1">{children}</View>;

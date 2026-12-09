@@ -14,10 +14,11 @@ import {
 } from "@tokuly/core/school";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useSubjects } from "./data";
@@ -63,7 +64,7 @@ function ChangeForm({
   const [draft, setDraft] = useState(() => newChangeDraft(day, period));
   const update = (patch: Partial<ChangeDraft>) => setDraft({ ...draft, ...patch });
   const changes = day.classes.filter((item) => item.period === period && item.changeId);
-  const failed = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+  const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
   const done = (answer: unknown) => {
     if (!answer) return;
     refreshSchool(queryClient, "timetable");

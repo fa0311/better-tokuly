@@ -1,7 +1,7 @@
 import type { DescService } from "@bufbuild/protobuf";
 import type { Client } from "@connectrpc/connect";
 import { engagement, plans } from "@tokuly/api";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { AccountChanged } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -48,5 +48,5 @@ async function asAccountInUse<S extends DescService, R>(
 /** The server's refusal in the app's words; nothing for work an account switch has overtaken. */
 export function showPlanError(error: unknown): void {
   if (error instanceof AccountChanged) return;
-  Alert.alert(errorMessage(error, { namespace: "plans" }));
+  toast.error(errorMessage(error, { namespace: "plans" }));
 }

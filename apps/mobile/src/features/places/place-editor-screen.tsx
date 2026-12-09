@@ -36,12 +36,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ImagePlus, LocateFixed, Minus, Plus } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Image, Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
 import { fromPicker } from "#/features/media/pick";
 import { errorMessage } from "#/lib/errors";
@@ -138,10 +139,10 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
     onSuccess: async (place) => {
       if (!place) return;
       await queryClient.invalidateQueries({ queryKey: placeKeys.all });
-      Alert.alert(placeId ? t("editor.updated") : t("editor.created"));
+      toast.success(placeId ? t("editor.updated") : t("editor.created"));
       router.replace(`/places/${place.id}`);
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 
   const pickPhoto = async () => {
@@ -170,7 +171,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
       );
       set({ photoAssetId: asset.id, photoUrl: image.uri });
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     } finally {
       setUploading(false);
     }
@@ -397,7 +398,7 @@ function EditorMap({ form, onMove }: { form: PlaceForm; onMove(center: LatLng): 
     const position = await devicePosition();
     setLocating(false);
     if (!position) {
-      Alert.alert(t("editor.noPosition"));
+      toast.error(t("editor.noPosition"));
       return;
     }
     onMove(spotOf(position)!);

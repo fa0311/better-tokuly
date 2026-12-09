@@ -15,10 +15,12 @@ import {
 } from "lucide-react-native";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, Platform, Pressable, Text, View } from "react-native";
+import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { UserName } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Row, Section, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit } from "#/features/history/parts";
@@ -72,7 +74,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
       );
       void queryClient.invalidateQueries({ queryKey: placeKeys.saved });
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   // A deletion is sent once: the row and its question can be tapped again while it is on its way.
   const deleting = useRef(false);
@@ -87,7 +89,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
     },
     onError: (error) => {
       deleting.current = false;
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     },
   });
   const sendDelete = () => {
@@ -100,10 +102,13 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   };
   const confirmDelete = () => {
     if (deleting.current) return;
-    Alert.alert(t("place.deleteTitle", { name: place?.name ?? "" }), t("place.deleteBody"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: t("place.delete"), style: "destructive", onPress: sendDelete },
-    ]);
+    void confirm({
+      title: t("place.deleteTitle", { name: place?.name ?? "" }),
+      description: t("place.deleteBody"),
+      confirmLabel: t("place.delete"),
+      danger: true,
+      onConfirm: sendDelete,
+    });
   };
 
   if (query.isPending) return <Spinner />;

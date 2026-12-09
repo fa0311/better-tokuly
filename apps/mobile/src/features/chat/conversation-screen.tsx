@@ -6,12 +6,14 @@ import { router } from "expo-router";
 import { ChevronLeft, Phone, Sparkles } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, AppState, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
+import { AppState, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -31,7 +33,7 @@ import {
 import { useLive, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
 import { useMessageWindow } from "./message-window";
-import { discard, retry, useOutgoing } from "./outbox";
+import { discard, type Outgoing, retry, useOutgoing } from "./outbox";
 import { dayLabel, titleOf } from "./text";
 
 /** "Has the conversation open" is repeated this often while it is on screen. */
@@ -83,13 +85,12 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
     .map((id) => nameOf({ user: conversation.members.find((member) => member.id === id) }))
     .join(t("people.separator"));
   const onWeb = (title: string, body: string) =>
-    Alert.alert(title, body, [
-      { text: t("actions.cancel"), style: "cancel" },
-      {
-        text: tm("chat.openWeb"),
-        onPress: () => router.push(webScreenHref(`/chat/${conversation.id}`) as never),
-      },
-    ]);
+    void confirm({
+      title: title,
+      description: body,
+      confirmLabel: tm("chat.openWeb"),
+      onConfirm: () => router.push(webScreenHref(`/chat/${conversation.id}`) as never),
+    });
   const peer = peerOf(conversation, myId);
   return (
     <View className="flex-row items-center gap-2 border-b border-line bg-bg px-2 py-2">
@@ -212,6 +213,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [replyTo, setReplyTo] = useState<chat.Message | null>(null);
   const [editing, setEditing] = useState<chat.Message | null>(null);
   const [menuFor, setMenuFor] = useState<chat.Message | null>(null);
+  const [failed, setFailed] = useState<Outgoing | null>(null);
 
   const id = conversation.id;
   const viewer = conversation.viewer;
@@ -264,7 +266,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
 
   const run = (work: Promise<unknown>) =>
     work.catch((error) =>
-      Alert.alert(
+      toast.error(
         errorReason(error) === "MESSAGE_NOT_FOUND"
           ? t("message.notAvailable")
           : errorMessage(error, { namespace: "chat" }),
@@ -293,18 +295,16 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         label: t("message.delete"),
         destructive: true,
         onPress: () =>
-          Alert.alert(
-            t("message.deleteTitle"),
-            message.sender?.id === me.id ? t("message.deleteLead") : t("message.deleteOthersLead"),
-            [
-              { text: t("actions.cancel"), style: "cancel" },
-              {
-                text: t("message.delete"),
-                style: "destructive",
-                onPress: () => void run(deleteMessage(queryClient, message)),
-              },
-            ],
-          ),
+          void confirm({
+            title: t("message.deleteTitle"),
+            description:
+              message.sender?.id === me.id
+                ? t("message.deleteLead")
+                : t("message.deleteOthersLead"),
+            confirmLabel: t("message.delete"),
+            danger: true,
+            onConfirm: () => void run(deleteMessage(queryClient, message)),
+          }),
       });
   }
 
@@ -340,10 +340,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
             onRetry={() => {
               if (!item_) return;
-              Alert.alert(item_.error ?? t("message.failed"), undefined, [
-                { text: t("message.discard"), style: "destructive", onPress: () => discard(item_) },
-                { text: t("message.retry"), onPress: () => retry(queryClient, item_) },
-              ]);
+              setFailed(item_);
             }}
           />
         );
@@ -443,6 +440,24 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           </Text>
         )}
       </KeyboardAvoidingView>
+      <ActionSheet
+        visible={failed !== null}
+        title={failed?.error ?? t("message.failed")}
+        actions={[
+          {
+            key: "retry",
+            label: t("message.retry"),
+            onPress: () => failed && retry(queryClient, failed),
+          },
+          {
+            key: "discard",
+            label: t("message.discard"),
+            destructive: true,
+            onPress: () => failed && discard(failed),
+          },
+        ]}
+        onClose={() => setFailed(null)}
+      />
       <ActionSheet visible={menuFor !== null} actions={actions} onClose={() => setMenuFor(null)}>
         {abilities?.react && menuFor && (
           <View className="flex-row justify-around px-2 pb-2">

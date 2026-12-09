@@ -4,10 +4,11 @@ import { DECK_MAX, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { NS, saveDeck, useDeck, useEmojiDetail } from "./data";
 import { EmojiImage } from "./emoji-image";
@@ -104,14 +105,13 @@ function PinButton({ code }: { code: string }) {
   const codes = deck.data.items.map((item) => item.emoji);
   const pinned = codes.includes(code);
   const change = async () => {
-    if (!pinned && codes.length >= DECK_MAX) return Alert.alert(t("errors:DECK_TOO_LONG"));
+    if (!pinned && codes.length >= DECK_MAX) return toast.error(t("errors:DECK_TOO_LONG"));
     setBusy(true);
     try {
       const next = pinned ? codes.filter((item) => item !== code) : [code, ...codes];
-      if (await saveDeck(queryClient, next))
-        Alert.alert(pinned ? t("deck.unpinned") : t("deck.pinned"));
+      if (await saveDeck(queryClient, next)) toast(pinned ? t("deck.unpinned") : t("deck.pinned"));
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     } finally {
       setBusy(false);
     }

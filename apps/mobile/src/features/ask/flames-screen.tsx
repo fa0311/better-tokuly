@@ -7,12 +7,14 @@ import { router } from "expo-router";
 import { Lightbulb, MoreHorizontal } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -177,23 +179,22 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
   const [buying, setBuying] = useState(false);
   const [checking, setChecking] = useState(false);
   const block = () =>
-    Alert.alert(t("inbox.confirmBlock.title"), t("inbox.confirmBlock.body"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      {
-        text: t("inbox.confirmBlock.confirm"),
-        style: "destructive",
-        onPress: () =>
-          void asAccount(() =>
-            boxClient().blockSender({ target: { case: "flameId", value: flame.id } }),
-          )
-            .then((answer) => {
-              if (!answer) return;
-              void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
-              Alert.alert(t("inbox.toast.blocked"));
-            })
-            .catch(showAskError),
-      },
-    ]);
+    void confirm({
+      title: t("inbox.confirmBlock.title"),
+      description: t("inbox.confirmBlock.body"),
+      confirmLabel: t("inbox.confirmBlock.confirm"),
+      danger: true,
+      onConfirm: () =>
+        void asAccount(() =>
+          boxClient().blockSender({ target: { case: "flameId", value: flame.id } }),
+        )
+          .then((answer) => {
+            if (!answer) return;
+            void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
+            toast.success(t("inbox.toast.blocked"));
+          })
+          .catch(showAskError),
+    });
   // The price confirmed is the one the server has now, not the one this list was loaded with.
   const openPurchase = async () => {
     setChecking(true);
@@ -300,7 +301,7 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
       if (answer.flame) rememberFlame(queryClient, answer.flame);
       void balance.refetch();
       // What was actually charged: nothing when this purchase had gone through already.
-      Alert.alert(
+      toast.success(
         answer.coinsSpent > 0n
           ? t("flames.purchase.boughtFor", { count: Number(answer.coinsSpent) })
           : t("flames.purchase.bought"),

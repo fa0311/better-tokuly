@@ -4,9 +4,10 @@ import { router } from "expo-router";
 import { Globe, Lock, MoreHorizontal, UserPlus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName, UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
@@ -142,12 +143,15 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
   const drop = useDropList(list, (what) => {
     if (what === "delete") router.replace("/notes/lists");
   });
-  const confirm = (what: "delete" | "leave") => {
+  const askFirst = (what: "delete" | "leave") => {
     const key = what === "delete" ? "list.deleteConfirm" : "list.leaveConfirm";
-    Alert.alert(t(`${key}.title`, { name: list.name }), t(`${key}.body`), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: t(`${key}.confirm`), style: "destructive", onPress: () => drop.mutate(what) },
-    ]);
+    void confirm({
+      title: t(`${key}.title`, { name: list.name }),
+      description: t(`${key}.body`),
+      confirmLabel: t(`${key}.confirm`),
+      danger: true,
+      onConfirm: () => drop.mutate(what),
+    });
   };
   const actions: SheetAction[] = own
     ? [
@@ -156,7 +160,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
           key: "delete",
           label: t("list.delete"),
           destructive: true,
-          onPress: () => confirm("delete"),
+          onPress: () => askFirst("delete"),
         },
       ]
     : list.isMember
@@ -165,7 +169,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
             key: "leave",
             label: t("list.leave"),
             destructive: true,
-            onPress: () => confirm("leave"),
+            onPress: () => askFirst("leave"),
           },
         ]
       : [];

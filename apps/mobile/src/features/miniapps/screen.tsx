@@ -23,19 +23,12 @@ import { router } from "expo-router";
 import { ChevronLeft, MoreHorizontal } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ActivityIndicator,
-  Alert,
-  BackHandler,
-  Platform,
-  Pressable,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, BackHandler, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { toast } from "#/components/toast";
 import { titleOf } from "#/features/chat/text";
 import { useMe } from "#/features/session/store";
 import { webScreenOpened } from "#/features/web/open-screens";
@@ -265,7 +258,7 @@ function Host({
       const persons = people.map(personOf);
       send(answer(id, single ? persons[0] : persons));
     } catch (error) {
-      Alert.alert(errorMessage(error));
+      toast.error(errorMessage(error));
       send(refuse(id, "UNAVAILABLE", "the people could not be handed over"));
     }
   };
@@ -355,7 +348,7 @@ function Host({
       settle();
       run(id, call);
     } catch (error) {
-      Alert.alert(errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -382,7 +375,7 @@ function Host({
       send(answer(id, { shared: true }));
       settle();
     } catch (error) {
-      Alert.alert(errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -390,9 +383,9 @@ function Host({
     try {
       await miniAppClient().revokeMiniAppGrant({ appId: miniApp.appId });
       await queryClient.invalidateQueries({ queryKey: miniAppKeys.app(miniApp.appId) });
-      Alert.alert(t("miniApps.menu.revoked"));
+      toast(t("miniApps.menu.revoked"));
     } catch (error) {
-      Alert.alert(errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 
@@ -404,9 +397,9 @@ function Host({
         category,
         text: "",
       });
-      Alert.alert(t("miniApps.report.sent"));
+      toast.success(t("miniApps.report.sent"));
     } catch (error) {
-      Alert.alert(errorMessage(error));
+      toast.error(errorMessage(error));
     }
   };
 

@@ -3,11 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { community, create } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CommunityScreen } from "../community-screen";
 import { ComposeThreadScreen } from "../compose-screen";
@@ -82,7 +82,6 @@ async function show(children: ReactNode) {
 }
 
 describe("a community request answered after an account switch", () => {
-  beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
   afterEach(() => jest.clearAllMocks());
 
   it("does not welcome the next account into the community", async () => {
@@ -90,7 +89,7 @@ describe("a community request answered after an account switch", () => {
     await show(<CommunityScreen handle="neko" />);
     await fireEvent.press(await screen.findByTestId("community-join"));
     await waitFor(() => expect(sent).toEqual(["join"]));
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("does not open the new thread under the next account", async () => {

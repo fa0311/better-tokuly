@@ -1,7 +1,8 @@
 import { common, engagement } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { confirm } from "#/components/confirm";
+import { toast } from "#/components/toast";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 
@@ -27,20 +28,20 @@ export function MomentReportSheet({
   const { t: tMoments } = useTranslation("moments");
   const { t: tMobile } = useTranslation("mobile");
 
-  const confirm = (
+  const askFirst = (
     id: string,
     key: (typeof REPORT_CATEGORIES)[number][0],
     category: engagement.ReportCategory,
   ) => {
     const reason = tMobile(`ask.report.categories.${key}`);
-    Alert.alert(tMoments("report.confirmTitle"), tMoments("report.confirmBody", { reason }), [
-      { text: tMoments("report.cancel"), style: "cancel" },
-      {
-        text: tMoments("report.confirmSend"),
-        style: "destructive",
-        onPress: () => void send(id, category),
-      },
-    ]);
+    void confirm({
+      title: tMoments("report.confirmTitle"),
+      description: tMoments("report.confirmBody", { reason }),
+      confirmLabel: tMoments("report.confirmSend"),
+      cancelLabel: tMoments("report.cancel"),
+      danger: true,
+      onConfirm: () => void send(id, category),
+    });
   };
 
   const send = async (id: string, category: engagement.ReportCategory) => {
@@ -53,10 +54,10 @@ export function MomentReportSheet({
         text: "",
       });
       ensureActive(account);
-      Alert.alert(tMoments("report.sent"));
+      toast.success(tMoments("report.sent"));
     } catch (error) {
       if (!(error instanceof AccountChanged))
-        Alert.alert(tMoments("report.failed"), errorMessage(error));
+        toast.error(tMoments("report.failed"), { description: errorMessage(error) });
     }
   };
 
@@ -68,7 +69,7 @@ export function MomentReportSheet({
       actions={REPORT_CATEGORIES.map(([key, category]) => ({
         key: `report-${key}`,
         label: tMobile(`ask.report.categories.${key}`),
-        onPress: () => momentId && confirm(momentId, key, category),
+        onPress: () => momentId && askFirst(momentId, key, category),
       }))}
     />
   );

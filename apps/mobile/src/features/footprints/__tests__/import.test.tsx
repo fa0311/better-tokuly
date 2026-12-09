@@ -3,11 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, geo, media } from "@tokuly/api";
 import * as DocumentPicker from "expo-document-picker";
 import type { ReactNode } from "react";
-import { Alert, type AlertButton } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { uploadAndProcess } from "#/lib/upload";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ImportScreen } from "../import-screen";
 
@@ -87,9 +87,7 @@ function show(children: ReactNode) {
   );
 }
 
-beforeEach(() => {
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
-});
+beforeEach(() => {});
 afterEach(() => {
   jest.clearAllMocks();
   jest.restoreAllMocks();
@@ -136,8 +134,7 @@ describe("the import screen", () => {
     // Undone only once confirmed.
     fireEvent.press(screen.getByTestId("import-undo"));
     expect(written.some((entry) => entry.name === "undo")).toBe(false);
-    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] as AlertButton[];
-    buttons.find((button) => button.style === "destructive")?.onPress?.();
+    await answerNextConfirm(true);
     await waitFor(() =>
       expect(written.at(-1)).toEqual({ name: "undo", request: { importId: "i1" } }),
     );
@@ -153,8 +150,7 @@ describe("the import screen", () => {
     // Stopped only once confirmed: what was read so far goes with it.
     fireEvent.press(screen.getByTestId("import-cancel"));
     expect(written.some((entry) => entry.name === "cancel")).toBe(false);
-    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] as AlertButton[];
-    buttons.find((button) => button.style === "destructive")?.onPress?.();
+    await answerNextConfirm(true);
     await waitFor(() =>
       expect(written.at(-1)).toEqual({ name: "cancel", request: { importId: "i2" } }),
     );

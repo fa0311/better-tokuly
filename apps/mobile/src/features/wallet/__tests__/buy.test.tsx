@@ -3,10 +3,10 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { create, wallet } from "@tokuly/api";
 import * as WebBrowser from "expo-web-browser";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { BuyScreen } from "../buy-screen";
 import links from "../links";
@@ -140,7 +140,6 @@ async function show(children: ReactNode) {
 }
 
 describe("the coin shop", () => {
-  beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
   afterEach(() => jest.clearAllMocks());
 
   it("lays out the packages with their bonus, badge and price, and the month's limit", async () => {
@@ -210,12 +209,11 @@ describe("the coin shop", () => {
     api.answerStart();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByText("コインが届いたよ！")).toBeNull();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });
 
 describe("one purchase", () => {
-  beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
   afterEach(() => jest.clearAllMocks());
 
   it("asks the provider once as it opens, with the proof it came back with, and shows the receipt", async () => {
@@ -233,9 +231,7 @@ describe("one purchase", () => {
     await show(<PurchaseScreen purchaseId="buy1" />);
     await waitFor(() => expect(api.confirmed).toHaveLength(1));
     await fireEvent.press(await screen.findByTestId("wallet-purchase-check"));
-    await waitFor(() =>
-      expect(Alert.alert).toHaveBeenCalledWith("まだお支払いが確認できていません"),
-    );
+    await waitFor(() => expect(said).toHaveBeenCalledWith("まだお支払いが確認できていません"));
     await fireEvent.press(screen.getByTestId("wallet-purchase-cancel"));
     await waitFor(() => expect(api.cancelled).toEqual(["buy1"]));
     expect(await screen.findByText("この購入はキャンセルされました")).toBeTruthy();

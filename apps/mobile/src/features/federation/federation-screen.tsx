@@ -11,11 +11,13 @@ import { router } from "expo-router";
 import { KeyRound, Share2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Share, Text, View } from "react-native";
+import { Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { webScreenHref } from "#/features/web/handoff";
 import { api } from "#/lib/api";
@@ -50,18 +52,21 @@ export function FederationScreen() {
       const response = await service(account.api).updateFederationSettings({ enabled });
       if (!isActive(account)) return;
       query.setQueryData(federationKeys.settings, response);
-      Alert.alert(enabled ? t("toast.on") : t("toast.off"));
+      toast(enabled ? t("toast.on") : t("toast.off"));
     } catch (error) {
-      if (isActive(account)) Alert.alert(errorMessage(error, { namespace: "federation" }));
+      if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
     } finally {
       if (isActive(account)) setSaving(false);
     }
   };
   const turnOff = () =>
-    Alert.alert(t("off.title"), t("off.body"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: t("off.confirm"), style: "destructive", onPress: () => void save(false) },
-    ]);
+    void confirm({
+      title: t("off.title"),
+      description: t("off.body"),
+      confirmLabel: t("off.confirm"),
+      danger: true,
+      onConfirm: () => void save(false),
+    });
 
   return (
     <Page testID="federation-screen">
@@ -127,7 +132,7 @@ function Following() {
     const typed = text.trim();
     if (isRemoteAddress(typed)) setAddress(normalizeAddress(typed));
     else if (/^https?:\/\//.test(typed)) setAddress(typed);
-    else Alert.alert(reasonText("INVALID_ADDRESS", { namespace: "federation" }) ?? "");
+    else toast.error(reasonText("INVALID_ADDRESS", { namespace: "federation" }) ?? "");
   };
   return (
     <>
@@ -192,9 +197,9 @@ function HiddenServers() {
       await service(account.api).unhideRemoteServer({ host });
       if (!isActive(account)) return;
       void query.invalidateQueries({ queryKey: federationKeys.all });
-      Alert.alert(t("servers.shown", { host }));
+      toast(t("servers.shown", { host }));
     } catch (error) {
-      if (isActive(account)) Alert.alert(errorMessage(error, { namespace: "federation" }));
+      if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
     }
   };
   return (

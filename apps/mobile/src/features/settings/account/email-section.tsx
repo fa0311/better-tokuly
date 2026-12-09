@@ -4,11 +4,12 @@ import { emailRule } from "@tokuly/core/session/rules";
 import { BadgeCheck, MailWarning } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { refusal, ruleProblem } from "./field-error";
@@ -33,9 +34,9 @@ export function EmailSection({ me }: { me: identity.Me }) {
         account.api.service(identity.AuthService).requestEmailVerification({}),
       ),
     onSuccess: (sent) => {
-      if (sent) Alert.alert(t("account.email.verificationSent", { email: me.email }));
+      if (sent) toast.success(t("account.email.verificationSent", { email: me.email }));
     },
-    onError: (error) => Alert.alert(refusal(error, {}).message),
+    onError: (error) => toast.error(refusal(error, {}).message),
   });
   const Icon = me.emailVerified ? BadgeCheck : MailWarning;
   return (
@@ -125,7 +126,7 @@ function ChangeEmailSheet({
     },
     onSuccess: (requested) => {
       if (!requested) return;
-      Alert.alert(t("settings:account.email.changeSent"));
+      toast.success(t("settings:account.email.changeSent"));
       setEmail("");
       setPassword("");
       setError(null);

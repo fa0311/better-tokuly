@@ -4,7 +4,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, type MessageInitShape, school } from "@tokuly/api";
 import * as SecureStore from "expo-secure-store";
-import { Alert, type AlertButton } from "react-native";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import {
@@ -14,6 +13,7 @@ import {
   scheduleReminder,
 } from "#/platform/notifications";
 import { writeSecure } from "#/platform/secure-storage";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import lifecycle from "../lifecycle";
 import {
@@ -112,17 +112,10 @@ function signIn(account: Account) {
 }
 
 beforeEach(async () => {
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
   jest.mocked(readPushPermission).mockResolvedValue("granted");
   await writeSecure("school.reminders.asked", null);
 });
 
-/** Answers the next alert with its button whose text is `text`. */
-function answerAlert(text: string) {
-  jest.mocked(Alert.alert).mockImplementationOnce((_title, _body, buttons?: AlertButton[]) => {
-    buttons?.find((button) => button.text === text)?.onPress?.();
-  });
-}
 afterEach(() => {
   jest.clearAllMocks();
   jest.restoreAllMocks();
@@ -313,15 +306,11 @@ describe("the timer card", () => {
     await fireEvent.press(screen.getByTestId("timer-pause"));
     expect(await screen.findByTestId("timer-resume")).toBeTruthy();
 
-    jest.mocked(Alert.alert).mockImplementationOnce((_title, _body, buttons?: AlertButton[]) => {
-      buttons?.find((button) => button.style !== "cancel")?.onPress?.();
-    });
     await fireEvent.press(screen.getByTestId("timer-stop"));
+    await answerNextConfirm(true);
     expect(await screen.findByTestId("timer-start")).toBeTruthy();
     expect(calls).toEqual([`start:${school.StudyMode.POMODORO}`, "pause", "stop"]);
-    await waitFor(() =>
-      expect(Alert.alert).toHaveBeenLastCalledWith("25分 勉強したよ! おつかれさま!"),
-    );
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith("25分 勉強したよ! おつかれさま!"));
   });
 });
 
@@ -341,25 +330,28 @@ describe("the reminder's permission", () => {
     signIn(account);
     takeSession(undefined);
     jest.mocked(readPushPermission).mockResolvedValue("undetermined");
-    answerAlert("お知らせをオンにする");
     await show();
     await fireEvent.press(await screen.findByTestId("timer-start"));
-    expect(await screen.findByTestId("timer-clock")).toBeTruthy();
-    expect(Alert.alert).toHaveBeenCalledWith(
-      "止まる前にお知らせしてもいい?",
-      expect.stringContaining("15分くらい"),
-      expect.any(Array),
-      { cancelable: false },
+    await waitFor(() =>
+      expect(pendingConfirms()).toEqual([
+        expect.objectContaining({
+          title: "止まる前にお知らせしてもいい?",
+          description: expect.stringContaining("15分くらい"),
+          confirmLabel: "お知らせをオンにする",
+        }),
+      ]),
     );
+    await answerNextConfirm(true);
+    expect(await screen.findByTestId("timer-clock")).toBeTruthy();
     expect(askPushPermission).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([`start:${school.StudyMode.STOPWATCH}`]);
 
     // The next start does not ask again, whatever was answered.
     takeSession(undefined);
-    jest.mocked(Alert.alert).mockClear();
+    said.mockClear();
     await fireEvent.press(await screen.findByTestId("timer-start"));
     expect(await screen.findByTestId("timer-clock")).toBeTruthy();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(pendingConfirms()).toEqual([]);
     expect(askPushPermission).toHaveBeenCalledTimes(1);
   });
 
@@ -372,12 +364,19 @@ describe("the reminder's permission", () => {
     signIn(account);
     takeSession(undefined);
     jest.mocked(readPushPermission).mockResolvedValue("undetermined");
-    jest.spyOn(SecureStore, "getItemAsync").mockRejectedValue(new Error("keychain locked"));
-    await show();
-    await fireEvent.press(await screen.findByTestId("timer-start"));
-    expect(await screen.findByTestId("timer-clock")).toBeTruthy();
-    expect(calls).toEqual([`start:${school.StudyMode.STOPWATCH}`]);
-    expect(Alert.alert).not.toHaveBeenCalled();
+    // The store's mock keeps an implementation it is given after the test: this one is put back.
+    const read = jest.mocked(SecureStore.getItemAsync);
+    const store = read.getMockImplementation();
+    read.mockRejectedValue(new Error("keychain locked"));
+    try {
+      await show();
+      await fireEvent.press(await screen.findByTestId("timer-start"));
+      expect(await screen.findByTestId("timer-clock")).toBeTruthy();
+      expect(calls).toEqual([`start:${school.StudyMode.STOPWATCH}`]);
+      expect(pendingConfirms()).toEqual([]);
+    } finally {
+      read.mockImplementation(store);
+    }
   });
 
   it("declined, the running timer says to keep the app open and offers to turn them on", async () => {
@@ -385,9 +384,9 @@ describe("the reminder's permission", () => {
     signIn(account);
     takeSession(undefined);
     jest.mocked(readPushPermission).mockResolvedValue("undetermined");
-    answerAlert("あとで");
     await show();
     await fireEvent.press(await screen.findByTestId("timer-start"));
+    await answerNextConfirm(false);
     expect(await screen.findByTestId("timer-reminder-off")).toBeTruthy();
     expect(askPushPermission).not.toHaveBeenCalled();
     expect(calls).toEqual([`start:${school.StudyMode.STOPWATCH}`]);

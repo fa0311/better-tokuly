@@ -1,12 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, identity } from "@tokuly/api";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AccountScreen } from "../account/account-screen";
 
@@ -97,7 +97,6 @@ describe("account settings", () => {
   });
 
   it("shows the address and sends the verification mail again for an unverified one", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockClear();
     const main = account();
     await open(main);
     expect(screen.getByTestId("account-email")).toHaveTextContent("mio@example.com");
@@ -105,7 +104,7 @@ describe("account settings", () => {
     await waitFor(() =>
       expect(main.calls).toEqual([{ method: "requestEmailVerification", request: {} }]),
     );
-    expect(alert).toHaveBeenCalledWith("mio@example.com に確認メールを送りました！");
+    expect(said).toHaveBeenCalledWith("mio@example.com に確認メールを送りました！");
   });
 
   it("asks for a new address with the password, and keeps the old one until it is verified", async () => {
@@ -145,7 +144,6 @@ describe("account settings", () => {
   });
 
   it("changes the password with the current one, clears the form and reads the account again", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockClear();
     const main = account();
     await open(main);
     main.updateMe.mockClear();
@@ -164,7 +162,7 @@ describe("account settings", () => {
       ]),
     );
     await waitFor(() => expect(main.updateMe).toHaveBeenCalled());
-    expect(alert).toHaveBeenCalledWith(
+    expect(said).toHaveBeenCalledWith(
       "パスワードを変えました！ほかのデバイスはログアウトされました",
     );
     expect(screen.getByTestId("account-password-new").props.value).toBe("");
@@ -221,7 +219,6 @@ describe("account settings", () => {
   });
 
   it("sends a change as the account that made it, and shows nothing once another is active", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockClear();
     const main = account({
       changePassword: async () => {
         jest.mocked(isActive).mockReturnValue(false);
@@ -238,6 +235,6 @@ describe("account settings", () => {
     await waitFor(() => expect(jest.mocked(isActive)).toHaveBeenCalled());
     expect(other.calls).toEqual([]);
     expect(main.updateMe).not.toHaveBeenCalled();
-    expect(alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });

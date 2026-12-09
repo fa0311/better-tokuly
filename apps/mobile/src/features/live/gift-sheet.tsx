@@ -17,9 +17,10 @@ import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { Sheet } from "#/components/sheet";
+import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -131,7 +132,7 @@ export function GiftSheet({
       void queryClient.invalidateQueries({ queryKey: liveKeys.gifts });
       void queryClient.invalidateQueries({ queryKey: liveKeys.supporters(streamId) });
       // Never claim a gift that was not the one sent: an earlier attempt can come back instead.
-      Alert.alert(
+      toast.success(
         response.gift && !sameGift(attempt, response.gift)
           ? t("gift.otherSent", { coins: exact(response.gift.coins), name: channelName })
           : t("gift.sent", { name: channelName }),
@@ -141,7 +142,7 @@ export function GiftSheet({
       setMessage("");
       onClose();
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "live" }));
+      toast.error(errorMessage(error, { namespace: "live" }));
       // A refusal settles the attempt (nothing was paid); only a lost answer is retried under the same key.
       if (isApiError(error) && errorReason(error)) {
         await settlePendingGift(account.userId, attempt);

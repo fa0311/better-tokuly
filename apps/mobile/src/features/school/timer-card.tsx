@@ -13,13 +13,15 @@ import { router } from "expo-router";
 import { Pause, Play, SkipForward, Square } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, AppState, Pressable, Text, View } from "react-native";
+import { AppState, Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { studiedSecondsAt, timerAt } from "./clock";
@@ -35,7 +37,7 @@ const MODES: Record<Mode, school.StudyMode> = {
   pomodoro: school.StudyMode.POMODORO,
 };
 
-const fail = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
 /** The phone's clock, again every `everyMs` while the app is on screen. */
 export function useTicker(everyMs: number): number {
@@ -212,7 +214,7 @@ function Running({ session }: { session: school.StudySession }) {
       const progress = response.progress;
       const reachedNow =
         progress?.goalReached && progress.todaySeconds - seconds < progress.goalMinutes * 60;
-      Alert.alert(
+      toast(
         reachedNow
           ? t("timer.goalReached")
           : t("timer.stopped", { time: studyTime(seconds, i18n.language) }),
@@ -221,10 +223,13 @@ function Running({ session }: { session: school.StudySession }) {
     onError: fail,
   });
   const confirmStop = () =>
-    Alert.alert(t("timer.stopTitle"), t("timer.stopBody"), [
-      { text: t("timer.keepGoing"), style: "cancel" },
-      { text: t("timer.finish"), onPress: () => stop.mutate() },
-    ]);
+    void confirm({
+      title: t("timer.stopTitle"),
+      description: t("timer.stopBody"),
+      confirmLabel: t("timer.finish"),
+      cancelLabel: t("timer.keepGoing"),
+      onConfirm: () => stop.mutate(),
+    });
 
   return (
     <>

@@ -4,10 +4,11 @@ import { router } from "expo-router";
 import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { EmptyState, Row, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -55,9 +56,9 @@ function Deck() {
   const remove = async (code: string) => {
     try {
       const kept = items.map((item) => item.emoji).filter((item) => item !== code);
-      if (await saveDeck(queryClient, kept)) Alert.alert(t("deck.unpinned"));
+      if (await saveDeck(queryClient, kept)) toast(t("deck.unpinned"));
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     }
   };
   return (

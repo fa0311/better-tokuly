@@ -12,10 +12,11 @@ import {
 import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, ScrollView, Text, TextInput, View } from "react-native";
+import { ScrollView, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, noteClient } from "./data";
@@ -40,10 +41,10 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
       if (updated)
         patchNote(queryClient, note.id, (current) => ({ ...updated, counters: current.counters }));
       void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
-      Alert.alert(t("edit.saved"));
+      toast.success(t("edit.saved"));
       onClose();
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "notes" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
   const over = charCount(text.trim()) > NOTE_MAX_CHARS;
   const input = "rounded-control border-2 border-line bg-surface px-3 text-base text-ink";

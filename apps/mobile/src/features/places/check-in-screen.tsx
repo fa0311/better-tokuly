@@ -6,11 +6,12 @@ import { router } from "expo-router";
 import { Check, UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { ErrorNote, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { GazetteerCredit } from "#/features/history/parts";
 import { errorMessage } from "#/lib/errors";
@@ -73,9 +74,9 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: React.
       if (!answer) return;
       void queryClient.invalidateQueries({ queryKey: placeKeys.all });
       void queryClient.invalidateQueries({ queryKey: historyKeys.all });
-      Alert.alert(t("checkIn.done"));
+      toast.success(t("checkIn.done"));
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 
   return (

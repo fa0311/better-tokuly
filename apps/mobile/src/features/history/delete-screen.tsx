@@ -5,12 +5,13 @@ import { router, Stack } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { ErrorNote, Page, Section } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, historyClient, NS, useAccountTimeZone, useAccountToday } from "./data";
@@ -65,9 +66,9 @@ export function DeleteHistoryScreen({ date }: { date?: string }) {
           create(geo.GetRouteResponseSchema, {}),
         );
       }
-      Alert.alert(t("delete.done"));
+      toast.success(t("delete.done"));
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 
   // Closing is this screen's own: when the person already left it, the

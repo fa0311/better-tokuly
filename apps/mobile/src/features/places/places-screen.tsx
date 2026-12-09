@@ -13,12 +13,13 @@ import { router } from "expo-router";
 import { FileUp, MapPin, Plus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -162,10 +163,10 @@ function Suggestions() {
       if (!answer) return;
       // It is a place now: not offered again while the server still lists it.
       dismiss(suggestion, all);
-      Alert.alert(t("suggestions.accepted", { name: answer.place?.name ?? "" }));
+      toast.success(t("suggestions.accepted", { name: answer.place?.name ?? "" }));
       void queryClient.invalidateQueries({ queryKey: placeKeys.all });
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const shown = shownSuggestions(userId, all, dismissed);
   if (shown.length === 0 && imported === 0) return null;

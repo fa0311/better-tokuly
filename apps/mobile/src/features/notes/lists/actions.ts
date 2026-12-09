@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
 import { listKeys, resetListTimeline, storeList } from "@tokuly/core/notes";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, listClient } from "../data";
 
@@ -11,7 +11,7 @@ import { asAccount, listClient } from "../data";
  * nothing, and nothing follows (no cache edit, no navigation). A change shows
  * on the screen itself, so only a refusal gets a message.
  */
-const fail = (error: unknown) => Alert.alert(errorMessage(error, { namespace: "notelists" }));
+const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "notelists" }));
 
 export interface ListInput {
   name: string;

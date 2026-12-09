@@ -7,8 +7,10 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ConfirmHost } from "#/components/confirm";
 import { RootError, ScreenError } from "#/components/screen-error";
 import { SheetHost } from "#/components/sheet";
+import { Toaster } from "#/components/toast";
 import { AccountScope } from "#/features/session/account-scope";
 import { startSession } from "#/features/session/session";
 import { useSessionStore } from "#/features/session/store";
@@ -65,6 +67,8 @@ export default function RootLayout() {
                   <Stack.Screen name="+not-found" />
                 </Stack>
                 <SheetHost />
+                <ConfirmHost />
+                <Toaster />
               </AccountScope>
             </I18nextProvider>
           </SafeAreaProvider>

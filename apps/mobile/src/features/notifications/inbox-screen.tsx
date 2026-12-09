@@ -14,11 +14,12 @@ import * as WebBrowser from "expo-web-browser";
 import { UserRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -87,7 +88,7 @@ export function InboxScreen() {
     const newest = entries[0];
     if (!newest) return;
     markRead(queryClient, { upToId: newest.id }).catch((error) =>
-      Alert.alert(errorMessage(error, { namespace: "notifications" })),
+      toast.error(errorMessage(error, { namespace: "notifications" })),
     );
   };
 

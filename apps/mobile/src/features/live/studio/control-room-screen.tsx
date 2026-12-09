@@ -6,11 +6,13 @@ import { router } from "expo-router";
 import { ExternalLink, Wifi, WifiOff } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { EmptyState, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { LiveChat } from "../chat-panel";
@@ -117,22 +119,25 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
       );
       if (!answer) return;
       storeStream(queryClient, answer.stream);
-      Alert.alert(done);
+      toast.success(done);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "live" }));
+      toast.error(errorMessage(error, { namespace: "live" }));
     } finally {
       setBusy(false);
     }
   };
 
-  const confirm = (title: string, body: string, action: string, run: () => void) =>
-    Alert.alert(title, body, [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: action, style: "destructive", onPress: run },
-    ]);
+  const askFirst = (title: string, body: string, action: string, run: () => void) =>
+    void confirm({
+      title: title,
+      description: body,
+      confirmLabel: action,
+      danger: true,
+      onConfirm: run,
+    });
 
   const remove = () =>
-    confirm(t("control.deleteTitle"), t("control.deleteBody"), t("control.delete"), () => {
+    askFirst(t("control.deleteTitle"), t("control.deleteBody"), t("control.delete"), () => {
       void (async () => {
         setBusy(true);
         try {
@@ -144,7 +149,7 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
           void queryClient.invalidateQueries({ queryKey: liveKeys.lists });
           router.replace("/live");
         } catch (error) {
-          Alert.alert(errorMessage(error, { namespace: "live" }));
+          toast.error(errorMessage(error, { namespace: "live" }));
         } finally {
           setBusy(false);
         }
@@ -205,7 +210,7 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
                 variant="danger"
                 disabled={busy}
                 onPress={() =>
-                  confirm(
+                  askFirst(
                     t("control.endTitle"),
                     t(stream.autoArchive ? "control.endBodyArchive" : "control.endBody"),
                     t("control.end"),
@@ -223,7 +228,7 @@ function BroadcastColumn({ stream }: { stream: live.Stream }) {
                 variant="secondary"
                 disabled={busy}
                 onPress={() =>
-                  confirm(
+                  askFirst(
                     t("control.cancelTitle"),
                     t("control.cancelBody"),
                     t("control.cancel"),

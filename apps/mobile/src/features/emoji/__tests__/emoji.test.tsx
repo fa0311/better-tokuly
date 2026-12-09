@@ -3,11 +3,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, emoji, type MessageInitShape } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import type { ReactNode } from "react";
-import { Alert, Text } from "react-native";
+import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { syncCatalog, useCatalogStore } from "../catalog";
 import { DetailScreen } from "../detail-screen";
@@ -104,7 +105,6 @@ async function show(children: ReactNode) {
 
 beforeEach(() => {
   useCatalogStore.setState({ catalog: EMPTY_CATALOG });
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -192,7 +192,7 @@ describe("DetailScreen", () => {
     await fireEvent.press(await screen.findByTestId("emoji-pin"));
     await waitFor(() => expect(calls).toContain("deck::neko:"));
     expect(await screen.findByTestId("emoji-unpin")).toBeOnTheScreen();
-    expect(Alert.alert).toHaveBeenCalledWith("デッキにピンどめしたよ！");
+    expect(said).toHaveBeenCalledWith("デッキにピンどめしたよ！");
   });
 
   it("shows nothing of a save answered after the person switched accounts", async () => {
@@ -201,7 +201,7 @@ describe("DetailScreen", () => {
     await fireEvent.press(await screen.findByTestId("emoji-pin"));
     await waitFor(() => expect(calls).toContain("deck::neko:"));
     expect(screen.getByTestId("emoji-pin")).toBeOnTheScreen();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });
 

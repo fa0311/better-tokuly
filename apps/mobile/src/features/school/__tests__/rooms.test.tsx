@@ -4,7 +4,6 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { create, school } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -97,7 +96,6 @@ async function show(children: ReactNode) {
 beforeEach(() => {
   mockRoomId = "r1";
   mockMe = "host";
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
   jest.mocked(router.replace).mockClear();
 });
 

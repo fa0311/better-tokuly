@@ -5,11 +5,11 @@ import { newsKeys } from "@tokuly/core/news";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
+import { answerConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ArticleScreen } from "../article-screen";
 import { InterestsScreen } from "../interests-screen";
@@ -132,7 +132,6 @@ async function show(children: ReactNode, cache = newCache()) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 
 describe("the list", () => {
@@ -191,7 +190,7 @@ describe("an article", () => {
     await fireEvent.press(screen.getAllByTestId("news-feedback-more")[0]!);
     expect(await screen.findByText("りょうかい！似たニュースを増やすね")).toBeTruthy();
     await release();
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    await waitFor(() => expect(said).toHaveBeenCalled());
     expect(written[1]).toMatchObject({ client: "account", name: "feedback" });
     // The roll-back and the alert happen in one tick; the screen shows it on the next render.
     await waitFor(() =>
@@ -207,7 +206,7 @@ describe("an article", () => {
     await fireEvent.press(screen.getAllByTestId("news-feedback-less")[0]!);
     await waitFor(() => expect(written).toHaveLength(2));
     await release();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("says when the article is gone", async () => {
@@ -219,8 +218,7 @@ describe("an article", () => {
 
 /** Presses the destructive button of the newest confirmation. */
 function confirmAlert() {
-  const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)?.[2] ?? [];
-  buttons.find((button) => button.style === "destructive")?.onPress?.();
+  answerConfirm(true);
 }
 
 describe("the interests", () => {
@@ -238,7 +236,7 @@ describe("the interests", () => {
       name: "reset",
       request: { clearHistory: true },
     });
-    await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith("おすすめをリセットしたよ！"));
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith("おすすめをリセットしたよ！"));
     expect(cache.getQueryState(newsKeys.tags)?.isInvalidated ?? true).toBe(true);
   });
 
@@ -248,7 +246,7 @@ describe("the interests", () => {
     await fireEvent.press(await screen.findByTestId("news-reset"));
     await act(async () => confirmAlert());
     await waitFor(() => expect(written).toHaveLength(1));
-    expect(Alert.alert).toHaveBeenCalledTimes(1);
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("turns the training on as the account, and keeps the answer only while it is signed in", async () => {

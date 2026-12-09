@@ -3,9 +3,10 @@ import { formatMoney } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { usePurchaseActions } from "./actions";
 import { usePurchase } from "./data";
 import { coinText, Fact } from "./parts";
@@ -29,7 +30,7 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
   const { confirm } = usePurchaseActions(
     purchaseId,
     () => {},
-    (message) => Alert.alert(message),
+    (message) => toast(message),
   );
 
   const unpaid = purchase?.status === wallet.PurchaseStatus.PENDING;

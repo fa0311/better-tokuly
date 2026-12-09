@@ -10,17 +10,18 @@ import {
 import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
+import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, NS, roomClient } from "./data";
 import { RoomFormFields } from "./room-form";
 
-const fail = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
 /** Host: the room's title, audience, timer and size. */
 export function RoomSettingsSheet({
@@ -95,7 +96,7 @@ export function InviteSheet({
     onSuccess: (response, userIds) => {
       if (!response) return;
       setPicking(false);
-      Alert.alert(t("rooms.invitedToast", { count: userIds.length }));
+      toast.success(t("rooms.invitedToast", { count: userIds.length }));
       reread();
     },
     onError: fail,

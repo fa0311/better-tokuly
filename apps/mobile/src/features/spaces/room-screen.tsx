@@ -5,10 +5,11 @@ import { router, Stack } from "expo-router";
 import { Ellipsis, Hand, LogOut, Mic, MicOff, Pin, Smile } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
@@ -121,7 +122,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   const run = useRoomAction(spaceId);
   const [entering, setEntering] = useState(false);
   const [person, setPerson] = useState<spaces.SpaceParticipant | null>(null);
-  const [sheet, setSheet] = useState<"emoji" | "menu" | null>(null);
+  const [sheet, setSheet] = useState<"emoji" | "menu" | "leave" | null>(null);
 
   // The server's word, kept current by its events: a hand-over changes the host but not the stage.
   const role = space.viewer?.role ?? Role.LISTENER;
@@ -151,15 +152,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   };
   const askLeave = () => {
     if (role !== Role.HOST) return void leave();
-    Alert.alert(
-      t("hostLeave.title"),
-      t("hostLeave.body", { minutes: Math.ceil((config?.hostGraceSeconds || 180) / 60) }),
-      [
-        { text: t("hostLeave.leave"), onPress: () => void leave() },
-        { text: t("hostLeave.end"), style: "destructive", onPress: () => void end() },
-        { text: t("common:actions.cancel"), style: "cancel" },
-      ],
-    );
+    setSheet("leave");
   };
   const setHand = (raised: boolean) =>
     run(async () => {
@@ -218,10 +211,13 @@ function LiveRoom({ space }: { space: spaces.Space }) {
             label: t("menu.end"),
             destructive: true,
             onPress: () =>
-              Alert.alert(t("confirm.endTitle"), t("confirm.endBody"), [
-                { text: t("common:actions.cancel"), style: "cancel" },
-                { text: t("menu.end"), style: "destructive", onPress: () => void end() },
-              ]),
+              void confirm({
+                title: t("confirm.endTitle"),
+                description: t("confirm.endBody"),
+                confirmLabel: t("menu.end"),
+                danger: true,
+                onConfirm: () => void end(),
+              }),
           },
         ]
       : []),
@@ -415,6 +411,23 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         <EmojiRow spaceId={spaceId} onSent={() => setSheet(null)} />
       </ActionSheet>
       <ActionSheet visible={sheet === "menu"} actions={menu} onClose={() => setSheet(null)} />
+      <ActionSheet
+        visible={sheet === "leave"}
+        title={t("hostLeave.title")}
+        description={t("hostLeave.body", {
+          minutes: Math.ceil((config?.hostGraceSeconds || 180) / 60),
+        })}
+        actions={[
+          { key: "leave", label: t("hostLeave.leave"), onPress: () => void leave() },
+          {
+            key: "end",
+            label: t("hostLeave.end"),
+            destructive: true,
+            onPress: () => void end(),
+          },
+        ]}
+        onClose={() => setSheet(null)}
+      />
       <PersonSheet space={space} participant={person} onClose={() => setPerson(null)} />
     </SafeAreaView>
   );

@@ -10,11 +10,12 @@ import {
 import { Check, Search } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { setAppLanguage } from "#/lib/language";
@@ -44,9 +45,9 @@ export function RegionSection({ me }: { me: identity.Me }) {
         return adoptMe(account, response.me);
       }),
     onSuccess: (done, patch) => {
-      if (done && patch.timeZone) Alert.alert(t("account.region.timeZoneSaved"));
+      if (done && patch.timeZone) toast.success(t("account.region.timeZoneSaved"));
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "settings" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
   const changeLanguage = async (language: Language) => {
     // The app switches at once; the account remembers it for mails and other devices.

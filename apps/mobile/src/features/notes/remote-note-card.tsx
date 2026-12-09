@@ -4,9 +4,10 @@ import { Image } from "expo-image";
 import { Music, Play } from "lucide-react-native";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, Pressable, Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { UserFace, UserName } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { askToForward } from "#/features/federation/forward";
 import { openRemoteProfile } from "#/features/federation/remote-account";
 import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
@@ -49,9 +50,9 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
       await account.api
         .service(engagement.ReportService)
         .createReport({ subject: noteSubject(note.id), category, text: "", forwardToRemote });
-      if (isActive(account)) Alert.alert(t("report.sent"));
+      if (isActive(account)) toast.success(t("report.sent"));
     } catch (error) {
-      if (isActive(account)) Alert.alert(errorMessage(error, { namespace: "federation" }));
+      if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
     }
   };
 

@@ -16,11 +16,13 @@ import { router, useNavigation, usePreventRemove } from "expo-router";
 import { Camera, Film, Shuffle } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { ChoiceRow, SwitchRow } from "#/components/form-rows";
 import { EmptyState, Section, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
 import { useRecordingLimits } from "#/features/media/limits";
 import { pickFromLibrary } from "#/features/media/pick";
@@ -78,15 +80,17 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   // Leaving gives up the video and what was typed, so it asks first. Once posted it does not:
   // the guard goes off through state, and the form leaves in the effect below, after that
   // render (leaving while the guard is still on would be held back again, without end).
-  usePreventRemove(video !== null && !posted, ({ data }) =>
-    Alert.alert(t("create.leaveTitle"), t("create.leaveBody"), [
-      { text: t("create.keepEditing"), style: "cancel" },
-      {
-        text: t("create.leave"),
-        style: "destructive",
-        onPress: () => navigation.dispatch(data.action),
-      },
-    ]),
+  usePreventRemove(
+    video !== null && !posted,
+    ({ data }) =>
+      void confirm({
+        title: t("create.leaveTitle"),
+        description: t("create.leaveBody"),
+        confirmLabel: t("create.leave"),
+        cancelLabel: t("create.keepEditing"),
+        danger: true,
+        onConfirm: () => navigation.dispatch(data.action),
+      }),
   );
   useEffect(() => {
     if (posted) router.replace("/shorts/mine");
@@ -104,10 +108,10 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
     try {
       const result = await pickFromLibrary({ kinds: ["videos"], limit: 1 });
       if (!result) return;
-      if ("denied" in result) return Alert.alert(tm("chat.photoDenied"));
+      if ("denied" in result) return toast.error(tm("chat.photoDenied"));
       if (result.media[0]) await take(result.media[0]);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "shorts" }));
+      toast.error(errorMessage(error, { namespace: "shorts" }));
     }
   };
 
@@ -139,7 +143,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
       );
       setPosted(true);
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "shorts" }));
+      toast.error(errorMessage(error, { namespace: "shorts" }));
     } finally {
       setBusy(false);
     }

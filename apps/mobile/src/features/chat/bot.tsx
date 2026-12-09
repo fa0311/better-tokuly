@@ -5,9 +5,10 @@ import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { SwitchRow } from "#/components/form-rows";
 import { BotMark, UserFace } from "#/components/identity";
+import { toast } from "#/components/toast";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -41,7 +42,7 @@ export function BotMentionHint({ text }: { text: string }) {
   const enable = useMutation({
     mutationFn: () => assistClient().setBotEnabled({ enabled: true }),
     onSuccess: (response) => queryClient.setQueryData(settingsKey, response.settings),
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "chat" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
   });
   const hint = botHint(settings.data, text);
   if (!hint) return null;
@@ -81,7 +82,7 @@ export function TalkToBotCard() {
   const enable = useMutation({
     mutationFn: (enabled: boolean) => assistClient().setBotEnabled({ enabled }),
     onSuccess: (response) => queryClient.setQueryData(settingsKey, response.settings),
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: "chat" })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
   });
   const data = settings.data;
   if (!data?.bot) return null;
@@ -96,7 +97,7 @@ export function TalkToBotCard() {
       });
       router.replace({ pathname: "/chat/[id]", params: { id: conversation.id } });
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "chat" }));
+      toast.error(errorMessage(error, { namespace: "chat" }));
     } finally {
       setOpening(false);
     }

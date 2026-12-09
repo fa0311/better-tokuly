@@ -1,7 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import { markRead, newsKeys, newsQueries, patchArticle } from "@tokuly/core/news";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
@@ -72,7 +72,7 @@ export function useFeedback() {
         ...current,
         feedback: context?.before ?? feed.NewsFeedback.UNSPECIFIED,
       }));
-      Alert.alert(errorMessage(error, { namespace: NS }));
+      toast.error(errorMessage(error, { namespace: NS }));
     },
     onSuccess: (answer) => {
       if (answer) void queryClient.invalidateQueries({ queryKey: newsKeys.tags });
@@ -92,10 +92,10 @@ export function useResetInterests() {
       asAccount((account) => newsOf(account).resetNewsInterests({ clearHistory })),
     onSuccess: (answer) => {
       if (!answer) return;
-      Alert.alert(i18n.t("news:interests.resetDone"));
+      toast.success(i18n.t("news:interests.resetDone"));
       void queryClient.invalidateQueries({ queryKey: newsKeys.all });
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 }
 
@@ -108,6 +108,6 @@ export function useSetTrainingConsent() {
     onSuccess: (answer) => {
       if (answer) queryClient.setQueryData(newsKeys.training, answer.consent ?? null);
     },
-    onError: (error) => Alert.alert(errorMessage(error, { namespace: NS })),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 }

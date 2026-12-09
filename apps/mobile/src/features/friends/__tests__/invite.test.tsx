@@ -1,10 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, identity, social } from "@tokuly/api";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { InviteScreen } from "../invite-screen";
 
@@ -63,7 +63,6 @@ async function show(code = "c0de") {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 
 describe("an invite link opened in the app", () => {
@@ -72,7 +71,7 @@ describe("an invite link opened in the app", () => {
     await show();
     expect(await screen.findByText("あおいさんからの招待！")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("invite-send"));
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("リクエストを送りました！"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("リクエストを送りました！"));
     expect(sent).toEqual([
       expect.objectContaining({
         target: { case: "userId", value: "aoi" },
@@ -87,7 +86,7 @@ describe("an invite link opened in the app", () => {
     await fireEvent.press(await screen.findByTestId("invite-send"));
     await waitFor(() => expect(sent).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("says when the link no longer works", async () => {

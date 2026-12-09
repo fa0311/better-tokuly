@@ -5,10 +5,11 @@ import { router } from "expo-router";
 import { Bell, BellRing } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState } from "#/components/page";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { spaceClient } from "./data";
@@ -34,9 +35,9 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
         space.id,
         spaceClient().setReminder({ spaceId: space.id, remind: !reminded }),
       );
-      Alert.alert(t(reminded ? "toast.reminderOff" : "toast.reminderOn"));
+      toast(t(reminded ? "toast.reminderOff" : "toast.reminderOn"));
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "spaces" }));
+      toast.error(errorMessage(error, { namespace: "spaces" }));
     }
     setBusy(false);
   };

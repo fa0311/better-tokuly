@@ -3,8 +3,9 @@ import { router } from "expo-router";
 import { Flame, Heart, RotateCcw, ThumbsDown } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { ErrorNote, Section, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
@@ -132,15 +133,14 @@ function Reset() {
   const { colors } = useTheme();
   const [clearHistory, setClearHistory] = useState(false);
   const reset = useResetInterests();
-  const confirm = () =>
-    Alert.alert(t("interests.resetConfirmTitle"), t("interests.resetConfirmBody"), [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      {
-        text: t("interests.reset"),
-        style: "destructive",
-        onPress: () => reset.mutate(clearHistory),
-      },
-    ]);
+  const askFirst = () =>
+    void confirm({
+      title: t("interests.resetConfirmTitle"),
+      description: t("interests.resetConfirmBody"),
+      confirmLabel: t("interests.reset"),
+      danger: true,
+      onConfirm: () => reset.mutate(clearHistory),
+    });
   return (
     <View className="gap-3">
       <View className="px-1">
@@ -161,7 +161,7 @@ function Reset() {
         variant="secondary"
         icon={<RotateCcw size={16} color={colors.ink} />}
         loading={reset.isPending}
-        onPress={confirm}
+        onPress={askFirst}
       >
         {t("interests.reset")}
       </Button>

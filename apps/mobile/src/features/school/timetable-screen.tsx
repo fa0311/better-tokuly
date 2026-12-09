@@ -16,10 +16,11 @@ import { router } from "expo-router";
 import { Eraser, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { EmptyState, ErrorNote, Row, Section, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useSubjects, useTerm, useTerms } from "./data";
@@ -74,7 +75,7 @@ export function TimetableScreen() {
       predicate: (query) => query.queryKey[2] !== "term",
     });
   };
-  const failed = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+  const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
   const put = useMutation({
     mutationKey: PAINT,

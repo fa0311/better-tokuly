@@ -4,10 +4,11 @@ import type { common, notify } from "@tokuly/api";
 import { VolumeX } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserRow } from "#/components/identity";
 import { Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -58,8 +59,8 @@ function MutedUserRow({ entry }: { entry: notify.MutedUser }) {
   const unmute = () => {
     setBusy(true);
     unmuteUser(queryClient, user.id)
-      .then((done) => done && Alert.alert(t("muted.toast.unmuted", { name: nameOf({ user }) })))
-      .catch((error) => Alert.alert(errorMessage(error, { namespace: "notifications" })))
+      .then((done) => done && toast(t("muted.toast.unmuted", { name: nameOf({ user }) })))
+      .catch((error) => toast.error(errorMessage(error, { namespace: "notifications" })))
       .finally(() => setBusy(false));
   };
 

@@ -5,7 +5,8 @@ import { ghostRuleFor, ghostSummary, mapKeys } from "@tokuly/core/map";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { locationClient, useGhostSettings } from "./data";
@@ -39,7 +40,7 @@ export function useSetGhost() {
     onSuccess: (response) =>
       response.settings && queryClient.setQueryData(mapKeys.ghost, response.settings),
     onError: (error) => {
-      Alert.alert(errorMessage(error, { namespace: "map" }));
+      toast.error(errorMessage(error, { namespace: "map" }));
       void queryClient.invalidateQueries({ queryKey: mapKeys.ghost });
     },
   });

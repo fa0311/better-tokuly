@@ -20,8 +20,8 @@ import {
 } from "@tokuly/core/spaces";
 import { DisconnectReason, type Room, RoomEvent } from "livekit-client";
 import pRetry from "p-retry";
-import { Alert } from "react-native";
 import { create } from "zustand";
+import { toast } from "#/components/toast";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -63,7 +63,7 @@ export const useAudioSession = create<SessionState>(() => ({ active: null, exit:
 
 const t = (key: string, options?: Record<string, unknown>) =>
   i18n.t(key, { ns: "spaces", ...options });
-const fail = (error: unknown) => Alert.alert(errorMessage(error, { namespace: "spaces" }));
+const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
 
 let room: Room | null = null;
 /** Whose venue it is: the account that entered. */
@@ -375,7 +375,7 @@ async function goLive(
   } catch {
     if (mine !== generation) return space;
     // The room is live and the person's: they can come back in from its screen.
-    Alert.alert(t("toast.connectFailed"));
+    toast.error(t("toast.connectFailed"));
     await close();
   }
   return space;
@@ -541,7 +541,7 @@ async function setMicrophone(on: boolean): Promise<void> {
   } catch {
     if (room !== session) return;
     update({ micOn: false });
-    if (on) Alert.alert(i18n.t("mobile:spaces.noMicrophone"));
+    if (on) toast.error(i18n.t("mobile:spaces.noMicrophone"));
   }
 }
 

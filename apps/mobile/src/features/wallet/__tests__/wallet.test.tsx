@@ -3,10 +3,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { create, wallet } from "@tokuly/api";
 import { walletKeys } from "@tokuly/core/wallet";
 import type { ReactNode } from "react";
-import { Alert, Text } from "react-native";
+import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import badges, { RECHECK_MS } from "../badges";
 import { HistoryScreen } from "../history-screen";
@@ -153,7 +154,6 @@ async function show(children: ReactNode, queryClient = testQueryClient()) {
 const coinsShown = () => screen.getByTestId("wallet-coins").props.children;
 
 describe("the wallet screen", () => {
-  beforeEach(() => jest.spyOn(Alert, "alert").mockImplementation(() => {}));
   afterEach(() => jest.clearAllMocks());
 
   it("shows the server's balance, the month's limit, today's bonus and the latest movements", async () => {
@@ -195,7 +195,7 @@ describe("the wallet screen", () => {
     api.answer();
     await waitFor(() => expect(screen.getByText("ゲット！ 🪙 +15")).toBeTruthy());
     expect(screen.getByText("今日のぶんは受け取ったよ")).toBeTruthy();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("shows a claim as won only until the next bonus, not for one made elsewhere later", async () => {
@@ -240,7 +240,7 @@ describe("the wallet screen", () => {
     await waitFor(() => expect(screen.getByText("今日のぶんは受け取ったよ")).toBeTruthy());
     await waitFor(() => expect(coinsShown()).toBe("🪙 115"));
     expect(screen.queryByText(/ゲット/)).toBeNull();
-    expect(Alert.alert).toHaveBeenCalledTimes(1);
+    expect(said).toHaveBeenCalledTimes(1);
   });
 
   it("drops a claim answered after an account switch", async () => {
@@ -254,7 +254,7 @@ describe("the wallet screen", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByText(/ゲット/)).toBeNull();
     expect(coinsShown()).toBe("🪙 100");
-    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
   });
 });
 

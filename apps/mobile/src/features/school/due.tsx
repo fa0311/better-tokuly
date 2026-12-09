@@ -13,9 +13,11 @@ import { router } from "expo-router";
 import { BellOff, Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { confirm } from "#/components/confirm";
 import { ErrorNote, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -40,7 +42,7 @@ const BRIGHT_URGENCY = new Set([
   school.AssignmentUrgency.THIS_WEEK,
 ]);
 
-const complain = (error: unknown) => Alert.alert(errorMessage(error, { namespace: NS }));
+const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
 /**
  * One assignment: tick it off, see what it is for and when it is due. A
@@ -72,10 +74,13 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
   const due = toDate(assignment.dueAt);
   const urgency = urgencyKey(assignment.urgency);
   const confirmRemove = () =>
-    Alert.alert(t("assignments.deleteTitle"), assignment.title, [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      { text: t("common:actions.delete"), style: "destructive", onPress: () => remove.mutate() },
-    ]);
+    void confirm({
+      title: t("assignments.deleteTitle"),
+      description: assignment.title,
+      confirmLabel: t("common:actions.delete"),
+      danger: true,
+      onConfirm: () => remove.mutate(),
+    });
   return (
     <View
       testID={`assignment-${assignment.id}`}
