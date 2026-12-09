@@ -14,7 +14,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -25,6 +25,7 @@ import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
+import { useFilePicker } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
@@ -59,7 +60,12 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   const [making, setMaking] = useState(false);
   const [editingStamp, setEditingStamp] = useState<string>();
   const [upload, setUpload] = useState<{ done: number; total: number } | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const fileInput = useFilePicker({
+    accept: READY_MADE,
+    multiple: true,
+    onPick: (files) => void addFiles(files),
+    label: t("studio.pack.addFiles"),
+  });
 
   const summary = pack?.summary;
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "stamps" }));
@@ -330,25 +336,11 @@ export function StudioPackScreen({ packId }: { packId: string }) {
                 icon={<FilePlus2 className="size-4" />}
                 disabled={!canAdd || full}
                 loading={upload !== null}
-                onClick={() => fileInput.current?.click()}
+                onClick={fileInput.open}
               >
                 {upload ? t("studio.pack.uploading", upload) : t("studio.pack.addFiles")}
               </Button>
-              <input
-                ref={fileInput}
-                type="file"
-                multiple
-                accept={READY_MADE}
-                className="sr-only"
-                tabIndex={-1}
-                aria-label={t("studio.pack.addFiles")}
-                onChange={(event) => {
-                  const files = [...(event.target.files ?? [])];
-                  // Clearing the field lets the same files be chosen again.
-                  event.target.value = "";
-                  void addFiles(files);
-                }}
-              />
+              {fileInput.node}
             </div>
             <p className="mb-2 px-1 text-xs leading-relaxed text-ink-faint">
               {inReview

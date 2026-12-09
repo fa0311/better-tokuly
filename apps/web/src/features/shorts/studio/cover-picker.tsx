@@ -2,10 +2,17 @@ import { clock } from "@tokuly/core/shorts";
 import { ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Slider } from "#/components/ui/slider";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { ChoiceChips } from "../sort-chips";
 import { captureFrames } from "./video-tools";
+
+const COVER: MediaRules = {
+  kinds: ["image"],
+  types: ["image/png", "image/jpeg", "image/webp"],
+  max: 1,
+};
 
 /** Which picture stands for a short. */
 export type CoverChoice =
@@ -43,7 +50,12 @@ export function CoverPicker({
 }) {
   const { t } = useTranslation("shorts");
   const preview = useRef<HTMLVideoElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: COVER,
+    onAdd: ([file]) => onChange({ kind: "image", file, previewUrl: URL.createObjectURL(file) }),
+    testId: "cover-file",
+    label: t("form.cover.image"),
+  });
   const [frames, setFrames] = useState<{ time: number; url: string }[]>([]);
   const length = Math.max(0.1, to - from);
   const wantsFrames = value.kind === "frame";
@@ -82,7 +94,7 @@ export function CoverPicker({
         onChange={(kind) => {
           if (kind === "poster") onChange({ kind });
           else if (kind === "frame") onChange({ kind, seconds: from });
-          else input.current?.click();
+          else input.open();
         }}
         options={[
           { value: "poster", label: t("form.cover.poster") },
@@ -90,19 +102,7 @@ export function CoverPicker({
           { value: "image", label: t("form.cover.image") },
         ]}
       />
-      <input
-        ref={input}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        className="hidden"
-        data-testid="cover-file"
-        aria-label={t("form.cover.image")}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) onChange({ kind: "image", file, previewUrl: URL.createObjectURL(file) });
-        }}
-      />
+      {input.node}
       {value.kind === "poster" && (
         <p className="text-sm text-ink-soft">{t("form.cover.posterHint")}</p>
       )}
@@ -116,7 +116,7 @@ export function CoverPicker({
           <button
             type="button"
             className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-bold"
-            onClick={() => input.current?.click()}
+            onClick={input.open}
           >
             <ImagePlus className="size-4" />
             {t("form.cover.replace")}

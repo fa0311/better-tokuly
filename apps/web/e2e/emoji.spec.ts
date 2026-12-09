@@ -1,5 +1,6 @@
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
+import { keepAsIs } from "./media";
 import { blinkingGif, discPicture, type Rgb, type TestFile, uploadPicture } from "./pictures";
 import {
   type Account,
@@ -428,11 +429,10 @@ test("a submitted emoji is approved by a moderator and reaches another account's
     mimeType: "text/plain",
     buffer: Buffer.from("not a picture"),
   });
-  await expect(
-    page.getByRole("alert").filter({ hasText: "画像ファイルをえらんでね" }),
-  ).toBeVisible();
+  await expect(page.getByText("このファイルはここでは使えないよ")).toBeVisible();
   expect(uploads).toHaveLength(0);
   await page.getByTestId("emoji-file").setInputFiles(discPicture("made.png", [255, 170, 0]));
+  await keepAsIs(page);
   // The picture is previewed at text size on a light and on a dark tile.
   await expect(
     page.getByTestId("preview-light").getByTestId("emoji-preview-line").locator("img"),

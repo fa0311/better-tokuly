@@ -203,10 +203,12 @@ more menu.
 - Dropped and pasted files go through the same rules and editor as chosen ones.
 
 On the web these are `useAddMedia` (the sheet, the general camera and the editor, given the surface's
-`MediaRules`: kinds, files, how many, frame, longest video, tools) and, for the stamp maker, `CutoutEditor`;
+`MediaRules`: kinds and the formats the server takes, files, how many, frame, longest video, tools) and, for the stamp maker, `CutoutEditor`;
 the capture screens of their own use `LiveVideo`, `ShutterButton`, `SwitchCameraButton`, `CameraPermission`
 and `useCameraAccess`, and what is not media (a subtitle, a theme) `useFilePicker`, all from
-`features/media`. `e2e/media.spec.ts` takes, chooses, edits and sends on a note and a chat message.
+`features/media`. A file input or a camera opened anywhere else in `features/` fails the lint
+(`lint/no-file-input.grit`). `e2e/media.spec.ts` takes, chooses, edits and sends on a note and a chat
+message.
 
 ## Permissions and the first run
 

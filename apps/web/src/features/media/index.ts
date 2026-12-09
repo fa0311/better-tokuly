@@ -36,3 +36,4 @@ export {
   stopStream,
   videoRecordingType,
 } from "./stream";
+export { trimVideo } from "./trim";

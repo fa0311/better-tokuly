@@ -13,7 +13,7 @@ import {
 import { minuteClock } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { CalendarPlus, MapPin, Video } from "lucide-react";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
 import { Button } from "#/components/ui/button";
@@ -25,6 +25,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { EmojiText } from "#/features/emoji";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { useAccountTimeZone, zonedTime } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -33,6 +34,9 @@ import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useEvents } from "./api";
 import { useWhen } from "./parts";
 import type { LatLng } from "./place-picker";
+
+/** An event's cover, shown 3:1 above it. */
+const COVER: MediaRules = { kinds: ["image"], max: 1, aspect: 3 };
 
 const PlacePicker = onDemand(
   () => import("./place-picker").then((module) => module.default),
@@ -228,7 +232,7 @@ export function EventFormDialog({
   const [capacity, setCapacity] = useState(event?.capacity ? String(event.capacity) : "");
   const [cover, setCover] = useState<{ assetId: string; preview: string } | null | undefined>();
   const [uploading, setUploading] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
+  const file = useAddMedia({ rules: COVER, onAdd: ([picked]) => void pickCover(picked) });
 
   const draft: EventDraft = {
     title,
@@ -404,24 +408,9 @@ export function EventFormDialog({
               className="mb-2 aspect-[3/1] w-full rounded-2xl border-2 border-line object-cover"
             />
           )}
-          <input
-            ref={file}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              const picked = e.target.files?.[0];
-              if (picked) void pickCover(picked);
-              e.target.value = "";
-            }}
-          />
+          {file.node}
           <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={uploading}
-              onClick={() => file.current?.click()}
-            >
+            <Button variant="secondary" size="sm" loading={uploading} onClick={file.open}>
               {coverUrl ? t("art.change") : t("art.choose")}
             </Button>
             {coverUrl && (

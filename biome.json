@@ -92,6 +92,10 @@
       "plugins": ["./apps/web/lint/no-display-name.grit", "./apps/web/lint/no-profile-link.grit"]
     },
     {
+      "includes": ["apps/web/src/features/**", "!apps/web/src/features/media/**"],
+      "plugins": ["./apps/web/lint/no-file-input.grit"]
+    },
+    {
       "includes": [
         "apps/mobile/src/features/**",
         "!apps/mobile/src/features/**/__tests__/**",

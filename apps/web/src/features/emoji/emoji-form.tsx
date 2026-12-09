@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { media } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
 import { Check, ImagePlus, X } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { Chip } from "#/components/ui/card";
@@ -10,6 +10,7 @@ import { TextArea, TextField } from "#/components/ui/field";
 import { SelectField } from "#/components/ui/select";
 import { Spinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { isInputMethodKey } from "#/lib/input-method";
@@ -27,7 +28,7 @@ const DEFAULT_MAX_BYTES = 1024 * 1024;
 const NAME_PATTERN = /^[a-z0-9_]{2,32}$/;
 /** What the server accepts as an emoji picture: stills and animations. */
 const ACCEPTED_TYPES = ["image/png", "image/webp", "image/jpeg", "image/gif", "image/apng"];
-const ACCEPT = ACCEPTED_TYPES.join(",");
+const PICTURE: MediaRules = { kinds: ["image"], types: ACCEPTED_TYPES, max: 1 };
 
 /** What an emoji form edits. */
 export interface EmojiDraft {
@@ -88,7 +89,12 @@ export function EmojiForm({
 }: EmojiFormProps) {
   const { t } = useTranslation("emoji");
   const catalog = useCatalog();
-  const fileInput = useRef<HTMLInputElement>(null);
+  const fileInput = useAddMedia({
+    rules: PICTURE,
+    onAdd: ([file]) => void choose(file),
+    testId: "emoji-file",
+    label: t("fields.picture"),
+  });
   const [progress, setProgress] = useState<number | null>(null);
   const [pictureError, setPictureError] = useState("");
   const [aliasText, setAliasText] = useState("");
@@ -189,7 +195,7 @@ export function EmojiForm({
           <button
             type="button"
             disabled={progress !== null}
-            onClick={() => fileInput.current?.click()}
+            onClick={fileInput.open}
             aria-label={t(picture ? "form.changePicture" : "form.choosePicture")}
             className={cn(
               "pressable relative grid size-28 shrink-0 place-items-center overflow-hidden rounded-card border-2 border-dashed border-ink-faint bg-surface-2",
@@ -230,19 +236,7 @@ export function EmojiForm({
             )}
           </div>
         </div>
-        <input
-          ref={fileInput}
-          type="file"
-          accept={ACCEPT}
-          className="sr-only"
-          tabIndex={-1}
-          aria-label={t("fields.picture")}
-          data-testid="emoji-file"
-          onChange={(event) => {
-            void choose(event.target.files?.[0]);
-            event.target.value = "";
-          }}
-        />
+        {fileInput.node}
         {picture && (
           <ThemePreview className="mt-3">
             <p data-testid="emoji-preview-line">

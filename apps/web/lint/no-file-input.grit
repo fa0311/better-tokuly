@@ -1,0 +1,12 @@
+// Media is added one way on every surface (docs/develop/ui.md, "Adding media"): `useAddMedia` of
+// `#/features/media` (the sheet, the camera, the editor) or, for what is not media and the capture
+// screens of their own, `useFilePicker` and the stream helpers there. A file input or a camera
+// opened by a feature is a second way that drifts from the first.
+language js
+
+or {
+  `type="file"` as $found,
+  `$_.getUserMedia($constraints)` as $found where { $constraints <: contains `video` }
+} where {
+  register_diagnostic(span=$found, message="Add media through `useAddMedia` from `#/features/media` (the add-media sheet, the camera and the editor); a file that is not media through `useFilePicker`, a capture screen of its own through `openCamera` there.", severity="error")
+}

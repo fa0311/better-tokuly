@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
+import { addMediaSheet } from "./media";
 import {
   type Account,
   test as baseTest,
@@ -574,6 +575,26 @@ test("a sound page lists the shorts set to it and starts a new one with the soun
   await expect(page).toHaveURL(/\/shorts\/new\?sound=/);
   await page.getByTestId("short-file").setInputFiles(testVideo);
   await expect(page.getByTestId("picked-sound")).toContainText(`${title} · ゆるバンド`);
+});
+
+test("back closes the add-media sheet over a short being made, without asking to leave", async ({
+  page,
+  me,
+  request,
+  testVideo,
+}) => {
+  await makeChannel(request, me, `わたしのch${suffix()}`);
+  await page.goto("/shorts/new");
+  await page.getByTestId("short-file").setInputFiles(testVideo);
+  await expect(page.getByTestId("short-preview")).toBeVisible();
+  // Leaving now would ask first; closing what is open over the page does not.
+  await page.getByText("画像をアップ", { exact: true }).click();
+  await expect(addMediaSheet(page)).toBeVisible();
+  await page.goBack();
+  await expect(addMediaSheet(page)).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/shorts\/new/);
+  await expect(page.getByTestId("short-preview")).toBeVisible();
 });
 
 test("the creator edits, pins and deletes a short; it shows on the channel and the profile", async ({

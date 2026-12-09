@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
 import { FileUp, Pencil, Plus, Star, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -10,6 +10,7 @@ import { TextArea, TextField } from "#/components/ui/field";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
+import { useFilePicker } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
@@ -208,7 +209,19 @@ function SubtitleForm({
   onCancel(): void;
 }) {
   const { t } = useTranslation("video");
-  const fileInput = useRef<HTMLInputElement>(null);
+  const fileInput = useFilePicker({
+    accept: ".vtt,.srt,text/vtt,application/x-subrip",
+    onPick: async ([file]) => {
+      if (!file) return;
+      if (file.size > 1024 * 1024) {
+        toast.error(t("errors:SUBTITLE_TOO_LARGE"));
+        return;
+      }
+      setContent(await file.text());
+    },
+    testId: "subtitle-file",
+    label: t("studio.subtitles.chooseFile"),
+  });
   const firstFree = LANGUAGES.find((language) => !usedLanguages.has(language.tag))?.tag ?? "ja";
   const [language, setLanguage] = useState(track?.language ?? firstFree);
   const [label, setLabel] = useState(track?.label ?? "");
@@ -293,30 +306,13 @@ function SubtitleForm({
             variant="secondary"
             size="sm"
             icon={<FileUp className="size-4" />}
-            onClick={() => fileInput.current?.click()}
+            onClick={fileInput.open}
           >
             {t("studio.subtitles.chooseFile")}
           </Button>
           <span className="text-xs text-ink-faint">{t("studio.subtitles.fileHint")}</span>
         </div>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".vtt,.srt,text/vtt,application/x-subrip"
-          className="hidden"
-          aria-label={t("studio.subtitles.chooseFile")}
-          data-testid="subtitle-file"
-          onChange={async (event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (!file) return;
-            if (file.size > 1024 * 1024) {
-              toast.error(t("errors:SUBTITLE_TOO_LARGE"));
-              return;
-            }
-            setContent(await file.text());
-          }}
-        />
+        {fileInput.node}
         {track && stored.isPending ? (
           <Skeleton className="h-48" />
         ) : (

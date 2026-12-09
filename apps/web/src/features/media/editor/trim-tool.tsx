@@ -83,7 +83,7 @@ export function TrimTool({
   const apply = async () => {
     setProgress(0);
     try {
-      onApply(await trimVideo(file, range[0], range[1], setProgress));
+      onApply(await trimVideo(file, range[0], range[1], { onProgress: setProgress }));
     } catch {
       toast.error(t("editor.trim.failed"));
     } finally {

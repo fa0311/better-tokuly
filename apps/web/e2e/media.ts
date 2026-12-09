@@ -32,3 +32,13 @@ export async function keepAsIs(page: Page, { several = false } = {}): Promise<vo
   await editor.getByRole("button", { name: several ? "のこりはそのまま" : "そのまま使う" }).click();
   await expect(editor).toHaveCount(0);
 }
+
+/** Crops to the surface's own frame as it is offered, then uses the picture (a profile picture, a thumbnail). */
+export async function cropToFrame(page: Page): Promise<void> {
+  const editor = mediaEditor(page);
+  await expect(editor.getByRole("application", { name: "編集する写真" })).toBeVisible();
+  await editor.getByRole("button", { name: "これでOK" }).click();
+  await expect(editor.getByRole("button", { name: "背景を消す" })).toBeVisible();
+  await editor.getByRole("button", { name: "これでOK" }).click();
+  await expect(editor).toHaveCount(0);
+}

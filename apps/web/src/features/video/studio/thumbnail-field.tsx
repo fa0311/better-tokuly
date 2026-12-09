@@ -6,12 +6,21 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { patchVideoEverywhere, videoClient, videoKeys } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { imageUrl } from "../video-card";
+
+/** A video's thumbnail, shown 16:9. */
+const THUMBNAIL: MediaRules = {
+  kinds: ["image"],
+  types: ["image/png", "image/jpeg", "image/webp"],
+  max: 1,
+  aspect: 16 / 9,
+};
 
 /** The frame the player is showing, as a JPEG. */
 function captureFrame(element: HTMLVideoElement): Promise<Blob> {
@@ -44,7 +53,11 @@ export function ThumbnailField({
 }) {
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: THUMBNAIL,
+    onAdd: ([file]) => change.mutate(file),
+    label: t("studio.thumbnail.upload"),
+  });
   const picker = useRef<PlayerHandle>(null);
   const [picking, setPicking] = useState(false);
   const summary = item.summary;
@@ -112,7 +125,7 @@ export function ThumbnailField({
           size="sm"
           icon={<ImagePlus className="size-4" />}
           disabled={change.isPending}
-          onClick={() => input.current?.click()}
+          onClick={input.open}
         >
           {t("studio.thumbnail.upload")}
         </Button>
@@ -139,18 +152,7 @@ export function ThumbnailField({
           </Button>
         )}
       </div>
-      <input
-        ref={input}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        className="hidden"
-        aria-label={t("studio.thumbnail.upload")}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) change.mutate(file);
-        }}
-      />
+      {input.node}
 
       {item.playback && (
         <Dialog

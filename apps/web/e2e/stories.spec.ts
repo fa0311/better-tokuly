@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
+import { keepAsIs, mediaEditor } from "./media";
 import { droppableConnection } from "./races";
 import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 
@@ -170,6 +171,7 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
   await page.getByTestId("story-add").click();
   const dialog = page.getByRole("dialog");
   await page.getByTestId("story-files").setInputFiles(picture("umi.png", [79, 195, 255]));
+  await keepAsIs(page);
   await expect(page.locator('[data-testid="upload"][data-status="ready"]')).toBeVisible({
     timeout: 60_000,
   });
@@ -506,15 +508,21 @@ test("a story deleted while the tray was read again does not come back with that
  */
 const longVideo = fileURLToPath(new URL("./fixtures/story-62s.mp4", import.meta.url));
 
-test("a story video longer than a minute is refused, saying how long it may be", async ({
+test("a story video longer than a minute is cut to a minute before it goes up", async ({
   page,
   me: _me,
 }) => {
   await page.goto("/notes?tab=home");
   await page.getByTestId("story-add").click();
   await page.getByTestId("story-files").setInputFiles(longVideo);
-  await expect(page.getByText("長すぎるよ!60秒までにしてもう一度ためしてね")).toBeVisible({
+  // The editor says how long it may be and offers no way past the cut.
+  const editor = mediaEditor(page);
+  await expect(editor.getByTestId("trim-tool")).toBeVisible({ timeout: 30_000 });
+  await expect(editor.getByText(/60秒/).first()).toBeVisible();
+  await expect(editor.getByRole("button", { name: "そのまま使う" })).toHaveCount(0);
+  await editor.getByRole("button", { name: "これでOK" }).click();
+  await expect(editor).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('[data-testid="upload"][data-status="ready"]')).toBeVisible({
     timeout: 60_000,
   });
-  await expect(page.locator('[data-testid="upload"]')).toHaveCount(0);
 });

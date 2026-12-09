@@ -23,18 +23,22 @@ import {
 } from "@tokuly/core/community/rules";
 import { SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/profile/rules";
 import { Plus, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { type HandleCheck, HandleField, useHandleValidators } from "#/components/handle-field";
 import { Button } from "#/components/ui/button";
 import { withForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS } from "./api";
 import { SectionTitle } from "./parts";
+
+const ICON: MediaRules = { kinds: ["image"], max: 1, aspect: 1 };
+const BANNER: MediaRules = { kinds: ["image"], max: 1 };
 
 const V = community.CommunityVisibility;
 
@@ -382,7 +386,11 @@ function ArtField({
   onChange(next: ArtDraft): void;
 }) {
   const { t } = useTranslation(NS);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: shape === "icon" ? ICON : BANNER,
+    onAdd: ([file]) => void pick(file),
+    label,
+  });
   const [uploading, setUploading] = useState(false);
   const url = draft === null ? undefined : (draft?.preview ?? currentUrl);
   const pick = async (file: File) => {
@@ -407,25 +415,9 @@ function ArtField({
       >
         {url ? <img src={url} alt="" className="size-full object-cover" /> : t("art.none")}
       </div>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        hidden
-        aria-label={label}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) void pick(file);
-          event.target.value = "";
-        }}
-      />
+      {input.node}
       <div className="flex gap-1.5">
-        <Button
-          variant="secondary"
-          size="sm"
-          loading={uploading}
-          onClick={() => input.current?.click()}
-        >
+        <Button variant="secondary" size="sm" loading={uploading} onClick={input.open}>
           {url ? t("art.change") : t("art.choose")}
         </Button>
         {url && (

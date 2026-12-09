@@ -19,12 +19,14 @@ const MediaEditor = onDemand(
 export interface AddMediaOptions {
   rules: MediaRules;
   /** What was taken, chosen, dropped or pasted, edited, within the rules. */
-  onAdd(files: File[]): void;
+  onAdd(files: [File, ...File[]]): void;
   /**
    * The test ID of the library's file input; the others are `<testId>-files` (ファイル) and
    * `<testId>-capture` (the device's camera). Browser tests hand files to them directly.
    */
   testId?: string;
+  /** The library's file input's accessible name, for tests that find it by its label. */
+  label?: string;
 }
 
 export interface AddMedia {
@@ -44,7 +46,12 @@ export interface AddMedia {
  * surface's limits shown before choosing; what comes back goes through the editor with the tools
  * the surface wants, then to `onAdd`.
  */
-export function useAddMedia({ rules, onAdd, testId = "media-library" }: AddMediaOptions): AddMedia {
+export function useAddMedia({
+  rules,
+  onAdd,
+  testId = "media-library",
+  label,
+}: AddMediaOptions): AddMedia {
   const { t } = useTranslation("media");
   const [sheet, setSheet] = useState(false);
   const [camera, setCamera] = useState(false);
@@ -63,7 +70,7 @@ export function useAddMedia({ rules, onAdd, testId = "media-library" }: AddMedia
     const room = Math.max(0, rules.max);
     if (usable.length > room) toast.error(t("add.tooMany", { count: room }));
     const kept = usable.slice(0, room);
-    if (kept.length === 0) return;
+    if (!isFilled(kept)) return;
     if (kept.some((file) => toolsFor(rules, file).length > 0))
       setEditing({ queue: kept, done: [] });
     else onAdd(kept);
@@ -114,23 +121,24 @@ export function useAddMedia({ rules, onAdd, testId = "media-library" }: AddMedia
           onCancel={() => setEditing(null)}
           onDone={(files) => {
             setEditing(null);
-            if (files.length > 0) onAdd(files);
+            if (isFilled(files)) onAdd(files);
           }}
         />
       )}
       <input
         ref={library}
         type="file"
-        accept={acceptOf(rules.kinds)}
+        accept={acceptOf(rules)}
         multiple={rules.max > 1}
         hidden
+        aria-label={label}
         data-testid={testId}
         onChange={(event) => fromInput(event.target)}
       />
       <input
         ref={capture}
         type="file"
-        accept={acceptOf(rules.kinds)}
+        accept={acceptOf(rules)}
         capture={rules.facing === "user" ? "user" : "environment"}
         hidden
         data-testid={`${testId}-capture`}
@@ -155,6 +163,10 @@ export function useAddMedia({ rules, onAdd, testId = "media-library" }: AddMedia
     add,
     node,
   };
+}
+
+function isFilled(files: File[]): files is [File, ...File[]] {
+  return files.length > 0;
 }
 
 /** The surface's limits in one line: what, how many, how long, which frame. */

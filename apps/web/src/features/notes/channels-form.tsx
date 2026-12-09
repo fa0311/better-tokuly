@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, media, type notes } from "@tokuly/api";
 import { Check, ImagePlus, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextArea, TextField } from "#/components/ui/field";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
@@ -17,6 +18,8 @@ import {
   storeChannel,
 } from "./channels-api";
 import { imageUrl } from "./media";
+
+const BANNER: MediaRules = { kinds: ["image"], max: 1 };
 
 /**
  * The fields of a channel: name, description, colour and banner. Creates a
@@ -39,7 +42,11 @@ export function ChannelForm({
   const [color, setColor] = useState(channel?.color ?? "");
   const [banner, setBanner] = useState<common.Image | undefined>(channel?.banner);
   const [uploading, setUploading] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
+  const picker = useAddMedia({
+    rules: BANNER,
+    onAdd: ([file]) => void pick(file),
+    testId: "channel-banner-input",
+  });
 
   const save = useMutation({
     mutationFn: async () => {
@@ -104,7 +111,7 @@ export function ChannelForm({
               size="sm"
               icon={<ImagePlus className="size-4" />}
               loading={uploading}
-              onClick={() => picker.current?.click()}
+              onClick={picker.open}
             >
               {uploading
                 ? t("form.uploading")
@@ -122,17 +129,7 @@ export function ChannelForm({
               </Button>
             )}
           </div>
-          <input
-            ref={picker}
-            type="file"
-            accept="image/*"
-            hidden
-            data-testid="channel-banner-input"
-            onChange={(event) => {
-              void pick(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
+          {picker.node}
         </div>
       </div>
       <TextField

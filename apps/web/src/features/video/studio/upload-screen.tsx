@@ -12,12 +12,20 @@ import { TextArea, TextField } from "#/components/ui/field";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadFile } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
 import { FormSection } from "./shared";
+
+const VIDEO: MediaRules = {
+  kinds: ["video"],
+  types: ["video/*", ".mkv", ".avi"],
+  max: 1,
+  maxVideoSeconds: videoLimitOf(media.AssetPurpose.VIDEO),
+};
 
 interface Upload {
   file: File;
@@ -39,7 +47,12 @@ export function UploadScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { query, channels, channel } = useStudioChannel();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: VIDEO,
+    onAdd: ([file]) => void start(file),
+    testId: "video-file",
+    label: t("studio.upload.choose"),
+  });
   const abort = useRef<AbortController | null>(null);
   const [upload, setUpload] = useState<Upload | null>(null);
   const [title, setTitle] = useState("");
@@ -115,8 +128,7 @@ export function UploadScreen() {
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
-    const file = event.dataTransfer.files[0];
-    if (file) void start(file);
+    input.add(event.dataTransfer.files);
   };
 
   if (query.isPending) {
@@ -161,19 +173,7 @@ export function UploadScreen() {
           </p>
         )}
 
-        <input
-          ref={input}
-          type="file"
-          accept="video/*,.mkv"
-          className="hidden"
-          data-testid="video-file"
-          aria-label={t("studio.upload.choose")}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void start(file);
-          }}
-        />
+        {input.node}
 
         {!upload ? (
           <button
@@ -184,7 +184,7 @@ export function UploadScreen() {
                 ? "border-brand bg-brand-soft"
                 : "border-line bg-surface hover:border-ink-faint",
             )}
-            onClick={() => input.current?.click()}
+            onClick={input.open}
             onDragOver={(event) => {
               event.preventDefault();
               setDragging(true);

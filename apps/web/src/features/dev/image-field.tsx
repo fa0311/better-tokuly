@@ -1,12 +1,21 @@
 import type { common, media } from "@tokuly/api";
 import { ImagePlus, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+
+/** An app's or a bot's picture: square, in a format every device shows. */
+const ICON: MediaRules = {
+  kinds: ["image"],
+  types: ["image/png", "image/jpeg", "image/webp", "image/gif"],
+  max: 1,
+  aspect: 1,
+};
 
 /** The square picture of an application or a bot: the image, or its initial. */
 export function SquareImage({
@@ -63,7 +72,11 @@ export function ImageField({
   onChange(assetId: string | undefined): void;
 }) {
   const { t } = useTranslation("dev");
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: ICON,
+    onAdd: ([file]) => void pick(file),
+    label,
+  });
   const [preview, setPreview] = useState<string>();
   const [busy, setBusy] = useState(false);
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
@@ -91,23 +104,13 @@ export function ImageField({
         className="size-16"
       />
       <div className="flex flex-wrap gap-2">
-        <input
-          ref={input}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          className="hidden"
-          aria-label={label}
-          onChange={(event) => {
-            void pick(event.target.files?.[0]);
-            event.target.value = "";
-          }}
-        />
+        {input.node}
         <Button
           variant="secondary"
           size="sm"
           loading={busy}
           icon={<ImagePlus className="size-4" />}
-          onClick={() => input.current?.click()}
+          onClick={input.open}
         >
           {label}
         </Button>
