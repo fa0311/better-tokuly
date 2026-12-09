@@ -14,7 +14,8 @@ type Popup = ComponentProps<typeof Drawer.Popup>;
 
 export interface SheetProps {
   open: boolean;
-  onOpenChange(open: boolean): void;
+  /** `how` it closed: `"swipe"` (dragged down), `"back"`, or Base UI's other reasons. */
+  onOpenChange(open: boolean, how?: string): void;
   /**
    * The name of the sheet, for screen readers only (a sheet that shows its name puts a
    * `SheetTitle` where it belongs instead).
@@ -27,8 +28,9 @@ export interface SheetProps {
    */
   dismissible?: boolean;
   /**
-   * False keeps what is behind usable (the map under its sheet): no backdrop, no focus trap, and
-   * outside taps do not close it.
+   * False keeps what is behind usable (the map under its sheet): no backdrop and no focus trap.
+   * What counts as a tap outside is then the feature's to say (a drag on the map is not one):
+   * `onOpenChange(false)` from there.
    */
   modal?: boolean;
   /**
@@ -50,12 +52,15 @@ export interface SheetProps {
    */
   fullScreen?: boolean;
   /** Where it is drawn (default: the end of the page). */
-  container?: RefObject<HTMLElement | null>;
+  container?: HTMLElement | RefObject<HTMLElement | null> | null;
+  /** The layer the sheet moves in (default: the whole screen, above the page). */
+  viewportClassName?: string;
   /** Kept pointing at the sheet's element. */
   popupRef?: RefObject<HTMLDivElement | null>;
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
   "aria-label"?: string;
-  "data-testid"?: string;
+  /** Data attributes go onto the sheet's element. */
+  [data: `data-${string}`]: string | undefined;
 }
 
 /**
@@ -80,6 +85,7 @@ export function Sheet({
   finalFocus,
   fullScreen,
   container,
+  viewportClassName,
   popupRef,
   ...rest
 }: SheetProps) {
@@ -89,7 +95,7 @@ export function Sheet({
         if (popupRef) popupRef.current = element;
       }
     : standing;
-  useBackToClose(open, () => onOpenChange(false), { dismissible });
+  useBackToClose(open, () => onOpenChange(false, "back"), { dismissible });
   const snapProps =
     snapPoints === undefined
       ? {}
@@ -108,10 +114,10 @@ export function Sheet({
           details.cancel();
           return;
         }
-        onOpenChange(next);
+        onOpenChange(next, details.reason);
       }}
       modal={modal}
-      disablePointerDismissal={!dismissible}
+      disablePointerDismissal={!dismissible || !modal}
       {...snapProps}
     >
       {trigger && <Drawer.Trigger render={trigger} />}
@@ -129,6 +135,7 @@ export function Sheet({
           className={cn(
             "fixed inset-0 z-50 flex items-end justify-center",
             !modal && "pointer-events-none",
+            viewportClassName,
           )}
         >
           <Drawer.Popup

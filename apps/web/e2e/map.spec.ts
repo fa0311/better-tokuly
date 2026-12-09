@@ -1,7 +1,16 @@
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { postMoment, promptReached } from "./moments";
 import { droppableConnection, holdAnswers, pushes } from "./races";
-import { type Account, befriend, createAccount, expect, PASSWORD, rpc, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  dragDown,
+  expect,
+  PASSWORD,
+  rpc,
+  test,
+} from "./support";
 
 /** Where the browser is (the Playwright config's geolocation): Shibuya crossing. */
 const HERE = { lat: 35.6595, lng: 139.7005 };
@@ -1109,6 +1118,51 @@ test("map controls work from the keyboard", async ({ page, me: _me }) => {
   await expect(page.getByTestId("ghost-panel")).toHaveCount(0);
   await toolbar.getByRole("button", { name: "現在地へ" }).press("Enter");
   await expect(page.getByTestId("own-pin")).toBeVisible();
+});
+
+test("a sheet over the map closes by its control, Escape, back, a tap on the map and a drag", async ({
+  page,
+  me: _me,
+}, testInfo) => {
+  const phone = testInfo.project.name === "phone";
+  await page.goto("/notes");
+  await openMap(page);
+  const panel = page.getByTestId("ghost-panel");
+  const open = async () => {
+    await page.getByRole("button", { name: "ゴーストモード" }).click();
+    await expect(panel).toBeVisible();
+    await page.waitForTimeout(400);
+  };
+
+  await open();
+  await panel.getByRole("button", { name: "閉じる" }).click();
+  await expect(panel).toHaveCount(0);
+
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+
+  // A tap on the map itself, away from the pins and the chrome.
+  await open();
+  const viewport = page.viewportSize()!;
+  if (phone) await page.touchscreen.tap(viewport.width * 0.2, viewport.height * 0.3);
+  else await page.mouse.click(viewport.width * 0.75, viewport.height * 0.6);
+  await expect(panel).toHaveCount(0);
+
+  if (phone) {
+    // It leaves the map usable, and drags down to close.
+    await open();
+    const box = (await panel.boundingBox())!;
+    await dragDown(page, panel, viewport.height - box.y - 10);
+    await expect(panel).toHaveCount(0);
+  }
+
+  await open();
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notes$/);
 });
 
 /**
