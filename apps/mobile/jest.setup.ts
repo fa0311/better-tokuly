@@ -303,3 +303,16 @@ jest.mock("react-native-gesture-handler", () => ({
   ...jest.requireActual<object>("react-native-gesture-handler"),
   GestureDetector: ({ children }: { children: unknown }) => children,
 }));
+// A swipeable row is its content: its actions are reached through accessibility in tests.
+jest.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
+  const { createElement, forwardRef } = jest.requireActual<typeof import("react")>("react");
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  const Swipeable = forwardRef(({ children }: { children: React.ReactNode }, _ref) =>
+    createElement(View, null, children),
+  );
+  return {
+    __esModule: true,
+    default: Swipeable,
+    SwipeDirection: { LEFT: "left", RIGHT: "right" },
+  };
+});

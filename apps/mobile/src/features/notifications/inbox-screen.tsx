@@ -11,20 +11,22 @@ import {
 } from "@tokuly/core/notifications";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { UserRound } from "lucide-react-native";
+import { MailCheck, Trash2, UserRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
-import { markRead, useInbox, useUnread } from "./data";
+import { markRead, removeNotifications, useInbox, useUnread } from "./data";
 import { PushCard } from "./push-card";
 import { targetOf } from "./target";
 
@@ -124,75 +126,155 @@ function InboxList({ tab }: { tab: Tab }) {
   const refresh = usePullRefresh(() => inbox.refetch());
   const entries = entriesOf(inbox.data);
   const now = Date.now();
-  return inbox.isPending ? (
-    <Spinner />
-  ) : (
-    <FlashList
-      data={itemsOf(entries, now)}
-      keyExtractor={(item) => (item.type === "section" ? `s:${item.bucket}` : item.entry.id)}
-      getItemType={(item) => item.type}
-      ListHeaderComponent={
-        <View className="px-4 pb-2">
-          <PushCard compact />
-        </View>
+  const failed = (error: unknown) =>
+    toast.error(errorMessage(error, { namespace: "notifications" }));
+  const read = (entry: notify.Notification) =>
+    void markRead(queryClient, { ids: [entry.id] }).catch(failed);
+  const remove = (entry: notify.Notification) =>
+    void removeNotifications(queryClient, [entry.id]).catch(failed);
+
+  // A long press: the web row's menu, holding what the swipes do.
+  const [menuFor, setMenuFor] = useState<notify.Notification | null>(null);
+  const menu: SheetAction[] = menuFor
+    ? [
+        ...(menuFor.read
+          ? []
+          : [{ key: "read", label: t("row.markRead"), onPress: () => read(menuFor) }]),
+        {
+          key: "delete",
+          label: t("row.delete"),
+          destructive: true,
+          onPress: () => remove(menuFor),
+        },
+      ]
+    : [];
+
+  if (inbox.isPending) return <Spinner />;
+  return (
+    <>
+      <ActionSheet
+        visible={menuFor !== null}
+        title={menuFor?.title}
+        actions={menu}
+        onClose={() => setMenuFor(null)}
+      />
+      <FlashList
+        data={itemsOf(entries, now)}
+        keyExtractor={(item) => (item.type === "section" ? `s:${item.bucket}` : item.entry.id)}
+        getItemType={(item) => item.type}
+        ListHeaderComponent={
+          <View className="px-4 pb-2">
+            <PushCard compact />
+          </View>
+        }
+        renderItem={({ item }) =>
+          item.type === "section" ? (
+            <Text className="px-5 pt-4 pb-1 text-xs font-black tracking-wider text-ink-soft">
+              {t(`sections.${item.bucket}`)}
+            </Text>
+          ) : (
+            <EntryRow
+              entry={item.entry}
+              now={now}
+              onLongPress={() => setMenuFor(item.entry)}
+              onRead={() => read(item.entry)}
+              onDelete={() => remove(item.entry)}
+            />
+          )
+        }
+        onEndReached={() => {
+          if (inbox.hasNextPage && !inbox.isFetchingNextPage) void inbox.fetchNextPage();
+        }}
+        onRefresh={refresh.onRefresh}
+        refreshing={refresh.refreshing}
+        ListEmptyComponent={
+          tab === "unread" ? (
+            <EmptyState emoji="✨" title={t("empty.unreadTitle")} body={t("empty.unreadBody")} />
+          ) : (
+            <EmptyState emoji="🔔" title={t("empty.title")} body={t("empty.body")} />
+          )
+        }
+      />
+    </>
+  );
+}
+
+/**
+ * One entry: tapped, it opens; swiped right, it is read; swiped left, it is deleted (both also in
+ * the long-press menu).
+ */
+function EntryRow({
+  entry,
+  now,
+  onLongPress,
+  onRead,
+  onDelete,
+}: {
+  entry: notify.Notification;
+  now: number;
+  onLongPress(): void;
+  onRead(): void;
+  onDelete(): void;
+}) {
+  const { t } = useTranslation("notifications");
+  const queryClient = useQueryClient();
+  return (
+    <SwipeableRow
+      testID={`inbox-swipe-${entry.id}`}
+      left={
+        entry.read
+          ? undefined
+          : {
+              key: "read",
+              label: t("row.markRead"),
+              icon: <MailCheck size={20} color="white" />,
+              onPress: onRead,
+            }
       }
-      renderItem={({ item }) =>
-        item.type === "section" ? (
-          <Text className="px-5 pt-4 pb-1 text-xs font-black tracking-wider text-ink-soft">
-            {t(`sections.${item.bucket}`)}
-          </Text>
-        ) : (
-          <Pressable
-            testID={`inbox-entry-${item.entry.id}`}
-            accessibilityRole="button"
-            onPress={() => open(queryClient, item.entry)}
-            className={`flex-row gap-3 border-b border-line px-4 py-3 ${
-              item.entry.read ? "bg-surface" : "bg-brand-soft"
-            }`}
-          >
-            <Face entry={item.entry} />
-            <View className="min-w-0 flex-1 gap-0.5">
-              <View className="flex-row items-center gap-1.5">
-                {!item.entry.read && (
-                  <View
-                    accessibilityLabel={t("row.unread")}
-                    className="h-2.5 w-2.5 rounded-full bg-pink"
-                  />
-                )}
-                <Text
-                  numberOfLines={1}
-                  className={`shrink text-ink ${item.entry.read ? "font-bold" : "font-black"}`}
-                >
-                  {item.entry.title}
-                </Text>
-              </View>
-              {item.entry.body ? (
-                <Text numberOfLines={2} className="text-sm text-ink-soft">
-                  {item.entry.body}
-                </Text>
-              ) : null}
-              <Text className="text-xs font-bold text-ink-faint">
-                {formatWhen(i18n, toMillis(item.entry.occurredAt), now)}
-                {item.entry.groupCount > 1
-                  ? ` · ${t("row.grouped", { count: item.entry.groupCount - 1 })}`
-                  : ""}
-              </Text>
-            </View>
-          </Pressable>
-        )
-      }
-      onEndReached={() => {
-        if (inbox.hasNextPage && !inbox.isFetchingNextPage) void inbox.fetchNextPage();
+      right={{
+        key: "delete",
+        label: t("row.delete"),
+        tone: "danger",
+        icon: <Trash2 size={20} color="white" />,
+        onPress: onDelete,
       }}
-      onRefresh={refresh.onRefresh}
-      refreshing={refresh.refreshing}
-      ListEmptyComponent={
-        tab === "unread" ? (
-          <EmptyState emoji="✨" title={t("empty.unreadTitle")} body={t("empty.unreadBody")} />
-        ) : (
-          <EmptyState emoji="🔔" title={t("empty.title")} body={t("empty.body")} />
-        )
-      }
-    />
+    >
+      <Pressable
+        testID={`inbox-entry-${entry.id}`}
+        accessibilityRole="button"
+        onPress={() => open(queryClient, entry)}
+        onLongPress={onLongPress}
+        className={`flex-row gap-3 border-b border-line px-4 py-3 ${
+          entry.read ? "bg-surface" : "bg-brand-soft"
+        }`}
+      >
+        <Face entry={entry} />
+        <View className="min-w-0 flex-1 gap-0.5">
+          <View className="flex-row items-center gap-1.5">
+            {!entry.read && (
+              <View
+                accessibilityLabel={t("row.unread")}
+                className="h-2.5 w-2.5 rounded-full bg-pink"
+              />
+            )}
+            <Text
+              numberOfLines={1}
+              className={`shrink text-ink ${entry.read ? "font-bold" : "font-black"}`}
+            >
+              {entry.title}
+            </Text>
+          </View>
+          {entry.body ? (
+            <Text numberOfLines={2} className="text-sm text-ink-soft">
+              {entry.body}
+            </Text>
+          ) : null}
+          <Text className="text-xs font-bold text-ink-faint">
+            {formatWhen(i18n, toMillis(entry.occurredAt), now)}
+            {entry.groupCount > 1 ? ` · ${t("row.grouped", { count: entry.groupCount - 1 })}` : ""}
+          </Text>
+        </View>
+      </Pressable>
+    </SwipeableRow>
   );
 }

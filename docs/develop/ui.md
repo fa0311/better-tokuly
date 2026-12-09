@@ -106,6 +106,11 @@ follows a sideways drag). A `Tabs` that chooses a sort, a filter of one list or 
 view switch and does not swipe. Pagers are not nested: みる's section rail switches without a swipe, since
 the shorts feeds and the live lists under it swipe.
 
+A row's swipe is `SwipeableRow`: a swipe to the right takes its `left` action (mark read, pin), a swipe to the
+left its `right` one (delete, archive); swiped past the threshold and let go, the action runs with a light
+haptic and the row comes back. Its actions are the row's accessibility actions too, and the row's long-press
+menu holds them as well. A swipe that removes asks nothing when the web's menu asks nothing.
+
 ## Actions on content
 
 Notes, shorts, videos, live streams, clips and community posts share their actions: like or react, comment,

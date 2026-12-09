@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import { Button } from "../button";
 import { Page } from "../page";
+import { SwipeableRow } from "../swipeable-row";
 import { TabPages, TabSwipe, Tabs, useIsCurrentPage } from "../tabs";
 
 const START = "はじめる";
@@ -123,5 +124,39 @@ describe("Page", () => {
       top: "additive",
       bottom: "additive",
     });
+  });
+});
+
+describe("SwipeableRow", () => {
+  it("offers its actions to accessibility, and runs the one asked for", async () => {
+    const read = jest.fn();
+    const remove = jest.fn();
+    await render(
+      <SwipeableRow
+        testID="row"
+        left={{ key: "read", label: "既読にする", onPress: read }}
+        right={{ key: "delete", label: "削除", tone: "danger", onPress: remove }}
+      >
+        <Text>お知らせ</Text>
+      </SwipeableRow>,
+    );
+    const actionable = screen.getByTestId("row");
+    expect(actionable.props.accessibilityActions).toEqual([
+      { name: "read", label: "既読にする" },
+      { name: "delete", label: "削除" },
+    ]);
+    fireEvent(actionable, "accessibilityAction", { nativeEvent: { actionName: "delete" } });
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("has only the actions it is given", async () => {
+    await render(
+      <SwipeableRow testID="row" right={{ key: "delete", label: "削除", onPress: () => {} }}>
+        <Text>下書き</Text>
+      </SwipeableRow>,
+    );
+    const actionable = screen.getByTestId("row");
+    expect(actionable.props.accessibilityActions).toEqual([{ name: "delete", label: "削除" }]);
   });
 });
