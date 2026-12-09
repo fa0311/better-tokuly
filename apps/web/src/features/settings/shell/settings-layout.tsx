@@ -1,6 +1,7 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
+import { SETTINGS_GROUPS, type SettingsGroupId } from "@tokuly/core/navigation";
 import { useTranslation } from "#/lib/use-translation";
-import { SETTINGS_SECTIONS } from "#/seams/settings";
+import { rowAt } from "#/seams/settings";
 import { IdentityCard, SettingsNav, SignOutButton } from "./settings-nav";
 
 /**
@@ -11,10 +12,16 @@ import { IdentityCard, SettingsNav, SignOutButton } from "./settings-nav";
 export function SettingsLayout() {
   const { t } = useTranslation("settings");
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  // `/settings` itself shows the first section on wide screens.
-  const activeId =
-    SETTINGS_SECTIONS.find(({ to }) => pathname === to || pathname.startsWith(`${to}/`))?.id ??
-    "profile";
+  // `/settings` itself shows the first page on wide screens.
+  const row = rowAt(pathname);
+  const groupInPath = /^\/settings\/group\/([^/]+)/.exec(pathname)?.[1];
+  const activeGroup = (row?.group ??
+    SETTINGS_GROUPS.find((group) => group.id === groupInPath)?.id ??
+    (pathname.replace(/\/$/, "") === "/settings" ? "account" : undefined)) as
+    | SettingsGroupId
+    | undefined;
+  const activeRow =
+    row?.id ?? (pathname.replace(/\/$/, "") === "/settings" ? "profile" : undefined);
 
   return (
     <div className="flex h-full">
@@ -24,7 +31,7 @@ export function SettingsLayout() {
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
           <IdentityCard />
-          <SettingsNav activeId={activeId} />
+          <SettingsNav activeGroup={activeGroup} activeRow={activeRow} />
           <div className="flex-1" />
           <SignOutButton />
         </div>

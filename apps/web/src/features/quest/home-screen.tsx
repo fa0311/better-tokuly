@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
 import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
-import { ChevronRight, Settings2 } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { BalancePill } from "#/features/wallet";
@@ -9,7 +9,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized, useProgress } from "./api";
 import { Missions } from "./missions";
-import { ProgressBar, QuestNav, SectionTitle, TitlePill } from "./parts";
+import { ProgressBar, SectionTitle, TitlePill } from "./parts";
 
 /**
  * `/quest`: where a player stands (level, XP, title), what gives XP today
@@ -18,23 +18,7 @@ import { ProgressBar, QuestNav, SectionTitle, TitlePill } from "./parts";
 export function QuestHomeScreen() {
   const { t } = useTranslation("quest");
   return (
-    <Page
-      title={t("title")}
-      wide
-      actions={
-        <>
-          <BalancePill />
-          <Link
-            to="/quest/settings"
-            aria-label={t("settings.title")}
-            className="grid size-9 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <Settings2 className="size-5" />
-          </Link>
-        </>
-      }
-    >
-      <QuestNav className="lg:max-w-xl" />
+    <Page title={t("title")} section="quest" wide actions={<BalancePill />}>
       <div className="grid gap-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
         <div className="flex flex-col gap-7">
           <LevelCard />

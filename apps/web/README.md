@@ -22,7 +22,7 @@ talks to one origin, as behind the edge proxy.
 src/routes/            file-based routes; `_app/*` needs a signed-in user (client-rendered)
 src/features/<area>/   one folder per product area: screens, components, hooks, clients
 src/components/ui/     design-system primitives
-src/components/        app-wide pieces (AppShell, hub, launcher, AuthLayout, BackgroundFeatures)
+src/components/        app-wide pieces (AppShell, hub, SectionSwitcher, NotificationsBell, AuthLayout, BackgroundFeatures)
 src/seams/             where features plug into the app
 src/lib/               api, realtime, i18n, formatting, errors, upload, account time
 src/stores/            zustand stores for live state (session, locations, badges, shell)
@@ -48,22 +48,37 @@ for what may go there are in [`packages/README.md`](../../packages/README.md). W
 stores, screens, components and browser APIs. Where shared logic speaks or fetches it takes the
 web's i18next instance or client as an argument (`#/lib/format`, `#/lib/errors`).
 
+## Navigation
+
+`@tokuly/core/navigation` holds what both apps show, as data: the five primary items (`PRIMARY_ITEMS`), the
+bell (`NOTIFICATIONS`), the hub's sections and entries (`HUB_SECTIONS`, `HUB_ENTRIES`), the sub-pages of each
+section (`SUB_PAGES`), the header menus (`HEADER_MENUS`) and the settings groups (`SETTINGS_GROUPS`). On the web:
+
+- `AppShell` draws the tab bar and the rail; the bell (`NotificationsBell`) sits in the rail and, on phones,
+  in the map's chrome and on じぶん.
+- `<Page section="watch">` (or `NotesPage section`) draws `SectionSwitcher` in the page header: one pill row
+  per section, with the section's name as the page title and no way back on a primary item's sub-pages.
+- The hub (`components/hub.tsx`) and the quick search list the same entries (`seams/hub.ts`).
+- The settings list the groups; `/settings/group/<id>` lists a group's rows, and a group of one row opens
+  that row's page.
+
 ## How a feature plugs in
 
-A feature never edits the hub, the profile screen, the navigation, the badge store, the settings
-list or the staff console. It adds a file with a fixed name to its own folder and default-exports
+The navigation itself (the primary items, the hub's entries and sections, the sub-pages of each
+section, the settings groups) is data in `@tokuly/core/navigation`, shared with the app; see
+"Navigation" below. Apart from that, a feature never edits the hub, the profile screen, the badge
+store, the settings list or the staff console. It adds a file with a fixed name to its own folder and default-exports
 what it contributes; `src/seams/*` collects the files with `import.meta.glob` and documents each
 type. Two features can be built side by side without touching the same file.
 
 | file in `src/features/<area>/` | default export | what it does |
 | --- | --- | --- |
 | `background.tsx` | a component | runs on every page while signed in: realtime listeners, toasts, ringing |
-| `hub.tsx` | `HubTile[]` | the area's way in: a tile on the hub (`/me`), in the launcher and the quick search |
 | `hub-card.tsx` | a component | a widget on the hub page instead of the tile |
-| `nav.ts` | `NavClaim` | which primary item (map, chat, notes, watch) is lit on the area's routes |
+| `nav.ts` | `NavClaim` | which primary item (map, chat, notes, watch) is lit on the area's routes, beyond its sub-pages |
 | `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot: a number, the owner's own number, a link to its page about them, a more-menu entry, a card, a tab |
 | `badges.ts` | `BadgeSource` | the area's badge, from its queries |
-| `settings-section.ts` | `SettingsSection` | a row of `/settings` |
+| `settings-section.ts` | `SettingsSection` | a row of the settings, in one of the eight groups (`group`) |
 | `deck-column.ts` | `DeckColumnKind[]` | the area's views as columns of the deck (`/deck`, wide screens) |
 | `commands.ts` | `PaletteCommand[]` | things to do from the quick search |
 | `admin-section.ts` | `AdminSection` | an entry of the staff console |
@@ -72,9 +87,10 @@ type. Two features can be built side by side without touching the same file.
 | `forget-blocked-user.ts` | `ForgetBlockedUser` | the viewer blocked someone: what only a block hides leaves the cache |
 | `sign-out.ts` | `SignOutCleanup` | the account's in-memory state, forgotten when its session ends |
 
-- A new area needs a `hub.tsx` to be reachable and a `nav.ts` when its routes belong under a
-  primary item. The primary items are one tap away in the phone tab bar and the rail; everything
-  else opens from the hub, the launcher or the quick search (Cmd/Ctrl+K).
+- A new area is reachable once `@tokuly/core/navigation` lists it: as a sub-page of a section
+  (`SUB_PAGES`), or, rarely, as a hub entry (`HUB_ENTRIES`, at most twelve). `src/seams/reachability.test.ts`
+  fails for a route nobody leads to. A `nav.ts` is needed only for routes outside the sub-pages that
+  belong under a primary item.
 - Unfriending and blocking call `forgetUser(queryClient, userId)` (`#/seams/forget-user`); a
   feature that caches other people's content takes theirs out in its `forget-user.ts`, or drops
   its lists. A block also runs every `forget-blocked-user.ts`.

@@ -4,6 +4,7 @@ import type { SettingsSection } from "#/seams/settings";
 /** 「インポート」: location history from before Tokuly, into the footprints (#952). */
 export default {
   id: "import",
+  group: "connections",
   order: 85,
   to: "/settings/import",
   icon: FileUp,

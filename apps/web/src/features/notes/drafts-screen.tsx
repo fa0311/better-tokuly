@@ -55,7 +55,7 @@ export function DraftsScreen() {
   });
 
   return (
-    <NotesPage title={t("drafts.title")} back="/notes">
+    <NotesPage title={t("common:nav.notes")} section="notes">
       <Tabs
         items={[
           { value: "all", label: t("drafts.all") },

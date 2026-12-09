@@ -2,9 +2,9 @@ import type { Page } from "@playwright/test";
 import { befriend, createAccount, expect, failToLoadPage, PASSWORD, rpc, test } from "./support";
 
 /**
- * The frame every feature lives in: the tab bar and the rail, the hub and
- * the launcher, the quick search as a launcher, and the way back to a public
- * page after signing up.
+ * The frame every feature lives in: the tab bar and the rail, the section
+ * switchers, the hub, the settings groups, the quick search as a launcher,
+ * and the way back to a public page after signing up.
  */
 
 const mainNav = (page: Page) => page.getByRole("navigation", { name: "main" });
@@ -18,13 +18,15 @@ test("the hub groups every area into named sections, with search on top", async 
 }) => {
   await page.goto("/me");
   const main = page.getByRole("main");
-  for (const section of ["あそぶ", "おでかけ", "つくる・みる", "アカウント"])
+  for (const section of ["つながる", "たのしむ", "クリエイト", "アカウント"])
     await expect(main.getByRole("heading", { level: 2, name: section, exact: true })).toBeVisible();
 
-  // A tile sits in its section, and leads to its area.
-  const play = main.getByRole("region", { name: "あそぶ", exact: true });
-  await expect(play.getByRole("link", { name: "ともだち" })).toHaveAttribute("href", "/friends");
-  await expect(play.getByRole("link", { name: /スクール/ })).toHaveAttribute("href", "/school");
+  // An entry sits in its section, and leads to its area; at most twelve of them.
+  const connect = main.getByRole("region", { name: "つながる", exact: true });
+  await expect(connect.getByRole("link", { name: "ともだち" })).toHaveAttribute("href", "/friends");
+  await expect(connect.getByRole("link", { name: "あそぶ" })).toHaveAttribute("href", "/plans");
+  const fun = main.getByRole("region", { name: "たのしむ", exact: true });
+  await expect(fun.getByRole("link", { name: /スクール/ })).toHaveAttribute("href", "/school");
   const account = main.getByRole("region", { name: "アカウント", exact: true });
   await expect(account.getByRole("link", { name: "ウォレット" })).toHaveAttribute(
     "href",
@@ -44,6 +46,7 @@ test("the hub groups every area into named sections, with search on top", async 
 });
 
 test("the primary item a page belongs to stays lit on nested pages", async ({ page, me: _me }) => {
+  test.slow(); // eighteen page loads
   const cases: [path: string, item: string][] = [
     ["/map", "マップ"],
     ["/places", "マップ"],
@@ -55,7 +58,9 @@ test("the primary item a page belongs to stays lit on nested pages", async ({ pa
     ["/stories/archive", "ノート"],
     ["/watch", "みる"],
     ["/watch/playlists", "みる"],
-    ["/studio", "みる"],
+    ["/news", "みる"],
+    ["/footprints", "マップ"],
+    ["/notes/lists", "ノート"],
   ];
   for (const [path, item] of cases) {
     await page.goto(path);
@@ -64,18 +69,22 @@ test("the primary item a page belongs to stays lit on nested pages", async ({ pa
   }
 
   // Everything that is opened from the hub lights the hub's own slot.
-  for (const path of ["/me", "/wallet", "/settings/appearance", "/friends"]) {
+  for (const path of ["/me", "/wallet", "/settings/appearance", "/friends", "/studio"]) {
     await page.goto(path);
     await expect(current(page), path).toHaveAccessibleName("じぶん");
   }
 });
 
-test("the watch feeds link to one another", async ({ page, me: _me }) => {
+test("みる's sub-pages switch in one switcher, and its library is one labelled menu", async ({
+  page,
+  me: _me,
+}) => {
   await page.goto("/watch?feed=trending");
-  const watch = page.getByRole("main").getByRole("navigation", { name: "みる" });
+  const watch = page.getByRole("main").getByRole("navigation", { name: "みるのメニュー" });
   for (const [name, path] of [
     ["ショート", "/shorts"],
     ["ライブ", "/live"],
+    ["ニュース", "/news"],
     ["動画", "/watch"],
   ]) {
     await watch.getByRole("link", { name, exact: true }).click();
@@ -84,6 +93,57 @@ test("the watch feeds link to one another", async ({ page, me: _me }) => {
       "aria-current",
       "page",
     );
+    // One frame for each: the same title, no way back.
+    if (path !== "/shorts") {
+      await expect(page.getByRole("heading", { level: 1, name: "みる" })).toBeVisible();
+      await expect(page.locator('main [aria-label="もどる"]')).toHaveCount(0);
+    }
+  }
+
+  await page.getByRole("button", { name: "ライブラリ" }).click();
+  await page.getByRole("menuitem", { name: "再生履歴" }).click();
+  await expect(page).toHaveURL(/\/watch\/history$/);
+});
+
+test("ノート's tools are sub-pages, reachable on every screen", async ({ page, me: _me }) => {
+  await page.goto("/notes");
+  const notes = page.getByRole("main").getByRole("navigation", { name: "ノートのメニュー" });
+  for (const [name, path] of [
+    ["リスト", "/notes/lists"],
+    ["アンテナ", "/notes/antennas"],
+    ["下書き", "/notes/drafts"],
+    ["ログ", "/activity"],
+    ["ブックマーク", "/bookmarks"],
+    ["タイムライン", "/notes"],
+  ]) {
+    await notes.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(notes.getByRole("link", { name, exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
+  // The timeline's own views are tabs under it, メンション among them.
+  await expect(page.getByRole("tab", { name: "メンション" })).toBeAttached();
+});
+
+test("the map leads to its sub-pages from its own chrome, and the bell to the notifications", async ({
+  page,
+  me: _me,
+}) => {
+  await page.goto("/map");
+  const map = page.getByRole("navigation", { name: "マップのメニュー" });
+  await map.getByRole("link", { name: "あしあと" }).click();
+  await expect(page).toHaveURL(/\/footprints$/);
+  await expect(current(page)).toHaveAccessibleName("マップ");
+  await page
+    .getByRole("navigation", { name: "マップのメニュー" })
+    .getByRole("link", { name: "マップ" })
+    .click();
+  await expect(page).toHaveURL(/\/map$/);
+  if (isPhone(page)) {
+    await page.getByRole("link", { name: "お知らせ", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/notifications$/);
   }
 });
 
@@ -183,30 +243,23 @@ test("on a computer the map's code is fetched ahead too", async ({ page, me: _me
   await expect.poll(() => pageCode(scripts, "map").length, { timeout: 20_000 }).toBe(1);
 });
 
-test("on a wide screen the rail opens search and a launcher over the page that is showing", async ({
+test("on a wide screen the rail holds the primary items, search and the bell, and search finds every place", async ({
   page,
   me: _me,
 }) => {
   test.skip(isPhone(page), "phones use the hub page");
   await page.goto("/notes");
   const rail = mainNav(page);
+  for (const name of ["マップ", "チャット", "ノート", "みる", "じぶん", "さがす", "お知らせ"])
+    await expect(rail).toContainText(name);
+  await expect(rail.getByRole("button", { name: "アプリ" })).toHaveCount(0);
 
   await rail.getByRole("button", { name: "さがす" }).click();
   const palette = page.getByRole("dialog", { name: "クイック検索" });
-  await expect(palette).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(palette).toBeHidden();
-
-  await rail.getByRole("button", { name: "アプリ" }).click();
-  const launcher = page.getByRole("dialog", { name: "アプリ" });
-  for (const section of ["あそぶ", "おでかけ", "つくる・みる", "アカウント"])
-    await expect(launcher.getByRole("heading", { name: section, exact: true })).toBeVisible();
-  // Still on the page it was opened from.
-  await expect(page).toHaveURL(/\/notes$/);
-
-  await launcher.getByRole("link", { name: "あしあと" }).click();
+  await palette.getByRole("combobox").fill("あしあと");
+  await palette.getByRole("option", { name: "あしあと", exact: true }).click();
   await expect(page).toHaveURL(/\/footprints$/);
-  await expect(launcher).toBeHidden();
+  await expect(palette).toBeHidden();
   await expect(current(page)).toHaveAccessibleName("マップ");
 });
 
@@ -233,11 +286,16 @@ test("a toast on a phone leaves the page header and its controls free", async ({
   }).toPass({ timeout: 5_000 });
 });
 
-test("the settings list leads to comment moderation", async ({ page, me: _me }) => {
+test("the settings are eight groups, and a group leads to its pages", async ({ page, me: _me }) => {
   await page.goto("/settings");
+  const nav = page.getByRole("navigation", { name: "設定" });
+  await expect(nav.locator(":scope > ul > li")).toHaveCount(8);
+  await nav.getByRole("link", { name: /^プライバシーと安全/ }).click();
   await page
     .getByRole("navigation", { name: "設定" })
+    .or(page.getByRole("main"))
     .getByRole("link", { name: /^コメントの管理/ })
+    .first()
     .click();
   await expect(page).toHaveURL(/\/settings\/comments/);
   await expect(page.getByRole("heading", { level: 1, name: "コメントの管理" })).toBeVisible();
@@ -347,8 +405,8 @@ test("a page whose code cannot load says so inside the app, with the navigation,
   page,
   me: _me,
 }) => {
-  await page.goto("/me");
-  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await page.goto("/notifications");
+  await expect(page.getByRole("heading", { level: 1, name: "お知らせ" })).toBeVisible();
   // The page's code fails to arrive, as when the connection drops right as it is opened.
   const letThrough = await failToLoadPage(page, "announcements.index.tsx");
   let navigations = 0;
@@ -356,14 +414,18 @@ test("a page whose code cannot load says so inside the app, with the navigation,
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations += 1;
   });
 
-  await page.getByRole("main").getByRole("link", { name: "アップデート情報" }).click();
+  await page
+    .getByRole("navigation", { name: "お知らせのメニュー" })
+    .getByRole("link", { name: "アップデート情報" })
+    .click();
   await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "main" })).toBeVisible();
   expect(navigations).toBe(0);
 
   await letThrough();
   await page.getByRole("button", { name: "もう一度ためす" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "アップデート情報" })).toBeVisible();
+  await expect(page).toHaveURL(/\/announcements$/);
+  await expect(page.getByRole("heading", { level: 1, name: "お知らせ" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
 });
 

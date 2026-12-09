@@ -1,3 +1,4 @@
+import { PRIMARY_ITEMS, SUB_PAGES } from "@tokuly/core/navigation";
 import { type PrimaryNav, primaryNavOf } from "#/seams/nav";
 
 /** The path each primary destination opens at: the root a page below it leads back to. */
@@ -12,8 +13,14 @@ const PRIMARY_ROOTS: Record<PrimaryNav, string> = {
   me: "/me",
 };
 
-/** Pages people reach from the tab bar and the rail: the only ones without a way back. */
-const TOP_LEVEL = new Set(Object.values(PRIMARY_ROOTS));
+/**
+ * Pages people reach from the tab bar and the rail, and the sub-pages each of those switches
+ * between (`/shorts` beside `/watch`): the only ones without a way back.
+ */
+const TOP_LEVEL = new Set([
+  ...Object.values(PRIMARY_ROOTS),
+  ...PRIMARY_ITEMS.flatMap((item) => (SUB_PAGES[item.id] ?? []).map((page) => page.path)),
+]);
 
 /** Whether a route (its pattern, `/stamps/$packId`) is a top-level destination. */
 export function isTopLevel(fullPath: string): boolean {

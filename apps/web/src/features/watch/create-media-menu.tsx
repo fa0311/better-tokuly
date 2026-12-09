@@ -11,12 +11,12 @@ export function CreateMediaMenu() {
       trigger={
         <button
           type="button"
-          className="pressable sticker-sm inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-brand px-2 text-xs font-black text-on-brand sm:gap-1.5 sm:px-3 sm:text-sm"
+          className="pressable sticker-sm inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-brand px-2.5 text-sm font-black text-on-brand"
           aria-label={t("common:actions.createMedia")}
           title={t("common:actions.createMedia")}
         >
           <Plus aria-hidden className="size-4 sm:size-5" />
-          <span className="max-[359px]:sr-only">{t("common:actions.createMedia")}</span>
+          <span className="max-[389px]:sr-only">{t("common:actions.createMedia")}</span>
         </button>
       }
       actions={[

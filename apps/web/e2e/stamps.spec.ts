@@ -443,7 +443,7 @@ test.describe("store", () => {
     const pack = await publishedPack(request, { name: unique("さがせるぱっく"), stamps: 1 });
 
     await open(page, "/stamps");
-    await expect(page.getByRole("heading", { name: "スタンプ", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "スタンプ・絵文字", level: 1 })).toBeVisible();
     await expect(
       page.getByRole("region", { name: "新着" }).getByTestId("pack-card").first(),
     ).toBeVisible();

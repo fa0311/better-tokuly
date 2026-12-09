@@ -6,6 +6,7 @@ import { useFollowRequestCount } from "./follow-data";
 /** The row of `/settings` that leads to the follow settings: 鍵アカウント and waiting requests. */
 export default {
   id: "follows",
+  group: "privacy",
   order: 42,
   to: "/settings/follows",
   icon: Lock,

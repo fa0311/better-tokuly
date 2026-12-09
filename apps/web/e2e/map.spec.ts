@@ -1145,8 +1145,12 @@ test("a sheet over the map closes by its control, Escape, back, a tap on the map
   // A tap on the map itself, away from the pins and the chrome.
   await open();
   const viewport = page.viewportSize()!;
-  if (phone) await page.touchscreen.tap(viewport.width * 0.2, viewport.height * 0.3);
-  else await page.mouse.click(viewport.width * 0.75, viewport.height * 0.6);
+  // On a phone: just above the sheet, below the chrome, once toasts (such as XP) have gone.
+  if (phone) {
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
+    const top = (await panel.boundingBox())!.y;
+    await page.touchscreen.tap(viewport.width * 0.2, top - 16);
+  } else await page.mouse.click(viewport.width * 0.75, viewport.height * 0.6);
   await expect(panel).toHaveCount(0);
 
   if (phone) {
@@ -1175,7 +1179,7 @@ async function switchAccount(page: Page, to: Account) {
     (window as unknown as { samePage: boolean }).samePage = true;
   });
   await page.getByRole("link", { name: "じぶん" }).first().click();
-  await page.getByRole("main").getByRole("link", { name: "設定" }).click();
+  await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await expect(page).toHaveURL(/\/$/);
   await page
@@ -1369,7 +1373,7 @@ test("signing out completes even when telling the server hangs", async ({ page, 
   // The sign-out hook tells the server that sharing stopped; here that request never answers.
   await page.route("**/tokuly.geo.v1.LocationService/StopSharing", () => undefined);
   await page.getByRole("link", { name: "じぶん" }).first().click();
-  await page.getByRole("main").getByRole("link", { name: "設定" }).click();
+  await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await expect(page).toHaveURL(/\/$/, { timeout: 8000 });
   await page.goto("/map");
@@ -1394,7 +1398,7 @@ test("signing out in one tab stops sharing from the other", async ({
     .toBe(true);
 
   await page.getByRole("link", { name: "じぶん" }).first().click();
-  await page.getByRole("main").getByRole("link", { name: "設定" }).click();
+  await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await expect(page).toHaveURL(/\/$/);
 

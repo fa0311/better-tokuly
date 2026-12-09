@@ -48,7 +48,7 @@ export function AnnouncementsScreen({
   };
 
   return (
-    <Page title={t("title")} wide>
+    <Page title={t("common:nav.notifications")} section="notifications" wide>
       <div className="mx-auto max-w-4xl">
         <p className="mb-4 text-sm font-bold text-ink-soft">{t("lead")}</p>
         <Tabs<string>

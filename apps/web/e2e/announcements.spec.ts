@@ -86,7 +86,7 @@ logTest(
     });
 
     await page.goto("/announcements");
-    await expect(page.getByRole("heading", { level: 1, name: "アップデート情報" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "アップデート情報", exact: true })).toBeVisible();
     const pinnedCard = page.getByRole("article").filter({ hasText: pinned });
     const newerCard = page.getByRole("article").filter({ hasText: newer });
     await expect(pinnedCard).toContainText("ピン留め");
@@ -164,7 +164,7 @@ logTest(
     const id = await updateLog.add({ title: { ja: draft }, body: { ja: "まだ見せない" } }, false);
 
     await page.goto("/announcements");
-    await expect(page.getByRole("heading", { level: 1, name: "アップデート情報" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "アップデート情報", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "すべて" })).toBeVisible();
     await expect(page.getByText(draft)).toHaveCount(0);
 
@@ -190,7 +190,11 @@ logTest(
     await context.addCookies([{ name: "tokuly_lang", value: "en", url: baseURL as string }]);
 
     await page.goto("/announcements");
-    await expect(page.getByRole("heading", { level: 1, name: "What's new" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "What's new", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await expect(page.getByRole("link", { name: `e2e Both ${suffix}` })).toBeVisible();
     await expect(page.getByRole("link", { name: `e2e 日本語だけ ${suffix}` })).toBeVisible();
 

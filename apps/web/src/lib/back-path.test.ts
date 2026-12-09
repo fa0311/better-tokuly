@@ -61,9 +61,23 @@ describe("backFallback", () => {
   });
 
   it("leads a page with nothing above it to the primary destination it belongs to", () => {
-    expect(backFallback("/shorts", {}, () => false)).toBe("/watch");
-    expect(backFallback("/history", {}, () => false)).toBe("/map");
+    expect(backFallback("/shorts/new", {}, () => false)).toBe("/watch");
+    expect(backFallback("/history/2026-01-01", {}, () => false)).toBe("/map");
     expect(backFallback("/wallet", {}, () => false)).toBe("/me");
+  });
+
+  it("gives the sub-pages of a primary item no back, as its own page", () => {
+    for (const path of [
+      "/shorts",
+      "/live",
+      "/news",
+      "/footprints",
+      "/history",
+      "/places",
+      "/notes/lists",
+      "/bookmarks",
+    ])
+      expect(backFallback(path, {}, isRoute), path).toBeUndefined();
   });
 
   it("knows the routes of the app", () => {

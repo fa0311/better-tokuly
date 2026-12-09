@@ -1,5 +1,7 @@
+import type { SectionParent } from "@tokuly/core/navigation";
 import { Feather, RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { SectionSwitcher } from "#/components/section-switcher";
 import { BackButton, useDefaultBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
@@ -95,6 +97,8 @@ export interface NotesPageProps {
   toolbar?: ReactNode;
   /** A second column on wide screens (trends); phones do not show it. */
   aside?: ReactNode;
+  /** The sub-pages this page switches between (ノート's), above the toolbar. It then has no way back. */
+  section?: SectionParent;
   /** Re-reads what the page shows: wired to pull-to-refresh and to a button in the header. */
   onRefresh?(): Promise<unknown>;
   children: ReactNode;
@@ -111,12 +115,14 @@ export function NotesPage({
   actions,
   toolbar,
   aside,
+  section,
   onRefresh,
   children,
 }: NotesPageProps) {
   const { t } = useTranslation("notes");
   const defaultBack = useDefaultBack();
-  const backTarget = back === undefined ? defaultBack : { fallback: back };
+  const backTarget =
+    back !== undefined ? { fallback: back } : section === undefined ? defaultBack : undefined;
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [header, setHeader] = useState<HTMLElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -162,6 +168,11 @@ export function NotesPage({
             </button>
           )}
         </div>
+        {section && (
+          <div className={cn("mx-auto px-4 pb-2.5", column)}>
+            <SectionSwitcher parent={section} />
+          </div>
+        )}
         {toolbar && <div className={cn("mx-auto px-4 pb-2.5", column)}>{toolbar}</div>}
       </header>
 

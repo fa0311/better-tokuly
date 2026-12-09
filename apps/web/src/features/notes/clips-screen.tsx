@@ -39,8 +39,9 @@ export function ClipsScreen({ handle }: { handle?: string }) {
 
   return (
     <Page
-      title={title}
-      back="/notes"
+      title={own ? t("common:nav.notes") : title}
+      section={own ? "notes" : undefined}
+      back={own ? undefined : "/notes/clips"}
       actions={
         own && (
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>

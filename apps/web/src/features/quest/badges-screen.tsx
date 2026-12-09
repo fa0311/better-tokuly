@@ -7,7 +7,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./api";
-import { BadgeMedal, ProgressBar, QuestNav, RarityChip, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/badges`: the whole collection by family. Tiers of one achievement
@@ -21,8 +21,7 @@ export function BadgesScreen() {
   const mine = useUserBadges("");
 
   return (
-    <Page title={t("badges.title")} wide back="/quest">
-      <QuestNav className="lg:max-w-xl" />
+    <Page title={t("title")} wide section="quest">
       {isPending ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Skeleton className="h-56" />

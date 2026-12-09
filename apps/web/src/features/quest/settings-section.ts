@@ -4,6 +4,7 @@ import type { SettingsSection } from "#/seams/settings";
 /** The row of `/settings` that leads to the quest settings: rankings, profile, streak reminders. */
 export default {
   id: "quest",
+  group: "features",
   order: 55,
   to: "/quest/settings",
   icon: Trophy,

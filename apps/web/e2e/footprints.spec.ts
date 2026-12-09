@@ -1,7 +1,15 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext } from "@playwright/test";
 import { geo } from "@tokuly/api";
-import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  openSettingsRow,
+  rpc,
+  test,
+} from "./support";
 
 // ── Walking, through the API ────────────────────────────────────────────
 // History and footprints come from positions a device reports. The server
@@ -261,16 +269,18 @@ test("the profile's explored share leads to the footprints", async ({ page, requ
   await expect(page.getByTestId("footprint-headline")).toBeVisible();
 });
 
-test("the hub leads to places, history and footprints", async ({ page, me: _me }) => {
-  await page.goto("/me");
+test("the map's menu leads to places, history and footprints", async ({ page, me: _me }) => {
+  await page.goto("/map");
+  const menu = page.getByRole("navigation", { name: "マップのメニュー" });
   for (const [label, path] of [
     ["あしあと", "/footprints"],
     ["りれき", "/history"],
     ["場所", "/places"],
   ] as const) {
-    await expect(
-      page.getByRole("main").getByRole("link", { name: label, exact: true }),
-    ).toHaveAttribute("href", path);
+    await expect(menu.getByRole("link", { name: label, exact: true })).toHaveAttribute(
+      "href",
+      path,
+    );
   }
 });
 
@@ -309,7 +319,7 @@ test("location history is imported from a GPX file: footprints, place suggestion
 
   // From the settings list; shown to friends only when asked, which says imported places count as visited.
   await page.goto("/settings");
-  await page.getByRole("link", { name: /インポート/ }).click();
+  await openSettingsRow(page, "connections", /インポート/);
   await expect(page.getByRole("heading", { level: 1, name: "インポート" })).toBeVisible();
   const share = page.getByRole("switch", { name: "友達にも見せる" }).first();
   await expect(share).not.toBeChecked();

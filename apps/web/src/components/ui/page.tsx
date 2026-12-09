@@ -1,6 +1,8 @@
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { PRIMARY_ITEMS, type SectionParent } from "@tokuly/core/navigation";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { SectionSwitcher } from "#/components/section-switcher";
 import { Scroller } from "#/components/ui/scroller";
 import { backFallback } from "#/lib/back-path";
 import { cn } from "#/lib/cn";
@@ -42,15 +44,18 @@ export function Page({
   actions,
   children,
   wide,
+  section,
 }: {
   title: ReactNode;
   back?: BackTarget;
   actions?: ReactNode;
   children: ReactNode;
   wide?: boolean;
+  /** The primary item or hub entry whose sub-pages this page switches between, under the title. */
+  section?: SectionParent;
 }) {
   const defaultBack = useDefaultBack();
-  const backTarget = back ?? defaultBack;
+  const backTarget = back ?? (section ? sectionBack(section) : defaultBack);
   return (
     <Scroller>
       <header className="glass sticky top-0 z-20 border-b-2 border-line">
@@ -64,6 +69,11 @@ export function Page({
           <h1 className="min-w-0 flex-1 truncate text-xl font-black">{title}</h1>
           {actions}
         </div>
+        {section && (
+          <div className={cn("mx-auto px-4 pb-2.5", wide ? "max-w-6xl" : "max-w-2xl")}>
+            <SectionSwitcher parent={section} />
+          </div>
+        )}
       </header>
       {/* Room below the last control on phones: the tab bar, and a toast that may sit above it. */}
       <div className={cn("mx-auto px-4 pt-4 pb-44 md:pb-10", wide ? "max-w-6xl" : "max-w-2xl")}>
@@ -72,6 +82,16 @@ export function Page({
     </Scroller>
   );
 }
+
+/**
+ * The sub-pages of a primary item (and of the notifications) are side by side, with no way back;
+ * those of a hub entry lead back to the hub, whichever of them is open.
+ */
+function sectionBack(section: SectionParent): BackTarget | undefined {
+  return section === "notifications" || PRIMARY_IDS.has(section) ? undefined : "/me";
+}
+
+const PRIMARY_IDS = new Set<string>(PRIMARY_ITEMS.map((item) => item.id));
 
 const BACK_CLASS = "grid size-9 place-items-center rounded-full hover:bg-surface-2";
 

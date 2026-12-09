@@ -195,9 +195,6 @@ export function LiveStudioHome() {
   const channelId = channel?.summary?.id;
   return (
     <StudioPage
-      format="live"
-      title={t("studio.title")}
-      back="/studio"
       actions={
         channelId && (
           <Link

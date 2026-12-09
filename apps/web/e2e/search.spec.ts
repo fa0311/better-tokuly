@@ -460,7 +460,7 @@ test.describe("quick search", () => {
     await waitUntilFound(request, name, me);
 
     await page.goto("/me");
-    await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+    await expect(page.getByTestId("me-hub")).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
     const palette = page.getByRole("dialog", { name: "クイック検索" });
     const field = palette.getByRole("combobox", { name: "クイック検索" });
@@ -481,7 +481,7 @@ test.describe("quick search", () => {
     const letThrough = await failToLoad(page, "background.tsx", "search");
 
     await page.goto("/me");
-    await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+    await expect(page.getByTestId("me-hub")).toBeVisible();
     await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
 
     await letThrough();
@@ -498,7 +498,7 @@ test.describe("quick search", () => {
     me: _me,
   }) => {
     await page.goto("/me");
-    await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+    await expect(page.getByTestId("me-hub")).toBeVisible();
     // The palette's code fails to arrive, as when the connection drops right as it is opened.
     const letThrough = await failToLoadPart(page, "search", "quick-search.tsx");
 
@@ -520,7 +520,7 @@ test.describe("quick search", () => {
     me: _me,
   }) => {
     await page.goto("/me");
-    await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+    await expect(page.getByTestId("me-hub")).toBeVisible();
     await page.keyboard.press("/");
     const palette = page.getByRole("dialog", { name: "クイック検索" });
     await expect(palette).toBeVisible();

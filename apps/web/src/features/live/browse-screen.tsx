@@ -2,13 +2,12 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Link } from "@tanstack/react-router";
 import { live, video } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
-import { Gift, Search, Video, X } from "lucide-react";
+import { Search, Video, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page } from "#/components/ui/page";
+import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { BalancePill } from "#/features/wallet";
-import { WatchNavigation } from "#/features/watch/watch-navigation";
+import { WatchPage } from "#/features/watch/watch-page";
 import { cn } from "#/lib/cn";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
@@ -245,33 +244,7 @@ export function BrowseLiveScreen({
   // Lists are read again on every Welcome: streams start and end all the time.
   useEffect(() => rereadOnWelcome(queryClient, realtime(), [liveKeys.lists]), [queryClient]);
   return (
-    <Page
-      title={t("browse.title")}
-      wide
-      actions={
-        <>
-          <Link
-            to="/live/gifts"
-            aria-label={t("giftHistory.title")}
-            title={t("giftHistory.title")}
-            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <Gift className="size-5" />
-          </Link>
-          <BalancePill />
-          <Link
-            to="/studio/live"
-            className="pressable sticker-sm inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand px-3.5 text-sm font-black text-on-brand"
-          >
-            <Video className="size-4" />
-            <span className="max-sm:sr-only">{t("browse.goLive")}</span>
-          </Link>
-        </>
-      }
-    >
-      <div className="mb-4">
-        <WatchNavigation />
-      </div>
+    <WatchPage>
       <Tabs
         className="mb-4"
         items={[
@@ -282,6 +255,6 @@ export function BrowseLiveScreen({
         onChange={onTabChange}
       />
       {tab === "now" ? <LiveNow /> : <Upcoming />}
-    </Page>
+    </WatchPage>
   );
 }

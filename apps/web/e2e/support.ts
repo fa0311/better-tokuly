@@ -603,3 +603,16 @@ export async function dragDown(page: Page, target: Locator, distance?: number): 
   await touch("touchEnd", startY + distance);
   await cdp.detach();
 }
+
+/**
+ * Opens a page of the settings from the settings list on screen: its group
+ * first (`group` is the group's id), then the page in that group's list.
+ */
+export async function openSettingsRow(page: Page, group: string, name: RegExp): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "設定" })
+    .locator(`a[href="/settings/group/${group}"]`)
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/settings/group/${group}$`));
+  await page.getByRole("main").getByRole("navigation").last().getByRole("link", { name }).click();
+}

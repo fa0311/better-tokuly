@@ -1,6 +1,8 @@
+import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Page } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { groupPath, rowAt } from "#/seams/settings";
 import { useIsWide } from "./use-is-wide";
 
 /**
@@ -23,13 +25,13 @@ export function SettingsPage({
   children: ReactNode;
 }) {
   const withList = useIsWide();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // A page leads back to its group; a group, and the page of a group of one, to the groups.
+  const row = rowAt(pathname);
+  const group = row && groupPath(row.group);
+  const up = group && group !== pathname ? group : "/settings";
   return (
-    <Page
-      title={title}
-      back={back ?? (withList ? undefined : "/settings")}
-      actions={actions}
-      wide={wide}
-    >
+    <Page title={title} back={back ?? (withList ? undefined : up)} actions={actions} wide={wide}>
       {children}
     </Page>
   );

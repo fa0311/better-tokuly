@@ -58,8 +58,8 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
 
   return (
     <Page
-      title={t("title")}
-      back="/me"
+      title={t("common:nav.stampsAndEmoji")}
+      section="stamps"
       wide
       actions={
         <>

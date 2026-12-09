@@ -1,16 +1,16 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { PRIMARY_ITEMS } from "@tokuly/core/navigation";
 import {
   Bell,
   Clapperboard,
   Columns3,
-  LayoutGrid,
+  type LucideIcon,
   MapPinned,
   MessageCircle,
   Search,
   StickyNote,
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
-import { Launcher, openLauncher, useLauncherOpen } from "#/components/launcher";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
 import { LogoMark } from "#/components/ui/logo";
@@ -27,24 +27,33 @@ import { useTabBarHidden } from "#/stores/shell";
 type Icon = ComponentType<{ className?: string }>;
 
 /**
- * The primary destinations: one tap away on every screen. Everything else is
- * reached from the hub (`/me`, the last slot of the phone tab bar), the
- * launcher (the rail's "アプリ") and the quick search.
+ * The primary items: one tap away on every screen, the same five in both apps
+ * (`PRIMARY_ITEMS` of `@tokuly/core/navigation`); the last, じぶん, is the hub
+ * and shows the person's own picture. Everything else is a sub-page of one of
+ * them or an entry of the hub, and the quick search finds it by name.
  *
  * Which of these a page belongs to is declared by its feature
  * (`src/features/<area>/nav.ts`, see `#/seams/nav`).
  */
+/** The icons of the primary items (`PRIMARY_ITEMS[].icon`), here so the frame carries only these. */
+const ICONS = {
+  map: MapPinned,
+  chat: MessageCircle,
+  notes: StickyNote,
+  watch: Clapperboard,
+} satisfies Record<string, LucideIcon>;
+
 const PRIMARY: {
   id: PrimaryNav;
   to: "/map" | "/chat" | "/notes" | "/watch";
   icon: Icon;
   badge?: string;
-}[] = [
-  { id: "map", to: "/map", icon: MapPinned },
-  { id: "chat", to: "/chat", icon: MessageCircle, badge: "chat" },
-  { id: "notes", to: "/notes", icon: StickyNote },
-  { id: "watch", to: "/watch", icon: Clapperboard },
-];
+}[] = PRIMARY_ITEMS.filter((item) => item.id !== "me").map((item) => ({
+  id: item.id,
+  to: item.path as "/map" | "/chat" | "/notes" | "/watch",
+  icon: ICONS[item.id as keyof typeof ICONS],
+  badge: item.badge,
+}));
 
 const PRIMARY_PATHS = PRIMARY.map((item) => item.to);
 /** The map's code is about 1 MB: fetched ahead only where data is likely free. */
@@ -67,7 +76,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Rail current={current} />
       <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
       <TabBar current={current} />
-      <Launcher />
     </div>
   );
 }
@@ -75,7 +83,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Rail({ current }: { current: PrimaryNav }) {
   const { t } = useTranslation("common");
   const me = useMe();
-  const launcherOpen = useLauncherOpen();
   const navigate = useNavigate();
   const deck = useDeckOffered();
   return (
@@ -132,30 +139,22 @@ function Rail({ current }: { current: PrimaryNav }) {
           {t("nav.deck")}
         </Link>
       )}
-      <button
-        type="button"
-        onClick={openLauncher}
-        aria-haspopup="dialog"
-        aria-expanded={launcherOpen}
-        className={railItem(false)}
-      >
-        <span className="relative grid size-10 place-items-center rounded-2xl">
-          <LayoutGrid className="size-[22px]" />
-        </span>
-        {t("nav.more")}
-      </button>
       <div className="min-h-2 flex-1" />
       {me?.user && (
         <Link
           to="/me"
-          aria-label={t("nav.me")}
           aria-current={current === "me" ? "page" : undefined}
-          className={cn(
-            "pressable shrink-0 rounded-2xl",
-            current === "me" && "ring-[3px] ring-brand ring-offset-2 ring-offset-surface",
-          )}
+          className={railItem(current === "me")}
         >
-          <Avatar user={me.user} outlined />
+          <span
+            className={cn(
+              "pressable shrink-0 rounded-2xl",
+              current === "me" && "ring-[3px] ring-brand ring-offset-2 ring-offset-surface",
+            )}
+          >
+            <Avatar user={me.user} size="sm" outlined />
+          </span>
+          {t("nav.me")}
         </Link>
       )}
     </nav>

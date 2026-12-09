@@ -4,15 +4,11 @@ import { useTranslation } from "#/lib/use-translation";
 import { StudioPage } from "./studio-page";
 
 /** What someone without a channel sees: the three steps to a first video. */
-export function StudioWelcome({ format }: { format: "overview" | "video" }) {
+export function StudioWelcome() {
   const { t } = useTranslation("video");
   const steps = ["studio.welcome.step1", "studio.welcome.step2", "studio.welcome.step3"] as const;
   return (
-    <StudioPage
-      format={format}
-      title={t("studio.title")}
-      back={format === "video" ? "/studio" : "/watch"}
-    >
+    <StudioPage>
       <section className="sticker rounded-card bg-surface p-6 text-center">
         <p className="animate-float text-6xl" aria-hidden>
           🎬

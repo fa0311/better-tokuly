@@ -6,6 +6,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  openSettingsRow,
   rpc,
   signInAs,
   test,
@@ -166,7 +167,7 @@ test("the consent toggle lives in the privacy settings and starts on for adults"
 
   // The AI settings page is one row away and points back here.
   await page.goto("/settings");
-  await page.getByRole("link", { name: /AIアシスト/ }).click();
+  await openSettingsRow(page, "features", /AIアシスト/);
   await expect(page).toHaveURL(/\/settings\/chat-ai$/);
   await expect(page.getByRole("heading", { name: "AIアシストの設定" })).toBeVisible();
 });

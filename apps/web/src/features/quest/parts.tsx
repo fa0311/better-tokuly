@@ -1,4 +1,3 @@
-import { Link, useRouterState } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
 import {
   isHiddenSecret,
@@ -15,53 +14,6 @@ import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized } from "./api";
-
-/** The sections of the quest area, as a row of links under every page's header. */
-export function QuestNav({ className }: { className?: string }) {
-  const { t } = useTranslation("quest");
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const items = [
-    { to: "/quest", label: t("nav.home"), active: pathname === "/quest" || pathname === "/quest/" },
-    {
-      to: "/quest/badges",
-      label: t("nav.badges"),
-      active: pathname.startsWith("/quest/badges") || pathname.startsWith("/quest/showcase"),
-    },
-    {
-      to: "/quest/streaks",
-      label: t("nav.streaks"),
-      active: pathname.startsWith("/quest/streaks"),
-    },
-    {
-      to: "/quest/ranking",
-      label: t("nav.ranking"),
-      active: pathname.startsWith("/quest/ranking"),
-    },
-  ] as const;
-  return (
-    <nav
-      aria-label={t("nav.label")}
-      className={cn(
-        "scrollbar-none mb-4 flex max-w-full gap-1 overflow-x-auto rounded-full bg-surface-2 p-1",
-        className,
-      )}
-    >
-      {items.map((item) => (
-        <Link
-          key={item.to}
-          to={item.to}
-          aria-current={item.active ? "page" : undefined}
-          className={cn(
-            "flex h-9 flex-auto shrink-0 items-center justify-center rounded-full px-2 text-sm font-bold whitespace-nowrap transition-colors",
-            item.active ? "sticker-sm bg-surface text-ink" : "text-ink-soft hover:text-ink",
-          )}
-        >
-          {item.label}
-        </Link>
-      ))}
-    </nav>
-  );
-}
 
 /** A filled bar for progress towards something; the fill glides to its new width. */
 export function ProgressBar({

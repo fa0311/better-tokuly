@@ -5,8 +5,7 @@ import { onDemand } from "#/components/on-demand";
  * Hub cards: a widget the hub page (`/me`) shows across its section instead
  * of an area's plain tile (the class that is on, today's missions). An area
  * default-exports it from `src/features/<area>/hub-card.tsx`; it replaces the
- * tile whose `id` is the area's name. The launcher and the quick search keep
- * the plain tile.
+ * tile whose `id` is the area's name. The quick search keeps the plain tile.
  *
  * Only the hub page imports this module, so the cards load with it, never
  * on the other pages, and they count towards its size

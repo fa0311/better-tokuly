@@ -4,6 +4,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  openSettingsRow,
   rpc,
   signInAs,
   test,
@@ -66,7 +67,7 @@ test.describe("on a wide screen", () => {
     await page.goto("/settings");
     const rail = page.getByRole("navigation", { name: "main" }).first();
     await expect(rail.getByRole("link", { name: "デッキ" })).toHaveCount(0);
-    await page.getByRole("link", { name: /デッキ/ }).click();
+    await openSettingsRow(page, "appearance", /デッキ/);
     const toggle = page.getByRole("switch");
     await toggle.focus();
     await page.keyboard.press("Space");
@@ -520,8 +521,8 @@ test.describe("on a phone", () => {
   });
 
   test("the deck is not offered", async ({ page, me: _me }) => {
-    await page.goto("/settings");
-    await expect(page.getByRole("link", { name: /プロフィール/ }).first()).toBeVisible();
+    await page.goto("/settings/group/appearance");
+    await expect(page.getByRole("link", { name: /^見た目/ }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /デッキ/ })).toHaveCount(0);
 
     await page.goto("/deck");

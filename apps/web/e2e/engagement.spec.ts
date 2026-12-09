@@ -7,6 +7,7 @@ import {
   befriend,
   createAccount,
   expect,
+  openSettingsRow,
   rpc,
   signInAs,
   test,
@@ -633,7 +634,7 @@ test("an owner decides about custom and sensitive emoji in the reaction settings
   await expect(react(spicy.code)).rejects.toThrow(/SENSITIVE_EMOJI_NOT_ALLOWED/);
 
   await page.goto("/settings");
-  await page.getByRole("link", { name: /あなたの投稿につけられる絵文字/ }).click();
+  await openSettingsRow(page, "appearance", /あなたの投稿につけられる絵文字/);
   await expect(page).toHaveURL(/\/settings\/reactions$/);
   const sensitive = page.getByRole("switch", { name: /センシティブな絵文字も使えるようにする/ });
   await expect(sensitive).not.toBeChecked();

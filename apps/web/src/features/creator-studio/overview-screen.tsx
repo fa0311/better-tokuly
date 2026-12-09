@@ -51,9 +51,9 @@ export function StudioOverview() {
   const { t } = useTranslation("video");
   const { query, channels, channel, maxChannels } = useStudioChannel();
   const channelId = channel?.summary?.id;
-  if (!query.isPending && !query.isError && !channelId) return <StudioWelcome format="overview" />;
+  if (!query.isPending && !query.isError && !channelId) return <StudioWelcome />;
   return (
-    <StudioPage format="overview" title={t("studio.title")} back="/watch">
+    <StudioPage>
       {query.isPending ? (
         <Skeleton className="h-80 rounded-card" />
       ) : query.isError ? (

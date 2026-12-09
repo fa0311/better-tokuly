@@ -1,7 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import type { common, school } from "@tokuly/api";
 import { inkOn } from "@tokuly/core/school";
-import { Check, Settings } from "lucide-react";
+import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -11,20 +10,10 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriends } from "./api";
 
+/** The sub-pages of the school area (`SUB_PAGES.school` of `@tokuly/core/navigation`). */
 export type Section = "today" | "timetable" | "study" | "rooms" | "exams";
 
-const SECTIONS: {
-  id: Section;
-  to: "/school" | "/school/timetable" | "/school/study" | "/school/rooms" | "/school/exams";
-}[] = [
-  { id: "today", to: "/school" },
-  { id: "timetable", to: "/school/timetable" },
-  { id: "study", to: "/school/study" },
-  { id: "rooms", to: "/school/rooms" },
-  { id: "exams", to: "/school/exams" },
-];
-
-/** A page of the school area: the shared header, the row of sections, the content. */
+/** A page of the school area: the shared header, the section switcher on its sub-pages, the content. */
 export function SchoolPage({
   section,
   title,
@@ -46,47 +35,9 @@ export function SchoolPage({
       title={title ?? t("title")}
       back={back}
       wide={wide}
-      actions={
-        <>
-          {actions}
-          <Link
-            to="/school/settings"
-            aria-label={t("settings.title")}
-            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <Settings className="size-5" />
-          </Link>
-        </>
-      }
+      section={section ? "school" : undefined}
+      actions={actions}
     >
-      {section && (
-        <nav
-          aria-label={t("title")}
-          className="scrollbar-none -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4"
-        >
-          {SECTIONS.map((item) => (
-            <Link
-              key={item.id}
-              to={item.to}
-              aria-current={item.id === section ? "page" : undefined}
-              // The row scrolls on phones: the section in use is brought into view.
-              ref={
-                item.id === section
-                  ? (element) => element?.scrollIntoView({ block: "nearest", inline: "center" })
-                  : undefined
-              }
-              className={cn(
-                "flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-bold transition-colors",
-                item.id === section
-                  ? "sticker-sm bg-ink text-surface"
-                  : "bg-surface-2 text-ink-soft hover:text-ink",
-              )}
-            >
-              {t(`sections.${item.id}`)}
-            </Link>
-          ))}
-        </nav>
-      )}
       {children}
     </Page>
   );

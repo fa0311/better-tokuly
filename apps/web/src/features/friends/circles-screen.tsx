@@ -109,8 +109,8 @@ export function CirclesScreen() {
 
   return (
     <Page
-      title={t("title")}
-      back={{ fallback: "/friends" }}
+      title={t("common:nav.friends")}
+      section="friends"
       actions={
         <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
           {t("create")}
