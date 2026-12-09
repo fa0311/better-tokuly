@@ -4,13 +4,13 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
 import { useTrendingHashtags } from "./api";
 import { openCompose } from "./compose-store";
 import { useAntenna, useAntennas, useFollowedLists, useList, useLists } from "./lists-api";
-import { ScrollScope } from "./shell";
 import { Timeline } from "./timeline";
 
 /**
@@ -18,29 +18,22 @@ import { Timeline } from "./timeline";
  * the notes pages, in a scroller of the column's own.
  */
 function TimelineColumn({
-  columnId,
   source,
   live = false,
   empty,
 }: {
-  columnId: string;
   source: TimelineSource;
   live?: boolean;
   empty: ReactNode;
 }) {
-  const scrollId = `deck-${columnId}`;
   return (
-    <div
-      data-deck-scroll=""
-      data-scroll-restoration-id={scrollId}
+    <Scroller
       // The "new notes" pill sticks to the top: nothing of a notes page's header is above it here.
       style={{ "--notes-header": "0px" } as CSSProperties}
-      className="h-full overflow-y-auto p-2"
+      className="p-2"
     >
-      <ScrollScope scrollId={scrollId}>
-        <Timeline source={source} live={live} empty={empty} />
-      </ScrollScope>
-    </div>
+      <Timeline source={source} live={live} empty={empty} />
+    </Scroller>
   );
 }
 
@@ -49,11 +42,10 @@ interface ColumnProps {
   columnId: string;
 }
 
-export function HomeColumn({ columnId }: ColumnProps) {
+export function HomeColumn() {
   const { t } = useTranslation("notes");
   return (
     <TimelineColumn
-      columnId={columnId}
       source={{ kind: "home" }}
       live
       empty={<EmptyState emoji="📝" title={t("empty.home")} body={t("empty.homeBody")} />}
@@ -61,11 +53,10 @@ export function HomeColumn({ columnId }: ColumnProps) {
   );
 }
 
-export function FollowingColumn({ columnId }: ColumnProps) {
+export function FollowingColumn() {
   const { t } = useTranslation("notes");
   return (
     <TimelineColumn
-      columnId={columnId}
       source={{ kind: "following" }}
       live
       empty={<EmptyState emoji="👀" title={t("empty.following")} body={t("empty.followingBody")} />}
@@ -73,22 +64,20 @@ export function FollowingColumn({ columnId }: ColumnProps) {
   );
 }
 
-export function GlobalColumn({ columnId }: ColumnProps) {
+export function GlobalColumn() {
   const { t } = useTranslation("notes");
   return (
     <TimelineColumn
-      columnId={columnId}
       source={{ kind: "global" }}
       empty={<EmptyState emoji="🌏" title={t("empty.global")} body={t("empty.globalBody")} />}
     />
   );
 }
 
-export function MentionsColumn({ columnId }: ColumnProps) {
+export function MentionsColumn() {
   const { t } = useTranslation("notes");
   return (
     <TimelineColumn
-      columnId={columnId}
       source={{ kind: "mentions" }}
       live
       empty={<EmptyState emoji="💬" title={t("empty.mentions")} body={t("empty.mentionsBody")} />}
@@ -96,13 +85,12 @@ export function MentionsColumn({ columnId }: ColumnProps) {
   );
 }
 
-export function HashtagColumn({ params, columnId }: ColumnProps) {
+export function HashtagColumn({ params }: ColumnProps) {
   const { t } = useTranslation("notes");
   const tag = normalizeHashtag(params.tag ?? "");
   if (!tag) return <EmptyState emoji="🤔" title={t("tag.invalid")} body={t("tag.invalidBody")} />;
   return (
     <TimelineColumn
-      columnId={columnId}
       source={{ kind: "hashtag", tag }}
       empty={
         <EmptyState
@@ -118,7 +106,7 @@ export function HashtagColumn({ params, columnId }: ColumnProps) {
   );
 }
 
-export function ListColumn({ params, columnId }: ColumnProps) {
+export function ListColumn({ params }: ColumnProps) {
   const { t } = useTranslation("notelists");
   const listId = params.listId ?? "";
   const list = useList(listId);
@@ -134,7 +122,6 @@ export function ListColumn({ params, columnId }: ColumnProps) {
     );
   return (
     <TimelineColumn
-      columnId={columnId}
       source={{ kind: "list", listId }}
       empty={
         <EmptyState emoji="📭" title={t("list.emptyTimeline")} body={t("list.emptyTimelineBody")} />
@@ -143,7 +130,7 @@ export function ListColumn({ params, columnId }: ColumnProps) {
   );
 }
 
-export function AntennaColumn({ params, columnId }: ColumnProps) {
+export function AntennaColumn({ params }: ColumnProps) {
   const { t } = useTranslation("notelists");
   const antennaId = params.antennaId ?? "";
   const antenna = useAntenna(antennaId);
@@ -152,7 +139,6 @@ export function AntennaColumn({ params, columnId }: ColumnProps) {
     return <EmptyState emoji="🫥" title={t("antennas.notFound")} />;
   return (
     <TimelineColumn
-      columnId={columnId}
       source={{ kind: "antenna", antennaId }}
       live
       empty={

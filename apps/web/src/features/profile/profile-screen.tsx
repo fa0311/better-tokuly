@@ -19,6 +19,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { EmojiText } from "#/features/emoji";
 import { ReportButton } from "#/features/engagement";
 import { StoryRing } from "#/features/stories";
@@ -91,19 +92,21 @@ export function ProfileScreen({ handle }: { handle: string }) {
 
   if (isPending) {
     return (
-      <div className="relative mx-auto max-w-2xl p-4">
-        <FloatingBack />
-        <Skeleton className="h-40" />
-        <Skeleton className="mt-4 h-24" />
-      </div>
+      <Scroller>
+        <div className="relative mx-auto max-w-2xl p-4">
+          <FloatingBack />
+          <Skeleton className="h-40" />
+          <Skeleton className="mt-4 h-24" />
+        </div>
+      </Scroller>
     );
   }
   if (isError || !profile || !user) {
     return (
-      <div className="relative h-full">
+      <Scroller className="relative">
         <FloatingBack />
         <EmptyState emoji="🧭" title={t("notFound")} />
-      </div>
+      </Scroller>
     );
   }
 
@@ -116,7 +119,7 @@ export function ProfileScreen({ handle }: { handle: string }) {
   const section: ProfileSectionProps = { profile, user, isSelf, isFriend };
 
   return (
-    <div data-deck-scroll="" className="h-full overflow-y-auto pb-32 md:pb-10">
+    <Scroller className="pb-32 md:pb-10">
       {/* The banner falls back to the avatar's main colour, like the original app. */}
       <div className="relative">
         <FloatingBack />
@@ -321,6 +324,6 @@ export function ProfileScreen({ handle }: { handle: string }) {
           <ProfileSlotView slot="content" {...section} />
         )}
       </div>
-    </div>
+    </Scroller>
   );
 }

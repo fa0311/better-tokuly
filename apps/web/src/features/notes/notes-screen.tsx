@@ -18,7 +18,7 @@ import { openCompose } from "./compose-store";
 import { useHomeFeed } from "./feed/api";
 import { HomeFeed, hasMoreThanNotes } from "./feed/home-feed";
 import type { NotesTab } from "./notes-search";
-import { ComposeButton, NotesPage, useScroller } from "./shell";
+import { ComposeButton, NotesPage } from "./shell";
 import { Timeline, type TimelineHandle, TimelineSkeleton } from "./timeline";
 import { TrendingHashtags, TrendingNotes } from "./trending";
 
@@ -64,7 +64,6 @@ export function NotesScreen({
   return (
     <NotesPage
       title={t("title")}
-      scrollId="notes-home"
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       actions={
         <Link
@@ -75,7 +74,7 @@ export function NotesScreen({
           <Bookmark className="size-5" />
         </Link>
       }
-      toolbar={<TabsRow items={items} value={tab ?? "home"} onChange={onTabChange} />}
+      toolbar={<Tabs<NotesTab> items={items} value={tab ?? "home"} onChange={onTabChange} />}
       aside={
         <div className="sticky top-32 flex flex-col gap-4">
           <TrendingHashtags layout="panel" />
@@ -159,29 +158,6 @@ export function NotesScreen({
       )}
       <ComposeButton />
     </NotesPage>
-  );
-}
-
-/** The tab strip. Switching tabs starts the new list from its top. */
-function TabsRow({
-  items,
-  value,
-  onChange,
-}: {
-  items: { value: NotesTab; label: string }[];
-  value: NotesTab;
-  onChange(tab: NotesTab): void;
-}) {
-  const { element } = useScroller();
-  return (
-    <Tabs<NotesTab>
-      items={items}
-      value={value}
-      onChange={(next) => {
-        element?.scrollTo({ top: 0 });
-        onChange(next);
-      }}
-    />
   );
 }
 

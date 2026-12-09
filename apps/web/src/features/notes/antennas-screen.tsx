@@ -50,7 +50,6 @@ export function AntennasScreen() {
     <NotesPage
       title={t("antennas.title")}
       back="/notes"
-      scrollId="note-antennas"
       actions={
         <Button
           size="sm"
@@ -119,11 +118,7 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
   const antenna = query.data;
   if (query.isError || antenna === null) {
     return (
-      <NotesPage
-        title={t("antennas.notFound")}
-        back="/notes/antennas"
-        scrollId={`antenna-${antennaId}`}
-      >
+      <NotesPage title={t("antennas.notFound")} back="/notes/antennas">
         <EmptyState
           emoji="📡"
           title={query.isError ? errorMessage(query.error, LISTS_NS) : t("antennas.notFound")}
@@ -136,7 +131,6 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
     <NotesPage
       title={antenna?.name ?? t("antennas.title")}
       back="/notes/antennas"
-      scrollId={`antenna-${antennaId}`}
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       actions={antenna && <AntennaMenu antenna={antenna} />}
     >

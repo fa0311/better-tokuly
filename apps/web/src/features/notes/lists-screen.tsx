@@ -96,7 +96,6 @@ export function ListsScreen() {
     <NotesPage
       title={t("lists.title")}
       back="/notes"
-      scrollId="note-lists"
       actions={
         <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
           {t("lists.new")}
@@ -216,7 +215,7 @@ export function ListScreen({ listId }: { listId: string }) {
 
   if (query.isError || query.data === null) {
     return (
-      <NotesPage title={t("list.notFound")} back="/notes/lists" scrollId={`list-${listId}`}>
+      <NotesPage title={t("list.notFound")} back="/notes/lists">
         <EmptyState
           emoji="🫥"
           title={query.isError ? errorMessage(query.error, LISTS_NS) : t("list.notFound")}
@@ -229,7 +228,6 @@ export function ListScreen({ listId }: { listId: string }) {
     <NotesPage
       title={list?.name ?? t("lists.title")}
       back="/notes/lists"
-      scrollId={`list-${listId}`}
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       actions={list && <ListMenu list={list} own={own} />}
       toolbar={

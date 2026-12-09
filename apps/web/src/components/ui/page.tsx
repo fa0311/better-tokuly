@@ -1,6 +1,7 @@
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { Scroller } from "#/components/ui/scroller";
 import { backFallback } from "#/lib/back-path";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -30,7 +31,8 @@ export function useDefaultBack(): BackTarget | undefined {
 
 /**
  * Standard scrolling page inside the app shell: a sticky header and a
- * centered column. Use for every non-map screen so they line up. The header
+ * centered column, in the page's `Scroller`. Use for every non-map screen so
+ * they line up. The header
  * has a way back unless the page is a top-level destination; `back` says
  * where it goes when that is not the page before it.
  */
@@ -50,7 +52,7 @@ export function Page({
   const defaultBack = useDefaultBack();
   const backTarget = back ?? defaultBack;
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller>
       <header className="glass sticky top-0 z-20 border-b-2 border-line">
         <div
           className={cn(
@@ -67,7 +69,7 @@ export function Page({
       <div className={cn("mx-auto px-4 pt-4 pb-44 md:pb-10", wide ? "max-w-6xl" : "max-w-2xl")}>
         {children}
       </div>
-    </div>
+    </Scroller>
   );
 }
 

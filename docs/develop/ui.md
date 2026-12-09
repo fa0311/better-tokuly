@@ -52,7 +52,10 @@ two versions drift apart and the difference is what people notice.
   shown (another profile, another channel) starts at the top.
 - A conversation opens at the first unread message, or at the newest one.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
-  does not make its own.
+  does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
+  the router restores it on back and forward and puts it at the top on every new navigation, other route
+  params or search params included, and a tab list in the page's sticky header brings it back to the top of
+  the new view.
 - Focusing a field never moves the page unless the person tapped that field.
 
 ## Sheets, dialogs and menus

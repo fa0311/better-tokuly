@@ -57,7 +57,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
 
   if (thread.isPending) {
     return (
-      <NotesPage title={t("thread.title")} back="/notes" scrollId={`note-${noteId}`}>
+      <NotesPage title={t("thread.title")} back="/notes">
         <Skeleton className="h-44 rounded-[1.25rem]" />
         <div className="mt-4">
           <TimelineSkeleton count={2} />
@@ -68,7 +68,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   if (!note || gone) {
     const missing = gone || isNotFound(thread.error);
     return (
-      <NotesPage title={t("thread.title")} back="/notes" scrollId={`note-${noteId}`}>
+      <NotesPage title={t("thread.title")} back="/notes">
         <EmptyState
           emoji={missing ? "🫥" : "🌧️"}
           title={
@@ -92,12 +92,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const remoteReplies = Number(note.counters?.remoteReplyCount ?? 0n);
   const quoteCount = Number(note.counters?.quoteCount ?? 0n);
   return (
-    <NotesPage
-      title={t("thread.title")}
-      back="/notes"
-      scrollId={`note-${noteId}`}
-      onRefresh={() => thread.refetch()}
-    >
+    <NotesPage title={t("thread.title")} back="/notes" onRefresh={() => thread.refetch()}>
       {ancestors.map((ancestor) => (
         <div key={ancestor.id}>
           <NoteCard note={ancestor} />

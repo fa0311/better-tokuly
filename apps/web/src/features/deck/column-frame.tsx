@@ -22,6 +22,7 @@ import {
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState } from "#/components/ui/page";
+import { ScrollerScope } from "#/components/ui/scroller";
 import type { SortableGrip } from "#/components/ui/sortable";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
@@ -247,24 +248,28 @@ export function ColumnFrame({
             <DeckColumnContext.Provider
               value={{ retitle: onRetitle, open, onScreen: onScreen && !detail }}
             >
-              <Suspense fallback={<PaneSpinner />}>
-                {kind ? (
-                  <kind.Body params={column.params} columnId={column.id} />
-                ) : (
-                  <EmptyState emoji="🧩" title={t("unknown.title")} body={t("unknown.body")} />
-                )}
-              </Suspense>
+              <ScrollerScope name={`deck-${column.id}`}>
+                <Suspense fallback={<PaneSpinner />}>
+                  {kind ? (
+                    <kind.Body params={column.params} columnId={column.id} />
+                  ) : (
+                    <EmptyState emoji="🧩" title={t("unknown.title")} body={t("unknown.body")} />
+                  )}
+                </Suspense>
+              </ScrollerScope>
             </DeckColumnContext.Provider>
           </div>
           {detail && (
             <div className="absolute inset-0">
               <DeckColumnContext.Provider value={{ retitle: () => {}, open, back, onScreen }}>
-                <Suspense fallback={<PaneSpinner />}>
-                  <detail.kind.Body
-                    key={`${details.length}:${detail.href}`}
-                    params={detail.params}
-                  />
-                </Suspense>
+                <ScrollerScope name={`deck-${column.id}-detail`}>
+                  <Suspense fallback={<PaneSpinner />}>
+                    <detail.kind.Body
+                      key={`${details.length}:${detail.href}`}
+                      params={detail.params}
+                    />
+                  </Suspense>
+                </ScrollerScope>
               </DeckColumnContext.Provider>
             </div>
           )}

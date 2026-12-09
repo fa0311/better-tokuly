@@ -130,7 +130,9 @@ type. Two features can be built side by side without touching the same file.
   things you can press, `glass` for chrome above the map. Colours are the semantic tokens, never
   raw hex. Both themes must work: check `data-theme="dark"`.
 - Use the primitives in `components/ui` before writing new ones; extend them when a pattern
-  repeats. Non-map screens use `<Page>`. Toasts are `toast` from `sonner`. Overlays are
+  repeats. Non-map screens use `<Page>`. A page scrolls only in a `<Scroller>` (`<Page>` has
+  one; a full-height screen puts one around the list that scrolls), which the router restores
+  on back. Toasts are `toast` from `sonner`. Overlays are
   `Dialog`, `ConfirmDialog`, `Modal`, `Popover`, `Sheet`, `Menu`, `ContextActions` and
   `SelectField`; they close by back through `useBackToClose` (`#/lib/overlay-history`).
 - Motion comes from the theme's CSS animations or `motion`. Durations scale with `var(--dopa)`

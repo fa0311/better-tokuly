@@ -1,0 +1,102 @@
+import { type ComponentProps, createContext, type ReactNode, useContext, useState } from "react";
+import { cn } from "#/lib/cn";
+
+/**
+ * The element that scrolls a page, and the router's part in it.
+ *
+ * The shell never scrolls (`AppShell` is one screen high); each page scrolls
+ * inside itself, in a `Scroller`. The router (`scrollRestoration` in
+ * `src/router.tsx`) remembers the position of every element carrying
+ * `data-scroll-restoration-id` per history entry, so going back returns to
+ * where the person was; the page's own scroller is also one of its
+ * `scrollToTopSelectors`, so every new navigation (another page, other route
+ * params, another search-param filter) starts at the top, even when the route
+ * keeps its component.
+ *
+ * A page has exactly one. A screen that needs the whole height (a
+ * conversation, a room) puts the `Scroller` around the list that scrolls; a
+ * deck column names the scrollers inside it (`ScrollerScope`), since several
+ * columns are on screen at once and each keeps its own place.
+ */
+
+/** The restoration id of the page's scroller: what the router resets on a new navigation. */
+const PAGE = "page";
+
+/** For `scrollToTopSelectors`: the scroller of the page being shown. */
+export const PAGE_SCROLLER_SELECTOR = `[data-scroll-restoration-id="${PAGE}"]`;
+
+const ScopeContext = createContext(PAGE);
+
+/**
+ * Names the scrollers inside it: a deck column, whose view keeps its own
+ * position whatever the page around it does.
+ */
+export function ScrollerScope({ name, children }: { name: string; children: ReactNode }) {
+  return <ScopeContext.Provider value={name}>{children}</ScopeContext.Provider>;
+}
+
+interface ScrollerState {
+  /** The scrolling element, once mounted (what a virtualised list measures against). */
+  element: HTMLDivElement | null;
+  /** The name the router remembers its position under (`useElementScrollRestoration`). */
+  id: string;
+}
+
+const ScrollerContext = createContext<ScrollerState>({ element: null, id: "" });
+
+/** The scroller around this component. */
+export function useScroller(): ScrollerState {
+  return useContext(ScrollerContext);
+}
+
+/**
+ * The one scrolling element of a page. Takes the props of a `div`; it fills
+ * the height it is given (`h-full`) and scrolls vertically.
+ */
+export function Scroller({ className, children, ref, ...props }: ComponentProps<"div">) {
+  const id = useContext(ScopeContext);
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  return (
+    <div
+      {...props}
+      ref={(node) => {
+        setElement(node);
+        if (typeof ref === "function") ref(node);
+        else if (ref) ref.current = node;
+      }}
+      data-scroll-restoration-id={id}
+      // The deck's keyboard scrolling finds the view of a column by this.
+      data-deck-scroll=""
+      className={cn("h-full overflow-y-auto", className)}
+    >
+      <ScrollerContext.Provider value={{ element, id }}>{children}</ScrollerContext.Provider>
+    </div>
+  );
+}
+
+/**
+ * After a tab is chosen, the view it shows starts at its top. A tab list in
+ * the header that sticks to the top of the page (the notes tabs, a deck
+ * column's) brings the page back to where that header stops sticking. A tab
+ * list that scrolls with the page is in view when it is tapped, and so is the
+ * start of its view, and a sticky side panel's tabs (a choice in a form) do
+ * not switch the page: nothing moves for those.
+ */
+export function revealTabbedView(list: HTMLElement): void {
+  const scroller = list.closest<HTMLElement>("[data-scroll-restoration-id]");
+  if (!scroller) return;
+  let header: HTMLElement | null = null;
+  for (let node: HTMLElement | null = list; node && node !== scroller; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.position === "sticky" && Number.parseFloat(style.top) === 0) header = node;
+  }
+  if (!header) return;
+  // Where it sits in the page when not stuck: measured with sticking off, within the same frame.
+  const position = header.style.position;
+  header.style.position = "static";
+  const natural =
+    header.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+  header.style.position = position;
+  const top = Math.max(0, Math.round(natural));
+  if (scroller.scrollTop > top) scroller.scrollTo({ top });
+}

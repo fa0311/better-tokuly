@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { getGlobalStartContext } from "@tanstack/react-start";
 import { RouteError } from "#/components/route-error";
+import { PAGE_SCROLLER_SELECTOR } from "#/components/ui/scroller";
 import { followOverlays } from "#/lib/overlay-history";
 import { createQueryClient } from "#/lib/query";
 import { routeTree } from "./routeTree.gen";
@@ -13,7 +14,10 @@ export function getRouter() {
     context: { queryClient },
     // The nonce of this response's Content-Security-Policy (`src/start.ts`), on the server only.
     ssr: { nonce: getGlobalStartContext()?.nonce },
+    // Back and forward return each scroller to where it was; a new navigation starts the page's at the top
+    // (`#/components/ui/scroller`: the window never scrolls).
     scrollRestoration: true,
+    scrollToTopSelectors: [PAGE_SCROLLER_SELECTOR],
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
     // A page that fails shows so in its place, inside the layout around it.
