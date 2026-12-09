@@ -44,7 +44,7 @@ export default {
     subscriptions: "登録チャンネル",
     playlists: "再生リスト",
     watchHistory: "再生履歴",
-    circles: "リスト・親しい友達",
+    circles: "リスト・親しいともだち",
     plans: "あそぶ",
     moments: "いまの瞬間",
     quest: "クエスト",
