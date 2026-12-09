@@ -22,6 +22,7 @@ jest.mock("#/features/notifications/push-card", () => ({
     return <Text>push-card</Text>;
   },
 }));
+jest.mock("#/features/friends/follow-suggestions", () => ({ FollowSuggestions: () => null }));
 jest.mock("#/features/friends/invite-card", () => ({
   InviteCard: () => {
     const { Text } = require("react-native");

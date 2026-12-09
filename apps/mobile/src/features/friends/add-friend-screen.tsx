@@ -6,6 +6,7 @@ import { Button } from "#/components/button";
 import { Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { useSendRequest } from "./data";
+import { FollowSuggestions } from "./follow-suggestions";
 import { InviteCard } from "./invite-card";
 
 /** The invite code inside a link (`https://…/invite/<code>`, `tokuly://invite/<code>`) or the code itself. */
@@ -72,6 +73,8 @@ export function AddFriendScreen() {
       <Section title={t("friends.myInvite")}>
         <InviteCard />
       </Section>
+
+      <FollowSuggestions />
     </Page>
   );
 }

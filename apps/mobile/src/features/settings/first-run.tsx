@@ -15,6 +15,7 @@ import { create } from "zustand";
 import { Button } from "#/components/button";
 import { Page } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { FollowSuggestions } from "#/features/friends/follow-suggestions";
 import { InviteCard } from "#/features/friends/invite-card";
 import { SharingCard } from "#/features/map/sharing-card";
 import { PushCard } from "#/features/notifications/push-card";
@@ -152,9 +153,12 @@ function FirstRun({ userId, step }: { userId: string; step: FirstRunStep }) {
       {step === "location" && <SharingCard />}
       {step === "notifications" && <PushCard />}
       {step === "friends" && (
-        <View className="rounded-card bg-surface">
-          <InviteCard />
-        </View>
+        <>
+          <View className="rounded-card bg-surface">
+            <InviteCard />
+          </View>
+          <FollowSuggestions />
+        </>
       )}
 
       <Text className="text-center text-xs text-ink-soft">{t(`firstRun.steps.${step}.later`)}</Text>
