@@ -6,8 +6,6 @@
  *
  *   <ReactionBar subject={subject} />                 // like (`LikeAction`) + emoji reactions (Unicode and custom), live counts and pops, who reacted
  *   <ReactionEmoji emoji={reaction.emoji} custom={…} />   // one emoji of a reaction, custom ones as their picture
- *   <BookmarkButton subject={subject} showCount />    // save; the collection chooser when already saved
- *   <ShareButton subject={subject} title={video.title} />   // send in chat, copy the link, the share sheet
  *   const more = useSubjectMenu(subject, { title, label });   // "send in chat", "copy link", "report" for a menu of your own
  *   const toChat = useShareToChat(subject, title);     // the same "send in chat" for a menu of your own
  *   <ReportDialog subject={subject} open={reporting} onOpenChange={setReporting} label={video.title} />
@@ -49,7 +47,6 @@ export {
   useShareStats,
   useUnreact,
 } from "./api";
-export { BookmarkButton, type BookmarkButtonProps } from "./bookmark-button";
 export { useBurst } from "./burst";
 export { openCollectionChooser } from "./collection-chooser-host";
 export {
@@ -79,12 +76,6 @@ export {
 export { ReactionEmoji, type ReactionEmojiProps } from "./reaction-emoji";
 export { ReportButton, ReportDialog, type ReportDialogProps } from "./report-dialog";
 export { ReportsList } from "./reports-list";
-export {
-  copyText,
-  ShareButton,
-  type ShareButtonProps,
-  useCopySubjectLink,
-  useShareToChat,
-} from "./share-button";
+export { copyText, useCopySubjectLink, useShareToChat } from "./sharing";
 export { GenericSubjectCard, registerSubjectCard, type SubjectCardProps } from "./subject-card";
-export { type SubjectMenuOptions, SubjectMoreButton, useSubjectMenu } from "./subject-menu";
+export { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";

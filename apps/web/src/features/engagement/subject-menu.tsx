@@ -1,11 +1,10 @@
 import type { Subject } from "@tokuly/core/engagement";
-import { Flag, Link2, MessageCircle, MoreHorizontal } from "lucide-react";
+import { Flag, Link2, MessageCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Menu, type MenuAction } from "#/components/ui/menu";
-import { cn } from "#/lib/cn";
+import type { MenuAction } from "#/components/ui/menu";
 import { useTranslation } from "#/lib/use-translation";
 import { ReportDialog } from "./report-dialog";
-import { useCopySubjectLink, useShareToChat } from "./share-button";
+import { useCopySubjectLink, useShareToChat } from "./sharing";
 
 export interface SubjectMenuOptions {
   /** What is being shared, for the "send in chat" sheet ("動画: 文化祭ダイジェスト"). */
@@ -70,40 +69,4 @@ export function useSubjectMenu(
       </>
     ),
   };
-}
-
-/**
- * A "more" button with the share and report entries, for a header or a row
- * of actions that has no menu of its own:
- *
- *   <SubjectMoreButton subject={subject} title={playlist.name} label={playlist.name} report={!playlist.isOwner} />
- */
-export function SubjectMoreButton({
-  subject,
-  className,
-  ...options
-}: SubjectMenuOptions & { subject: Subject; className?: string }) {
-  const { t } = useTranslation("engagement");
-  const more = useSubjectMenu(subject, options);
-  if (more.actions.length === 0) return null;
-  return (
-    <>
-      <Menu
-        trigger={
-          <button
-            type="button"
-            aria-label={t("more")}
-            className={cn(
-              "pressable sticker-sm grid size-11 shrink-0 place-items-center rounded-full bg-surface",
-              className,
-            )}
-          >
-            <MoreHorizontal className="size-5" />
-          </button>
-        }
-        actions={more.actions}
-      />
-      {more.dialogs}
-    </>
-  );
 }

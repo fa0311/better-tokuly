@@ -6,9 +6,10 @@ import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import type { Subject } from "#/features/engagement";
 import {
-  BookmarkButton,
+  ContentActions,
   ReactionBar,
-  ShareButton,
+  SaveAction,
+  ShareAction,
   useEngagement,
   useOpenPath,
 } from "#/features/engagement";
@@ -229,12 +230,12 @@ function SubjectActions({ subject, title }: { subject: Subject; title: string })
   const { data } = useEngagement(subject);
   if (!data) return null;
   return (
-    <div className="mt-2 flex items-center gap-1">
+    <ContentActions className="mt-2">
       {data.interactionsEnabled && <ReactionBar subject={subject} className="min-w-0 flex-1" />}
       <span className="flex-1" />
-      <BookmarkButton subject={subject} />
-      <ShareButton subject={subject} title={title} />
-    </div>
+      <ShareAction subject={subject} title={title} />
+      <SaveAction subject={subject} />
+    </ContentActions>
   );
 }
 
