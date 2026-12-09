@@ -60,18 +60,81 @@ test("a dialog closes every way, and back never leaves the page under it", async
   await expect(page).toHaveURL(/\/settings$/);
 });
 
-test("a reload drops the entry of the dialog that was open", async ({ page, me: _ }) => {
+test("a reload closes the dialog that was open, and one back press then leaves the page", async ({
+  page,
+  me: _,
+}) => {
+  await page.goto("/settings");
   await page.goto("/settings/account");
   await openTimeZoneDialog(page);
-  // A reload with the dialog's entry on top drops the entry: back then leaves for the page before.
   await page.reload();
   await expect(page.getByRole("button", { name: "変える", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect
-    .poll(() =>
-      page.evaluate(() => (window.history.state as { tokulyOverlay?: number })?.tokulyOverlay ?? 0),
-    )
-    .toBe(0);
+  // The dialog's entry is still there; the press that lands on it goes on to the page before.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+// Closing an overlay and navigating in the same moment ends on the new page, with the page the
+// overlay was opened on right under it (#1493).
+
+test("a menu item that navigates ends on its page, one back press from the menu's page", async ({
+  page,
+  me: _,
+}) => {
+  await page.goto("/notes");
+  await page.goto("/watch");
+  await page.getByRole("button", { name: "投稿・配信", exact: true }).click();
+  await page.getByRole("menuitem", { name: "配信する" }).click();
+  await expect(page).toHaveURL(/\/studio\/live\/new$/);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/watch$/);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notes$/);
+});
+
+test("a link inside a dialog ends on its page, one back press from the dialog's page", async ({
+  page,
+  me: _,
+}) => {
+  await page.goto("/notes");
+  await page.goto("/me");
+  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "クイック検索" });
+  await expect(palette).toBeVisible();
+  await palette.getByRole("link", { name: "さがすページを開く" }).click();
+  await expect(page).toHaveURL(/\/search$/);
+  await expect(palette).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/me$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notes$/);
+});
+
+test("Escape and then a link, or a new address, end on the new page", async ({ page, me: _ }) => {
+  await page.goto("/notes");
+  await page.goto("/watch");
+  const trigger = page.getByRole("button", { name: "投稿・配信", exact: true });
+  await trigger.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "チャット" }).first().click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/watch$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/notes$/);
+
+  await page.goto("/watch");
+  await trigger.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.goto("/me");
+  await expect(page).toHaveURL(/\/me$/);
+  await expect(page.getByRole("heading", { name: "じぶん" })).toBeVisible();
 });
 
 test("a menu closes by a tap outside, Escape and back", async ({ page, me: _ }) => {
