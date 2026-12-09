@@ -85,11 +85,14 @@ channel and a community.
 
 ## Navigation
 
-- **The primary items are the same in both apps**, in the same order, with the same names and icons.
+- **The primary items are the same in both apps**, in the same order, with the same names and icons. On a
+  phone they are one icon-only pill at the bottom, in both apps and on every tab (each icon carries its name
+  for a screen reader); the app floats it over the map and docks it under the other tabs.
 - **An area that belongs to a primary item is a sub-page of it**, reached through that item's section switcher
   (as みる switches between 動画, ショート and ライブ) or its header, and is not an entry of the hub.
 - **The hub holds at most twelve entries**, grouped in titled sections. A new area joins an existing entry as a
-  sub-page unless it replaces one. The same hub (sections, order, names, icons, badges) is shown by both apps.
+  sub-page unless it replaces one. The same hub (sections, order, names, icons, badges) is shown by both apps,
+  as tiles two abreast on a phone.
 - **Settings are groups of related pages**, at most eight on the first screen; a single-purpose page is a row
   inside its group.
 - **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header.

@@ -1,7 +1,6 @@
 import { Tabs } from "expo-router";
-import { BottomTabBar } from "expo-router/build/layouts/Tabs";
 import { useTranslation } from "react-i18next";
-import { FloatingMapTabBar } from "#/components/floating-map-tab-bar";
+import { TabBar } from "#/components/tab-bar";
 import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { useTheme } from "#/lib/theme";
 import { tabLogListeners } from "#/lib/touch-log";
@@ -24,19 +23,9 @@ export default function TabsLayout() {
     <Tabs
       // Back from any tab goes to the map, where the app opens.
       backBehavior="initialRoute"
-      tabBar={(props) =>
-        props.state.routes[props.state.index]?.name === "map" ? (
-          <FloatingMapTabBar {...props} />
-        ) : (
-          <BottomTabBar {...props} />
-        )
-      }
+      tabBar={(props) => <TabBar {...props} />}
       screenListeners={tabLogListeners}
       screenOptions={{
-        tabBarActiveTintColor: colors.brand,
-        tabBarInactiveTintColor: colors["ink-faint"],
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line },
-        tabBarLabelStyle: { fontWeight: "800" },
         headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.ink,
         headerShadowVisible: false,
@@ -56,16 +45,6 @@ export default function TabsLayout() {
               tabBarButtonTestID: `tab-${tab.name}`,
               tabBarBadge: tab.badge ? badgeText(badges[tab.badge]) : undefined,
               tabBarIcon: ({ color, size }) => <Icon color={color} size={size} />,
-              ...(tab.name === "map"
-                ? {
-                    tabBarStyle: {
-                      position: "absolute" as const,
-                      backgroundColor: "transparent",
-                      borderTopWidth: 0,
-                      elevation: 0,
-                    },
-                  }
-                : {}),
             }}
           />
         );
