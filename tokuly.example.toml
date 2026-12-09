@@ -514,7 +514,23 @@
 # (TOKULY_MEDIA_FFMPEG_THREADS; console; restart: api, worker)
 # ffmpeg_threads = 0
 
-# x264 speed/quality preset for the HLS ladder.
+# What encodes video: `auto` uses the GPU when a hardware encoder is listed by ffmpeg and a trial
+# encode proves it usable (NVENC first, then Quick Sync, then VAAPI) and libx264 otherwise; `cpu`
+# forces libx264 (and libsvtav1 for AV1).
+# (TOKULY_MEDIA_VIDEO_ENCODER; restart: api, worker; one of: auto, cpu)
+# video_encoder = "auto"
+
+# Encode sessions open on the GPU at a time, each rung of a ladder being one: further encodes wait
+# their turn. Consumer NVIDIA drivers refuse more than 8 in all (5 before 2024, 3 before 2023);
+# lower it when other programs encode on the same card.
+# (TOKULY_MEDIA_GPU_ENCODE_SESSIONS; restart: api, worker)
+# gpu_encode_sessions = 8
+
+# The render node VAAPI encodes on (Intel and AMD).
+# (TOKULY_MEDIA_VAAPI_DEVICE; restart: api, worker)
+# vaapi_device = "/dev/dri/renderD128"
+
+# x264 speed/quality preset for the HLS ladder, when the CPU encodes.
 # (TOKULY_MEDIA_X264_PRESET; console; restart: api, worker)
 # x264_preset = "veryfast"
 

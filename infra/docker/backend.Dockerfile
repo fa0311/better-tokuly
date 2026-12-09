@@ -84,12 +84,35 @@ COPY --from=about /usr/local/cargo/bin/cargo-about /usr/local/cargo/bin/
 COPY tools/ci/third-party-notices.sh /src/tools/ci/
 RUN /src/tools/ci/third-party-notices.sh /THIRD-PARTY-NOTICES.html
 
-# Static ffmpeg/ffprobe (libx264, SVT-AV1, Opus...) for the media pipeline.
+# ffmpeg/ffprobe for the media pipeline: the BtbN build (libx264, SVT-AV1, Opus, zimg… linked in,
+# glibc the only library it needs from the system), because it can load what a GPU's driver brings:
+# NVENC and CUDA through the libraries the NVIDIA Container Toolkit mounts, Quick Sync and VAAPI
+# through the drivers installed below. A fully static (musl) build cannot load any of them.
+# Pinned to a month-end build (those are kept; daily ones are not) and checked against its SHA-256.
 # This build of FFmpeg is GPL-3.0-or-later (--enable-gpl --enable-version3,
 # with x264 and x265). The server only runs it as a separate program, so
 # Tokuly's own code stays MIT; whoever passes the image on passes on a GPL
 # binary and its terms with it (README, "ライセンス").
-FROM mwader/static-ffmpeg:9.1 AS ffmpeg
+FROM debian:trixie-slim AS ffmpeg
+ARG FFMPEG_BUILD=autobuild-2026-11-30-12-45
+ARG FFMPEG_VERSION=n9.1-7-gb19b76de55
+ARG FFMPEG_BRANCH=9.1
+ARG FFMPEG_SHA256_AMD64=1baa4ab43583a6c9882e7c7e61ed3bf16f8f09254c9a4265d616c30fe1fdf173
+ARG FFMPEG_SHA256_ARM64=4d1269102e02fc809d6564c8c914b955e8210c7cda4a0ae6abaa8601a6388c0f
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
+ && rm -rf /var/lib/apt/lists/* \
+ && case "$(dpkg --print-architecture)" in \
+      amd64) build=linux64 sum="$FFMPEG_SHA256_AMD64" ;; \
+      arm64) build=linuxarm64 sum="$FFMPEG_SHA256_ARM64" ;; \
+      *) echo "no ffmpeg build for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL --retry 3 -o /tmp/ffmpeg.tar.xz \
+      "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_BUILD}/ffmpeg-${FFMPEG_VERSION}-${build}-gpl-${FFMPEG_BRANCH}.tar.xz" \
+ && echo "$sum  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
+ && mkdir /ffmpeg \
+ && tar -xJf /tmp/ffmpeg.tar.xz -C /ffmpeg --strip-components=1 \
+ && /ffmpeg/bin/ffmpeg -hide_banner -version
 
 # ONNX Runtime for the cut-out (backend/crates/media/src/cutout.rs), the build with the CUDA
 # provider, and the CUDA and cuDNN libraries it loads: NVIDIA ships them as Python wheels, which
@@ -108,14 +131,22 @@ FROM debian:trixie-slim AS runtime
 LABEL org.opencontainers.image.source="https://github.com/fa0311/better-tokuly" \
       org.opencontainers.image.title="Tokuly backend" \
       org.opencontainers.image.description="The Tokuly server: API, realtime gateway, workers and migrations in one binary."
+# The VA drivers are what ffmpeg's VAAPI and Quick Sync encoders talk to on an Intel or AMD GPU
+# (compose.vaapi.yaml hands the device in); Intel's exist for amd64 only. Unused without a GPU.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates tini \
+ && apt-get install -y --no-install-recommends ca-certificates tini mesa-va-drivers \
+ && if [ "$(dpkg --print-architecture)" = amd64 ]; then \
+      apt-get install -y --no-install-recommends intel-media-va-driver libmfx-gen1.2; \
+    fi \
  && rm -rf /var/lib/apt/lists/* \
+ # One path to the drivers on every architecture, for ffmpeg's own libva (LIBVA_DRIVERS_PATH below).
+ && ln -s "/usr/lib/$(uname -m)-linux-gnu/dri" /usr/local/lib/dri \
  && useradd --system --uid 10001 --home-dir /var/lib/tokuly --create-home tokuly \
  # Where the media server's recordings (worker) and the cut-out's weights (api) are
  # mounted. Owned by our user so that a fresh volume mounted here is too.
  && install -d -o tokuly -g tokuly /recordings /var/lib/tokuly/models
-COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
+COPY --from=ffmpeg /ffmpeg/bin/ffmpeg /ffmpeg/bin/ffprobe /usr/local/bin/
+COPY --from=ffmpeg /ffmpeg/LICENSE.txt /usr/share/doc/tokuly/FFMPEG-LICENSE.txt
 COPY --from=onnxruntime /onnxruntime /usr/local/lib/onnxruntime
 RUN echo /usr/local/lib/onnxruntime > /etc/ld.so.conf.d/onnxruntime.conf && ldconfig
 COPY --from=build /usr/local/bin/tokuly /usr/local/bin/tokuly
@@ -124,6 +155,7 @@ COPY LICENSE docs/operate/third-party.md /usr/share/doc/tokuly/
 USER tokuly
 WORKDIR /var/lib/tokuly
 ENV TOKULY_LOG_FORMAT=json \
+    LIBVA_DRIVERS_PATH=/usr/local/lib/dri \
     TOKULY_MEDIA_CUTOUT_ONNXRUNTIME=/usr/local/lib/onnxruntime/libonnxruntime.so \
     TOKULY_NEWS_RANKER_ONNXRUNTIME=/usr/local/lib/onnxruntime/libonnxruntime.so
 ENTRYPOINT ["tini", "--", "tokuly"]

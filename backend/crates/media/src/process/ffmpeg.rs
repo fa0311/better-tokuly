@@ -22,7 +22,10 @@ use tokio::{
 };
 use tokuly_core::prelude::AppResult;
 
-use super::{ProcessError, ProcessResult, Progress};
+use super::{
+    ProcessError, ProcessResult, Progress,
+    encode::{EncodeSettings, Encoding},
+};
 
 /// Longest a probe of a file or URL may take.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -38,10 +41,13 @@ pub struct Ffmpeg {
     threads: u32,
     /// Names of the filters this ffmpeg build has; asked once.
     filters: tokio::sync::OnceCell<String>,
+    /// Which encoder encodes video, and the queue for the GPU ([`super::encode`]).
+    pub(super) encoding: Encoding,
 }
 
 /// Progress reporting for one ffmpeg run: the output position, relative to
 /// `duration` seconds, is mapped onto `from..to` percent of the asset.
+#[derive(Clone, Copy)]
 pub struct Stage<'a> {
     pub progress: &'a Progress,
     pub duration: f64,
@@ -91,6 +97,10 @@ impl Args {
     /// are local files; the HLS demuxer needs `crypto` allowed too).
     pub fn input_playlist(self, path: &Path) -> Self {
         self.args(["-protocol_whitelist", "file,crypto,data", "-allowed_extensions", "ALL"]).arg("-i").arg(path)
+    }
+
+    pub(crate) fn into_vec(self) -> Vec<OsString> {
+        self.0
     }
 
     /// The arguments as text.
@@ -305,8 +315,16 @@ fn tail(mut bytes: Vec<u8>) -> String {
 }
 
 impl Ffmpeg {
-    pub fn new(ffmpeg: PathBuf, ffprobe: PathBuf, threads: u32) -> Self {
-        Self { ffmpeg, ffprobe, threads, filters: tokio::sync::OnceCell::new() }
+    pub fn new(ffmpeg: PathBuf, ffprobe: PathBuf, threads: u32, encoding: EncodeSettings) -> Self {
+        Self { ffmpeg, ffprobe, threads, filters: tokio::sync::OnceCell::new(), encoding: Encoding::new(encoding) }
+    }
+
+    /// What ffmpeg prints for arguments that only ask about the build
+    /// (`-filters`, `-encoders`); `None` when it cannot be run.
+    pub(super) async fn plain_output(&self, args: &[&str]) -> Option<String> {
+        let output =
+            Command::new(&self.ffmpeg).args(args).stdin(Stdio::null()).kill_on_drop(true).output().await.ok()?;
+        Some(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
     pub fn threads(&self) -> u32 {
@@ -318,13 +336,7 @@ impl Ffmpeg {
     pub async fn has_filter(&self, name: &str) -> bool {
         let listing = self
             .filters
-            .get_or_init(|| async {
-                match Command::new(&self.ffmpeg).args(["-hide_banner", "-filters"]).stdin(Stdio::null()).output().await
-                {
-                    Ok(output) => String::from_utf8_lossy(&output.stdout).into_owned(),
-                    Err(_) => String::new(),
-                }
-            })
+            .get_or_init(|| async { self.plain_output(&["-hide_banner", "-filters"]).await.unwrap_or_default() })
             .await;
         // Lines look like " .S zscale            V->V       Apply resizing…".
         listing.lines().any(|line| line.split_whitespace().nth(1) == Some(name))
@@ -738,7 +750,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_missing_program_is_an_error_not_a_panic() {
-        let ffmpeg = Ffmpeg::new("/nonexistent/ffmpeg-for-test".into(), "/nonexistent/ffprobe-for-test".into(), 0);
+        let ffmpeg = Ffmpeg::new(
+            "/nonexistent/ffmpeg-for-test".into(),
+            "/nonexistent/ffprobe-for-test".into(),
+            0,
+            EncodeSettings::default(),
+        );
         let error = ffmpeg.run_plain(Args::new(), Duration::from_secs(5)).await.unwrap_err();
         assert_eq!(error.reason, "INTERNAL");
         assert_eq!(ffmpeg.duration_of("/nonexistent").await.unwrap_err().reason, "INTERNAL");

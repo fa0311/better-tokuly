@@ -295,7 +295,7 @@ jobs:
           # The Compose stack pinned to this version: unpack, run tools/init-env.sh, docker compose up -d.
           kit="tokuly-selfhost-$VERSION"
           mkdir -p "dist/$kit/tools" "dist/$kit/infra" "dist/$kit/config"
-          cp compose.yaml compose.small.yaml compose.gpu.yaml LICENSE tokuly.example.toml docs/operate/third-party.md "$notices" "dist/$kit/"
+          cp compose.yaml compose.small.yaml compose.gpu.yaml compose.vaapi.yaml LICENSE tokuly.example.toml docs/operate/third-party.md "$notices" "dist/$kit/"
           cp config/README.md "dist/$kit/config/"
           sed "s/^TOKULY_VERSION=.*/TOKULY_VERSION=$VERSION/" .env.example > "dist/$kit/.env.example"
           cp tools/init-env.sh tools/backup.sh tools/restore.sh tools/alert-test.sh "dist/$kit/tools/"
