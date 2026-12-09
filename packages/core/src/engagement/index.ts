@@ -31,3 +31,4 @@ export {
   withReactionChange,
   withViewerReaction,
 } from "./model";
+export { SUBJECT_TYPE_EMOJI, type SubjectTypeKey, subjectTypeKey } from "./subjects";

@@ -1,7 +1,6 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, engagement, feed, toDate, toMillis } from "@tokuly/api";
-import { engagementKeys } from "@tokuly/core/engagement";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { common, feed, toMillis } from "@tokuly/api";
 import { Stack } from "expo-router";
 import { CalendarHeart, ChevronRight, MoreHorizontal, Sparkles, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -9,7 +8,6 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
@@ -20,9 +18,9 @@ import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { ReportsList } from "#/features/engagement/reports-list";
 import { openPath } from "#/features/history/open";
 import { asAccount } from "#/features/session/as-account";
-import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useNote } from "../data";
@@ -70,7 +68,13 @@ export function ActivityScreen({ tab: initial }: { tab: ActivityTab }) {
       </View>
       <TabPages values={ACTIVITY_TABS} value={tab} onChange={setTab}>
         {(page) =>
-          page === "mine" ? <MyLog /> : page === "friends" ? <FriendsLog /> : <MyReports />
+          page === "mine" ? (
+            <MyLog />
+          ) : page === "friends" ? (
+            <FriendsLog />
+          ) : (
+            <ReportsList testID="activity-reports" />
+          )
         }
       </TabPages>
       <ActionSheet
@@ -468,107 +472,5 @@ function PreferencesSheet({ visible, onClose }: { visible: boolean; onClose(): v
         </Text>
       </View>
     </Sheet>
-  );
-}
-
-const STATUS: Record<engagement.ReportStatus, string> = {
-  [engagement.ReportStatus.UNSPECIFIED]: "submitted",
-  [engagement.ReportStatus.SUBMITTED]: "submitted",
-  [engagement.ReportStatus.ACTION_TAKEN]: "actionTaken",
-  [engagement.ReportStatus.NO_ACTION]: "noAction",
-  [engagement.ReportStatus.SUPERSEDED]: "superseded",
-};
-
-const SUBJECT_KEYS: Partial<Record<common.SubjectType, string>> = {
-  [common.SubjectType.USER]: "user",
-  [common.SubjectType.CHANNEL]: "channel",
-  [common.SubjectType.NOTE]: "note",
-  [common.SubjectType.STORY]: "story",
-  [common.SubjectType.VIDEO]: "video",
-  [common.SubjectType.SHORT]: "short",
-  [common.SubjectType.LIVE_STREAM]: "live",
-  [common.SubjectType.CLIP]: "clip",
-  [common.SubjectType.PLAYLIST]: "playlist",
-  [common.SubjectType.COMMENT]: "comment",
-  [common.SubjectType.STAMP_PACK]: "stampPack",
-  [common.SubjectType.STAMP]: "stamp",
-  [common.SubjectType.PLACE]: "place",
-  [common.SubjectType.NEWS_ARTICLE]: "news",
-  [common.SubjectType.REMOTE_ACCOUNT]: "user",
-};
-
-/** "通報履歴": what the viewer reported, newest first, each with where it stands. */
-function MyReports() {
-  const { t, i18n } = useTranslation("mobile");
-  const { t: tl } = useTranslation("live");
-  const { colors } = useTheme();
-  const query = useInfiniteQuery({
-    queryKey: engagementKeys.reports,
-    queryFn: ({ pageParam }) =>
-      api()
-        .service(engagement.ReportService)
-        .listMyReports({ page: { cursor: pageParam, limit: 30 } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
-  if (query.isPending) return <Spinner />;
-  if (query.isError) return <ErrorNote>{errorMessage(query.error)}</ErrorNote>;
-  const reports = query.data.pages.flatMap((page) => page.reports);
-  if (reports.length === 0)
-    return <EmptyState emoji="🕊️" title={t("myReports.empty")} body={t("myReports.emptyBody")} />;
-  const date = (value: Date) =>
-    value.toLocaleDateString(i18n.language, { year: "numeric", month: "short", day: "numeric" });
-  return (
-    <ScrollView testID="activity-reports" contentContainerClassName="gap-3 px-4 pb-12">
-      {reports.map((report) => {
-        const created = toDate(report.createdAt);
-        const resolved = toDate(report.resolvedAt);
-        const category = engagement.ReportCategory[report.category];
-        return (
-          <View
-            key={report.id}
-            testID={`report-${report.id}`}
-            className="gap-3 rounded-card border-2 border-line bg-surface p-4"
-          >
-            <View className="flex-row flex-wrap items-center gap-2">
-              <Chip>{t(`myReports.status.${STATUS[report.status] ?? "submitted"}`)}</Chip>
-              {category && category !== "UNSPECIFIED" ? (
-                <Chip>{tl(`app.report.categories.${category}`)}</Chip>
-              ) : null}
-              <Text className="ml-auto text-xs font-bold text-ink-faint">
-                {created ? date(created) : ""}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole={report.subjectPath ? "link" : undefined}
-              disabled={!report.subjectPath}
-              onPress={() => openPath(report.subjectPath)}
-              className="flex-row items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5"
-            >
-              <View className="min-w-0 flex-1">
-                <Text className="text-xs font-black text-brand">
-                  {t(
-                    `myReports.subjects.${(report.subject && SUBJECT_KEYS[report.subject.type]) || "other"}`,
-                  )}
-                </Text>
-                <Text numberOfLines={2} className="text-[15px] font-bold text-ink">
-                  {report.subjectTitle || t("myReports.subjects.untitled")}
-                </Text>
-              </View>
-              {report.subjectPath ? <ChevronRight size={18} color={colors["ink-faint"]} /> : null}
-            </Pressable>
-            {report.text ? (
-              <Text className="text-sm leading-relaxed text-ink-soft">{report.text}</Text>
-            ) : null}
-            {resolved ? (
-              <Text className="text-xs font-bold text-ink-faint">
-                {t("myReports.resolvedOn", { date: date(resolved) })}
-              </Text>
-            ) : null}
-          </View>
-        );
-      })}
-      <LoadMore query={query} />
-    </ScrollView>
   );
 }

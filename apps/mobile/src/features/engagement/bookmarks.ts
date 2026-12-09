@@ -33,8 +33,9 @@ export const useCollectionsFor = (subject: Subject, enabled: boolean) =>
   });
 
 /** Saved subjects of a collection (`""` = everything saved), most recently saved first. */
-export const useBookmarks = (collectionId: string) =>
+export const useBookmarks = (collectionId: string, enabled = true) =>
   useInfiniteQuery({
+    enabled,
     queryKey: engagementKeys.bookmarkList(collectionId),
     queryFn: ({ pageParam }) =>
       bookmarkClient().listBookmarks({ collectionId, page: { cursor: pageParam, limit: 30 } }),
@@ -83,7 +84,7 @@ export function useBookmark(subject: Subject) {
       void refreshBookmarks(queryClient);
       return answer.bookmarked;
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(errorMessage(error, { namespace: "engagement" }));
       return undefined;
     }
   };

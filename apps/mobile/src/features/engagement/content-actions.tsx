@@ -1,11 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
-import {
-  answerBookmark,
-  compactCount,
-  engagementKeys,
-  type Subject,
-} from "@tokuly/core/engagement";
+import { compactCount, engagementKeys, type Subject } from "@tokuly/core/engagement";
 import {
   Bookmark,
   Heart,
@@ -21,9 +16,11 @@ import { Pressable, Share, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { toast } from "#/components/toast";
 import { CommentsSheet } from "#/features/comments";
-import { api } from "#/lib/api";
+import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { useBookmark } from "./bookmarks";
+import { CollectionChooser } from "./collection-chooser";
 import { useEngagement, useLike } from "./data";
 import { ReportSheet } from "./report-sheet";
 
@@ -183,7 +180,7 @@ export function LikeAction({
   own?: OwnLike;
   testID?: string;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const { data } = useEngagement(subject, !own);
   const like = useLike(subject);
   const liked = own
@@ -193,7 +190,7 @@ export function LikeAction({
   return (
     <ActionButton
       icon={Heart}
-      label={t("actions.like")}
+      label={t("reactions.like")}
       tone="like"
       pressed={liked}
       count={own ? own.count : (data?.likeCount ?? 0)}
@@ -225,14 +222,14 @@ export function CommentAction({
   count?: number;
   testID?: string;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const { data } = useEngagement(subject);
   const [open, setOpen] = useState(false);
   return (
     <>
       <ActionButton
         icon={off ? MessageCircleOff : MessageCircle}
-        label={t("comments.title")}
+        label={t("actions.comments")}
         count={data?.commentCount ?? count ?? 0}
         onPress={() => (onOpen ? onOpen() : setOpen(true))}
         testID={testID}
@@ -269,21 +266,21 @@ export function ShareAction({
   showCount?: boolean;
   testID?: string;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const { data } = useEngagement(subject, Boolean(showCount && count === undefined));
   const share = async () => {
     try {
-      let url: string;
-      if (record) url = await record();
-      else {
-        const answer = await api()
+      // The share sheet opens for the account that asked, not for one that took over meanwhile.
+      const url = await asAccount(async (account) => {
+        if (record) return record();
+        const answer = await account.api
           .service(engagement.EngagementService)
           .recordShare({ subject, target: engagement.ShareTarget.EXTERNAL });
-        url = answer.url;
         void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
-      }
-      await Share.share({ url, message: title ? `${title}\n${url}` : url });
+        return answer.url;
+      });
+      if (url) await Share.share({ url, message: title ? `${title}\n${url}` : url });
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -291,7 +288,7 @@ export function ShareAction({
   return (
     <ActionButton
       icon={Share2}
-      label={t("actions.share")}
+      label={t("share.label")}
       count={showCount ? (count ?? data?.shareCount ?? 0) : undefined}
       onPress={() => void share()}
       testID={testID}
@@ -307,9 +304,10 @@ export interface OwnSave {
 }
 
 /**
- * Saving for later: engagement's bookmark (a tap saves, another takes it
- * out), or `own`. With `entries` (a video's watch later and playlists) a tap
- * opens a menu with the bookmark first.
+ * Saving for later, as the web's: engagement's bookmark (a tap saves and
+ * offers a collection; on something saved it opens the collections, where it
+ * can be taken out), or `own`. With `entries` (a video's watch later and
+ * playlists) a tap opens a menu with the bookmark first.
  */
 export function SaveAction({
   subject,
@@ -324,61 +322,57 @@ export function SaveAction({
   showCount?: boolean;
   testID?: string;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const [menu, setMenu] = useState(false);
-  const queryClient = useQueryClient();
+  const [choosing, setChoosing] = useState(false);
   const { data } = useEngagement(subject, !own);
+  const bookmark = useBookmark(subject);
   const saved = own ? own.saved : (data?.bookmarked ?? false);
   const toggle = async () => {
     if (own) return own.onChange(!saved);
-    const bookmarks = api().service(engagement.BookmarkService);
-    const key = engagementKeys.subject(subject);
-    try {
-      await answerBookmark<{ bookmarked: boolean; bookmarkCount: bigint }>(
-        queryClient,
-        subject,
-        queryClient.getQueryData(key),
-        saved
-          ? bookmarks
-              .removeBookmark({ subject })
-              .then((answer) => ({ bookmarked: false, bookmarkCount: answer.bookmarkCount }))
-          : bookmarks
-              .addBookmark({ subject })
-              .then((answer) => ({ bookmarked: true, bookmarkCount: answer.bookmarkCount })),
-      );
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
+    if (saved) return setChoosing(true);
+    if (await bookmark.save())
+      toast.success(t("bookmarks.saved"), {
+        action: { label: t("bookmarks.choose"), onClick: () => setChoosing(true) },
+      });
   };
-  const button = (
-    <ActionButton
-      icon={Bookmark}
-      label={saved ? t("actions.unsave") : t("actions.save")}
-      tone="save"
-      pressed={saved}
-      count={showCount ? (own ? own.count : data?.bookmarkCount) : undefined}
-      disabled={!own && !data}
-      onPress={() => (entries ? setMenu(true) : void toggle())}
-      testID={testID}
-    />
-  );
-  if (!entries) return button;
+  const label = own
+    ? t(saved ? "bookmarks.remove" : "bookmarks.save")
+    : t(saved ? "bookmarks.savedLabel" : "bookmarks.save");
   return (
     <>
-      {button}
-      <ActionSheet
-        visible={menu}
-        title={t("actions.save")}
-        actions={[
-          {
-            key: "bookmark",
-            label: saved ? t("actions.unsave") : t("actions.save"),
-            onPress: () => void toggle(),
-          },
-          ...entries,
-        ]}
-        onClose={() => setMenu(false)}
+      <ActionButton
+        icon={Bookmark}
+        label={label}
+        tone="save"
+        pressed={saved}
+        count={showCount ? (own ? own.count : data?.bookmarkCount) : undefined}
+        disabled={!own && !data}
+        onPress={() => (entries ? setMenu(true) : void toggle())}
+        testID={testID}
       />
+      {entries && (
+        <ActionSheet
+          visible={menu}
+          title={t("bookmarks.save")}
+          actions={[
+            {
+              key: "bookmark",
+              label: own ? label : t(saved ? "bookmarks.choose" : "bookmarks.save"),
+              onPress: () => void toggle(),
+            },
+            ...entries,
+          ]}
+          onClose={() => setMenu(false)}
+        />
+      )}
+      {!own && (
+        <CollectionChooser
+          subject={subject}
+          visible={choosing}
+          onClose={() => setChoosing(false)}
+        />
+      )}
     </>
   );
 }
@@ -398,13 +392,13 @@ export function MoreAction({
   report?: boolean;
   testID?: string;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const [open, setOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
   const all = [
     ...actions,
     ...(report
-      ? [{ key: "report", label: t("comments.report"), onPress: () => setReporting(true) }]
+      ? [{ key: "report", label: t("report.action"), onPress: () => setReporting(true) }]
       : []),
   ];
   if (all.length === 0) return null;

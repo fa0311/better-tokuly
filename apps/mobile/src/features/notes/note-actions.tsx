@@ -99,7 +99,7 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
       />
       <ActionButton
         icon={SmilePlus}
-        label={t("mobile:actions.react")}
+        label={t("engagement:reactions.add")}
         onPress={() => setSheet("react")}
         testID="note-react"
       />
@@ -107,7 +107,7 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
       <SaveAction subject={subject} testID="note-save" />
       <ActionButton
         icon={MoreHorizontal}
-        label={t("mobile:actions.more")}
+        label={t("engagement:actions.more")}
         onPress={() => setSheet("more")}
         testID="note-more"
       />

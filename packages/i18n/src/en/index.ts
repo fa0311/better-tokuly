@@ -9,6 +9,7 @@ import clips from "./clips";
 import common from "./common";
 import community from "./community";
 import emoji from "./emoji";
+import engagement from "./engagement";
 import errors from "./errors";
 import federation from "./federation";
 import follows from "./follows";
@@ -75,6 +76,7 @@ export default {
   school,
   stamps,
   emoji,
+  engagement,
   wallet,
   mobile,
   news,
