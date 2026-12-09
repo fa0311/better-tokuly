@@ -45,9 +45,12 @@ Copy this section into each delegate's brief.
   `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`). The development
   server (`dev.sh web-here`) is for looking at changes; its first page load is often slower than tests wait.
 - A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the
-  config: `waiting for one` names the holders) and runs with four workers; `--workers` lowers that. Budget the
+  config: `waiting for one` names the holders) and runs with three workers, two while the emulator runs; `--workers` lowers that. Budget the
   wait in the `timeout` around it, and run only the specs your change touches. Production builds take turns too.
   Scripts that open a browser (`tools/dev/shot.mjs`, `icons.mjs`) take one of two slots of their own.
+- One extra development server of a kind besides the shared ones: `dev.sh web-here` (Vite) and `dev.sh metro-here <name> <port>`
+  (Metro) wait while another worktree's runs, and `keepalive.sh` stops one nobody has connected to for half an hour.
+  `pnpm start` in `apps/mobile` refuses here: Metro runs once, on :58085, serving the main checkout.
 - The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has 700 MB free (the
   production server and the development API keep the rest); otherwise in software, as in CI. The run's first
   line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
@@ -78,12 +81,12 @@ lives in machine configuration and in `env-check.sh`, which the hourly `tools/ag
 
 | Limit | Guard |
 |---|---|
-| Memory: big compilations (the generated API crate, test binaries, binaries) | `rustc-gate`, installed as cargo's `rustc-wrapper`, makes them wait until there is memory for them and caps compilations machine-wide; `memguard.sh` kills the largest compiler when memory runs low anyway; both count what is left under the container's own memory limit (`/sys/fs/cgroup/memory.max`, below what `free` shows), past which the kernel's OOM killer takes whatever is largest |
+| Memory: the container's 36 GiB (the kernel's OOM killer takes the largest process, shared services included; every process starts at `oom_score_adj` 800 and cannot lower it, so the order is made by raising: compilations 900, test browsers and the browser scripts 1000) | `memguard.sh` counts the headroom as limit minus anonymous, shared and unreclaimable kernel memory (page cache is not used memory) and below 2.5 GB stops a test browser, then a worktree's extra web server, then a compiler, never a shared service; compilations wait for 3.5 GB of headroom before they start (`rustc-gate`), the big ones one at a time with 5 GB left after their peak, at most 8 compilations at once; the kernel's counters `oom` and `oom_kill` are in `run/memory.prom` and `logs/oom-counters.tsv`, `env-check.sh` fails when `oom_kill` rose in the last hour |
 | The same crates rebuilt per agent | sccache behind the gate, shared across worktrees (needs `CARGO_INCREMENTAL=0`) |
 | Disk: build directories grow fast | one `CARGO_TARGET_DIR` per agent, deleted when its PR merges; `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | One Android emulator for everyone | `machine/emulator-lock` wraps adb and maestro: installs and Maestro runs wait for the lock |
 | Gradle builds | `one-android-build.gradle` (in `~/.gradle/init.d`) runs one at a time |
-| CPU: a hundred browsers from parallel Playwright runs starve every test | `e2e/machine-gate.ts` (from `playwright.config.ts`): two runs at a time, four workers each (`TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `$TOKULY_DEV_HOME/e2e-gate.json`), one of them with WebGL on the GPU instead of SwiftShader; `dev.sh web-build-here` builds one at a time; `keepalive.sh` stops an emulator nobody has used for twenty minutes |
+| CPU: a hundred browsers from parallel Playwright runs starve every test | `e2e/machine-gate.ts` (from `playwright.config.ts`): two runs at a time, three workers each (`TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `$TOKULY_DEV_HOME/e2e-gate.json`), three workers each (two while the emulator runs), one run with WebGL on the GPU instead of SwiftShader; `dev.sh web-build-here` builds one at a time; `keepalive.sh` stops an emulator nobody has used for twenty minutes |
 | Test leftovers (NATS streams, databases) | testkit removes them at exit and sweeps older runs |
 | The shared services going down | they run detached, each in a session of its own, below builds in the OOM killer's order (`oom_score_adj`); `keepalive.sh` starts one again that stays down; every kill the tools make is in `logs/kills.log` with who asked (`stop_one` and `infra.sh` stop only the process they started) |
 
@@ -91,9 +94,36 @@ When the watchdog reports builds killed by memguard, agents looping for free mem
 emulator or port, decide who builds and who waits or moves the job to CI, and fix the cause in the tools
 instead of letting each agent retry.
 
+## Memory budget
+
+The container's limit is 36 GiB; the numbers are measured peaks, and what is not used by the first rows is the
+headroom a Rust build (the generated API crate: 3 to 6 GB, ordinary crates 0.2 to 0.7 GB each, eight at once) needs.
+
+| What | GiB |
+|---|---|
+| Kernel, slab, page tables, shared memory | 2.5 |
+| Postgres, ClickHouse, NATS, Valkey, RustFS, Meilisearch, MediaMTX, LiveKit, Mailpit | 3.0 |
+| Shared development API (debug binary), shared Vite, shared Metro | 2.5, 2.0, 1.5 |
+| Android emulator, while it runs (stops after twenty idle minutes) | 4.5 |
+| sccache, the desktop session (Kasm), agents' own shells and tools | 1.2, 3.0, 2.5 |
+| Browser tests: two runs, three workers each (two with the emulator), one browser each at about 1.4 GB | 8.4 (5.6) |
+| One extra Vite and one extra Metro, when someone uses them | 1.6, 1.5 |
+| **With the emulator** (without the extras) | **28.3** |
+
+With the emulator that leaves 7.7 GB under the limit, 4.7 GB when both extras run: a Rust build then waits at the
+gate. Without the emulator the browsers may take 8.4 GB and 7.9 GB are left. An agent does not add a process of its
+own kind (a second Metro, a Vite beside the shared one, a browser outside the gate): the budget is a sum and every
+addition takes a build's room. The shared ClickHouse has its thread pools sized for one developer
+(`tools/dev/infra.sh`, `clickhouse_users`); it takes effect when it is restarted.
+
+The kernel has killed processes at the limit (the `oom_kill` counter; once the shared API, the emulator and two
+Node processes together). The counters rising again means the budget is exceeded, whoever is to blame; a service
+that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel's OOM killer ran at the time.
+
 ## Emulator, VM, GPU
 
-- **Android** (needs `/dev/kvm`): `setup-android.sh` installs the JDK, SDK, CI's system image, the AVDs and
+- **Android** (needs `/dev/kvm`; the emulator renders with `-gpu host`, 0.1 cores idle against 0.5 in SwiftShader, and
+  `TOKULY_EMULATOR_GPU=swiftshader_indirect` goes back to software): `setup-android.sh` installs the JDK, SDK, CI's system image, the AVDs and
   Maestro under `$TOKULY_DEV_HOME`. `tools/agent/android.sh start`, then `android.sh use <command…>`; `small` and
   `fold` run a command on a small phone or a foldable instead; `status` names who holds the lock. Nothing
   carries over between two `use`s. The device is en-US by default, as in CI; switch with

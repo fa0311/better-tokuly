@@ -289,7 +289,27 @@ EOF
 # these files existed keeps its own until it is restarted; `default` without a
 # password is in both, and in compose.dev.yaml's, so `env` names that one.
 clickhouse_users() {
-  echo '<clickhouse><users_config>users.xml</users_config></clickhouse>' >"$DATA/clickhouse/config.xml"
+  # Thread pools sized for one developer's few tables: the defaults (a schedule pool of 512 threads,
+  # merge pools of 16, IO pools of 100) come to some 370 threads for a server that does nothing.
+  cat >"$DATA/clickhouse/config.xml" <<EOF
+<clickhouse>
+  <users_config>users.xml</users_config>
+  <max_thread_pool_size>256</max_thread_pool_size>
+  <max_thread_pool_free_size>8</max_thread_pool_free_size>
+  <background_schedule_pool_size>8</background_schedule_pool_size>
+  <background_common_pool_size>4</background_common_pool_size>
+  <background_move_pool_size>2</background_move_pool_size>
+  <background_fetches_pool_size>2</background_fetches_pool_size>
+  <background_message_broker_schedule_pool_size>2</background_message_broker_schedule_pool_size>
+  <background_distributed_schedule_pool_size>2</background_distributed_schedule_pool_size>
+  <max_io_thread_pool_size>16</max_io_thread_pool_size>
+  <max_backups_io_thread_pool_size>2</max_backups_io_thread_pool_size>
+  <max_active_parts_loading_thread_pool_size>4</max_active_parts_loading_thread_pool_size>
+  <max_outdated_parts_loading_thread_pool_size>2</max_outdated_parts_loading_thread_pool_size>
+  <max_parts_cleaning_thread_pool_size>4</max_parts_cleaning_thread_pool_size>
+  <max_format_parsing_thread_pool_size>8</max_format_parsing_thread_pool_size>
+</clickhouse>
+EOF
   cat >"$DATA/clickhouse/users.xml" <<EOF
 <clickhouse>
   <profiles><default/></profiles>

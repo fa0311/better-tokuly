@@ -62,7 +62,11 @@ boot() { # <avd>
   # The log of the emulator before stays (how it ended), and the one before that.
   [ -f "$LOG.1" ] && mv -f "$LOG.1" "$LOG.2"
   [ -f "$LOG" ] && mv -f "$LOG" "$LOG.1"
-  nohup emulator -avd "$1" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect \
+  # `host` renders on the machine: Vulkan on the card, GLES through the host's Mesa (llvmpipe, there is no
+  # display for the card's GL): idle 0.1 cores instead of 0.5, a scrolling Settings 40% quicker.
+  # TOKULY_EMULATOR_GPU=swiftshader_indirect is the software mode (CI's), also where there is no GPU.
+  local gpu=${TOKULY_EMULATOR_GPU:-$([ -e /dev/dri/renderD128 ] && echo host || echo swiftshader_indirect)}
+  nohup emulator -avd "$1" -no-window -no-audio -no-boot-anim -gpu "$gpu" \
     -camera-front emulated -camera-back emulated -no-snapshot-save >"$LOG" 2>&1 9>&- &
   echo $! >"$PID"
   adb wait-for-device
