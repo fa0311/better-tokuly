@@ -123,6 +123,12 @@ pub struct MediaConfig {
     /// Where the cut-out's model weights are kept once fetched.
     #[arg(long, env = "TOKULY_MEDIA_CUTOUT_MODELS", default_value = "models/cutout")]
     pub cutout_models: PathBuf,
+    /// The most GPU memory the cut-out's model takes, in MiB, beside the 250 MB
+    /// of the CUDA context: it takes all of it during a cut-out and keeps
+    /// 530 MB between two. The model does not run in less than 3488; 0 sets
+    /// no limit, and a cut-out then takes up to 4.1 GB.
+    #[arg(long, env = "TOKULY_MEDIA_CUTOUT_GPU_MEMORY_MIB", default_value_t = 3584)]
+    pub cutout_gpu_memory_mib: u32,
 
     /// Lets the link preview fetcher reach loopback addresses on any port.
     /// Exists for integration tests only, so it is not a flag or variable.
@@ -176,6 +182,7 @@ impl Default for MediaConfig {
             cutout_device: CutoutDevice::Off,
             cutout_onnxruntime: PathBuf::from("libonnxruntime.so"),
             cutout_models: PathBuf::from("models/cutout"),
+            cutout_gpu_memory_mib: 3584,
             link_preview_allow_loopback: false,
         }
     }

@@ -72,16 +72,34 @@ released loads it again.
 
 | Model | Loaded | While loaded |
 |---|---|---|
-| The cut-out | on the first 「背景を消す」 after an idle time; that request waits a few seconds longer | up to 4.4 GB with the CUDA context (BiRefNet at 1024 × 1024 in half precision; measured before the memory arena grew by what is asked for rather than doubling) |
+| The cut-out | on the first 「背景を消す」 after an idle time; that request waits a few seconds longer | 0.8 GB between cut-outs, 3.9 GB during one (a quarter of a second) |
 | The news ranker, when configured | on the first recommended list; lists asked for during the load are ranked without it | not measured |
 
-After its models are released a process keeps the CUDA context ONNX Runtime opened: 250 MB, measured with ONNX
-Runtime 1.32. A process that never loaded a model on the GPU holds nothing.
+The cut-out (BiRefNet at 1024 × 1024 in half precision), measured with ONNX Runtime 1.32 on an RTX 3080 Ti that
+had 4.0 to 4.8 GB free (other processes held the rest), the process's whole GPU memory with the CUDA context:
+
+| | MiB |
+|---|---|
+| Peak, during the load's first run and during every cut-out | 3866 |
+| Between cut-outs, while loaded | 792 |
+| After release | 264 |
+
+The load takes 5 to 7 seconds, a cut-out with the model loaded half a second. The peak is the limit
+`TOKULY_MEDIA_CUTOUT_GPU_MEMORY_MIB` (default 3584) and the context: the model's working memory is taken for each
+cut-out and given back after it, and it does not run in less than 3488. Without a limit (`0`) it takes up to 4376 MiB.
+On a card with room to spare the numbers have not been read: after a deploy, `nvidia-smi` after the start, after a
+cut-out and six minutes later should show nothing, 792 MiB and 264 MiB for the API.
+
+After its models are released a process keeps the CUDA context ONNX Runtime opened (the 264 MiB above). A process
+that never loaded a model on the GPU holds nothing.
 
 - `TOKULY_MODEL_KEEP_LOADED=true` keeps every model from its first use on (and loads the cut-out when the server
   starts), for a server whose GPU does nothing else.
 - A GPU without room fails the load: the cut-out answers `CUTOUT_UNAVAILABLE` and the editors cut by colour, and it is
-  tried again a minute later; the news ranker runs on the CPU instead.
+  tried again a minute later; the news ranker runs on the CPU instead. The log line says so with the memory that was
+  free (`model could not be loaded: not enough GPU memory`, `gpu_free_mib`), and `tokuly.model.loads` counts it
+  with the outcome `out_of_gpu_memory`. A card that fills up while the cut-out is loaded fails that one cut-out the
+  same way (`cut-out failed: not enough GPU memory`).
 - Loads, releases, the time each load took and the GPU memory each model holds are logged and exported as
   `tokuly.model.loads`, `tokuly.model.releases`, `tokuly.model.load_duration` and `tokuly.model.gpu_memory`
   ([monitoring](monitoring.md)).

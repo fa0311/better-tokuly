@@ -563,6 +563,12 @@
 # (TOKULY_MEDIA_CUTOUT_MODELS; restart: api, worker)
 # cutout_models = "models/cutout"
 
+# The most GPU memory the cut-out's model takes, in MiB, beside the 250 MB of the CUDA context: it
+# takes all of it during a cut-out and keeps 530 MB between two. The model does not run in less than
+# 3488; 0 sets no limit, and a cut-out then takes up to 4.1 GB.
+# (TOKULY_MEDIA_CUTOUT_GPU_MEMORY_MIB; restart: api, worker)
+# cutout_gpu_memory_mib = 3584
+
 [social]
 
 # Most friends one account can have. Bounds every per-friend fan-out (presence, locations, "friends
