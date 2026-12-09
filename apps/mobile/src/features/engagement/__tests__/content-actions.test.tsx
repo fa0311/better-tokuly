@@ -6,6 +6,7 @@ import { Share } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import {
   ContentActions,
@@ -49,6 +50,9 @@ function server({ bookmarked = false } = {}) {
     }),
     removeReaction: record("removeReaction", {
       reactions: { likeCount: 2n, viewerReactions: [], emojiCounts: [] },
+    }),
+    listCollections: async () => ({
+      collections: [{ id: "c1", name: "あとで", itemCount: 1, containsSubject: true }],
     }),
     addBookmark: record("addBookmark", { bookmarkCount: 1n }),
     removeBookmark: record("removeBookmark", { bookmarkCount: 0n }),
@@ -102,14 +106,27 @@ describe("ContentActions", () => {
     expect(sent).toEqual([]);
   });
 
-  it("saves and takes the save back", async () => {
+  it("saves with one tap and says so", async () => {
+    const { sent } = server();
+    await show(<SaveAction subject={SUBJECT} testID="save" />);
+    await waitFor(() => expect(screen.getByTestId("save")).toBeEnabled());
+    await act(() => fireEvent.press(screen.getByTestId("save")));
+    expect(sent).toEqual([expect.objectContaining({ method: "addBookmark" })]);
+    await waitFor(() =>
+      expect(screen.getByTestId("save").props.accessibilityState.selected).toBe(true),
+    );
+    expect(said).toHaveBeenCalledWith("保存したよ！");
+  });
+
+  it("opens the collections of something saved instead of taking the save back", async () => {
     const { sent } = server({ bookmarked: true });
     await show(<SaveAction subject={SUBJECT} testID="save" />);
     await waitFor(() =>
       expect(screen.getByTestId("save").props.accessibilityState.selected).toBe(true),
     );
     await act(() => fireEvent.press(screen.getByTestId("save")));
-    expect(sent).toEqual([expect.objectContaining({ method: "removeBookmark" })]);
+    expect(await screen.findByTestId("collection-c1")).toBeOnTheScreen();
+    expect(sent).toEqual([]);
   });
 
   it("records a share and opens the system sheet with the link", async () => {

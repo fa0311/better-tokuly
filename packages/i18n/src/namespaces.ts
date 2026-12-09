@@ -12,6 +12,7 @@ export const NAMESPACES = [
   "common",
   "community",
   "emoji",
+  "engagement",
   "errors",
   "federation",
   "follows",

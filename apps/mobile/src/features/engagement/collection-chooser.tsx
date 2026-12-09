@@ -23,7 +23,7 @@ import { useEngagement } from "./data";
 
 /** A collection's name as people see it: the default one is "ぜんぶ". */
 export function useCollectionName() {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   return (collection: Pick<engagement.Collection, "name" | "isDefault">) =>
     collection.isDefault ? t("bookmarks.defaultCollection") : collection.name;
 }
@@ -42,7 +42,7 @@ export function CollectionChooser({
   visible: boolean;
   onClose(): void;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const collections = useCollectionsFor(subject, visible);
   const { data: state } = useEngagement(subject, visible);
@@ -69,7 +69,7 @@ export function CollectionChooser({
       setName("");
       await Promise.all([reread(), refreshBookmarks(queryClient)]);
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(errorMessage(error, { namespace: "engagement" }));
     } finally {
       setBusy(false);
     }

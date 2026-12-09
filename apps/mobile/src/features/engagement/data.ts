@@ -1,15 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
 import {
+  answerReaction,
   type Engagement,
   engagementKeys,
   LIKE,
-  reactionFields,
   type Subject,
   toEngagement,
   withReactionChange,
 } from "@tokuly/core/engagement";
 import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
@@ -35,28 +36,31 @@ export function useEngagement(subject: Subject, enabled = true) {
 
 /**
  * The like of a subject, shown at once; the server's totals replace the
- * guess when they arrive, and a refusal puts things back.
+ * guess when they arrive and a refusal puts things back (`answerReaction`),
+ * as the account that tapped.
  */
 export function useLike(subject: Subject): (like: boolean) => Promise<void> {
   const queryClient = useQueryClient();
   return async (like) => {
     const key = engagementKeys.subject(subject);
-    // The account's client, taken before anything is awaited.
-    const reactions = reactionClient();
-    await queryClient.cancelQueries({ queryKey: key, exact: true });
-    const before = queryClient.getQueryData<Engagement | null>(key);
-    const change = like ? { add: LIKE } : { removeAll: true as const };
-    if (before) queryClient.setQueryData(key, withReactionChange(before, change));
     try {
-      const response = like
-        ? await reactions.setReaction({ subject, reaction: { kind: LIKE.kind, emoji: "" } })
-        : await reactions.removeReaction({ subject });
-      queryClient.setQueryData<Engagement | null>(key, (current) =>
-        current ? { ...current, ...reactionFields(response.reactions) } : current,
-      );
+      await asAccount(async (account) => {
+        const reactions = account.api.service(engagement.ReactionService);
+        await queryClient.cancelQueries({ queryKey: key, exact: true });
+        const before = queryClient.getQueryData<Engagement | null>(key);
+        const change = like ? { add: LIKE } : { removeAll: true as const };
+        if (before) queryClient.setQueryData(key, withReactionChange(before, change));
+        await answerReaction(
+          queryClient,
+          subject,
+          before,
+          like
+            ? reactions.setReaction({ subject, reaction: { kind: LIKE.kind, emoji: "" } })
+            : reactions.removeReaction({ subject }),
+        );
+      });
     } catch (error) {
-      queryClient.setQueryData(key, before);
-      toast.error(errorMessage(error, { namespace: "shorts" }));
+      toast.error(errorMessage(error, { namespace: "engagement" }));
     }
   };
 }

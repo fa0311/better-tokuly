@@ -1,4 +1,5 @@
 import { engagement, toDate } from "@tokuly/api";
+import { subjectTypeKey } from "@tokuly/core/engagement";
 import { ChevronRight } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -8,7 +9,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMyReports } from "./api";
 import { useOpenPath } from "./open-path";
 import { REPORT_CATEGORIES, reportCategoryKey } from "./report-dialog";
-import { subjectTypeKey } from "./subject-card";
 
 const STATUS: Record<engagement.ReportStatus, { key: string; tone: string }> = {
   [engagement.ReportStatus.UNSPECIFIED]: { key: "submitted", tone: "bg-sun text-[#17122b]" },

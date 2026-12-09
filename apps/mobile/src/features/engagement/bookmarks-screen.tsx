@@ -6,19 +6,18 @@ import { Stack } from "expo-router";
 import { BookmarkX, FolderOpen, FolderPlus, MoreHorizontal, Undo2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { FlatList, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, ErrorNote, ListSkeleton } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
-import { api } from "#/lib/api";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -35,23 +34,7 @@ import { CollectionChooser, useCollectionName } from "./collection-chooser";
 import { SubjectCard } from "./subject-card";
 
 export const BOOKMARK_TABS = ["saved", "reactions"] as const;
-const TABS = BOOKMARK_TABS;
-export type BookmarksTab = (typeof TABS)[number];
-
-/** Reads on as a list scrolls near its end. */
-const nearEnd =
-  (query: Parameters<typeof loadMore>[0]) =>
-  ({
-    nativeEvent: { contentOffset, contentSize, layoutMeasurement },
-  }: {
-    nativeEvent: {
-      contentOffset: { y: number };
-      contentSize: { height: number };
-      layoutMeasurement: { height: number };
-    };
-  }) => {
-    if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 600) loadMore(query);
-  };
+export type BookmarksTab = (typeof BOOKMARK_TABS)[number];
 
 /**
  * `/bookmarks`, as the web's: what the viewer saved, filed into collections
@@ -62,9 +45,10 @@ export function BookmarksScreen({
   collection = "",
 }: {
   tab?: BookmarksTab;
+  /** The collection shown first; `""` is everything saved. */
   collection?: string;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const [tab, setTab] = useState<BookmarksTab>(initialTab);
   return (
     <View testID="bookmarks-screen" className="flex-1 bg-bg">
@@ -72,82 +56,124 @@ export function BookmarksScreen({
       <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="bookmarks-tab"
-          items={TABS.map((key) => ({ value: key, label: t(`bookmarks.tabs.${key}`) }))}
+          items={BOOKMARK_TABS.map((key) => ({ value: key, label: t(`bookmarks.tabs.${key}`) }))}
           value={tab}
           onChange={setTab}
         />
       </View>
-      <TabPages values={TABS} value={tab} onChange={setTab}>
+      <TabPages values={BOOKMARK_TABS} value={tab} onChange={setTab}>
         {(page) => (page === "saved" ? <Saved collection={collection} /> : <Reacted />)}
       </TabPages>
     </View>
   );
 }
 
+const shortDate = (value: Date, language: string) =>
+  value.toLocaleDateString(language, { month: "short", day: "numeric" });
+
+/** The subject of a preview, when the server named one. */
+const subjectOf = (preview: engagement.SubjectPreview | undefined): Subject | undefined =>
+  preview?.subject && { type: preview.subject.type, id: preview.subject.id };
+
 function Saved({ collection }: { collection: string }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const collections = useCollections();
   const collectionName = useCollectionName();
   const [collectionId, setCollectionId] = useState(collection);
   const [naming, setNaming] = useState<{ collection?: engagement.Collection }>();
-  const selected = collections.data?.find((collection) =>
-    collectionId ? collection.id === collectionId : collection.isDefault,
+  const [filing, setFiling] = useState<Subject>();
+  const selected = collections.data?.find((each) =>
+    collectionId ? each.id === collectionId : each.isDefault,
   );
-  const query = useBookmarks(collectionId);
+  // A collection that was deleted (here or elsewhere) has no list to read.
+  const gone = Boolean(collections.data && !selected);
+  const query = useBookmarks(collectionId, !gone);
+  const bookmarks = gone ? [] : (query.data?.pages.flatMap((page) => page.bookmarks) ?? []);
   return (
-    <ScrollView
-      testID="bookmarks-saved"
-      contentContainerClassName="gap-4 px-4 pb-12"
-      onScroll={nearEnd(query)}
-      scrollEventThrottle={200}
-    >
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4">
-        <View className="flex-row gap-2 px-4">
-          {collections.data ? (
-            <ChoiceChips
-              testID="bookmarks-collection"
-              label={t("bookmarks.collections")}
-              value={selected?.isDefault ? "" : (selected?.id ?? "")}
-              onChange={setCollectionId}
-              options={collections.data.map((collection) => ({
-                value: collection.isDefault ? "" : collection.id,
-                label: `${collectionName(collection)} ${collection.itemCount}`,
-              }))}
+    <>
+      <FlatList
+        testID="bookmarks-saved"
+        data={bookmarks}
+        keyExtractor={(bookmark) =>
+          `${bookmark.subject?.subject?.type}:${bookmark.subject?.subject?.id}`
+        }
+        contentContainerClassName="gap-4 px-4 pb-12"
+        onEndReached={() => loadMore(query)}
+        ListHeaderComponent={
+          <View className="gap-4">
+            <View className="flex-row flex-wrap items-center gap-2">
+              {collections.data && (
+                <ChoiceChips
+                  testID="bookmarks-collection"
+                  label={t("bookmarks.collections")}
+                  value={selected?.isDefault ? "" : collectionId}
+                  onChange={setCollectionId}
+                  options={collections.data.map((each) => ({
+                    value: each.isDefault ? "" : each.id,
+                    label: `${collectionName(each)} ${each.itemCount}`,
+                  }))}
+                />
+              )}
+              <Button
+                testID="bookmarks-new-collection"
+                variant="secondary"
+                onPress={() => setNaming({})}
+              >
+                {t("bookmarks.newCollection")}
+              </Button>
+            </View>
+            {selected && !selected.isDefault && (
+              <CollectionHeader
+                collection={selected}
+                onRename={() => setNaming({ collection: selected })}
+                onDeleted={() => setCollectionId("")}
+              />
+            )}
+          </View>
+        }
+        ListEmptyComponent={
+          gone ? (
+            <EmptyState
+              emoji="🗂️"
+              title={t("bookmarks.collectionGone")}
+              action={<Button onPress={() => setCollectionId("")}>{t("bookmarks.showAll")}</Button>}
             />
-          ) : null}
-          <Button
-            testID="bookmarks-new-collection"
-            variant="secondary"
-            onPress={() => setNaming({})}
-          >
-            {t("bookmarks.newCollection")}
-          </Button>
-        </View>
-      </ScrollView>
-      {selected && !selected.isDefault ? (
-        <CollectionHeader
-          collection={selected}
-          onRename={() => setNaming({ collection: selected })}
-          onDeleted={() => setCollectionId("")}
-        />
-      ) : null}
-      {collections.data && !selected ? (
-        <EmptyState
-          emoji="🗂️"
-          title={t("bookmarks.collectionGone")}
-          action={<Button onPress={() => setCollectionId("")}>{t("bookmarks.showAll")}</Button>}
-        />
-      ) : (
-        <BookmarkList collectionId={collectionId} query={query} />
+          ) : query.isPending ? (
+            <ListSkeleton rows={4} />
+          ) : query.isError ? (
+            <View className="gap-3">
+              <ErrorNote>{errorMessage(query.error)}</ErrorNote>
+              <Button variant="secondary" onPress={() => void query.refetch()}>
+                {t("bookmarks.retry")}
+              </Button>
+            </View>
+          ) : collectionId ? (
+            <EmptyState
+              emoji="🗂️"
+              title={t("bookmarks.emptyCollection")}
+              body={t("bookmarks.emptyCollectionBody")}
+            />
+          ) : (
+            <EmptyState emoji="🔖" title={t("bookmarks.empty")} body={t("bookmarks.emptyBody")} />
+          )
+        }
+        ListFooterComponent={<LoadMore query={query} />}
+        renderItem={({ item }) => (
+          <BookmarkRow bookmark={item} collectionId={collectionId} onFile={setFiling} />
+        )}
+      />
+      {/* One chooser for the list: the sheet stays while its row is taken out of the collection shown. */}
+      {filing && (
+        <CollectionChooser subject={filing} visible onClose={() => setFiling(undefined)} />
       )}
-      {naming ? (
+      {naming && (
         <CollectionNameDialog
           collection={naming.collection}
           onClose={() => setNaming(undefined)}
           onSaved={(saved) => setCollectionId(saved.id)}
         />
-      ) : null}
-    </ScrollView>
+      )}
+    </>
   );
 }
 
@@ -160,7 +186,7 @@ function CollectionHeader({
   onRename(): void;
   onDeleted(): void;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
@@ -176,12 +202,12 @@ function CollectionHeader({
       const done = await asAccount(() =>
         bookmarkClient().deleteCollection({ collectionId: collection.id }),
       );
-      if (done === undefined) return;
+      if (!done) return;
       onDeleted();
       await refreshBookmarks(queryClient);
       toast(t("bookmarks.collectionDeleted"));
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(errorMessage(error, { namespace: "engagement" }));
     }
   };
   return (
@@ -223,12 +249,12 @@ function CollectionNameDialog({
   onClose(): void;
   onSaved(collection: engagement.Collection): void;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const [name, setName] = useState(collection?.name ?? "");
   const [busy, setBusy] = useState(false);
+  const trimmed = name.trim();
   const save = async () => {
-    const trimmed = name.trim();
     setBusy(true);
     try {
       const answer = await asAccount<{ collection?: engagement.Collection }>(() =>
@@ -236,13 +262,13 @@ function CollectionNameDialog({
           ? bookmarkClient().updateCollection({ collectionId: collection.id, name: trimmed })
           : bookmarkClient().createCollection({ name: trimmed }),
       );
-      if (answer === undefined) return;
+      if (!answer) return;
       await queryClient.invalidateQueries({ queryKey: engagementKeys.collections });
       toast.success(collection ? t("bookmarks.renamed") : t("bookmarks.created"));
       if (answer.collection) onSaved(answer.collection);
       onClose();
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(errorMessage(error, { namespace: "engagement" }));
     } finally {
       setBusy(false);
     }
@@ -254,7 +280,7 @@ function CollectionNameDialog({
       onOpenChange={(open) => !open && onClose()}
       title={collection ? t("bookmarks.renameTitle") : t("bookmarks.createTitle")}
       confirmLabel={collection ? t("bookmarks.saveName") : t("bookmarks.create")}
-      confirmDisabled={!name.trim() || name.trim() === collection?.name}
+      confirmDisabled={!trimmed || trimmed === collection?.name}
       loading={busy}
       onConfirm={() => void save()}
     >
@@ -271,172 +297,159 @@ function CollectionNameDialog({
   );
 }
 
-function BookmarkList({
-  collectionId,
-  query,
-}: {
-  collectionId: string;
-  query: ReturnType<typeof useBookmarks>;
-}) {
-  const { t } = useTranslation("mobile");
-  if (query.isPending) return <Spinner />;
-  if (query.isError)
-    return (
-      <EmptyState
-        emoji="🌧️"
-        title={errorMessage(query.error)}
-        action={<Button onPress={() => void query.refetch()}>{t("bookmarks.retry")}</Button>}
-      />
-    );
-  const bookmarks = query.data.pages.flatMap((page) => page.bookmarks);
-  if (bookmarks.length === 0)
-    return collectionId ? (
-      <EmptyState
-        emoji="🗂️"
-        title={t("bookmarks.emptyCollection")}
-        body={t("bookmarks.emptyCollectionBody")}
-      />
-    ) : (
-      <EmptyState emoji="🔖" title={t("bookmarks.empty")} body={t("bookmarks.emptyBody")} />
-    );
-  return (
-    <View className="gap-4">
-      {bookmarks.map((bookmark) => {
-        const ref = bookmark.subject?.subject;
-        return ref ? (
-          <BookmarkRow
-            key={`${ref.type}:${ref.id}`}
-            bookmark={bookmark}
-            collectionId={collectionId}
-          />
-        ) : null;
-      })}
-      <LoadMore query={query} />
-    </View>
-  );
-}
-
 function BookmarkRow({
   bookmark,
   collectionId,
+  onFile,
 }: {
   bookmark: engagement.Bookmark;
   collectionId: string;
+  onFile(subject: Subject): void;
 }) {
-  const { t, i18n } = useTranslation("mobile");
+  const subject = subjectOf(bookmark.subject);
+  // A bookmark always names its subject; one that does not has nothing to show or to take out.
+  if (!bookmark.subject || !subject) return null;
+  return (
+    <SavedSubject
+      preview={bookmark.subject}
+      subject={subject}
+      savedAt={toDate(bookmark.savedAt)}
+      collectionId={collectionId}
+      onFile={onFile}
+    />
+  );
+}
+
+function SavedSubject({
+  preview,
+  subject,
+  savedAt,
+  collectionId,
+  onFile,
+}: {
+  preview: engagement.SubjectPreview;
+  subject: Subject;
+  savedAt: Date | undefined;
+  collectionId: string;
+  onFile(subject: Subject): void;
+}) {
+  const { t, i18n } = useTranslation("engagement");
   const { colors } = useTheme();
-  const preview = bookmark.subject as engagement.SubjectPreview;
-  const ref = preview.subject as engagement.SubjectPreview["subject"] & {};
-  const subject: Subject = { type: ref.type, id: ref.id };
-  const actions = useBookmark(subject);
-  const [choosing, setChoosing] = useState(false);
-  const savedAt = toDate(bookmark.savedAt);
+  const bookmark = useBookmark(subject);
   const remove = async () => {
-    if ((await actions.remove(collectionId)) !== undefined)
-      toast(collectionId ? t("bookmarks.removedFromCollection") : t("bookmarks.removed"));
+    if ((await bookmark.remove(collectionId)) !== undefined)
+      toast(t(collectionId ? "bookmarks.removedFromCollection" : "bookmarks.removed"));
   };
   return (
-    <View testID={`bookmark-${ref.id}`} className="gap-1.5">
+    <View testID={`bookmark-${subject.id}`} className="gap-1.5">
       <SubjectCard preview={preview} />
       <View className="flex-row items-center gap-1 px-1">
         <Text numberOfLines={1} className="flex-1 text-xs font-bold text-ink-faint">
-          {savedAt
-            ? t("bookmarks.savedOn", {
-                date: savedAt.toLocaleDateString(i18n.language, { month: "short", day: "numeric" }),
-              })
-            : ""}
+          {savedAt ? t("bookmarks.savedOn", { date: shortDate(savedAt, i18n.language) }) : ""}
         </Text>
-        {preview.available ? (
+        {preview.available && (
           <Button
-            testID={`bookmark-file-${ref.id}`}
+            testID={`bookmark-file-${subject.id}`}
             size="sm"
             variant="ghost"
             icon={<FolderPlus size={16} color={colors["ink-soft"]} />}
-            onPress={() => setChoosing(true)}
+            onPress={() => onFile(subject)}
           >
             {t("bookmarks.file")}
           </Button>
-        ) : null}
+        )}
         <Button
-          testID={`bookmark-remove-${ref.id}`}
+          testID={`bookmark-remove-${subject.id}`}
           size="sm"
           variant="ghost"
           icon={<BookmarkX size={16} color={colors["ink-soft"]} />}
           onPress={() => void remove()}
         >
-          {collectionId ? t("bookmarks.takeOut") : t("bookmarks.unsave")}
+          {t(collectionId ? "bookmarks.takeOut" : "bookmarks.unsave")}
         </Button>
       </View>
-      <CollectionChooser subject={subject} visible={choosing} onClose={() => setChoosing(false)} />
     </View>
   );
 }
 
 function Reacted() {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("engagement");
   const query = useMyReactions();
-  if (query.isPending) return <Spinner />;
-  const subjects = query.data?.pages.flatMap((page) => page.subjects) ?? [];
-  if (subjects.length === 0)
-    return (
-      <EmptyState
-        emoji="💜"
-        title={t("bookmarks.noReactions")}
-        body={t("bookmarks.noReactionsBody")}
-      />
-    );
   return (
-    <ScrollView
+    <FlatList
       testID="bookmarks-reactions"
+      data={query.data?.pages.flatMap((page) => page.subjects) ?? []}
+      keyExtractor={(entry) => `${entry.subject?.subject?.type}:${entry.subject?.subject?.id}`}
       contentContainerClassName="gap-4 px-4 pb-12"
-      onScroll={nearEnd(query)}
-      scrollEventThrottle={200}
-    >
-      {subjects.map((entry) => {
-        const ref = entry.subject?.subject;
-        return ref ? <ReactedRow key={`${ref.type}:${ref.id}`} entry={entry} /> : null;
-      })}
-      <LoadMore query={query} />
-    </ScrollView>
+      onEndReached={() => loadMore(query)}
+      ListEmptyComponent={
+        query.isPending ? (
+          <ListSkeleton rows={4} />
+        ) : query.isError ? (
+          <ErrorNote>{errorMessage(query.error)}</ErrorNote>
+        ) : (
+          <EmptyState
+            emoji="💜"
+            title={t("bookmarks.noReactions")}
+            body={t("bookmarks.noReactionsBody")}
+          />
+        )
+      }
+      ListFooterComponent={<LoadMore query={query} />}
+      renderItem={({ item }) => {
+        const subject = subjectOf(item.subject);
+        return item.subject && subject ? (
+          <ReactedSubject
+            preview={item.subject}
+            subject={subject}
+            reaction={item.reaction}
+            reactedAt={toDate(item.reactedAt)}
+          />
+        ) : null;
+      }}
+    />
   );
 }
 
-function ReactedRow({ entry }: { entry: engagement.ReactedSubject }) {
-  const { t, i18n } = useTranslation("mobile");
+function ReactedSubject({
+  preview,
+  subject,
+  reaction: given,
+  reactedAt,
+}: {
+  preview: engagement.SubjectPreview;
+  subject: Subject;
+  reaction: engagement.Reaction | undefined;
+  reactedAt: Date | undefined;
+}) {
+  const { t, i18n } = useTranslation("engagement");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const preview = entry.subject as engagement.SubjectPreview;
-  const ref = preview.subject as engagement.SubjectPreview["subject"] & {};
-  const reactedAt = toDate(entry.reactedAt);
-  const reaction = readReaction(entry.reaction);
+  const reaction = readReaction(given);
   const takeBack = async () => {
     if (!reaction) return;
     try {
-      const done = await asAccount(() =>
-        api()
-          .service(engagement.ReactionService)
-          .removeReaction({
-            subject: { type: ref.type, id: ref.id },
-            reaction: { kind: reaction.kind, emoji: reaction.emoji },
-          }),
+      const done = await asAccount((account) =>
+        account.api.service(engagement.ReactionService).removeReaction({
+          subject,
+          reaction: { kind: reaction.kind, emoji: reaction.emoji },
+        }),
       );
-      if (done === undefined) return;
+      if (!done) return;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: engagementKeys.myReactions }),
-        queryClient.invalidateQueries({
-          queryKey: engagementKeys.subject({ type: ref.type, id: ref.id }),
-        }),
+        queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) }),
       ]);
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(errorMessage(error, { namespace: "engagement" }));
     }
   };
   const custom = reaction?.custom ? mediaUrl(reaction.custom.staticUrl || reaction.custom.url) : "";
   return (
-    <View testID={`reacted-${ref.id}`} className="gap-1.5">
+    <View testID={`reacted-${subject.id}`} className="gap-1.5">
       <SubjectCard preview={preview} />
       <View className="flex-row items-center gap-2 px-1">
-        <View accessible accessibilityLabel={t("bookmarks.yourReaction")}>
+        <View accessible accessibilityLabel={t("reactions.yours")}>
           {custom ? (
             <Image source={custom} style={{ width: 18, height: 18 }} contentFit="contain" />
           ) : (
@@ -450,18 +463,16 @@ function ReactedRow({ entry }: { entry: engagement.ReactedSubject }) {
           )}
         </View>
         <Text className="flex-1 text-xs font-bold text-ink-faint">
-          {reactedAt
-            ? reactedAt.toLocaleDateString(i18n.language, { month: "short", day: "numeric" })
-            : ""}
+          {reactedAt ? shortDate(reactedAt, i18n.language) : ""}
         </Text>
         <Button
-          testID={`reacted-undo-${ref.id}`}
+          testID={`reacted-undo-${subject.id}`}
           size="sm"
           variant="ghost"
           icon={<Undo2 size={16} color={colors["ink-soft"]} />}
           onPress={() => void takeBack()}
         >
-          {t("bookmarks.takeBack")}
+          {t("reactions.takeBack")}
         </Button>
       </View>
     </View>
