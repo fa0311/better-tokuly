@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -119,7 +120,7 @@ function LevelCard() {
   const level = progress.level;
   const title = text(progress.title?.text);
   return (
-    <View className="overflow-hidden rounded-card bg-surface" style={sticker(colors)}>
+    <Card className="overflow-hidden">
       <View className="gap-3 bg-sun p-4">
         <View className="flex-row items-center gap-4">
           <View
@@ -165,7 +166,7 @@ function LevelCard() {
           value={coins.data === undefined ? "…" : `🪙 ${formatCoins(coins.data)}`}
         />
       </View>
-    </View>
+    </Card>
   );
 }
 

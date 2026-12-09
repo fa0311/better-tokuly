@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, View } from "react-native";
 import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -73,9 +74,7 @@ function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
       data={assignments}
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => <AssignmentRow assignment={item} />}
-      onEndReached={() => {
-        if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-      }}
+      onEndReached={() => loadMore(list)}
       ListFooterComponent={list.isFetchingNextPage ? <Spinner /> : undefined}
       contentContainerClassName="gap-1.5 px-4 pb-12"
       refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}

@@ -3,7 +3,8 @@ import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { sticker, useTheme } from "#/lib/theme";
+import { Card } from "#/components/card";
+import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
 
@@ -23,11 +24,7 @@ function QuestCard({ profile, isSelf }: ProfileSectionProps) {
   if (!read.shown && !streak) return null;
   const title = localized(read.title, i18n.language);
   return (
-    <View
-      testID="quest-profile"
-      className="gap-3 rounded-card bg-surface p-4"
-      style={sticker(colors)}
-    >
+    <Card testID="quest-profile" className="gap-3 p-4">
       <View className="flex-row flex-wrap items-center gap-2">
         {read.level > 0 && <LevelPill level={read.level} />}
         {title ? <TitlePill title={title} /> : null}
@@ -81,7 +78,7 @@ function QuestCard({ profile, isSelf }: ProfileSectionProps) {
           )}
         </>
       )}
-    </View>
+    </Card>
   );
 }
 

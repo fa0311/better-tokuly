@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
@@ -174,9 +175,7 @@ function ConversationList({ filter }: { filter: ListFilter }) {
             <ConversationRow conversation={item} myId={myId} onLongPress={() => setMenuFor(item)} />
           </SwipeableRow>
         )}
-        onEndReached={() => {
-          if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(list)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         ListEmptyComponent={

@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
@@ -82,15 +83,7 @@ export function EventsScreen({ handle }: { handle: string }) {
             {list.map((event) => (
               <EventCard key={event.id} event={event} handle={c.handle} />
             ))}
-            {events.hasNextPage && (
-              <Button
-                variant="ghost"
-                loading={events.isFetchingNextPage}
-                onPress={() => void events.fetchNextPage()}
-              >
-                {t("mobile:ask.more")}
-              </Button>
-            )}
+            <LoadMore button query={events} />
           </>
         )}
       </ScrollView>

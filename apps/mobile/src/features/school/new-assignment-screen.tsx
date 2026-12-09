@@ -9,7 +9,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { Page, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -61,8 +61,7 @@ export function NewAssignmentScreen() {
         onChangeText={setTitle}
         autoFocus
       />
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("mobile:school.dueOn")}</Text>
+      <Field label={t("mobile:school.dueOn")}>
         <View className="flex-row flex-wrap gap-2">
           {(Object.keys(DUE_DAYS) as DueDay[]).map((key) => {
             const chosen = key === due;
@@ -84,7 +83,7 @@ export function NewAssignmentScreen() {
           })}
         </View>
         <Text className="px-1 text-xs text-ink-faint">{t("mobile:school.dueHint")}</Text>
-      </View>
+      </Field>
       <Section>
         <SwitchRow
           testID="assignment-remind"

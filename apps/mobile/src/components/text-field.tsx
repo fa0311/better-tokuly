@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Text, TextInput, type TextInputProps, View } from "react-native";
 import { useTheme } from "#/lib/theme";
 
@@ -8,6 +8,41 @@ export interface TextFieldProps extends TextInputProps {
   hint?: string;
   /** Shown under the field instead of the hint, in the danger colour. */
   error?: string;
+}
+
+/**
+ * A control under its label, with a hint or an error under it, as the web's field shell: for
+ * what is not a text input (chips, a picker's button, a row of choices). `TextField` is one.
+ */
+export function Field({
+  label,
+  labelTestID,
+  hint,
+  error,
+  children,
+  testID,
+}: {
+  label: string;
+  labelTestID?: string;
+  hint?: string;
+  /** Shown instead of the hint, in the danger colour. */
+  error?: string;
+  children: ReactNode;
+  testID?: string;
+}) {
+  return (
+    <View testID={testID} className="gap-1.5">
+      <Text testID={labelTestID} className="px-1 text-sm font-bold text-ink-soft">
+        {label}
+      </Text>
+      {children}
+      {(error || hint) && (
+        <Text className={`px-1 text-xs font-bold ${error ? "text-danger" : "text-ink-soft"}`}>
+          {error || hint}
+        </Text>
+      )}
+    </View>
+  );
 }
 
 /**
@@ -33,10 +68,7 @@ export function TextField({
   const border = error ? "border-danger" : focused ? "border-brand" : "border-line";
   const box = input.multiline ? "min-h-28 py-3" : "min-h-12 py-0";
   return (
-    <View className="gap-1.5">
-      <Text testID={labelTestID} className="px-1 text-sm font-bold text-ink-soft">
-        {label}
-      </Text>
+    <Field label={label} labelTestID={labelTestID} hint={hint} error={error}>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors["ink-faint"]}
@@ -52,11 +84,6 @@ export function TextField({
         }}
         {...input}
       />
-      {(error || hint) && (
-        <Text className={`px-1 text-xs font-bold ${error ? "text-danger" : "text-ink-soft"}`}>
-          {error || hint}
-        </Text>
-      )}
-    </View>
+    </Field>
   );
 }

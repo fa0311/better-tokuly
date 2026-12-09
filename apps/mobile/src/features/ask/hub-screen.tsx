@@ -4,6 +4,7 @@ import { askKeys } from "@tokuly/core/ask";
 import { type Href, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Card } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
@@ -48,7 +49,7 @@ export function HubScreen() {
 
   return (
     <Page testID="ask-hub">
-      <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors)}>
+      <Card className="gap-3 p-4">
         <View className="flex-row items-center gap-2">
           <Text className="flex-1 font-black text-ink">{t("hub.myBox")}</Text>
           {settings.data && (
@@ -93,7 +94,7 @@ export function HubScreen() {
             <ShareBoxButton block />
           </>
         )}
-      </View>
+      </Card>
 
       <Section>
         <Row

@@ -1,11 +1,17 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import { StyleSheet, Text } from "react-native";
+import "#/lib/i18n";
 import { Button } from "../button";
+import { Card } from "../card";
+import { FullScreenModal } from "../full-screen-modal";
+import { LoadMore, loadMore, type PagedQuery } from "../load-more";
 import { Page } from "../page";
+import { Slider } from "../slider";
 import { moved, Sortable } from "../sortable";
 import { SwipeableRow } from "../swipeable-row";
 import { TabPages, TabSwipe, Tabs, useIsCurrentPage } from "../tabs";
+import { Field } from "../text-field";
 
 const START = "はじめる";
 
@@ -199,5 +205,88 @@ describe("moved", () => {
   it("takes an item out and puts it at its new place", () => {
     expect(moved(["a", "b", "c", "d"], 0, 2)).toEqual(["b", "c", "a", "d"]);
     expect(moved(["a", "b", "c", "d"], 3, 0)).toEqual(["d", "a", "b", "c"]);
+  });
+});
+
+describe("Card", () => {
+  it("is a panel with the sticker outline, on the paper of its tone", async () => {
+    await render(
+      <Card testID="card" tone="sun" className="p-4">
+        <Text>中身</Text>
+      </Card>,
+    );
+    expect(StyleSheet.flatten(screen.getByTestId("card").props.style)).toMatchObject({
+      borderWidth: 2,
+    });
+  });
+});
+
+describe("LoadMore", () => {
+  const query = (fields: Partial<PagedQuery>): PagedQuery => ({
+    hasNextPage: true,
+    isFetchingNextPage: false,
+    fetchNextPage: jest.fn(),
+    ...fields,
+  });
+
+  it("reads the next page from its button, once", async () => {
+    const paged = query({});
+    await render(<LoadMore testID="more" button query={paged} />);
+    fireEvent.press(screen.getByText("もっと見る"));
+    expect(paged.fetchNextPage).toHaveBeenCalledTimes(1);
+    loadMore({ ...paged, isFetchingNextPage: true });
+    expect(paged.fetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the list is finished only when asked to", async () => {
+    await render(<LoadMore query={query({ hasNextPage: false })} />);
+    expect(screen.queryByText("最後まで読み切りました")).toBeNull();
+    await render(<LoadMore showEnd query={query({ hasNextPage: false })} />);
+    expect(screen.getByText("最後まで読み切りました")).toBeTruthy();
+  });
+});
+
+describe("Field", () => {
+  it("puts the label over the control, and an error in place of the hint", async () => {
+    await render(
+      <Field label="カテゴリ" hint="ひとつえらんでね" error="えらんでね">
+        <Text>チップ</Text>
+      </Field>,
+    );
+    expect(screen.getByText("カテゴリ")).toBeTruthy();
+    expect(screen.getByText("えらんでね")).toBeTruthy();
+    expect(screen.queryByText("ひとつえらんでね")).toBeNull();
+  });
+});
+
+describe("Slider", () => {
+  it("shows its value in words and hands over values on its steps", async () => {
+    const onChange = jest.fn();
+    await render(
+      <Slider
+        testID="radius"
+        label="半径"
+        value={100}
+        min={25}
+        max={1000}
+        step={25}
+        valueText="100 m"
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByTestId("radius-value")).toHaveTextContent("100 m");
+    fireEvent(screen.getByTestId("radius"), "valueChange", 137.9);
+    expect(onChange).toHaveBeenCalledWith(150);
+  });
+});
+
+describe("FullScreenModal", () => {
+  it("draws nothing of what it holds while it is closed", async () => {
+    await render(
+      <FullScreenModal visible={false} onClose={() => {}}>
+        <Text>カメラ</Text>
+      </FullScreenModal>,
+    );
+    expect(screen.queryByText("カメラ")).toBeNull();
   });
 });

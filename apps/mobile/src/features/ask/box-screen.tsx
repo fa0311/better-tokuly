@@ -3,13 +3,15 @@ import { Inbox } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { AskForm } from "./ask-form";
 import { useAnswers, useBox } from "./data";
-import { MoreButton, QaCard } from "./parts";
+import { QaCard } from "./parts";
 import { ShareBoxButton } from "./share";
 
 /** `/ask/u/<handle>`: someone's question box. Ask them something, read what they answered. */
@@ -36,7 +38,7 @@ export function BoxScreen({ handle }: { handle: string }) {
           <UserHandle user={owner} size="md" className="font-bold text-ink-soft" />
         </View>
       </View>
-      <View className="rounded-card bg-sun px-5 py-4" style={sticker(colors)}>
+      <Card tone="sun" className="px-5 py-4">
         <Text
           testID="ask-box-prompt"
           className="text-xl leading-7 font-black"
@@ -44,9 +46,9 @@ export function BoxScreen({ handle }: { handle: string }) {
         >
           💌 {box.prompt}
         </Text>
-      </View>
+      </Card>
 
-      <View className="rounded-card bg-surface p-4" style={sticker(colors)}>
+      <Card className="p-4">
         {isSelf ? (
           <View className="gap-3">
             <Text className="font-bold text-ink">{t("box.own")}</Text>
@@ -79,7 +81,7 @@ export function BoxScreen({ handle }: { handle: string }) {
             )}
           </View>
         )}
-      </View>
+      </Card>
 
       <View className="flex-row items-baseline justify-between px-1 pt-2">
         <Text className="text-lg font-black text-ink">{t("box.answers")}</Text>
@@ -100,7 +102,7 @@ export function BoxScreen({ handle }: { handle: string }) {
           {questions.map((question) => (
             <QaCard key={question.id} question={question} />
           ))}
-          <MoreButton query={answers} />
+          <LoadMore button query={answers} />
         </>
       )}
     </Page>

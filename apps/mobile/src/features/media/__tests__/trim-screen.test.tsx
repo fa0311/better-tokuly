@@ -1,8 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { GestureHandlerRootView, State } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { trimFile } from "#/platform/trim";
 import { clampStart, TrimScreen } from "../trim-screen";
 
+// The window's drag is a real gesture here, fired through Gesture Handler's test tools.
+jest.mock("react-native-gesture-handler", () => jest.requireActual("react-native-gesture-handler"));
 // The device's cutting and the video player are the edges.
 jest.mock("#/platform/trim", () => ({ trimFile: jest.fn(async () => "file:///cache/trim-1.mp4") }));
 jest.mock("expo-video", () => {
@@ -29,7 +33,9 @@ async function open(onDone = jest.fn()) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <TrimScreen video={video} maxSeconds={180} onDone={onDone} onCancel={jest.fn()} />
+      <GestureHandlerRootView>
+        <TrimScreen video={video} maxSeconds={180} onDone={onDone} onCancel={jest.fn()} />
+      </GestureHandlerRootView>
     </SafeAreaProvider>,
   );
   await fireEvent(screen.getByTestId("trim-track"), "layout", {
@@ -51,28 +57,15 @@ describe("TrimScreen", () => {
     expect(screen.getByTestId("trim-range")).toHaveTextContent("0:00 〜 3:00 の 3:00 を使うよ");
     const handle = screen.getByTestId("trim-window");
     // 240 px for 240 s: 30 px to the right is 30 s later.
-    await fireEvent(handle, "responderGrant", { touchHistory: { touchBank: [] } });
-    await fireEvent(handle, "responderMove", {
-      touchHistory: {
-        numberActiveTouches: 1,
-        indexOfSingleActiveTouch: 0,
-        mostRecentTimeStamp: 1,
-        touchBank: [
-          {
-            touchActive: true,
-            startPageX: 0,
-            startPageY: 0,
-            startTimeStamp: 0,
-            currentPageX: 30,
-            currentPageY: 0,
-            currentTimeStamp: 1,
-            previousPageX: 0,
-            previousPageY: 0,
-            previousTimeStamp: 0,
-          },
-        ],
-      },
-    });
+    expect(handle).toBeTruthy();
+    await act(() =>
+      fireGestureHandler(getByGestureTestId("trim-pan"), [
+        { state: State.BEGAN, translationX: 0 },
+        { state: State.ACTIVE, translationX: 10 },
+        { state: State.ACTIVE, translationX: 30 },
+        { state: State.END, translationX: 30 },
+      ]),
+    );
     expect(screen.getByTestId("trim-range")).toHaveTextContent("0:30 〜 3:30 の 3:00 を使うよ");
     await fireEvent.press(screen.getByTestId("trim-done"));
     await waitFor(() =>

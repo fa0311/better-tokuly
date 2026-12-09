@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { loadMore } from "#/components/load-more";
 import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
@@ -75,9 +76,7 @@ export function MiniAppPicker({
             data={miniApps}
             keyExtractor={(miniApp) => miniApp.appId}
             keyboardShouldPersistTaps="handled"
-            onEndReached={() => {
-              if (results.hasNextPage && !results.isFetchingNextPage) void results.fetchNextPage();
-            }}
+            onEndReached={() => loadMore(results)}
             ListEmptyComponent={
               <Text className="py-8 text-center text-sm font-bold text-ink-soft">
                 {query ? t("miniApps.store.noMatch") : t("miniApps.store.empty")}

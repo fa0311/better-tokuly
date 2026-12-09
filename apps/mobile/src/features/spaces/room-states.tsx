@@ -7,11 +7,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { spaceClient } from "./data";
 import { formatWhen } from "./parts";
 import { acknowledgeExit, enterHangout, enterSpace, startSpace } from "./session";
@@ -49,7 +50,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
 
   return (
     <ScrollView testID="space-upcoming" contentContainerClassName="gap-5 px-4 pt-4 pb-12">
-      <View className="gap-3 rounded-card bg-surface p-5" style={sticker(colors)}>
+      <Card className="gap-3 p-5">
         <Text className="text-sm font-black text-brand">
           {formatWhen(toMillis(space.scheduledAt))}
         </Text>
@@ -74,7 +75,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
         {space.viewer?.invited && (
           <Text className="text-sm font-black text-pink">💌 {t("scheduled.invited")}</Text>
         )}
-      </View>
+      </Card>
       {host ? (
         <Button testID="space-start" size="lg" block loading={busy} onPress={() => void start()}>
           {t("mine.start")}
@@ -105,7 +106,6 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
 /** A room that is over or was called off: why, and how it went. */
 export function EndedRoom({ space }: { space: spaces.Space }) {
   const { t } = useTranslation("spaces");
-  const { colors } = useTheme();
   const cancelled = space.state === spaces.SpaceState.CANCELLED;
   const Reason = spaces.SpaceEndReason;
   const reason =
@@ -121,7 +121,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
   const minutes = minutesOf(space);
   return (
     <ScrollView testID="space-ended" contentContainerClassName="gap-4 px-4 pt-4 pb-12">
-      <View className="gap-3 rounded-card bg-surface p-5" style={sticker(colors)}>
+      <Card className="gap-3 p-5">
         <Text className="text-xs font-black text-ink-soft">
           {t(cancelled ? "ended.cancelledTitle" : "ended.title")}
         </Text>
@@ -141,7 +141,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
             ))}
           </View>
         )}
-      </View>
+      </Card>
     </ScrollView>
   );
 }

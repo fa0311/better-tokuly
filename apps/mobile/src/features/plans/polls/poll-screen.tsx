@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Share, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
@@ -17,7 +18,7 @@ import { FriendPicker } from "#/features/friends/friend-picker";
 import { useNow } from "#/features/map/clock";
 import { useMe } from "#/features/session/store";
 import { webLink } from "#/lib/config";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asPollViewer, showPlanError } from "../actions";
 import { usePlanZone, usePoll } from "../data";
 import { AnswerPanel } from "./answer-panel";
@@ -198,7 +199,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
           ),
         }}
       />
-      <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors)}>
+      <Card className="gap-3 p-4">
         <View className="flex-row items-start gap-3">
           <View className="size-16 items-center justify-center rounded-2xl border-2 border-ink bg-sky">
             <Text className="text-4xl leading-[52px]">🗳️</Text>
@@ -283,7 +284,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
             {t("plans:poll.finalize")}
           </Button>
         )}
-      </View>
+      </Card>
 
       <AnswerPanel key={poll.id} poll={poll} open={open} zone={zone} />
       <ResultsGrid poll={poll} zone={zone} />

@@ -1,9 +1,9 @@
 import { school } from "@tokuly/api";
 import { audienceKey, type RoomForm } from "@tokuly/core/school";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { Tabs } from "#/components/tabs";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { NS } from "./data";
 
 const AUDIENCES = {
@@ -38,8 +38,7 @@ export function RoomFormFields({
         placeholder={t("rooms.titlePlaceholder")}
         onChangeText={(title) => onChange({ ...form, title })}
       />
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("rooms.audienceLabel")}</Text>
+      <Field label={t("rooms.audienceLabel")}>
         <Tabs
           testID="room-audience"
           value={audience}
@@ -51,9 +50,8 @@ export function RoomFormFields({
           ]}
         />
         <Text className="px-1 text-xs text-ink-faint">{t(`rooms.audienceHint.${audience}`)}</Text>
-      </View>
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("timer.mode")}</Text>
+      </Field>
+      <Field label={t("timer.mode")}>
         <Tabs
           testID="room-mode"
           value={mode}
@@ -63,7 +61,7 @@ export function RoomFormFields({
             { value: "stopwatch", label: t("timer.stopwatch") },
           ]}
         />
-      </View>
+      </Field>
       <TextField
         testID="room-cap"
         label={t("rooms.cap")}

@@ -8,9 +8,10 @@ import { router } from "expo-router";
 import { Camera, Check, Images, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { FullScreenModal } from "#/components/full-screen-modal";
 import { UserRow } from "#/components/identity";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
@@ -302,7 +303,7 @@ export function StoryComposerScreen() {
         </Button>
       </ScrollView>
       {trimmer.element}
-      <Modal visible={camera} animationType="slide" onRequestClose={() => setCamera(false)}>
+      <FullScreenModal visible={camera} animation="slide" onClose={() => setCamera(false)}>
         <CameraScreen
           limitSeconds={limit}
           photos
@@ -312,7 +313,7 @@ export function StoryComposerScreen() {
             void add([captured]);
           }}
         />
-      </Modal>
+      </FullScreenModal>
     </SafeAreaView>
   );
 }

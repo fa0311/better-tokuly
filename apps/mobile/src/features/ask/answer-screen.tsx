@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Spinner } from "#/components/page";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
@@ -102,8 +103,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
         </View>
       </View>
       {attached && <Text className="px-1 text-xs text-ink-soft">{tm("ask.keepsAttachment")}</Text>}
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("answer.audience")}</Text>
+      <Field label={t("answer.audience")}>
         <View
           accessibilityRole="radiogroup"
           className="flex-row gap-1 rounded-full bg-surface-3 p-1"
@@ -134,7 +134,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
           })}
         </View>
         <Text className="px-2 text-xs text-ink-soft">{t(`answer.audiences.${hint}Hint`)}</Text>
-      </View>
+      </Field>
       <Button
         testID="ask-answer-submit"
         block

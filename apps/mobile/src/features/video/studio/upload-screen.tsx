@@ -5,8 +5,9 @@ import { router } from "expo-router";
 import { Camera, Film } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Modal, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { FullScreenModal } from "#/components/full-screen-modal";
 import { Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -178,7 +179,7 @@ export function UploadScreen() {
       </Button>
       <Text className="px-1 text-center text-xs text-ink-soft">{tm("videoStudio.startHint")}</Text>
 
-      <Modal visible={camera} animationType="slide" onRequestClose={() => setCamera(false)}>
+      <FullScreenModal visible={camera} animation="slide" onClose={() => setCamera(false)}>
         <CameraScreen
           limitSeconds={limit}
           photos={false}
@@ -188,7 +189,7 @@ export function UploadScreen() {
             take(captured);
           }}
         />
-      </Modal>
+      </FullScreenModal>
     </Page>
   );
 }

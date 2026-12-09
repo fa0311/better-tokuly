@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useShelf, useStoreHome } from "./data";
@@ -142,7 +143,7 @@ function Results({ query, tag, onClearTag }: { query: string; tag: string; onCle
       testID="stamp-results"
       data={packs}
       keyExtractor={(pack) => pack.id}
-      onEndReached={() => shelf.hasNextPage && !shelf.isFetchingNextPage && shelf.fetchNextPage()}
+      onEndReached={() => loadMore(shelf)}
       ListHeaderComponent={
         tag ? (
           <Pressable

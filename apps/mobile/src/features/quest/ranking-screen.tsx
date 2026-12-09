@@ -17,7 +17,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { leaderboardClient, useLocalized } from "./data";
@@ -233,7 +235,6 @@ function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string
 /** The season that is running: the badge to win, where the player stands, and how long is left. */
 function SeasonCard() {
   const { t, i18n } = useTranslation("quest");
-  const { colors } = useTheme();
   const text = useLocalized();
   const badgeName = useBadgeName();
   const left = useRemainingText();
@@ -254,11 +255,7 @@ function SeasonCard() {
     ],
   ];
   return (
-    <View
-      testID="quest-season"
-      className="overflow-hidden rounded-card bg-surface"
-      style={sticker(colors)}
-    >
+    <Card testID="quest-season" className="overflow-hidden">
       <View className="flex-row items-center gap-4 bg-brand p-5">
         {season.badge && (
           <Pressable
@@ -303,7 +300,7 @@ function SeasonCard() {
             ? t("season.winning")
             : t("season.chasing", { rank: season.badgeRank })}
       </Text>
-    </View>
+    </Card>
   );
 }
 
@@ -346,15 +343,7 @@ function SeasonResults() {
           </View>
         ))}
       </View>
-      {query.hasNextPage && (
-        <Button
-          variant="ghost"
-          loading={query.isFetchingNextPage}
-          onPress={() => void query.fetchNextPage()}
-        >
-          {t("mobile:ask.more")}
-        </Button>
-      )}
+      <LoadMore button query={query} />
     </View>
   );
 }

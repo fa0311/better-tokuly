@@ -10,7 +10,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { ErrorNote, Page, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { GazetteerCredit } from "#/features/history/parts";
@@ -91,8 +91,7 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: React.
         maxLength={MAX_MESSAGE}
         onChangeText={setMessage}
       />
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("checkIn.with")}</Text>
+      <Field label={t("checkIn.with")}>
         <View className="flex-row flex-wrap items-center gap-2">
           {tagged.map((user) => (
             <View
@@ -115,7 +114,7 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: React.
             {t("checkIn.with")}
           </Button>
         </View>
-      </View>
+      </Field>
       <Text className="text-xs text-ink-faint">{t("checkIn.audience")}</Text>
       <Button
         testID="check-in-submit"
@@ -222,8 +221,7 @@ function HerePicker({
     })),
   ];
   return (
-    <View className="gap-1.5">
-      <Text className="px-1 text-sm font-bold text-ink-soft">{t("checkIn.where")}</Text>
+    <Field label={t("checkIn.where")}>
       <View accessibilityRole="radiogroup" className="gap-1.5">
         {choices.map((choice) => (
           <Choice
@@ -237,7 +235,7 @@ function HerePicker({
         ))}
       </View>
       {here.areaName ? <GazetteerCredit /> : null}
-    </View>
+    </Field>
   );
 }
 

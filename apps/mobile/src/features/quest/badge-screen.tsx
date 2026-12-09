@@ -5,11 +5,12 @@ import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { UserRow } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { SHOWCASE_SIZE, useBadgeChoices } from "./actions";
 import { useBadge, useLocalized, useUserBadges } from "./data";
 import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
@@ -67,10 +68,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
   return (
     <Page testID="quest-badge-screen">
       <Stack.Screen options={{ title: name }} />
-      <View
-        className="items-center gap-3 rounded-card bg-surface px-5 pt-8 pb-6"
-        style={sticker(colors)}
-      >
+      <Card className="items-center gap-3 px-5 pt-8 pb-6">
         <BadgeMedal badge={badge} size="xl" />
         <Text testID="quest-badge-name" className="text-center text-2xl font-black text-ink">
           {name}
@@ -166,7 +164,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
             ) : null}
           </View>
         )}
-      </View>
+      </Card>
 
       <View className="gap-2">
         <Text className="px-1 text-lg font-black text-ink">{t("badge.friends")}</Text>
@@ -175,7 +173,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
             {badge.owned ? t("badge.friendsNoneOwned") : t("badge.friendsNone")}
           </Text>
         ) : (
-          <View className="rounded-card bg-surface p-2" style={sticker(colors)}>
+          <Card className="p-2">
             {data.friendOwners.map((friend) => (
               <UserRow key={friend.id} user={friend} size="sm" />
             ))}
@@ -186,7 +184,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
                 })}
               </Text>
             )}
-          </View>
+          </Card>
         )}
       </View>
     </Page>

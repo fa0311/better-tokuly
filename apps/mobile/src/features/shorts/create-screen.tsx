@@ -16,11 +16,12 @@ import { router, useNavigation, usePreventRemove } from "expo-router";
 import { Camera, Film, Shuffle } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { SelectField, SwitchRow } from "#/components/form-rows";
+import { FullScreenModal } from "#/components/full-screen-modal";
 import { EmptyState, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CameraScreen } from "#/features/media/camera-screen";
@@ -264,11 +265,11 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
         </View>
         {myChannels.length > 1 && (
           <Section>
-            <ChoiceRow
+            <SelectField
               testID="short-channel"
               label={t("form.channel")}
               value={channel.summary?.id ?? ""}
-              choices={myChannels.map((entry) => ({
+              options={myChannels.map((entry) => ({
                 value: entry.summary?.id ?? "",
                 label: entry.summary?.name ?? "",
                 hint: `@${entry.summary?.handle ?? ""}`,
@@ -302,7 +303,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
         </Button>
       </ScrollView>
       {trimmer.element}
-      <Modal visible={camera} animationType="slide" onRequestClose={() => setCamera(false)}>
+      <FullScreenModal visible={camera} animation="slide" onClose={() => setCamera(false)}>
         <CameraScreen
           limitSeconds={limit}
           photos={false}
@@ -312,7 +313,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             void take(captured);
           }}
         />
-      </Modal>
+      </FullScreenModal>
     </SafeAreaView>
   );
 }

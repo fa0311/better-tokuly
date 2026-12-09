@@ -23,7 +23,7 @@ import { nameOf, UserFace, UserName } from "#/components/identity";
 import { ErrorNote } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
@@ -142,8 +142,7 @@ function ExpenseForm({
         onChangeText={(amount) => set({ amount })}
       />
 
-      <View className="gap-2">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("split.form.payer")}</Text>
+      <Field label={t("split.form.payer")}>
         <View className="flex-row flex-wrap gap-2">
           {people.map((user) => {
             const selected = draft.payerId === user.id;
@@ -168,10 +167,9 @@ function ExpenseForm({
             );
           })}
         </View>
-      </View>
+      </Field>
 
-      <View className="gap-2">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("split.form.how")}</Text>
+      <Field label={t("split.form.how")}>
         <Tabs<SplitMethodKey>
           testID="expense-method"
           value={draft.method}
@@ -246,7 +244,7 @@ function ExpenseForm({
           <Text className="px-1 text-xs text-ink-faint">{t("split.form.remainder")}</Text>
         )}
         <Text className="px-1 text-xs text-ink-faint">{t("split.form.goingOnly")}</Text>
-      </View>
+      </Field>
 
       {problem && (draft.title || draft.amount) ? <ErrorNote>{problem}</ErrorNote> : null}
 

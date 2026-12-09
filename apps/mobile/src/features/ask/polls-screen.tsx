@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -188,16 +189,12 @@ function PollView({
           {t("polls.progress", { current: poll.position, total: round.pollCount })}
         </Text>
       </View>
-      <View
-        testID="poll-question"
-        className="items-center rounded-card bg-brand px-5 py-6"
-        style={sticker(colors)}
-      >
+      <Card testID="poll-question" tone="brand" className="items-center px-5 py-6">
         <Text className="text-6xl leading-[72px]">{poll.question?.emoji || "🔥"}</Text>
         <Text className="mt-2 text-center text-2xl font-black text-on-brand">
           {localized(poll.question?.text, i18n.language)}
         </Text>
-      </View>
+      </Card>
       <View className="flex-row flex-wrap justify-between gap-y-3" testID="poll-choices">
         {poll.choices.map((user, index) => {
           const state = picked === null ? "idle" : picked === user.id ? "picked" : "passed";
@@ -278,7 +275,7 @@ function Cooldown({
   const left = opensAt - useNowUntil(opensAt);
   return (
     <View testID="poll-cooldown" className="gap-4">
-      <View className="items-center rounded-card bg-surface px-5 py-8" style={sticker(colors)}>
+      <Card className="items-center px-5 py-8">
         <Text className="text-6xl leading-[72px]">{celebrate ? "🎉" : "⏳"}</Text>
         {celebrate && <Text className="mt-2 text-2xl font-black text-ink">{t("polls.done")}</Text>}
         {celebrate &&
@@ -325,7 +322,7 @@ function Cooldown({
             </View>
           </>
         )}
-      </View>
+      </Card>
       <Button
         testID="poll-see-flames"
         variant="secondary"

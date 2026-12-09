@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
@@ -163,11 +164,7 @@ function BonusCard() {
   const claimLabel = `${t("bonus.claim")} ${coinText(bonus.nextCoins, true)}`;
 
   return (
-    <View
-      testID="wallet-bonus"
-      className="gap-4 rounded-card bg-surface p-4"
-      style={sticker(colors)}
-    >
+    <Card testID="wallet-bonus" className="gap-4 p-4">
       <View className="flex-row items-center gap-3">
         <View
           className="h-12 w-12 items-center justify-center rounded-2xl bg-sun"
@@ -269,7 +266,7 @@ function BonusCard() {
           {t("bonus.record", { longest: bonus.longestStreak, total: bonus.totalClaims })}
         </Text>
       )}
-    </View>
+    </Card>
   );
 }
 

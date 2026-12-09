@@ -22,10 +22,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { Page, Section, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -156,11 +156,11 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
         </View>
       </View>
       <Section>
-        <ChoiceRow
+        <SelectField
           testID="term-preset"
           label={t("terms.layout")}
           value={String(draft.preset)}
-          choices={presetChoices}
+          options={presetChoices}
           onChange={(value) => {
             const preset = Number(value) as school.LayoutPreset;
             const chosen = presets.data?.find((info) => info.preset === preset);
@@ -174,8 +174,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
           }}
         />
       </Section>
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("terms.periods")}</Text>
+      <Field label={t("terms.periods")}>
         {periods.map((period, index) => (
           <View key={index} className="flex-row items-center gap-2">
             <Text className="w-6 text-center font-black text-ink">{index + 1}</Text>
@@ -225,9 +224,8 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
         >
           {t("terms.addPeriod")}
         </Button>
-      </View>
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("terms.weekdays")}</Text>
+      </Field>
+      <Field label={t("terms.weekdays")}>
         <View className="flex-row gap-1.5">
           {WEEKDAYS.map((weekday) => {
             const on = draft.weekdays.includes(weekday);
@@ -255,7 +253,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
             );
           })}
         </View>
-      </View>
+      </Field>
       <Section>
         <SwitchRow
           testID="term-holidays"

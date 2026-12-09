@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Text, TextInput, View } from "react-native";
 import { UserRow } from "#/components/identity";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
@@ -64,9 +65,7 @@ export function MembersScreen({ handle }: { handle: string }) {
         keyExtractor={(member) => member.user?.id ?? ""}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => <MemberRow member={item} />}
-        onEndReached={() => {
-          if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(list)}
         ListHeaderComponent={
           <View className="gap-3 px-4 pt-3 pb-3">
             <View className="h-11 flex-row items-center gap-2 rounded-control border-2 border-line bg-surface px-3">

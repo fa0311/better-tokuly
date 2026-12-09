@@ -8,10 +8,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 
 /** Who is in the plan, by answer: going first, then maybe, waiting, not answered, declined. */
@@ -59,11 +60,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
   })).filter((group) => group.people.length > 0);
 
   return (
-    <View
-      testID="plan-participants"
-      className="gap-3 rounded-card bg-surface p-4"
-      style={sticker(colors)}
-    >
+    <Card testID="plan-participants" className="gap-3 p-4">
       <View className="flex-row items-center">
         <Text className="flex-1 text-lg font-black text-ink">
           {t("people.title", { count: plan.participants.length })}
@@ -130,6 +127,6 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         onConfirm={(people) => (people.length > 0 ? invite.mutate(people) : setPicking(false))}
         onClose={() => setPicking(false)}
       />
-    </View>
+    </Card>
   );
 }

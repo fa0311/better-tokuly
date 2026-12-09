@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { Sheet } from "#/components/sheet";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
@@ -216,8 +217,7 @@ export function GiftSheet({
                   );
                 })}
               </View>
-              <View className="gap-1">
-                <Text className="px-1 text-sm font-bold text-ink-soft">{t("gift.amount")}</Text>
+              <Field label={t("gift.amount")}>
                 <TextInput
                   testID="gift-amount"
                   value={amountText}
@@ -234,10 +234,9 @@ export function GiftSheet({
                 ) : short ? (
                   <Text className="px-1 text-sm font-bold text-danger">{t("gift.short")}</Text>
                 ) : null}
-              </View>
+              </Field>
               {maxLength > 0 ? (
-                <View className="gap-1">
-                  <Text className="px-1 text-sm font-bold text-ink-soft">{t("gift.message")}</Text>
+                <Field label={t("gift.message")}>
                   <TextInput
                     testID="gift-message"
                     value={message}
@@ -250,22 +249,21 @@ export function GiftSheet({
                   <Text className="px-1 text-xs text-ink-faint">
                     {t("gift.messageHint", { count: message.length, max: maxLength })}
                   </Text>
-                </View>
+                </Field>
               ) : (
                 inRange && <Text className="px-1 text-sm text-ink-soft">{t("gift.noMessage")}</Text>
               )}
             </>
           )}
           {inRange && tier && (
-            <View className="gap-2">
-              <Text className="px-1 text-sm font-bold text-ink-soft">{t("gift.preview")}</Text>
+            <Field label={t("gift.preview")}>
               <GiftBubble message={preview} tiers={tiers} />
               {tier.highlightSeconds > 0 && (
                 <Text className="px-1 text-xs text-ink-faint">
                   {t("gift.highlightFor", { count: Math.round(tier.highlightSeconds / 60) || 1 })}
                 </Text>
               )}
-            </View>
+            </Field>
           )}
           <View className="flex-row justify-end gap-2 pb-2">
             {confirming ? (

@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { nameOf } from "#/components/identity";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ContentActions, LikeAction } from "#/features/engagement/content-actions";
@@ -154,9 +155,7 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
           renderItem={({ item }) => <ReplyRow reply={item} onReply={() => setReplyTo(item)} />}
           refreshing={refresh.refreshing}
           onRefresh={refresh.onRefresh}
-          onEndReached={() => {
-            if (replies.hasNextPage && !replies.isFetchingNextPage) void replies.fetchNextPage();
-          }}
+          onEndReached={() => loadMore(replies)}
           ListHeaderComponent={<ThreadHead thread={thread} member={member} />}
           ListEmptyComponent={
             replies.isPending ? (

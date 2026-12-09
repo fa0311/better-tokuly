@@ -7,6 +7,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserHandle, UserName } from "#/components/identity";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -30,9 +31,7 @@ export function BlockedUsersScreen() {
           data={users}
           keyExtractor={(user) => user.id}
           renderItem={({ item }) => <BlockedUserRow user={item} />}
-          onEndReached={() => {
-            if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
-          }}
+          onEndReached={() => loadMore(query)}
           onRefresh={refresh.onRefresh}
           refreshing={refresh.refreshing}
           ListEmptyComponent={

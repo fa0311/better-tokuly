@@ -4,8 +4,9 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Play, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Modal, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FullScreenModal } from "#/components/full-screen-modal";
 import { SERVER_URL } from "#/lib/config";
 
 const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
@@ -110,7 +111,7 @@ function PhotoViewer({
   }
   const attachment = attachments[at];
   return (
-    <Modal visible={index !== undefined} animationType="fade" onRequestClose={onClose}>
+    <FullScreenModal visible={index !== undefined} animation="fade" onClose={onClose}>
       <View className="flex-1 bg-black" testID="photo-viewer">
         {attachment && (
           <Image
@@ -149,7 +150,7 @@ function PhotoViewer({
           </Text>
         )}
       </View>
-    </Modal>
+    </FullScreenModal>
   );
 }
 
@@ -186,7 +187,7 @@ export function PlayerModal({ source, onClose }: { source: string; onClose(): vo
   const insets = useSafeAreaInsets();
   const player = useVideoPlayer(source, (created) => created.play());
   return (
-    <Modal visible animationType="fade" onRequestClose={onClose}>
+    <FullScreenModal visible animation="fade" onClose={onClose}>
       <View className="flex-1 bg-black">
         <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
         <Pressable
@@ -199,6 +200,6 @@ export function PlayerModal({ source, onClose }: { source: string; onClose(): vo
           <X color="#ffffff" size={22} />
         </Pressable>
       </View>
-    </Modal>
+    </FullScreenModal>
   );
 }

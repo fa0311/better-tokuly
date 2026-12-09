@@ -10,8 +10,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -19,7 +21,7 @@ import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, boxClient, complimentClient } from "./data";
-import { Age, MoreButton, showAskError } from "./parts";
+import { Age, showAskError } from "./parts";
 
 const walletClient = () => api().service(wallet.WalletService);
 
@@ -33,7 +35,6 @@ const walletClient = () => api().service(wallet.WalletService);
  */
 export function FlamesScreen() {
   const { t, i18n } = useTranslation("ask");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const me = useMe();
   const flames = useInfiniteQuery(flameQueries.flames(complimentClient));
@@ -58,11 +59,7 @@ export function FlamesScreen() {
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <ScrollView testID="ask-flames" contentContainerClassName="gap-4 px-4 pt-4 pb-12">
-        <View
-          testID="flame-summary"
-          className="gap-3 rounded-card bg-sun p-4"
-          style={sticker(colors)}
-        >
+        <Card testID="flame-summary" tone="sun" className="gap-3 p-4">
           <View className="flex-row">
             {[
               [t("flames.total"), `🔥${summary?.total ?? 0}`],
@@ -103,7 +100,7 @@ export function FlamesScreen() {
               ))}
             </View>
           )}
-        </View>
+        </Card>
 
         <View className="gap-2">
           <Text className="px-1 text-lg font-black text-ink">{t("flames.ranking")}</Text>
@@ -162,7 +159,7 @@ export function FlamesScreen() {
               {list.map((flame) => (
                 <FlameRow key={flame.id} flame={flame} />
               ))}
-              <MoreButton query={flames} />
+              <LoadMore button query={flames} />
             </>
           )}
         </View>

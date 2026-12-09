@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { UserFace, UserName, UserRow } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -60,7 +61,7 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
           <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
         }
       >
-        <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors)}>
+        <Card className="gap-3 p-4">
           <View className="flex-row flex-wrap gap-1.5">
             {event.cancelled && chip("bg-coral", t("event.cancelled"), true)}
             {!event.cancelled && phase === "running" && chip("bg-lime", t("event.running"))}
@@ -132,7 +133,7 @@ export function EventScreen({ handle, eventId }: { handle: string; eventId: stri
               chip("bg-surface-2", t("event.interested", { count: event.interestedCount }))}
           </View>
           {c && <RsvpBar event={event} c={c} />}
-        </View>
+        </Card>
         {c && isMember(c) && <Attendees event={event} />}
         <View className="px-4 pt-4">
           <CommentThread subject={{ type: common.SubjectType.COMMUNITY_EVENT, id: event.id }} />

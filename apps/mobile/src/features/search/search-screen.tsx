@@ -13,6 +13,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { confirm } from "#/components/confirm";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -356,9 +357,7 @@ function Results({
           keyExtractor={(hit) => `${hit.kind}:${hit.id}`}
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => <HitRow hit={item} onPress={() => openHit(item, onSearch)} />}
-          onEndReached={() => {
-            if (results.hasNextPage && !results.isFetchingNextPage) void results.fetchNextPage();
-          }}
+          onEndReached={() => loadMore(results)}
           ListFooterComponent={results.isFetchingNextPage ? <Spinner /> : null}
           ListEmptyComponent={
             <EmptyState

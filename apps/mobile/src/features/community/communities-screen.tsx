@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -109,9 +110,7 @@ function Mine({ onFind }: { onFind(): void }) {
         <CommunityRow community={item} testID={`community-${item.handle}`} />
       )}
       refreshControl={<PullRefreshControl refresh={() => mine.refetch()} />}
-      onEndReached={() => {
-        if (mine.hasNextPage && !mine.isFetchingNextPage) void mine.fetchNextPage();
-      }}
+      onEndReached={() => loadMore(mine)}
       ListHeaderComponent={
         mine.requested.length > 0 ? (
           <View className="pb-3">
@@ -211,9 +210,7 @@ function Find() {
       renderItem={({ item }) => (
         <CommunityRow community={item} testID={`community-${item.handle}`} />
       )}
-      onEndReached={() => {
-        if (directory.hasNextPage && !directory.isFetchingNextPage) void directory.fetchNextPage();
-      }}
+      onEndReached={() => loadMore(directory)}
       ListHeaderComponent={
         <View className="gap-3 pb-3">
           <View className="mx-4 h-11 flex-row items-center gap-2 rounded-control border-2 border-line bg-surface px-3">

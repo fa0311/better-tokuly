@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
 import { CountBadge, EmptyState, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -134,17 +135,7 @@ function Discover() {
             <SpaceCard key={space.id} space={space} />
           ))}
         </Shelf>
-        {trending.hasNextPage && (
-          <View className="items-center pb-6">
-            <Button
-              variant="ghost"
-              loading={trending.isFetchingNextPage}
-              onPress={() => void trending.fetchNextPage()}
-            >
-              {tm("spaces.more")}
-            </Button>
-          </View>
-        )}
+        <LoadMore button query={trending} />
         {loading ? (
           <Spinner />
         ) : friendRooms.length + publicRooms.length === 0 ? (

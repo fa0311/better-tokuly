@@ -14,6 +14,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
@@ -120,8 +121,7 @@ export function InviteSheet({
             <Text className="text-sm text-ink-soft">{t("rooms.inviteLead")}</Text>
           </View>
           {room.invitees.length > 0 && (
-            <View className="gap-1.5">
-              <Text className="px-1 text-sm font-bold text-ink-soft">{t("rooms.invitees")}</Text>
+            <Field label={t("rooms.invitees")}>
               <View className="flex-row flex-wrap gap-1.5">
                 {room.invitees.map((user) => (
                   <Pressable
@@ -140,7 +140,7 @@ export function InviteSheet({
                   </Pressable>
                 ))}
               </View>
-            </View>
+            </Field>
           )}
           <Button testID="room-invite-pick" block onPress={() => setPicking(true)}>
             {t("rooms.inviteFriends")}

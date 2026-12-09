@@ -14,6 +14,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { ErrorNote, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -96,11 +97,7 @@ export function ClassNowCard() {
       )
     : 0;
   return (
-    <View
-      testID="school-now"
-      className="overflow-hidden rounded-card bg-surface"
-      style={sticker(colors)}
-    >
+    <Card testID="school-now" className="overflow-hidden">
       {current ? (
         <View className="gap-1 p-4" style={{ backgroundColor: fill }}>
           <View className="flex-row items-center gap-2">
@@ -163,7 +160,7 @@ export function ClassNowCard() {
           </View>
         </View>
       )}
-    </View>
+    </Card>
   );
 }
 

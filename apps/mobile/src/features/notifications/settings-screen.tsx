@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -208,19 +208,19 @@ function QuietHoursSection({ preferences }: { preferences: notify.Preferences })
         value={quiet.enabled}
         onChange={(enabled) => void actions.setQuietHours({ enabled })}
       />
-      <ChoiceRow
+      <SelectField
         testID="quiet-start"
         label={t("quiet.start")}
         value={String(quiet.startMinute)}
-        choices={times("start", quiet.startMinute)}
+        options={times("start", quiet.startMinute)}
         onChange={(minute) => void actions.setQuietHours({ startMinute: Number(minute) })}
       />
-      <ChoiceRow
+      <SelectField
         testID="quiet-end"
         label={t("quiet.end")}
         hint={quiet.endMinute < quiet.startMinute ? t("quiet.nextDay") : undefined}
         value={String(quiet.endMinute)}
-        choices={times("end", quiet.endMinute)}
+        options={times("end", quiet.endMinute)}
         onChange={(minute) => void actions.setQuietHours({ endMinute: Number(minute) })}
       />
       <TimeZone accountZone={preferences.timeZone} />

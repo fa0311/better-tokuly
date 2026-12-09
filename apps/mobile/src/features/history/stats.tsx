@@ -5,6 +5,7 @@ import { placeEmoji } from "@tokuly/core/places";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Card } from "#/components/card";
 import { EmptyState, ErrorNote, Row, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -25,7 +26,6 @@ const flag = (code: string) =>
 /** The numbers of a stretch of time: how far, how many places, how the person got around, where they keep going. */
 export function StatsPanel() {
   const { t, i18n } = useTranslation(NS);
-  const { colors } = useTheme();
   const zone = useAccountTimeZone();
   const today = useAccountToday();
   const [period, setPeriod] = useState<Period>("month");
@@ -79,7 +79,7 @@ export function StatsPanel() {
         <EmptyState emoji="📊" title={t("stats.emptyTitle")} body={t("stats.emptyBody")} />
       ) : (
         <>
-          <View className="rounded-card bg-brand p-5" style={sticker(colors)}>
+          <Card tone="brand" className="p-5">
             <Text className="text-sm font-black text-on-brand opacity-80">
               {t("stats.distance")}
             </Text>
@@ -91,7 +91,7 @@ export function StatsPanel() {
                 {t("stats.maxSpeed", { speed: kmh(data.maxSpeedMps) })}
               </Text>
             )}
-          </View>
+          </Card>
           <View className="flex-row flex-wrap gap-3">
             <Tile emoji="📍" value={data.visitCount} label={t("stats.visits")} />
             <Tile emoji="🏷️" value={data.placeCount} label={t("stats.places")} />
@@ -101,15 +101,15 @@ export function StatsPanel() {
             <Tile emoji="🤜" value={data.bumpCount} label={t("stats.bumps")} />
           </View>
           {data.countryCodes.length > 0 && (
-            <View className="gap-2 rounded-card bg-surface p-5" style={sticker(colors)}>
+            <Card className="gap-2 p-5">
               <Text className="font-black text-ink">
                 {t("stats.countriesCount", { count: data.countryCount })}
               </Text>
               <Text className="text-3xl">{data.countryCodes.map(flag).join(" ")}</Text>
-            </View>
+            </Card>
           )}
           {moving.length > 0 && (
-            <View className="gap-3 rounded-card bg-surface p-5" style={sticker(colors)}>
+            <Card className="gap-3 p-5">
               <Text className="font-black text-ink">{t("stats.byActivity")}</Text>
               {moving.map((entry) => {
                 const meta = activityMeta(entry.activity);
@@ -133,7 +133,7 @@ export function StatsPanel() {
                   </View>
                 );
               })}
-            </View>
+            </Card>
           )}
           {top.length > 0 && (
             <Section title={t("stats.topPlaces")}>

@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { Field } from "#/components/text-field";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, promptClient } from "./data";
@@ -99,8 +100,7 @@ export function NewPromptScreen() {
             </Pressable>
           ))}
         </View>
-        <View className="gap-1.5">
-          <Text className="px-1 text-sm font-bold text-ink-soft">{t("prompts.form.duration")}</Text>
+        <Field label={t("prompts.form.duration")}>
           <View className="flex-row flex-wrap gap-2">
             {(Object.keys(PROMPT_DURATIONS) as PromptDuration[]).map((key) => (
               <Pressable
@@ -118,7 +118,7 @@ export function NewPromptScreen() {
               </Pressable>
             ))}
           </View>
-        </View>
+        </Field>
         <Button
           testID="prompt-submit"
           block

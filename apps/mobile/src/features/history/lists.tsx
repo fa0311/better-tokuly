@@ -4,8 +4,8 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -14,27 +14,6 @@ import { NS, useAccountTimeZone, useAccountToday, useNights, useVisits } from ".
 import { Faces, GazetteerCredit, VisitCard } from "./parts";
 
 type Period = "all" | "week" | "month";
-
-/** "もっと見る" under a list that has more pages. */
-function More({
-  query,
-}: {
-  query: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage(): unknown };
-}) {
-  const { t } = useTranslation();
-  if (!query.hasNextPage) return null;
-  return (
-    <View className="items-center">
-      <Button
-        variant="ghost"
-        loading={query.isFetchingNextPage}
-        onPress={() => void query.fetchNextPage()}
-      >
-        {t("actions.more")}
-      </Button>
-    </View>
-  );
-}
 
 /** Every visit, newest first, of the last week, this month or all time; each leads to its day. */
 export function VisitsList() {
@@ -103,7 +82,7 @@ export function VisitsList() {
               />
             );
           })}
-          <More query={query} />
+          <LoadMore button query={query} />
           <GazetteerCredit />
         </>
       )}
@@ -184,7 +163,7 @@ export function NightsList() {
               )}
             </Pressable>
           ))}
-          <More query={query} />
+          <LoadMore button query={query} />
           <GazetteerCredit />
         </>
       )}
