@@ -10,13 +10,15 @@ const QuickSearch = onDemand(
 
 /** The palette was opened and its code is still on its way: what is typed meanwhile is its query. */
 function paletteLoading(): boolean {
-  return usePalette.getState().open && document.querySelector("[data-quick-search]") === null;
+  return (
+    usePalette.getState().open && document.querySelector('[data-testid="quick-search"]') === null
+  );
 }
 
 /** Puts the cursor in the page's own search field, or opens (or closes) the palette. */
 function openSearch(event: KeyboardEvent): void {
   const ownField = document.querySelector<HTMLInputElement>(`[${SEARCH_BOX_ATTRIBUTE}]`);
-  const paletteOpen = document.querySelector("[data-quick-search]") !== null;
+  const paletteOpen = document.querySelector('[data-testid="quick-search"]') !== null;
   // Another dialog is on screen: the shortcuts stay out of its way.
   if (!paletteOpen && document.querySelector("[role='dialog'], [role='alertdialog']")) return;
   event.preventDefault();

@@ -1,7 +1,7 @@
-import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { type common, media, type notes } from "@tokuly/api";
 import { ChevronLeft, ChevronRight, Play, Volume2, VolumeX, X } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { cn } from "#/lib/cn";
 import { loadHls } from "#/lib/hls";
 import { useTranslation } from "#/lib/use-translation";
@@ -187,76 +187,73 @@ export function ImageViewer({
   useEffect(() => go(start, false), []);
 
   return (
-    <BaseDialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <BaseDialog.Portal>
-        <BaseDialog.Popup
-          aria-label={t("media.viewer")}
-          data-testid="image-viewer"
-          className="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
-          onKeyDown={(event) => {
-            if (event.key === "ArrowRight") go(index + 1);
-            if (event.key === "ArrowLeft") go(index - 1);
-          }}
+    <Sheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      fullScreen
+      title={t("media.viewer")}
+      data-testid="image-viewer"
+      onKeyDown={(event) => {
+        if (event.key === "ArrowRight") go(index + 1);
+        if (event.key === "ArrowLeft") go(index - 1);
+      }}
+    >
+      <div className="flex h-14 shrink-0 items-center justify-between px-3 pt-safe">
+        <span className="rounded-full bg-white/15 px-3 py-1 text-sm font-black tabular-nums">
+          {index + 1} / {images.length}
+        </span>
+        <SheetClose
+          aria-label={t("media.close")}
+          className="grid size-11 place-items-center rounded-full bg-white/15 hover:bg-white/25"
         >
-          <BaseDialog.Title className="sr-only">{t("media.viewer")}</BaseDialog.Title>
-          <div className="flex h-14 shrink-0 items-center justify-between px-3 pt-safe">
-            <span className="rounded-full bg-white/15 px-3 py-1 text-sm font-black tabular-nums">
-              {index + 1} / {images.length}
-            </span>
-            <BaseDialog.Close
-              aria-label={t("media.close")}
-              className="grid size-10 place-items-center rounded-full bg-white/15 hover:bg-white/25"
-            >
-              <X className="size-5" />
-            </BaseDialog.Close>
-          </div>
+          <X className="size-5" />
+        </SheetClose>
+      </div>
+      <div
+        ref={strip}
+        className="scrollbar-none flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto"
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          const current = Math.round(element.scrollLeft / Math.max(1, element.clientWidth));
+          if (current !== index) setIndex(current);
+        }}
+      >
+        {images.map((image, position) => (
+          // A tap beside the picture closes the viewer, like tapping the backdrop of a dialog.
           <div
-            ref={strip}
-            className="scrollbar-none flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto"
-            onScroll={(event) => {
-              const element = event.currentTarget;
-              const current = Math.round(element.scrollLeft / Math.max(1, element.clientWidth));
-              if (current !== index) setIndex(current);
-            }}
+            key={position}
+            className="grid size-full shrink-0 snap-center place-items-center p-2"
+            onClick={(event) => event.target === event.currentTarget && onClose()}
           >
-            {images.map((image, position) => (
-              // A tap beside the picture closes the viewer, like tapping the backdrop of a dialog.
-              <div
-                key={position}
-                className="grid size-full shrink-0 snap-center place-items-center p-2"
-                onClick={(event) => event.target === event.currentTarget && onClose()}
-              >
-                <img
-                  src={image?.url}
-                  alt=""
-                  draggable={false}
-                  className="max-h-full max-w-full rounded-lg object-contain"
-                />
-              </div>
-            ))}
+            <img
+              src={image?.url}
+              alt=""
+              draggable={false}
+              className="max-h-full max-w-full rounded-lg object-contain"
+            />
           </div>
-          {images.length > 1 && (
-            <div className="pointer-events-none absolute inset-x-2 top-1/2 hidden -translate-y-1/2 justify-between sm:flex">
-              <ViewerArrow
-                label={t("media.previous")}
-                disabled={index === 0}
-                onClick={() => go(index - 1)}
-              >
-                <ChevronLeft className="size-6" />
-              </ViewerArrow>
-              <ViewerArrow
-                label={t("media.next")}
-                disabled={index === images.length - 1}
-                onClick={() => go(index + 1)}
-              >
-                <ChevronRight className="size-6" />
-              </ViewerArrow>
-            </div>
-          )}
-          <div className="h-4 shrink-0 pb-safe" />
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+        ))}
+      </div>
+      {images.length > 1 && (
+        <div className="pointer-events-none absolute inset-x-2 top-1/2 hidden -translate-y-1/2 justify-between sm:flex">
+          <ViewerArrow
+            label={t("media.previous")}
+            disabled={index === 0}
+            onClick={() => go(index - 1)}
+          >
+            <ChevronLeft className="size-6" />
+          </ViewerArrow>
+          <ViewerArrow
+            label={t("media.next")}
+            disabled={index === images.length - 1}
+            onClick={() => go(index + 1)}
+          >
+            <ChevronRight className="size-6" />
+          </ViewerArrow>
+        </div>
+      )}
+      <div className="h-4 shrink-0 pb-safe" />
+    </Sheet>
   );
 }
 

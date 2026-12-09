@@ -577,3 +577,29 @@ export const test = base.extend<{ me: Account; policies: undefined }>({
     await use(account);
   },
 });
+
+/**
+ * A finger dragging the element down from its top edge, slowly, by more than half its height
+ * (or by `distance` pixels): what dismisses a sheet without relying on the speed of a flick.
+ */
+export async function dragDown(page: Page, target: Locator, distance?: number): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("nothing to drag");
+  distance ??= Math.min(box.height * 0.6 + 20, (page.viewportSize()?.height ?? 800) - box.y - 20);
+  const x = box.x + box.width / 2;
+  const startY = box.y + 12;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
+    });
+  await touch("touchStart", startY);
+  const steps = 12;
+  for (let step = 1; step <= steps; step++) {
+    await touch("touchMove", startY + (distance * step) / steps);
+    await page.waitForTimeout(16);
+  }
+  await touch("touchEnd", startY + distance);
+  await cdp.detach();
+}

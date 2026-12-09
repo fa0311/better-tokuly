@@ -136,3 +136,69 @@ function CentredDialog({
     </BaseDialog.Root>
   );
 }
+
+export interface ModalProps {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** Its name, for screen readers (it shows no title of its own). */
+  label: string;
+  children: ReactNode;
+  /** The card's place and size on wide screens (centred by default). */
+  className?: string;
+  /** The sheet's size on phones. */
+  sheetClassName?: string;
+  initialFocus?: ComponentProps<typeof BaseDialog.Popup>["initialFocus"];
+  "data-testid"?: string;
+}
+
+/**
+ * A modal laid out by its content (a search palette): a `Sheet` on phones, a card on wide screens,
+ * without the header and padding of `Dialog`. Closes like every overlay; its close control is
+ * `onOpenChange(false)`.
+ */
+export function Modal({
+  open,
+  onOpenChange,
+  label,
+  children,
+  className,
+  sheetClassName,
+  initialFocus,
+  "data-testid": testId,
+}: ModalProps) {
+  const wide = useWideScreen();
+  useBackToClose(open && wide, () => onOpenChange(false));
+  if (!wide) {
+    return (
+      <Sheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title={label}
+        initialFocus={initialFocus}
+        className={sheetClassName}
+        data-testid={testId}
+      >
+        {children}
+      </Sheet>
+    );
+  }
+  return (
+    <BaseDialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-overlay transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <BaseDialog.Popup
+          initialFocus={initialFocus}
+          aria-label={label}
+          data-testid={testId}
+          className={cn(
+            "sticker-lg fixed top-1/2 left-1/2 z-50 flex max-h-[92dvh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[2rem] bg-surface outline-none",
+            "transition-[opacity,scale] duration-200 ease-out-soft data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
+            className,
+          )}
+        >
+          {children}
+        </BaseDialog.Popup>
+      </BaseDialog.Portal>
+    </BaseDialog.Root>
+  );
+}

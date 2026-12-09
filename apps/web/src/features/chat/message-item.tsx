@@ -22,7 +22,7 @@ import {
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
-import { Menu, type MenuAction } from "#/components/ui/menu";
+import { ContextActions, Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { StampImage } from "#/features/stamps";
@@ -46,7 +46,7 @@ import {
 import { useMessageActions } from "./messages";
 import { CallCard, SystemLine } from "./notice-rows";
 import { discard, retry, send, useOutgoing } from "./outbox";
-import { ContextActions, useHover } from "./parts";
+import { useHover } from "./parts";
 import { displayName } from "./people";
 import { PovReplyFooter, PovRequestCard } from "./pov";
 import { clock } from "./text";

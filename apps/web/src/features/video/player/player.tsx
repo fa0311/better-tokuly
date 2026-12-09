@@ -33,6 +33,7 @@ import {
   MediaVolumeRange,
 } from "media-chrome/react";
 import {
+  type ComponentProps,
   type MouseEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
@@ -554,19 +555,6 @@ export function VideoPlayer({
         </div>
       )}
 
-      {menuOpen && (
-        <SettingsMenu
-          state={state}
-          subtitles={subtitles}
-          trackId={trackId}
-          rateLocked={locked}
-          onRate={controls.setRate}
-          onLevel={controls.setLevel}
-          onTrack={selectTrack}
-          onClose={() => setMenuOpen(false)}
-        />
-      )}
-
       <div
         data-testid="player-controls"
         className={cn(
@@ -616,13 +604,24 @@ export function VideoPlayer({
               {trackId ? <Captions className="size-5" /> : <CaptionsOff className="size-5" />}
             </ControlButton>
           )}
-          <ControlButton
-            label={t("player.settings")}
-            expanded={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <Settings className={cn("size-5 transition-transform", menuOpen && "rotate-45")} />
-          </ControlButton>
+          <SettingsMenu
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            container={container}
+            trigger={
+              <ControlButton label={t("player.settings")}>
+                <Settings className={cn("size-5 transition-transform", menuOpen && "rotate-45")} />
+              </ControlButton>
+            }
+            state={state}
+            subtitles={subtitles}
+            trackId={trackId}
+            rateLocked={locked}
+            onRate={controls.setRate}
+            onLevel={controls.setLevel}
+            onTrack={selectTrack}
+            onClose={() => setMenuOpen(false)}
+          />
           {pipSupported && (
             <MediaPipButton className={cn(CHROME_BUTTON, "@max-md:hidden")}>
               <PictureInPicture2 slot="enter" className="size-5" />
@@ -649,23 +648,21 @@ export function VideoPlayer({
   );
 }
 
+/** A button of the control bar; as a menu's trigger it takes the menu's props and ref too. */
 function ControlButton({
   label,
   pressed,
   expanded,
-  disabled,
   className,
-  onClick,
   children,
+  ...button
 }: {
   label: string;
   pressed?: boolean;
   expanded?: boolean;
-  disabled?: boolean;
   className?: string;
-  onClick(): void;
   children: ReactNode;
-}) {
+} & Omit<ComponentProps<"button">, "children" | "className">) {
   return (
     <button
       type="button"
@@ -673,12 +670,11 @@ function ControlButton({
       title={label}
       aria-pressed={pressed}
       aria-expanded={expanded}
-      disabled={disabled}
+      {...button}
       className={cn(
         "grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-white/15 disabled:opacity-40",
         className,
       )}
-      onClick={onClick}
     >
       {children}
     </button>

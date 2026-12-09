@@ -1,5 +1,11 @@
 import { Drawer } from "@base-ui/react/drawer";
-import type { ComponentProps, ReactElement, ReactNode, RefObject } from "react";
+import type {
+  ComponentProps,
+  KeyboardEventHandler,
+  ReactElement,
+  ReactNode,
+  RefObject,
+} from "react";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { useBackToClose } from "#/lib/overlay-history";
@@ -38,8 +44,16 @@ export interface SheetProps {
   className?: string;
   initialFocus?: Popup["initialFocus"];
   finalFocus?: Popup["finalFocus"];
+  /**
+   * Covers the whole screen (a picture, a story, a call): no grabber, no rounded top, and toasts
+   * do not make room for it. It still closes by being dragged down.
+   */
+  fullScreen?: boolean;
+  /** Where it is drawn (default: the end of the page). */
+  container?: RefObject<HTMLElement | null>;
   /** Kept pointing at the sheet's element. */
   popupRef?: RefObject<HTMLDivElement | null>;
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
   "aria-label"?: string;
   "data-testid"?: string;
 }
@@ -64,10 +78,17 @@ export function Sheet({
   className,
   initialFocus,
   finalFocus,
+  fullScreen,
+  container,
   popupRef,
   ...rest
 }: SheetProps) {
-  const sheet = useStandsOnBottom(popupRef);
+  const standing = useStandsOnBottom(popupRef);
+  const sheet = fullScreen
+    ? (element: HTMLDivElement | null) => {
+        if (popupRef) popupRef.current = element;
+      }
+    : standing;
   useBackToClose(open, () => onOpenChange(false), { dismissible });
   const snapProps =
     snapPoints === undefined
@@ -94,7 +115,7 @@ export function Sheet({
       {...snapProps}
     >
       {trigger && <Drawer.Trigger render={trigger} />}
-      <Drawer.Portal>
+      <Drawer.Portal container={container}>
         {modal && (
           <Drawer.Backdrop
             className={cn(
@@ -116,7 +137,10 @@ export function Sheet({
             finalFocus={finalFocus}
             {...rest}
             className={cn(
-              "sticker-lg flex max-h-[92dvh] w-full flex-col rounded-t-[2rem] bg-surface outline-none",
+              "flex w-full flex-col outline-none",
+              fullScreen
+                ? "h-dvh bg-black text-white"
+                : "sticker-lg max-h-[92dvh] rounded-t-[2rem] bg-surface",
               "pointer-events-auto touch-auto overscroll-contain",
               "[transform:translateY(calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
               "transition-transform duration-300 ease-out-soft data-[swiping]:select-none data-[swiping]:duration-0",
@@ -125,11 +149,13 @@ export function Sheet({
               className,
             )}
           >
-            <span
-              aria-hidden
-              data-sheet-grabber=""
-              className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-surface-3"
-            />
+            {!fullScreen && (
+              <span
+                aria-hidden
+                data-sheet-grabber=""
+                className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-surface-3"
+              />
+            )}
             {title !== undefined && <Drawer.Title className="sr-only">{title}</Drawer.Title>}
             {children}
           </Drawer.Popup>

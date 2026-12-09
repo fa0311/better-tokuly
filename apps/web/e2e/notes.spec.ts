@@ -1,6 +1,15 @@
 import zlib from "node:zlib";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  dragDown,
+  expect,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 // Several tests post through the UI, upload a picture, or wait for a realtime push.
 test.describe.configure({ timeout: 90_000 });
@@ -490,7 +499,11 @@ test("a hashtag opens its page", async ({ page, me, request }) => {
   await expect(card(page, text)).toBeVisible();
 });
 
-test("a note carries a picture, which opens full screen", async ({ page, me, request }) => {
+test("a note carries a picture, which opens full screen", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
   await agree(request, me);
   await page.goto("/notes?tab=home");
   await openComposer(page);
@@ -511,6 +524,21 @@ test("a note carries a picture, which opens full screen", async ({ page, me, req
   await expect(page.getByTestId("image-viewer").locator("img")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("image-viewer")).toHaveCount(0);
+  // Back closes the viewer and stays on the page; on a phone, so does dragging it down.
+  const viewer = page.getByTestId("image-viewer");
+  const url = page.url();
+  await open.click();
+  await expect(viewer.getByRole("button", { name: "閉じる" })).toBeVisible();
+  await page.goBack();
+  await expect(viewer).toHaveCount(0);
+  expect(page.url()).toBe(url);
+  if (testInfo.project.name === "phone") {
+    await open.click();
+    await expect(viewer.getByRole("button", { name: "閉じる" })).toBeVisible();
+    await page.waitForTimeout(400);
+    await dragDown(page, viewer);
+    await expect(viewer).toHaveCount(0);
+  }
 });
 
 test("the composer completes hashtags and keeps an unfinished note as a draft", async ({
