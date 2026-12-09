@@ -77,6 +77,17 @@ export default {
       oldest: "いちばん古いケースは {{age}} 待っています",
       queueEmpty: "キューは空っぽ。平和です！",
     },
+    alerts: {
+      title: "アラート",
+      none: "異常なし",
+      firing: "{{count}}件 発生中",
+      unknown: "不明",
+      quiet: "いま監視が知らせている異常はありません。",
+      unreachable: "監視から応答がなく、いまの状態がわかりません。",
+      critical: "重大",
+      warning: "注意",
+      since: "{{age}}前から",
+    },
     dependencies: {
       title: "つながり先",
       allUp: "すべて正常",

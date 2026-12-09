@@ -61,5 +61,6 @@ Nightly at 04:00, keeping the newest 7:
 0 4 * * * cd /srv/tokuly && tools/backup.sh --keep 7 >>/var/log/tokuly-backup.log 2>&1
 ```
 
-`--dir /mnt/backup` puts the backups on another disk. The Stack workflow proves the round trip on every run
+`--dir /mnt/backup` puts the backups on another disk. Each run records how it ended for the monitoring profile,
+which alerts on a failed or missing backup ([`monitoring.md`](monitoring.md#alerts)). The Stack workflow proves the round trip on every run
 (`tools/ci/backup-roundtrip.sh`: create data, back up, delete, restore, check).

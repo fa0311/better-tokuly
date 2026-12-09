@@ -1,0 +1,34 @@
+# The probes of the `monitoring` profile (prometheus.yml says what each is used on).
+modules:
+  # A health address that answers 2xx.
+  http_2xx:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+  # The edge: answers the site, or redirects to its HTTPS address when a domain is set.
+  http_reachable:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+      valid_status_codes: [200, 301, 302, 307, 308]
+  # A port that accepts connections.
+  tcp:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+  # The edge's certificate, asked for under the site's name (the `hostname` parameter) from inside
+  # the stack. Only the certificate's end is read: who signed it does not matter here.
+  certificate:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+      valid_status_codes: []
+      fail_if_not_ssl: true
+      tls_config:
+        insecure_skip_verify: true

@@ -77,6 +77,17 @@ export default {
       oldest: "The oldest case has been waiting {{age}}",
       queueEmpty: "The queue is empty. Peaceful!",
     },
+    alerts: {
+      title: "Alerts",
+      none: "Nothing wrong",
+      firing: "{{count}} firing",
+      unknown: "Unknown",
+      quiet: "Monitoring reports nothing wrong right now.",
+      unreachable: "Monitoring does not answer, so alerts are not known right now.",
+      critical: "Critical",
+      warning: "Warning",
+      since: "for {{age}}",
+    },
     dependencies: {
       title: "Backing services",
       allUp: "All healthy",

@@ -1,36 +1,108 @@
 # Monitoring
 
-The `monitoring` Compose profile runs Prometheus and a Grafana with Tokuly's dashboards.
+The `monitoring` Compose profile runs Prometheus, the alerts with an Alertmanager that sends them to the operator,
+and a Grafana with Tokuly's dashboards. A new `.env` has it on; an existing one gets these lines:
 
 ```sh
 # .env (comma-separate other profiles)
 COMPOSE_PROFILES=monitoring
 TOKULY_OTLP_METRICS_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics
 TOKULY_STORAGE_METRICS_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics
+TOKULY_ADMIN_ALERTMANAGER_URL=http://alertmanager:9093
 ```
 
-After `docker compose up -d`, open http://localhost:3002: the dashboards are there without a login.
+After `docker compose up -d`, open http://localhost:3002: the dashboards are there without a login. To run without
+monitoring, take the profile and the three addresses out.
 
 | Dashboard | Shows |
 |---|---|
-| Tokuly | requests, errors and latency per RPC, realtime connections, event lag and dead letters, jobs, federation delivery |
+| Tokuly | the alerts that fire, requests, errors and latency per RPC, realtime connections, event lag and dead letters, jobs, federation delivery |
 | Infrastructure | the essentials of PostgreSQL, Valkey, NATS, ClickHouse, storage and LiveKit |
 | Postgres / Valkey / NATS | the exporter projects' own dashboards ([sources and licences](../../infra/grafana/dashboards/Infrastructure/NOTICE.md)) |
 
 - **Collection.** PostgreSQL, Valkey and NATS have exporters beside them; Prometheus scrapes ClickHouse and LiveKit
   directly. The backend and the storage service push OTLP to Prometheus (its OTLP receiver; no collector in between).
-- **Exposure.** Grafana listens on `127.0.0.1` only and is read-only: dashboards come from the files in
-  [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish no ports.
+  The host's memory and disks come from node-exporter, the containers' memory and restarts from cAdvisor, and the
+  blackbox exporter asks each service's health address and reads the HTTPS certificate.
+- **Exposure.** Grafana and Alertmanager listen on `127.0.0.1` only. Grafana is read-only: dashboards come from the
+  files in [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish
+  no ports. cAdvisor runs privileged and node-exporter sees the host's filesystem read-only: both need it to measure
+  the machine.
 - **Elsewhere.** To send metrics to another backend (Grafana Cloud, Datadog, an OTel Collector), change the OTLP
   endpoints.
-- **Memory.** The profile adds about 1.7 GB of limits (1.1 GB with `compose.small.yaml`) outside the budget in [`hardware.md`](hardware.md#memory).
+- **Memory.** The profile adds about 2.2 GB of limits (1.6 GB with `compose.small.yaml`) outside the budget in
+  [`hardware.md`](hardware.md#memory); in use it stays under 1 GB.
 
 The `observability` profile is a different thing: a Grafana with traces, logs and metrics (Loki, Tempo, Prometheus) at
 http://localhost:3001. It needs `TOKULY_OTLP_ENDPOINT=http://observability:4317`.
 
+## Alerts
+
+The rules are in [`infra/prometheus/rules/alerts.yml`](../../infra/prometheus/rules/alerts.yml). `critical` means
+people are affected now, `warning` that they will be unless someone acts.
+
+| Alert | Fires when | Severity |
+|---|---|---|
+| `ServiceDown` | the health address of api, realtime, worker, web, edge, storage, search or mediamtx fails for 2 minutes | critical |
+| `PostgresDown`, `ValkeyDown` | the exporter cannot connect for 1 minute | critical |
+| `MetricsTargetDown` | Prometheus cannot read a service or exporter for 5 minutes | warning |
+| `ContainerRestarting` | a container started 3 times in 15 minutes | warning |
+| `ContainerOutOfMemory` | a container was killed at its `mem_limit` | warning |
+| `ContainerNearMemoryLimit` | a container is above 92% of its limit for 15 minutes | warning |
+| `ApiErrorRate` | more than 5% of the API's requests answer 5xx for 10 minutes | critical |
+| `ApiSlow` | the API's 95th percentile is above 2 seconds for 15 minutes | warning |
+| `OutboxStuck` | the oldest event not yet published is older than 5 minutes | critical |
+| `QueueBacklog` | a consumer has more than 500 messages waiting and has not caught up for 30 minutes | warning |
+| `DeadLetters` | messages were given up on (until they are sent round again or removed) | warning |
+| `JobsFailing` | a job failed for good 3 times in an hour | warning |
+| `TranscodesFailing` | more than half of the video transcodes of 30 minutes failed (at least 3) | warning |
+| `PostgresConnectionsNearLimit` | more than 80% of `max_connections` are used for 5 minutes | warning |
+| `ValkeyNearMaxMemory`, `ValkeyAtMaxMemory` | Valkey is above 85% of `maxmemory` for 10 minutes; above 97%, where writes are refused | warning; critical |
+| `DiskSpaceLow`, `DiskSpaceCritical` | a filesystem of the host has less than 15% free; less than 5% | warning; critical |
+| `DiskFullWithinAWeek` | a filesystem under half free runs out within 7 days at the last day's growth | warning |
+| `HostMemoryLow` | less than 5% of the host's memory is available for 10 minutes | warning |
+| `CertificateExpiresSoon`, `CertificateExpiresVerySoon` | the HTTPS certificate ends within 14 days (Caddy renews a month ahead); within 3 | warning; critical |
+| `BackupFailed` | the last run of `tools/backup.sh` failed | critical |
+| `BackupTooOld`, `NoBackup` | the last successful backup is older than 36 hours; none was recorded in 3 days | warning |
+| `NotificationsFailing` | Alertmanager could not deliver notifications | warning |
+
+Every disk the host has mounted is watched, so media on another disk or a NAS is covered without a setting. The
+certificate is checked when `TOKULY_PUBLIC_URL` is `https`. `tools/backup.sh` writes how it ended to
+`metrics/backup.prom` (`TOKULY_METRICS_DIR` moves the directory), which node-exporter reads.
+
+### Where they go
+
+Alertmanager sends each alert when it starts, again every 12 hours while it lasts, and when it ends, to every
+address set in `.env`:
+
+| Variable (`.env`) | Sends to |
+|---|---|
+| `TOKULY_ALERT_DISCORD_WEBHOOK_URL` | a Discord channel's webhook |
+| `TOKULY_ALERT_SLACK_WEBHOOK_URL` | a Slack incoming webhook |
+| `TOKULY_ALERT_WEBHOOK_URL` | any address that takes Alertmanager's JSON; for ntfy, `https://<server>/<topic>?template=alertmanager` |
+| `TOKULY_ALERT_EMAIL_TO` | e-mail addresses (comma-separated), through `TOKULY_SMTP_URL`; `TOKULY_ALERT_EMAIL_FROM` sets the sender |
+
+After changing them, `docker compose up -d`, then `tools/alert-test.sh` sends a sample alert. With none set, alerts
+are still listed: on the Tokuly dashboard, on Alertmanager's page (http://localhost:9093) and on the staff console's
+dashboard, which asks Alertmanager (`TOKULY_ADMIN_ALERTMANAGER_URL`).
+
+### Silencing and changing
+
+- Silence an alert for a while (planned work, a known problem) on Alertmanager's page, or
+  `docker compose exec alertmanager amtool silence add alertname=DeadLetters --duration=2d --comment="known" --alertmanager.url=http://localhost:9093`.
+- Change a threshold in `infra/prometheus/rules/alerts.yml`, or add rules in another `.yml` file beside it, and
+  `docker compose restart prometheus`. `docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/tests/alerts_test.yml`
+  runs the rules' tests.
+
+## Settings
+
 | Variable (`.env`) | Default | Meaning |
 |---|---|---|
 | `TOKULY_MONITORING_PORT` | `3002` | Grafana's port, bound to `127.0.0.1` |
+| `TOKULY_ALERTMANAGER_PORT` | `9093` | Alertmanager's port, bound to `127.0.0.1` |
+| `TOKULY_ALERT_REPEAT_INTERVAL` | `12h` | how often a lasting alert is sent again |
 | `TOKULY_METRICS_RETENTION` | `15d` | how long Prometheus keeps metrics |
+| `TOKULY_METRICS_DIR` | `./metrics` | where `tools/backup.sh` records its outcome |
 | `TOKULY_OTLP_METRICS_ENDPOINT` | none | where the backend sends metrics (OTLP/HTTP, full URL); unset, they go with the traces to `TOKULY_OTLP_ENDPOINT` |
 | `TOKULY_STORAGE_METRICS_ENDPOINT` | none | where the storage service sends metrics (OTLP/HTTP) |
+| `TOKULY_ADMIN_ALERTMANAGER_URL` | none | where the backend asks for the alerts the staff console shows |
