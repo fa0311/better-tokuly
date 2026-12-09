@@ -8,8 +8,7 @@
  * this browser.
  */
 
-export { enterAccount } from "./accounts/accounts-section";
-export { DeviceAccountsOnLogin } from "./accounts/device-accounts-on-login";
+export { enterAccount } from "./accounts/enter-account";
 export { type Appearance, useAppearance } from "./appearance/appearance-store";
 export { BirthdateGate } from "./birthdate/birthdate-prompt";
 export { usePasskeysAvailable, useSettings } from "./data";

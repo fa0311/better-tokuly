@@ -14,19 +14,8 @@ import { Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { announceAccountChange, rememberSession } from "#/stores/session";
 import { Group, SettingsPage, StateChip } from "../shell/settings-page";
-
-/**
- * Opens the app as the account that just became active. Everything cached
- * belongs to the previous one, so the page starts over from the refresh
- * cookie (which now holds the new account).
- */
-export function enterAccount(): void {
-  rememberSession();
-  announceAccountChange();
-  window.location.assign("/map");
-}
+import { enterAccount } from "./enter-account";
 
 /**
  * The accounts on this browser (a main one, a 裏垢, a creator account) and

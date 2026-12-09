@@ -7,7 +7,7 @@ import { TextField } from "#/components/ui/field";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { enterAccount } from "./accounts-section";
+import { enterAccount } from "./enter-account";
 
 /**
  * On the sign-in screen: the accounts still signed in on this browser after
