@@ -1,8 +1,24 @@
 # Releasing
 
 The lead cuts a release whenever it can be released: `main` has changes users would notice since the last tag,
-and CI, Stack and End to end are green on the commit. A release is a tag; `.github/workflows/release.yml` does
+and CI, Stack and End to end are green on the commit (for a pre-release the server's part is enough, see below). A release is a tag; `.github/workflows/release.yml` does
 the rest.
+
+## The server first
+
+A release is the server, which carries the web; the apps follow. The owner deploys the server by hand and
+waits for its images, so the time until the images are in the registry is what counts.
+
+- The tag waits for the server only: the backend's jobs of CI and the image build of Stack on the candidate.
+  A red that belongs to the apps (the Android build, Maestro, the app's strings) does not hold the tag; fix it
+  after. End to end and the dry run are started early and read when they finish.
+- Get ahead before the owner asks: stop merging features, cancel workflow runs nobody needs (runs of merged
+  branches fill the concurrency slots, and `main`'s runs queue one after another), pin the candidate, start
+  Stack. A full Stack run is about 40 minutes; the tag's image job about 10 more with the cache.
+- Give the owner one clock time for the images, tell them when they are there, and with it what changes for
+  the deploy: new settings, migrations, Compose defaults, work done at the first start.
+- `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
+  job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 
 ## Before the tag
 
