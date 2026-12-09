@@ -7,6 +7,7 @@ import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SwipeableRow } from "#/components/ui/swipeable-row";
 import { Tabs } from "#/components/ui/tabs";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -17,7 +18,6 @@ import { Picture, Sender } from "./parts";
 import { QaCard } from "./qa-card";
 import { useQuestionActions } from "./question-actions";
 import { BoxShareSheet } from "./share-sheet";
-import { SwipeRow } from "./swipe-row";
 
 const FOLDERS: Record<InboxTab, ask.QuestionFolder> = {
   inbox: ask.QuestionFolder.INBOX,
@@ -163,27 +163,29 @@ function QuestionRow({ question }: { question: ask.Question }) {
 
   return (
     <>
-      <SwipeRow
-        className="sticker"
-        toLeft={
+      <SwipeableRow
+        className="sticker rounded-card"
+        data-testid="swipe-row"
+        right={
           filtered
             ? undefined
             : {
+                key: "archive",
                 label: archived ? t("inbox.actions.unarchive") : t("inbox.actions.archive"),
                 icon: archived ? (
                   <ArchiveRestore className="size-5" />
                 ) : (
                   <Archive className="size-5" />
                 ),
-                tint: "bg-sky",
-                onCommit: actions.toggleArchive,
+                tone: "ink",
+                onPress: actions.toggleArchive,
               }
         }
-        toRight={{
+        left={{
+          key: "answer",
           label: t("inbox.actions.answer"),
           icon: <PenLine className="size-5" />,
-          tint: "bg-lime",
-          onCommit: actions.answer,
+          onPress: actions.answer,
         }}
       >
         <article className="bg-surface px-4 pt-3.5 pb-3" data-testid="question-row">
@@ -221,7 +223,7 @@ function QuestionRow({ question }: { question: ask.Question }) {
             />
           </div>
         </article>
-      </SwipeRow>
+      </SwipeableRow>
       {actions.dialogs}
     </>
   );

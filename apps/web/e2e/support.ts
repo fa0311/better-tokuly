@@ -605,6 +605,42 @@ export async function dragDown(page: Page, target: Locator, distance?: number): 
 }
 
 /**
+ * A swipe sideways across the element by `distance` pixels (negative: to the left), the way the
+ * device does it: a finger through the browser's touch input where the page has a touch screen
+ * (the phone project), a mouse drag otherwise.
+ */
+export async function swipeAcross(page: Page, target: Locator, distance: number): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("nothing to swipe");
+  const y = Math.round(box.y + box.height / 2);
+  const from = Math.round(distance < 0 ? box.x + box.width - 40 : box.x + 40);
+  const steps = 10;
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
+      });
+    await touch("touchStart", from);
+    for (let step = 1; step <= steps; step++) {
+      await touch("touchMove", Math.round(from + (distance * step) / steps));
+      await page.waitForTimeout(16);
+    }
+    await touch("touchEnd", from + distance);
+    await cdp.detach();
+    return;
+  }
+  await page.mouse.move(from, y);
+  await page.mouse.down();
+  for (let step = 1; step <= steps; step++) {
+    await page.mouse.move(Math.round(from + (distance * step) / steps), y);
+    await page.waitForTimeout(16);
+  }
+  await page.mouse.up();
+}
+
+/**
  * Opens a page of the settings from the settings list on screen: its group
  * first (`group` is the group's id), then the page in that group's list.
  */

@@ -2,7 +2,16 @@ import { crc32, deflateSync } from "node:zlib";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { keepAsIs } from "./media";
 import { holdAnswers, pushes } from "./races";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  rpc,
+  signInAs,
+  swipeAcross,
+  test,
+} from "./support";
 
 const BOX = "tokuly.ask.v1.QuestionBoxService";
 const PROMPTS = "tokuly.ask.v1.PromptService";
@@ -769,8 +778,11 @@ test("a question can be archived, brought back and deleted from its menu", async
   await expect.poll(async () => (await inboxOf(request, me)).length).toBe(0);
 });
 
-test("on a phone, swiping a question left archives it", async ({ page, request, me }, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "swipe actions are a touch gesture");
+test("swiping a question left archives it: a finger on a phone, a mouse drag on a desktop", async ({
+  page,
+  request,
+  me,
+}) => {
   const asker = await createAccount(request, "asker");
   await openBox(request, me);
   await ask(request, asker, me, "スワイプしてね");
@@ -779,20 +791,7 @@ test("on a phone, swiping a question left archives it", async ({ page, request, 
 
   const row = page.getByTestId("swipe-row").filter({ hasText: "スワイプしてね" });
   await expect(row).toBeVisible();
-  const box = (await row.boundingBox())!;
-  const y = box.y + box.height / 2;
-  const pointer = (type: string, x: number) =>
-    row.dispatchEvent(type, {
-      pointerId: 7,
-      pointerType: "touch",
-      isPrimary: true,
-      clientX: x,
-      clientY: y,
-      bubbles: true,
-    });
-  await pointer("pointerdown", box.x + box.width - 30);
-  for (const dx of [20, 60, 110, 150]) await pointer("pointermove", box.x + box.width - 30 - dx);
-  await pointer("pointerup", box.x + box.width - 180);
+  await swipeAcross(page, row, -200);
 
   await expect(page.getByText("アーカイブしたよ")).toBeVisible();
   await expect(questionRow(page, "スワイプしてね")).toHaveCount(0);
