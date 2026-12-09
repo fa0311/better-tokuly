@@ -8,7 +8,6 @@ import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { EmojiText } from "#/features/emoji";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
