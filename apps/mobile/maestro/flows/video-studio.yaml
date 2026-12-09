@@ -15,12 +15,10 @@ env:
       ACCOUNT: ${output.me}
       PASSWORD: ${PASSWORD}
 
-# The studio is native: the video library leads to it, with the channel and no videos yet.
+# The studio is native: つくる on the hub leads to it, with the channel and no videos yet.
 - runFlow:
     file: ../subflows/open-hub.yaml
-    env: { ENTRY: video }
-- tapOn: { id: "video-library" }
-- tapOn: { id: "library-studio" }
+    env: { ENTRY: create }
 - extendedWaitUntil:
     visible: { id: "studio-screen" }
     timeout: 15000

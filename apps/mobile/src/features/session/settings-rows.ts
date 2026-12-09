@@ -7,6 +7,7 @@ import type { SettingsRow } from "#/seams/settings";
 export default [
   {
     id: "accounts",
+    group: "account",
     order: 10,
     icon: Users,
     label: () => i18n.t("mobile:settings.accounts"),
@@ -14,6 +15,7 @@ export default [
   },
   {
     id: "server",
+    group: "about",
     order: 11,
     icon: Server,
     label: () => i18n.t("mobile:settings.serverLabel"),
