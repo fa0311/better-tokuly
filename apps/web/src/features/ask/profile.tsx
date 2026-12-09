@@ -10,9 +10,10 @@ export default [
     Component: ({ user, isSelf }) => <ProfileAskLink user={user} isSelf={isSelf} />,
   },
   {
-    id: "ask-answers",
-    slot: "content",
-    order: 10,
+    id: "answers",
+    slot: "tab",
+    order: 60,
+    label: "ask:profile.title",
     Component: ({ user }) => <ProfileAnswers user={user} />,
   },
 ] satisfies ProfileSection[];

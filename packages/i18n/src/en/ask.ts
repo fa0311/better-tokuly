@@ -377,6 +377,7 @@ export default {
     ask: "Ask a question",
     myBox: "Question box",
     title: "Q&A",
+    empty: "No answers published yet",
     more: "See more",
   },
   errors: {

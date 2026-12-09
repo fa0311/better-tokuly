@@ -61,13 +61,13 @@ type. Two features can be built side by side without touching the same file.
 | `hub.tsx` | `HubTile[]` | the area's way in: a tile on the hub (`/me`), in the launcher and the quick search |
 | `hub-card.tsx` | a component | a widget on the hub page instead of the tile |
 | `nav.ts` | `NavClaim` | which primary item (map, chat, notes, watch) is lit on the area's routes |
-| `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot: a number, the owner's own number, a link to its page about them, a more-menu entry, a card, a list |
+| `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot: a number, the owner's own number, a link to its page about them, a more-menu entry, a card, a tab |
 | `badges.ts` | `BadgeSource` | the area's badge, from its queries |
 | `settings-section.ts` | `SettingsSection` | a row of `/settings` |
 | `deck-column.ts` | `DeckColumnKind[]` | the area's views as columns of the deck (`/deck`, wide screens) |
 | `commands.ts` | `PaletteCommand[]` | things to do from the quick search |
 | `admin-section.ts` | `AdminSection` | an entry of the staff console |
-| `channel-tab.tsx` | `ChannelTab` | a tab on every channel page (`features/video`) |
+| `channel-tab.tsx` | `ChannelTab` | a tab on every channel page (`features/video`), a `ProfileTab` like the profile's |
 | `forget-user.ts` | `ForgetUser` | a friendship ended or a block: that person's content leaves the area's cached queries |
 | `forget-blocked-user.ts` | `ForgetBlockedUser` | the viewer blocked someone: what only a block hides leaves the cache |
 | `sign-out.ts` | `SignOutCleanup` | the account's in-memory state, forgotten when its session ends |

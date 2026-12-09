@@ -75,6 +75,8 @@ export default {
     noLists: "No lists yet",
     createFirst: "Make a list",
     publicLists: "Public lists",
+    listsTab: "Lists",
+    noPublicLists: "No public lists yet",
   },
   antennas: {
     title: "Antennas",

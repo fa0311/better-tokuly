@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { EmptyState, ListRow } from "#/components/ui/page";
+import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { listClient, resetListTimeline, storeList, useLists } from "./lists-api";
@@ -107,10 +107,10 @@ export function ProfileLists({ user }: { user: common.UserSummary }) {
   const { t } = useTranslation("notelists");
   const lists = useLists(user.id);
   const shown = (lists.data ?? []).filter((list) => list.public);
-  if (shown.length === 0) return null;
+  if (lists.isPending) return <Skeleton className="h-24" />;
+  if (shown.length === 0) return <EmptyState emoji="🗂️" title={t("profile.noPublicLists")} />;
   return (
-    <section className="mt-6" data-testid="profile-lists">
-      <h2 className="mb-2 px-1 text-sm font-black text-ink-soft">{t("profile.publicLists")}</h2>
+    <section data-testid="profile-lists" aria-label={t("profile.publicLists")}>
       <div className="flex flex-col gap-2">
         {shown.map((list) => (
           <ListCard key={list.id} list={list} />

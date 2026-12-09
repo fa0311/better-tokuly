@@ -1,8 +1,6 @@
 import { notes, toMillis } from "@tokuly/api";
-import { useState } from "react";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { ActivityRow } from "./feed/activity-card";
 import { useUserActivity } from "./feed/api";
@@ -10,9 +8,9 @@ import { dayLabel, groupByDay } from "./feed/days";
 import { ComposeButton } from "./shell";
 import { Timeline } from "./timeline";
 
-type ProfileTab = "notes" | "replies" | "media" | "likes" | "activity";
+export type ProfileNotesTab = "notes" | "replies" | "media" | "likes" | "activity";
 
-const FILTERS: Record<Exclude<ProfileTab, "activity">, notes.UserTimelineFilter> = {
+const FILTERS: Record<Exclude<ProfileNotesTab, "activity">, notes.UserTimelineFilter> = {
   notes: notes.UserTimelineFilter.NOTES,
   replies: notes.UserTimelineFilter.WITH_REPLIES,
   media: notes.UserTimelineFilter.MEDIA,
@@ -23,32 +21,20 @@ export interface ProfileNotesProps {
   userId: string;
   /** The profile is the viewer's own: empty states invite them to post, and the write button is offered. */
   isSelf: boolean;
+  /** Which of the person's notes: theirs, with replies, with media, liked, or their activity log. */
+  tab: ProfileNotesTab;
 }
 
 /**
- * The notes part of a profile: the pinned note and the person's notes, with
- * tabs for replies, media, likes and their activity log, as far as the
- * viewer may see them.
+ * One notes tab of a profile: the pinned note and the person's notes,
+ * replies, media, likes or their activity log, as far as the viewer may see
+ * them.
  */
-export function ProfileNotes({ userId, isSelf }: ProfileNotesProps) {
+export function ProfileNotes({ userId, isSelf, tab }: ProfileNotesProps) {
   const { t } = useTranslation("notes");
-  const [tab, setTab] = useState<ProfileTab>("notes");
   const who = isSelf ? "self" : "other";
-
   return (
-    <section className="mt-6" aria-label={t("profile.title")}>
-      <Tabs<ProfileTab>
-        className="mb-3"
-        value={tab}
-        onChange={setTab}
-        items={[
-          { value: "notes", label: t("profile.tabs.notes") },
-          { value: "replies", label: t("profile.tabs.replies") },
-          { value: "media", label: t("profile.tabs.media") },
-          { value: "likes", label: t("profile.tabs.likes") },
-          { value: "activity", label: t("profile.tabs.activity") },
-        ]}
-      />
+    <section aria-label={t("profile.title")}>
       {tab === "activity" ? (
         <ProfileActivity userId={userId} />
       ) : (

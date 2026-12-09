@@ -531,7 +531,7 @@ test("a public answer appears on the Q&A page, on the profile, and on the public
   await expect(qaCard(page, "得意な教科は?")).toContainText("体育だけは自信ある!");
   await open(page, `/ask/u/${me.handle}`);
   await expect(qaCard(page, "得意な教科は?")).toContainText("体育だけは自信ある!");
-  await open(page, `/u/${me.handle}`);
+  await open(page, `/u/${me.handle}?tab=answers`);
   await expect(page.getByTestId("profile-answers")).toContainText("体育だけは自信ある!");
 
   // Someone without an account sees the box and the answer, and is led to sign up to ask.
@@ -1142,7 +1142,7 @@ test("what a visitor wrote stays in their tab: the next person to sign in on the
     const other = await second.newPage();
     await signInAs(other, me);
     await other.goto("/me");
-    await expect(other.getByRole("heading", { name: "じぶん" })).toBeVisible({ timeout: 45_000 });
+    await expect(other.getByTestId("me-hub")).toBeVisible({ timeout: 45_000 });
     await expect(other).toHaveURL(/\/me$/);
     await other.goto(`/ask/u/${owner.handle}`);
     await expect(other.getByPlaceholder("質問を書いてね")).toHaveValue("");

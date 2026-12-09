@@ -1,9 +1,10 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
+import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -322,5 +323,43 @@ export function ProfileActionLink({
       {icon}
       <span className="truncate">{children}</span>
     </Link>
+  );
+}
+
+/**
+ * A tab of a profile, for the one tab mechanism of every profile: a person's
+ * tabs come from the features (`#/seams/profile`, slot `tab`), a channel's
+ * from `channel-tab.tsx` files. `P` is what the tab's page is handed.
+ */
+export interface ProfileTab<P> {
+  /** In the address (`?tab=<id>`, `/c/<handle>/<id>`): letters, digits and dashes. */
+  id: string;
+  /** Position on the rail, ascending. Leave gaps (10, 20, …). */
+  order: number;
+  /** The key of the tab's name, with its namespace: `"shorts:channelTab"`. */
+  label: string;
+  /** Only the owner of the page sees the tab. */
+  ownerOnly?: boolean;
+  Component: ComponentType<P>;
+}
+
+/** The rail of a profile's tabs (the shared `Tabs`), naming each by its key. */
+export function ProfileTabs({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: Pick<ProfileTab<never>, "id" | "label">[];
+  value: string;
+  onChange(id: string): void;
+}) {
+  const namespaces = [...new Set(tabs.map((tab) => tab.label.split(":")[0] ?? "common"))];
+  const { t } = useTranslation(namespaces);
+  return (
+    <Tabs
+      value={value}
+      onChange={onChange}
+      items={tabs.map((tab) => ({ value: tab.id, label: t(tab.label) }))}
+    />
   );
 }

@@ -12,15 +12,17 @@ test("the プロフ帳 is filled in and each part reaches its own audience", asy
   browser,
   request,
 }) => {
+  // The プロフ帳 is a part of the one profile editor; its old address leads there.
   await page.goto("/settings/profile-book");
-  await expect(page.getByRole("heading", { level: 1, name: "プロフ帳" })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/profile#profile-book$/);
+  await expect(page.getByRole("heading", { level: 2, name: "プロフ帳" })).toBeVisible();
 
   // About me: MBTI for friends only.
   await page.getByLabel("MBTI", { exact: true }).fill("enfp");
   const audiences = page.getByRole("combobox", { name: "見せる相手" });
   await audiences.first().click();
   await page.getByRole("option", { name: "ともだち", exact: true }).click();
-  await page.getByRole("button", { name: "保存する" }).first().click();
+  await page.locator("#profile-book").getByRole("button", { name: "保存する" }).first().click();
   await expect(
     page.locator("[data-sonner-toast]").filter({ hasText: "プロフ帳を保存しました" }).first(),
   ).toBeVisible();
@@ -30,7 +32,7 @@ test("the プロフ帳 is filled in and each part reaches its own audience", asy
   await page.getByRole("option", { name: /無人島に1つ持っていくなら/ }).click();
   await page.getByRole("button", { name: "カードを追加" }).click();
   await page.getByTestId("card-editor").getByLabel("答え").fill("スマホの充電器");
-  await page.getByRole("button", { name: "保存する" }).nth(1).click();
+  await page.locator("#profile-book").getByRole("button", { name: "保存する" }).nth(1).click();
   await expect(page.getByTestId("card-editor")).toHaveCount(1);
 
   // A favourite thing, through the tag form.
@@ -76,7 +78,7 @@ test("the プロフ帳 says what is wrong before saving: an MBTI that is none, a
   await page.getByRole("combobox", { name: "質問をえらぶ" }).click();
   await page.getByRole("option", { name: /無人島に1つ持っていくなら/ }).click();
   await page.getByRole("button", { name: "カードを追加" }).click();
-  await page.getByRole("button", { name: "保存する" }).nth(1).click();
+  await page.locator("#profile-book").getByRole("button", { name: "保存する" }).nth(1).click();
   await expect(
     page.getByText("質問（60文字まで）と答え（200文字まで）を入れてね。同じ質問は1回だけ"),
   ).toBeVisible();

@@ -163,6 +163,7 @@ export default {
   },
   profile: {
     title: "Shorts",
+    empty: "No shorts yet",
     all: "See all",
   },
   visibility: {

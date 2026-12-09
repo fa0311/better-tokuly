@@ -20,7 +20,11 @@ export function MeScreen() {
     <ProfileScreen
       handle={me.user.handle}
       hub={
-        <div data-testid="me-hub">
+        <section data-testid="me-hub" aria-labelledby="me-hub-title">
+          {/* The page is named for screen readers; the profile above already shows who it is. */}
+          <h2 id="me-hub-title" className="sr-only">
+            {t("nav.me")}
+          </h2>
           {/* Search from the hub: on phones this is the way in to the quick search. */}
           <button
             type="button"
@@ -33,7 +37,7 @@ export function MeScreen() {
           <div className="mt-6">
             <HubSections variant="page" cards={HUB_CARDS} />
           </div>
-        </div>
+        </section>
       }
     />
   );

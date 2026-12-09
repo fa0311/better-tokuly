@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { common, identity, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { MessageCircle, Music, Pencil } from "lucide-react";
@@ -15,6 +14,7 @@ import {
   ProfileMoreButton,
   ProfileOwnerOnly,
   ProfileSkeleton,
+  ProfileTabs,
 } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
@@ -24,7 +24,12 @@ import { StoryRing } from "#/features/stories";
 import { profileClient } from "#/lib/api";
 import { formatDistance } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
-import { type ProfileSectionProps, ProfileSlotView, useProfileMenu } from "#/seams/profile";
+import {
+  type ProfileSectionProps,
+  ProfileSlotView,
+  profileTabs,
+  useProfileMenu,
+} from "#/seams/profile";
 
 /**
  * A person's profile: who they are, how the viewer is tied to them, what one
@@ -32,23 +37,39 @@ import { type ProfileSectionProps, ProfileSlotView, useProfileMenu } from "#/sea
  * shared `ProfileLayout`. `hub` takes the place of their lists on the own
  * profile at `/me`, which leads to the full page.
  */
-export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode }) {
+export function ProfileScreen({
+  handle,
+  hub,
+  tab,
+  onTab,
+}: {
+  handle: string;
+  hub?: ReactNode;
+  /** The open tab's id (`?tab=`); the first tab when none. */
+  tab?: string;
+  /** Opens another tab (`undefined`: the first). */
+  onTab?(tab: string | undefined): void;
+}) {
   const { t } = useTranslation("profile");
   const { data, isPending, isError } = useQuery(profileQuery(profileClient, handle));
   const profile = data?.profile;
   if (isPending) return <ProfileSkeleton />;
   if (isError || !profile?.user) return <ProfileMissing emoji="🧭" title={t("notFound")} />;
-  return <PersonProfile profile={profile} user={profile.user} hub={hub} />;
+  return <PersonProfile profile={profile} user={profile.user} hub={hub} tab={tab} onTab={onTab} />;
 }
 
 function PersonProfile({
   profile,
   user,
   hub,
+  tab,
+  onTab,
 }: {
   profile: identity.Profile;
   user: common.UserSummary;
   hub?: ReactNode;
+  tab?: string;
+  onTab?(tab: string | undefined): void;
 }) {
   const { t, i18n } = useTranslation("profile");
   const { isSelf, isFriend } = relationshipOf(profile);
@@ -73,6 +94,10 @@ function PersonProfile({
   const more = isSelf
     ? share.actions
     : [...features.actions, ...share.actions, ...friend.remove, ...friend.block, ...report.actions];
+
+  // Nothing of a blocked person is shown, and the server would not hand it out.
+  const tabs = hub || blocked ? [] : profileTabs(section);
+  const open = tabs.find((each) => each.id === tab) ?? tabs[0];
 
   const stats = profile.stats;
   const friendsSince = toDate(profile.friendsSince);
@@ -116,14 +141,13 @@ function PersonProfile({
       face={
         hub ? (
           // On じぶん the face and the name lead to the full profile.
-          <Link
-            to="/u/$handle"
-            params={{ handle: user.handle }}
+          <UserLink
+            user={user}
             aria-label={t("actions.view")}
             className="inline-block rounded-[2rem]"
           >
             {avatar}
-          </Link>
+          </UserLink>
         ) : (
           <StoryRing user={user}>{avatar}</StoryRing>
         )
@@ -205,6 +229,15 @@ function PersonProfile({
           </ProfileOwnerOnly>
         )
       }
+      tabs={
+        open && (
+          <ProfileTabs
+            tabs={tabs}
+            value={open.id}
+            onChange={(next) => onTab?.(next === tabs[0]?.id ? undefined : next)}
+          />
+        )
+      }
       cards={
         <>
           {/* Cards of features: ひま right now, countdowns, highlights, the プロフ帳. */}
@@ -223,9 +256,7 @@ function PersonProfile({
         </>
       }
     >
-      {hub ??
-        // Nothing of a blocked person is shown, and the server would not hand it out.
-        (!blocked && <ProfileSlotView slot="content" {...section} />)}
+      {hub ?? (open && <open.Component {...section} />)}
     </ProfileLayout>
   );
 }
