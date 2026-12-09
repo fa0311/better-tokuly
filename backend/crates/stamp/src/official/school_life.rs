@@ -236,24 +236,24 @@ fn bag_scene() -> (Scene, Color) {
 pub fn school_life_pack() -> PackDesign {
     let designs = [
         ("open-notebook", "勉強中", "📖", &["study", "homework", "school"][..], desk_scene as fn() -> (Scene, Color)),
-        ("club-practice", "部活いく!", "🏀", &["club", "practice", "sports"][..], club_scene),
+        ("club-practice", "部活いく！", "🏀", &["club", "practice", "sports"][..], club_scene),
         ("homework-done", "宿題やる", "✏️", &["homework", "pencil", "assignment"][..], homework_scene),
         ("test-focus", "テスト集中", "📝", &["test", "exam", "focus"][..], test_scene),
-        ("after-school", "放課後!", "🌇", &["afterschool", "sunset", "friends"][..], after_school_scene),
+        ("after-school", "放課後！", "🌇", &["afterschool", "sunset", "friends"][..], after_school_scene),
         ("lunch-break", "お昼休み", "🍙", &["lunch", "break", "food"][..], lunch_scene),
         ("music-club", "合奏しよう", "🎵", &["music", "band", "club"][..], music_scene),
         ("school-bag", "いってきます", "🎒", &["schoolbag", "morning", "school"][..], bag_scene),
     ];
     PackDesign {
-        key: "luna-school-life-v1",
+        key: "school-life",
         name: "放課後スクールデイズ",
-        description: "授業も宿題も部活も、学校で使いやすい毎日のスタンプだよ!放課後まで一緒に楽しもう。",
+        description: "授業も宿題も部活も、学校で使いやすい毎日のスタンプだよ！放課後まで一緒に楽しもう。",
         tags: &["公式", "学校", "勉強", "部活", "放課後"],
         stamps: designs
             .into_iter()
             .map(|(key, name, emoji, keywords, draw)| {
                 let (scene, color) = draw();
-                StampDesign { key, name, emoji, keywords, scene, raster: None, color }
+                StampDesign { key, name, emoji, keywords, art: scene.into(), color }
             })
             .collect(),
     }
@@ -277,10 +277,10 @@ mod tests {
         for stamp in pack.stamps {
             let validated = crate::validate::stamp_text(stamp.name, stamp.emoji, stamp.keywords).unwrap();
             assert_eq!(validated.keywords.len(), stamp.keywords.len());
-            let pixels = stamp.scene.render(48);
+            let pixels = stamp.render(48);
             assert_eq!(pixels[3], 0, "{} has a transparent top-left corner", stamp.key);
             let mut bounds = (48usize, 48usize, 0usize, 0usize);
-            for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+            for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
                 if pixel[3] > 0 {
                     let (x, y) = (index % 48, index / 48);
                     bounds.0 = bounds.0.min(x);

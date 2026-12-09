@@ -213,15 +213,15 @@ pub fn summer_night_pack() -> PackDesign {
     let designs = [
         (
             "fireworks",
-            "花火きれい!",
+            "花火きれい！",
             "🎆",
             &["fireworks", "summer", "night", "festival"][..],
             fireworks as fn() -> Scene,
             PINK,
         ),
-        ("lantern", "夏祭りだ!", "🏮", &["festival", "lantern", "summer", "night"][..], festival_lantern, RED),
+        ("lantern", "夏祭りだ！", "🏮", &["festival", "lantern", "summer", "night"][..], festival_lantern, RED),
         ("hot-night", "あつい〜", "🥵", &["hot", "heat", "summer", "weather"][..], summer_heat, GOLD),
-        ("mosquito", "蚊がいる!", "🦟", &["mosquito", "bug", "summer", "night"][..], mosquito, BLUE),
+        ("mosquito", "蚊がいる！", "🦟", &["mosquito", "bug", "summer", "night"][..], mosquito, BLUE),
         ("wind-chime", "涼しい音♪", "🎐", &["windchime", "breeze", "summer", "cool"][..], wind_chime, AQUA),
         ("starry-sky", "星がきれい", "🌟", &["star", "sky", "night", "summer"][..], crescent_stars, GOLD),
         (
@@ -235,9 +235,9 @@ pub fn summer_night_pack() -> PackDesign {
         ("festival-fan", "ひと休み", "🪭", &["fan", "festival", "summer", "rest"][..], festival_fan, PINK),
     ];
     PackDesign {
-        key: "luna-summer-night-v1",
+        key: "summer-night",
         name: "夏の夜のひととき",
-        description: "花火や風鈴、夏祭り。暑い夜も楽しく過ごせる夏のスタンプだよ!",
+        description: "花火や風鈴、夏祭り。暑い夜も楽しく過ごせる夏のスタンプだよ！",
         tags: &["公式", "夏", "夜", "花火", "夏祭り", "季節"],
         stamps: designs
             .into_iter()
@@ -246,8 +246,7 @@ pub fn summer_night_pack() -> PackDesign {
                 name,
                 emoji,
                 keywords,
-                scene: draw(),
-                raster: None,
+                art: draw().into(),
                 color,
             })
             .collect(),

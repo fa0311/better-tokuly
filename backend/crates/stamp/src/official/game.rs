@@ -223,82 +223,74 @@ fn good_game() -> Scene {
 pub fn game_pack() -> PackDesign {
     let stamps = vec![
         StampDesign {
-            key: "luna-game-party",
-            name: "一緒に遊ぼ!",
+            key: "game-party",
+            name: "一緒に遊ぼ！",
             emoji: "🎮",
             keywords: &["gaming", "party", "play", "online"],
-            scene: controller(),
-            raster: None,
+            art: controller().into(),
             color: BLUE,
         },
         StampDesign {
-            key: "luna-game-match",
-            name: "マッチした!",
+            key: "game-match",
+            name: "マッチした！",
             emoji: "🎯",
             keywords: &["match", "queue", "team", "ready"],
-            scene: match_found(),
-            raster: None,
+            art: match_found().into(),
             color: PURPLE,
         },
         StampDesign {
-            key: "luna-game-win",
-            name: "勝ったー!",
+            key: "game-win",
+            name: "勝ったー！",
             emoji: "🏆",
             keywords: &["win", "victory", "champion", "rank"],
-            scene: victory(),
-            raster: None,
+            art: victory().into(),
             color: YELLOW,
         },
         StampDesign {
-            key: "luna-game-retry",
-            name: "次いこ!",
+            key: "game-retry",
+            name: "次いこ！",
             emoji: "🔁",
             keywords: &["retry", "again", "defeat", "next"],
-            scene: try_again(),
-            raster: None,
+            art: try_again().into(),
             color: PURPLE,
         },
         StampDesign {
-            key: "luna-game-lag",
+            key: "game-lag",
             name: "回線よわよわ",
             emoji: "📶",
             keywords: &["connection", "network", "lag", "offline"],
-            scene: connection_lost(),
-            raster: None,
+            art: connection_lost().into(),
             color: BLUE,
         },
         StampDesign {
-            key: "luna-game-loading",
+            key: "game-loading",
             name: "まだかな…",
             emoji: "⏳",
             keywords: &["loading", "wait", "waiting", "spinner"],
-            scene: loading(),
-            raster: None,
+            art: loading().into(),
             color: DEEP_BLUE,
         },
         StampDesign {
-            key: "luna-game-login",
-            name: "ログイン完了!",
+            key: "game-login",
+            name: "ログイン完了！",
             emoji: "✅",
             keywords: &["login", "logged", "online", "success"],
-            scene: logged_in(),
-            raster: None,
+            art: logged_in().into(),
             color: GREEN,
         },
         StampDesign {
-            key: "luna-game-gg",
-            name: "ナイスゲーム!",
+            key: "game-gg",
+            name: "ナイスゲーム！",
             emoji: "🤝",
             keywords: &["gg", "goodgame", "match", "friends"],
-            scene: good_game(),
-            raster: None,
+            art: good_game().into(),
             color: PINK,
         },
     ];
     PackDesign {
-        key: "luna-game-online-v1",
+        key: "game-online",
         name: "オンラインゲーム日和",
-        description: "マッチングから勝利も回線トラブルも!オンラインゲームの会話に使えるスタンプ。",
+        description: "マッチングから勝利も回線トラブルも！オンラインゲームの会話に使えるスタンプ。",
         tags: &["ゲーム", "オンライン", "マッチング", "公式"],
         stamps,
     }
@@ -313,7 +305,7 @@ mod tests {
     #[test]
     fn pack_metadata_and_stamp_text_fit_the_contract() {
         let pack = game_pack();
-        assert_eq!(pack.key, "luna-game-online-v1");
+        assert_eq!(pack.key, "game-online");
         assert!(crate::validate::pack_name(pack.name).is_ok());
         assert!(crate::validate::description(pack.description).is_ok());
         assert!(crate::validate::tags(pack.tags).is_ok());
@@ -332,12 +324,12 @@ mod tests {
         let pack = game_pack();
         let mut renders = HashSet::new();
         for stamp in &pack.stamps {
-            let pixels = stamp.scene.render(48);
+            let pixels = stamp.render(48);
             assert_eq!(pixels[3], 0, "{} has a transparent top-left corner", stamp.key);
             assert_eq!(pixels[47 * 48 * 4 + 47 * 4 + 3], 0, "{} has a transparent bottom-right corner", stamp.key);
 
             let mut bounds = (48usize, 48usize, 0usize, 0usize);
-            for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+            for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
                 if pixel[3] != 0 {
                     let (x, y) = (index % 48, index / 48);
                     bounds.0 = bounds.0.min(x);

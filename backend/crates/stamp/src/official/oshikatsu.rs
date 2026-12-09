@@ -181,25 +181,25 @@ fn stamp(
     index: usize,
 ) -> StampDesign {
     let (scene, color) = scene_for(index);
-    StampDesign { key, name, emoji, keywords, scene, raster: None, color }
+    StampDesign { key, name, emoji, keywords, art: scene.into(), color }
 }
 
 /// The original, vector-drawn 推し活 pack.
 pub fn oshikatsu_pack() -> PackDesign {
     PackDesign {
-        key: "luna-oshikatsu-v1",
-        name: "推し活エール!",
-        description: "ペンライトやライブのきらめきで、推しへの応援と予定共有を楽しもう!",
+        key: "oshikatsu",
+        name: "推し活エール！",
+        description: "ペンライトやライブのきらめきで、推しへの応援と予定共有を楽しもう！",
         tags: &["公式", "推し活", "応援", "ライブ", "予定", "ファン"],
         stamps: vec![
-            stamp("cheer-light", "全力応援!", "🎉", &["cheer", "support", "fan", "lightstick"], 0),
-            stamp("love-fan", "だいすき!", "💖", &["love", "oshi", "heart", "fan"], 1),
-            stamp("live-ticket", "ライブ楽しみ!", "🎫", &["live", "concert", "ticket", "music"], 2),
-            stamp("cheer-flag", "ずっと応援!", "📣", &["cheer", "support", "flag", "応援"], 3),
-            stamp("event-calendar", "予定あわせよ!", "🗓️", &["schedule", "calendar", "event", "plan"], 4),
-            stamp("fan-merch", "グッズ買えた!", "🎁", &["goods", "merch", "shopping", "gift"], 5),
-            stamp("fan-message", "気持ち届け!", "💌", &["message", "letter", "love", "support"], 6),
-            stamp("star-moment", "最高の瞬間!", "🌟", &["star", "sparkle", "amazing", "celebrate"], 7),
+            stamp("cheer-light", "全力応援！", "🎉", &["cheer", "support", "fan", "lightstick"], 0),
+            stamp("love-fan", "だいすき！", "💖", &["love", "oshi", "heart", "fan"], 1),
+            stamp("live-ticket", "ライブ楽しみ！", "🎫", &["live", "concert", "ticket", "music"], 2),
+            stamp("cheer-flag", "ずっと応援！", "📣", &["cheer", "support", "flag", "応援"], 3),
+            stamp("event-calendar", "予定あわせよ！", "🗓️", &["schedule", "calendar", "event", "plan"], 4),
+            stamp("fan-merch", "グッズ買えた！", "🎁", &["goods", "merch", "shopping", "gift"], 5),
+            stamp("fan-message", "気持ち届け！", "💌", &["message", "letter", "love", "support"], 6),
+            stamp("star-moment", "最高の瞬間！", "🌟", &["star", "sparkle", "amazing", "celebrate"], 7),
         ],
     }
 }

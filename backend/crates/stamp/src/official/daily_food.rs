@@ -204,20 +204,20 @@ pub fn daily_food_pack() -> PackDesign {
         ("donut", "おつかれさま", "🍩", &["おつかれさま", "ドーナツ", "おやつ", "thanks"]),
         ("noodles", "おなかすいた", "🍜", &["おなかすいた", "ラーメン", "麺", "hungry"]),
         ("tea", "おちゃしよう", "🫖", &["お茶", "おちゃ", "休憩", "tea"]),
-        ("pudding", "やったー!", "🍮", &["やったー", "プリン", "うれしい", "yay"]),
+        ("pudding", "やったー！", "🍮", &["やったー", "プリン", "うれしい", "yay"]),
     ];
     let stamps = entries
         .into_iter()
         .enumerate()
         .map(|(index, (key, name, emoji, keywords))| {
             let (scene, color) = draw(index as u8);
-            StampDesign { key, name, emoji, keywords, scene, raster: None, color }
+            StampDesign { key, name, emoji, keywords, art: scene.into(), color }
         })
         .collect();
     PackDesign {
-        key: "daily-food-friends-v1",
+        key: "daily-food-friends",
         name: "たべものフレンズ",
-        description: "おにぎりやおやつたちと、毎日のひとことを届けよう!",
+        description: "おにぎりやおやつたちと、毎日のひとことを届けよう！",
         tags: &["公式", "たべもの", "日常", "かわいい"],
         stamps,
     }
@@ -242,7 +242,7 @@ mod tests {
             assert!(keys.insert(stamp.key));
             let text = crate::validate::stamp_text(stamp.name, stamp.emoji, stamp.keywords).unwrap();
             assert_eq!(text.keywords.len(), stamp.keywords.len());
-            let pixels = stamp.scene.render(48);
+            let pixels = stamp.render(48);
             assert_eq!(pixels[3], 0);
             assert!(pictures.insert(pixels));
         }

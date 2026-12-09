@@ -16,17 +16,17 @@ pub(super) fn desk_companions_pack() -> PackDesign {
     PackDesign {
         key: "desk-companions",
         name: "机の上のひとこと",
-        description: "勉強を始めるときも、ひと休みするときも。机の上の仲間が、友達やチームへのひとことを届けるよ!",
+        description: "勉強を始めるときも、ひと休みするときも。机の上の仲間が、ともだちやチームへのひとことを届けるよ！",
         tags: &["公式", "勉強", "仕事", "文房具", "日常"],
         stamps: vec![
             stamp("study", "勉強するね", "📖", &["勉強", "自習", "集中", "study"], MINT, book),
-            stamp("got-it", "了解!", "👍", &["了解", "確認", "オッケー", "ok"], MINT, clipboard),
+            stamp("got-it", "了解！", "👍", &["了解", "確認", "オッケー", "ok"], MINT, clipboard),
             stamp("reply-later", "あとで返すね", "⏳", &["あとで", "返信", "待って", "later"], LAVENDER, hourglass),
             stamp("break", "ひと休みしよ", "☕", &["休憩", "ひと息", "お茶", "break"], PEACH, mug),
             stamp("good-work", "おつかれさま", "🏅", &["おつかれ", "お疲れ様", "ねぎらい", "goodjob"], GOLD, medal),
-            stamp("done", "できた!", "🎉", &["できた", "完了", "提出", "done"], LAVENDER, laptop),
-            stamp("question", "教えて!", "❓", &["質問", "教えて", "わからない", "question"], PEACH, eraser),
-            stamp("cheer", "応援してる!", "🚩", &["応援", "がんばれ", "ファイト", "cheer"], PEACH, pennant),
+            stamp("done", "できた！", "🎉", &["できた", "完了", "提出", "done"], LAVENDER, laptop),
+            stamp("question", "教えて！", "❓", &["質問", "教えて", "わからない", "question"], PEACH, eraser),
+            stamp("cheer", "応援してる！", "🚩", &["応援", "がんばれ", "ファイト", "cheer"], PEACH, pennant),
         ],
     }
 }
@@ -41,7 +41,7 @@ fn stamp(
 ) -> StampDesign {
     let mut scene = Scene::new();
     draw(&mut scene);
-    StampDesign { key, name, emoji, keywords, scene, raster: None, color }
+    StampDesign { key, name, emoji, keywords, art: scene.into(), color }
 }
 
 fn circle(x: f32, y: f32, radius: f32) -> Shape {
@@ -256,12 +256,16 @@ mod tests {
         let size = 48;
         let mut renders = HashSet::new();
         for stamp in desk_companions_pack().stamps {
-            let pixels = stamp.scene.render(size as u32);
+            let pixels = stamp.render(size as u32);
             let alpha = |x, y| pixels[(y * size + x) * 4 + 3];
             for i in 0..size {
                 assert_eq!([alpha(i, 0), alpha(i, size - 1), alpha(0, i), alpha(size - 1, i)], [0; 4], "{}", stamp.key);
             }
-            assert!(pixels.chunks_exact(4).filter(|pixel| pixel[3] == 255).count() > size * size / 8, "{}", stamp.key);
+            assert!(
+                pixels.as_chunks::<4>().0.iter().filter(|pixel| pixel[3] == 255).count() > size * size / 8,
+                "{}",
+                stamp.key
+            );
             assert!(renders.insert(pixels), "{} duplicates another stamp", stamp.key);
         }
     }

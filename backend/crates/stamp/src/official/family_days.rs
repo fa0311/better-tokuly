@@ -192,24 +192,24 @@ fn stamp(
     draw: fn() -> (Scene, Color),
 ) -> StampDesign {
     let (scene, color) = draw();
-    StampDesign { key, name, emoji, keywords, scene, raster: None, color }
+    StampDesign { key, name, emoji, keywords, art: scene.into(), color }
 }
 
 /// Builds the eight-stamp family, friends and outings pack.
 pub fn family_days_pack() -> PackDesign {
     PackDesign {
-        key: "luna-family-days-v1",
+        key: "family-days",
         name: "おでかけ日和",
-        description: "家族や友達との連絡に。おはようから待ち合わせ、食事や予定合わせまで、毎日使えるやさしいスタンプです。",
-        tags: &["公式", "家族", "友達", "旅行", "日常", "予定"],
+        description: "家族やともだちとの連絡に。おはようから待ち合わせ、食事や予定合わせまで、毎日使えるやさしいスタンプです。",
+        tags: &["公式", "家族", "ともだち", "旅行", "日常", "予定"],
         stamps: vec![
-            stamp("good-morning", "おはよう!", "☀️", &["goodmorning", "morning", "sunrise"], morning),
+            stamp("good-morning", "おはよう！", "☀️", &["goodmorning", "morning", "sunrise"], morning),
             stamp("at-home", "おうちだよ", "🏠", &["home", "family", "welcome"], home),
             stamp("ready-to-go", "準備できたよ", "🎒", &["ready", "travel", "outing"], packed),
             stamp("meet-here", "ここで会おう", "📍", &["meet", "meeting", "location"], meeting),
             stamp("lets-eat", "ごはんにしよう", "🍱", &["meal", "food", "lunch"], meal),
-            stamp("date-check", "この日どう?", "📅", &["schedule", "date", "calendar"], calendar),
-            stamp("thank-you", "ありがとう!", "🎁", &["thanks", "thankyou", "gift"], thanks),
+            stamp("date-check", "この日どう？", "📅", &["schedule", "date", "calendar"], calendar),
+            stamp("thank-you", "ありがとう！", "🎁", &["thanks", "thankyou", "gift"], thanks),
             stamp("good-night", "おやすみ", "🌙", &["goodnight", "night", "moon"], night),
         ],
     }

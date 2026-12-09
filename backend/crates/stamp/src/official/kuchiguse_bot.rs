@@ -1,6 +1,6 @@
 //! An original TV robot with Japanese internet catchphrases.
-use super::art::{PackDesign, StampDesign};
-use super::canvas::{Color, Scene};
+use super::art::{Art, PackDesign, StampDesign};
+use super::canvas::Color;
 
 const MINT: Color = Color::rgb(0x60d6b4);
 
@@ -11,7 +11,7 @@ fn stamp(
     keywords: &'static [&'static str],
     raster: &'static [u8],
 ) -> StampDesign {
-    StampDesign { key, name, emoji, keywords, scene: Scene::new(), raster: Some(raster), color: MINT }
+    StampDesign { key, name, emoji, keywords, art: Art::Raster(raster), color: MINT }
 }
 
 /// Eight captioned reactions from the same original mascot.
@@ -19,8 +19,8 @@ pub(super) fn kuchiguse_bot_pack() -> PackDesign {
     PackDesign {
         key: "kuchiguse-bot-reactions",
         name: "口ぐせボットのひとこと",
-        description: "レトロな口ぐせボットが、ほめたり、察したり、全力でつっこんだり。ネットでおなじみのひとことで返そう!",
-        tags: &["公式", "ロボット", "リアクション", "ネットミーム", "文字入り"],
+        description: "レトロな口ぐせボットが、ほめたり、察したり、全力でつっこんだり。ネットでおなじみのひとことで返そう！",
+        tags: &["公式", "画像生成", "ロボット", "リアクション", "ネットミーム", "文字入り"],
         stamps: vec![
             stamp(
                 "nice-work",
@@ -52,7 +52,7 @@ pub(super) fn kuchiguse_bot_pack() -> PackDesign {
             ),
             stamp(
                 "what",
-                "ファッ!?",
+                "ファッ！？",
                 "😲",
                 &["ファッ", "驚き", "びっくり"],
                 include_bytes!("assets/kuchiguse-bot/what.png"),
@@ -103,7 +103,8 @@ mod tests {
                 crate::validate::stamp_text(stamp.name, stamp.emoji, stamp.keywords).unwrap().keywords,
                 stamp.keywords
             );
-            let source = image::load_from_memory(stamp.raster.unwrap()).unwrap().into_rgba8();
+            let Art::Raster(bytes) = stamp.art else { panic!("{} is a picture", stamp.key) };
+            let source = image::load_from_memory(bytes).unwrap().into_rgba8();
             assert_eq!(source.dimensions(), (512, 512), "{}", stamp.key);
             for size in [48, 160, 512] {
                 let pixels = stamp.render(size as u32);
@@ -116,7 +117,7 @@ mod tests {
                         stamp.key
                     );
                 }
-                assert!(pixels.chunks_exact(4).any(|pixel| pixel[3] == 255), "{}", stamp.key);
+                assert!(pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] == 255), "{}", stamp.key);
                 if size == 48 {
                     assert!(renders.insert(pixels), "duplicate rendering for {}", stamp.key);
                 }

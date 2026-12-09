@@ -1,6 +1,6 @@
 //! An image-generated mascot pack kept alongside the deterministic vector art.
-use super::art::{PackDesign, StampDesign};
-use super::canvas::{Color, Scene};
+use super::art::{Art, PackDesign, StampDesign};
+use super::canvas::Color;
 
 const BLUE: Color = Color::rgb(0x71b9e8);
 
@@ -11,27 +11,27 @@ fn stamp(
     keywords: &'static [&'static str],
     raster: &'static [u8],
 ) -> StampDesign {
-    StampDesign { key, name, emoji, keywords, scene: Scene::new(), raster: Some(raster), color: BLUE }
+    StampDesign { key, name, emoji, keywords, art: Art::Raster(raster), color: BLUE }
 }
 
 /// Eight original raster illustrations generated for the mofu mascot.
 pub fn mofu_pack() -> PackDesign {
     PackDesign {
-        key: "mofu-reactions-v1",
+        key: "mofu-reactions",
         name: "もふねこのリアクション",
-        description: "空色のもふねこが、毎日の返事をふわっと届けるよ!",
+        description: "空色のもふねこが、毎日の返事をふわっと届けるよ！",
         tags: &["公式", "画像生成", "ねこ", "リアクション"],
         stamps: vec![
             stamp(
                 "wave",
-                "やっほー!",
+                "やっほー！",
                 "👋",
                 &["やあ", "こんにちは", "hello", "wave"],
                 include_bytes!("assets/mofu/wave.png"),
             ),
             stamp(
                 "thumbs-up",
-                "いいね!",
+                "いいね！",
                 "👍",
                 &["いいね", "了解", "ok", "like"],
                 include_bytes!("assets/mofu/thumbs-up.png"),
@@ -39,7 +39,7 @@ pub fn mofu_pack() -> PackDesign {
             stamp("bow", "ありがとう", "🙏", &["ありがとう", "感謝", "thanks"], include_bytes!("assets/mofu/bow.png")),
             stamp(
                 "surprised",
-                "えっ!?",
+                "えっ！？",
                 "😲",
                 &["びっくり", "えっ", "surprise", "wow"],
                 include_bytes!("assets/mofu/surprised.png"),
@@ -81,7 +81,7 @@ mod tests {
         let mut renders = HashSet::new();
         for stamp in &pack.stamps {
             assert!(keys.insert(stamp.key));
-            assert!(stamp.raster.is_some());
+            assert!(matches!(stamp.art, Art::Raster(_)));
             let text = crate::validate::stamp_text(stamp.name, stamp.emoji, stamp.keywords).unwrap();
             assert_eq!(text.keywords.len(), stamp.keywords.len());
             let pixels = stamp.render(48);

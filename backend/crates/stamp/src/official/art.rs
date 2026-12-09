@@ -23,32 +23,53 @@ pub struct StampDesign {
     pub name: &'static str,
     pub emoji: &'static str,
     pub keywords: &'static [&'static str],
-    pub scene: Scene,
-    /// Optional generated raster art. Vector art remains the default, while
-    /// image-generated packs can use the same resize, thumbhash and WebP
-    /// pipeline as the built-in drawings.
-    pub raster: Option<&'static [u8]>,
+    pub art: Art,
     /// The character's main colour, reported as the image's dominant colour.
     pub color: Color,
 }
 
+/// What a stamp is drawn from.
+pub enum Art {
+    /// A scene drawn in code: the same pixels on every machine.
+    Vector(Scene),
+    /// A generated picture kept in the crate, with a transparent background.
+    Raster(&'static [u8]),
+}
+
+impl From<Scene> for Art {
+    fn from(scene: Scene) -> Self {
+        Self::Vector(scene)
+    }
+}
+
 impl StampDesign {
-    /// Renders either deterministic vector art or an embedded transparent
-    /// raster to the square canvas used by the official seed pipeline.
+    /// The stamp as `size`×`size` RGBA pixels (straight alpha).
     pub fn render(&self, size: u32) -> Vec<u8> {
-        let Some(bytes) = self.raster else {
-            return self.scene.render(size);
-        };
-        let source = image::load_from_memory(bytes).expect("embedded raster stamp is a valid image").into_rgba8();
-        let side = source.width().max(source.height()).max(1);
-        let width = (u64::from(source.width()) * u64::from(size)).div_ceil(u64::from(side)).max(1) as u32;
-        let height = (u64::from(source.height()) * u64::from(size)).div_ceil(u64::from(side)).max(1) as u32;
-        let resized = image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
-        let mut canvas = image::RgbaImage::new(size, size);
-        let x = i64::from(size.saturating_sub(width) / 2);
-        let y = i64::from(size.saturating_sub(height) / 2);
-        image::imageops::overlay(&mut canvas, &resized, x, y);
-        canvas.into_raw()
+        self.render_sizes([size]).into_iter().next().expect("one size was asked for")
+    }
+
+    /// The stamp at each of `sizes`. A picture is decoded once and fitted into each square, centred.
+    ///
+    /// Panics on a picture that does not decode: the pictures are part of the crate, and
+    /// `every_stamp_draws_a_character_on_a_transparent_background` renders each of them.
+    pub fn render_sizes<const N: usize>(&self, sizes: [u32; N]) -> [Vec<u8>; N] {
+        match &self.art {
+            Art::Vector(scene) => sizes.map(|size| scene.render(size)),
+            Art::Raster(bytes) => {
+                let source = image::load_from_memory(bytes).expect("an embedded stamp picture decodes").into_rgba8();
+                let side = u64::from(source.width().max(source.height()).max(1));
+                sizes.map(|size| {
+                    let fit = |length: u32| (u64::from(length) * u64::from(size)).div_ceil(side).max(1) as u32;
+                    let (width, height) = (fit(source.width()), fit(source.height()));
+                    let resized =
+                        image::imageops::resize(&source, width, height, image::imageops::FilterType::Lanczos3);
+                    let mut canvas = image::RgbaImage::new(size, size);
+                    let at = |length: u32| i64::from(size.saturating_sub(length) / 2);
+                    image::imageops::overlay(&mut canvas, &resized, at(width), at(height));
+                    canvas.into_raw()
+                })
+            }
+        }
     }
 }
 
@@ -568,15 +589,17 @@ const MARU_NAMES: [&str; 8] =
 const NYANKO_NAMES: [&str; 8] =
     ["にゃー", "にゃはは", "すきにゃ", "しょんぼり", "ぷんすか", "にゃっ！？", "ねむねむ", "おっけーにゃ"];
 const BUNNY_NAMES: [&str; 8] =
-    ["ぴょん!", "げらげら", "らぶぴょん", "ぴえん", "むすっ", "びっくりぴょん", "ねむぴょん", "りょーかい!"];
+    ["ぴょん！", "げらげら", "らぶぴょん", "ぴえん", "むすっ", "びっくりぴょん", "ねむぴょん", "りょーかい！"];
 const BEAR_NAMES: [&str; 8] =
-    ["にっこり", "がおー!", "すきだよ", "しょんぼり", "むむむ", "ええっ!?", "すやぁ", "まかせて"];
-const SHIBA_NAMES: [&str; 8] = ["わん!", "わはは!", "すき!", "くぅーん", "わんわん!", "わお!?", "おやすみ", "了解です"];
+    ["にっこり", "がおー！", "すきだよ", "しょんぼり", "むむむ", "ええっ！？", "すやぁ", "まかせて"];
+const SHIBA_NAMES: [&str; 8] =
+    ["わん！", "わはは！", "すき！", "くぅーん", "わんわん！", "わお！？", "おやすみ", "了解です"];
 const PENGUIN_NAMES: [&str; 8] =
-    ["ごきげん", "ひゃっほー", "すきだよ", "さむい…", "むり!", "えっ!?", "ぬくぬく", "OKだよ"];
+    ["ごきげん", "ひゃっほー", "すきだよ", "さむい…", "むり！", "えっ！？", "ぬくぬく", "OKだよ"];
 const HIYOKO_NAMES: [&str; 8] =
-    ["ぴよ!", "ぴよぴよ", "だいすき", "ぴえーん", "ぷんぴよ", "ぴよっ!?", "すやすや", "了解ぴよ"];
-const PANDA_NAMES: [&str; 8] = ["にこっ", "たのしい!", "すきー", "しょん…", "むむっ", "なんと!", "おやすみ", "いいよ"];
+    ["ぴよ！", "ぴよぴよ", "だいすき", "ぴえーん", "ぷんぴよ", "ぴよっ！？", "すやすや", "了解ぴよ"];
+const PANDA_NAMES: [&str; 8] =
+    ["にこっ", "たのしい！", "すきー", "しょん…", "むむっ", "なんと！", "おやすみ", "いいよ"];
 
 fn stamps(resting_mouth: Mouth, names: [&'static str; 8], draw: fn(&Look) -> (Scene, Color)) -> Vec<StampDesign> {
     moods(resting_mouth)
@@ -584,7 +607,7 @@ fn stamps(resting_mouth: Mouth, names: [&'static str; 8], draw: fn(&Look) -> (Sc
         .zip(names)
         .map(|(mood, name)| {
             let (scene, color) = draw(&mood.look);
-            StampDesign { key: mood.key, name, emoji: mood.emoji, keywords: mood.keywords, scene, raster: None, color }
+            StampDesign { key: mood.key, name, emoji: mood.emoji, keywords: mood.keywords, art: scene.into(), color }
         })
         .collect()
 }
@@ -609,7 +632,7 @@ pub fn packs() -> Vec<PackDesign> {
         PackDesign {
             key: "usagi-moods",
             name: "うさぎのきもち",
-            description: "ふわふわうさぎが、毎日の気持ちをぴょんっと届けるよ!",
+            description: "ふわふわうさぎが、毎日の気持ちをぴょんっと届けるよ！",
             tags: &["公式", "かわいい", "うさぎ", "きもち"],
             stamps: stamps(Mouth::Smile, BUNNY_NAMES, |look| buddy(look, Buddy::Bunny)),
         },
@@ -623,7 +646,7 @@ pub fn packs() -> Vec<PackDesign> {
         PackDesign {
             key: "shiba-moods",
             name: "しばいぬのきもち",
-            description: "元気なしばいぬが、友達との会話を盛り上げるよ!",
+            description: "元気なしばいぬが、ともだちとの会話を盛り上げるよ！",
             tags: &["公式", "かわいい", "いぬ", "きもち"],
             stamps: stamps(Mouth::Smile, SHIBA_NAMES, |look| buddy(look, Buddy::Shiba)),
         },
@@ -637,7 +660,7 @@ pub fn packs() -> Vec<PackDesign> {
         PackDesign {
             key: "hiyoko-moods",
             name: "ひよこのきもち",
-            description: "ちいさなひよこが、短いひとことをかわいく伝えるよ!",
+            description: "ちいさなひよこが、短いひとことをかわいく伝えるよ！",
             tags: &["公式", "かわいい", "ひよこ", "きもち"],
             stamps: stamps(Mouth::Smile, HIYOKO_NAMES, |look| buddy(look, Buddy::Hiyoko)),
         },
@@ -649,18 +672,18 @@ pub fn packs() -> Vec<PackDesign> {
             stamps: stamps(Mouth::Smile, PANDA_NAMES, |look| buddy(look, Buddy::Panda)),
         },
     ];
-    packs.push(super::terra_pack::daily_food_pack());
-    packs.push(super::sol_pack::desk_companions_pack());
-    packs.push(super::sol_kuchiguse_bot::kuchiguse_bot_pack());
-    packs.push(super::raster_pack::mofu_pack());
-    packs.push(super::luna_family_pack::family_days_pack());
-    packs.push(super::luna_game_pack::game_pack());
-    packs.push(super::luna_oshikatsu_pack::oshikatsu_pack());
-    packs.push(super::luna_school_pack::school_life_pack());
-    packs.push(super::luna_summer_night_pack::summer_night_pack());
-    packs.push(super::luna_work_pack::workday_messages_pack());
-    packs.push(super::luna_travel_pack::travel_days_pack());
-    packs.push(super::luna_visual_pack::small_animals_pack());
+    packs.push(super::daily_food::daily_food_pack());
+    packs.push(super::desk_companions::desk_companions_pack());
+    packs.push(super::kuchiguse_bot::kuchiguse_bot_pack());
+    packs.push(super::mofu::mofu_pack());
+    packs.push(super::family_days::family_days_pack());
+    packs.push(super::game::game_pack());
+    packs.push(super::oshikatsu::oshikatsu_pack());
+    packs.push(super::school_life::school_life_pack());
+    packs.push(super::summer_night::summer_night_pack());
+    packs.push(super::workday_messages::workday_messages_pack());
+    packs.push(super::travel_days::travel_days_pack());
+    packs.push(super::small_animals::small_animals_pack());
     packs
 }
 
@@ -673,7 +696,8 @@ mod tests {
     #[test]
     fn packs_are_small_complete_and_uniquely_keyed() {
         let packs = packs();
-        assert!(packs.len() >= 8, "the built-in catalogue should have several character families");
+        // What ships, as a number: a pack dropped by accident fails here.
+        assert_eq!(packs.len(), 20);
         let pack_keys: HashSet<&str> = packs.iter().map(|p| p.key).collect();
         assert_eq!(pack_keys.len(), packs.len());
         for pack in &packs {
@@ -684,6 +708,11 @@ mod tests {
             assert!(crate::validate::pack_name(pack.name).is_ok());
             assert!(crate::validate::description(pack.description).is_ok());
             assert_eq!(crate::validate::tags(pack.tags).unwrap().len(), pack.tags.len());
+            // A pack of generated pictures says so in its tags, and only such a pack does.
+            let generated = pack.stamps.iter().any(|stamp| matches!(stamp.art, Art::Raster(_)));
+            assert_eq!(pack.tags.contains(&"画像生成"), generated, "{}", pack.key);
+            // A key names the pack, without who drew it or a version.
+            assert!(!pack.key.ends_with("-v1") && !pack.key.starts_with("luna-"), "{}", pack.key);
             for stamp in &pack.stamps {
                 let text = crate::validate::stamp_text(stamp.name, stamp.emoji, stamp.keywords).unwrap();
                 assert_eq!(text.keywords.len(), stamp.keywords.len(), "{} keywords are already normalized", stamp.key);
@@ -701,7 +730,7 @@ mod tests {
                 let alpha = |x: u32, y: u32| pixels[((y * size + x) * 4 + 3) as usize];
                 assert_eq!(alpha(0, size - 1), 0, "{}/{}: the corner is empty", pack.key, stamp.key);
                 assert!(
-                    pixels.chunks_exact(4).any(|pixel| pixel[3] >= 240),
+                    pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] >= 240),
                     "{}/{}: the art has an opaque core",
                     pack.key,
                     stamp.key

@@ -178,8 +178,7 @@ pub fn travel_days_pack() -> PackDesign {
             name: "出発しよう",
             emoji: "🧳",
             keywords: &["trip", "travel", "start", "出発"],
-            scene: suitcase(),
-            raster: None,
+            art: suitcase().into(),
             color: CORAL,
         },
         StampDesign {
@@ -187,8 +186,7 @@ pub fn travel_days_pack() -> PackDesign {
             name: "おでかけ日和",
             emoji: "🚩",
             keywords: &["outing", "walk", "adventure", "おでかけ"],
-            scene: outing(),
-            raster: None,
+            art: outing().into(),
             color: GREEN,
         },
         StampDesign {
@@ -196,8 +194,7 @@ pub fn travel_days_pack() -> PackDesign {
             name: "晴れてるよ",
             emoji: "☀️",
             keywords: &["sunny", "weather", "fine", "晴れ"],
-            scene: sunny(),
-            raster: None,
+            art: sunny().into(),
             color: YELLOW,
         },
         StampDesign {
@@ -205,8 +202,7 @@ pub fn travel_days_pack() -> PackDesign {
             name: "雨ふりそう",
             emoji: "☔",
             keywords: &["rain", "weather", "umbrella", "雨"],
-            scene: rainy(),
-            raster: None,
+            art: rainy().into(),
             color: BLUE,
         },
         StampDesign {
@@ -214,8 +210,7 @@ pub fn travel_days_pack() -> PackDesign {
             name: "ここで待ってる",
             emoji: "📍",
             keywords: &["meet", "meeting", "location", "wait"],
-            scene: meeting(),
-            raster: None,
+            art: meeting().into(),
             color: CORAL,
         },
         StampDesign {
@@ -223,8 +218,7 @@ pub fn travel_days_pack() -> PackDesign {
             name: "写真撮ろう",
             emoji: "📷",
             keywords: &["photo", "camera", "memory", "picture"],
-            scene: photo(),
-            raster: None,
+            art: photo().into(),
             color: PURPLE,
         },
         StampDesign {
@@ -232,8 +226,7 @@ pub fn travel_days_pack() -> PackDesign {
             name: "着いたよ",
             emoji: "🚃",
             keywords: &["arrived", "arrival", "train", "here"],
-            scene: arrived(),
-            raster: None,
+            art: arrived().into(),
             color: DEEP_BLUE,
         },
         StampDesign {
@@ -241,14 +234,13 @@ pub fn travel_days_pack() -> PackDesign {
             name: "ただいま",
             emoji: "🏠",
             keywords: &["home", "return", "back", "family"],
-            scene: home(),
-            raster: None,
+            art: home().into(),
             color: CORAL,
         },
     ];
 
     PackDesign {
-        key: "luna-travel-days-v1",
+        key: "travel-days",
         name: "旅とおでかけ",
         description: "出発から帰宅まで、旅行や待ち合わせに使えるスタンプです。",
         tags: &["travel", "outing", "daily", "weather", "photo"],

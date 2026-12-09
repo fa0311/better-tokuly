@@ -266,12 +266,12 @@ pub fn workday_messages_pack() -> PackDesign {
         .enumerate()
         .map(|(index, (key, name, emoji, keywords))| {
             let (scene, color) = scene_for(index);
-            StampDesign { key, name, emoji, keywords, scene, raster: None, color }
+            StampDesign { key, name, emoji, keywords, art: scene.into(), color }
         })
         .collect();
 
     PackDesign {
-        key: "luna-workday-messages-v1",
+        key: "workday-messages",
         name: "お仕事の丁寧連絡",
         description: "返信や確認、会議、休憩など、仕事の毎日に使いやすい丁寧なメッセージスタンプです。",
         tags: &["公式", "仕事", "連絡", "丁寧", "社会人"],

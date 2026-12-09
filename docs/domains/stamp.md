@@ -146,10 +146,13 @@ down or deleted.
   stuck orders never hold up the rest.
 - Official seeding — once at startup, `Stamp::seed_official_packs()` when
   `TOKULY_STAMP_SEED_OFFICIAL` is true; idempotent and safe from several
-  processes. Official art may be deterministic vector scenes or embedded
-  generated raster assets; both are normalized to the same sizes and stored
-  in the media bucket under `stamps/official/…`
-  ([media](media.md#caches-and-cdns)).
+  processes. A stamp's art is either a vector scene drawn in code or an
+  embedded generated picture (`Art::Vector`, `Art::Raster`); both are
+  rendered to the same sizes and stored in the media bucket under
+  `stamps/official/…` ([media](media.md#caches-and-cdns)). A pack made of
+  generated pictures carries the tag 画像生成. Pack and stamp keys name the
+  content and carry no version: a seeded pack is never redrawn, so new art
+  ships as a new pack with a new key.
 
 ## Registrations
 
