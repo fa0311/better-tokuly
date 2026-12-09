@@ -57,9 +57,12 @@ pub use ingest::create_asset_from_file;
 pub use janitor::Sweep;
 pub use lifecycle::{JOB_PROCESS, JOB_TRANSCODE, ProcessJob};
 pub use link_preview::link_preview;
+pub use process::{
+    ProcessError, ProcessResult,
+    ffmpeg::{self, Ffmpeg},
+};
 
 use link_preview::Previews;
-use process::ffmpeg::Ffmpeg;
 use tokuly_core::egress::Policy;
 
 /// How often the janitor sweeps.
@@ -69,7 +72,9 @@ pub struct MediaInner {
     pub core: Core,
     pub cfg: MediaConfig,
     pub(crate) originals: store::OriginalStore,
-    pub(crate) ffmpeg: Ffmpeg,
+    /// ffmpeg and ffprobe, and what encodes video (`process::encode`); shared
+    /// with the domains that cut and join video themselves ([`Media::ffmpeg`]).
+    pub(crate) ffmpeg: Arc<Ffmpeg>,
     pub(crate) previews: Previews,
     pub(crate) streams: remote_av::Streams,
     /// Animations are decoded into memory frame by frame; processing one at
@@ -97,7 +102,7 @@ impl Media {
         let policy = Policy { allow_loopback: cfg.link_preview_allow_loopback };
         let previews = Previews::new(policy, core.cfg.public_url())?;
         let streams = remote_av::Streams::new(policy)?;
-        let ffmpeg = Ffmpeg::new(cfg.ffmpeg_path.clone(), cfg.ffprobe_path.clone(), cfg.ffmpeg_threads);
+        let ffmpeg = Arc::new(Ffmpeg::new(cfg.ffmpeg_path.clone(), cfg.ffprobe_path.clone(), cfg.ffmpeg_threads));
         core.exporters.register(Arc::new(MediaExport { core: core.clone() }));
         let originals = store::OriginalStore::new(&core.cfg);
         let cutout = cutout::Cutout::new(&cfg, core.cfg.model_policy());
@@ -111,6 +116,12 @@ impl Media {
             animation_slot: tokio::sync::Semaphore::new(1),
             cutout,
         })))
+    }
+
+    /// The server's ffmpeg: the one way to run it, and to encode video, for
+    /// every domain (live's clips and archives, the covers of shorts).
+    pub fn ffmpeg(&self) -> Arc<Ffmpeg> {
+        self.ffmpeg.clone()
     }
 
     /// The subject of `picture`, as the mask `CutOutSubject` returns, for

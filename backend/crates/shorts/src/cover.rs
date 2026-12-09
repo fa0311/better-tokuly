@@ -15,10 +15,10 @@
 //!
 //! A frame that cannot be cut (the offset holds no picture, the file is
 //! unreadable) falls back to the poster frame rather than failing forever.
-use std::{path::Path, process::Stdio, time::Duration};
+use std::time::Duration;
 
 use tokuly_core::{prelude::*, storage::Bucket};
-use tokuly_media::assets;
+use tokuly_media::{assets, ffmpeg::FramePosition};
 use tokuly_proto::media::{AssetPurpose, AssetStatus};
 
 use crate::{
@@ -30,6 +30,8 @@ use crate::{
 
 /// Longest a single ffmpeg run may take.
 const FFMPEG_TIMEOUT: Duration = Duration::from_secs(120);
+/// Widest cover frame kept.
+const COVER_WIDTH: u32 = 1080;
 
 impl Shorts {
     /// Handles one `shorts.cover` job: cuts the frame and stores it as an
@@ -55,10 +57,12 @@ impl Shorts {
         let frame = dir.path().join("cover.png");
         // A little before the end at most: the very last instant has no frame.
         let offset = (f64::from(job.offset_ms) / 1000.0).clamp(0.0, (short.duration_seconds - 0.1).max(0.0));
-        let cut = match self.grab_frame(&source, &format!("{offset:.3}"), false, &frame).await {
+        // Full HD at most; the image pipeline makes the smaller variants.
+        let grab = |position| self.ffmpeg.grab_frame(&source, position, COVER_WIDTH, &frame, FFMPEG_TIMEOUT);
+        let cut = match grab(FramePosition::At(offset)).await {
             Ok(()) => Ok(()),
             // An offset past the last picture means the last picture.
-            Err(_) => self.grab_frame(&source, "-0.5", true, &frame).await,
+            Err(_) => grab(FramePosition::BeforeEnd(0.5)).await,
         };
         if let Err(reason) = cut {
             tracing::warn!(short_id = %short.id, offset_ms = job.offset_ms, %reason, "no cover frame could be cut; using the poster");
@@ -97,42 +101,6 @@ impl Shorts {
         // Its `ready` event may have been consumed before the short pointed at it.
         self.sync_cover(image.id).await?;
         Ok(())
-    }
-
-    /// Runs ffmpeg to write the frame at `position` of `source` to `out`.
-    /// `from_end` counts the position back from the end (a negative number
-    /// of seconds). The error is a short description for the log.
-    async fn grab_frame(&self, source: &Path, position: &str, from_end: bool, out: &Path) -> Result<(), String> {
-        let _ = tokio::fs::remove_file(out).await;
-        let mut command = tokio::process::Command::new(&self.cfg.ffmpeg_path);
-        command
-            .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
-            // The input is an upload: it must not be able to make ffmpeg
-            // open anything but itself (playlists and the like can name
-            // other files and network addresses).
-            .args(["-protocol_whitelist", "file"])
-            .arg(if from_end { "-sseof" } else { "-ss" })
-            .arg(position)
-            .arg("-i")
-            .arg(source)
-            // Full HD at most; the image pipeline makes the smaller variants.
-            .args(["-frames:v", "1", "-vf", "scale='min(1080,iw)':-2", "-f", "image2", "-c:v", "png"])
-            .arg(out)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        let output = tokio::time::timeout(FFMPEG_TIMEOUT, command.output())
-            .await
-            .map_err(|_| "ffmpeg timed out".to_owned())?
-            .map_err(|e| format!("ffmpeg could not be started: {e}"))?;
-        if !output.status.success() {
-            return Err(String::from_utf8_lossy(&output.stderr).trim().chars().take(300).collect());
-        }
-        match tokio::fs::metadata(out).await {
-            Ok(meta) if meta.len() > 0 => Ok(()),
-            _ => Err("ffmpeg wrote no frame".to_owned()),
-        }
     }
 
     /// Gives up on a frame cover: the short shows its poster frame again.

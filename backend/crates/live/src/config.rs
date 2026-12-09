@@ -191,23 +191,6 @@ pub struct LiveConfig {
         default_value_t = 500
     )]
     pub announce_batch_size: i64,
-
-    /// `ffmpeg` and `ffprobe` used for archives and clips.
-    #[arg(
-        id = "live_ffmpeg_path",
-        long = "live-ffmpeg-path",
-        env = "TOKULY_LIVE_FFMPEG_PATH",
-        default_value = "ffmpeg"
-    )]
-    pub ffmpeg_path: String,
-    /// The ffprobe executable used on recordings.
-    #[arg(
-        id = "live_ffprobe_path",
-        long = "live-ffprobe-path",
-        env = "TOKULY_LIVE_FFPROBE_PATH",
-        default_value = "ffprobe"
-    )]
-    pub ffprobe_path: String,
 }
 
 impl Default for LiveConfig {
@@ -233,8 +216,6 @@ impl Default for LiveConfig {
             raids_received_per_hour: 3,
             report_interval_seconds: 15,
             announce_batch_size: 500,
-            ffmpeg_path: "ffmpeg".to_owned(),
-            ffprobe_path: "ffprobe".to_owned(),
         }
     }
 }

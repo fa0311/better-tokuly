@@ -92,7 +92,7 @@ pub async fn start_with(cfg: LiveConfig) -> Ctx {
                 .expect("stamp domain");
         let wallet = Wallet::new(core.clone(), identity.clone(), WalletConfig::default()).expect("wallet domain");
         let video = Video::new(core.clone(), identity.clone(), VideoConfig::default()).expect("video domain");
-        let live = Live::new(core.clone(), identity.clone(), cfg, wallet.clone()).expect("live domain");
+        let live = Live::new(core.clone(), identity.clone(), cfg, wallet.clone(), media.ffmpeg()).expect("live domain");
         let router = live.register(
             video.register(wallet.register(stamp.register(social.register(media.register(identity.register(router)))))),
         );

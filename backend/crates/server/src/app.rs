@@ -158,8 +158,8 @@ impl Domains {
         let plans = Plans::new(core.clone(), identity.clone(), cfg.plans)?;
         let school = School::new(core.clone(), identity.clone(), cfg.school)?;
         let quest = Quest::new(core.clone(), identity.clone(), cfg.quest)?;
-        let live = Live::new(core.clone(), identity.clone(), cfg.live, wallet.clone())?;
-        let shorts = Shorts::new(core.clone(), identity.clone(), cfg.shorts)?;
+        let live = Live::new(core.clone(), identity.clone(), cfg.live, wallet.clone(), media.ffmpeg())?;
+        let shorts = Shorts::new(core.clone(), identity.clone(), cfg.shorts, media.ffmpeg())?;
         let spaces = Spaces::new(core.clone(), identity.clone(), cfg.spaces)?;
         let moments = Moments::new(core.clone(), identity.clone(), cfg.moments)?;
         let community = Community::new(core.clone(), identity.clone(), cfg.community)?;

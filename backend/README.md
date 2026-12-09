@@ -56,6 +56,11 @@ A crate may only depend on crates listed for it (plus `core`, `proto`, `identity
 through events, so the graph stays acyclic and domains stay replaceable. `tools/ci/domain-boundaries.py`
 checks the dependencies and the SQL against this table: keep its three-column format.
 
+Video encoding belongs to one place: `crates/media/src/process/encode.rs` chooses the encoder and its
+arguments, and `tokuly_media::Ffmpeg` is the one wrapper that starts ffmpeg and ffprobe. A domain that cuts,
+joins or encodes video gets it from `Media::ffmpeg()`; the same script fails when another crate's source names
+a video encoder or starts ffmpeg itself.
+
 What each domain does, and what it offers other domains, is in `docs/domains/<domain>.md`.
 
 ## API packages

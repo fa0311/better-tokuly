@@ -167,7 +167,7 @@ carries it; rewritten by the ranking worker when its count moved).
 ## Background work
 
 - `shorts.announce` — subscriber notifications in batches.
-- `shorts.cover` — cuts a cover frame with ffmpeg from the original.
+- `shorts.cover` — cuts a cover frame from the original (through the media domain's ffmpeg).
 - `shorts.reindex` — republishes search documents.
 - Flush — moves buffered playback counters to the short and its hourly
   statistics; fires view milestones.
@@ -202,6 +202,5 @@ carries it; rewritten by the ranking worker when its count moved).
 
 `TOKULY_SHORTS_*`: duration and aspect limits, view thresholds, ranking
 cadence and half-life, feed batch size, announcement caps, retention of
-withdrawn shorts, the account age from which activity counts and the ffmpeg
-path. Defaults are in `tokuly.example.toml`; limits on captions, hashtags and
+withdrawn shorts and the account age from which activity counts. Defaults are in `tokuly.example.toml`; limits on captions, hashtags and
 mentions are in `tokuly_shorts::validate`, rate limits in the handlers.

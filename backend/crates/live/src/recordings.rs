@@ -29,14 +29,16 @@ use std::{
 };
 
 use tokuly_core::{events as core_events, prelude::*};
-use tokuly_media::assets;
+use tokuly_media::{
+    assets,
+    ffmpeg::{self, Args},
+};
 use tokuly_proto::{common::Visibility, live::live_event::Event, media::AssetPurpose, video::VideoOrigin};
 use tokuly_video::videos::{self, NewVideo};
 
 use crate::{
     Live, LiveConfig,
     events::{ArchiveJob, JOB_ARCHIVE, STREAM_ARCHIVED, StreamArchived},
-    ffmpeg,
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, ARCHIVE_PENDING, ARCHIVE_PROCESSING, ARCHIVE_READY, StreamRow},
 };
 
@@ -338,7 +340,7 @@ impl Live {
         let mut usable = Vec::new();
         let mut durations = Vec::new();
         for segment in found {
-            match ffmpeg::duration_of(&self.cfg.ffprobe_path, &ffmpeg::arg(&segment.path)).await {
+            match self.ffmpeg.duration_of(&segment.path.to_string_lossy()).await {
                 Ok(duration) if duration > 0.0 => {
                     usable.push(segment);
                     durations.push(duration);
@@ -359,27 +361,12 @@ impl Live {
             .await
             .map_err(|e| io_error("cannot write the segment list", e))?;
         let out = work.join("archive.mp4");
-        let args: Vec<String> = [
-            "-y",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            &ffmpeg::arg(&list),
-            "-c",
-            "copy",
-            "-movflags",
-            "+faststart",
-            &ffmpeg::arg(&out),
-        ]
-        .iter()
-        .map(|s| (*s).to_owned())
-        .collect();
-        ffmpeg::run(&self.cfg.ffmpeg_path, &args, ARCHIVE_TIMEOUT).await?;
+        let args = Args::new()
+            .args(["-f", "concat", "-safe", "0", "-i"])
+            .arg(&list)
+            .args(["-c", "copy", "-movflags", "+faststart"])
+            .arg(&out);
+        self.ffmpeg.run_plain(args, ARCHIVE_TIMEOUT).await?;
         Ok(Some(out))
     }
 

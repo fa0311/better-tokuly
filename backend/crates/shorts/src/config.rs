@@ -150,15 +150,6 @@ pub struct ShortsConfig {
     /// Shorts one account may keep saved.
     #[arg(id = "shorts_max_saves", long = "shorts-max-saves", env = "TOKULY_SHORTS_MAX_SAVES", default_value_t = 5000)]
     pub max_saves: i64,
-
-    /// The ffmpeg binary used to cut cover frames.
-    #[arg(
-        id = "shorts_ffmpeg_path",
-        long = "shorts-ffmpeg-path",
-        env = "TOKULY_SHORTS_FFMPEG_PATH",
-        default_value = "ffmpeg"
-    )]
-    pub ffmpeg_path: String,
 }
 
 impl Default for ShortsConfig {
@@ -180,7 +171,6 @@ impl Default for ShortsConfig {
             reported_retention_days: 30,
             signal_min_account_age_hours: 24,
             max_saves: 5000,
-            ffmpeg_path: "ffmpeg".to_owned(),
         }
     }
 }

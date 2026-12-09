@@ -1,9 +1,13 @@
-//! Running `ffmpeg` and `ffprobe`.
+//! Running `ffmpeg` and `ffprobe`: the one wrapper every domain uses.
 //!
 //! Both are external binaries found on `PATH` (or at the configured paths).
 //! Every invocation that reads an upload restricts ffmpeg to the `file`
 //! protocol: a crafted container may reference other URLs, and the
 //! transcoder must never fetch them.
+//!
+//! What a video is encoded with is not decided here or by a caller: that
+//! is [`super::encode`], and `tools/ci/domain-boundaries.py` fails when
+//! another crate starts ffmpeg by itself or names a video encoder.
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -16,8 +20,12 @@ use tokio::{
     io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader},
     process::Command,
 };
+use tokuly_core::prelude::AppResult;
 
 use super::{ProcessError, ProcessResult, Progress};
+
+/// Longest a probe of a file or URL may take.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Bytes of ffmpeg's stderr kept for the log when it fails.
 const STDERR_TAIL: usize = 4096;
@@ -530,6 +538,120 @@ impl Ffmpeg {
     }
 }
 
+/// Where in a video a frame is taken ([`Ffmpeg::grab_frame`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FramePosition {
+    /// Seconds from the start.
+    At(f64),
+    /// Seconds before the end.
+    BeforeEnd(f64),
+}
+
+/// For the other domains, which speak [`AppResult`]: these calls work on
+/// files and URLs of our own, so every failure is an internal error.
+impl Ffmpeg {
+    /// Runs ffmpeg to completion on arguments that encode no video (stream
+    /// copies, concatenations); encodes go through [`super::encode`].
+    pub async fn run_plain(&self, args: Args, timeout: Duration) -> AppResult<()> {
+        self.run(args, None, timeout).await.map(drop).map_err(ProcessError::into_app_error)
+    }
+
+    async fn ffprobe_text(&self, args: &[&str], input: &str) -> ProcessResult<String> {
+        let run = Command::new(&self.ffprobe)
+            .args(["-v", "error"])
+            .args(args)
+            .arg(input)
+            .stdin(Stdio::null())
+            .kill_on_drop(true)
+            .output();
+        let output = match tokio::time::timeout(PROBE_TIMEOUT, run).await {
+            Ok(output) => output.map_err(|e| Self::spawn_error(&self.ffprobe, e))?,
+            Err(_) => return Err(ProcessError::transient(format!("ffprobe did not finish within {PROBE_TIMEOUT:?}"))),
+        };
+        if !output.status.success() {
+            return Err(ProcessError::transient(format!("ffprobe failed on {input}: {}", tail(output.stderr))));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    /// Length of a media file or URL in seconds, as its container says.
+    pub async fn duration_of(&self, input: &str) -> AppResult<f64> {
+        let args = ["-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1"];
+        let out = self.ffprobe_text(&args, input).await.map_err(ProcessError::into_app_error)?;
+        out.trim()
+            .parse::<f64>()
+            .map_err(|_| ProcessError::transient(format!("ffprobe gave no duration for {input}")).into_app_error())
+    }
+
+    /// The first video keyframe at or right after `at` (within `window`
+    /// seconds), if the input has one there.
+    pub async fn keyframe_at(&self, input: &str, at: f64, window: f64) -> AppResult<Option<f64>> {
+        let interval = format!("{:.3}%+{:.3}", (at - 0.05).max(0.0), window + 0.05);
+        let args = [
+            "-select_streams",
+            "v:0",
+            "-skip_frame",
+            "nokey",
+            "-show_entries",
+            "frame=pts_time",
+            "-of",
+            "csv=p=0",
+            "-read_intervals",
+            &interval,
+        ];
+        let out = self.ffprobe_text(&args, input).await.map_err(ProcessError::into_app_error)?;
+        Ok(keyframe_in(&out, at, window))
+    }
+
+    /// Writes one frame of the upload `source` to `out` as a PNG, at most
+    /// `max_width` wide. The error is a short description for the log.
+    pub async fn grab_frame(
+        &self,
+        source: &Path,
+        position: FramePosition,
+        max_width: u32,
+        out: &Path,
+        timeout: Duration,
+    ) -> Result<(), String> {
+        let _ = tokio::fs::remove_file(out).await;
+        let args = match position {
+            FramePosition::At(seconds) => Args::new().arg("-ss").arg(format!("{seconds:.3}")),
+            FramePosition::BeforeEnd(seconds) => Args::new().arg("-sseof").arg(format!("-{seconds:.3}")),
+        };
+        let args = args
+            .input(source)
+            .args(["-frames:v", "1", "-vf"])
+            .arg(format!("scale='min({max_width},iw)':-2"))
+            .args(["-f", "image2", "-c:v", "png"])
+            .arg(out);
+        match self.run(args, None, timeout).await {
+            Ok(_) => {}
+            Err(ProcessError::Transient(error)) => {
+                return Err(format!("{error:?}").chars().take(300).collect());
+            }
+            Err(_) => return Err("ffmpeg was cancelled".to_owned()),
+        }
+        match tokio::fs::metadata(out).await {
+            Ok(meta) if meta.len() > 0 => Ok(()),
+            _ => Err("ffmpeg wrote no frame".to_owned()),
+        }
+    }
+}
+
+/// Picks the keyframe out of ffprobe's `pts_time` lines.
+fn keyframe_in(lines: &str, at: f64, window: f64) -> Option<f64> {
+    lines
+        .lines()
+        .filter_map(|line| line.trim().trim_end_matches(',').parse::<f64>().ok())
+        .find(|time| *time >= at - 0.05 && *time <= at + window)
+}
+
+/// One `file` line of a concat list (single quotes escaped the way the
+/// concat demuxer wants them).
+pub fn concat_entry(path: &Path) -> String {
+    format!("file '{}'", path.to_string_lossy().replace('\'', "'\\''"))
+}
+
 /// Generous wall-clock limit for work on `duration` seconds of media: a
 /// stuck ffmpeg must not hold a worker slot forever.
 pub fn timeout_for(duration: f64) -> Duration {
@@ -599,6 +721,27 @@ mod tests {
         assert_eq!(parse_out_time("frame=270"), None);
         assert_eq!(parse_ratio("30000/1001").map(|f| (f * 100.0).round()), Some(2997.0));
         assert_eq!(parse_ratio("0/0"), None);
+    }
+
+    #[test]
+    fn concat_entries_quote_paths() {
+        assert_eq!(concat_entry(Path::new("/recordings/live/abc/1-2.mp4")), "file '/recordings/live/abc/1-2.mp4'");
+        assert_eq!(concat_entry(Path::new("/tmp/it's.mp4")), "file '/tmp/it'\\''s.mp4'");
+    }
+
+    #[test]
+    fn the_keyframe_near_a_cut_is_found() {
+        assert_eq!(keyframe_in("3.900000,\n4.000000,\n8.000000\n", 4.0, 0.1), Some(4.0));
+        assert_eq!(keyframe_in("2.000000\n6.000000\n", 4.0, 0.1), None);
+        assert_eq!(keyframe_in("", 4.0, 0.1), None);
+    }
+
+    #[tokio::test]
+    async fn a_missing_program_is_an_error_not_a_panic() {
+        let ffmpeg = Ffmpeg::new("/nonexistent/ffmpeg-for-test".into(), "/nonexistent/ffprobe-for-test".into(), 0);
+        let error = ffmpeg.run_plain(Args::new(), Duration::from_secs(5)).await.unwrap_err();
+        assert_eq!(error.reason, "INTERNAL");
+        assert_eq!(ffmpeg.duration_of("/nonexistent").await.unwrap_err().reason, "INTERNAL");
     }
 
     #[test]

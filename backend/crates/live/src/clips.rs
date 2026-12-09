@@ -25,6 +25,7 @@ use std::{collections::HashMap, time::Duration};
 
 use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*, storage::Bucket};
 use tokuly_media::assets;
+use tokuly_media::ffmpeg::{self, Args};
 use tokuly_proto::{
     common::{ChannelSummary, Image, SubjectType, UserSummary},
     live::{Clip, ClipStatus, live_event::Event},
@@ -40,7 +41,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use crate::{
     Live, access,
     events::{CLIP_DELETED, CLIP_READY, ClipEvent, ClipJob, JOB_CLIP},
-    ffmpeg, lifecycle, recordings, search,
+    lifecycle, recordings, search,
     streams::{self, AssetRemoval, StreamRow, Tx},
 };
 
@@ -423,6 +424,11 @@ fn internal_media_url(core: &Core, public_url: &str) -> String {
     }
 }
 
+/// A path as an ffmpeg argument.
+fn path_arg(path: &std::path::Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
 /// What ffmpeg reads to cut a clip, and where the cut starts in it.
 struct CutInput {
     args: Vec<String>,
@@ -615,11 +621,11 @@ impl Live {
                     .await
                     .map_err(|e| AppError::internal(anyhow::anyhow!("cannot write the segment list: {e}")))?;
                 let args =
-                    ["-f", "concat", "-safe", "0", "-i", &ffmpeg::arg(&list)].iter().map(|s| (*s).to_owned()).collect();
+                    ["-f", "concat", "-safe", "0", "-i", &path_arg(&list)].iter().map(|s| (*s).to_owned()).collect();
                 Ok(CutInput { args, position, probe: None })
             }
             None => {
-                let file = ffmpeg::arg(&segments[index].path);
+                let file = path_arg(&segments[index].path);
                 Ok(CutInput { args: vec!["-i".to_owned(), file.clone()], position, probe: Some(file) })
             }
         }
@@ -629,34 +635,28 @@ impl Live {
     /// asset's ID.
     async fn produce_clip(&self, clip: &ClipRow) -> AppResult<Uuid> {
         let core = &self.core;
-        let cfg = &self.cfg;
         let work = tempfile::tempdir()
             .map_err(|e| AppError::internal(anyhow::anyhow!("cannot create a work directory: {e}")))?;
         let input = self.cut_input(clip, work.path()).await?;
         let out = work.path().join("clip.mp4");
         let keyframe = match &input.probe {
-            Some(probe) => {
-                ffmpeg::keyframe_at(&cfg.ffprobe_path, probe, input.position, KEYFRAME_TOLERANCE).await.unwrap_or(None)
-            }
+            Some(probe) => self.ffmpeg.keyframe_at(probe, input.position, KEYFRAME_TOLERANCE).await.unwrap_or(None),
             None => None,
         };
-        let duration = format!("{:.3}", clip.duration_seconds);
-        let mut args: Vec<String> =
-            ["-y", "-hide_banner", "-loglevel", "error", "-ss"].iter().map(|s| (*s).to_owned()).collect();
-        args.push(format!("{:.3}", keyframe.unwrap_or(input.position)));
-        args.extend(input.args.iter().cloned());
-        args.extend(["-t".to_owned(), duration]);
-        let codec: &[&str] = match keyframe {
+        let cut = Args::new()
+            .arg("-ss")
+            .arg(format!("{:.3}", keyframe.unwrap_or(input.position)))
+            .args(input.args.iter().cloned())
+            .arg("-t")
+            .arg(format!("{:.3}", clip.duration_seconds));
+        match keyframe {
             // The cut starts on a keyframe: copy the stream as it is.
-            Some(_) => &["-c", "copy", "-avoid_negative_ts", "make_zero"],
-            None => &[
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a",
-                "160k",
-            ],
-        };
-        args.extend(codec.iter().map(|s| (*s).to_owned()));
-        args.extend(["-movflags".to_owned(), "+faststart".to_owned(), ffmpeg::arg(&out)]);
-        ffmpeg::run(&cfg.ffmpeg_path, &args, CUT_TIMEOUT).await?;
+            Some(_) => {
+                let copy = cut.args(["-c", "copy", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart"]);
+                self.ffmpeg.run_plain(copy.arg(&out), CUT_TIMEOUT).await?;
+            }
+            None => self.ffmpeg.encode_cut(cut, &out, CUT_TIMEOUT).await?,
+        }
 
         let asset = tokuly_media::create_asset_from_file(
             core,

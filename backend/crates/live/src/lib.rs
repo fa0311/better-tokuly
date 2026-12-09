@@ -24,7 +24,7 @@
 //! | [`media_server`], [`hooks`] | MediaMTX: URLs handed to clients, its control API, the auth hook it calls |
 //! | [`audience`] | who is watching (Valkey) |
 //! | [`chat`], [`polls`], [`gifts`], [`tiers`] | live chat and its moderation, polls, gifts and the gift ladder |
-//! | [`recordings`], [`clips`], [`ffmpeg`] | recordings on disk, the archive job, clips |
+//! | [`recordings`], [`clips`] | recordings on disk, the archive job, clips (ffmpeg through the media domain's wrapper) |
 //! | [`overlays`] | OBS widgets, their presets and tokens, topic guards |
 //! | [`analytics`] | numbers for the streamer |
 //! | [`announce`] | telling subscribers, friends and reminded people that a stream started |
@@ -36,6 +36,7 @@ use std::{ops::Deref, sync::Arc};
 
 use tokuly_core::Core;
 use tokuly_identity::Identity;
+use tokuly_media::Ffmpeg;
 use tokuly_wallet::Wallet;
 
 pub mod access;
@@ -46,7 +47,6 @@ pub mod chat;
 pub mod clips;
 pub mod config;
 pub mod events;
-pub mod ffmpeg;
 pub mod gifts;
 pub mod hooks;
 pub mod lifecycle;
@@ -81,6 +81,8 @@ pub struct LiveInner {
     pub cfg: LiveConfig,
     /// Gifts move coins through the wallet.
     pub wallet: Wallet,
+    /// The server's ffmpeg (the media domain's), for archives and clips.
+    pub(crate) ffmpeg: Arc<Ffmpeg>,
     /// The widgets of the channels that were recently pushed to.
     pub(crate) overlay_topics: overlays::TopicCache,
     /// How often this process has looked at the media server.
@@ -105,7 +107,13 @@ impl Live {
     /// the personal data export, and the guards of the `live:` and
     /// `overlay:` realtime topics (which must be in place in every process,
     /// the gateway's included).
-    pub fn new(core: Core, identity: Identity, cfg: LiveConfig, wallet: Wallet) -> anyhow::Result<Self> {
+    pub fn new(
+        core: Core,
+        identity: Identity,
+        cfg: LiveConfig,
+        wallet: Wallet,
+        ffmpeg: Arc<Ffmpeg>,
+    ) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core);
         overlays::register_guards(&core);
@@ -119,6 +127,7 @@ impl Live {
             identity,
             cfg,
             wallet,
+            ffmpeg,
             overlay_topics: Default::default(),
             reconcile_runs: Default::default(),
         })))
