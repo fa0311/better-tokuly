@@ -8,4 +8,6 @@ export default [
     options: () => ({ title: i18n.t("mobile:friends.addTitle"), presentation: "modal" }),
   },
   { name: "invite/[code]", options: () => ({ title: "" }) },
+  // Titled by the screen with the person's name.
+  { name: "u/[handle]/follows", options: () => ({ title: "" }) },
 ] satisfies ScreenEntry[];

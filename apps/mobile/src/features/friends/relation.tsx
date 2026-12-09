@@ -222,21 +222,32 @@ export function useFriendMenu(
 }
 
 /**
- * フォロー / フォローバック / 申請中 / フォロー中 / 相互フォロー on a profile,
- * quiet beside the main action (the web's `ProfileFollowButton`). A request on
- * its way is taken back after asking; a follow that holds opens フォローをやめる.
+ * フォロー / フォローバック / 申請中 / フォロー中 / 相互フォロー for one person,
+ * as the web's `FollowButton`: on a profile (quiet beside the main action) and
+ * in a row of a list. A request on its way is taken back after asking; a
+ * follow that holds opens フォローをやめる. Nothing for the viewer themselves.
  */
-export function ProfileFollowButton({ profile }: { profile: identity.Profile }) {
+export function FollowButton({
+  user,
+  relation,
+  quiet,
+  size,
+  testID = "follow-button",
+}: {
+  user: common.UserSummary;
+  relation: social.FollowRelation | undefined;
+  quiet?: boolean;
+  size?: "sm" | "md";
+  testID?: string;
+}) {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
-  const summary = summaryFromProfile(profile);
-  const shown = summary?.relation?.following ?? social.FollowState.NONE;
+  const shown = relation?.following ?? social.FollowState.NONE;
   const [override, setOverride] = useState<{ from: social.FollowState; to: social.FollowState }>();
   const [busy, setBusy] = useState(false);
-  const user = profile.user;
-  if (!user || !summary) return null;
+  if (relation?.self) return null;
   const current = override?.from === shown ? override.to : shown;
-  const followsYou = Boolean(summary.relation?.followsYou);
+  const followsYou = Boolean(relation?.followsYou);
   const name = nameOf({ user });
 
   const follow = async () => {
@@ -268,9 +279,10 @@ export function ProfileFollowButton({ profile }: { profile: identity.Profile }) 
   const requested = current === social.FollowState.REQUESTED;
   return (
     <RelationButton
-      testID="follow-button"
+      testID={testID}
       kind="follow"
-      quiet
+      quiet={quiet}
+      size={size}
       state={following ? (followsYou ? "mutual" : "active") : requested ? "requested" : "none"}
       reverse={followsYou}
       loading={busy}
@@ -302,4 +314,11 @@ export function ProfileFollowButton({ profile }: { profile: identity.Profile }) 
       actionsTitle={t("sheet.title", { name })}
     />
   );
+}
+
+/** The follow button of a profile, quiet beside the main action (the web's `ProfileFollowButton`). */
+export function ProfileFollowButton({ profile }: { profile: identity.Profile }) {
+  const summary = summaryFromProfile(profile);
+  if (!profile.user || !summary) return null;
+  return <FollowButton user={profile.user} relation={summary.relation} quiet />;
 }

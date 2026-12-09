@@ -1,12 +1,28 @@
 import { summaryFromProfile } from "@tokuly/core/friends";
+import { router } from "expo-router";
+import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
+import { Pressable, Text, View } from "react-native";
+import { nameOf, UserFace } from "#/components/identity";
 import { ProfileCount } from "#/components/profile";
+import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
+import { useFollowSummary } from "./data";
+import type { FollowListTab } from "./follows-screen";
 
-/** Two of the header's numbers: followers and following, as the profile's follow card says. */
-function FollowStats({ profile }: ProfileSectionProps) {
+const openList = (handle: string, tab: FollowListTab) =>
+  router.push({ pathname: "/u/[handle]/follows", params: { handle, tab } });
+
+/** Two of the header's numbers: followers and following, each opening its list. */
+/** The profile's follow numbers and relation: the card's values first, then the live summary. */
+function useProfileFollows({ profile, user }: ProfileSectionProps) {
+  return useFollowSummary(user.id, summaryFromProfile(profile)).data;
+}
+
+function FollowStats(props: ProfileSectionProps) {
   const { t } = useTranslation("follows");
-  const summary = summaryFromProfile(profile);
+  const summary = useProfileFollows(props);
+  const { user } = props;
   if (!summary) return null;
   return (
     <>
@@ -14,16 +30,76 @@ function FollowStats({ profile }: ProfileSectionProps) {
         testID="profile-followers"
         value={summary.followerCount}
         label={t("stats.followers")}
+        onPress={() => openList(user.handle, "followers")}
       />
       <ProfileCount
         testID="profile-following"
         value={summary.followingCount}
         label={t("stats.following")}
+        onPress={() => openList(user.handle, "following")}
       />
     </>
   );
 }
 
+/** "フォローされています", the lock, and "followed by A, B and N others", as on the web. */
+function FollowContext(props: ProfileSectionProps) {
+  const { t } = useTranslation("follows");
+  const { colors } = useTheme();
+  const summary = useProfileFollows(props);
+  const { user, isSelf } = props;
+  if (!summary || isSelf) return null;
+  const known = summary.knownFollowers;
+  const others = Math.max(0, summary.knownFollowerCount - known.length);
+  const followsYou = summary.relation?.followsYou;
+  if (!followsYou && !summary.locked && known.length === 0) return null;
+  const names = known.map((follower) => nameOf({ user: follower })).join(t("known.separator"));
+  return (
+    <View className="gap-2">
+      {(followsYou || summary.locked) && (
+        <View className="flex-row flex-wrap gap-2">
+          {followsYou && (
+            <View
+              testID="profile-follows-you"
+              className="h-7 justify-center rounded-full bg-sky px-3"
+            >
+              <Text className="text-xs font-black text-[#17122b]">{t("tag.followsYou")}</Text>
+            </View>
+          )}
+          {summary.locked && (
+            <View className="h-7 flex-row items-center gap-1 rounded-full bg-surface px-3">
+              <Lock size={14} color={colors.ink} />
+              <Text className="text-xs font-black text-ink">{t("tag.locked")}</Text>
+            </View>
+          )}
+        </View>
+      )}
+      {known.length > 0 && (
+        <Pressable
+          testID="profile-known-followers"
+          accessibilityRole="link"
+          onPress={() => openList(user.handle, "known-followers")}
+          className="min-h-11 flex-row items-center gap-2 active:opacity-60"
+        >
+          <View className="flex-row">
+            {known.slice(0, 3).map((follower, index) => (
+              <View key={follower.id} style={{ marginLeft: index === 0 ? 0 : -8 }}>
+                <UserFace user={follower} size="xs" link={false} outlined />
+              </View>
+            ))}
+          </View>
+          <Text className="min-w-0 flex-1 text-sm font-bold text-ink-soft">
+            {others > 0
+              ? t("known.withOthers", { names, count: others })
+              : t("known.only", { names })}
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 export default [
+  { id: "follows-context", slot: "status", order: 5, Component: FollowContext },
   { id: "follows", slot: "stat", order: 10, Component: FollowStats },
 ] satisfies ProfileSection[];

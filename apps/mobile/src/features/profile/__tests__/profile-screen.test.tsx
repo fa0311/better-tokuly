@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { create, identity, social } from "@tokuly/api";
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -75,7 +76,10 @@ function profileOf(relationship: identity.Relationship) {
  * what they were sent; `switchFirst` answers each write only after the person
  * switched to another account.
  */
-function serve(profile: identity.Profile, { switchFirst = false } = {}) {
+function serve(
+  profile: identity.Profile,
+  { switchFirst = false, summary }: { switchFirst?: boolean; summary?: social.FollowSummary } = {},
+) {
   let switched = false;
   const sent: { name: string; request: unknown }[] = [];
   const write =
@@ -88,6 +92,11 @@ function serve(profile: identity.Profile, { switchFirst = false } = {}) {
   const client = {
     service: () => ({
       getProfile: async () => ({ profile }),
+      getFollowSummary: async () => ({
+        summary:
+          summary ??
+          create(social.FollowSummarySchema, { userId: "u2", followerCount: 3, followingCount: 4 }),
+      }),
       sendFriendRequest: write("sendFriendRequest", {
         relationship: identity.Relationship.REQUEST_SENT,
       }),
@@ -124,6 +133,50 @@ const sheetLabels = () =>
   within(screen.getByTestId("action-sheet"))
     .getAllByRole("button")
     .map((button) => within(button).queryByText(/./)?.props.children);
+
+describe("the profile's follows", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  it("opens the lists from the counts, and the own friends from theirs", async () => {
+    serve(profileOf(identity.Relationship.SELF));
+    await show(<ProfileScreen handle="hana" />);
+    await fireEvent.press(await screen.findByTestId("profile-followers"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/u/[handle]/follows",
+      params: { handle: "hana", tab: "followers" },
+    });
+    await fireEvent.press(screen.getByTestId("profile-following"));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/u/[handle]/follows",
+      params: { handle: "hana", tab: "following" },
+    });
+    await fireEvent.press(screen.getByTestId("profile-friends"));
+    expect(router.push).toHaveBeenLastCalledWith("/friends");
+  });
+
+  it("says who follows the viewer, and which of the viewer's follows follow them", async () => {
+    serve(profileOf(identity.Relationship.NONE), {
+      summary: create(social.FollowSummarySchema, {
+        userId: "u2",
+        followerCount: 3,
+        knownFollowerCount: 3,
+        knownFollowers: [{ id: "u3", handle: "aoi", displayName: "あおい" }],
+        relation: { followsYou: true },
+      }),
+    });
+    await show(<ProfileScreen handle="hana" />);
+    expect(await screen.findByTestId("profile-follows-you")).toHaveTextContent(
+      "フォローされています",
+    );
+    const known = screen.getByTestId("profile-known-followers");
+    expect(known).toHaveTextContent(/あおいさんほか2人がフォロー中$/);
+    await fireEvent.press(known);
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/u/[handle]/follows",
+      params: { handle: "hana", tab: "known-followers" },
+    });
+  });
+});
 
 describe("the one profile layout", () => {
   afterEach(() => jest.clearAllMocks());

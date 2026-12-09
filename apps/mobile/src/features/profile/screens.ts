@@ -1,3 +1,5 @@
 import type { ScreenEntry } from "#/seams/screens";
 
-export default [{ name: "u/[handle]", options: () => ({ title: "" }) }] satisfies ScreenEntry[];
+export default [
+  { name: "u/[handle]/index", options: () => ({ title: "" }) },
+] satisfies ScreenEntry[];
