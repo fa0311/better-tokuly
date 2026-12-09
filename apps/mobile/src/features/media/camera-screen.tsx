@@ -15,6 +15,7 @@ import {
 } from "react-native-vision-camera";
 import { Button } from "#/components/button";
 import { PermissionNote, usePermission } from "#/components/permission";
+import { DarkStage } from "#/components/stage";
 import i18n from "#/lib/i18n";
 import { requestPermission } from "#/platform/permissions";
 import type { LocalMedia } from "./posts";
@@ -218,7 +219,7 @@ export function CameraScreen({
 
   const limit = durationLimit(i18n, limitSeconds);
   return (
-    <View className="flex-1 bg-black" testID="camera-screen">
+    <DarkStage testID="camera-screen">
       {device && (
         <Camera
           style={{ position: "absolute", inset: 0 }}
@@ -365,6 +366,6 @@ export function CameraScreen({
           )}
         </View>
       </SafeAreaView>
-    </View>
+    </DarkStage>
   );
 }

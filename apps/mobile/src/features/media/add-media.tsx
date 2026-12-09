@@ -45,8 +45,9 @@ type EditorAnswer = LocalMedia | "skip" | "skipRest" | null;
  * frame; skippable), videos longer than the limit through the trimmer, then to `onAdd`.
  */
 export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
-  const { t, i18n } = useTranslation(["media", "mobile"]);
+  const { t, i18n } = useTranslation("media");
   const { colors } = useTheme();
+  const limits = useLimitsText(rules);
   const [sheet, setSheet] = useState(false);
   const [camera, setCamera] = useState(false);
   const [editing, setEditing] = useState<{
@@ -83,9 +84,9 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
     const owner = account.current;
     if (!owner || !stillHere(owner) || incoming.length === 0) return;
     const usable = incoming.filter((media) => rules.kinds.includes(media.kind));
-    if (usable.length < incoming.length) toast.error(t("media:add.wrongKind"));
+    if (usable.length < incoming.length) toast.error(t("add.wrongKind"));
     const room = Math.max(0, rules.max);
-    if (usable.length > room) toast.error(t("media:add.tooMany", { count: room }));
+    if (usable.length > room) toast.error(t("add.tooMany", { count: room }));
     const kept = usable.slice(0, room);
     const done: LocalMedia[] = [];
     let editRest = true;
@@ -96,7 +97,7 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
         if (limit && media.duration !== undefined && media.duration > limit + 0.5) {
           // Too long for the surface: cut it here, or leave it out.
           if (!tools.includes("trim")) {
-            toast.error(t("media:add.tooLong", { limit: durationLimit(i18n, limit) }));
+            toast.error(t("add.tooLong", { limit: durationLimit(i18n, limit) }));
             continue;
           }
           const trimmed = await trimmer.trim(media, limit);
@@ -140,18 +141,18 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
       <ActionSheet
         visible={sheet}
         onClose={() => setSheet(false)}
-        title={t("media:add.title")}
-        description={useLimitsText(rules)}
+        title={t("add.title")}
+        description={limits}
         actions={[
           {
             key: "take",
-            label: `${t("media:add.take")} · ${t(video ? "media:add.takeMedia" : "media:add.takePhoto")}`,
+            label: `${t("add.take")} · ${t(video ? "add.takeMedia" : "add.takePhoto")}`,
             icon: <Camera color={colors.ink} size={22} />,
             onPress: openCamera,
           },
           {
             key: "library",
-            label: t("media:add.library"),
+            label: t("add.library"),
             icon: <Images color={colors.ink} size={22} />,
             onPress: openLibrary,
           },
