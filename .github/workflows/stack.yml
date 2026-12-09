@@ -20,6 +20,7 @@ on:
       - packages/**
       - pnpm-lock.yaml
       - compose.yaml
+      - compose.small.yaml
       - infra/**
       - .env.example
       - config/**

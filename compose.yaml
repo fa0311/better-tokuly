@@ -41,7 +41,9 @@
 # Any TOKULY_* variable put in .env still reaches the backend and wins over both.
 #
 # Memory: every service has a limit and is restarted when it goes over it. The
-# defaults fit a 4 GB machine; docs/operate/hardware.md has the lines for 8 GB.
+# defaults are sized for the reference server (docs/operate/hardware.md); a
+# machine with 4 to 8 GB adds compose.small.yaml. Each limit is a variable
+# (`<SERVICE>_MEM_LIMIT` in .env).
 
 name: tokuly
 
@@ -125,7 +127,7 @@ services:
     logging: *logging
     image: caddy:2.11.9-alpine
     restart: unless-stopped
-    mem_limit: 128m
+    mem_limit: ${EDGE_MEM_LIMIT:-256m}
     environment:
       # `:80` serves plain HTTP on every name (fine for http://localhost).
       # Set a domain (`tokuly.example.com`) for automatic HTTPS and HTTP/3.
@@ -152,7 +154,7 @@ services:
       context: .
       dockerfile: infra/docker/web.Dockerfile
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: ${WEB_MEM_LIMIT:-512m}
     environment:
       <<: *browser-addresses
       TOKULY_ENV: production
@@ -187,7 +189,7 @@ services:
   api:
     <<: *backend
     command: ["api"]
-    mem_limit: 384m
+    mem_limit: ${API_MEM_LIMIT:-1g}
     volumes:
       - ./config:/etc/tokuly:ro # as in x-backend, which this list replaces
       # The cut-out's weights (models/cutout), fetched once (on a GPU: compose.gpu.yaml). The
@@ -202,7 +204,7 @@ services:
   realtime:
     <<: *backend
     command: ["realtime"]
-    mem_limit: 256m
+    mem_limit: ${REALTIME_MEM_LIMIT:-512m}
     # WebTransport (QUIC) goes straight to this container, which brings its own
     # short-lived certificate; the WebSocket fallback goes through the edge.
     ports:
@@ -223,7 +225,7 @@ services:
       timeout: 5s
       start_period: 30s
     # FFmpeg runs in here: videos and live clips take the most.
-    mem_limit: ${WORKER_MEM_LIMIT:-768m}
+    mem_limit: ${WORKER_MEM_LIMIT:-6g}
     # What the media server records: the worker cuts clips and archives from
     # it and deletes it afterwards.
     volumes:
@@ -248,15 +250,17 @@ services:
       - -c
       - max_connections=100
       - -c
-      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-256MB}
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-2GB}
       - -c
-      - work_mem=${POSTGRES_WORK_MEM:-4MB}
+      - work_mem=${POSTGRES_WORK_MEM:-16MB}
       - -c
-      - maintenance_work_mem=64MB
+      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-512MB}
       - -c
-      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-1GB}
-    mem_limit: ${POSTGRES_MEM_LIMIT:-768m}
-    mem_reservation: ${POSTGRES_MEM_RESERVATION:-512m}
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-6GB}
+    mem_limit: ${POSTGRES_MEM_LIMIT:-6g}
+    mem_reservation: ${POSTGRES_MEM_RESERVATION:-3g}
+    # PostgreSQL's shared memory lives in /dev/shm (parallel queries); Docker's 64 MB is too little for them.
+    shm_size: ${POSTGRES_SHM_SIZE:-1g}
     # When the whole machine runs out, the kernel kills something else first.
     oom_score_adj: -500
     volumes:
@@ -273,8 +277,8 @@ services:
     restart: unless-stopped
     # Presence, rate limits and caches. Never evict: sessions being revoked live here too.
     # When full, writes are refused (and logged by the backend) instead of the container being killed.
-    command: ["valkey-server", "--appendonly", "yes", "--maxmemory", "${VALKEY_MAXMEMORY:-128mb}", "--maxmemory-policy", "noeviction"]
-    mem_limit: ${VALKEY_MEM_LIMIT:-256m}
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory", "${VALKEY_MAXMEMORY:-768mb}", "--maxmemory-policy", "noeviction"]
+    mem_limit: ${VALKEY_MEM_LIMIT:-1g}
     volumes:
       - valkey-data:/data
     healthcheck:
@@ -288,7 +292,7 @@ services:
     image: nats:2.15.3-alpine
     restart: unless-stopped
     command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
-    mem_limit: 256m
+    mem_limit: ${NATS_MEM_LIMIT:-512m}
     volumes:
       - nats-data:/data
     healthcheck:
@@ -311,7 +315,7 @@ services:
       RUSTFS_OBS_METRIC_ENDPOINT: ${TOKULY_STORAGE_METRICS_ENDPOINT:-}
       RUSTFS_OBS_TRACES_EXPORT_ENABLED: "false"
       RUSTFS_OBS_LOGS_EXPORT_ENABLED: "false"
-    mem_limit: 384m
+    mem_limit: ${STORAGE_MEM_LIMIT:-1g}
     ports:
       - "${TOKULY_STORAGE_PORT:-9000}:9000"
     volumes:
@@ -334,7 +338,7 @@ services:
     ulimits:
       nofile: { soft: 262144, hard: 262144 }
     # ClickHouse keeps itself to 3/4 of this (infra/clickhouse/memory.xml).
-    mem_limit: ${CLICKHOUSE_MEM_LIMIT:-768m}
+    mem_limit: ${CLICKHOUSE_MEM_LIMIT:-3g}
     volumes:
       - clickhouse-data:/var/lib/clickhouse
       - ./infra/clickhouse/memory.xml:/etc/clickhouse-server/config.d/memory.xml:ro
@@ -356,9 +360,9 @@ services:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?run tools/init-env.sh first}
       MEILI_NO_ANALYTICS: "true"
       # Meilisearch would otherwise take 2/3 of the machine's RAM for indexing.
-      MEILI_MAX_INDEXING_MEMORY: ${MEILI_MAX_INDEXING_MEMORY:-128MiB}
-      MEILI_MAX_INDEXING_THREADS: ${MEILI_MAX_INDEXING_THREADS:-1}
-    mem_limit: ${SEARCH_MEM_LIMIT:-384m}
+      MEILI_MAX_INDEXING_MEMORY: ${MEILI_MAX_INDEXING_MEMORY:-1GiB}
+      MEILI_MAX_INDEXING_THREADS: ${MEILI_MAX_INDEXING_THREADS:-4}
+    mem_limit: ${SEARCH_MEM_LIMIT:-2g}
     volumes:
       - search-data:/meili_data
     healthcheck:
@@ -396,7 +400,7 @@ services:
     image: livekit/livekit-server:v1.13.11
     restart: unless-stopped
     command: ["--config", "/etc/livekit.yaml"]
-    mem_limit: 256m
+    mem_limit: ${LIVEKIT_MEM_LIMIT:-512m}
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-tokuly}: ${LIVEKIT_API_SECRET:?run tools/init-env.sh first}"
       # Signs the webhook declared in infra/livekit/livekit.yaml (the API's
@@ -419,7 +423,7 @@ services:
     restart: unless-stopped
     # The backend's user, so the worker can delete what this writes.
     user: "10001:10001"
-    mem_limit: 256m
+    mem_limit: ${MEDIAMTX_MEM_LIMIT:-512m}
     environment:
       MTX_AUTHHTTPADDRESS: http://mediamtx:${TOKULY_LIVE_HOOK_SECRET:?run tools/init-env.sh first}@api:8081/hooks/live/auth
       # The name or address viewers reach this machine under (WebRTC).
@@ -499,7 +503,7 @@ services:
       # OTLP/HTTP at /api/v1/otlp/v1/metrics, for the containers of the stack
       # (the port is not published).
       - --web.enable-otlp-receiver
-    mem_limit: 384m
+    mem_limit: ${PROMETHEUS_MEM_LIMIT:-1g}
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -575,8 +579,8 @@ services:
     profiles: ["observability"]
     image: grafana/otel-lgtm:0.41.1
     restart: unless-stopped
-    # Not in the 4 GB budget: turn it on with 8 GB or more.
-    mem_limit: 1g
+    # Outside the budget of a small machine: turn it on with 8 GB or more.
+    mem_limit: ${OBSERVABILITY_MEM_LIMIT:-2g}
     ports:
       - "127.0.0.1:${TOKULY_GRAFANA_PORT:-3001}:3000"
     volumes:

@@ -11,35 +11,34 @@ Smaller servers turn the knobs below down.
 
 Every service in [`compose.yaml`](../../compose.yaml) has a memory limit (`mem_limit`); a service over its limit is
 killed and restarted alone. When the machine itself runs short, the kernel picks PostgreSQL last (`oom_score_adj`).
-The defaults fit **4 GB**. With **8 GB** or more, add to `.env` and run `docker compose up -d`:
+
+The defaults are sized for the reference server with room beside them: the limits add up to about 23 GB, so a
+development stack or other work fits on the same host. A machine with **4 to 8 GB** adds
+[`compose.small.yaml`](../../compose.small.yaml), which holds the values that fit it:
 
 ```sh
-POSTGRES_SHARED_BUFFERS=512MB
-POSTGRES_WORK_MEM=8MB
-POSTGRES_EFFECTIVE_CACHE_SIZE=3GB
-POSTGRES_MEM_LIMIT=1536m
-POSTGRES_MEM_RESERVATION=1g
-CLICKHOUSE_MEM_LIMIT=1536m
-MEILI_MAX_INDEXING_MEMORY=384MiB
-MEILI_MAX_INDEXING_THREADS=2
-SEARCH_MEM_LIMIT=768m
-VALKEY_MAXMEMORY=384mb
-VALKEY_MEM_LIMIT=512m
-WORKER_MEM_LIMIT=1536m
+# .env
+COMPOSE_FILE=compose.yaml:compose.small.yaml
 ```
 
-| Service | 4 GB | 8 GB |
+| Service | Default | `compose.small.yaml` |
 |---|---|---|
-| postgres | 768 MB | 1.5 GB |
-| clickhouse | 768 MB | 1.5 GB |
-| search (Meilisearch) | 384 MB | 768 MB |
-| valkey | 256 MB | 512 MB |
-| worker (FFmpeg transcodes) | 768 MB | 1.5 GB |
-| api / realtime | 384 / 256 MB | same |
-| the other services | 128–384 MB each | same |
+| postgres | 6 GB (`shared_buffers` 2 GB, `work_mem` 16 MB) | 768 MB (256 MB, 4 MB) |
+| worker (FFmpeg transcodes) | 6 GB | 768 MB |
+| clickhouse | 3 GB, 8 threads and 1 GB per query | 768 MB, 2 threads and 256 MB |
+| search (Meilisearch) | 2 GB, indexing with 1 GB and 4 threads | 384 MB, 128 MB and 1 thread |
+| valkey | 1 GB (`maxmemory` 768 MB) | 256 MB (128 MB) |
+| api / realtime / web | 1 GB / 512 MB / 512 MB | 384 / 256 / 256 MB |
+| storage | 1 GB | 384 MB |
+| nats, livekit, mediamtx | 512 MB each | 256 MB each |
+| edge | 256 MB | 128 MB |
 
-The limits add up to more than the machine's RAM: the services never all peak together. The `monitoring` and `observability` profiles are not in the budget
-([`monitoring.md`](monitoring.md)).
+Each limit is a variable in `.env` (`POSTGRES_MEM_LIMIT`, `WORKER_MEM_LIMIT`, …; the names are in `compose.yaml`),
+with either file: a machine between the two sizes starts from `compose.small.yaml` and raises what it uses most,
+PostgreSQL (`POSTGRES_SHARED_BUFFERS`, `POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRES_MEM_LIMIT`) and the worker first.
+
+The limits add up to more than a small machine's RAM: the services never all peak together. The `monitoring` and
+`observability` profiles are not in the budget ([`monitoring.md`](monitoring.md)).
 
 - Valkey never evicts (`noeviction`): it also holds revoked sessions, and losing them would let revoked tokens work.
   At `maxmemory` writes are refused and the server logs it.
@@ -55,7 +54,8 @@ The media editor's 「背景を消す」 (in the stamp maker and after taking or
 model ([BiRefNet](https://github.com/ZhengPeng7/BiRefNet), run by ONNX Runtime) inside the API container.
 
 1. Install the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) on the host.
-2. Add `COMPOSE_FILE=compose.yaml:compose.gpu.yaml` to `.env` and run `docker compose up -d`.
+2. Add `COMPOSE_FILE=compose.yaml:compose.gpu.yaml` to `.env` (after `compose.small.yaml`, when that is used) and
+   run `docker compose up -d`.
 
 [`compose.gpu.yaml`](../../compose.gpu.yaml) reserves the GPU for the API and raises its memory limit for the model and
 CUDA. The `backend` image carries ONNX Runtime and the CUDA libraries; the model weights are downloaded on first use,

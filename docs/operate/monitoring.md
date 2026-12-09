@@ -23,7 +23,7 @@ After `docker compose up -d`, open http://localhost:3002: the dashboards are the
   [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish no ports.
 - **Elsewhere.** To send metrics to another backend (Grafana Cloud, Datadog, an OTel Collector), change the OTLP
   endpoints.
-- **Memory.** The profile adds about 1.1 GB of limits outside the budget in [`hardware.md`](hardware.md#memory).
+- **Memory.** The profile adds about 1.7 GB of limits (1.1 GB with `compose.small.yaml`) outside the budget in [`hardware.md`](hardware.md#memory).
 
 The `observability` profile is a different thing: a Grafana with traces, logs and metrics (Loki, Tempo, Prometheus) at
 http://localhost:3001. It needs `TOKULY_OTLP_ENDPOINT=http://observability:4317`.
