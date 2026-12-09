@@ -2,12 +2,13 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { getGlobalStartContext } from "@tanstack/react-start";
 import { RouteError } from "#/components/route-error";
+import { followOverlays } from "#/lib/overlay-history";
 import { createQueryClient } from "#/lib/query";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
   const queryClient = createQueryClient();
-  return createTanStackRouter({
+  const router = createTanStackRouter({
     routeTree,
     context: { queryClient },
     // The nonce of this response's Content-Security-Policy (`src/start.ts`), on the server only.
@@ -21,6 +22,9 @@ export function getRouter() {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
   });
+  // Back closes the topmost overlay before it leaves the page.
+  if (typeof document !== "undefined") followOverlays(router);
+  return router;
 }
 
 declare module "@tanstack/react-router" {

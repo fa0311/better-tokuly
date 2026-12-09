@@ -141,7 +141,7 @@ test("the host of a study room invites, renames, removes someone and closes the 
       .getByRole("dialog")
       .getByRole("button", { name: `${friend.displayName}さんの招待を取り消す` }),
   ).toBeVisible();
-  await page.getByRole("dialog").getByRole("button", { name: "close" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "閉じる", exact: true }).click();
 
   // The invitation lets the friend in; the host sees them arrive, then removes them.
   await rpc(request, `${ROOMS}/JoinStudyRoom`, { roomId: room.id }, friend);

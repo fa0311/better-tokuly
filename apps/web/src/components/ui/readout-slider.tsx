@@ -45,6 +45,7 @@ export function ReadoutSlider({
       className="contents"
     >
       <BaseSlider.Control
+        data-base-ui-swipe-ignore=""
         {...plot}
         onPointerDown={(event) => {
           event.preventBaseUIHandler();

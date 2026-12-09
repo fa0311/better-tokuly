@@ -161,7 +161,7 @@ test("circles: make a list, add a friend, take them out again", async ({ page, r
   await expect(candidate).toContainText("友達");
   await candidate.getByRole("button", { name: "追加" }).click();
   await expect(candidate).toContainText("追加済み");
-  await picker.getByRole("button", { name: "close" }).click();
+  await picker.getByRole("button", { name: "閉じる", exact: true }).click();
 
   const member = page.getByTestId("circle-member").filter({ hasText: yui.displayName });
   await expect(member).toBeVisible();

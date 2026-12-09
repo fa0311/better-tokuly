@@ -28,6 +28,8 @@
  * Since #696 a route's lazy import names only its stylesheets
  * (`modulePreload.resolveDependencies` in `vite.config.ts`), which took the
  * root to 221.7 kB and the background features to 128.8 kB.
+ * Since #1456 every dialog is a sheet that drags on phones (Base UI's Drawer, 12 kB), which took
+ * the map past 1050 kB; the heaviest route's budget is 1065 kB since.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

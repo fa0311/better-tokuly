@@ -157,7 +157,7 @@ test("the recap shows what is new and starts over once it was seen", async ({
   await expect(recap.getByRole("button", { name: "画像でシェア" })).toBeVisible();
 
   // Closing it marks the recap as seen: the nudge goes away and the next recap starts empty.
-  await recap.getByRole("button", { name: "close" }).click();
+  await recap.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(page.getByRole("button", { name: /新しく \d+ マス開拓したよ!/ })).toHaveCount(0);
   await page.getByRole("button", { name: "レポート" }).click();
   await expect(

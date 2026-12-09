@@ -576,7 +576,7 @@ test("a webhook is added, a test delivery shows in the log with its payload, and
   await detail.getByRole("button", { name: "もう一度送る" }).click();
   await expect(page.getByText("もう一度送りました!")).toBeVisible();
   await expect(detail.getByText("再送", { exact: true })).toBeVisible();
-  await detail.getByRole("button", { name: "close" }).click();
+  await detail.getByRole("button", { name: "閉じる", exact: true }).click();
 
   const log = page.getByRole("list", { name: "配信ログ" });
   await expect(log.getByRole("listitem")).toHaveCount(2);

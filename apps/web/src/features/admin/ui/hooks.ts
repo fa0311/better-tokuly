@@ -1,18 +1,6 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { useDebounce } from "use-debounce";
-
-/** Whether a CSS media query matches right now (console routes only render in the browser). */
-export function useMediaQuery(query: string): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const media = window.matchMedia(query);
-      media.addEventListener("change", notify);
-      return () => media.removeEventListener("change", notify);
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
-  );
-}
+import { useMediaQuery } from "#/lib/media-query";
 
 /** Tables turn into cards below this width. */
 export const useIsWide = () => useMediaQuery("(min-width: 1024px)");

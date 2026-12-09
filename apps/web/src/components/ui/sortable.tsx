@@ -130,7 +130,8 @@ export function Sortable<T>({
       accessibility={{ announcements, screenReaderInstructions: { draggable: t("reorder.hint") } }}
     >
       <SortableContext items={keys} strategy={rectSortingStrategy} disabled={disabled}>
-        <div className={className}>
+        {/* Dragging an item reorders it, never moves a sheet the list is in. */}
+        <div className={className} data-base-ui-swipe-ignore="">
           {items.map((item, index) => (
             <SortableItem
               key={keys[index]}

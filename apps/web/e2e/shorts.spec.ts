@@ -451,7 +451,7 @@ test("a viewer likes with a double tap, saves and comments while the short keeps
   await sheet.getByRole("button", { name: "コメント", exact: true }).click();
   await expect(sheet.getByTestId("comment").filter({ hasText: text })).toBeVisible();
   await expect(slide).toHaveAttribute("data-state", "playing");
-  await sheet.getByRole("button", { name: "close" }).click();
+  await sheet.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(slide.getByTestId("short-comments")).toContainText("1");
 
   await page.goto("/shorts/saved");

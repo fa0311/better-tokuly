@@ -719,7 +719,7 @@ test("someone found by search can be muted, stays silent, and can be unmuted", a
   await found.getByRole("button", { name: "haruをミュート" }).click();
   await expect(page.getByText("haruさんをミュートしたよ")).toBeVisible();
   await expect(found.getByText("ミュート中", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "close" }).click();
+  await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
 
   const muted = row(page, `@${haru.handle}`);
   await expect(muted).toBeVisible();

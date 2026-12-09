@@ -6,17 +6,11 @@ import { Link } from "@tanstack/react-router";
 import type { common, stamp } from "@tokuly/api";
 import { stampKeys } from "@tokuly/core/stamps";
 import { Clock, Heart, Plus, Scissors, Store } from "lucide-react";
-import {
-  type ReactElement,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
+import { useMediaQuery } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient, useLibrary, usePack } from "./api";
 import { PersonalStampMaker } from "./editor/stamp-maker";
@@ -116,18 +110,6 @@ export function StampPicker({ onPick, trigger, keepOpen }: StampPickerProps) {
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>
-  );
-}
-
-function useMediaQuery(query: string): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const list = window.matchMedia(query);
-      list.addEventListener("change", notify);
-      return () => list.removeEventListener("change", notify);
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
   );
 }
 

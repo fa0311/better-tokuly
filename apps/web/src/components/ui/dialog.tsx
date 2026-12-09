@@ -1,8 +1,11 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
+import { useWideScreen } from "#/lib/media-query";
+import { useBackToClose } from "#/lib/overlay-history";
+import { useTranslation } from "#/lib/use-translation";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "./sheet";
 
 export interface DialogProps {
   open: boolean;
@@ -13,15 +16,31 @@ export interface DialogProps {
   /** Buttons row at the bottom. */
   footer?: ReactNode;
   className?: string;
+  /**
+   * False while it must wait for an answer on its way: outside taps, Escape, back and dragging
+   * leave it open, and it has no close control. The code still closes it.
+   */
+  dismissible?: boolean;
   /** Where the focus goes once it closes (Base UI's `finalFocus`); default: back where it came from. */
   finalFocus?: ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
 }
 
+const header = "flex items-start gap-3 px-6 pt-4 sm:pt-6";
+const titleClass = "text-xl font-black leading-snug";
+const descriptionClass = "mt-1 text-sm text-ink-soft";
+const closeClass = "grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2";
+const body = "min-h-0 flex-1 overflow-y-auto px-6 py-5";
+const footerClass = "flex justify-end gap-2 px-6 pb-6 pb-safe";
+
 /**
- * A modal. On phones it rises from the bottom as a sheet; on wider screens it
- * is a centered card.
+ * A modal. On phones it is a `Sheet` from the bottom (dragging it down closes it); on wider screens a
+ * centred card. Outside taps, Escape, back and the close control close it.
  */
-export function Dialog({
+export function Dialog(props: DialogProps) {
+  return useWideScreen() ? <CentredDialog {...props} /> : <DialogSheet {...props} />;
+}
+
+function DialogSheet({
   open,
   onOpenChange,
   title,
@@ -29,44 +48,89 @@ export function Dialog({
   children,
   footer,
   className,
+  dismissible = true,
   finalFocus,
 }: DialogProps) {
-  const sheet = useStandsOnBottom<HTMLDivElement>();
+  const { t } = useTranslation("common");
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      dismissible={dismissible}
+      finalFocus={finalFocus}
+      className={className}
+    >
+      <header className={header}>
+        <div className="min-w-0 flex-1">
+          <SheetTitle className={titleClass}>{title}</SheetTitle>
+          {description && (
+            <SheetDescription className={descriptionClass}>{description}</SheetDescription>
+          )}
+        </div>
+        {dismissible && (
+          <SheetClose aria-label={t("actions.close")} className={closeClass}>
+            <X className="size-5" />
+          </SheetClose>
+        )}
+      </header>
+      <SheetContent className={body}>{children}</SheetContent>
+      {footer && <footer className={footerClass}>{footer}</footer>}
+    </Sheet>
+  );
+}
+
+function CentredDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  footer,
+  className,
+  dismissible = true,
+  finalFocus,
+}: DialogProps) {
+  const { t } = useTranslation("common");
+  useBackToClose(open, () => onOpenChange(false), { dismissible });
+  return (
+    <BaseDialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && !dismissible) {
+          details.cancel();
+          return;
+        }
+        onOpenChange(next);
+      }}
+      disablePointerDismissal={!dismissible}
+    >
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-overlay transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <BaseDialog.Popup
-          ref={sheet}
           finalFocus={finalFocus}
           className={cn(
-            "sticker-lg fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-[2rem] bg-surface outline-none",
-            "transition-all duration-300 ease-out-soft data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
-            "sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(32rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[2rem]",
-            "sm:data-[ending-style]:-translate-y-[45%] sm:data-[ending-style]:opacity-0 sm:data-[starting-style]:-translate-y-[45%] sm:data-[starting-style]:opacity-0",
+            "sticker-lg fixed top-1/2 left-1/2 z-50 flex max-h-[92dvh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[2rem] bg-surface outline-none",
+            "transition-all duration-300 ease-out-soft data-[ending-style]:-translate-y-[45%] data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-[45%] data-[starting-style]:opacity-0",
             className,
           )}
         >
-          <header className="flex items-start gap-3 px-6 pt-6">
+          <header className={header}>
             <div className="min-w-0 flex-1">
-              <BaseDialog.Title className="text-xl font-black leading-snug">
-                {title}
-              </BaseDialog.Title>
+              <BaseDialog.Title className={titleClass}>{title}</BaseDialog.Title>
               {description && (
-                <BaseDialog.Description className="mt-1 text-sm text-ink-soft">
+                <BaseDialog.Description className={descriptionClass}>
                   {description}
                 </BaseDialog.Description>
               )}
             </div>
-            <BaseDialog.Close
-              aria-label="close"
-              className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-            >
-              <X className="size-5" />
-            </BaseDialog.Close>
+            {dismissible && (
+              <BaseDialog.Close aria-label={t("actions.close")} className={closeClass}>
+                <X className="size-5" />
+              </BaseDialog.Close>
+            )}
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
-          {footer && <footer className="flex justify-end gap-2 px-6 pb-6 pb-safe">{footer}</footer>}
+          <div className={body}>{children}</div>
+          {footer && <footer className={footerClass}>{footer}</footer>}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>
