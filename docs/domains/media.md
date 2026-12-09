@@ -81,6 +81,15 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   `EngagementService.ResolveLinks` with the viewer's own permissions and
   draws the card of the thing, or says that it cannot be shown
   ([engagement](engagement.md#links-to-things)).
+- A page of another site is asked for as a link-preview crawler, named as
+  the bots of other messengers are (`TokulyBot … facebookexternalhit
+  Twitterbot`): many sites hand their Open Graph tags only to crawlers they
+  know. When that brings nothing a second look could change (a timeout, a
+  refusal, a page without metadata) it is asked once more as a browser.
+  Five seconds and one megabyte per try, five redirects, every hop through
+  the egress guard. A link without a preview is logged with its reason and
+  its host (`no link preview`), never its path, and remembered for half an
+  hour; clients then show the plain link.
 - Pictures and site icons never point at the other site, so viewing a preview
   tells that site nothing: every preview points them at
   `{TOKULY_PUBLIC_URL}{TOKULY_API_PATH_PREFIX}/media/link-image/{image|icon}/…`,

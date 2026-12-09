@@ -68,7 +68,16 @@ impl Site {
                         // A picture of an ordinary site.
                         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
                     }
-                    let response = respond(&path);
+                    let crawler = head.contains("facebookexternalhit") && head.contains("TokulyBot");
+                    let response = match path.as_str() {
+                        // A site that knows the crawlers of messengers and
+                        // hands everyone else a script-only shell.
+                        "/for-crawlers" if !crawler => respond("/empty"),
+                        // A site that turns bots away and answers a browser.
+                        "/for-browsers" if crawler => http("403 Forbidden", &[], b""),
+                        "/for-crawlers" | "/for-browsers" => respond("/article"),
+                        path => respond(path),
+                    };
                     let _ = socket.write_all(&response).await;
                     let _ = socket.shutdown().await;
                 });
@@ -104,6 +113,9 @@ fn respond(path: &str) -> Vec<u8> {
         "/moved" => http("301 Moved Permanently", &[("Location", "/hop")], b""),
         "/hop" => http("302 Found", &[("Location", "/article")], b""),
         "/loop" => http("302 Found", &[("Location", "/loop")], b""),
+        "/chain5" => http("302 Found", &[("Location", "/chain4")], b""),
+        "/chain4" => http("302 Found", &[("Location", "/chain3")], b""),
+        "/chain3" => http("302 Found", &[("Location", "/moved")], b""),
         "/to-metadata" => http("302 Found", &[("Location", "http://169.254.169.254/latest/meta-data/")], b""),
         "/to-private" => http("302 Found", &[("Location", "http://10.0.0.1/admin")], b""),
         "/to-file" => http("302 Found", &[("Location", "file:///etc/passwd")], b""),
@@ -195,12 +207,33 @@ async fn open_graph_metadata_is_fetched_and_cached() {
     assert_eq!(site.hits(), 1);
 
     // "Nothing to show" is remembered too.
-    for path in ["/empty", "/missing", "/data.json"] {
+    // "Nothing to show" is remembered too. A page without metadata is asked
+    // for once more as a browser; a missing page and what is not a page are not.
+    for (path, requests) in [("/empty", 2), ("/missing", 1), ("/data.json", 1)] {
         let before = site.hits();
         assert_eq!(preview(&h, &alice, &site.url(path)).await, None, "{path}");
         assert_eq!(preview(&h, &alice, &site.url(path)).await, None, "{path}");
-        assert_eq!(site.hits(), before + 1, "{path} is fetched once");
+        assert_eq!(site.hits(), before + requests, "{path} is looked up once");
     }
+}
+
+#[tokio::test]
+async fn sites_that_answer_only_some_clients_still_preview() {
+    let h = loopback_harness().await;
+    let site = Site::start().await;
+    let alice = h.app.user("alice").await;
+
+    // Tags for the crawlers a site knows: the first request names them.
+    let before = site.hits();
+    let found = preview(&h, &alice, &site.url("/for-crawlers")).await.expect("served to a known crawler");
+    assert_eq!(found.title, "今日のおでかけ & ごはん");
+    assert_eq!(site.hits(), before + 1);
+
+    // Bots turned away: asked once more as a browser.
+    let before = site.hits();
+    let found = preview(&h, &alice, &site.url("/for-browsers")).await.expect("served to a browser");
+    assert_eq!(found.title, "今日のおでかけ & ごはん");
+    assert_eq!(site.hits(), before + 2);
 }
 
 #[tokio::test]
@@ -220,10 +253,17 @@ async fn redirects_charsets_and_size_limits() {
     );
     assert_eq!(site.hits(), 3);
 
-    // A redirect loop ends after the hop limit (first request + 3 redirects).
+    // Five hops (a short link, a tracker, the canonical address) are followed.
+    assert_eq!(
+        preview(&h, &alice, &site.url("/chain5")).await.expect("five redirects").title,
+        "今日のおでかけ & ごはん"
+    );
+
+    // A redirect loop ends after the hop limit (first request + 5 redirects),
+    // and is not tried again as a browser.
     let before = site.hits();
     assert_eq!(preview(&h, &alice, &site.url("/loop")).await, None);
-    assert_eq!(site.hits(), before + 4);
+    assert_eq!(site.hits(), before + 6);
 
     // Pages that are not UTF-8.
     assert_eq!(preview(&h, &alice, &site.url("/sjis")).await.expect("shift_jis page").title, "渋谷で集合中！");

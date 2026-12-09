@@ -12,7 +12,8 @@ use url::Url;
 
 pub const TOTAL_TIMEOUT: Duration = Duration::from_secs(5);
 pub const MAX_BODY_BYTES: usize = 1024 * 1024;
-pub const MAX_REDIRECTS: usize = 3;
+/// Short links often chain (a share link, a tracker, the canonical address).
+pub const MAX_REDIRECTS: usize = 5;
 
 /// A fetched document.
 #[derive(Debug)]
