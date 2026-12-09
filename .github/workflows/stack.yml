@@ -7,6 +7,11 @@ name: Stack
 
 on:
   workflow_dispatch:
+    inputs:
+      rehearse-release:
+        description: Run the image job as a release does (the images that passed on main, the release checks) and publish under the tag `rehearsal`
+        type: boolean
+        default: false
   # Every night (04:00 JST), in case a base image moved.
   schedule:
     - cron: "0 19 * * *"
@@ -44,8 +49,8 @@ on:
       - .github/workflows/stack.yml
       - .github/workflows/images.yml
   # A pull request that changes how the stack is built or checked runs it once before it is
-  # merged (and the release's checks with it, which otherwise first run on a tag): a step that
-  # never ran does not reach main. Nothing is published from it.
+  # merged: a step that never ran does not reach main. Nothing is published from it. What only
+  # a release does is tried with the manual run above (`rehearse-release`).
   pull_request:
     paths:
       - .github/workflows/stack.yml
@@ -84,5 +89,6 @@ jobs:
       packages: write # publish the images that passed (edge) and the build caches
     uses: $/.github/workflows/images.yml
     with:
-      tags: ${{ github.ref == 'refs/heads/main' && 'edge' || '' }}
-      release: ${{ github.event_name == 'pull_request' }}
+      # A rehearsal publishes under a tag that is no version, from any branch.
+      tags: ${{ inputs.rehearse-release && 'rehearsal' || (github.ref_name == 'main' && 'edge' || '') }}
+      release: ${{ inputs.rehearse-release == true }}

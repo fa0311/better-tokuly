@@ -17,6 +17,7 @@ use crate::{
 
 pub mod art;
 pub mod canvas;
+mod characters;
 mod daily_food;
 mod daily_pictures;
 mod desk_companions;
@@ -116,14 +117,17 @@ impl Stamp {
         let description = validate::description(description)?;
         let tags = validate::tags(tags)?;
 
-        // Drawing is CPU work: keep it off the async workers.
-        let rendered =
-            tokio::task::spawn_blocking(move || designs.into_iter().map(render).collect::<AppResult<Vec<_>>>())
-                .await??;
+        // Drawing is CPU work: off the async workers, and a pack's stamps side by side, so the
+        // first start of a server (dozens of packs) is done in seconds rather than minutes.
+        let rendered = futures::future::try_join_all(
+            designs.into_iter().map(|design| async move { tokio::task::spawn_blocking(move || render(design)).await? }),
+        )
+        .await?;
+        let sources = futures::future::try_join_all(rendered.iter().map(|stamp| self.upload(key, stamp))).await?;
         let mut prepared = Vec::with_capacity(rendered.len());
-        for stamp in &rendered {
+        for (stamp, source) in rendered.iter().zip(sources) {
             let text = validate::stamp_text(stamp.design.name, stamp.design.emoji, stamp.design.keywords)?;
-            prepared.push((self.upload(key, stamp).await?, text));
+            prepared.push((source, text));
         }
 
         let mut tx = self.core.db.begin().await?;

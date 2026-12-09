@@ -66,10 +66,10 @@ describe("what is kept", () => {
     });
     client.setQueryData(["chat", "unread"], { waveform: new Uint8Array([0, 128, 255]) });
     const next = restored(encodeKept(copyOf(client)) ?? "");
-    const window = next.getQueryData<{ messages: chat.Message[] }>(["chat", "timeline", "c1"]);
-    expect(window?.messages[1]?.seq).toBe(2n);
-    expect(window?.messages[1]?.text).toBe("こんにちは 2");
-    expect(toMillis(window?.messages[1]?.createdAt)).toBe(1_700_000_000_002);
+    const kept = next.getQueryData<{ messages: chat.Message[] }>(["chat", "timeline", "c1"]);
+    expect(kept?.messages[1]?.seq).toBe(2n);
+    expect(kept?.messages[1]?.text).toBe("こんにちは 2");
+    expect(toMillis(kept?.messages[1]?.createdAt)).toBe(1_700_000_000_002);
     expect(next.getQueryData<{ waveform: Uint8Array }>(["chat", "unread"])?.waveform).toEqual(
       new Uint8Array([0, 128, 255]),
     );
@@ -107,14 +107,14 @@ describe("what is kept", () => {
       pages: [{ notes: ["a"] }],
       pageParams: [""],
     });
-    const window = next.getQueryData<{ messages: chat.Message[]; hasOlder: boolean }>([
+    const kept = next.getQueryData<{ messages: chat.Message[]; hasOlder: boolean }>([
       "chat",
       "timeline",
       "c1",
     ]);
-    expect(window?.messages).toHaveLength(KEPT_MESSAGES);
-    expect(window?.messages[0]?.seq).toBe(5n);
-    expect(window?.hasOlder).toBe(true);
+    expect(kept?.messages).toHaveLength(KEPT_MESSAGES);
+    expect(kept?.messages[0]?.seq).toBe(5n);
+    expect(kept?.hasOlder).toBe(true);
   });
 
   it("keeps the windows of the conversations read last", () => {
