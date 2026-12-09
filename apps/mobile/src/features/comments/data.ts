@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { common, engagement } from "@tokuly/api";
 import { engagementKeys, LIKE, type Subject } from "@tokuly/core/engagement";
 import { nextCursor } from "@tokuly/core/query";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { AccountChanged } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
@@ -63,7 +63,7 @@ export function useReplies(subject: Subject, commentId: string, enabled: boolean
 /** Shows a refusal, unless the account changed meanwhile (whoever took over sees nothing of it). */
 export function showCommentError(error: unknown): void {
   if (error instanceof AccountChanged) return;
-  Alert.alert(errorMessage(error));
+  toast.error(errorMessage(error));
 }
 
 /** Sends one request as the account in use; `null` when another account took over. */

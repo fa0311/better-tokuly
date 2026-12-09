@@ -1,8 +1,8 @@
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { toast } from "#/components/toast";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
@@ -41,9 +41,9 @@ export function ReportSheet({
     const reports = api().service(engagement.ReportService);
     try {
       await reports.createReport({ subject, category, text: "" });
-      Alert.alert(t("app.report.sent"));
+      toast.success(t("app.report.sent"));
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "live" }));
+      toast.error(errorMessage(error, { namespace: "live" }));
     }
   };
   return (

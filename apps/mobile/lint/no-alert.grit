@@ -1,0 +1,9 @@
+// A message comes and goes as a `toast` (`#/components/toast`) and a question is a `ConfirmDialog`
+// or `confirm()` (`#/components/confirm`), drawn in the app's own look, closed by every way an
+// overlay closes (docs/develop/ui.md, "Sheets, dialogs and menus"). The system's `Alert` is
+// neither: a different look on each platform, and one more way of asking.
+language js
+
+`Alert.alert($...)` as $alert where {
+  register_diagnostic(span=$alert, message="A message is a `toast` from `#/components/toast`, a question a `confirm()` or `ConfirmDialog` from `#/components/confirm`; the system's `Alert` is not used in the app.", severity="error")
+}

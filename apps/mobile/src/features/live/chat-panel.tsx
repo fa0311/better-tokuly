@@ -4,8 +4,9 @@ import { activeHighlights, authorName, giftEntry, mentionOf, pollVisible } from 
 import { Pin, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { EmptyState, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -33,7 +34,7 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
     try {
       await client.unpinChatMessage({ streamId: stream.summary?.id ?? "" });
     } catch (error) {
-      Alert.alert(errorMessage(error, { namespace: "live" }));
+      toast.error(errorMessage(error, { namespace: "live" }));
     }
   };
   return (

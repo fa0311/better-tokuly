@@ -4,12 +4,14 @@ import { compactAge } from "@tokuly/core/format";
 import { Heart, MessageCircle, MoreHorizontal, Send, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserByline } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -63,14 +65,13 @@ export function CommentThread({
   const total = Number(first?.totalCount ?? 0n);
 
   const confirmRemove = (comment: engagement.Comment) =>
-    Alert.alert(t("comments.deleteTitle"), comment.text, [
-      { text: t("common:actions.cancel"), style: "cancel" },
-      {
-        text: t("comments.delete"),
-        style: "destructive",
-        onPress: () => void actions.remove(comment),
-      },
-    ]);
+    void confirm({
+      title: t("comments.deleteTitle"),
+      description: comment.text,
+      confirmLabel: t("comments.delete"),
+      danger: true,
+      onConfirm: () => void actions.remove(comment),
+    });
   const menu: SheetAction[] = menuFor
     ? [
         ...(menuFor.viewer?.canDelete
@@ -112,8 +113,7 @@ export function CommentThread({
           if (!written) return false;
           setReplyTo(undefined);
           // Held for the owner's review: it shows once approved.
-          if (written.comment?.status === engagement.CommentStatus.HELD)
-            Alert.alert(t("comments.held"));
+          if (written.comment?.status === engagement.CommentStatus.HELD) toast(t("comments.held"));
           return true;
         }}
       />

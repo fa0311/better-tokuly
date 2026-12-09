@@ -1,8 +1,8 @@
 import type { live } from "@tokuly/api";
 import { authorName, chatLineRights, mentionOf } from "@tokuly/core/live";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { chatClient } from "./data";
 
@@ -75,8 +75,8 @@ export function MessageActions({
 async function moderate(work: () => Promise<unknown>, done: string): Promise<void> {
   try {
     await work();
-    Alert.alert(done);
+    toast.success(done);
   } catch (error) {
-    Alert.alert(errorMessage(error, { namespace: "live" }));
+    toast.error(errorMessage(error, { namespace: "live" }));
   }
 }

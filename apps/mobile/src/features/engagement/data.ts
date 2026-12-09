@@ -9,7 +9,7 @@ import {
   toEngagement,
   withReactionChange,
 } from "@tokuly/core/engagement";
-import { Alert } from "react-native";
+import { toast } from "#/components/toast";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
@@ -56,7 +56,7 @@ export function useLike(subject: Subject): (like: boolean) => Promise<void> {
       );
     } catch (error) {
       queryClient.setQueryData(key, before);
-      Alert.alert(errorMessage(error, { namespace: "shorts" }));
+      toast.error(errorMessage(error, { namespace: "shorts" }));
     }
   };
 }
