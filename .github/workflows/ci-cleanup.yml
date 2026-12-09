@@ -12,6 +12,12 @@
 # In the Actions cache (10 GB per repository, the oldest entries are evicted
 # beyond it): the caches of a pull request as soon as it is closed, and every
 # night those of closed pull requests and deleted branches the close missed.
+#
+# Among the workflow runs: the runs of a pull request that was merged or closed, its own and the
+# ones started by hand on its branch, are cancelled at once (they would hold the concurrency
+# slots the next commits need); every night those of closed pull requests the close missed
+# (forks). Never a run started by a push: main's runs and a tag's release are such
+# (docs/develop/testing.md#runs-nobody-needs).
 name: CI cleanup
 
 on:
@@ -36,16 +42,35 @@ env:
 
 jobs:
   pull-request:
-    name: Caches of the closed pull request
+    name: Runs and caches of the closed pull request
     # A fork's pull request gets a read-only token; the nightly run covers it.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      actions: write # delete the pull request's caches
+      actions: write # cancel the pull request's runs, delete its caches
     env:
       REF: refs/pull/${{ github.event.pull_request.number }}/merge
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
+      # The pull request's own runs and the ones started by hand on its branch, of this
+      # repository (a fork may have a branch of the same name). Runs started by a push are never
+      # listed: main's and a release's stay.
+      - name: Cancel the runs still going
+        if: env.BRANCH != env.DEFAULT_BRANCH
+        run: |
+          count=0
+          for event in pull_request workflow_dispatch; do
+            ids="$(gh api --paginate -X GET "repos/$GH_REPO/actions/runs" -f branch="$BRANCH" -f event="$event" -F per_page=100 \
+              --jq '.workflow_runs[] | select(.status != "completed" and .head_repository.full_name == env.GH_REPO
+                and .id != (env.GITHUB_RUN_ID | tonumber)) | .id')"
+            for id in $ids; do
+              # One that finished meanwhile answers 409.
+              gh api -X POST "repos/$GH_REPO/actions/runs/$id/cancel" --silent && count=$((count + 1)) || true
+            done
+          done
+          echo "$BRANCH: cancelled $count runs"
       - name: Delete the caches
         run: |
           ids="$(gh api --paginate "repos/$GH_REPO/actions/caches?ref=$REF&per_page=100" --jq '.actions_caches[].id')"
@@ -59,7 +84,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       packages: write # delete old versions of the CI images
-      actions: write # delete caches of closed pull requests and deleted branches
+      actions: write # delete caches of closed pull requests and deleted branches, cancel runs of closed pull requests
       pull-requests: read # whether a cache's pull request is still open
       contents: read # whether a cache's branch still exists
     env:
@@ -86,6 +111,24 @@ jobs:
             done
             echo "$name: deleted $count old versions"
           done
+
+      # What the close could not cancel (a fork's pull request: its token is read-only). A pull
+      # request's run that is not of an open pull request's head has nobody waiting for it
+      # (but this workflow's own, which runs for the closed one).
+      - name: Cancel the runs of closed pull requests
+        run: |
+          runs="$(for status in queued in_progress; do
+            gh api --paginate -X GET "repos/$GH_REPO/actions/runs" -f event=pull_request -f status="$status" -F per_page=100 \
+              --jq '.workflow_runs[] | select(.path != ".github/workflows/ci-cleanup.yml") | "\(.id) \(.head_sha)"'
+          done)"
+          heads="$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --jq '.[].head.sha')"
+          count=0
+          while read -r id sha; do
+            [ -n "$id" ] || continue
+            grep -qxF "$sha" <<<"$heads" && continue
+            gh api -X POST "repos/$GH_REPO/actions/runs/$id/cancel" --silent && count=$((count + 1)) || true
+          done <<<"$runs"
+          echo "Cancelled $count runs of closed pull requests"
 
       - name: Delete the Actions caches of closed pull requests and deleted branches
         run: |

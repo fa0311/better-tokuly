@@ -16,8 +16,14 @@
  *   node scripts/startup-size.mjs --check    also fail when a number is over `startup-budget.json`
  *
  * The budget holds the load every page shares (the root), what a signed-in
- * page adds for its layout and the background features, and the heaviest single route. Raise it on purpose, in the PR that needs it, never to make
- * CI pass.
+ * page adds for its layout and the background features, and the heaviest single route.
+ *
+ * What the check is for: catching code that was loaded by accident (a library or a rare screen
+ * pulled into what every page waits for), not squeezing the numbers. Each budget therefore sits
+ * a few kB above the measured size: an ordinary, intended addition fits, an accidental import
+ * does not. When a number goes over, ask whether the load was meant. If it was not, load it on
+ * demand; if it was, raise the budget in that PR, back to a few kB above the new size, and say
+ * why. Nobody trims a number for its own sake.
  *
  * The root carries the route tree: every route's definition (its path, search
  * rules and the list of chunks it loads, not its screen) is in it, so each new
@@ -46,6 +52,9 @@
  * The emoji picker (with the popover and the sheet it opens in) came with whatever shows a name,
  * through the emoji feature's index; it loads when one is first opened now, which took a
  * signed-in page to 196.5 kB (budget 198 kB).
+ * The budgets sat 0.1 kB above the sizes, so every intended addition failed the check and the
+ * root's budget rose three times in a day; they have a margin since: 260, 202 and 1050 kB over
+ * 256.4, 196.5 and 1038.0 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

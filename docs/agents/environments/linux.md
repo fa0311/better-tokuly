@@ -42,6 +42,9 @@ Copy this section into each delegate's brief.
   `CARGO_INCREMENTAL=0`; delete `debug/incremental` and the directory when done; never `cargo clean` anything
   else. A big compilation waits for memory in `rustc-gate` by itself (`rustc-gate: … waits for memory`): no wait
   loops of your own.
+- The shell agents type into is zsh, where `"$VAR:refs/…"` is a modifier of `$VAR` (`:r` cuts an extension),
+  not `$VAR` followed by a colon: write `"${VAR}:refs/…"` (a `git push` refspec, a `--force-with-lease`). The
+  scripts in `tools/` are bash and unaffected.
 - Stop only your own processes, by the PID you started or your own port, never `pkill -f` by pattern: other
   agents run the same servers and builds.
 - The emulator is shared: every APK install and Maestro run goes through `tools/agent/android.sh use <command…>`;
