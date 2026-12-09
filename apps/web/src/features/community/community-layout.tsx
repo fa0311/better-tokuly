@@ -1,12 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet } from "@tanstack/react-router";
-import { errorReason } from "@tokuly/api";
+import { isNotFound } from "@tokuly/api";
 import { canRead, rereadCommunity } from "@tokuly/core/community";
 import { useEffect } from "react";
-import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
-import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -46,21 +45,13 @@ export function CommunityLayout({ handle }: { handle: string }) {
 
   if (query.isPending) return <PaneSpinner />;
   if (!community) {
-    const missing = !query.error || errorReason(query.error) === "COMMUNITY_NOT_FOUND";
     return (
       <Page title={t("title")} back="/communities">
-        <EmptyState
-          emoji={missing ? "🫥" : "🌧️"}
-          title={missing ? t("notFound.title") : errorMessage(query.error, { namespace: NS })}
-          body={missing ? t("notFound.body") : undefined}
-          action={
-            missing ? undefined : (
-              <Button variant="secondary" onClick={() => void query.refetch()}>
-                {t("retry")}
-              </Button>
-            )
-          }
-        />
+        {query.error && !isNotFound(query.error) ? (
+          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace={NS} />
+        ) : (
+          <EmptyState emoji="🫥" title={t("notFound.title")} body={t("notFound.body")} />
+        )}
       </Page>
     );
   }

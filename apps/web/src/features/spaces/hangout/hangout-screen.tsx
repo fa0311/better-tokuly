@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, spaces } from "@tokuly/api";
+import { common, isNotFound, spaces } from "@tokuly/api";
 import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
 import {
   Bell,
@@ -25,6 +25,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
@@ -95,7 +96,11 @@ export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
   if (!hangout)
     return (
       <Page title={t("tabs.hangouts")} back="/spaces">
-        <EmptyState emoji="🫥" title={t("hangout.notFound")} body={t("hangout.notFoundBody")} />
+        {query.error && !isNotFound(query.error) ? (
+          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="spaces" />
+        ) : (
+          <EmptyState emoji="🫥" title={t("hangout.notFound")} body={t("hangout.notFoundBody")} />
+        )}
       </Page>
     );
   return <Loaded hangout={hangout} />;

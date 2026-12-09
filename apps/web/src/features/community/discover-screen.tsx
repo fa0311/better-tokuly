@@ -9,6 +9,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -375,7 +376,7 @@ function Directory({
           ))}
         </div>
       ) : directory.error ? (
-        <EmptyState emoji="🌧️" title={errorMessage(directory.error, { namespace: NS })} />
+        <LoadFailed error={directory.error} retry={() => void directory.refetch()} namespace={NS} />
       ) : directory.items?.length === 0 ? (
         <EmptyState
           emoji="🔭"

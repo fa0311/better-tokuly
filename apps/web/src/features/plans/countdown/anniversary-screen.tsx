@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { plans } from "@tokuly/api";
+import { isNotFound, plans } from "@tokuly/api";
 import { anniversaryEmoji, anniversaryTitle, inDaysText, milestoneEmoji } from "@tokuly/core/plans";
 import { profileKeys } from "@tokuly/core/profile";
 import { Check, HeartCrack, Sparkles, X } from "lucide-react";
@@ -12,6 +12,7 @@ import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/engagement";
@@ -41,20 +42,28 @@ export function AnniversaryScreen({ anniversaryId }: { anniversaryId: string }) 
   if (!anniversary) {
     return (
       <Page title={t("anniv.title")} back="/plans">
-        <EmptyState
-          emoji="🍂"
-          title={t("anniv.notFound")}
-          body={t("anniv.notFoundBody")}
-          action={
-            <Link
-              to="/plans"
-              search={{ tab: "moments" }}
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("plan.backToPlans")}
-            </Link>
-          }
-        />
+        {anniversaries.error && !isNotFound(anniversaries.error) ? (
+          <LoadFailed
+            error={anniversaries.error}
+            retry={() => void anniversaries.refetch()}
+            namespace="plans"
+          />
+        ) : (
+          <EmptyState
+            emoji="🍂"
+            title={t("anniv.notFound")}
+            body={t("anniv.notFoundBody")}
+            action={
+              <Link
+                to="/plans"
+                search={{ tab: "moments" }}
+                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+              >
+                {t("plan.backToPlans")}
+              </Link>
+            }
+          />
+        )}
       </Page>
     );
   }

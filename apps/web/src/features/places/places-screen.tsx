@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -351,7 +352,7 @@ function PlaceSearch({
             <Skeleton className="h-16" />
           </div>
         ) : search.isError ? (
-          <EmptyState emoji="🌀" title={errorMessage(search.error, { namespace: "places" })} />
+          <LoadFailed error={search.error} retry={() => void search.refetch()} namespace="places" />
         ) : results.length === 0 ? (
           query ? (
             <EmptyState emoji="🔍" title={t("search.emptyTitle")} body={t("search.emptyBody")} />

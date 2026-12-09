@@ -11,6 +11,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -53,7 +54,9 @@ export function Rules() {
 
   if (rules.isPending) return <Skeleton className="h-64 rounded-card" />;
   if (rules.isError || !rules.data)
-    return <EmptyState emoji="😵‍💫" title={errorMessage(rules.error, { namespace: "comments" })} />;
+    return (
+      <LoadFailed error={rules.error} retry={() => void rules.refetch()} namespace="comments" />
+    );
   const settings = rules.data;
   const change = (patch: Partial<engagement.ModerationSettings>) =>
     save.mutate({ ...settings, ...patch });
@@ -197,7 +200,7 @@ export function BlockedCommenters() {
       {list.isPending ? (
         <Skeleton className="h-16" />
       ) : list.isError ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(list.error, { namespace: "comments" })} />
+        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
       ) : commenters.length === 0 ? (
         <EmptyState emoji="🕊️" title={t("blocked.empty")} body={t("blocked.emptyBody")} />
       ) : (

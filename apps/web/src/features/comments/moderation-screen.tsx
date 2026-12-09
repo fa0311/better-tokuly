@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -295,7 +296,7 @@ function Received({ queue }: { queue?: boolean }) {
       {list.isPending ? (
         <RowsSkeleton />
       ) : list.isError ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(list.error, { namespace: "comments" })} />
+        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
       ) : entries.length === 0 ? (
         filtered ? (
           <EmptyState emoji="🔍" title={t("moderation.emptyFiltered")} />
@@ -474,7 +475,7 @@ function MyComments() {
       {list.isPending ? (
         <RowsSkeleton />
       ) : list.isError ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(list.error, { namespace: "comments" })} />
+        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
       ) : entries.length === 0 ? (
         <EmptyState
           emoji="✍️"

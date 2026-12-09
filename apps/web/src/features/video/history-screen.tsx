@@ -10,6 +10,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -146,7 +147,11 @@ export function HistoryScreen() {
             ))}
           </div>
         ) : history.isError ? (
-          <EmptyState emoji="😵‍💫" title={errorMessage(history.error, { namespace: "video" })} />
+          <LoadFailed
+            error={history.error}
+            retry={() => void history.refetch()}
+            namespace="video"
+          />
         ) : items.length === 0 ? (
           <EmptyState
             emoji="🍿"

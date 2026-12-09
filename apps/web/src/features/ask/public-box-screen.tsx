@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { isNotFound } from "@tokuly/api";
 import { PAGE_SIZE, QUESTION_MAX } from "@tokuly/core/ask";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Logo } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -93,7 +95,11 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
             <Skeleton className="mt-4 h-56" />
           </div>
         ) : !box.data || !owner ? (
-          <EmptyState emoji="📪" title={t("box.notFound")} body={t("box.notFoundBody")} />
+          box.error && !isNotFound(box.error) ? (
+            <LoadFailed error={box.error} retry={() => void box.refetch()} namespace="ask" />
+          ) : (
+            <EmptyState emoji="📪" title={t("box.notFound")} body={t("box.notFoundBody")} />
+          )
         ) : (
           <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <div className="lg:sticky lg:top-6">

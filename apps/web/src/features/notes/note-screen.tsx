@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -73,16 +74,19 @@ export function NoteScreen({ noteId }: { noteId: string }) {
       </NotesPage>
     );
   }
+  if (!note && !gone && thread.error && !isNotFound(thread.error))
+    return (
+      <NotesPage title={t("thread.title")} back="/notes">
+        <LoadFailed error={thread.error} retry={() => void thread.refetch()} namespace="notes" />
+      </NotesPage>
+    );
   if (!note || gone) {
-    const missing = gone || isNotFound(thread.error);
     return (
       <NotesPage title={t("thread.title")} back="/notes">
         <EmptyState
-          emoji={missing ? "🫥" : "🌧️"}
-          title={
-            missing ? t("thread.notFound") : errorMessage(thread.error, { namespace: "notes" })
-          }
-          body={missing ? t("thread.notFoundBody") : undefined}
+          emoji="🫥"
+          title={t("thread.notFound")}
+          body={t("thread.notFoundBody")}
           action={
             <Link
               to="/notes"

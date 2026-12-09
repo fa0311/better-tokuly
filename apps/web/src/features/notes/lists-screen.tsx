@@ -1,6 +1,7 @@
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
+import { isNotFound } from "@tokuly/api";
 import { listKeys } from "@tokuly/core/notes";
 import {
   Globe,
@@ -23,6 +24,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
@@ -126,7 +128,14 @@ function MyLists({ onCreate }: { onCreate(): void }) {
   const { t } = useTranslation("notelists");
   const lists = useLists();
   if (lists.isPending) return <RowsSkeleton />;
-  if (lists.isError) return <EmptyState emoji="😵" title={errorMessage(lists.error, LISTS_NS)} />;
+  if (lists.isError)
+    return (
+      <LoadFailed
+        error={lists.error}
+        retry={() => void lists.refetch()}
+        namespace={LISTS_NS.namespace}
+      />
+    );
   if (lists.data.length === 0)
     return (
       <EmptyState
@@ -157,7 +166,14 @@ function PagedLists({
   empty: ReactNode;
 }) {
   if (query.isPending) return <RowsSkeleton />;
-  if (query.isError) return <EmptyState emoji="😵" title={errorMessage(query.error, LISTS_NS)} />;
+  if (query.isError)
+    return (
+      <LoadFailed
+        error={query.error}
+        retry={() => void query.refetch()}
+        namespace={LISTS_NS.namespace}
+      />
+    );
   const lists = query.data.pages.flatMap((page) => page.lists);
   if (lists.length === 0) return empty;
   return (
@@ -213,13 +229,21 @@ export function ListScreen({ listId }: { listId: string }) {
   const query = useList(listId);
   const list = query.data;
 
-  if (query.isError || query.data === null) {
+  if (query.error && !isNotFound(query.error) && !query.data) {
+    return (
+      <NotesPage title={t("lists.title")} back="/notes/lists">
+        <LoadFailed
+          error={query.error}
+          retry={() => void query.refetch()}
+          namespace={LISTS_NS.namespace}
+        />
+      </NotesPage>
+    );
+  }
+  if (query.data === null || (query.error && !query.data)) {
     return (
       <NotesPage title={t("list.notFound")} back="/notes/lists">
-        <EmptyState
-          emoji="🫥"
-          title={query.isError ? errorMessage(query.error, LISTS_NS) : t("list.notFound")}
-        />
+        <EmptyState emoji="🫥" title={t("list.notFound")} />
       </NotesPage>
     );
   }

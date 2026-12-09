@@ -1,8 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ask, common, create } from "@tokuly/api";
+import { ask, common, create, isNotFound } from "@tokuly/api";
 import { hasEngagement, questionSubject } from "@tokuly/core/ask";
 import { MoreHorizontal, PenLine } from "lucide-react";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
@@ -22,7 +23,7 @@ export function QuestionScreen({
   focusCommentId?: string;
 }) {
   const { t } = useTranslation("ask");
-  const { data: question, isPending, isError } = useQuestion(questionId);
+  const { data: question, isPending, error, refetch } = useQuestion(questionId);
 
   if (isPending) {
     return (
@@ -31,10 +32,14 @@ export function QuestionScreen({
       </Page>
     );
   }
-  if (isError || !question) {
+  if (!question) {
     return (
       <Page title={t("question.title")} back="/ask">
-        <EmptyState emoji="🫥" title={t("question.notFound")} body={t("question.notFoundBody")} />
+        {error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="ask" />
+        ) : (
+          <EmptyState emoji="🫥" title={t("question.notFound")} body={t("question.notFoundBody")} />
+        )}
       </Page>
     );
   }

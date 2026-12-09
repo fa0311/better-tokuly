@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import type { ask } from "@tokuly/api";
+import { isNotFound } from "@tokuly/api";
 import { Inbox, Share2 } from "lucide-react";
 import { useState } from "react";
 import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
@@ -58,7 +60,7 @@ export function BoxHeader({ box, guest }: { box: ask.QuestionBox; guest?: boolea
 export function BoxScreen({ handle }: { handle: string }) {
   const { t } = useTranslation("ask");
   const me = useMe();
-  const { data: box, isPending, isError } = useBox(handle);
+  const { data: box, isPending, error, refetch } = useBox(handle);
   const answers = useAnswers(box?.owner?.id);
   const [draft] = useState(() => takeDraft(handle));
   const [sharing, setSharing] = useState(false);
@@ -74,10 +76,14 @@ export function BoxScreen({ handle }: { handle: string }) {
       </Page>
     );
   }
-  if (isError || !box?.owner) {
+  if (!box?.owner) {
     return (
       <Page title={t("title")} back="/ask">
-        <EmptyState emoji="📪" title={t("box.notFound")} body={t("box.notFoundBody")} />
+        {error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="ask" />
+        ) : (
+          <EmptyState emoji="📪" title={t("box.notFound")} body={t("box.notFoundBody")} />
+        )}
       </Page>
     );
   }

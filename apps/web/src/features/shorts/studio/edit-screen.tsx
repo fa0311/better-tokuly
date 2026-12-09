@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { media, shorts } from "@tokuly/api";
+import { isNotFound, media, shorts } from "@tokuly/api";
 import { circleOf, imageUrl, type ShortSettings, soundTitle } from "@tokuly/core/shorts";
 import { BarChart3, Music2, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { SoundLink } from "#/components/named-links";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -40,7 +41,11 @@ export function EditScreen({ shortId }: { shortId: string }) {
         <Skeleton className="h-72 rounded-card" />
       ) : !short?.studio ? (
         // Someone else's short, or one that is gone: there is nothing to edit.
-        <EmptyState emoji="🫥" title={t("edit.missing")} />
+        query.error && !isNotFound(query.error) ? (
+          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
+        ) : (
+          <EmptyState emoji="🫥" title={t("edit.missing")} />
+        )
       ) : (
         <EditForm key={short.id} short={short} />
       )}

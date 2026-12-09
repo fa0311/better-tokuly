@@ -1,8 +1,8 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { isNotFound } from "@tokuly/api";
 import { useEffect, useRef } from "react";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useStory } from "./api";
 import { closeStoryViewer, openStoryViewer, useStoryViewer } from "./viewer-store";
@@ -48,13 +48,18 @@ export function StoryScreen({ storyId }: { storyId: string }) {
       </Page>
     );
   }
-  const gone = isNotFound(story.error);
+  if (story.error && !isNotFound(story.error))
+    return (
+      <Page title={t("page.title")} back="/notes">
+        <LoadFailed error={story.error} retry={() => void story.refetch()} namespace="stories" />
+      </Page>
+    );
   return (
     <Page title={t("page.title")} back="/notes">
       <EmptyState
-        emoji={gone ? "🫧" : "🌧️"}
-        title={gone ? t("page.gone") : errorMessage(story.error, { namespace: "stories" })}
-        body={gone ? t("page.goneBody") : undefined}
+        emoji="🫧"
+        title={t("page.gone")}
+        body={t("page.goneBody")}
         action={
           <Link
             to="/notes"

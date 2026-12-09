@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type notes, toMillis } from "@tokuly/api";
+import { isNotFound, type notes, toMillis } from "@tokuly/api";
 import { listKeys } from "@tokuly/core/notes";
 import { MoreHorizontal, Pencil, Plus, Radio, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -71,7 +72,11 @@ export function AntennasScreen() {
           ))}
         </div>
       ) : antennas.isError ? (
-        <EmptyState emoji="😵" title={errorMessage(antennas.error, LISTS_NS)} />
+        <LoadFailed
+          error={antennas.error}
+          retry={() => void antennas.refetch()}
+          namespace={LISTS_NS.namespace}
+        />
       ) : antennas.data.length === 0 ? (
         <EmptyState
           emoji="📡"
@@ -116,13 +121,21 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
   const query = useAntenna(antennaId);
   const summary = useAntennaSummary();
   const antenna = query.data;
-  if (query.isError || antenna === null) {
+  if (query.error && !isNotFound(query.error) && !antenna) {
+    return (
+      <NotesPage title={t("antennas.title")} back="/notes/antennas">
+        <LoadFailed
+          error={query.error}
+          retry={() => void query.refetch()}
+          namespace={LISTS_NS.namespace}
+        />
+      </NotesPage>
+    );
+  }
+  if (antenna === null || (query.error && !antenna)) {
     return (
       <NotesPage title={t("antennas.notFound")} back="/notes/antennas">
-        <EmptyState
-          emoji="📡"
-          title={query.isError ? errorMessage(query.error, LISTS_NS) : t("antennas.notFound")}
-        />
+        <EmptyState emoji="📡" title={t("antennas.notFound")} />
       </NotesPage>
     );
   }

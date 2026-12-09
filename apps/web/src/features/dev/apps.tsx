@@ -12,6 +12,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { reasonOf, refuseFields, useAppForm, withForm } from "#/components/ui/form";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -404,7 +405,7 @@ export function AppScreen({ appId }: { appId: string }) {
       {app.isPending ? (
         <Skeleton className="h-96" />
       ) : app.isError || !app.data ? (
-        <EmptyState emoji="🫥" title={errorMessage(app.error, { namespace: "dev" })} />
+        <LoadFailed error={app.error} retry={() => void app.refetch()} namespace="dev" />
       ) : (
         <AppDetail app={app.data} />
       )}

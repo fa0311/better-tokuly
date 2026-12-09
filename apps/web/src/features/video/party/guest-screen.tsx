@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LogoMark } from "#/components/ui/logo";
-import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -126,7 +126,11 @@ export function PartyGuestScreen({ code }: { code: string }) {
           <PaneSpinner />
         ) : preview.isError || !party ? (
           preview.isError && !isNotFound(preview.error) ? (
-            <EmptyState emoji="😵‍💫" title={errorMessage(preview.error, { namespace: "video" })} />
+            <LoadFailed
+              error={preview.error}
+              retry={() => void preview.refetch()}
+              namespace="video"
+            />
           ) : (
             <PartyGone ended={false} />
           )

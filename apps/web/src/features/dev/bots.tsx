@@ -14,6 +14,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, withForm } from "#/components/ui/form";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
@@ -200,7 +201,7 @@ export function BotScreen({ botId }: { botId: string }) {
       {bot.isPending ? (
         <Skeleton className="h-96" />
       ) : bot.isError || !bot.data ? (
-        <EmptyState emoji="🫥" title={errorMessage(bot.error, { namespace: "dev" })} />
+        <LoadFailed error={bot.error} retry={() => void bot.refetch()} namespace="dev" />
       ) : (
         <BotDetail bot={bot.data} />
       )}

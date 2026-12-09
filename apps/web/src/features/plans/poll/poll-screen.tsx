@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { fromDate, plans, toDate } from "@tokuly/api";
+import { fromDate, isNotFound, plans, toDate } from "@tokuly/api";
 import {
   ANSWER_MARK,
   buildSlots,
@@ -33,6 +33,7 @@ import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -66,7 +67,7 @@ const ANSWERS = [
 /** `/plans/polls/<id or short id>`: answer a date poll, see everyone's answers, and turn it into a plan. */
 export function PollScreen({ pollId }: { pollId: string }) {
   const { t } = useTranslation("plans");
-  const { data: poll, isPending, isError } = usePoll(pollId);
+  const { data: poll, isPending, error, refetch } = usePoll(pollId);
   if (isPending) {
     return (
       <Page title={t("poll.title")} back="/plans" wide>
@@ -75,23 +76,27 @@ export function PollScreen({ pollId }: { pollId: string }) {
       </Page>
     );
   }
-  if (isError || !poll) {
+  if (!poll) {
     return (
       <Page title={t("poll.title")} back="/plans">
-        <EmptyState
-          emoji="🫥"
-          title={t("poll.notFound")}
-          body={t("poll.notFoundBody")}
-          action={
-            <Link
-              to="/plans"
-              search={{ tab: "polls" }}
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("plan.backToPlans")}
-            </Link>
-          }
-        />
+        {error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="plans" />
+        ) : (
+          <EmptyState
+            emoji="🫥"
+            title={t("poll.notFound")}
+            body={t("poll.notFoundBody")}
+            action={
+              <Link
+                to="/plans"
+                search={{ tab: "polls" }}
+                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+              >
+                {t("plan.backToPlans")}
+              </Link>
+            }
+          />
+        )}
       </Page>
     );
   }
