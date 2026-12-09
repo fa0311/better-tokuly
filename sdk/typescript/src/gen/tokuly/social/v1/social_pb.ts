@@ -3491,7 +3491,7 @@ export enum CircleKind {
   UNSPECIFIED = 0,
 
   /**
-   * The one built-in list (親しい友達). Cannot be renamed or deleted.
+   * The one built-in list (親しいともだち). Cannot be renamed or deleted.
    *
    * @generated from enum value: CIRCLE_KIND_CLOSE_FRIENDS = 1;
    */
@@ -3682,7 +3682,7 @@ export const FriendService: GenService<{
     output: typeof ListBestFriendsResponseSchema;
   },
   /**
-   * "もしかして、友達!?" — friends of friends, contacts, and people met via invites.
+   * "もしかして、ともだち!?" — friends of friends, contacts, and people met via invites.
    *
    * @generated from rpc tokuly.social.v1.FriendService.ListSuggestions
    */
@@ -4134,7 +4134,7 @@ export const FollowService: GenService<{
 
 /**
  * Circles: lists of people to share with. Everyone has one built-in
- * "close friends" circle (親しい友達) and can make custom ones.
+ * "close friends" circle (親しいともだち) and can make custom ones.
  *
  * Members are drawn from the owner's friends and followers: a circle is an
  * audience for what the owner shares, and only people who already have a

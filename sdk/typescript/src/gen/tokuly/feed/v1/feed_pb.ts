@@ -2115,7 +2115,7 @@ export const RecapDaySchema: GenMessage<RecapDay> = /*@__PURE__*/
   messageDesc(file_tokuly_feed_v1_feed, 70);
 
 /**
- * One line of a recap, e.g. "一番バンプした友達はさくらさん！(12回)".
+ * One line of a recap, e.g. "一番バンプしたともだちはさくらさん！(12回)".
  *
  * @generated from message tokuly.feed.v1.RecapHighlight
  */
