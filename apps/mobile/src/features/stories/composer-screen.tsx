@@ -6,7 +6,7 @@ import { clock } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Camera, Check, Images, Trash2 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -18,6 +18,7 @@ import { friendClient } from "#/features/friends/data";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimits } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
+import { useHanded } from "#/features/share/shared";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
@@ -49,6 +50,21 @@ export function StoryComposerScreen() {
   const { colors } = useTheme();
   const limit = useRecordingLimits((limits) => limits[media.AssetPurpose.STORY]);
   const [items, setItems] = useState<Item[]>([]);
+  // What the share chooser handed to a new story: its pictures and videos, as if picked.
+  useEffect(() => {
+    const handed = useHanded.getState().take("story");
+    if (!handed) return;
+    setItems(
+      handed.files
+        .flatMap((file) =>
+          file.kind === "image" || file.kind === "video"
+            ? [{ uri: file.uri, kind: file.kind, name: file.name, contentType: file.contentType }]
+            : [],
+        )
+        .slice(0, MAX_ITEMS)
+        .map((media) => ({ key: `item-${++itemsMade}`, media, caption: "" })),
+    );
+  }, []);
   const [title, setTitle] = useState("");
   const [audience, setAudience] = useState(notes.StoryAudience.FRIENDS);
   const [picked, setPicked] = useState<string[]>([]);

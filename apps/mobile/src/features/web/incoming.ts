@@ -23,9 +23,12 @@ export function routeOf(link: string): string | null {
  *
  * The app's own address (`tokuly://chat/abc`: the web's 「アプリで開く」, a test, a debug tool)
  * is the router's as it came: its routes first, and a page of the web that is not one of them
- * through `+not-found`, the same way.
+ * through `+not-found`, the same way. Except the address the system's share sheet opens the app
+ * with: that is the share chooser.
  */
 export function incomingRoute(url: string, origin = SERVER_URL): string {
+  // The system's share sheet (`expo-sharing`): the chooser of where it goes on.
+  if (/^[a-z][a-z0-9+.-]*:\/\/expo-sharing\b/i.test(url)) return "/share";
   if (!/^https?:\/\//i.test(url)) return url;
   if (!origin || !isOwnLink(url, origin)) return "/";
   const link = ownLinkPath(url);

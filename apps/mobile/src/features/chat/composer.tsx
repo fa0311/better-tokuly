@@ -23,6 +23,7 @@ import { useAddMedia, useLimitsText } from "#/features/media/add-media";
 import { pickFile } from "#/features/media/files";
 import type { LocalMedia } from "#/features/media/posts";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
+import { useHanded } from "#/features/share/shared";
 import { StampPicker } from "#/features/stamps/picker";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -91,6 +92,28 @@ export function Composer({
   const caret = useRef(0);
   const typedAt = useRef(0);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+
+  // What the share chooser handed to this conversation: the text and the files are here to be
+  // looked at and sent, as if they had been written and picked.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the conversation opens.
+  useEffect(() => {
+    const handed = useHanded.getState().take(`chat:${conversationId}`);
+    if (!handed) return;
+    if (handed.text) setText(handed.text.slice(0, maxTextLength));
+    if (!textOnly && handed.files.length > 0) {
+      if (handed.files.length > maxAttachments)
+        toast.error(t("composer.tooManyFiles", { count: maxAttachments }));
+      setFiles(
+        handed.files.slice(0, maxAttachments).map((file) => ({
+          kind: file.kind,
+          uri: file.uri,
+          name: file.name,
+          type: file.contentType,
+          size: file.size,
+        })),
+      );
+    }
+  }, [conversationId]);
 
   // Starting or ending an edit resets the field.
   useEffect(() => {

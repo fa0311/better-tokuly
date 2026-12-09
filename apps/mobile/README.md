@@ -127,6 +127,14 @@ To keep another list, add its key to `isKept` and `keptPrefixes` in `packages/co
 and bump `KEPT_VERSION` when a kept shape changes. An account's files go when it signs out; no
 account reads another's.
 
+## What other apps share with Tokuly
+
+Tokuly is in the system's share sheet (`expo-sharing`'s plugin in `app.config.ts`: the Android
+send filters, the iOS share extension). What arrives opens the chooser (`src/features/share`): a
+recent chat, a new note or a new story. The chooser sends nothing; it hands the text and the files
+to the composer of the choice (`useHanded`, taken once), which sends them the way it sends anything
+else. What was shared waits for a sign-in or an account switch, and is forgotten with the account.
+
 ## Checks
 
 ```sh

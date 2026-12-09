@@ -196,6 +196,7 @@ describe("the features on the seams", () => {
       "settings/security",
       "settings/server",
       "settings/totp",
+      "share",
       "shorts/mine",
       "shorts/new",
       "shorts/saved",
