@@ -686,6 +686,7 @@ pub fn packs() -> Vec<PackDesign> {
     packs.push(super::small_animals::small_animals_pack());
     packs.extend(super::political_history::packs());
     packs.extend(super::sol_vector_catalog::packs());
+    packs.extend(super::sol_raster_catalog::packs());
     packs
 }
 
