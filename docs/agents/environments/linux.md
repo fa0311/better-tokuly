@@ -47,6 +47,10 @@ Copy this section into each delegate's brief.
 - A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the
   config: `waiting for one` names the holders) and runs with four workers; `--workers` lowers that. Budget the
   wait in the `timeout` around it, and run only the specs your change touches. Production builds take turns too.
+  Scripts that open a browser (`tools/dev/shot.mjs`, `icons.mjs`) take one of two slots of their own.
+- The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has 700 MB free (the
+  production server and the development API keep the rest); otherwise in software, as in CI. The run's first
+  line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
 - The emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
 
 ## After the container is recreated
@@ -79,7 +83,7 @@ lives in machine configuration and in `env-check.sh`, which the hourly `tools/ag
 | Disk: build directories grow fast | one `CARGO_TARGET_DIR` per agent, deleted when its PR merges; `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | One Android emulator for everyone | `machine/emulator-lock` wraps adb and maestro: installs and Maestro runs wait for the lock |
 | Gradle builds | `one-android-build.gradle` (in `~/.gradle/init.d`) runs one at a time |
-| CPU: a hundred browsers from parallel Playwright runs starve every test | `e2e/machine-gate.ts` (from `playwright.config.ts`): two runs at a time, four workers each (`TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `$TOKULY_DEV_HOME/e2e-gate.json`); `dev.sh web-build-here` builds one at a time; `keepalive.sh` stops an emulator nobody has used for twenty minutes |
+| CPU: a hundred browsers from parallel Playwright runs starve every test | `e2e/machine-gate.ts` (from `playwright.config.ts`): two runs at a time, four workers each (`TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `$TOKULY_DEV_HOME/e2e-gate.json`), one of them with WebGL on the GPU instead of SwiftShader; `dev.sh web-build-here` builds one at a time; `keepalive.sh` stops an emulator nobody has used for twenty minutes |
 | Test leftovers (NATS streams, databases) | testkit removes them at exit and sweeps older runs |
 | The shared services going down | they run detached, each in a session of its own, below builds in the OOM killer's order (`oom_score_adj`); `keepalive.sh` starts one again that stays down; every kill the tools make is in `logs/kills.log` with who asked (`stop_one` and `infra.sh` stop only the process they started) |
 
@@ -104,7 +108,9 @@ instead of letting each agent retry.
   `--env SERVER=http://localhost:53000 --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'`.
 - **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once, then `$TOKULY_DEV_HOME/vm/start-vm.sh` and
   `ssh-vm.sh '<command>'`.
-- **GPU**: ML runs keep their environment, datasets, caches and checkpoints under `$TOKULY_DEV_HOME/ml/`, never
+- **GPU** (RTX 3080 Ti, 12 GB, shared with the production server and the development API's models): headless Chrome
+  renders WebGL2 on it with `--use-angle=vulkan` (`--use-gl=angle --use-angle=gl-egl` and `--enable-gpu` land on
+  llvmpipe here). One test browser holds about 150 MB of it. ML runs keep their environment, datasets, caches and checkpoints under `$TOKULY_DEV_HOME/ml/`, never
   in the repository, and use only public data or `tokuly news-training-export` output of the dev database.
 - **The Android release key** ([`release.md`](../release.md#the-android-release-key)): `android-release.p12`
   (PKCS12) and `android-release.env` in `$TOKULY_DEV_HOME/secrets/`, mode 600.

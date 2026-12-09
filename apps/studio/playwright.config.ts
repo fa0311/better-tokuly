@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { e2eWorkers } from "../web/e2e/machine-gate";
 
 /**
  * The studio's front end in Chrome, against a running stack
@@ -12,11 +13,17 @@ import { defineConfig } from "@playwright/test";
  *
  *   VITE_TOKULY_URL=http://localhost:3000 pnpm --filter @tokuly/studio e2e
  */
+// The studio draws no WebGL: no GPU for its tests.
+process.env.TOKULY_E2E_GPU ??= "off";
+
 const port = Number(process.env.TOKULY_STUDIO_PORT ?? 1420);
 
 export default defineConfig({
   testDir: "./e2e",
   outputDir: process.env.CI ? "test-results" : `test-results/run-${Date.now()}`,
+  // On the shared development machine: a slot of the browser test gate, and fewer workers.
+  globalSetup: "../web/e2e/machine-gate.ts",
+  workers: e2eWorkers(),
   forbidOnly: Boolean(process.env.CI),
   reporter: [["list"]],
   timeout: 60_000,

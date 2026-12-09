@@ -1,41 +1,75 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 /**
- * Browser tests on the shared development machine (docs/agents/environments/linux.md): a dozen
- * agents run them at once, a hundred browsers starve every test of CPU, and every test times out.
- * A run waits for one of a few machine-wide slots (a `flock` held for as long as the run lives,
- * so a run that is killed frees its slot by itself) and runs with a bounded number of workers.
- * Only where `$TOKULY_DEV_HOME/run` exists: CI and other machines run as before.
+ * Browsers on the shared development machine (docs/agents/environments/linux.md): a dozen agents
+ * run them at once, a hundred browsers starve every test of CPU, and every test times out.
+ * Everything that launches a browser (Playwright runs through `playwright.config.ts`, and
+ * `tools/dev/shot.mjs` and `tools/dev/icons.mjs`) waits for a machine-wide slot (a `flock` held for
+ * as long as the process lives, so one that is killed frees its slot by itself) and a run uses a
+ * bounded number of workers. Only where `$TOKULY_DEV_HOME/run` exists: CI and other machines run as before.
  *
- * The limits: `TOKULY_E2E_RUNS` (default 2) and `TOKULY_E2E_WORKERS` (default 4), or the same keys
- * in `$TOKULY_DEV_HOME/e2e-gate.json`; `TOKULY_E2E_GATE=off` skips the slot (workers stay bounded;
- * `--workers` overrides them). The holders are in `$TOKULY_DEV_HOME/run/playwright-slots/*.holder`.
+ * Slots: `runs` browser test runs (default 2) with `workers` workers each (default 4, one fewer
+ * while the Android emulator runs), and `shots` single-browser scripts (default 2). The holders are in
+ * `$TOKULY_DEV_HOME/run/<pool>-slots/*.holder`.
+ *
+ * The GPU: WebGL (the map) renders in software (SwiftShader) unless the machine has a GPU Chrome can
+ * use and a run gets one of the `gpu` leases (default 1: its browsers share the card's spare memory,
+ * which other work on the machine may take). The run probes first, opening a real WebGL2 context, and
+ * uses the GPU only when the renderer is the card; any failure means software, never a failed run.
+ *
+ * Settings: `TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `TOKULY_E2E_SHOTS`, `TOKULY_E2E_GPU` (`auto`, `on`, `off`),
+ * `TOKULY_E2E_GPU_RUNS`, `TOKULY_E2E_GPU_MIN_FREE_MB`, or the same keys in camel case in
+ * `$TOKULY_DEV_HOME/e2e-gate.json`; `TOKULY_E2E_GATE=off` skips the slots (workers stay bounded;
+ * `--workers` overrides them); `TOKULY_E2E_CHROME_FLAGS` adds Chrome flags.
  */
 const devHome = process.env.TOKULY_DEV_HOME ?? join(homedir(), "tokuly-dev");
-const slotDir = join(devHome, "run", "playwright-slots");
-const onMachine = !process.env.CI && existsSync(join(devHome, "run"));
+const runDir = join(devHome, "run");
+const onMachine = !process.env.CI && existsSync(runDir);
 
-function setting(key: "runs" | "workers", fallback: number): number {
-  const fromEnv = Number(process.env[`TOKULY_E2E_${key.toUpperCase()}`]);
-  if (fromEnv > 0) return fromEnv;
+type Key = "runs" | "workers" | "shots" | "gpuRuns" | "gpuMinFreeMb";
+const envNames: Record<Key, string> = {
+  runs: "TOKULY_E2E_RUNS",
+  workers: "TOKULY_E2E_WORKERS",
+  shots: "TOKULY_E2E_SHOTS",
+  gpuRuns: "TOKULY_E2E_GPU_RUNS",
+  gpuMinFreeMb: "TOKULY_E2E_GPU_MIN_FREE_MB",
+};
+
+function fileSettings(): Record<string, unknown> {
   try {
-    const file = JSON.parse(readFileSync(join(devHome, "e2e-gate.json"), "utf8")) as Record<
+    return JSON.parse(readFileSync(join(devHome, "e2e-gate.json"), "utf8")) as Record<
       string,
       unknown
     >;
-    if (typeof file[key] === "number" && file[key] > 0) return file[key];
   } catch {
-    // no file: the default
+    return {};
   }
-  return fallback;
+}
+
+function setting(key: Key, fallback: number): number {
+  const fromEnv = Number(process.env[envNames[key]]);
+  if (fromEnv > 0) return fromEnv;
+  const value = fileSettings()[key];
+  return typeof value === "number" && value > 0 ? value : fallback;
+}
+
+function emulatorRuns(): boolean {
+  try {
+    const pid = Number(readFileSync(join(runDir, "emulator.pid"), "utf8").trim());
+    return pid > 0 && existsSync(`/proc/${pid}`);
+  } catch {
+    return false;
+  }
 }
 
 /** Workers per run, or Playwright's own default off the machine. */
 export function e2eWorkers(): number | undefined {
-  return onMachine ? setting("workers", 4) : undefined;
+  if (!onMachine) return undefined;
+  const base = setting("workers", 4);
+  return emulatorRuns() ? Math.max(2, base - 1) : base;
 }
 
 /** Tries one slot: the lock is held by a `flock` child until its stdin closes (or this process dies). */
@@ -52,36 +86,155 @@ function tryLock(file: string): Promise<ChildProcess | null> {
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-export default async function globalSetup(): Promise<(() => Promise<void>) | undefined> {
-  if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return undefined;
-  const slots = setting("runs", 2);
-  mkdirSync(slotDir, { recursive: true });
+/**
+ * One of `slots` machine-wide slots of a pool: waits for one, or with `wait: false` returns
+ * `undefined` when all are taken. `release` frees it.
+ */
+async function takeSlot(
+  pool: string,
+  slots: number,
+  what: string,
+  wait = true,
+): Promise<(() => Promise<void>) | undefined> {
+  const dir = join(runDir, `${pool}-slots`);
+  mkdirSync(dir, { recursive: true });
   let said = false;
   for (;;) {
     for (let slot = 1; slot <= slots; slot += 1) {
-      const file = join(slotDir, String(slot));
+      const file = join(dir, String(slot));
       const holder = await tryLock(file);
       if (!holder) continue;
       writeFileSync(
         `${file}.holder`,
-        `pid=${process.pid} since=${new Date().toISOString()} worktree=${process.cwd()} command=${process.argv.slice(2).join(" ")}\n`,
+        `pid=${process.pid} since=${new Date().toISOString()} worktree=${process.cwd()} command=${what}\n`,
       );
-      if (said) console.error("playwright-gate: a slot is free, starting");
+      if (said) console.error(`${pool}-gate: a slot is free, starting`);
       return async () => {
         rmSync(`${file}.holder`, { force: true });
         holder.stdin?.end();
       };
     }
+    if (!wait) return undefined;
     if (!said) {
-      const held = Array.from({ length: slots }, (_, i) => join(slotDir, `${i + 1}.holder`))
+      const held = Array.from({ length: slots }, (_, i) => join(dir, `${i + 1}.holder`))
         .filter((file) => existsSync(file))
         .map((file) => readFileSync(file, "utf8").trim())
         .join("; ");
       console.error(
-        `playwright-gate: ${slots} browser test runs are using the machine (${held}); waiting for one`,
+        `${pool}-gate: ${slots} browser ${pool === "playwright" ? "test runs are" : "scripts are"} using the machine (${held}); waiting for one`,
       );
       said = true;
     }
     await sleep(3000);
   }
+}
+
+/** A slot for a script that opens one browser (`tools/dev/shot.mjs`, `icons.mjs`); a no-op off the machine. */
+export async function browserSlot(what: string): Promise<() => Promise<void>> {
+  if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return async () => {};
+  return (await takeSlot("shots", setting("shots", 2), what)) ?? (async () => {});
+}
+
+// --- the renderer ---------------------------------------------------------------------------
+
+/** Software WebGL: slow, and the same everywhere. */
+const softwareArgs = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+/**
+ * The card through Vulkan (the GL/EGL paths of this container land on llvmpipe). SwiftShader stays
+ * allowed: if the GPU process cannot start Chrome falls back to it instead of losing WebGL.
+ */
+const gpuArgs = ["--use-angle=vulkan", "--enable-unsafe-swiftshader"];
+const commonArgs = ["--ignore-gpu-blocklist", "--enable-webgl", "--disable-dev-shm-usage"];
+
+/** Chrome's arguments for the renderer this run chose (software until `chooseRenderer` says GPU). */
+export function chromeArgs(): string[] {
+  const renderer = process.env.TOKULY_E2E_RENDERER === "gpu" ? gpuArgs : softwareArgs;
+  const extra = (process.env.TOKULY_E2E_CHROME_FLAGS ?? "").split(/\s+/).filter(Boolean);
+  return [...renderer, ...commonArgs, ...extra];
+}
+
+/** The card's free memory in MB, or undefined without `nvidia-smi` or a card. */
+function gpuFreeMb(): number | undefined {
+  try {
+    const out = execFileSync(
+      "nvidia-smi",
+      ["--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+      { encoding: "utf8", timeout: 8000, stdio: ["ignore", "pipe", "ignore"] },
+    );
+    const mb = Number(out.split("\n")[0]?.trim());
+    return Number.isFinite(mb) ? mb : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What a real WebGL2 context renders with when Chrome starts with the GPU arguments. */
+async function probeRenderer(): Promise<string> {
+  const { chromium } = await import("@playwright/test");
+  const browser = await chromium.launch({
+    channel: "chrome",
+    headless: true,
+    args: [...gpuArgs, ...commonArgs],
+    timeout: 30_000,
+  });
+  try {
+    const page = await browser.newPage();
+    return await page.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      if (!gl) return "no WebGL2 context";
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      return String(
+        info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+      );
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * Decides this process's renderer, once, and passes it on to the workers through the environment.
+ * Returns what to release at the end.
+ */
+export async function chooseRenderer(what: string): Promise<() => Promise<void>> {
+  const nothing = async () => {};
+  const mode = process.env.TOKULY_E2E_GPU ?? String(fileSettings().gpu ?? "auto");
+  process.env.TOKULY_E2E_RENDERER = "software";
+  if (!onMachine || mode === "off" || !existsSync("/dev/dri/renderD128")) return nothing;
+  const say = (text: string) => console.error(`gpu: ${text}`);
+  const free = gpuFreeMb();
+  const need = setting("gpuMinFreeMb", 700);
+  if (mode !== "on" && (free === undefined || free < need)) {
+    say(
+      `software WebGL (${free === undefined ? "no GPU answers" : `${free} MB free, ${need} needed`})`,
+    );
+    return nothing;
+  }
+  const release = await takeSlot("gpu", setting("gpuRuns", 1), what, false);
+  if (!release) {
+    say("software WebGL (another run has the GPU)");
+    return nothing;
+  }
+  try {
+    const renderer = await probeRenderer();
+    if (/swiftshader|llvmpipe|software|no WebGL2/i.test(renderer)) throw new Error(renderer);
+    process.env.TOKULY_E2E_RENDERER = "gpu";
+    say(`WebGL on the card (${renderer}, ${free ?? "?"} MB free)`);
+    return release;
+  } catch (error) {
+    say(`software WebGL (probe: ${String(error).split("\n")[0]})`);
+    await release();
+    return nothing;
+  }
+}
+
+export default async function globalSetup(): Promise<(() => Promise<void>) | undefined> {
+  if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return undefined;
+  const what = process.argv.slice(2).join(" ");
+  const releaseSlot = await takeSlot("playwright", setting("runs", 2), what);
+  const releaseGpu = releaseSlot ? await chooseRenderer(what) : undefined;
+  return async () => {
+    await releaseGpu?.();
+    await releaseSlot?.();
+  };
 }
