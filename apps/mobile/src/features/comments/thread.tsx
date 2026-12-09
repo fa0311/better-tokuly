@@ -13,6 +13,7 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -343,6 +344,7 @@ function CommentRow({
         ) : (
           <Text className="text-base leading-6 text-ink">{comment.text}</Text>
         )}
+        <TextLinkCard text={comment.text} />
       </UserByline>
       <View className="flex-row items-center pl-9">
         <Pressable

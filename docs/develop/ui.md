@@ -223,11 +223,14 @@ more menu.
   its replies, an event's and a plan's description, a profile's bio, an answer in the question box.
 - Links to other sites keep their preview (title, picture, site), and YouTube and Spotify play in place.
 
-On the web the card is `LinkCard` (one link) and `TextLinkCard` (the first such link of a text), from
-`features/engagement`; its code loads with the first text that has such a link. Which links to ask about
-is `firstOwnLink` (`@tokuly/core/links`); the batching and the card's content are
-`@tokuly/core/link-cards` (`linkTargetLoader`, `toLinkCard`).
-`e2e/link-cards.spec.ts` checks a card for someone who may see the thing and for someone who may not.
+The card is `LinkCard` (one link) and `TextLinkCard` (the first such link of a text), from
+`features/engagement` in both apps. On the web its code loads with the first text that has such a link;
+in the app a tap opens the app's own screen for the thing, or the web one where it has none, and a link
+to this server in a chat message does the same instead of opening a browser. Which links to ask about is
+`firstOwnLink` (`@tokuly/core/links`); the batching and the card's content are `@tokuly/core/link-cards`
+(`linkTargetLoader`, `toLinkCard`). `e2e/link-cards.spec.ts` (web) and
+`features/engagement/__tests__/link-card.test.tsx` (app) check a card for someone who may see the thing
+and for someone who may not.
 
 ## Adding media
 

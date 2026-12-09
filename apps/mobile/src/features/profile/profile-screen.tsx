@@ -22,6 +22,7 @@ import {
   ProfileTabs,
 } from "#/components/profile";
 import { useShare } from "#/features/engagement/content-actions";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import {
   FriendButton,
@@ -140,7 +141,14 @@ function PersonProfile({
           text={`@${user.handle}${profile.extras?.pronouns ? `  ${profile.extras.pronouns}` : ""}`}
         />
       }
-      bio={profile.bio ? <ProfileBio>{profile.bio}</ProfileBio> : undefined}
+      bio={
+        profile.bio ? (
+          <View className="gap-2">
+            <ProfileBio>{profile.bio}</ProfileBio>
+            <TextLinkCard text={profile.bio} />
+          </View>
+        ) : undefined
+      }
       counts={
         <ProfileCounts>
           {stats && (

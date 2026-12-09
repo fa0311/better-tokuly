@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, type media, toMillis } from "@tokuly/api";
 import { isBubble, type PendingState, tokenize } from "@tokuly/core/chat";
+import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
 import { Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
@@ -10,6 +11,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { useEmojiText } from "#/features/emoji/emoji-text";
+import { TextLinkCard } from "#/features/engagement/link-card";
+import { openPath } from "#/features/history/open";
 import {
   MessageMiniAppCard,
   MiniAppCard,
@@ -54,6 +57,8 @@ function MessageText({ message, mine }: { message: chat.Message; mine: boolean }
             onPress={() => {
               const miniApp = miniAppLinkOf(token.href);
               if (miniApp) openMiniApp(miniApp, message.conversationId);
+              // An address of this server is a screen of the app, not a page in a browser.
+              else if (isOwnLink(token.href, SERVER_URL)) openPath(ownLinkPath(token.href));
               else void WebBrowser.openBrowserAsync(token.href);
             }}
           >
@@ -317,6 +322,7 @@ export function MessageBubble({
             <>
               <MessageText message={message} mine={mine} />
               <MessageMiniAppCard message={message} mine={mine} />
+              <TextLinkCard text={message.text} />
             </>
           ) : message.kind === chat.MessageKind.STAMP && !stamp ? (
             <Text className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}>

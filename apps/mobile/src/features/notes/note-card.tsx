@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { nameOf, UserByline, UserFace, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { SERVER_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
@@ -170,7 +171,12 @@ export function NoteBody({ note }: { note: notes.Note }) {
       {note.stamp && <NoteStamp stamp={note.stamp} />}
       {note.poll && <NotePoll note={note} poll={note.poll} />}
       {note.quote && <QuoteEmbed quote={note.quote} />}
-      {note.linkPreview?.url && !note.quote && <LinkPreview preview={note.linkPreview} />}
+      {!note.quote && (
+        <TextLinkCard
+          text={note.text}
+          fallback={note.linkPreview?.url ? <LinkPreview preview={note.linkPreview} /> : null}
+        />
+      )}
       {note.place?.name && (
         <PlaceLink
           placeId={note.place.placeId}
