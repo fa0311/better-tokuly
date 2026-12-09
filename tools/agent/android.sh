@@ -3,9 +3,11 @@
 # Same device as CI: API 34, google_apis, x86_64, Pixel 6, headless, software GPU.
 #   android.sh start | stop | status | env | locale <ja-JP|en-US> | shot <file.png>
 #   android.sh use <command…>   run a command (an APK install, a Maestro run) holding the emulator alone;
-#                               others wait for it. adb installs, `adb shell pm`, `adb emu kill` and
-#                               `maestro test` outside `use` take the same lock on their own
-#                               (machine/emulator-lock, put in place by setup-android.sh).
+#                               others wait for it. Starts the emulator if it is stopped (keepalive.sh
+#                               stops it after 20 minutes without anyone holding the lock). adb installs,
+#                               `adb shell pm`, `adb emu kill` and `maestro test` outside `use` take the
+#                               same lock on their own (machine/emulator-lock, put in place by
+#                               setup-android.sh).
 #   android.sh small <command…> the same on a small phone (AVD `tokuly-small`: 320x640 mdpi, the
 #                               smallest screen the app is laid out for): the Pixel 6 makes way for it
 #                               while the command runs and comes back after. The app and its data stay
@@ -110,6 +112,9 @@ case "${1:-status}" in
   use)
     shift; [ $# -gt 0 ] || { echo "usage: android.sh use <command…>" >&2; exit 2; }
     hold use "$@"
+    # Started on demand: the emulator is stopped when nobody has held its lock for a while
+    # (machine/keepalive.sh), as it takes a core and more while it idles.
+    running || boot tokuly
     clean_media
     "$@" ;;
   small|fold)

@@ -35,6 +35,10 @@ Copy this section into each delegate's brief.
 - Browser tests from a worktree run against its production build, as CI's do:
   `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`). The development
   server (`dev.sh web-here`) is for looking at changes; its first page load is often slower than tests wait.
+- A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the
+  config: `waiting for one` names the holders) and runs with four workers; `--workers` lowers that. Budget the
+  wait in the `timeout` around it, and run only the specs your change touches. Production builds take turns too.
+- The emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
 
 ## After the container is recreated
 
@@ -66,6 +70,7 @@ lives in machine configuration and in `env-check.sh`, which the hourly `tools/ag
 | Disk: build directories grow fast | one `CARGO_TARGET_DIR` per agent, deleted when its PR merges; `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | One Android emulator for everyone | `machine/emulator-lock` wraps adb and maestro: installs and Maestro runs wait for the lock |
 | Gradle builds | `one-android-build.gradle` (in `~/.gradle/init.d`) runs one at a time |
+| CPU: a hundred browsers from parallel Playwright runs starve every test | `e2e/machine-gate.ts` (from `playwright.config.ts`): two runs at a time, four workers each (`TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `$TOKULY_DEV_HOME/e2e-gate.json`); `dev.sh web-build-here` builds one at a time; `keepalive.sh` stops an emulator nobody has used for twenty minutes |
 | Test leftovers (NATS streams, databases) | testkit removes them at exit and sweeps older runs |
 | The shared services going down | they run detached, each in a session of its own, below builds in the OOM killer's order (`oom_score_adj`); `keepalive.sh` starts one again that stays down; every kill the tools make is in `logs/kills.log` with who asked (`stop_one` and `infra.sh` stop only the process they started) |
 

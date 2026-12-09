@@ -7,6 +7,8 @@
 # vanished with it) or something else, and the load and the memory left.
 # Run it once, from the main checkout (it starts the dev servers from there):
 #   setsid nohup tools/agent/machine/keepalive.sh >> $TOKULY_DEV_HOME/logs/keepalive.log 2>&1 &
+# The Android emulator is stopped after TOKULY_EMULATOR_IDLE_MIN (20) minutes in which nobody held
+# its lock: idle, it still takes a core and more; `android.sh use` starts it again.
 # Services are also given a low OOM score (they go down last), every few looks.
 #   TOKULY_KEEPALIVE_INTERVAL=5 seconds between looks, TOKULY_KEEPALIVE_COOLDOWN=120 seconds before
 #   a service is started again.
@@ -114,6 +116,22 @@ check() { # name up? command...
   [ "${fails[$name]}" -ge "$need" ] && restart "$name" "$@"
 }
 
+# Minutes the emulator's lock has been seen free (one look every fifteen seconds); reset when held.
+emulator_idle=0
+emulator_up() { [ -f "$RUN/emulator.pid" ] && kill -0 "$(cat "$RUN/emulator.pid")" 2>/dev/null; }
+stop_idle_emulator() {
+  if emulator_up && flock -n "$RUN/emulator.lock" true 2>/dev/null; then
+    emulator_idle=$((emulator_idle + 15))
+    if [ "$emulator_idle" -ge $((${TOKULY_EMULATOR_IDLE_MIN:-20} * 60)) ]; then
+      say "stopping the emulator: nobody held its lock for $((emulator_idle / 60)) minutes ($(context))"
+      "$HERE/../android.sh" stop >>"$LOGS/keepalive-start.log" 2>&1 9>&- || say "stopping the emulator failed"
+      emulator_idle=0
+    fi
+  else
+    emulator_idle=0
+  fi
+}
+
 say "keepalive started (pid $$) from $HERE: looks every ${INTERVAL}s, starts what stays down again after ${COOLDOWN}s ($(context))"
 prev_oom=$(oom_kills); prev_big=$(big_processes)
 rm -f "$RUN/keepalive.died"
@@ -142,6 +160,7 @@ while :; do
   [ "$urgent" = 1 ] && need=1
 
   protect
+  stop_idle_emulator
   # The infrastructure: one `up` brings back whatever is down (it leaves the rest alone).
   infra_down=""
   postgres_up || infra_down="postgres"

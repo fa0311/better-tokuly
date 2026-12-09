@@ -39,6 +39,18 @@ pair_mediamtx() { # name port
     setsid nohup "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/mediamtx" "$REPO/infra/mediamtx/mediamtx.yml" \
     >"$LOGS/mediamtx-$1.log" 2>&1 & record_pid "mediamtx-$1"
 }
+# One production web build at a time on the machine: each takes about a gigabyte and every core for
+# a minute, and overlapping ones slowed every agent's tests. Waits for the one running; who holds
+# it is in run/web-build.holder.
+build_gate() { # command...
+  local status=0
+  exec 8>"$RUN/web-build.lock"
+  flock -n 8 || { echo "web build: waiting for $(cat "$RUN/web-build.holder" 2>/dev/null)" >&2; flock 8; }
+  echo "pid=$$ since=$(date '+%F %T') worktree=$(pwd)" >"$RUN/web-build.holder"
+  "$@" 8>&- || status=$?
+  exec 8>&-
+  return $status
+}
 # The tokuly.toml a Compose deployment starts with, so the browser tests meet the same settings.
 first_config() { "$REPO/tools/init-env.sh" --config "$RUN/tokuly-$1.toml"; export TOKULY_CONFIG="$RUN/tokuly-$1.toml"; }
 # A binary built before the checkout's last backend or proto commit tests an API the checkout no longer has.
@@ -164,7 +176,7 @@ case "${1:-}" in
     # The shared API links images on its public URL, the shared web's origin: this server's
     # Content-Security-Policy has to allow it. A pair's API (`api-here`) links them on this origin.
     if [ "$api" = 58081 ]; then export TOKULY_MEDIA_URL=http://localhost:53000/media; fi
-    pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
+    build_gate pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
     PORT=$port HOST=127.0.0.1 setsid nohup node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;
   web-here-stop) stop_one "web-${2:?name}" ;;
