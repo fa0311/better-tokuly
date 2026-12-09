@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "descriptorSha256": "42e2621cf38ffe1ee17df22abe130112efcfddefbd931aa94551f751dbf63f5d",
+  "descriptorSha256": "356e6c029e16f9b05a83bc92f445348891639973ecee7212fead400d361939a7",
   "serviceCount": 123,
-  "methodCount": 1156,
+  "methodCount": 1157,
   "services": [
     {
       "name": "tokuly.admin.v1.AnnouncementService",
@@ -7476,6 +7476,18 @@
           "requestType": "tokuly.media.v1.GetLinkPreviewRequest",
           "responseType": "tokuly.media.v1.GetLinkPreviewResponse",
           "deprecated": false
+        },
+        {
+          "name": "CutOutSubject",
+          "camelName": "cutOutSubject",
+          "fullName": "tokuly.media.v1.MediaService/CutOutSubject",
+          "path": "/tokuly.media.v1.MediaService/CutOutSubject",
+          "kind": "unary",
+          "clientStreaming": false,
+          "serverStreaming": false,
+          "requestType": "tokuly.media.v1.CutOutSubjectRequest",
+          "responseType": "tokuly.media.v1.CutOutSubjectResponse",
+          "deprecated": false
         }
       ]
     },
@@ -13118,7 +13130,7 @@
           "serverStreaming": false,
           "requestType": "tokuly.stamp.v1.CutOutSubjectRequest",
           "responseType": "tokuly.stamp.v1.CutOutSubjectResponse",
-          "deprecated": false
+          "deprecated": true
         },
         {
           "name": "CreatePersonalStamp",

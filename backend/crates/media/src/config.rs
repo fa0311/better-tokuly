@@ -1,7 +1,7 @@
 //! Media-specific settings.
 use std::{path::PathBuf, time::Duration};
 
-use clap::Args;
+use clap::{Args, ValueEnum};
 
 const MB: i64 = 1024 * 1024;
 
@@ -111,10 +111,35 @@ pub struct MediaConfig {
     #[arg(long, env = "TOKULY_MEDIA_WORK_DIR")]
     pub work_dir: Option<PathBuf>,
 
+    // ── the cut-out ("背景を消す") ──
+    /// Where the segmentation model runs: `gpu` through CUDA, `cpu` (slow:
+    /// tens of seconds and several GB a photo), or `off`. Where it cannot run,
+    /// the editors cut by colour instead.
+    #[arg(long, env = "TOKULY_MEDIA_CUTOUT_DEVICE", value_enum, default_value_t = CutoutDevice::Gpu)]
+    pub cutout_device: CutoutDevice,
+    /// The ONNX Runtime library the cut-out loads (its GPU build has the CUDA provider).
+    #[arg(long, env = "TOKULY_MEDIA_CUTOUT_ONNXRUNTIME", default_value = "libonnxruntime.so")]
+    pub cutout_onnxruntime: PathBuf,
+    /// Where the cut-out's model weights are kept once fetched.
+    #[arg(long, env = "TOKULY_MEDIA_CUTOUT_MODELS", default_value = "models/cutout")]
+    pub cutout_models: PathBuf,
+
     /// Lets the link preview fetcher reach loopback addresses on any port.
     /// Exists for integration tests only, so it is not a flag or variable.
     #[arg(skip)]
     pub link_preview_allow_loopback: bool,
+}
+
+/// Where the cut-out runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CutoutDevice {
+    /// The GPU, through CUDA: about a second a photo. Without one, the
+    /// cut-out is unavailable and the editors fall back to their own tools.
+    Gpu,
+    /// The CPU, for a server without a GPU that can spare it: the lighter
+    /// model, still tens of seconds and several GB of memory a photo.
+    Cpu,
+    Off,
 }
 
 impl Default for MediaConfig {
@@ -147,6 +172,10 @@ impl Default for MediaConfig {
             ffmpeg_path: PathBuf::from("ffmpeg"),
             ffprobe_path: PathBuf::from("ffprobe"),
             work_dir: None,
+            // Not the command line's `gpu`: tests and tools never load the model.
+            cutout_device: CutoutDevice::Off,
+            cutout_onnxruntime: PathBuf::from("libonnxruntime.so"),
+            cutout_models: PathBuf::from("models/cutout"),
             link_preview_allow_loopback: false,
         }
     }
@@ -279,7 +308,9 @@ mod tests {
             media: MediaConfig,
         }
         let parsed = <Cli as clap::Parser>::parse_from(["test"]).media;
-        assert_eq!(format!("{parsed:?}"), format!("{:?}", MediaConfig::default()));
+        // The one difference: a server cuts out on the GPU unless told otherwise; tests never load the model.
+        let expected = MediaConfig { cutout_device: CutoutDevice::Gpu, ..MediaConfig::default() };
+        assert_eq!(format!("{parsed:?}"), format!("{expected:?}"));
         parsed.validate().unwrap();
     }
 }

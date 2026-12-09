@@ -24,6 +24,13 @@ pictures and videos as media assets.
   its location. Everything else is decoded and re-encoded, so EXIF, GPS and
   device names are gone. Clients therefore send photos as images and convert
   formats the pipeline does not decode (HEIC, HEIF, AVIF, BMP) to JPEG first.
+- **The cut-out** (「背景を消す」, `CutOutSubject`) finds the subject of a
+  picture of at most 1024 pixels on a side with a segmentation model
+  (BiRefNet on ONNX Runtime: the GPU through CUDA, or a lighter model on the
+  CPU) and returns its mask; every editor applies it (the stamp maker, the
+  editor after taking or choosing a picture). Nothing is stored. Where the
+  model cannot run it answers `CUTOUT_UNAVAILABLE` and the editors cut by
+  colour; 20 a minute per account, shared with the deprecated stamp RPC.
 - **Recordings** longer than their purpose allows fail with `MEDIA_TOO_LONG`
   before anything is transcoded. The length is measured from the packets, not
   the container header, so a file cannot understate it; the limit is told to
@@ -102,6 +109,9 @@ bounded per client, per site and per process.
 - `tokuly_media::create_asset_from_file` creates an asset from a server-made
   file (the shorts cover frame); `Media::process_now(asset_id)` and
   `Media::transcode_next()` run one job in place (tests and tools).
+- `Media::cut_out(user_id, picture)` is the cut-out under its per-account
+  limit, for a domain that answers it itself (the stamp domain's deprecated
+  `CutOutSubject`).
 
 ## Events
 
@@ -195,4 +205,6 @@ purging twice is harmless).
 and unattached lifetimes (`TOKULY_MEDIA_UNATTACHED_TTL_HOURS=0` switches
 collection off), per-account quotas, job concurrency, per-account transcode
 concurrency and daily minutes, the x264 preset, AV1, the longest long-form
-video, ffmpeg paths and scratch space. Defaults are in `tokuly.example.toml`.
+video, ffmpeg paths and scratch space, and where the cut-out runs
+(`TOKULY_MEDIA_CUTOUT_DEVICE`: `gpu`, `cpu` or `off`), its ONNX Runtime library
+and the directory of its weights. Defaults are in `tokuly.example.toml`.

@@ -1,10 +1,12 @@
-//! "背景を消す": the subject of a photo, cut out by a segmentation model.
+//! "背景を消す": the subject of a photo, cut out by a segmentation model, for
+//! every editor that offers it (a stamp, a profile picture, a photo in a note
+//! or a chat).
 //!
 //! The model is BiRefNet (MIT; `onnx-community/BiRefNet-ONNX`), a
 //! salient-object model that finds the subject of everyday photos — a pet, a
 //! dish, a thing, a person — on busy backgrounds too, with soft edges for fur
 //! and hair. It runs on ONNX Runtime, loaded at run time from
-//! `TOKULY_STAMP_ONNXRUNTIME`, on the device `TOKULY_STAMP_CUTOUT_DEVICE`
+//! `TOKULY_MEDIA_CUTOUT_ONNXRUNTIME`, on the device `TOKULY_MEDIA_CUTOUT_DEVICE`
 //! names: the GPU through CUDA (the full model in half precision, under a
 //! second a photo), or the CPU with the lighter BiRefNet_lite (tens of
 //! seconds and several GB a photo: for a server that has no GPU and can
@@ -13,7 +15,7 @@
 //!
 //! The weights are not in the repository: each model is fetched from its
 //! pinned URL on first use, checked against its pinned SHA-256 and kept in
-//! `TOKULY_STAMP_CUTOUT_MODELS`.
+//! `TOKULY_MEDIA_CUTOUT_MODELS`.
 use std::{
     io::Write as _,
     path::{Path, PathBuf},
@@ -31,7 +33,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::OnceCell;
 use tokuly_core::prelude::*;
 
-use crate::config::{CutoutDevice, StampConfig};
+use crate::config::{CutoutDevice, MediaConfig};
 
 /// The side of the square the model sees.
 const SIDE: u32 = 1024;
@@ -84,10 +86,10 @@ fn unavailable() -> AppError {
 }
 
 impl Cutout {
-    pub fn new(cfg: &StampConfig) -> Self {
+    pub fn new(cfg: &MediaConfig) -> Self {
         Self {
             device: cfg.cutout_device,
-            runtime: cfg.onnxruntime.clone(),
+            runtime: cfg.cutout_onnxruntime.clone(),
             models: cfg.cutout_models.clone(),
             engine: Arc::new(OnceCell::new()),
         }
@@ -97,7 +99,7 @@ impl Cutout {
     /// A failure is logged; requests then answer `CUTOUT_UNAVAILABLE`.
     pub async fn warm_up(&self) {
         if let Some(engine) = self.engine().await {
-            tracing::info!(device = ?engine.device, "stamp cut-out ready");
+            tracing::info!(device = ?engine.device, "cut-out ready");
         }
     }
 
@@ -110,7 +112,7 @@ impl Cutout {
                 match self.load().await {
                     Ok(engine) => Some(Arc::new(engine)),
                     Err(error) => {
-                        tracing::error!(error = %format!("{error:#}"), "stamp cut-out could not start");
+                        tracing::error!(error = %format!("{error:#}"), "cut-out could not start");
                         None
                     }
                 }
@@ -125,7 +127,7 @@ impl Cutout {
         let environment = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
             let environment = ort::init_from(&runtime)
                 .map_err(|e| anyhow::anyhow!("ONNX Runtime at {}: {e}", runtime.display()))?
-                .with_name("stamp-cutout")
+                .with_name("cutout")
                 .build()?;
             session_builder(&environment, device)?;
             Ok(environment)
@@ -149,7 +151,7 @@ impl Cutout {
         tokio::task::spawn_blocking(move || {
             let mut session = engine.session.lock().map_err(|_| unavailable())?;
             let mask = run(&mut session, &image).map_err(|error| {
-                tracing::error!(error = %format!("{error:#}"), "stamp cut-out failed");
+                tracing::error!(error = %format!("{error:#}"), "cut-out failed");
                 unavailable()
             })?;
             encode(&mask)
@@ -222,7 +224,7 @@ async fn fetch(dir: &Path, weights: &Weights) -> anyhow::Result<PathBuf> {
         return Ok(path);
     }
     tokio::fs::create_dir_all(dir).await?;
-    tracing::info!(url = weights.url, "fetching the stamp cut-out model");
+    tracing::info!(url = weights.url, "fetching the cut-out model");
     let partial = dir.join(format!("{}.part", weights.file));
     let mut response = reqwest::get(weights.url).await?.error_for_status()?;
     // A volume Docker created before the image had this directory is root's: chown it to our uid.
@@ -279,18 +281,18 @@ mod tests {
     /// The real model, where the machine has it: `TOKULY_TEST_ONNXRUNTIME`
     /// (the library), `TOKULY_TEST_CUTOUT_MODELS` (a directory with, or for,
     /// the weights) and `TOKULY_TEST_CUTOUT_PHOTO` (a photo with one subject
-    /// in the middle). `cargo test -p tokuly-stamp cutout -- --ignored`.
+    /// in the middle). `cargo test -p tokuly-media cutout -- --ignored`.
     #[tokio::test]
     #[ignore = "needs ONNX Runtime and the model's weights"]
     async fn a_photo_comes_back_with_its_subject_kept_and_its_background_gone() {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
-        let cfg = StampConfig {
+        let cfg = MediaConfig {
             cutout_device: std::env::var("TOKULY_TEST_CUTOUT_DEVICE").map_or(CutoutDevice::Gpu, |device| {
                 <CutoutDevice as clap::ValueEnum>::from_str(&device, true).unwrap()
             }),
-            onnxruntime: var("TOKULY_TEST_ONNXRUNTIME").into(),
+            cutout_onnxruntime: var("TOKULY_TEST_ONNXRUNTIME").into(),
             cutout_models: var("TOKULY_TEST_CUTOUT_MODELS").into(),
-            ..StampConfig::default()
+            ..MediaConfig::default()
         };
         let mut photo = image::open(var("TOKULY_TEST_CUTOUT_PHOTO")).unwrap();
         photo = photo.resize(MAX_SIDE, MAX_SIDE, FilterType::Triangle);

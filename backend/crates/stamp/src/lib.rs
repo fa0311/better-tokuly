@@ -37,7 +37,6 @@ pub mod cleanup;
 pub mod collections;
 pub mod config;
 pub mod creators;
-pub mod cutout;
 pub mod events;
 pub mod installs;
 pub mod lifecycle;
@@ -66,8 +65,8 @@ pub struct StampInner {
     pub core: Core,
     pub identity: Identity,
     pub cfg: StampConfig,
-    /// "背景を消す": the segmentation model, loaded on first use.
-    pub cutout: cutout::Cutout,
+    /// The media domain, for the deprecated `CutOutSubject` (`Stamp::serve_cutout_with`).
+    media: std::sync::OnceLock<tokuly_media::Media>,
 }
 
 /// The stamp domain. Cheap to clone.
@@ -94,8 +93,14 @@ impl Stamp {
             "the stamp pack and personal stamp limits must be positive"
         );
         subjects::register(&core);
-        let cutout = cutout::Cutout::new(&cfg);
-        Ok(Self(Arc::new(StampInner { core, identity, cfg, cutout })))
+        Ok(Self(Arc::new(StampInner { core, identity, cfg, media: std::sync::OnceLock::new() })))
+    }
+
+    /// Answers the deprecated `StampLibraryService.CutOutSubject` with the
+    /// media domain's cut-out (`MediaService.CutOutSubject`). Without it the
+    /// RPC answers `CUTOUT_UNAVAILABLE`.
+    pub fn serve_cutout_with(&self, media: tokuly_media::Media) {
+        let _ = self.media.set(media);
     }
 
     /// Registers the four stamp services on the Connect router.
@@ -103,9 +108,6 @@ impl Stamp {
         use tokuly_proto::stamp::{
             StampLibraryServiceExt, StampReviewServiceExt, StampStoreServiceExt, StampStudioServiceExt,
         };
-        // The cut-out's model is large: fetched and loaded while the server starts, not on the first request.
-        let cutout = self.cutout.clone();
-        tokio::spawn(async move { cutout.warm_up().await });
         let me = Arc::new(self.clone());
         let router = StampStoreServiceExt::register(me.clone(), router);
         let router = StampLibraryServiceExt::register(me.clone(), router);

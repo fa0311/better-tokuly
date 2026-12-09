@@ -135,7 +135,7 @@ pub struct FeedConfig {
 
     /// The ONNX Runtime library the ranker loads (its GPU build has the CUDA
     /// provider). A process loads one: name the same file as
-    /// `stamp_onnxruntime`.
+    /// `media.cutout_onnxruntime`.
     #[arg(
         id = "news_ranker_onnxruntime",
         long = "news-ranker-onnxruntime",

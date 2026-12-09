@@ -666,6 +666,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("WatchAsset", Read, SignedIn),
         ("DeleteAsset", Write, SignedIn),
         ("GetLinkPreview", Read, SignedIn),
+        // Sends a picture and gets its subject back; nothing is kept. Writing, like an upload.
+        ("CutOutSubject", Write, SignedIn),
     ]),
     ("tokuly.notes.v1.NoteService", &[
         ("GetNoteRules", Read, Anyone),

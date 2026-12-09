@@ -428,3 +428,32 @@ async fn installing_in_a_loop_is_rate_limited() {
     assert_eq!(reason, "RATE_LIMITED");
     assert!(round >= 30, "normal use is not limited (stopped at round {round})");
 }
+
+/// `CutOutSubject` here is deprecated for `MediaService.CutOutSubject` and
+/// answers from the media domain's cut-out: the same checks and the same
+/// per-account limit.
+#[tokio::test]
+async fn the_deprecated_cut_out_answers_from_the_media_cut_out() {
+    let ctx = start().await;
+    let user = ctx.app.user("cutter").await;
+    let call = |image: Vec<u8>| {
+        let request = CutOutSubjectRequest { image: image.into(), ..Default::default() };
+        let (ctx, user) = (&ctx, &user);
+        async move { ctx.call::<_, CutOutSubjectResponse>("Library", "CutOutSubject", Some(user), &request).await }
+    };
+    let mut picture = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(32, 32).write_to(&mut picture, image::ImageFormat::Png).unwrap();
+    let picture = picture.into_inner();
+    // Not wired to the media domain (a server built without it): unavailable.
+    assert_eq!(call(picture.clone()).await.unwrap_err().reason, "CUTOUT_UNAVAILABLE");
+
+    ctx.stamp.serve_cutout_with(
+        tokuly_media::Media::new(ctx.app.core.clone(), tokuly_media::MediaConfig::default()).unwrap(),
+    );
+    assert_eq!(call(b"not a picture".to_vec()).await.unwrap_err().reason, "IMAGE_INVALID");
+    // The rest of the media limit: 20 a minute, this call and the one above included.
+    let attempts = futures::future::join_all((0..20).map(|_| call(picture.clone()))).await;
+    let reasons: Vec<String> = attempts.into_iter().map(|a| a.unwrap_err().reason).collect();
+    assert_eq!(reasons.iter().filter(|r| *r == "CUTOUT_UNAVAILABLE").count(), 19, "{reasons:?}");
+    assert_eq!(reasons.iter().filter(|r| *r == "RATE_LIMITED").count(), 1, "{reasons:?}");
+}

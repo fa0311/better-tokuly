@@ -55,6 +55,9 @@ moxcms = "0.9.2"
 encoding_rs = "0.8.44"
 zip.workspace = true
 m3u8-rs.workspace = true
+# "背景を消す": a segmentation model on ONNX Runtime, its weights fetched and checked once.
+ort.workspace = true
+ndarray.workspace = true
 
 [dev-dependencies]
 # An independent parser for the tc2231 cases of `Content-Disposition`.

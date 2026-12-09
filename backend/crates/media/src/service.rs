@@ -193,6 +193,19 @@ impl MediaService for Media {
         })
         .await
     }
+
+    async fn cut_out_subject(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, CutOutSubjectRequest>,
+    ) -> ServiceResult<CutOutSubjectResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let mask = self.cut_out(user_id, request.image.to_vec()).await?;
+            ok(CutOutSubjectResponse { mask, ..Default::default() })
+        })
+        .await
+    }
 }
 
 /// State of one `WatchAsset` stream.

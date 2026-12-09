@@ -18,10 +18,10 @@ reactions.
   (animated WebP/APNG) or Lottie (dotLottie).
 - **Creator studio**: create and edit packs, add stamps from uploaded assets
   (`ASSET_PURPOSE_STAMP`), reorder, rename, submit, unpublish, per-pack
-  statistics (installs, sends). `CutOutSubject` removes a photo's background
-  with a segmentation model on ONNX Runtime (GPU through CUDA, or the lighter
-  model on CPU); where it cannot run it answers `CUTOUT_UNAVAILABLE` and the
-  editors cut by colour. A pack cover is
+  statistics (installs, sends). The stamp maker removes a photo's background
+  with the media domain's `MediaService.CutOutSubject`; this domain's own
+  `CutOutSubject` is deprecated and answers from the same model and limit
+  (`Stamp::serve_cutout_with`). A pack cover is
   always the picture of one of its stamps and is recomputed when they change.
 - **Store**: featured, new, popular (installs and sends), search, by
   creator, pack detail with previews. **Library**: install and uninstall,
@@ -171,6 +171,5 @@ down or deleted.
 ## Settings
 
 `TOKULY_STAMP_*`: platform fee percent, packs per creator, personal stamps per
-user, ranking interval, usage retention and official seeding (plus the cut-out
-device, models and ONNX Runtime library). Defaults are in `tokuly.example.toml`;
+user, ranking interval, usage retention and official seeding. Defaults are in `tokuly.example.toml`;
 counts per pack and price bounds are in `tokuly_stamp::validate`.
