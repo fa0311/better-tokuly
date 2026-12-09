@@ -2,7 +2,7 @@ import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
 export default [
-  { name: "friends/index", options: () => ({ title: i18n.t("mobile:tabs.friends") }) },
+  { name: "friends/index" },
   // Titled by the screen.
   { name: "friends/follow-requests", options: () => ({ title: "" }) },
   {

@@ -1,13 +1,5 @@
 /** The screens only the phone app has: tabs, location permission, background sharing, chat and push, the camera, posts on their way, notes, settings. */
 export default {
-  tabs: {
-    map: "Map",
-    chat: "Chats",
-    notes: "Notes",
-    shorts: "Shorts",
-    friends: "Friends",
-    me: "Me",
-  },
   failed: {
     title: "Something went wrong",
     body: "This screen ran into an error. Trying again often fixes it!",
@@ -95,9 +87,7 @@ export default {
   },
   settings: {
     licenses: "Open-source licences",
-    title: "Settings",
-    accounts: "Switch accounts",
-    serverLabel: "Server",
+    serverLabel: "This server",
     web: "More settings",
     webHint: "Settings the app doesn't have yet open on the web",
     webNote: "Opens on the web, signed in as this account!",

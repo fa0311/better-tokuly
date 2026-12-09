@@ -2,7 +2,7 @@ import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
 export default [
-  { name: "ask/index", options: () => ({ title: i18n.t("ask:title") }) },
+  { name: "ask/index" },
   { name: "ask/inbox", options: () => ({ title: i18n.t("ask:inbox.title") }) },
   { name: "ask/flames", options: () => ({ title: i18n.t("ask:flames.title") }) },
   { name: "ask/prompts", options: () => ({ title: i18n.t("ask:prompts.title") }) },

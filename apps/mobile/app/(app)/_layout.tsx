@@ -3,6 +3,7 @@ import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmHost } from "#/components/confirm";
 import { ModalSheetHost } from "#/components/sheet";
+import { navLabelOf } from "#/features/navigation/destinations";
 import { SectionFrame } from "#/features/navigation/section-switcher";
 import { routeFor, usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
@@ -46,7 +47,7 @@ function SignedIn() {
   // The titles are read below in the language of this render. Opted out of the React Compiler:
   // `screen.options()` has no input it could see change, so it would keep the first language's titles.
   "use no memo";
-  useTranslation();
+  const { t } = useTranslation();
   const { colors } = useTheme();
   return (
     <TooYoungGate>
@@ -71,9 +72,13 @@ function SignedIn() {
             }
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            {SCREENS.map((screen) => (
-              <Stack.Screen key={screen.name} name={screen.name} options={screen.options()} />
-            ))}
+            {SCREENS.map((screen) => {
+              // A destination of the navigation is titled by the navigation: the word its hub
+              // entry and its section's pill show, the same as on the web.
+              const label = navLabelOf(screen.name);
+              const options = { ...screen.options?.(), ...(label ? { title: t(label) } : {}) };
+              return <Stack.Screen key={screen.name} name={screen.name} options={options} />;
+            })}
           </Stack>
         </FirstRunGate>
       </BirthdateGate>

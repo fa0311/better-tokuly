@@ -2,7 +2,7 @@ import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
 export default [
-  { name: "communities", options: () => ({ title: i18n.t("community:title") }) },
+  { name: "communities" },
   // The community's own name is its title (set by the screen once it is loaded).
   { name: "g/[handle]/index", options: () => ({ title: i18n.t("community:title") }) },
   { name: "g/[handle]/t/[id]", options: () => ({ title: "" }) },

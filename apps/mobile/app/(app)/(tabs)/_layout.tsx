@@ -2,19 +2,22 @@ import { Tabs } from "expo-router";
 import { BottomTabBar } from "expo-router/build/layouts/Tabs";
 import { useTranslation } from "react-i18next";
 import { FloatingMapTabBar } from "#/components/floating-map-tab-bar";
+import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { useTheme } from "#/lib/theme";
 import { tabLogListeners } from "#/lib/touch-log";
 import { useBadges } from "#/seams/badges";
 import { TABS } from "#/seams/tabs";
 
-/** The primary destinations, one tap away: the features' tabs (`#/seams/tabs`). */
+/**
+ * The primary items of `@tokuly/core/navigation`, one tap away, with the names and icons the web
+ * shows; the features say which route shows each (`#/seams/tabs`).
+ */
 export const unstable_settings = { anchor: "map" };
 
 const badgeText = (count = 0) => (count > 0 ? (count > 99 ? "99+" : count) : undefined);
 
 export default function TabsLayout() {
-  // The titles are read below in the language of this render.
-  useTranslation();
+  const { t } = useTranslation();
   const { colors } = useTheme();
   const badges = useBadges();
   return (
@@ -41,29 +44,32 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
-      {TABS.map((tab) => (
-        <Tabs.Screen
-          key={tab.name}
-          name={tab.name}
-          options={{
-            title: tab.title(),
-            headerShown: !tab.noHeader,
-            tabBarButtonTestID: `tab-${tab.name}`,
-            tabBarBadge: tab.badge ? badgeText(badges[tab.badge]) : undefined,
-            tabBarIcon: ({ color, size }) => <tab.icon color={color} size={size} />,
-            ...(tab.name === "map"
-              ? {
-                  tabBarStyle: {
-                    position: "absolute" as const,
-                    backgroundColor: "transparent",
-                    borderTopWidth: 0,
-                    elevation: 0,
-                  },
-                }
-              : {}),
-          }}
-        />
-      ))}
+      {TABS.map((tab) => {
+        const Icon = NAV_ICONS[tab.item.icon];
+        return (
+          <Tabs.Screen
+            key={tab.name}
+            name={tab.name}
+            options={{
+              title: t(tab.item.label),
+              headerShown: !tab.noHeader,
+              tabBarButtonTestID: `tab-${tab.name}`,
+              tabBarBadge: tab.badge ? badgeText(badges[tab.badge]) : undefined,
+              tabBarIcon: ({ color, size }) => <Icon color={color} size={size} />,
+              ...(tab.name === "map"
+                ? {
+                    tabBarStyle: {
+                      position: "absolute" as const,
+                      backgroundColor: "transparent",
+                      borderTopWidth: 0,
+                      elevation: 0,
+                    },
+                  }
+                : {}),
+            }}
+          />
+        );
+      })}
     </Tabs>
   );
 }

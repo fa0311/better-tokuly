@@ -1,13 +1,5 @@
 /** The screens only the phone app has: tabs, location permission, background sharing, chat and push, the camera, posts on their way, notes, settings. */
 export default {
-  tabs: {
-    map: "マップ",
-    chat: "チャット",
-    notes: "ノート",
-    shorts: "ショート",
-    friends: "ともだち",
-    me: "じぶん",
-  },
   failed: {
     title: "うまくいきませんでした",
     body: "この画面でエラーが起きちゃった… もう一度ためすと直ることがあるよ！",
@@ -94,9 +86,7 @@ export default {
   },
   settings: {
     licenses: "オープンソースライセンス",
-    title: "設定",
-    accounts: "アカウント切り替え",
-    serverLabel: "サーバー",
+    serverLabel: "このサーバー",
     web: "そのほかの設定",
     webHint: "まだアプリにない設定は、Webでひらくよ",
     webNote: "アプリのアカウントのまま、Webでひらくよ！",

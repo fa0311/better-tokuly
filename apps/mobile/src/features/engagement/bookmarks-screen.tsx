@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { engagementKeys, readReaction, type Subject } from "@tokuly/core/engagement";
 import { Image } from "expo-image";
-import { Stack } from "expo-router";
 import { BookmarkX, FolderOpen, FolderPlus, MoreHorizontal, Undo2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,7 +51,6 @@ export function BookmarksScreen({
   const [tab, setTab] = useState<BookmarksTab>(initialTab);
   return (
     <View testID="bookmarks-screen" className="flex-1 bg-bg">
-      <Stack.Screen options={{ title: t("bookmarks.title") }} />
       <View className="px-4 pt-3 pb-2">
         <Tabs
           testID="bookmarks-tab"

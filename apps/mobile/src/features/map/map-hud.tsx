@@ -23,7 +23,7 @@ export function MapTitle({
   zoom: number;
 }) {
   const { t, i18n } = useTranslation("map");
-  const { t: mobile } = useTranslation("mobile");
+  const { t: common } = useTranslation("common");
   const { colors } = useTheme();
   const precision = zoom >= 12 ? 3 : zoom >= 8 ? 2 : 1;
   const longitude = Number(lng.toFixed(precision));
@@ -50,7 +50,7 @@ export function MapTitle({
 
   const place = settledCenter === null ? undefined : data?.result;
   const name =
-    settledCenter === null ? t("world") : place?.name || place?.region || mobile("tabs.map");
+    settledCenter === null ? t("world") : place?.name || place?.region || common("nav.map");
   const subtitle = place?.region !== name ? place?.region : undefined;
   return (
     <View pointerEvents="none">

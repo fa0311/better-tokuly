@@ -1,3 +1,10 @@
+import {
+  type Destination,
+  HEADER_MENUS,
+  HUB_ENTRIES,
+  NOTIFICATIONS,
+  SUB_PAGES,
+} from "@tokuly/core/navigation";
 import { webScreenHref } from "#/features/web/web-href";
 import { screenFor } from "#/seams/links";
 
@@ -23,4 +30,23 @@ const TAB_ROUTES: ReadonlySet<string> = new Set(["/map", "/chats", "/notes", "/s
 export function tabOf(path: string): string | undefined {
   const href = hrefOf(path);
   return TAB_ROUTES.has(href) ? href : undefined;
+}
+
+/** Every place the navigation names, a hub entry before the sub-page that shares its path. */
+const NAMED: readonly Destination[] = [
+  ...HUB_ENTRIES,
+  NOTIFICATIONS,
+  ...Object.values(SUB_PAGES).flatMap((pages) => pages ?? []),
+  ...Object.values(HEADER_MENUS).flatMap((pages) => pages ?? []),
+];
+
+/**
+ * The name the navigation gives the page a route shows (an i18next key), so the hub's entry, the
+ * section's pill and the page's title are one word, the web's. `route` is the route's name
+ * (`plans/index`), which is the web's path for every such page; `undefined` for a page that is no
+ * destination of the navigation.
+ */
+export function navLabelOf(route: string): string | undefined {
+  const href = `/${route.replace(/(^|\/)index$/, "")}`.replace(/\/$/, "");
+  return NAMED.find((place) => place.path === href)?.label;
 }

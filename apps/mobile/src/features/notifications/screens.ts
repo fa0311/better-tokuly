@@ -2,7 +2,7 @@ import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
 export default [
-  { name: "notifications", options: () => ({ title: i18n.t("common:nav.notifications") }) },
+  { name: "notifications" },
   {
     name: "settings/notifications",
     options: () => ({ title: i18n.t("notifications:settings.title") }),
