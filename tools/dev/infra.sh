@@ -199,18 +199,48 @@ install_onnxruntime() {
 
 running() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
 
+# The start time of a process, to tell it from a later one that got its PID.
+started_at() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
+
+# Where a service goes down at the OOM killer: below the builds and tests that share the memory
+# limit of the machine (a container's limit can be lower than what `free` shows), never above.
+# Lowering needs no privilege.
+protect() { # pid
+  [ -w "/proc/$1/oom_score_adj" ] && echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$1/oom_score_adj" 2>/dev/null || true
+}
+
+# Long-lived services run detached, each in a session of its own (setsid), so that nothing that
+# ends the command that started them (a timeout, the end of an agent's call) takes them down.
 start() { # name command...
   local name="$1"; shift
   if running "$name"; then echo "  $name already running"; return; fi
-  nohup "$@" >"$LOGS/$name.log" 2>&1 &
+  if command -v setsid >/dev/null; then
+    setsid nohup "$@" >"$LOGS/$name.log" 2>&1 &
+  else
+    nohup "$@" >"$LOGS/$name.log" 2>&1 &
+  fi
   echo $! >"$RUN/$name.pid"
+  started_at $! >"$RUN/$name.start"
+  protect $!
   echo "  started $name (pid $!)"
 }
 
+# Stops what `start` started: only if the PID in the file still is that process, never a stranger
+# that took the PID since. Every kill is logged with who asked.
 stop() {
-  local name="$1"
-  if running "$name"; then kill "$(cat "$RUN/$name.pid")" 2>/dev/null || true; echo "  stopped $name"; fi
-  rm -f "$RUN/$name.pid"
+  local name="$1" pid started
+  [ -f "$RUN/$name.pid" ] || return 0
+  pid="$(cat "$RUN/$name.pid")"; started="$(cat "$RUN/$name.start" 2>/dev/null || true)"
+  if kill -0 "$pid" 2>/dev/null; then
+    if [ -n "$started" ] && [ "$(started_at "$pid")" != "$started" ]; then
+      echo "  $name: pid $pid is another process now, not stopped"
+      echo "$(date '+%F %T') infra.sh stop $name: pid $pid is $(ps -o args= -p "$pid" | cut -c1-100), not ours: left alone" >>"$LOGS/kills.log"
+    else
+      echo "$(date '+%F %T') infra.sh stop $name: pid $pid ($(ps -o args= -p "$pid" | cut -c1-100)), asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
+      kill "$pid" 2>/dev/null || true; echo "  stopped $name"
+    fi
+  fi
+  rm -f "$RUN/$name.pid" "$RUN/$name.start"
 }
 
 wait_port() { # name port
@@ -219,6 +249,14 @@ wait_port() { # name port
     sleep 0.2
   done
   echo "  WARNING: $1 did not open port $2 (see $LOGS/$1.log)"; return 1
+}
+
+# The postmaster runs (its own file says which process it is), or answers: under a heavy load it
+# can take longer than pg_isready's default three seconds to, and `up` must not start a second one.
+postgres_alive() {
+  local pid; pid="$(head -1 "$DATA/postgres/postmaster.pid" 2>/dev/null || true)"
+  { [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$(ps -o comm= -p "$pid" 2>/dev/null)" = postgres ]; } \
+    || "$PG_BIN/pg_isready" -q -t 10 -h 127.0.0.1 -p "$P_POSTGRES"
 }
 
 up_postgres() {
@@ -233,12 +271,13 @@ max_connections = $PG_MAX_CONNECTIONS
 shared_buffers = 512MB
 EOF
   fi
-  if ! "$PG_BIN/pg_isready" -q -h 127.0.0.1 -p "$P_POSTGRES"; then
+  if ! postgres_alive; then
     "$PG_BIN/pg_ctl" -D "$dir" -l "$LOGS/postgres.log" -w start >/dev/null
     echo "  started postgres"
   else
     echo "  postgres already running"
   fi
+  postgres_alive && protect "$(head -1 "$dir/postmaster.pid")"
   "$PG_BIN/psql" -h 127.0.0.1 -p "$P_POSTGRES" -U tokuly -d postgres -tAc "select 1 from pg_database where datname='tokuly'" | grep -q 1 \
     || "$PG_BIN/createdb" -h 127.0.0.1 -p "$P_POSTGRES" -U tokuly tokuly
 }
@@ -329,13 +368,14 @@ up() {
 
 down() {
   for s in edge livekit mediamtx mailpit meili clickhouse rustfs nats valkey; do stop "$s"; done
-  if "$PG_BIN/pg_isready" -q -h 127.0.0.1 -p "$P_POSTGRES"; then
+  if postgres_alive; then
+    echo "$(date '+%F %T') infra.sh down: postgres, asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
     "$PG_BIN/pg_ctl" -D "$DATA/postgres" -m fast stop >/dev/null && echo "  stopped postgres"
   fi
 }
 
 status() {
-  if [ -x "$PG_BIN/pg_isready" ] && "$PG_BIN/pg_isready" -q -h 127.0.0.1 -p "$P_POSTGRES"; then
+  if [ -x "$PG_BIN/pg_isready" ] && postgres_alive; then
     echo "postgres    up   :$P_POSTGRES"
   else
     echo "postgres    down"

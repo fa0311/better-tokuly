@@ -40,12 +40,17 @@ Copy this section into each delegate's brief.
 
 ```sh
 tools/agent/machine/provision.sh               # system packages and the pinned Rust
-TOKULY_DEV_MEDIAMTX=1 tools/dev/infra.sh up    # native services
-nohup tools/agent/machine/memguard.sh  > $TOKULY_DEV_HOME/logs/memguard.log  2>&1 &
-nohup tools/agent/machine/diskguard.sh > $TOKULY_DEV_HOME/logs/diskguard.log 2>&1 &
-tools/agent/machine/dev.sh api && tools/agent/machine/dev.sh web   # shared dev API :58081, web :53000
-tools/agent/machine/env-check.sh               # every line must be ok
+setsid nohup tools/agent/machine/keepalive.sh >> $TOKULY_DEV_HOME/logs/keepalive.log 2>&1 < /dev/null &
+tools/agent/machine/env-check.sh               # every line must be ok, after a minute
 ```
+
+`keepalive.sh` is run once, from the main checkout, and brings up everything the others use: the native
+services (`TOKULY_DEV_MEDIAMTX=1 tools/dev/infra.sh up`), memguard and diskguard, the shared dev API :58081 and the
+shared web :53000 (`dev.sh api`, `dev.sh web`). It looks every fifteen seconds and starts a service that
+stayed down for two looks again, at most every two minutes, and writes down when and what in
+`logs/keepalive.log`, with the load, the memory left and whether the kernel's OOM killer ran (which large
+processes vanished with it) or something else ended the process. It skips a server an agent is starting.
+Restart it after pulling a change to the scripts it runs.
 
 On a new machine, first `setup-build.sh`, `setup-android.sh` and `vm/create-vm.sh`. A machine-wide setting
 lives in machine configuration and in `env-check.sh`, which the hourly `tools/agent/watchdog.sh` also runs.
@@ -56,12 +61,13 @@ lives in machine configuration and in `env-check.sh`, which the hourly `tools/ag
 
 | Limit | Guard |
 |---|---|
-| Memory: big compilations (the generated API crate, test binaries, binaries) | `rustc-gate`, installed as cargo's `rustc-wrapper`, makes them wait until there is memory for them and caps compilations machine-wide; `memguard.sh` kills the largest compiler when memory runs low anyway |
+| Memory: big compilations (the generated API crate, test binaries, binaries) | `rustc-gate`, installed as cargo's `rustc-wrapper`, makes them wait until there is memory for them and caps compilations machine-wide; `memguard.sh` kills the largest compiler when memory runs low anyway; both count what is left under the container's own memory limit (`/sys/fs/cgroup/memory.max`, below what `free` shows), past which the kernel's OOM killer takes whatever is largest |
 | The same crates rebuilt per agent | sccache behind the gate, shared across worktrees (needs `CARGO_INCREMENTAL=0`) |
 | Disk: build directories grow fast | one `CARGO_TARGET_DIR` per agent, deleted when its PR merges; `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | One Android emulator for everyone | `machine/emulator-lock` wraps adb and maestro: installs and Maestro runs wait for the lock |
 | Gradle builds | `one-android-build.gradle` (in `~/.gradle/init.d`) runs one at a time |
 | Test leftovers (NATS streams, databases) | testkit removes them at exit and sweeps older runs |
+| The shared services going down | they run detached, each in a session of its own, below builds in the OOM killer's order (`oom_score_adj`); `keepalive.sh` starts one again that stays down; every kill the tools make is in `logs/kills.log` with who asked (`stop_one` and `infra.sh` stop only the process they started) |
 
 When the watchdog reports builds killed by memguard, agents looping for free memory, or two agents on one
 emulator or port, decide who builds and who waits or moves the job to CI, and fix the cause in the tools

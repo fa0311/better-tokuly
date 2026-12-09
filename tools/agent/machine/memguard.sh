@@ -4,12 +4,33 @@
 # the build that owned it fails and is simply run again, which is far cheaper than a reboot.
 # Never touches infrastructure, editors or agent processes, nor the Android emulator or the Docker
 # VM (QEMU): every agent shares them, and a killed one fails all their runs at once.
-#   nohup $TOKULY_DEV_HOME/memguard.sh > $TOKULY_DEV_HOME/logs/memguard.log 2>&1 &
+# "Memory" is what is left under the container's own limit where there is one (cgroup v2), else the
+# host's: past the limit the kernel's OOM killer picks the victims itself, and it picks services.
+#   setsid nohup tools/agent/machine/memguard.sh >> $TOKULY_DEV_HOME/logs/memguard.log 2>&1 &
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -u
+# Memory left, in MB: the lower of the host's and what is left under this container's own memory
+# limit (cgroup v2), which is lower than the host's here: past it the kernel kills whatever it
+# likes, the shared services included, long before the host's MemAvailable drops.
+mem_available_mb() {
+  local host max cur inactive
+  host=$(awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+  max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || true)
+  if [ -n "$max" ] && [ "$max" != max ]; then
+    cur=$(cat /sys/fs/cgroup/memory.current 2>/dev/null || echo 0)
+    inactive=$(awk '$1 == "inactive_file" {print $2}' /sys/fs/cgroup/memory.stat 2>/dev/null || echo 0)
+    max=$(( (max - cur + ${inactive:-0}) / 1048576 ))
+    [ "$max" -lt "$host" ] && host=$max
+  fi
+  echo "$host"
+}
 THRESHOLD_MB=${MEMGUARD_THRESHOLD_MB:-8000}
+echo "$(date '+%F %T') memguard started (pid $$): kills the largest build below ${THRESHOLD_MB} MB of memory, $(mem_available_mb) MB now"
+beat=$SECONDS
 while sleep 2; do
-  available_mb=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+  available_mb=$(mem_available_mb)
+  # One line an hour, so that an empty log means a dead guard and not a quiet machine.
+  [ $((SECONDS - beat)) -ge 3600 ] && { echo "$(date '+%F %T') memguard alive: ${available_mb} MB available, nothing killed"; beat=$SECONDS; }
   [ "$available_mb" -ge "$THRESHOLD_MB" ] && continue
   # The largest build process of any kind (rustc, clippy, C/C++ compilers, linkers, Gradle, test
   # browsers), the API crate's compilation last: only one runs at a time (rustc-gate) and killing it
@@ -21,7 +42,7 @@ while sleep 2; do
   victim=$(pick '$3 ~ /^(rustc|clippy-driver|cc1plus|clang\+\+|clang|mold|ld|java|chrome)$/')
   [ -z "$victim" ] && victim=$(ps -eo pid,rss,comm --no-headers --sort=-rss | awk '$3 == "rustc" {print $1; exit}')
   if [ -n "$victim" ]; then
-    echo "$(date '+%F %T') available ${available_mb} MB < ${THRESHOLD_MB} MB: killing $(ps -o comm=,rss= -p "$victim" | awk '{printf "%s (%.1f GB)", $1, $2/1048576}') pid $victim"
+    echo "$(date '+%F %T') available ${available_mb} MB (host $(awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo) MB) < ${THRESHOLD_MB} MB: killing $(ps -o comm=,rss= -p "$victim" | awk '{printf "%s (%.1f GB)", $1, $2/1048576}') pid $victim"
     kill -9 "$victim" 2>/dev/null
     sleep 3
   fi
