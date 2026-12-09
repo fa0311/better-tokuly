@@ -13,4 +13,5 @@ export { DeviceAccountsOnLogin } from "./accounts/device-accounts-on-login";
 export { type Appearance, useAppearance } from "./appearance/appearance-store";
 export { BirthdateGate } from "./birthdate/birthdate-prompt";
 export { usePasskeysAvailable, useSettings } from "./data";
+export { FirstRunGate, startFirstRun } from "./first-run/first-run-gate";
 export { TooYoungGate } from "./too-young/too-young-gate";

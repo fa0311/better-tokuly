@@ -241,7 +241,9 @@ a picture's pixels.
   settings; the web names the steps for the browser) and offers what works without it.
 - **After signing up, a short first run** sets the picture and name, offers location sharing, notifications
   and finding friends, one step a screen. Every step can be skipped, the flow is never shown twice, and each
-  step stays reachable from the settings. Consent follows [`mobile.md`](mobile.md).
+  step stays reachable from the settings. Consent follows [`mobile.md`](mobile.md). The steps are
+  `FIRST_RUN_STEPS` (`@tokuly/core/session`); each app's `FirstRunGate` (`features/settings`) shows them
+  in place of the app while sign-up's `startFirstRun` mark stands, and the same cards stay in the settings.
 - **The web leads to the app on a phone**: where the server names a store address, the web offers the app,
   otherwise installing it to the home screen; at a calm moment, dismissible, and beside any feature that works
   better or only in the app.

@@ -11,7 +11,7 @@ import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
-import { enterAccount } from "#/features/settings";
+import { enterAccount, startFirstRun } from "#/features/settings";
 import { api, authClient } from "#/lib/api";
 import { parseRedirect } from "#/lib/redirect";
 import { useTranslation } from "#/lib/use-translation";
@@ -71,6 +71,9 @@ function SignUp() {
             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           },
         });
+        // A new account sees the first run before the app, whichever account it was added beside.
+        const userId = response.me?.user?.id;
+        if (userId) startFirstRun(userId);
         if (add) return enterAccount();
         await api().session.adopt(response);
         await navigate({ to: redirect ?? "/map", replace: true });

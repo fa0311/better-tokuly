@@ -63,7 +63,8 @@ export function ProfileEditScreen() {
 
 type Slot = "avatar" | "banner";
 
-function ProfileImages({ me }: { me: identity.Me }) {
+/** The avatar and banner with change / remove: the profile settings and the first run. */
+export function ProfileImages({ me }: { me: identity.Me }) {
   const { t } = useTranslation(["settings", "mobile", "common"]);
   const { colors } = useTheme();
   const query = useQueryClient();

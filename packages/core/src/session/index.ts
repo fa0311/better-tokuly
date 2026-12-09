@@ -11,3 +11,11 @@ export {
   tooYoungUntil,
   watchTooYoung,
 } from "./birthdate";
+export {
+  FIRST_RUN_STEPS,
+  type FirstRun,
+  type FirstRunStep,
+  firstRunKey,
+  firstRunSchema,
+  nextFirstRunStep,
+} from "./first-run";

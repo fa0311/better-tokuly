@@ -327,6 +327,8 @@ test("someone who signs up from a public page comes back to it", async ({ page, 
   await page.getByLabel("誕生日").fill("2000-04-02");
   await page.getByRole("checkbox").check();
   await page.locator('form button[type="submit"]').click();
+  // The first run comes first (first-run.spec.ts); put off, the page they were headed for is there.
+  await page.getByTestId("first-run-skip-all").click();
 
   // Back at the box they came from, inside the app now.
   await expect(page).toHaveURL(new RegExp(`/ask/u/${owner.handle}$`));
@@ -375,6 +377,7 @@ test("sign-up says what is wrong under each field, and puts the server's refusal
   await page.getByLabel("メールアドレス").fill(`${handle}@e2e.tokuly.test`);
   await expect(taken).toBeHidden();
   await submit.click();
+  await expect(page.getByTestId("first-run")).toBeVisible();
   await expect(page).toHaveURL(/\/map$/);
 });
 

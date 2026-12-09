@@ -1,0 +1,34 @@
+appId: app.tokuly.mobile
+name: Sign up a new adult account from the welcome screen
+---
+# Leaves the app on the first screen after sign-up: the first run.
+- evalScript: ${output.handle = 'm' + Date.now().toString(36)}
+- tapOn: { id: "welcome-sign-up" }
+- tapOn: { id: "sign-up-display-name" }
+- inputText: "Maestro"
+- hideKeyboard
+- runFlow:
+    file: tap-in-view.yaml
+    env: { ID: sign-up-handle }
+- inputText: ${output.handle}
+- hideKeyboard
+- runFlow:
+    file: tap-in-view.yaml
+    env: { ID: sign-up-email }
+- inputText: ${output.handle + '@e2e.tokuly.test'}
+- hideKeyboard
+- runFlow:
+    file: tap-in-view.yaml
+    env: { ID: sign-up-password }
+- inputText: ${PASSWORD}
+- hideKeyboard
+- runFlow:
+    file: tap-in-view.yaml
+    env: { ID: sign-up-birthdate }
+- inputText: "2008-04-01"
+- hideKeyboard
+- scrollUntilVisible:
+    element: { id: "sign-up-submit" }
+- tapOn: { id: "sign-up-terms" }
+- tapOn: { id: "sign-up-submit" }
+- runFlow: save-password-not-now.yaml

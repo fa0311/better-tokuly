@@ -4,36 +4,12 @@ env:
   PASSWORD: tokuly-e2e-pass
 ---
 - runFlow: ../subflows/launch.yaml
-- evalScript: ${output.handle = 'm' + Date.now().toString(36)}
-- tapOn: { id: "welcome-sign-up" }
-- tapOn: { id: "sign-up-display-name" }
-- inputText: "Maestro"
-- hideKeyboard
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: sign-up-handle }
-- inputText: ${output.handle}
-- hideKeyboard
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: sign-up-email }
-- inputText: ${output.handle + '@e2e.tokuly.test'}
-- hideKeyboard
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: sign-up-password }
-- inputText: ${PASSWORD}
-- hideKeyboard
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: sign-up-birthdate }
-- inputText: "2008-04-01"
-- hideKeyboard
-- scrollUntilVisible:
-    element: { id: "sign-up-submit" }
-- tapOn: { id: "sign-up-terms" }
-- tapOn: { id: "sign-up-submit" }
-- runFlow: ../subflows/save-password-not-now.yaml
+- runFlow: ../subflows/sign-up.yaml
+# The first run comes first (first-run.yaml walks it); put off whole, the map is there.
+- extendedWaitUntil:
+    visible: { id: "first-run-profile" }
+    timeout: 30000
+- tapOn: { id: "first-run-skip-all" }
 - extendedWaitUntil:
     visible: { id: "map-screen" }
     timeout: 30000

@@ -4,6 +4,7 @@ import { Ban } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
+import { SharingCard } from "#/features/map/sharing-card";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useChangePrivacy, useSettings } from "./data";
@@ -109,6 +110,10 @@ export function PrivacyScreen() {
       <Section title={t("privacy.groups.talk.title")}>
         {audience("directMessagesFrom")}
         {audience("callsFrom")}
+      </Section>
+
+      <Section title={t("sharing.title")}>
+        <SharingCard />
       </Section>
 
       <Section title={t("privacy.groups.map.title")} lead={t("privacy.groups.map.lead")}>

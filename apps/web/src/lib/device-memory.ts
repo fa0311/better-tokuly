@@ -24,3 +24,11 @@ export function writeDeviceMemory(key: string, value: unknown): void {
     // Private mode or a full store: this is a convenience, not a promise.
   }
 }
+
+export function forgetDeviceMemory(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Storage that cannot be reached holds nothing to forget.
+  }
+}

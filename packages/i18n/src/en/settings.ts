@@ -616,6 +616,40 @@ export default {
     },
   },
 
+  firstRun: {
+    step: "{{current}} / {{total}}",
+    next: "Next",
+    skip: "Skip",
+    finish: "Let's go!",
+    skipAll: "Set it all up later",
+    nameLabel: "Name",
+    nameHint: "The name your friends see.",
+    steps: {
+      profile: {
+        title: "Pick a picture and a name!",
+        lead: "A face makes you easier for your friends to find.",
+        later: "Change them any time under Profile in the settings.",
+      },
+      location: {
+        title: "Share where you are!",
+        lead: "Turned on, you appear on your friends' map. Only friends see it, and you can stop any time.",
+        later: "Turn it on or off any time under Privacy in the settings.",
+      },
+      notifications: {
+        title: "Get notifications!",
+        lead: "Hear about messages and friend requests as soon as they arrive.",
+        later: "Change it any time under Notifications in the settings.",
+      },
+      friends: {
+        title: "Find your friends!",
+        lead: "Send your invite link, or add someone you know.",
+        later: "Look for friends any time on the Friends page.",
+      },
+    },
+  },
+  sharing: {
+    title: "Sharing where you are",
+  },
   birthdate: {
     title: "When is your birthday?",
     lead: "We set up protections that fit your age. It cannot be changed later, so enter it correctly",

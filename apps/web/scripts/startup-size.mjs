@@ -33,6 +33,8 @@
  * Since #1531 every page holds the permission host (`components/permission-host.tsx`: the queue of
  * questions, the dialog itself loads with the first one) and the shared `permissions` strings'
  * chunk names, which took the root to 256.1 kB; the root budget is 256.2 kB since.
+ * The first run's gate in the signed-in layout (`features/settings/first-run/first-run-gate.tsx`; its
+ * steps load only when shown) took the map to 1073.1 kB; the heaviest route's budget is 1073.5 kB since.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

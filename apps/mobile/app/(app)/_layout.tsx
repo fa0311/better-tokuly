@@ -8,6 +8,7 @@ import { routeFor, usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
 import { AccountTheme } from "#/features/settings/account-theme";
 import { BirthdateGate } from "#/features/settings/birthdate-gate";
+import { FirstRunGate } from "#/features/settings/first-run";
 import { TooYoungGate } from "#/features/settings/too-young-gate";
 import { useTheme } from "#/lib/theme";
 import { BackgroundFeatures } from "#/seams/background";
@@ -52,27 +53,29 @@ function SignedIn() {
       <BackgroundFeatures />
       <BadgeSourceRunner />
       <BirthdateGate>
-        <Stack
-          screenOptions={{
-            headerTintColor: colors.ink,
-            headerStyle: { backgroundColor: colors.bg },
-            headerShadowVisible: false,
-            headerTitleStyle: { fontWeight: "900" },
-            contentStyle: { backgroundColor: colors.bg },
-          }}
-          screenLayout={({ route, options, children }) =>
-            options.presentation && options.presentation !== "card" ? (
-              <ModalScreen>{children}</ModalScreen>
-            ) : (
-              <SectionFrame route={route.name}>{children}</SectionFrame>
-            )
-          }
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          {SCREENS.map((screen) => (
-            <Stack.Screen key={screen.name} name={screen.name} options={screen.options()} />
-          ))}
-        </Stack>
+        <FirstRunGate>
+          <Stack
+            screenOptions={{
+              headerTintColor: colors.ink,
+              headerStyle: { backgroundColor: colors.bg },
+              headerShadowVisible: false,
+              headerTitleStyle: { fontWeight: "900" },
+              contentStyle: { backgroundColor: colors.bg },
+            }}
+            screenLayout={({ route, options, children }) =>
+              options.presentation && options.presentation !== "card" ? (
+                <ModalScreen>{children}</ModalScreen>
+              ) : (
+                <SectionFrame route={route.name}>{children}</SectionFrame>
+              )
+            }
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            {SCREENS.map((screen) => (
+              <Stack.Screen key={screen.name} name={screen.name} options={screen.options()} />
+            ))}
+          </Stack>
+        </FirstRunGate>
       </BirthdateGate>
     </TooYoungGate>
   );

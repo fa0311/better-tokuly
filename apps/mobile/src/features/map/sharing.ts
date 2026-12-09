@@ -170,7 +170,9 @@ export async function turnOn(): Promise<void> {
   await requestPermission("location");
   const access = await readLocationAccess();
   useSharing.setState({ access });
-  if (access.foreground !== "granted") return;
+  // The prompt put away unanswered: nothing was said. Refused, the yes still stands: the card shows
+  // the way to the system's settings, and nothing is sent until the permission is there.
+  if (access.foreground === "undetermined") return;
   // Sharing again: a stop the server never heard of is void, and one on its way is not told again.
   await setStopOwed(userId, null);
   await setChoice(userId, "on");

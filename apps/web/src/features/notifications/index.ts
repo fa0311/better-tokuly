@@ -8,4 +8,12 @@
  *   const open = useOpenTargetPath();
  *   <button onClick={() => open(event.path)}>…</button>
  */
+
+/** Push on this browser, on / off / why not, and the devices that receive pushes. Loads where it is shown. */
+import { onDemand } from "#/components/on-demand";
+
+export const PushCard = onDemand(
+  () => import("./settings/push-card").then((module) => module.PushCard),
+  "notice",
+);
 export { openTargetPath, resolveTargetPath, type Target, useOpenTargetPath } from "./target";

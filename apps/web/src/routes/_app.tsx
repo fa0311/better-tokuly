@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 import { AppShell } from "#/components/app-shell";
 import { BackgroundFeatures } from "#/components/background-features";
 import { LogoMark } from "#/components/ui/logo";
-import { BirthdateGate, TooYoungGate } from "#/features/settings";
+import { BirthdateGate, FirstRunGate, TooYoungGate } from "#/features/settings";
 import { BadgeSourceRunner } from "#/seams/badges";
 import { useSessionStatus } from "#/stores/session";
 
@@ -39,13 +39,15 @@ function AppLayout() {
   return (
     <TooYoungGate>
       <BirthdateGate>
-        <Suspense fallback={<Splash />}>
-          <AppShell>
-            <Outlet />
-            <BackgroundFeatures />
-            <BadgeSourceRunner />
-          </AppShell>
-        </Suspense>
+        <FirstRunGate>
+          <Suspense fallback={<Splash />}>
+            <AppShell>
+              <Outlet />
+              <BackgroundFeatures />
+              <BadgeSourceRunner />
+            </AppShell>
+          </Suspense>
+        </FirstRunGate>
       </BirthdateGate>
     </TooYoungGate>
   );
