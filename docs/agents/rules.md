@@ -23,6 +23,11 @@ guards) are in its file under [`environments/`](environments).
 
 - The owner writes in Japanese; every reply to the owner is in Japanese. Docs, code, commits, pull requests and
   tag messages are in English; UI copy follows [`docs/product.md`](../product.md#rules).
+- Design and product choices inside a task are the lead's to make: decide, build and say what was decided.
+  The owner tries the result on a real device and objects afterwards, so a question that waits for an answer
+  costs more than a choice that is later changed. For unity across screens, features may be merged, and small
+  ones removed or added. What still needs the owner first is what cannot be taken back (deleting people's
+  data, releases, money).
 - An owner decision is written into the file that owns its topic (the table above), as the rule and its
   reason, without a date.
 
