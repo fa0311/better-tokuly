@@ -1,5 +1,4 @@
-import type { common } from "@tokuly/api";
-import { type IdentityProps, identityOf } from "@tokuly/core/identity";
+import { faceTint, faceUrl, type IdentityProps, identityOf } from "@tokuly/core/identity";
 import { useState } from "react";
 import { cn } from "#/lib/cn";
 
@@ -22,20 +21,6 @@ const TINTS = [
   "bg-mint text-[#17122b]",
 ];
 
-function tintFor(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  return TINTS[hash % TINTS.length]!;
-}
-
-/** Smallest stored variant that still covers `pixels` on a 2x screen. */
-function pickUrl(image: common.Image | undefined, pixels: number): string | undefined {
-  if (!image) return undefined;
-  const wanted = pixels * 2;
-  const fitting = image.variants.filter((v) => v.size >= wanted).sort((a, b) => a.size - b.size)[0];
-  return fitting?.url ?? image.url ?? undefined;
-}
-
 const PIXELS = { xs: 24, sm: 32, md: 44, lg: 64, xl: 96 } as const;
 
 export interface AvatarProps extends IdentityProps {
@@ -56,7 +41,8 @@ export function Avatar({ size = "md", outlined, online, className, ...who }: Ava
   const user = identityOf(who);
   const name = user?.name || "?";
   const [failed, setFailed] = useState<string>();
-  const picked = user?.deleted ? undefined : pickUrl(user?.image, PIXELS[size]);
+  // The smallest stored variant that covers the face on a 2x screen.
+  const picked = user?.deleted ? undefined : faceUrl(user?.image, PIXELS[size], 2);
   const url = picked === failed ? undefined : picked;
   return (
     <span className={cn("relative inline-block shrink-0", className)}>
@@ -65,7 +51,10 @@ export function Avatar({ size = "md", outlined, online, className, ...who }: Ava
           "grid place-items-center overflow-hidden font-black",
           SIZES[size],
           outlined && "sticker-sm",
-          !url && (user?.deleted ? "bg-surface-3 text-ink-faint" : tintFor(user?.id ?? name)),
+          !url &&
+            (user?.deleted
+              ? "bg-surface-3 text-ink-faint"
+              : TINTS[faceTint(user?.id ?? name, TINTS.length)]),
         )}
         style={
           url && user?.image?.dominantColor ? { background: user.image.dominantColor } : undefined

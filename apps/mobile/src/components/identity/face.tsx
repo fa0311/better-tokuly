@@ -1,8 +1,9 @@
-import type { common } from "@tokuly/api";
+import { faceTint, faceUrl } from "@tokuly/core/identity";
 import { Image } from "expo-image";
 import { router } from "expo-router";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { SERVER_URL } from "#/lib/config";
+import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
 import { type IdentityProps, identityOf, nameOf, profileHref } from "./identity";
 
@@ -19,22 +20,6 @@ const TINTS = [
   { bg: "bg-coral", text: "text-white" },
   { bg: "bg-mint", text: "text-[#17122b]" },
 ] as const;
-
-function tintFor(seed: string) {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  return TINTS[hash % TINTS.length] ?? TINTS[0];
-}
-
-/** Smallest stored variant that still covers the face on a 3x screen. */
-function pickUrl(image: common.Image | undefined, pixels: number): string | undefined {
-  if (!image) return undefined;
-  const wanted = pixels * 3;
-  const fitting = image.variants.filter((v) => v.size >= wanted).sort((a, b) => a.size - b.size)[0];
-  const url = fitting?.url || image.url;
-  if (!url) return undefined;
-  return url.startsWith("/") ? `${SERVER_URL}${url}` : url;
-}
 
 export interface UserFaceProps extends IdentityProps {
   size?: FaceSize;
@@ -75,8 +60,12 @@ export function UserFace({
   const pixels = PIXELS[size];
   const deleted = identity?.deleted ?? false;
   const name = identity?.name || "?";
-  const url = pickUrl(identity?.image, pixels);
-  const tint = tintFor(identity?.id || name);
+  // The smallest stored variant that covers the face on a 3x screen; the initial when the
+  // picture does not load, as on the web.
+  const picked = mediaUrl(faceUrl(identity?.image, pixels, 3));
+  const [failed, setFailed] = useState<string>();
+  const url = picked === failed ? undefined : picked;
+  const tint = TINTS[faceTint(identity?.id || name, TINTS.length)] ?? TINTS[0];
   const radius = Math.round(pixels * 0.27);
   const face = (
     <View style={{ width: pixels, height: pixels }} testID={link ? undefined : testID}>
@@ -94,7 +83,12 @@ export function UserFace({
         ]}
       >
         {url ? (
-          <Image source={url} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+          <Image
+            source={url}
+            style={{ width: "100%", height: "100%" }}
+            contentFit="cover"
+            onError={() => setFailed(url)}
+          />
         ) : (
           <Text
             className={`font-black ${deleted ? "text-ink-faint" : tint.text}`}
