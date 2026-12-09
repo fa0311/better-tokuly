@@ -700,7 +700,7 @@ mod tests {
     fn packs_are_small_complete_and_uniquely_keyed() {
         let packs = packs();
         // What ships, as a number: a pack dropped by accident fails here.
-        assert_eq!(packs.len(), 26);
+        assert_eq!(packs.len(), 58);
         let pack_keys: HashSet<&str> = packs.iter().map(|p| p.key).collect();
         assert_eq!(pack_keys.len(), packs.len());
         for pack in &packs {

@@ -10,7 +10,7 @@ macro_rules! raster_pack {
             key: $key,
             name: $name,
             description: $description,
-            tags: &["公式", $($tag),+],
+            tags: &["公式", "画像生成", $($tag),+],
             stamps: vec![$(StampDesign {
                 key: $stamp_key,
                 name: $stamp_name,

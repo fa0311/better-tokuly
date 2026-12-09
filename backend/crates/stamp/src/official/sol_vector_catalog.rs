@@ -1884,7 +1884,7 @@ mod tests {
         for pack in super::packs() {
             for stamp in pack.stamps {
                 let id = format!("{}/{}", pack.key, stamp.key);
-                assert!(stamp.raster.is_none(), "{id} uses vector art");
+                assert!(matches!(stamp.art, crate::official::art::Art::Vector(_)), "{id} uses raster art");
                 assert!(!stamp.name.is_ascii(), "{id} has a Japanese name");
                 assert!(!stamp.emoji.is_empty(), "{id} has an emoji");
                 assert!(
