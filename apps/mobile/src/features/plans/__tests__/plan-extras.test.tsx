@@ -3,7 +3,6 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { common, create, engagement, plans } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -165,12 +164,6 @@ async function show(children: ReactNode) {
       <QueryClientProvider client={testQueryClient()}>{children}</QueryClientProvider>
     </SafeAreaProvider>,
   );
-}
-
-/** Presses the button of the last alert that is not "cancel". */
-async function confirmAlert(alert: jest.SpyInstance) {
-  const buttons = alert.mock.calls.at(-1)?.[2] as { style?: string; onPress?(): void }[];
-  await act(() => buttons.find((button) => button.style !== "cancel")?.onPress?.());
 }
 
 describe("the plan's rows", () => {
@@ -360,7 +353,6 @@ describe("PlanCommentsScreen", () => {
 
   it("deletes the viewer's own comment after asking", async () => {
     const { sent } = server();
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     await show(<PlanCommentsScreen planId="p1" />);
     // Through the comment's menu, which offers delete only where the viewer may.
     await act(async () => fireEvent.press(await screen.findByTestId("comment-more-c1")));
@@ -368,7 +360,7 @@ describe("PlanCommentsScreen", () => {
     expect(screen.getByTestId("sheet-report")).toBeOnTheScreen();
     await act(async () => fireEvent.press(await screen.findByTestId("comment-more-c2")));
     await act(async () => fireEvent.press(screen.getByTestId("sheet-delete")));
-    await confirmAlert(alert);
+    await answerNextConfirm(true);
     expect(sent).toEqual([{ method: "deleteComment", request: { commentId: "c2" } }]);
   });
 
