@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, community, errorReason } from "@tokuly/api";
+import { common, community, isNotFound } from "@tokuly/api";
 import {
   can,
   communityHref,
@@ -39,6 +39,7 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -103,18 +104,13 @@ export function ThreadScreen({
       </Page>
     );
   if (!thread || thread.communityId !== c.id) {
-    const reason = query.error ? errorReason(query.error) : "THREAD_NOT_FOUND";
     return (
       <Page title={c.name} back={back}>
-        <EmptyState
-          emoji="🫥"
-          title={
-            !reason || reason === "THREAD_NOT_FOUND"
-              ? t("thread.gone")
-              : errorMessage(query.error, { namespace: NS })
-          }
-          body={t("thread.goneBody")}
-        />
+        {query.error && !isNotFound(query.error) ? (
+          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace={NS} />
+        ) : (
+          <EmptyState emoji="🫥" title={t("thread.gone")} body={t("thread.goneBody")} />
+        )}
       </Page>
     );
   }

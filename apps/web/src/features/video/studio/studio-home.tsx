@@ -18,6 +18,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { CountBadge } from "#/components/ui/badge";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -65,7 +66,7 @@ export function StudioHome() {
   if (query.isError) {
     return (
       <StudioPage>
-        <EmptyState emoji="😵‍💫" title={errorMessage(query.error, { namespace: "video" })} />
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
       </StudioPage>
     );
   }
@@ -282,7 +283,7 @@ function VideoList({ channelId }: { channelId: string }) {
             ))}
           </div>
         ) : list.isError ? (
-          <EmptyState emoji="😵‍💫" title={errorMessage(list.error, { namespace: "video" })} />
+          <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="video" />
         ) : videos.length === 0 ? (
           filter === "all" ? (
             <EmptyState

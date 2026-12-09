@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { identity, type quest, toMillis } from "@tokuly/api";
+import { identity, isNotFound, type quest, toMillis } from "@tokuly/api";
 import { profileQuery } from "@tokuly/core/profile";
 import { formatDay, streakRuns, streakStatus } from "@tokuly/core/quest";
 import { EyeOff, MessageCircle } from "lucide-react";
 import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { type BackTarget, EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { openDirectChat } from "#/features/chat";
 import { useAccountNow, useAccountTimeZone, zonedDate } from "#/lib/account-time";
@@ -51,7 +52,15 @@ export function PersonScreen({ handle }: { handle: string }) {
   if (!user || !shown)
     return (
       <Page title={t("person.title")} back={PERSON_BACK}>
-        <EmptyState emoji="🧭" title={t("person.notFound")} />
+        {(person.error ?? questProfile.error) && !isNotFound(person.error ?? questProfile.error) ? (
+          <LoadFailed
+            error={person.error ?? questProfile.error}
+            retry={() => void (person.error ? person.refetch : questProfile.refetch)()}
+            namespace="quest"
+          />
+        ) : (
+          <EmptyState emoji="🧭" title={t("person.notFound")} />
+        )}
       </Page>
     );
 

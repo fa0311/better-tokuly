@@ -158,3 +158,27 @@ test("a person's lists are tabs of the one rail, and the open tab is in the addr
   await expect(tabs.getByRole("tab", { name: "リスト" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("公開しているリストはまだないよ")).toBeVisible();
 });
+
+test("a profile that failed to load says so and loads when tried again; a handle nobody has is not found", async ({
+  page,
+  request,
+  me: _me,
+}) => {
+  const someone = await createAccount(request, "Flaky");
+  let failing = true;
+  await page.route("**/tokuly.identity.v1.ProfileService/GetProfile", (route) =>
+    failing ? route.abort("connectionfailed") : route.continue(),
+  );
+  await page.goto(`/u/${someone.handle}`);
+  const failed = page.getByTestId("profile-failed");
+  // The read is tried again by itself a few times before it gives up.
+  await expect(failed).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("ユーザーが見つかりません")).toHaveCount(0);
+  failing = false;
+  await failed.getByRole("button", { name: "もう一度" }).click();
+  await expect(page.getByRole("heading", { name: someone.displayName })).toBeVisible();
+
+  await page.goto("/u/nobody-has-this-handle");
+  await expect(page.getByText("ユーザーが見つかりません")).toBeVisible();
+  await expect(page.getByTestId("profile-failed")).toHaveCount(0);
+});

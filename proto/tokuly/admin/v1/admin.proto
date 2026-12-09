@@ -1091,6 +1091,48 @@ message DependencyStatus {
   string detail = 4;
 }
 
+// What the object store holds under one kind of key, as the worker last
+// measured it.
+message StorageUsage {
+  // `media` (the public bucket: what is served) or `private` (uploads as
+  // they came, and files read through signed addresses).
+  string bucket = 1;
+  // The first part of the keys, e.g. `originals`, `video`, `img`, `anim`,
+  // `audio`, `file`; `other` for keys without one.
+  string kind = 2;
+  int64 bytes = 3;
+  int64 objects = 4;
+  // Bytes gained per day (negative: lost) since the measurement of the day
+  // before, or of the last earlier day. Unset while only one day is known.
+  optional int64 growth_bytes_per_day = 5;
+  google.protobuf.Timestamp measured_at = 6;
+}
+
+// Whether the server can ask the monitoring stack for its alerts.
+enum AlertSource {
+  ALERT_SOURCE_UNSPECIFIED = 0;
+  // No Alertmanager is configured (`[admin] alertmanager_url`): alerts are not known here.
+  ALERT_SOURCE_NOT_CONFIGURED = 1;
+  // Alertmanager answered: `alerts` is what fires now.
+  ALERT_SOURCE_REACHABLE = 2;
+  // Alertmanager is configured and did not answer: alerts are not known right now.
+  ALERT_SOURCE_UNREACHABLE = 3;
+}
+
+// Something the monitoring stack reports as wrong right now (an alert of
+// Alertmanager that fires and is neither silenced nor inhibited).
+message ServerAlert {
+  // The rule's name, e.g. `DiskSpaceLow`, `ServiceDown`.
+  string name = 1;
+  // `critical` (people are affected now) or `warning`; whatever the rule says.
+  string severity = 2;
+  // One line, in English, as the rule words it.
+  string summary = 3;
+  // What it means and what to do, in English.
+  string description = 4;
+  google.protobuf.Timestamp started_at = 5;
+}
+
 message GetServerStatsResponse {
   UserStats users = 1;
   // One entry per content table that exists in this deployment.
@@ -1099,6 +1141,13 @@ message GetServerStatsResponse {
   QueueStats queues = 4;
   repeated DependencyStatus dependencies = 5;
   google.protobuf.Timestamp generated_at = 6;
+  // What fires now, critical first, then the oldest first; at most 50. Empty
+  // unless `alert_source` is `ALERT_SOURCE_REACHABLE`.
+  repeated ServerAlert alerts = 7;
+  AlertSource alert_source = 8;
+  // What the object store holds, by kind, largest first. Empty until the
+  // worker has measured once (and when measuring is turned off).
+  repeated StorageUsage storage = 9;
 }
 
 // One administrative action.

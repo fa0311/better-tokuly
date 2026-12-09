@@ -14,6 +14,7 @@ import { useDebounce } from "use-debounce";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -63,7 +64,11 @@ export function FollowListsScreen({ handle, tab }: { handle: string; tab: Follow
         items={tabs.map((value) => ({ value, label: t(`tabs.${value}`) }))}
       />
       {profile.isError ? (
-        <EmptyState emoji="🫥" title={errorMessage(profile.error, { namespace: "follows" })} />
+        <LoadFailed
+          error={profile.error}
+          retry={() => void profile.refetch()}
+          namespace="follows"
+        />
       ) : !user ? (
         <RowsSkeleton />
       ) : (
@@ -142,7 +147,7 @@ function FollowList({
       {list.isPending ? (
         <RowsSkeleton />
       ) : list.isError ? (
-        <EmptyState emoji="😵" title={errorMessage(list.error, { namespace: "follows" })} />
+        <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="follows" />
       ) : entries.length === 0 ? (
         <EmptyState
           emoji={tab === "followers" ? "🌱" : "👀"}

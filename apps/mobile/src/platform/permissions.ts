@@ -2,6 +2,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Linking } from "react-native";
 import { VisionCamera } from "react-native-vision-camera";
 import { bluetoothState, requestBluetooth } from "./bluetooth";
+import { contactsState, requestContacts } from "./contacts";
 import {
   askBackgroundAccess,
   askForegroundAccess,
@@ -26,7 +27,8 @@ export type PermissionKind =
   | "microphone"
   | "notifications"
   | "photos"
-  | "bluetooth";
+  | "bluetooth"
+  | "contacts";
 
 /**
  * `granted`: works without asking. `ask`: the system would prompt. `denied`: refused, only the
@@ -71,6 +73,8 @@ export async function permissionState(kind: PermissionKind): Promise<PermissionS
       return ofPicker(await ImagePicker.getMediaLibraryPermissionsAsync());
     case "bluetooth":
       return bluetoothState();
+    case "contacts":
+      return contactsState();
   }
 }
 
@@ -98,6 +102,8 @@ export async function requestPermission(kind: PermissionKind): Promise<Permissio
       return ofPicker(await ImagePicker.requestMediaLibraryPermissionsAsync());
     case "bluetooth":
       return requestBluetooth();
+    case "contacts":
+      return requestContacts();
   }
 }
 

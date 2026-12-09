@@ -2,7 +2,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, emoji } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
+import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { syncCatalog, useCatalogStore } from "#/features/emoji/catalog";
 import { api } from "#/lib/api";
@@ -49,6 +51,20 @@ jest.mock("expo-image-picker", () => ({
   launchCameraAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
 }));
+
+jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
+jest.mock("@maplibre/maplibre-react-native", () => {
+  const { View } = require("react-native");
+  const Stub = ({ children, testID }: { children?: ReactNode; testID?: string }) =>
+    require("react").createElement(View, { testID }, children);
+  return { Map: Stub, Camera: require("react").forwardRef(() => null) };
+});
+jest.mock("#/lib/map-style", () => ({ useMapStyle: () => "style" }));
+// The phone has not said where it is: the pin starts at the default spot.
+jest.mock("#/features/places/data", () => ({ devicePosition: async () => null }));
+
+const picked = (name: string, mimeType: string) =>
+  ({ canceled: false, assets: [{ uri: `file:///${name}`, name, mimeType, size: 2048 }] }) as never;
 
 async function openComposer() {
   const service = {
@@ -123,7 +139,7 @@ describe("Composer", () => {
     await openComposer();
     await fireEvent.press(screen.getByTestId("composer-photo"));
     // The limits are said before anything is chosen.
-    expect(screen.getByText("写真 · 4件まで")).toBeOnTheScreen();
+    expect(screen.getByText("写真・動画 · 4件まで")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("sheet-camera"));
     await fireEvent.press(await screen.findByTestId("camera-shutter"));
     await fireEvent.press(await screen.findByTestId("media-editor-skip"));
@@ -132,7 +148,7 @@ describe("Composer", () => {
       expect.anything(),
       "c1",
       expect.objectContaining({
-        photos: [expect.objectContaining({ uri: "file:///tmp/camera-photo.jpg" })],
+        files: [expect.objectContaining({ uri: "file:///tmp/camera-photo.jpg" })],
       }),
     );
   });
@@ -166,7 +182,62 @@ describe("Composer", () => {
       expect.anything(),
       "c1",
       expect.objectContaining({
-        photos: [expect.objectContaining({ uri: "file:///edited.jpg", width: 200, height: 300 })],
+        files: [expect.objectContaining({ uri: "file:///edited.jpg", width: 200, height: 300 })],
+      }),
+    );
+  });
+
+  it("sends a file from the system's chooser as a file", async () => {
+    jest
+      .mocked(DocumentPicker.getDocumentAsync)
+      .mockResolvedValueOnce(picked("しおり.pdf", "application/pdf"));
+    await openComposer();
+    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("sheet-file"));
+    expect(await screen.findByText("しおり.pdf")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    expect(send).toHaveBeenCalledWith(
+      expect.anything(),
+      "c1",
+      expect.objectContaining({
+        files: [expect.objectContaining({ kind: "file", uri: "file:///しおり.pdf", size: 2048 })],
+      }),
+    );
+  });
+
+  // A file keeps its bytes, the place a photo was taken included: a photo goes as a picture.
+  it("sends a picture chosen as a file as a picture, and refuses one the server cannot read", async () => {
+    jest
+      .mocked(DocumentPicker.getDocumentAsync)
+      .mockResolvedValueOnce(picked("a.png", "image/png"))
+      .mockResolvedValueOnce(picked("b.heic", "image/heic"));
+    await openComposer();
+    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("sheet-file"));
+    await waitFor(() => expect(screen.getByTestId("composer-files")).toBeOnTheScreen());
+    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("sheet-file"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("写真はライブラリからえらんでね"));
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    expect(send).toHaveBeenCalledWith(
+      expect.anything(),
+      "c1",
+      expect.objectContaining({ files: [expect.objectContaining({ kind: "image" })] }),
+    );
+  });
+
+  it("sends the place under the pin, with the name given", async () => {
+    await openComposer();
+    await fireEvent.press(screen.getByTestId("composer-photo"));
+    await fireEvent.press(screen.getByTestId("sheet-place"));
+    await fireEvent.changeText(await screen.findByTestId("chat-place-name"), " 駅前のカフェ ");
+    await fireEvent.press(screen.getByTestId("chat-place-send"));
+    expect(send).toHaveBeenCalledWith(
+      expect.anything(),
+      "c1",
+      expect.objectContaining({
+        text: "",
+        location: { lat: 35.6595, lng: 139.7005, name: "駅前のカフェ", address: "" },
       }),
     );
   });

@@ -2,9 +2,9 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
 import { uniqueById, walletKeys } from "@tokuly/core/wallet";
 import { Coins } from "#/components/ui/coins";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { Cell, ColumnHeads, Pane, RECORD_ROW } from "./parts";
@@ -30,7 +30,7 @@ export function AdjustmentsLog({ onOpenUser }: { onOpenUser(userId: string): voi
           ))}
         </div>
       ) : query.isError ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(query.error, { namespace: "wallet" })} />
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
       ) : adjustments.length > 0 ? (
         <>
           <AdjustmentRows adjustments={adjustments} showUser onOpenUser={onOpenUser} />

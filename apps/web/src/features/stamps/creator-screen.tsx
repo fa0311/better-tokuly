@@ -1,8 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { isNotFound } from "@tokuly/api";
 import { stampKeys } from "@tokuly/core/stamps";
 import { ChevronRight } from "lucide-react";
 import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
@@ -29,8 +31,12 @@ export function CreatorScreen({ userId }: { userId: string }) {
           <Skeleton className="mb-5 h-24" />
           <PackGridSkeleton />
         </>
-      ) : packs.isError || !creator ? (
-        <EmptyState emoji="🧭" title={t("creator.notFound")} />
+      ) : !creator ? (
+        packs.error && !isNotFound(packs.error) ? (
+          <LoadFailed error={packs.error} retry={() => void packs.refetch()} namespace="stamps" />
+        ) : (
+          <EmptyState emoji="🧭" title={t("creator.notFound")} />
+        )
       ) : (
         <>
           <UserLink

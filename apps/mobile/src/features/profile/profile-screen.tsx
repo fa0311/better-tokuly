@@ -21,9 +21,9 @@ import {
   ProfileOwnerOnly,
   ProfileTabs,
 } from "#/components/profile";
-import { useShare } from "#/features/engagement/content-actions";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useShareSheet } from "#/features/engagement/share-sheet";
 import {
   FriendButton,
   messageFriend,
@@ -89,10 +89,10 @@ function PersonProfile({
   const open = tabs.find((each) => each.id === tab) ?? tabs[0];
 
   const more: SheetAction[] = isSelf
-    ? share
+    ? share.actions
     : [
         ...features.actions,
-        ...share,
+        ...share.actions,
         ...friend.remove,
         ...friend.block,
         {
@@ -169,6 +169,7 @@ function PersonProfile({
         <>
           <ProfileMoreButton actions={more} title={nameOf({ user })} />
           {features.dialogs}
+          {share.sheet}
           <ReportSheet
             subject={reporting ? { type: common.SubjectType.USER, id: user.id } : null}
             onClose={() => setReporting(false)}
@@ -241,13 +242,16 @@ function PersonProfile({
   );
 }
 
-/** シェアする for a profile: its link, recorded as a share, to the system's share sheet. */
-function useShareProfile(user: common.UserSummary): SheetAction[] {
+/** シェアする for a profile: the share sheet every thing has (`useShareSheet`). */
+function useShareProfile(user: common.UserSummary): { actions: SheetAction[]; sheet: ReactNode } {
   const { t } = useTranslation("engagement");
-  const share = useShare(
+  const share = useShareSheet(
     { type: common.SubjectType.USER, id: user.id },
     { title: nameOf({ user }) },
   );
-  if (user.deleted) return [];
-  return [{ key: "share", label: t("share.label"), onPress: () => void share() }];
+  if (user.deleted) return { actions: [], sheet: null };
+  return {
+    actions: [{ key: "share", label: t("share.label"), onPress: share.open }],
+    sheet: share.sheet,
+  };
 }

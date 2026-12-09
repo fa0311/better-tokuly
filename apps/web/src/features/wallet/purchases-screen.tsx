@@ -1,12 +1,13 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { toDate, wallet } from "@tokuly/api";
+import { isNotFound, toDate, wallet } from "@tokuly/api";
 import { formatMoney, uniqueById, walletQueries } from "@tokuly/core/wallet";
 import { ChevronRight, ShoppingBag } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -105,7 +106,12 @@ export function PurchasesScreen() {
  */
 export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proof?: string }) {
   const { t, i18n } = useTranslation("wallet");
-  const { data: purchase, isPending } = useQuery(walletQueries.purchase(walletClient, purchaseId));
+  const {
+    data: purchase,
+    isPending,
+    error,
+    refetch,
+  } = useQuery(walletQueries.purchase(walletClient, purchaseId));
   const { confirm } = usePurchaseActions(purchaseId);
 
   const unpaid = purchase?.status === wallet.PurchaseStatus.PENDING;
@@ -124,15 +130,19 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
       {isPending ? (
         <Skeleton className="h-80 rounded-card" />
       ) : !purchase ? (
-        <EmptyState
-          emoji="🧾"
-          title={t("purchases.notFound")}
-          action={
-            <LinkButton to="/wallet/purchases" variant="secondary">
-              {t("purchases.title")}
-            </LinkButton>
-          }
-        />
+        error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="wallet" />
+        ) : (
+          <EmptyState
+            emoji="🧾"
+            title={t("purchases.notFound")}
+            action={
+              <LinkButton to="/wallet/purchases" variant="secondary">
+                {t("purchases.title")}
+              </LinkButton>
+            }
+          />
+        )
       ) : (
         <div className="flex flex-col gap-5">
           <Card className="py-8">

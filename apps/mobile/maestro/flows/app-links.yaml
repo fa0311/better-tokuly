@@ -1,0 +1,42 @@
+appId: app.tokuly.mobile
+name: A Tokuly link opens the app at its screen - a page the app routes itself, one a feature maps, one only the web has
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+# The links are the app's own addresses of the web's pages (`tokuly://<path>`, what the web's
+# 「アプリで開く」 hands over). A build for an https server opens the same paths from
+# `https://<server>/<path>` (Android App Links); the stack these flows run against is plain http,
+# where the phone never verifies a link, so that half is `incoming.test.ts`.
+- runScript: ../scripts/identity-links.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# A page whose path is a route of the app: a plan.
+- openLink: "tokuly://plans/${output.planId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "plan-time" }
+    timeout: 15000
+- takeScreenshot: app-links-01-plan
+
+# A page of the web the app shows on another route: a person's followers are a tab of their
+# follow lists.
+- openLink: "tokuly://u/${output.friend}/followers"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "follow-list-followers" }
+    timeout: 15000
+- takeScreenshot: app-links-02-followers
+
+# A page only the web has: it opens inside the app, signed in, not in a browser and not nowhere.
+- openLink: "tokuly://developers"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "web-view" }
+    timeout: 30000
+- takeScreenshot: app-links-03-web-only

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { common, media } from "@tokuly/api";
+import { common, isNotFound, media } from "@tokuly/api";
 import {
   CATEGORIES,
   draftCenter,
@@ -26,6 +26,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
@@ -79,14 +80,18 @@ export function NewPlaceScreen({ draft }: { draft: PlaceDraft }) {
 /** `/places/<id>/edit`: change a place of mine. */
 export function EditPlaceScreen({ placeId }: { placeId: string }) {
   const { t } = useTranslation("places");
-  const { data, isPending, isError } = useQuery(placeQueries.place(placeClient, placeId));
+  const { data, isPending, error, refetch } = useQuery(placeQueries.place(placeClient, placeId));
   if (isPending) return <EditorSkeleton title={t("editor.editTitle")} />;
   const place = data?.place;
   const initial = place && placeFormOf(place);
-  if (isError || !place || !initial) {
+  if (!place || !initial) {
     return (
       <Page title={t("editor.editTitle")} back="/places">
-        <EmptyState emoji="🧭" title={t("place.notFound")} />
+        {error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="places" />
+        ) : (
+          <EmptyState emoji="🧭" title={t("place.notFound")} />
+        )}
       </Page>
     );
   }

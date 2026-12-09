@@ -982,6 +982,10 @@ enum ShareTarget {
   SHARE_TARGET_CHAT = 2;
   // Handed to another app (share sheet, social networks).
   SHARE_TARGET_EXTERNAL = 3;
+  // Written into a note of the sharer's.
+  SHARE_TARGET_NOTE = 4;
+  // Written into a community thread.
+  SHARE_TARGET_COMMUNITY = 5;
 }
 
 // Every engagement number of a subject, plus the caller's own state.

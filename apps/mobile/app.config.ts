@@ -18,12 +18,19 @@ writeLicenses();
 const plainHttpBuild = process.env.EXPO_PUBLIC_TOKULY_URL?.startsWith("http://") ?? false;
 
 /**
- * Invite links (`https://<server>/invite/<code>`) open the app instead of the
- * browser on Android when the build is for an https server (App Links). The
- * server proves it with `/.well-known/assetlinks.json`, which names this build's
- * signing key (`TOKULY_ANDROID_CERT_SHA256` on its web service; the web app's
- * `src/lib/app-links.ts`). Elsewhere the invite page offers `tokuly://invite/<code>`.
+ * Links to the server's pages (`https://<server>/chat/<id>`, `/u/<handle>`, `/invite/<code>`)
+ * open the app instead of the browser when the build is for an https server: Android App Links
+ * and iOS Universal Links. Which pages: the first path segments the app has screens of its own
+ * for (`@tokuly/core/links`' `app-paths.json`, kept in step with the app's link targets by a
+ * test), each as the page itself and everything under it.
+ *
+ * The server proves the link on both sides, from its settings (`docs/operate/configuration.md`):
+ * `/.well-known/assetlinks.json` names this build's signing key, and
+ * `/.well-known/apple-app-site-association` its Apple app ID. iOS also needs the builder's
+ * Apple team (`TOKULY_IOS_TEAM_ID`): without it the build has no associated domain, and the
+ * web's 「アプリで開く」 (`tokuly://…`) is the way in.
  */
+const appPaths = require("../../packages/core/src/links/app-paths.json") as string[];
 const linkHost = (() => {
   const server = process.env.EXPO_PUBLIC_TOKULY_URL;
   if (!server?.startsWith("https://")) return null;
@@ -33,6 +40,8 @@ const linkHost = (() => {
     return null;
   }
 })();
+
+const iosTeamId = process.env.TOKULY_IOS_TEAM_ID?.trim() || null;
 
 /**
  * Push goes through the phones' own services, not Expo's: FCM on Android
@@ -108,6 +117,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       ios: {
         bundleIdentifier: "app.tokuly.mobile",
         supportsTablet: true,
+        ...(iosTeamId ? { appleTeamId: iosTeamId } : {}),
+        ...(linkHost && iosTeamId ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
         infoPlist: {
           // Rooms and hangouts keep sounding with the screen off.
           UIBackgroundModes: ["location", "audio"],
@@ -134,14 +145,22 @@ export default ({ config }: ConfigContext): ExpoConfig =>
           "POST_NOTIFICATIONS",
         ],
         // LiveKit's library asks for it too; the app never scans for or pairs devices.
-        blockedPermissions: ["android.permission.BLUETOOTH_ADMIN"],
+        blockedPermissions: [
+          "android.permission.BLUETOOTH_ADMIN",
+          // The contacts library declares it; the app only reads the address book.
+          "android.permission.WRITE_CONTACTS",
+        ],
         ...(linkHost
           ? {
               intentFilters: [
                 {
                   action: "VIEW",
                   autoVerify: true,
-                  data: [{ scheme: "https", host: linkHost, pathPrefix: "/invite/" }],
+                  // `/chat` and everything under `/chat/`, never `/chatter`.
+                  data: appPaths.flatMap((segment) => [
+                    { scheme: "https", host: linkHost, path: `/${segment}` },
+                    { scheme: "https", host: linkHost, pathPrefix: `/${segment}/` },
+                  ]),
                   category: ["BROWSABLE", "DEFAULT"],
                 },
               ],
@@ -203,6 +222,44 @@ export default ({ config }: ConfigContext): ExpoConfig =>
             isIosBackgroundLocationEnabled: true,
             isAndroidBackgroundLocationEnabled: true,
             isAndroidForegroundServiceEnabled: true,
+          },
+        ],
+        // 連絡先からさがす reads the address book's email addresses, and never writes to it.
+        [
+          "expo-contacts",
+          {
+            contactsPermission:
+              "連絡先のメールアドレスから、Tokulyにいるともだちをさがすために使います。/ Lets you find friends on Tokuly by the email addresses in your contacts.",
+          },
+        ],
+        // Tokuly in the system's share sheet: pictures, a video, a file, a link or text shared
+        // from another app open the share chooser (`src/features/share`). On iOS that is a share
+        // extension, which hands the content over through an app group (the default one,
+        // `group.<bundle ID>`: the builder's provisioning must allow it).
+        [
+          "expo-sharing",
+          {
+            ios: {
+              enabled: true,
+              activationRule: {
+                supportsText: true,
+                supportsWebUrlWithMaxCount: 1,
+                supportsImageWithMaxCount: 10,
+                supportsMovieWithMaxCount: 1,
+                supportsFileWithMaxCount: 4,
+              },
+            },
+            android: {
+              enabled: true,
+              singleShareMimeTypes: [
+                "text/plain",
+                "image/*",
+                "video/*",
+                "audio/*",
+                "application/*",
+              ],
+              multipleShareMimeTypes: ["image/*", "video/*"],
+            },
           },
         ],
         ["expo-build-properties", { android: { usesCleartextTraffic: plainHttpBuild } }],

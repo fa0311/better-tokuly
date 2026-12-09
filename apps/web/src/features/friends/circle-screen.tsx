@@ -13,6 +13,7 @@ import { useDebounce } from "use-debounce";
 import { nameOf as nameOfUser, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -101,7 +102,11 @@ export function CircleScreen({ circleId }: { circleId: string }) {
       }
     >
       {circle.isError ? (
-        <EmptyState emoji="🫥" title={errorMessage(circle.error, NS)} />
+        <LoadFailed
+          error={circle.error}
+          retry={() => void circle.refetch()}
+          namespace={NS.namespace}
+        />
       ) : !current ? (
         <RowsSkeleton />
       ) : (
@@ -250,7 +255,11 @@ function Candidates({ circleId }: { circleId: string }) {
       {candidates.isPending ? (
         <RowsSkeleton />
       ) : candidates.isError ? (
-        <EmptyState emoji="😵" title={errorMessage(candidates.error, NS)} />
+        <LoadFailed
+          error={candidates.error}
+          retry={() => void candidates.refetch()}
+          namespace={NS.namespace}
+        />
       ) : rows.length === 0 ? (
         <EmptyState
           emoji="🔍"

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, ExternalLink } from "lucide-react";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useNewsSources } from "./api";
 import { SourceIcon } from "./parts";
@@ -21,7 +21,7 @@ export function SourcesScreen() {
           <Skeleton className="h-16" />
         </div>
       ) : sources.isError ? (
-        <EmptyState emoji="🌀" title={errorMessage(sources.error, { namespace: "news" })} />
+        <LoadFailed error={sources.error} retry={() => void sources.refetch()} namespace="news" />
       ) : list.length === 0 ? (
         <EmptyState emoji="📡" title={t("sources.empty")} body={t("sources.emptyBody")} />
       ) : (

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, geo, toDate, toMillis } from "@tokuly/api";
+import { common, geo, isNotFound, toDate, toMillis } from "@tokuly/api";
 import { labelMeta, placeQueries, visibilityKey } from "@tokuly/core/places";
 import {
   Bookmark,
@@ -18,6 +18,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
@@ -62,7 +63,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const { data, isPending, isError } = useQuery(placeQueries.place(placeClient, placeId));
+  const { data, isPending, error, refetch } = useQuery(placeQueries.place(placeClient, placeId));
   const place = data?.place;
   const center = toLatLng(place?.center);
   const mine = Boolean(place && place.ownerId === me?.user?.id);
@@ -121,10 +122,14 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
       </Page>
     );
   }
-  if (isError || !place || !center) {
+  if (!place || !center) {
     return (
       <Page title={t("title")} back="/places">
-        <EmptyState emoji="🧭" title={t("place.notFound")} body={t("place.notFoundBody")} />
+        {error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="places" />
+        ) : (
+          <EmptyState emoji="🧭" title={t("place.notFound")} body={t("place.notFoundBody")} />
+        )}
       </Page>
     );
   }

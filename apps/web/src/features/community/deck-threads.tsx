@@ -1,9 +1,9 @@
 import { community } from "@tokuly/api";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { EmojiText } from "#/features/emoji";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
 import { NS, useCommunity, useMyCommunities, useThreads } from "./api";
@@ -39,7 +39,7 @@ export function ThreadsColumn({ params }: { params: DeckParams }) {
   useDeckColumnTitle(c?.name);
 
   if (found.isError)
-    return <EmptyState emoji="🫥" title={errorMessage(found.error, { namespace: NS })} />;
+    return <LoadFailed error={found.error} retry={() => void found.refetch()} namespace={NS} />;
   if (c === null) return <EmptyState emoji="🫥" title={deck("pick.communityGone")} />;
   const list = [...(threads.pinned ?? []), ...(threads.threads ?? [])].filter(
     (thread, index, all) => all.findIndex((other) => other.id === thread.id) === index,

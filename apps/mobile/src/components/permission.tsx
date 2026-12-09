@@ -1,4 +1,13 @@
-import { Bell, Bluetooth, Camera, Images, MapPin, Mic, Navigation } from "lucide-react-native";
+import {
+  Bell,
+  Bluetooth,
+  Camera,
+  Contact,
+  Images,
+  MapPin,
+  Mic,
+  Navigation,
+} from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Text, View } from "react-native";
@@ -40,6 +49,7 @@ const ICONS: Record<PermissionKind, typeof Camera> = {
   notifications: Bell,
   photos: Images,
   bluetooth: Bluetooth,
+  contacts: Contact,
 };
 
 const tp = (key: string, options: Record<string, unknown> = {}) =>

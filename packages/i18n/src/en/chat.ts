@@ -226,6 +226,7 @@ export default {
     more: "Add",
     photo: "Photos & files",
     place: "Location",
+    file: "File",
     miniApp: "Mini app",
     pov: "Ask for a POV",
     stamp: "Stamps",

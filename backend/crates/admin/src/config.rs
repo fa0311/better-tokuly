@@ -42,6 +42,19 @@ pub struct AdminConfig {
     /// is resolved (see `evidence.rs`).
     #[arg(long, env = "TOKULY_MODERATION_EVIDENCE_DAYS", default_value_t = 90)]
     pub moderation_evidence_days: i32,
+
+    /// Minutes between two measurements of what the object store holds, by
+    /// kind (the dashboard's storage numbers and the `tokuly.storage.*`
+    /// metrics). A measurement lists every object, a thousand per request.
+    /// 0 turns it off.
+    #[arg(long, env = "TOKULY_ADMIN_STORAGE_USAGE_INTERVAL_MINUTES", default_value_t = 60)]
+    pub storage_usage_interval_minutes: u32,
+
+    /// Address of the monitoring stack's Alertmanager, inside the deployment
+    /// (the Compose stack: `http://alertmanager:9093`). The staff console's
+    /// dashboard then lists the alerts that fire. Empty: it shows none.
+    #[arg(long, env = "TOKULY_ADMIN_ALERTMANAGER_URL", default_value = "")]
+    pub alertmanager_url: String,
 }
 
 impl Default for AdminConfig {
@@ -54,6 +67,8 @@ impl Default for AdminConfig {
             moderator_sanctions_per_hour: 120,
             moderator_reveals_per_hour: 30,
             moderation_evidence_days: 90,
+            storage_usage_interval_minutes: 60,
+            alertmanager_url: String::new(),
         }
     }
 }
@@ -74,6 +89,14 @@ impl AdminConfig {
             "TOKULY_ANNOUNCEMENT_NOTIFY_CHUNK must be between 1 and 5000"
         );
         anyhow::ensure!(self.moderation_evidence_days >= 1, "TOKULY_MODERATION_EVIDENCE_DAYS must be at least 1");
+        if !self.alertmanager_url.trim().is_empty() {
+            let url = url::Url::parse(self.alertmanager_url.trim())
+                .map_err(|e| anyhow::anyhow!("TOKULY_ADMIN_ALERTMANAGER_URL is not a URL: {e}"))?;
+            anyhow::ensure!(
+                matches!(url.scheme(), "http" | "https") && url.host().is_some(),
+                "TOKULY_ADMIN_ALERTMANAGER_URL must be an http or https address"
+            );
+        }
         Ok(())
     }
 }
@@ -91,6 +114,7 @@ impl AdminConfig {
         "moderator_sanctions_per_hour",
         "moderator_reveals_per_hour",
         "moderation_evidence_days",
+        "storage_usage_interval_minutes",
     ];
 }
 
@@ -105,5 +129,9 @@ mod tests {
         assert!(bad_zone.validate().is_err());
         let bad_chunk = AdminConfig { announcement_notify_chunk: 0, ..Default::default() };
         assert!(bad_chunk.validate().is_err());
+        let alerts = AdminConfig { alertmanager_url: "http://alertmanager:9093".into(), ..Default::default() };
+        assert!(alerts.validate().is_ok());
+        let bad_alerts = AdminConfig { alertmanager_url: "alertmanager:9093".into(), ..Default::default() };
+        assert!(bad_alerts.validate().is_err());
     }
 }

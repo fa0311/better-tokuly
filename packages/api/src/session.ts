@@ -20,6 +20,15 @@ export type SessionState =
   | { status: "signedOut" }
   | { status: "signedIn"; me: Me; sessionId: string };
 
+/**
+ * Who was signed in on this device when it was last online, as the app kept it: what a start
+ * without the network shows (`Session.restore`).
+ */
+export interface RememberedAccount {
+  me: Me;
+  sessionId: string;
+}
+
 type Listener = (state: SessionState) => void;
 /** Told when the session starts to belong to another account (or another session of it). */
 type AccountChangeListener = (next: { userId: string; sessionId: string }) => void;
@@ -187,15 +196,23 @@ export class Session {
    * one attempt, and so one wait. A server that keeps limiting is given up
    * on like one that cannot be reached: signed out here, the refresh token
    * kept, so the person gets a screen and the next start resumes.
+   *
+   * `remembered`: with it, a start the server could not answer (no network, or
+   * limited for too long) is signed in as that account all the same, without
+   * a token: the app shows what it kept of it, nothing is sent in its name,
+   * and the first request once the server answers refreshes. A refresh the
+   * server refuses signs it out then; one that comes back as anybody else
+   * makes the session stale, as always. A refresh token the server refused
+   * now is never resumed this way.
    */
-  restore(): Promise<boolean> {
-    this.restoring ??= this.doRestore().finally(() => {
+  restore(remembered?: RememberedAccount): Promise<boolean> {
+    this.restoring ??= this.doRestore(remembered).finally(() => {
       this.restoring = null;
     });
     return this.restoring;
   }
 
-  private async doRestore(): Promise<boolean> {
+  private async doRestore(remembered?: RememberedAccount): Promise<boolean> {
     let refreshed = await this.refreshOnce();
     let waitedMs = 0;
     while (
@@ -211,7 +228,13 @@ export class Session {
       refreshed = await this.refreshOnce();
     }
     const resumed = refreshed === true;
-    if (!resumed && this.current.status === "unknown") this.setState({ status: "signedOut" });
+    // Still unknown: the server did not say no (a refusal signed out above).
+    if (!resumed && this.current.status === "unknown")
+      this.setState(
+        remembered
+          ? { status: "signedIn", me: remembered.me, sessionId: remembered.sessionId }
+          : { status: "signedOut" },
+      );
     return resumed;
   }
 

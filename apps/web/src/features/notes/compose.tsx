@@ -2,6 +2,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, errorReason, media, type notes, social } from "@tokuly/api";
+import { withSharedLink } from "@tokuly/core/engagement";
 import {
   type Audience,
   applyCompletion,
@@ -145,7 +146,9 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const key = draftKey(context);
   const [draft] = useState(() => loadDraft(user.id, key));
 
-  const [text, setText] = useState(draft?.text ?? context.text ?? "");
+  const [text, setText] = useState(
+    withSharedLink(draft?.text ?? context.text ?? "", context.share ?? ""),
+  );
   const [caret, setCaret] = useState(text.length);
   const [chosenAudience, setChosenAudience] = useState<Audience | undefined>(
     draft?.audience ?? (draft?.visibility ? { visibility: draft.visibility } : undefined),

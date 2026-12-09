@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { useStaffAccess } from "#/features/admin";
@@ -76,7 +77,8 @@ function Regions() {
   });
 
   if (regions.isPending) return <Skeleton className="h-96" />;
-  if (regions.isError) return <EmptyState emoji="🌀" title={errorMessage(regions.error)} />;
+  if (regions.isError)
+    return <LoadFailed error={regions.error} retry={() => void regions.refetch()} />;
 
   return (
     <div className="flex max-w-3xl flex-col gap-4">

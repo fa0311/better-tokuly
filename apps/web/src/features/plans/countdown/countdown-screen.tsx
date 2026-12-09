@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { plans } from "@tokuly/api";
+import { isNotFound, plans } from "@tokuly/api";
 import { countdownParts, tintOf } from "@tokuly/core/plans";
 import { profileKeys } from "@tokuly/core/profile";
 import { Pencil, Pin, PinOff, Repeat, Sparkles, Trash2 } from "lucide-react";
@@ -10,6 +10,7 @@ import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -30,7 +31,8 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
   const {
     data: countdown,
     isPending,
-    isError,
+    error,
+    refetch,
   } = useQuery({
     queryKey: keys.countdown(countdownId),
     queryFn: async () =>
@@ -90,23 +92,27 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
       </Page>
     );
   }
-  if (isError || !countdown) {
+  if (!countdown) {
     return (
       <Page title={t("countdown.title")} back="/plans">
-        <EmptyState
-          emoji="⌛"
-          title={t("countdown.notFound")}
-          body={t("countdown.notFoundBody")}
-          action={
-            <Link
-              to="/plans"
-              search={{ tab: "moments" }}
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("plan.backToPlans")}
-            </Link>
-          }
-        />
+        {error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="plans" />
+        ) : (
+          <EmptyState
+            emoji="⌛"
+            title={t("countdown.notFound")}
+            body={t("countdown.notFoundBody")}
+            action={
+              <Link
+                to="/plans"
+                search={{ tab: "moments" }}
+                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+              >
+                {t("plan.backToPlans")}
+              </Link>
+            }
+          />
+        )}
       </Page>
     );
   }

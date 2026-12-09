@@ -31,7 +31,16 @@ import { ThreadPollEditor } from "./poll-editor";
  * may post in (`?channel=` picks it): a title and at least one of text,
  * pictures, a stamp or a poll; tags.
  */
-export function ComposeThreadScreen({ handle, channel }: { handle: string; channel?: string }) {
+export function ComposeThreadScreen({
+  handle,
+  channel,
+  share,
+}: {
+  handle: string;
+  channel?: string;
+  /** A link being shared into the thread: its text starts with it. */
+  share?: string;
+}) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const c = useCommunity(handle).data;
@@ -39,7 +48,7 @@ export function ComposeThreadScreen({ handle, channel }: { handle: string; chann
   const open = (channels.data ?? []).filter((each) => each.canPost);
   const [channelId, setChannelId] = useState(channel ?? "");
   const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(share ?? "");
   const [tags, setTags] = useState("");
   const [stamp, setStamp] = useState<common.StampRef>();
   const [pickingStamp, setPickingStamp] = useState(false);

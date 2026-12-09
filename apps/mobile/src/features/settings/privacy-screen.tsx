@@ -4,6 +4,7 @@ import { Ban } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
+import { agreeToContacts, setContactsAgreed, useContactsAgreed } from "#/features/friends/contacts";
 import { SharingCard } from "#/features/map/sharing-card";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -49,10 +50,14 @@ const HISTORY_DAYS = [0, 7, 30, 90, 365];
  */
 export function PrivacyScreen() {
   const { t } = useTranslation("settings");
+  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const { data } = useSettings();
   const change = useChangePrivacy();
-  const minor = useMe()?.minor ?? false;
+  const me = useMe();
+  const minor = me?.minor ?? false;
+  const userId = me?.user?.id;
+  const contacts = useContactsAgreed();
   const privacy = data?.privacy;
   if (!privacy) return <Spinner />;
 
@@ -105,6 +110,18 @@ export function PrivacyScreen() {
         {audience("discoverableTo", minor ? forMinors(DISCOVERY_AUDIENCES) : DISCOVERY_AUDIENCES)}
         {toggle("nearbyDiscoverable")}
         {audience("friendListVisibleTo")}
+        {/* The account's own choice on this device: off, its contacts are not sent again. */}
+        <SwitchRow
+          testID="privacy-contacts"
+          label={tm("friends.contacts.setting")}
+          hint={tm("friends.contacts.settingHint")}
+          value={contacts}
+          onChange={(value) => {
+            if (!userId) return;
+            if (value) void agreeToContacts(userId);
+            else setContactsAgreed(userId, false);
+          }}
+        />
       </Section>
 
       <Section title={t("privacy.groups.talk.title")}>

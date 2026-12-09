@@ -605,6 +605,64 @@ export async function dragDown(page: Page, target: Locator, distance?: number): 
 }
 
 /**
+ * A swipe across the element, the way the device does it: a finger through the browser's touch
+ * input where the page has a touch screen (the phone project), a mouse drag otherwise. From
+ * `from` (a point on the page) by `by` pixels, in steps a frame apart.
+ */
+async function swipe(
+  page: Page,
+  from: { x: number; y: number },
+  by: { x: number; y: number },
+): Promise<void> {
+  const steps = 10;
+  const at = (step: number) => ({
+    x: Math.round(from.x + (by.x * step) / steps),
+    y: Math.round(from.y + (by.y * step) / steps),
+  });
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      point: { x: number; y: number },
+    ) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ ...point, id: 1 }],
+      });
+    await touch("touchStart", at(0));
+    for (let step = 1; step <= steps; step++) {
+      await touch("touchMove", at(step));
+      await page.waitForTimeout(16);
+    }
+    await touch("touchEnd", at(steps));
+    await cdp.detach();
+    return;
+  }
+  await page.mouse.move(at(0).x, at(0).y);
+  await page.mouse.down();
+  for (let step = 1; step <= steps; step++) {
+    await page.mouse.move(at(step).x, at(step).y);
+    await page.waitForTimeout(16);
+  }
+  await page.mouse.up();
+}
+
+/** A swipe sideways across the element by `distance` pixels (negative: to the left). */
+export async function swipeAcross(page: Page, target: Locator, distance: number): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("nothing to swipe");
+  const x = distance < 0 ? box.x + box.width - 40 : box.x + 40;
+  await swipe(page, { x, y: box.y + box.height / 2 }, { x: distance, y: 0 });
+}
+
+/** A swipe down the element by `distance` pixels, from a third of the way down its middle. */
+export async function swipeDown(page: Page, target: Locator, distance: number): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("nothing to swipe");
+  await swipe(page, { x: box.x + box.width / 2, y: box.y + box.height / 3 }, { x: 0, y: distance });
+}
+
+/**
  * Opens a page of the settings from the settings list on screen: its group
  * first (`group` is the group's id), then the page in that group's list.
  */

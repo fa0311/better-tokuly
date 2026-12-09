@@ -1,9 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, create } from "@tokuly/api";
+import { classifyAttachment, needsConversion, playTime } from "@tokuly/core/chat";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
-import { ImagePlus, SendHorizontal, Smile, Sticker, X } from "lucide-react-native";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
+import {
+  Clapperboard,
+  FileText,
+  ImagePlus,
+  SendHorizontal,
+  Smile,
+  Sticker,
+  X,
+} from "lucide-react-native";
+import { type ComponentRef, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
@@ -11,8 +20,10 @@ import { nameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { useAddMedia, useLimitsText } from "#/features/media/add-media";
+import { pickFile } from "#/features/media/files";
 import type { LocalMedia } from "#/features/media/posts";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
+import { useHanded } from "#/features/share/shared";
 import { StampPicker } from "#/features/stamps/picker";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -20,27 +31,30 @@ import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities } from "./data";
-import { type OutgoingPhoto, send } from "./outbox";
+import { type OutgoingFile, send } from "./outbox";
+import { PlaceShare } from "./place-card";
 import { replyText } from "./text";
 
 /** A typing indicator is repeated this often while typing goes on (others drop it after 6 s). */
 const TYPING_EVERY_MS = 3_000;
 
-function photoOf(media: LocalMedia): OutgoingPhoto {
+function fileOf(media: LocalMedia): OutgoingFile {
   return {
+    kind: media.kind,
     uri: media.uri,
     name: media.name,
     type: media.contentType,
     width: media.width,
     height: media.height,
+    durationSeconds: media.duration,
   };
 }
 
 /**
- * Writing in a conversation: text with custom emoji, photos from the library or the camera
- * (sent through the media upload flow), a stamp, a mini app from the store (its card), a reply
- * to a message, or editing
- * one of the viewer's own messages. Others see "typing" while it goes on.
+ * Writing in a conversation: text with custom emoji, photos and videos from the library or the
+ * camera (through `useAddMedia`), a file from the system's chooser, a place, a stamp, a mini app
+ * from the store (its card), a reply to a message, or editing one of the viewer's own messages.
+ * Others see "typing" while it goes on.
  */
 export function Composer({
   conversationId,
@@ -69,7 +83,8 @@ export function Composer({
   const queryClient = useQueryClient();
   const { maxTextLength, maxAttachments } = useCapabilities();
   const [text, setText] = useState("");
-  const [photos, setPhotos] = useState<OutgoingPhoto[]>([]);
+  const [files, setFiles] = useState<OutgoingFile[]>([]);
+  const [place, setPlace] = useState(false);
   const [picking, setPicking] = useState(false);
   const [stamps, setStamps] = useState(false);
   const [miniApps, setMiniApps] = useState(false);
@@ -77,6 +92,28 @@ export function Composer({
   const caret = useRef(0);
   const typedAt = useRef(0);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+
+  // What the share chooser handed to this conversation: the text and the files are here to be
+  // looked at and sent, as if they had been written and picked.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the conversation opens.
+  useEffect(() => {
+    const handed = useHanded.getState().take(`chat:${conversationId}`);
+    if (!handed) return;
+    if (handed.text) setText(handed.text.slice(0, maxTextLength));
+    if (!textOnly && handed.files.length > 0) {
+      if (handed.files.length > maxAttachments)
+        toast.error(t("composer.tooManyFiles", { count: maxAttachments }));
+      setFiles(
+        handed.files.slice(0, maxAttachments).map((file) => ({
+          kind: file.kind,
+          uri: file.uri,
+          name: file.name,
+          type: file.contentType,
+          size: file.size,
+        })),
+      );
+    }
+  }, [conversationId]);
 
   // Starting or ending an edit resets the field.
   useEffect(() => {
@@ -105,20 +142,47 @@ export function Composer({
     }
   };
 
-  // Photos through the camera or the library, and the editor, as everywhere (useAddMedia).
-  const photoRules = {
-    kinds: ["image"] as const,
-    max: Math.max(0, maxAttachments - photos.length),
-  };
+  // Photos and videos through the camera or the library, and the editor, as everywhere (useAddMedia).
+  const room = Math.max(0, maxAttachments - files.length);
+  const mediaRules = { kinds: ["image", "video"] as const, max: room };
   const adder = useAddMedia({
-    rules: photoRules,
-    onAdd: (added) =>
-      setPhotos((held) => [...held, ...added.map(photoOf)].slice(0, maxAttachments)),
+    rules: mediaRules,
+    onAdd: (added) => setFiles((held) => [...held, ...added.map(fileOf)].slice(0, maxAttachments)),
   });
-  const limits = useLimitsText(photoRules);
+  const limits = useLimitsText(mediaRules);
+
+  // Anything else through the system's chooser. A photo never goes out as a file (a file keeps
+  // its bytes, the place it was taken included): one the server can read goes as a picture, and
+  // one it cannot (HEIC) is sent from the library, which hands it over as JPEG.
+  const addFile = async () => {
+    const picked = await pickFile().catch((error: unknown) => {
+      toast.error(errorMessage(error));
+      return null;
+    });
+    if (!picked) return;
+    const type = picked.contentType ?? "";
+    if (needsConversion(type)) {
+      toast.error(tm("chat.photoFromLibrary"));
+      return;
+    }
+    setFiles((held) =>
+      held.length >= maxAttachments
+        ? held
+        : [
+            ...held,
+            {
+              kind: classifyAttachment(type),
+              uri: picked.uri,
+              name: picked.name,
+              type,
+              size: picked.size,
+            },
+          ],
+    );
+  };
 
   const trimmed = text.trim();
-  const canSend = editing ? trimmed.length > 0 : trimmed.length > 0 || photos.length > 0;
+  const canSend = editing ? trimmed.length > 0 : trimmed.length > 0 || files.length > 0;
   const submit = () => {
     if (!canSend) return;
     if (editing) {
@@ -128,13 +192,13 @@ export function Composer({
     } else {
       send(queryClient, conversationId, {
         text: trimmed,
-        photos,
+        files,
         replyTo: replyTo ?? undefined,
       });
       typedAt.current = 0;
     }
     setText("");
-    setPhotos([]);
+    setFiles([]);
     onDone();
   };
 
@@ -198,15 +262,39 @@ export function Composer({
           </Pressable>
         </View>
       )}
-      {photos.length > 0 && (
-        <View className="flex-row flex-wrap gap-2">
-          {photos.map((photo, index) => (
-            <View key={photo.uri}>
-              <Image source={photo.uri} style={{ width: 64, height: 64, borderRadius: 12 }} />
+      {files.length > 0 && (
+        <View testID="composer-files" className="flex-row flex-wrap gap-2">
+          {files.map((file, index) => (
+            <View key={file.uri}>
+              {file.kind === "image" ? (
+                <Image source={file.uri} style={{ width: 64, height: 64, borderRadius: 12 }} />
+              ) : file.kind === "video" ? (
+                <View
+                  testID="composer-video"
+                  className="size-16 items-center justify-center gap-0.5 rounded-xl bg-ink"
+                >
+                  <Clapperboard size={22} color={colors.surface} />
+                  {file.durationSeconds ? (
+                    <Text className="text-[11px] font-bold text-surface">
+                      {playTime(file.durationSeconds)}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : (
+                <View
+                  testID="composer-file"
+                  className="h-16 max-w-48 flex-row items-center gap-2 rounded-xl bg-surface-2 px-3"
+                >
+                  <FileText size={20} color={colors["ink-soft"]} />
+                  <Text numberOfLines={2} className="shrink text-xs font-bold text-ink">
+                    {file.name}
+                  </Text>
+                </View>
+              )}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t("composer.removeFile", { name: photo.name })}
-                onPress={() => setPhotos((held) => held.filter((_, at) => at !== index))}
+                accessibilityLabel={t("composer.removeFile", { name: file.name })}
+                onPress={() => setFiles((held) => held.filter((_, at) => at !== index))}
                 className="absolute -top-1.5 -right-1.5 rounded-full bg-ink p-1"
               >
                 <X size={12} color={colors.surface} />
@@ -285,19 +373,43 @@ export function Composer({
           {
             key: "camera",
             label: tmedia("add.take"),
-            disabled: photoRules.max <= 0,
+            disabled: room <= 0,
             onPress: adder.openCamera,
           },
           {
             key: "library",
             label: tmedia("add.library"),
-            disabled: photoRules.max <= 0,
+            disabled: room <= 0,
             onPress: adder.openLibrary,
           },
+          {
+            key: "file",
+            label: t("composer.file"),
+            disabled: room <= 0,
+            onPress: () => void addFile(),
+          },
+          { key: "place", label: t("composer.place"), onPress: () => setPlace(true) },
           { key: "miniApp", label: t("composer.miniApp"), onPress: () => setMiniApps(true) },
         ]}
       />
       {adder.node}
+      {place && (
+        <Suspense fallback={null}>
+          <PlaceShare
+            visible
+            onClose={() => setPlace(false)}
+            onShare={(location) => {
+              // A place goes out on its own, as a stamp does.
+              send(queryClient, conversationId, {
+                text: "",
+                location,
+                replyTo: replyTo ?? undefined,
+              });
+              onDone();
+            }}
+          />
+        </Suspense>
+      )}
       <MiniAppPicker
         visible={miniApps}
         onClose={() => setMiniApps(false)}

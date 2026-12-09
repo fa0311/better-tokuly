@@ -1,7 +1,8 @@
 # The GPU for the server, on a host with an NVIDIA GPU and the NVIDIA Container
 # Toolkit (docs/operate/hardware.md, "GPU"): the API cuts the subject out of
-# photos (「背景を消す」, in every editor) on it, and the worker encodes video on it
-# (NVENC). For an Intel or AMD GPU: compose.vaapi.yaml.
+# photos (「背景を消す」, in every editor) on it, the worker encodes video on it
+# (NVENC), and the monitoring profile reports the card (utilisation, memory,
+# encoder and decoder load, temperature). For an Intel or AMD GPU: compose.vaapi.yaml.
 #
 #   COMPOSE_FILE=compose.yaml:compose.gpu.yaml   (in .env)
 
@@ -27,3 +28,28 @@ services:
               # `video` brings the encoder's library (libnvidia-encode) into the
               # container; `gpu` alone means compute and utility only.
               capabilities: [gpu, compute, utility, video]
+
+  # The card's numbers for the monitoring profile (docs/operate/monitoring.md): it runs the
+  # `nvidia-smi` the NVIDIA runtime puts into the container.
+  gpu-exporter:
+    profiles: ["monitoring"]
+    image: utkuozdemir/nvidia_gpu_exporter:2.2.0
+    restart: unless-stopped
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, utility]
+
+  # Prometheus reads the exporter only where there is one (infra/prometheus/entrypoint.sh).
+  prometheus:
+    environment:
+      TOKULY_MONITOR_GPU: "1"

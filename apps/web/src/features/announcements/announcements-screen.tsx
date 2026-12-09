@@ -1,10 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { announcementClient, categoryKey } from "./api";
 import { ANNOUNCEMENT_CATEGORIES, type AnnouncementCategory } from "./categories";
@@ -72,7 +72,7 @@ export function AnnouncementsScreen({
             <Skeleton className="h-44" />
           </div>
         ) : list.isError ? (
-          <EmptyState emoji="🌀" title={errorMessage(list.error)} />
+          <LoadFailed error={list.error} retry={() => void list.refetch()} />
         ) : announcements.length === 0 ? (
           <EmptyState
             emoji="📭"

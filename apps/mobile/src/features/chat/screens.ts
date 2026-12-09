@@ -13,4 +13,8 @@ export default [
     name: "new-chat",
     options: () => ({ title: i18n.t("mobile:chat.newChat"), presentation: "modal" }),
   },
+  {
+    name: "share-chat",
+    options: () => ({ title: i18n.t("chat:share.title"), presentation: "modal" }),
+  },
 ] satisfies ScreenEntry[];

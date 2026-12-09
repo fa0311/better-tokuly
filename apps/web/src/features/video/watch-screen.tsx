@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, toMillis, video } from "@tokuly/api";
+import { common, isNotFound, toMillis, video } from "@tokuly/api";
 import { blockKind, rateVideo, startPosition, type WatchSearch } from "@tokuly/core/video";
 import { BarChart3, Clock3, ListPlus, PartyPopper, Pencil, ThumbsDown } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserName } from "#/components/identity";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { BackRow, EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { CommentThread } from "#/features/comments";
@@ -116,23 +117,27 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
   };
 
   if (query.isPending) return <WatchSkeleton />;
-  if (query.isError || !item || !summary) {
+  if (!item || !summary) {
     return (
       <div className="relative grid h-full place-items-center">
         <FloatingBack />
-        <EmptyState
-          emoji="🫥"
-          title={t("watch.notFound")}
-          body={t("watch.notFoundBody")}
-          action={
-            <Link
-              to="/watch"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("watch.backToFeeds")}
-            </Link>
-          }
-        />
+        {query.error && !isNotFound(query.error) ? (
+          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
+        ) : (
+          <EmptyState
+            emoji="🫥"
+            title={t("watch.notFound")}
+            body={t("watch.notFoundBody")}
+            action={
+              <Link
+                to="/watch"
+                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+              >
+                {t("watch.backToFeeds")}
+              </Link>
+            }
+          />
+        )}
       </div>
     );
   }

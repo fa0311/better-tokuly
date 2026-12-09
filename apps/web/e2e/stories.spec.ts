@@ -3,7 +3,17 @@ import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { keepAsIs, mediaEditor } from "./media";
 import { droppableConnection } from "./races";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  rpc,
+  signInAs,
+  swipeAcross,
+  swipeDown,
+  test,
+} from "./support";
 
 // These tests upload pictures, wait for the server to process them, and use two browsers.
 test.describe.configure({ timeout: 120_000 });
@@ -233,13 +243,55 @@ test("a story plays from its own address and ends when it was the last", async (
   const stage = page.getByTestId("story-stage");
   const box = (await stage.boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.5);
-  await expect(viewer).toHaveCount(0);
+  // Well before the photo's five seconds are over: it was the tap.
+  await expect(viewer).toHaveCount(0, { timeout: 2_500 });
 
   // A story that is gone says so.
   await rpc(request, `${STORIES}/DeleteStory`, { storyId: story.id }, friend);
   await page.goto(`/stories/${story.id}`);
   // A full page load and a lookup: slow on a busy machine.
   await expect(page.getByText("この記憶はもう見られないよ")).toBeVisible({ timeout: 30_000 });
+});
+
+test("the stage takes swipes: a short one comes back, sideways past the last person and down both close", async ({
+  page,
+  me,
+  request,
+}) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const story = await postStory(request, friend, `e2e スワイプ ${tag()}`);
+
+  await page.goto(`/stories/${story.id}`);
+  const viewer = page.getByTestId("story-viewer");
+  const stage = page.getByTestId("story-stage");
+  await expect(viewer).toBeVisible();
+
+  // Not far enough, and slowly: the stage comes back and the story stays.
+  await swipeDown(page, stage, 40);
+  await swipeAcross(page, stage, -30);
+  await expect(viewer).toBeVisible();
+
+  // A press that stays pauses the story until it is let go (a mouse here; a finger does the same).
+  if (!(await page.evaluate(() => navigator.maxTouchPoints > 0))) {
+    const box = (await stage.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(viewer).toHaveAttribute("data-paused", "true");
+    await page.mouse.up();
+    await expect(viewer).toHaveAttribute("data-paused", "false");
+    await expect(viewer).toBeVisible();
+  }
+
+  // Down far enough closes it (well before the photo's five seconds are over).
+  await swipeDown(page, stage, 220);
+  await expect(viewer).toHaveCount(0, { timeout: 2_500 });
+
+  // Sideways goes to the next person; after the last one the viewer closes.
+  await page.goto(`/stories/${story.id}`);
+  await expect(viewer).toBeVisible();
+  await swipeAcross(page, stage, -200);
+  await expect(viewer).toHaveCount(0, { timeout: 2_500 });
 });
 
 test("a highlight keeps a story on the profile, for friends too", async ({

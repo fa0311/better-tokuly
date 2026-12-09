@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { isNotFound } from "@tokuly/api";
 import { clipKeys } from "@tokuly/core/notes";
 import { Globe, Lock, Pencil, Trash2, X } from "lucide-react";
 import { useState } from "react";
@@ -7,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -50,7 +52,11 @@ export function ClipPage({ clipId }: { clipId: string }) {
   if (clip.isError) {
     return (
       <Page title={t("title")} back="/notes/clips">
-        <EmptyState emoji="📎" title={t("notFound")} body={t("notFoundBody")} />
+        {clip.error && !isNotFound(clip.error) ? (
+          <LoadFailed error={clip.error} retry={() => void clip.refetch()} namespace="clips" />
+        ) : (
+          <EmptyState emoji="📎" title={t("notFound")} body={t("notFoundBody")} />
+        )}
       </Page>
     );
   }

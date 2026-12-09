@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type admin, toDate } from "@tokuly/api";
+import { admin, toDate } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { CircleAlert, CircleCheck, RefreshCw } from "lucide-react";
 import { Button } from "#/components/ui/button";
@@ -62,6 +62,7 @@ function Dashboard() {
         <div
           className={cn("flex flex-col gap-4 transition-opacity", stats.isFetching && "opacity-60")}
         >
+          <AlertsBlock source={data.alertSource} alerts={data.alerts} />
           <UsersBlock users={data.users} />
           <div className="grid gap-4 lg:grid-cols-2">
             <ModerationBlock moderation={data.moderation} />
@@ -71,6 +72,7 @@ function Dashboard() {
             <ContentBlock content={data.content} />
             <QueuesBlock queues={data.queues} />
           </div>
+          <StorageBlock storage={data.storage} />
         </div>
       )}
     </ConsolePage>
@@ -184,6 +186,80 @@ function ModerationBlock({ moderation }: { moderation?: admin.ModerationStats })
   );
 }
 
+/**
+ * What the monitoring stack reports as wrong right now. Absent when the server has no
+ * Alertmanager to ask; the alerts' own words are the rules' (English).
+ */
+function AlertsBlock({
+  source,
+  alerts,
+}: {
+  source: admin.AlertSource;
+  alerts: admin.ServerAlert[];
+}) {
+  const { t } = useTranslation("admin");
+  if (source !== admin.AlertSource.REACHABLE && source !== admin.AlertSource.UNREACHABLE) {
+    return null;
+  }
+  const unreachable = source === admin.AlertSource.UNREACHABLE;
+  return (
+    <Section
+      title={t("dashboard.alerts.title")}
+      aside={
+        <ToneChip tone={unreachable ? "warn" : alerts.length ? "danger" : "good"}>
+          {unreachable
+            ? t("dashboard.alerts.unknown")
+            : alerts.length
+              ? t("dashboard.alerts.firing", { count: alerts.length })
+              : t("dashboard.alerts.none")}
+        </ToneChip>
+      }
+    >
+      {unreachable ? (
+        <p className="px-4 py-2.5 text-sm text-ink-soft">{t("dashboard.alerts.unreachable")}</p>
+      ) : alerts.length === 0 ? (
+        <p className="px-4 py-2.5 text-sm text-ink-soft">{t("dashboard.alerts.quiet")}</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {alerts.map((alert) => {
+            const started = toDate(alert.startedAt);
+            const critical = alert.severity === "critical";
+            return (
+              <li
+                key={`${alert.name}:${alert.summary}:${started?.getTime() ?? 0}`}
+                className="flex items-start gap-3 px-4 py-2.5 text-sm"
+              >
+                <CircleAlert
+                  className={cn("mt-0.5 size-5 shrink-0", critical ? "text-danger" : "text-sun")}
+                  aria-hidden
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">{alert.summary || alert.name}</span>
+                  {alert.description && (
+                    <span className="block text-xs text-ink-soft">{alert.description}</span>
+                  )}
+                </span>
+                <span className="shrink-0 text-right text-xs text-ink-soft">
+                  <span className="block font-bold">
+                    {critical ? t("dashboard.alerts.critical") : t("dashboard.alerts.warning")}
+                  </span>
+                  {started && (
+                    <span className="block tabular-nums">
+                      {t("dashboard.alerts.since", {
+                        age: compactDuration(Date.now() - started.getTime()),
+                      })}
+                    </span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
 function DependenciesBlock({ dependencies }: { dependencies: admin.DependencyStatus[] }) {
   const { t } = useTranslation("admin");
   const down = dependencies.filter((dependency) => !dependency.reachable).length;
@@ -223,6 +299,60 @@ function DependenciesBlock({ dependencies }: { dependencies: admin.DependencySta
           </li>
         ))}
       </ul>
+    </Section>
+  );
+}
+
+/**
+ * What the object store holds, by kind of key, with each kind's growth per day. Absent until
+ * the worker has measured once.
+ */
+function StorageBlock({ storage }: { storage: admin.StorageUsage[] }) {
+  const { t, i18n } = useTranslation("admin");
+  if (storage.length === 0) return null;
+  const total = storage.reduce((sum, row) => sum + row.bytes, 0n);
+  const growth = storage.some((row) => row.growthBytesPerDay !== undefined)
+    ? storage.reduce((sum, row) => sum + (row.growthBytesPerDay ?? 0n), 0n)
+    : undefined;
+  const perDay = (bytes: bigint) =>
+    t("dashboard.storage.perDay", {
+      sign: bytes < 0n ? "−" : "+",
+      size: byteSize(bytes < 0n ? -bytes : bytes, i18n.language),
+    });
+  const rows: BarDatum[] = storage.map((row) => {
+    const name = `${row.bucket}/${row.kind}`;
+    return {
+      key: name,
+      label: i18n.exists(`admin:dashboard.storage.kinds.${row.kind}`)
+        ? t(`dashboard.storage.kinds.${row.kind}`)
+        : row.kind,
+      value: Number(row.bytes),
+      display:
+        row.growthBytesPerDay === undefined
+          ? byteSize(row.bytes, i18n.language)
+          : `${byteSize(row.bytes, i18n.language)} (${perDay(row.growthBytesPerDay)})`,
+      detail: t("dashboard.storage.detail", { name, count: formatCount(row.objects) }),
+    };
+  });
+  return (
+    <Section
+      title={t("dashboard.storage.title")}
+      aside={
+        <span className="text-xs text-ink-faint">
+          {growth === undefined
+            ? t("dashboard.storage.total", { size: byteSize(total, i18n.language) })
+            : t("dashboard.storage.totalWithGrowth", {
+                size: byteSize(total, i18n.language),
+                growth: perDay(growth),
+              })}
+          {storage[0]?.measuredAt &&
+            ` · ${t("dashboard.storage.measuredAt", { time: formatDateTime(storage[0].measuredAt) })}`}
+        </span>
+      }
+    >
+      <div className="py-2">
+        <BarList label={t("dashboard.storage.title")} data={rows} />
+      </div>
     </Section>
   );
 }

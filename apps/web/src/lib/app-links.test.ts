@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appStores, assetLinks } from "./app-links";
+import { appleAppSiteAssociation, appStores, assetLinks } from "./app-links";
 
 describe("assetlinks.json", () => {
   it("names the app and its signing keys", () => {
@@ -39,5 +39,26 @@ describe("appStores", () => {
       ios: null,
     });
     expect(appStores({})).toEqual({ android: null, ios: null });
+  });
+});
+
+describe("apple-app-site-association", () => {
+  it("names the app and the pages it has screens for, each with everything under it", () => {
+    const association = appleAppSiteAssociation({
+      TOKULY_IOS_APP_ID: " ABCDE12345.app.tokuly.mobile , not-an-id",
+    }) as { applinks: { details: { appIDs: string[]; components: { "/": string }[] }[] } };
+    const [detail] = association.applinks.details;
+    expect(detail?.appIDs).toEqual(["ABCDE12345.app.tokuly.mobile"]);
+    const paths = detail?.components.map((component) => component["/"]);
+    expect(paths).toContain("/chat");
+    expect(paths).toContain("/chat/*");
+    expect(paths).toContain("/invite/*");
+    // Never a page the app has no screen for: signing in, the API.
+    expect(paths?.some((path) => path.startsWith("/login") || path.startsWith("/api"))).toBe(false);
+  });
+
+  it("is nothing until an app ID is set", () => {
+    expect(appleAppSiteAssociation({})).toBeNull();
+    expect(appleAppSiteAssociation({ TOKULY_IOS_APP_ID: "app.tokuly.mobile" })).toBeNull();
   });
 });

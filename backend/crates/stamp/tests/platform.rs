@@ -4,7 +4,10 @@
 mod common;
 
 use common::*;
-use tokuly_proto::{common::SubjectType, stamp::*};
+use tokuly_proto::{
+    common::{PageRequest, SubjectType},
+    stamp::*,
+};
 use tokuly_stamp::{SendContext, ensure_usable, record_send, stamp_refs, stats};
 use uuid::Uuid;
 
@@ -297,6 +300,7 @@ async fn workers_consume_events_from_the_stream_and_seed_at_startup() {
     let leaver = ctx.app.user("leaver").await;
     ctx.personal(&leaver, "じぶんの").await;
     ctx.stamp.spawn_workers();
+    let expected_official_packs = tokuly_stamp::official::art::packs().len() as i64;
 
     // Published the way the outbox relay does it, the event reaches the durable consumer.
     let deleted = event("identity.user.deleted", serde_json::json!({ "user_id": leaver.id }));
@@ -324,7 +328,7 @@ async fn workers_consume_events_from_the_stream_and_seed_at_startup() {
                 .fetch_one(&core.db)
                 .await
                 .unwrap();
-        published == 2
+        published == expected_official_packs
     })
     .await;
     core.shutdown.cancel();
@@ -338,24 +342,27 @@ async fn the_official_packs_are_seeded_once() {
     ctx.stamp.seed_official_packs().await.unwrap();
     ctx.stamp.seed_official_packs().await.unwrap();
 
-    let seeded: Vec<(Uuid, String, i32)> = sqlx::query_as(
-        "SELECT id, name, stamp_count FROM stamp_packs WHERE official_key IS NOT NULL ORDER BY official_key",
+    let seeded: Vec<(Uuid, String, String, i32)> = sqlx::query_as(
+        "SELECT id, official_key, name, stamp_count FROM stamp_packs WHERE official_key IS NOT NULL ORDER BY official_key",
     )
     .fetch_all(&core.db)
     .await
     .unwrap();
-    assert_eq!(
-        seeded.iter().map(|(_, name, count)| (name.as_str(), *count)).collect::<Vec<_>>(),
-        vec![("まるのきもち", 8), ("にゃんこのきもち", 8)]
-    );
+    assert_eq!(seeded.iter().map(|(_, key, name, count)| (key.as_str(), name.as_str(), *count)).collect::<Vec<_>>(), {
+        let mut expected = tokuly_stamp::official::art::packs()
+            .into_iter()
+            .map(|pack| (pack.key, pack.name, pack.stamps.len() as i32))
+            .collect::<Vec<_>>();
+        expected.sort_by_key(|(key, _, _)| *key);
+        expected
+    });
 
     let user = ctx.app.user("user").await;
-    for (pack_id, _, _) in &seeded {
+    for (pack_id, _, _, _) in &seeded {
         let pack = ctx.get_pack(Some(&user), &pack_id.to_string()).await.unwrap();
         let summary = &pack.summary;
         assert_eq!(summary.status, PackStatus::PACK_STATUS_PUBLISHED);
         assert!(summary.official && summary.featured && summary.creator.is_unset() && summary.price == 0);
-        assert!(summary.tags.contains(&"公式".to_owned()));
         assert_eq!(pack.stamps.len(), 8);
         for stamp in &pack.stamps {
             assert!(stamp.usable && !stamp.pending_review, "official stamps are for everyone, right away");
@@ -374,13 +381,26 @@ async fn the_official_packs_are_seeded_once() {
         assert!(ensure_usable(core, user.id, stamp_uuid(&pack, 0)).await.is_ok());
     }
     // Seeding published them like any other pack: in the store and in search.
-    let shelf = ListStorePacksRequest {
+    let shelf = |cursor| ListStorePacksRequest {
         section: StoreSection::STORE_SECTION_OFFICIAL.into(),
-        tag: "公式".into(),
+        page: Some(PageRequest { limit: 8, cursor, ..Default::default() }).into(),
         ..Default::default()
     };
-    let official: ListStorePacksResponse = ctx.call("Store", "ListStorePacks", None, &shelf).await.unwrap();
-    assert!(official.packs.len() >= 2);
+    let mut cursor = String::new();
+    let mut official_ids = Vec::new();
+    loop {
+        let official: ListStorePacksResponse = ctx.call("Store", "ListStorePacks", None, &shelf(cursor)).await.unwrap();
+        official_ids.extend(official.packs.into_iter().map(|pack| pack.id));
+        if !official.page.has_more {
+            break;
+        }
+        assert!(official_ids.len() < seeded.len(), "the official shelf must advance across pages");
+        cursor = official.page.next_cursor.clone();
+    }
+    official_ids.sort_unstable();
+    let mut seeded_ids: Vec<_> = seeded.iter().map(|(id, _, _, _)| id.to_string()).collect();
+    seeded_ids.sort_unstable();
+    assert_eq!(official_ids, seeded_ids);
     assert_eq!(ctx.search_changes(&seeded[0].0.to_string()).await, vec![true]);
 }
 

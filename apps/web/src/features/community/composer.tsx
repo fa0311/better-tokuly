@@ -221,7 +221,10 @@ export function ThreadComposer({
   open,
   onOpenChange,
   onCreated,
+  share,
 }: {
+  /** A link being shared into the thread: its text starts with it. */
+  share?: string;
   community: community.Community;
   channels: community.Channel[];
   /** The channel the board is showing; empty = the first the person may post in. */
@@ -237,7 +240,7 @@ export function ThreadComposer({
   const channel =
     postable.find((each) => each.id === (chosen || channelId)) ?? postable[0] ?? undefined;
   const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(share ?? "");
   const [tags, setTags] = useState("");
   const [stamp, setStamp] = useState<common.StampRef>();
   const [poll, setPoll] = useState<ThreadPollDraft>();

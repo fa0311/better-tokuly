@@ -88,15 +88,24 @@ where
 impl Admin {
     /// A snapshot of the deployment for `SystemService.GetServerStats`.
     pub(crate) async fn server_stats(&self) -> AppResult<GetServerStatsResponse> {
-        let (users, content, moderation, (outbox_pending, outbox_oldest_age_seconds)) =
-            tokio::try_join!(self.user_stats(), self.content_counts(), self.moderation_stats(), self.outbox_backlog())?;
-        let (streams, dependencies) = tokio::join!(self.stream_stats(), self.dependency_statuses());
+        let (users, content, moderation, (outbox_pending, outbox_oldest_age_seconds), storage) = tokio::try_join!(
+            self.user_stats(),
+            self.content_counts(),
+            self.moderation_stats(),
+            self.outbox_backlog(),
+            self.storage_usage()
+        )?;
+        let (streams, dependencies, (alert_source, alerts)) =
+            tokio::join!(self.stream_stats(), self.dependency_statuses(), self.alerts());
         Ok(GetServerStatsResponse {
             users: users.into(),
             content,
             moderation: moderation.into(),
             queues: QueueStats { outbox_pending, outbox_oldest_age_seconds, streams, ..Default::default() }.into(),
             dependencies,
+            storage,
+            alerts,
+            alert_source: alert_source.into(),
             generated_at: ts(Utc::now()),
             ..Default::default()
         })

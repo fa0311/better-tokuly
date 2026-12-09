@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type live, toMillis } from "@tokuly/api";
+import { isNotFound, type live, toMillis } from "@tokuly/api";
 import { Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { type PlayerHandle, VideoPlayer } from "#/features/video";
@@ -336,6 +337,8 @@ export function ClipEditorScreen({
         <PaneSpinner />
       ) : stream.data ? (
         <StreamClipEditor stream={stream.data} at={at} />
+      ) : stream.error && !isNotFound(stream.error) ? (
+        <LoadFailed error={stream.error} retry={() => void stream.refetch()} namespace="live" />
       ) : (
         <EmptyState emoji="📡" title={t("notFound.title")} body={t("notFound.body")} />
       )}

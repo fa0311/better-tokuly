@@ -46,8 +46,7 @@ headers.workspace = true
 # `recipe` sniffs: JPEG, PNG, WebP, GIF).
 image = { workspace = true, features = ["ico"] }
 thumbhash.workspace = true
-# Lossy and animated WebP encoding (libwebp); the `image` crate only writes lossless WebP.
-webp = { version = "0.3.1", default-features = false }
+webp.workspace = true
 # ICC colour management: wide-gamut photos (Display P3 from phones) are
 # converted to sRGB, since the profile is stripped with the other metadata.
 # Already in the dependency tree through `image`.

@@ -72,18 +72,49 @@ in two places:
   `{ servers { trusted_proxies static <ranges…> } }`.
 - Tokuly: the same ranges, besides the defaults, in `TOKULY_TRUSTED_PROXIES` and `TOKULY_RT_TRUSTED_PROXIES`.
 
-## Invite links in the Android app
+## Links pasted elsewhere, and crawlers
 
-Friend invite links (`https://<your domain>/invite/<code>`) open the web invite page, whose 「アプリで開く」 button
-(`tokuly://invite/<code>`) hands over to the app. For links that open the app directly (Android App Links), build the
-app for your domain and tell the server its signing key:
+A link to a page of your server pasted into another product (LINE, X, Discord, a search engine) shows a card: the
+title, the picture and the author of the thing when everyone may see it (a public note, video, short, stream, clip,
+playlist, profile, channel, community, place), and the site's own card for everything else. The web reads this from
+the API as a visitor without an account, so nothing that needs an account, a friendship or a membership is ever in
+it, and a hidden thing answers like one that does not exist. The same card is at `/oembed?url=<page>` for products
+that ask for oEmbed.
 
-- App: build with `EXPO_PUBLIC_TOKULY_URL=https://<your domain>`; only an `https` address registers the `/invite/` link.
+- `TOKULY_API_INTERNAL_URL` (web): where the web reaches the API inside the stack; `compose.yaml` sets it. The API
+  must be configured with the same `TOKULY_PUBLIC_URL` the pages are served on. If the web cannot reach the API,
+  every page shows the site's card.
+- `/robots.txt` lets crawlers read the kinds of page that can show something without an account and nothing else
+  (not the API, chat, settings, the map). `TOKULY_CRAWLERS=off` closes the whole site to them: use it for a server
+  meant for one school or one group of friends.
+
+## Tokuly links open the app
+
+A link to a page of your server (`https://<your domain>/chat/<id>`, `/u/<handle>`, `/invite/<code>`, a note, a video,
+a plan…) tapped in another app opens the Tokuly app at that screen, on a phone that has it, once the app is built for
+your domain and the server says which app that is. Which pages: the ones the app has screens of its own for
+(`packages/core/src/links/app-paths.json`); every other page, sign-in and the API included, stays in the browser.
+Signed out, the link waits for the sign-in. Unset, nothing changes: the pages open in the browser, and a page's
+「アプリで開く」 (`tokuly://<path>`) hands over to the app.
+
+Android (App Links):
+
+- App: build with `EXPO_PUBLIC_TOKULY_URL=https://<your domain>`; only an `https` address registers the links.
 - Server: `TOKULY_ANDROID_CERT_SHA256` is the SHA-256 fingerprint of that build's signing key (`AB:CD:…`, comma-separated
   for several), and `TOKULY_ANDROID_PACKAGE` the package name if you changed it. The web then answers
   `/.well-known/assetlinks.json`; unset, it answers 404.
 
-iOS has no Universal Links, which need the builder's Apple team ID and entitlements; use 「アプリで開く」.
+iOS (Universal Links):
+
+- App: build with `EXPO_PUBLIC_TOKULY_URL=https://<your domain>` and `TOKULY_IOS_TEAM_ID=<your Apple team ID>`; the build
+  then carries the associated domain `applinks:<your domain>`. Without the team ID it has none.
+- Server: `TOKULY_IOS_APP_ID` is the app's Apple app ID, `<team ID>.<bundle ID>` (`ABCDE12345.app.tokuly.mobile`,
+  comma-separated for several). The web then answers `/.well-known/apple-app-site-association`; unset, it answers 404.
+
+Both files are read by the phone's maker from the public internet, over `https`, without a redirect: they do not work
+on a server only reachable in your network. A phone asks when the app is installed and keeps the answer, so after
+changing a setting reinstall the app to try it. The app only opens links of the server it is signed in to: built for
+one server and pointed at another, a link of the build's server opens the app's start.
 
 Where the app is in the stores, the web offers it to visitors on a phone (once, on a calm page, dismissible; never in
 the installed web app): `TOKULY_ANDROID_STORE_URL` and `TOKULY_IOS_STORE_URL`, each the `https` address of the app's

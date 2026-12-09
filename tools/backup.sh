@@ -43,7 +43,38 @@ echo "Backing up to $dir"
 # Everything that runs is stopped except the database; the trap starts it again.
 running="$(docker compose ps --services --status running)"
 restart() { [ -z "$running" ] || docker compose start $running >/dev/null; }
-trap restart EXIT
+
+# How this run ended, where the monitoring profile's node-exporter reads it (the alerts
+# BackupFailed and BackupTooOld, docs/operate/monitoring.md). Written through a container:
+# Docker may have created the directory as root.
+metrics_dir="$(sed -n 's/^TOKULY_METRICS_DIR=//p' .env | tail -n 1)"
+metrics_dir="$(cd "$(dirname "${metrics_dir:-./metrics}")" && pwd)/$(basename "${metrics_dir:-./metrics}")"
+started=$(date +%s)
+record() { # <1 succeeded | 0 failed>
+  local image last_success=""
+  image="$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q postgres)" 2>/dev/null)" || return 0
+  [ "$1" = 1 ] && last_success="tokuly_backup_last_success_timestamp_seconds $(date +%s)"
+  docker run --rm -i -v "$metrics_dir:/textfile" "$image" sh -c '
+    kept="$(grep "^tokuly_backup_last_success_timestamp_seconds " /textfile/backup.prom 2>/dev/null || true)"
+    { cat; [ -n "$0" ] && echo "$0" || { [ -z "$kept" ] || echo "$kept"; }; } >/textfile/backup.prom.tmp &&
+      chmod 644 /textfile/backup.prom.tmp && mv /textfile/backup.prom.tmp /textfile/backup.prom' "$last_success" <<METRICS || true
+# HELP tokuly_backup_last_run_success Whether the last run of tools/backup.sh succeeded (1) or failed (0).
+# TYPE tokuly_backup_last_run_success gauge
+tokuly_backup_last_run_success $1
+# HELP tokuly_backup_last_run_timestamp_seconds When the last run of tools/backup.sh ended.
+# TYPE tokuly_backup_last_run_timestamp_seconds gauge
+tokuly_backup_last_run_timestamp_seconds $(date +%s)
+# HELP tokuly_backup_last_run_duration_seconds How long the last run of tools/backup.sh took.
+# TYPE tokuly_backup_last_run_duration_seconds gauge
+tokuly_backup_last_run_duration_seconds $(($(date +%s) - started))
+# HELP tokuly_backup_last_run_size_bytes Size of what the last successful run of tools/backup.sh wrote.
+# TYPE tokuly_backup_last_run_size_bytes gauge
+tokuly_backup_last_run_size_bytes ${2:-0}
+# HELP tokuly_backup_last_success_timestamp_seconds When tools/backup.sh last succeeded.
+# TYPE tokuly_backup_last_success_timestamp_seconds gauge
+METRICS
+}
+trap 'status=$?; restart; [ "$status" -eq 0 ] || record 0' EXIT
 docker compose up -d --wait postgres >/dev/null
 stopping="$(grep -vx postgres <<<"$running" || true)"
 [ -z "$stopping" ] || docker compose stop $stopping
@@ -68,6 +99,7 @@ docker compose images >"$dir/images.txt"
 echo "  env, config/, images.txt"
 
 restart; trap - EXIT
+record 1 "$(du -sb "$dir" | cut -f1)"
 echo "Done. $dir holds every secret of this deployment (.env): keep it private, and encrypt it before it leaves this machine."
 
 if [ -n "$keep" ]; then

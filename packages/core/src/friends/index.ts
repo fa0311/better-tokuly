@@ -5,6 +5,14 @@
  * when a friendship ends, and an invite link's addresses.
  */
 
+export {
+  CONTACT_CALLS,
+  CONTACTS_PER_CALL,
+  contactCalls,
+  contactEmail,
+  contactEmails,
+  contactsKey,
+} from "./contacts";
 export { FOLLOW_CARD, isCloseFriends, refreshFollows, summaryFromProfile } from "./follows";
 export { FRIEND_PUSHES, forgetUserFriends } from "./forget";
 export { appInviteUrl, friendInviteHref } from "./invite";

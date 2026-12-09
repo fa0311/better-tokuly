@@ -146,8 +146,17 @@ down or deleted.
   stuck orders never hold up the rest.
 - Official seeding — once at startup, `Stamp::seed_official_packs()` when
   `TOKULY_STAMP_SEED_OFFICIAL` is true; idempotent and safe from several
-  processes. Its art is rendered in code and stored in the media bucket under
-  `stamps/official/…` ([media](media.md#caches-and-cdns)).
+  processes. A stamp's art is either a vector scene drawn in code or an
+  embedded generated picture (`Art::Vector`, `Art::Raster`); both are
+  rendered to the same sizes and stored in the media bucket under
+  `stamps/official/…` ([media](media.md#caches-and-cdns)). A drawing is
+  served as lossless WebP, a generated picture as lossy WebP (a quarter of
+  the size). The pictures in the crate are WebP too, 512×512 with a
+  transparent background (`ffmpeg -i in.png -c:v libwebp -quality 92
+  out.webp`); a test refuses any other format. A pack made of
+  generated pictures carries the tag 画像生成. Pack and stamp keys name the
+  content and carry no version: a seeded pack is never redrawn, so new art
+  ships as a new pack with a new key.
 
 ## Registrations
 

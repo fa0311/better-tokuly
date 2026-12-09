@@ -78,6 +78,8 @@ export default {
     copy: "リンクをコピー",
     other: "ほかのアプリでシェア",
     copied: "リンクをコピーしたよ！",
+    note: "ノートに書く",
+    thread: "コミュニティに投稿",
   },
   report: {
     action: "通報する",

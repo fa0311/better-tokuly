@@ -1,11 +1,12 @@
+import { isNotFound } from "@tokuly/api";
 import { normalizeHashtag, type TimelineSource } from "@tokuly/core/notes";
 import { ListChecks, Radio } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
 import { useTrendingHashtags } from "./api";
@@ -111,15 +112,11 @@ export function ListColumn({ params }: ColumnProps) {
   const listId = params.listId ?? "";
   const list = useList(listId);
   useDeckColumnTitle(list.data?.name);
-  if (list.isError || list.data === null)
+  if (list.error && !isNotFound(list.error) && !list.data)
     return (
-      <EmptyState
-        emoji="🫥"
-        title={
-          list.isError ? errorMessage(list.error, { namespace: "notelists" }) : t("list.notFound")
-        }
-      />
+      <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="notelists" />
     );
+  if (list.data === null || list.error) return <EmptyState emoji="🫥" title={t("list.notFound")} />;
   return (
     <TimelineColumn
       source={{ kind: "list", listId }}
@@ -135,7 +132,15 @@ export function AntennaColumn({ params }: ColumnProps) {
   const antennaId = params.antennaId ?? "";
   const antenna = useAntenna(antennaId);
   useDeckColumnTitle(antenna.data?.name);
-  if (antenna.isError || antenna.data === null)
+  if (antenna.error && !isNotFound(antenna.error) && !antenna.data)
+    return (
+      <LoadFailed
+        error={antenna.error}
+        retry={() => void antenna.refetch()}
+        namespace="notelists"
+      />
+    );
+  if (antenna.data === null || (antenna.error && !antenna.data))
     return <EmptyState emoji="🫥" title={t("antennas.notFound")} />;
   return (
     <TimelineColumn

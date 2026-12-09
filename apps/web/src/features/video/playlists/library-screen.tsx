@@ -3,8 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
+import { LoadFailed } from "#/components/ui/load-failed";
+import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, videoKeys } from "../api";
 import { PlaylistCard } from "./playlist-card";
@@ -39,7 +39,7 @@ export function PlaylistLibraryScreen() {
           ))}
         </div>
       ) : lists.isError ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(lists.error, { namespace: "video" })} />
+        <LoadFailed error={lists.error} retry={() => void lists.refetch()} namespace="video" />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-4">

@@ -1,10 +1,11 @@
 import { Redirect, useLocalSearchParams, usePathname } from "expo-router";
-import { screenFor } from "#/seams/links";
+import { routeOf } from "#/features/web/incoming";
 
 /**
  * A link the app has no route for: the screen a feature claims for that
- * path of the server (`#/seams/links`; a page only the web has opens in the
- * web view, signed in), otherwise the start of the app instead of a dead end.
+ * path of the server (`#/seams/links`; a page only the web has, or a deeper
+ * page of an area the app has screens for, opens in the web view, signed
+ * in), otherwise the start of the app instead of a dead end.
  * The link's query goes along (`?t=` of a video, `?comment=`).
  */
 export default function NotFound() {
@@ -16,5 +17,5 @@ export default function NotFound() {
       if (one !== undefined) query.append(key, one);
   const search = query.toString();
   const link = search ? `${pathname}?${search}` : pathname;
-  return <Redirect href={(screenFor(link) ?? "/") as never} />;
+  return <Redirect href={(routeOf(link) ?? "/") as never} />;
 }

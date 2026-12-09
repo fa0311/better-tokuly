@@ -298,9 +298,9 @@ jobs:
           cp compose.yaml compose.small.yaml compose.gpu.yaml compose.vaapi.yaml LICENSE tokuly.example.toml docs/operate/third-party.md "$notices" "dist/$kit/"
           cp config/README.md "dist/$kit/config/"
           sed "s/^TOKULY_VERSION=.*/TOKULY_VERSION=$VERSION/" .env.example > "dist/$kit/.env.example"
-          cp tools/init-env.sh "dist/$kit/tools/"
+          cp tools/init-env.sh tools/backup.sh tools/restore.sh tools/alert-test.sh "dist/$kit/tools/"
           # Everything compose.yaml mounts from infra/ (the images are pulled, so no build contexts).
-          cp -r infra/caddy infra/livekit infra/mediamtx infra/clickhouse infra/prometheus infra/grafana "dist/$kit/infra/"
+          cp -r infra/caddy infra/livekit infra/mediamtx infra/clickhouse infra/prometheus infra/grafana infra/alertmanager infra/blackbox "dist/$kit/infra/"
           tar -C dist -czf "dist/$kit.tar.gz" "$kit" && rm -r "dist/$kit"
           # The apps, under names without spaces (Tauri names its bundles after "Tokuly Studio").
           find apps -type f \( -name '*.apk' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \

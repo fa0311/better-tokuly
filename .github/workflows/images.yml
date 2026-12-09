@@ -93,6 +93,9 @@ jobs:
       - name: End-to-end checks
         run: tools/ci/smoke.sh http://localhost
 
+      - name: Monitoring reads every service and takes an alert
+        run: tools/ci/monitoring-check.sh
+
       - name: Data survives a restart
         run: |
           docker compose down

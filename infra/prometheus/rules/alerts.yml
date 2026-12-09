@@ -1,0 +1,230 @@
+# The alerts of the `monitoring` profile (docs/operate/monitoring.md lists them with their
+# thresholds). Every alert has a `severity` (critical: people are affected now; warning: they
+# will be unless someone acts) and a `summary`; Alertmanager sends them on (infra/alertmanager).
+# tests/alerts_test.yml proves each rule with `promtool test rules`.
+groups:
+  - name: services
+    rules:
+      - alert: ServiceDown
+        expr: probe_success{job="health"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }} does not answer its health check"
+          description: "The health address of {{ $labels.service }} has failed for two minutes. `docker compose ps` and `docker compose logs {{ $labels.service }}` say why."
+      - alert: MetricsTargetDown
+        expr: up{job!~"health|certificate"} == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Prometheus cannot read {{ $labels.job }}"
+          description: "The metrics of {{ $labels.job }} ({{ $labels.instance }}) have not been read for five minutes: the service or its exporter is down."
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "PostgreSQL does not accept connections"
+          description: "The exporter cannot connect to PostgreSQL. Nothing in Tokuly works without it."
+      - alert: ValkeyDown
+        expr: redis_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Valkey does not answer"
+          description: "The exporter cannot reach Valkey: sign-in checks, rate limits and presence fail."
+      - alert: ContainerRestarting
+        expr: changes(container_start_time_seconds{service!=""}[15m]) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} ({{ $labels.project }}) keeps restarting"
+          description: "The container of {{ $labels.service }} started {{ $value }} times in fifteen minutes. `docker compose logs {{ $labels.service }}` shows what ends it."
+      - alert: ContainerOutOfMemory
+        expr: increase(container_oom_events_total{service!=""}[15m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} ({{ $labels.project }}) was killed at its memory limit"
+          description: "The kernel killed a process of {{ $labels.service }} because the container reached its `mem_limit`. Raise it in `.env` (docs/operate/hardware.md)."
+      - alert: ContainerNearMemoryLimit
+        expr: container_memory_working_set_bytes{service!=""} / (container_spec_memory_limit_bytes{service!=""} > 0) > 0.92
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} ({{ $labels.project }}) uses {{ $value | humanizePercentage }} of its memory limit"
+          description: "It is killed and restarted when it reaches the limit. Raise the service's limit in `.env` (docs/operate/hardware.md)."
+
+  - name: api
+    rules:
+      - alert: ApiErrorRate
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{job="tokuly-api",http_response_status_code=~"5.."}[5m]))
+            / sum(rate(http_server_request_duration_seconds_count{job="tokuly-api"}[5m])) > 0.05
+          and sum(rate(http_server_request_duration_seconds_count{job="tokuly-api"}[5m])) > 0.2
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the API's requests fail"
+          description: "More than 5% of requests have answered with a server error for ten minutes. The Tokuly dashboard shows which RPCs."
+      - alert: ApiSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="tokuly-api"}[5m]))) > 2
+          and sum(rate(http_server_request_duration_seconds_count{job="tokuly-api"}[5m])) > 0.2
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "The API's 95th percentile is {{ $value | humanizeDuration }}"
+          description: "One request in twenty has taken more than two seconds for fifteen minutes. The Tokuly dashboard shows the slow RPCs; the Infrastructure dashboard, the database behind them."
+
+  - name: events-and-jobs
+    rules:
+      - alert: OutboxStuck
+        expr: max(tokuly_outbox_oldest_age_seconds) > 300
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Events have waited {{ $value | humanizeDuration }} in the outbox"
+          description: "The worker's relay does not publish events: notifications, feeds, search and counters stand still. Check the worker and NATS."
+      - alert: QueueBacklog
+        expr: max by (consumer) (tokuly_consumer_pending) > 500 and max by (consumer) (delta(tokuly_consumer_pending[30m])) >= 0
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.consumer }} has {{ $value }} messages waiting and does not catch up"
+          description: "The backlog of this consumer has not shrunk for half an hour: its work is slower than what arrives, or it is stuck on one message."
+      - alert: DeadLetters
+        expr: max(tokuly_dead_letters) > 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} messages were given up on"
+          description: "Events or jobs failed for the last time. The staff console's dead letters say where and why; send them round again once the cause is fixed."
+      - alert: JobsFailing
+        expr: sum by (tokuly_job) (increase(tokuly_jobs_runs_total{outcome="buried",tokuly_job!="media.transcode"}[1h])) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: "The job {{ $labels.tokuly_job }} failed for good {{ $value | humanize }} times in an hour"
+          description: "Each of these runs used up its retries. The worker's log has the errors."
+      - alert: TranscodesFailing
+        expr: |
+          sum(increase(tokuly_jobs_runs_total{tokuly_job="media.transcode",outcome!="ok"}[30m])) >= 3
+          and sum(increase(tokuly_jobs_runs_total{tokuly_job="media.transcode",outcome!="ok"}[30m]))
+            / sum(increase(tokuly_jobs_runs_total{tokuly_job="media.transcode"}[30m])) > 0.5
+        labels: { severity: warning }
+        annotations:
+          summary: "More than half of the video transcodes fail"
+          description: "Uploaded videos stay in processing. The worker's log has FFmpeg's error; on a GPU server, check the Infrastructure dashboard's GPU row."
+
+  - name: databases
+    rules:
+      - alert: PostgresConnectionsNearLimit
+        expr: sum(pg_stat_activity_count) / max(pg_settings_max_connections) > 0.8
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "PostgreSQL uses {{ $value | humanizePercentage }} of its connections"
+          description: "At the limit new connections are refused. The backend's pools are set by `TOKULY_DATABASE_MAX_CONNECTIONS`, the limit by `max_connections` in compose.yaml."
+      - alert: ValkeyNearMaxMemory
+        expr: redis_memory_used_bytes / (redis_memory_max_bytes > 0) > 0.85
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Valkey uses {{ $value | humanizePercentage }} of its memory"
+          description: "At `maxmemory` Valkey refuses writes (it never evicts): rate limits and sign-outs fail. Raise `VALKEY_MAXMEMORY` and `VALKEY_MEM_LIMIT` in `.env`."
+      - alert: ValkeyAtMaxMemory
+        expr: redis_memory_used_bytes / (redis_memory_max_bytes > 0) > 0.97
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Valkey is full and refuses writes"
+          description: "Raise `VALKEY_MAXMEMORY` and `VALKEY_MEM_LIMIT` in `.env` and run `docker compose up -d`."
+
+  - name: host
+    rules:
+      # Every real filesystem of the host: the disk Docker's volumes are on, and a bulk disk or NAS when media lives there.
+      - alert: DiskSpaceLow
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs|fuse.*|devtmpfs|efivarfs|vfat|iso9660"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs|fuse.*|devtmpfs|efivarfs|vfat|iso9660"} < 0.15
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.mountpoint }} has {{ $value | humanizePercentage }} free"
+          description: "Less than 15% of {{ $labels.mountpoint }} ({{ $labels.device }}) is free."
+      - alert: DiskSpaceCritical
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs|fuse.*|devtmpfs|efivarfs|vfat|iso9660"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs|fuse.*|devtmpfs|efivarfs|vfat|iso9660"} < 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.mountpoint }} is almost full ({{ $value | humanizePercentage }} free)"
+          description: "PostgreSQL stops and uploads fail on a full disk. Free space or move media to another disk (docs/operate/hardware.md)."
+      - alert: DiskFullWithinAWeek
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs|fuse.*|devtmpfs|efivarfs|vfat|iso9660"}[1d], 7 * 86400) < 0
+          and node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs|fuse.*|devtmpfs|efivarfs|vfat|iso9660"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs|fuse.*|devtmpfs|efivarfs|vfat|iso9660"} < 0.5
+        for: 2h
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.mountpoint }} is full within a week at this rate"
+          description: "At the growth of the last day {{ $labels.mountpoint }} runs out of space in less than seven days."
+      - alert: HostMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "The host has {{ $value | humanizePercentage }} of its memory available"
+          description: "The kernel starts killing processes when memory runs out. The Infrastructure dashboard shows which containers hold it."
+
+  - name: certificate
+    rules:
+      # Caddy renews a certificate a month before it ends: less than two weeks left means renewing fails.
+      - alert: CertificateExpiresSoon
+        expr: probe_ssl_earliest_cert_expiry{job="certificate"} - time() < 14 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "The HTTPS certificate ends in {{ $value | humanizeDuration }}"
+          description: "Caddy has not renewed it. `docker compose logs edge` has the reason (ports 80 and 443 reachable from outside, the domain's DNS)."
+      - alert: CertificateExpiresVerySoon
+        expr: probe_ssl_earliest_cert_expiry{job="certificate"} - time() < 3 * 86400
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "The HTTPS certificate ends in {{ $value | humanizeDuration }}"
+          description: "Browsers and the apps refuse the site once it has ended. `docker compose logs edge` has the reason."
+
+  - name: backup
+    rules:
+      - alert: BackupFailed
+        expr: tokuly_backup_last_run_success == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "The last backup failed"
+          description: "The last run of the backup ended with an error; its output says where."
+      - alert: BackupTooOld
+        expr: time() - tokuly_backup_last_success_timestamp_seconds > 36 * 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "The last successful backup is {{ $value | humanizeDuration }} old"
+          description: "A nightly backup has been missed (docs/operate/backup.md)."
+      - alert: NoBackup
+        expr: absent(tokuly_backup_last_success_timestamp_seconds)
+        for: 3d
+        labels: { severity: warning }
+        annotations:
+          summary: "No backup has been made"
+          description: "This server has run for three days without a recorded backup (docs/operate/backup.md)."
+
+  - name: monitoring
+    rules:
+      - alert: NotificationsFailing
+        expr: sum by (integration) (increase(alertmanager_notifications_failed_total[15m])) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Alerts are not delivered by {{ $labels.integration }}"
+          description: "Alertmanager failed to send notifications; `docker compose logs alertmanager` has the answer it got. The staff console and Alertmanager's page still list the alerts."

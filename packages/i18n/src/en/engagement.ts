@@ -78,6 +78,8 @@ export default {
     copy: "Copy link",
     other: "Share to another app",
     copied: "Link copied!",
+    note: "Write in a note",
+    thread: "Post to a community",
   },
   report: {
     action: "Report",

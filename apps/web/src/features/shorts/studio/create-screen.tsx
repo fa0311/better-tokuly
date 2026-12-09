@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
@@ -625,7 +626,7 @@ function ClipChooser({
       {query.isPending ? (
         <Skeleton className="h-40" />
       ) : query.isError ? (
-        <EmptyState emoji="😵‍💫" title={errorMessage(query.error, { namespace: "shorts" })} />
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
       ) : clips.length === 0 ? (
         <EmptyState emoji="✂️" title={t("create.clips.empty")} body={t("create.clips.emptyBody")} />
       ) : (

@@ -4,11 +4,11 @@ import type { shorts } from "@tokuly/api";
 import { type FeedContext, imageUrl, searchOfContext } from "@tokuly/core/shorts";
 import { Pin, Play } from "lucide-react";
 import type { ReactNode } from "react";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { compactCount } from "#/features/engagement";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { type ListOptions, listQuery } from "./lists";
 
@@ -123,7 +123,7 @@ export function ShortList({
   const query = useInfiniteQuery(listQuery(context, options));
   if (query.isPending) return <ShortGridSkeleton />;
   if (query.isError)
-    return <EmptyState emoji="😵‍💫" title={errorMessage(query.error, { namespace: "shorts" })} />;
+    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />;
   const entries = query.data.pages.flatMap((page) => page.entries);
   if (entries.length === 0) return empty;
   return (

@@ -1,4 +1,4 @@
-import { common } from "@tokuly/api";
+import { common, isNotFound } from "@tokuly/api";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
 import { Flag } from "lucide-react";
 import { Suspense, useState } from "react";
@@ -6,6 +6,7 @@ import { UserName } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -23,7 +24,7 @@ const StaticMapPreview = onDemand(
 /** One moment, as the caller may see it, with everyone who reacted. */
 export function MomentScreen({ momentId }: { momentId: string }) {
   const { t, i18n } = useTranslation("moments");
-  const { data: moment, isPending, isError } = useMoment(momentId);
+  const { data: moment, isPending, error, refetch } = useMoment(momentId);
   const reactions = useReactions(momentId, Boolean(moment && !moment.locked));
   const [reporting, setReporting] = useState(false);
   const list = reactions.data?.pages.flatMap((page) => page.reactions) ?? [];
@@ -48,8 +49,12 @@ export function MomentScreen({ momentId }: { momentId: string }) {
     >
       {isPending ? (
         <Skeleton className="aspect-[3/4] w-full" />
-      ) : isError || !moment ? (
-        <EmptyState emoji="🙈" title={t("notFound")} />
+      ) : !moment ? (
+        error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="moments" />
+        ) : (
+          <EmptyState emoji="🙈" title={t("notFound")} />
+        )
       ) : (
         <div className="flex flex-col gap-4" data-testid="moment-detail">
           <div className="flex items-center gap-2.5">

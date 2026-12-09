@@ -69,6 +69,136 @@
   },
   "panels": [
     {
+      "id": 22,
+      "type": "table",
+      "title": "Alerts firing",
+      "description": "The alerts of infra/prometheus/rules that fire now (docs/operate/monitoring.md). Alertmanager sends them on and silences them.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "ALERTS{alertstate=\"firing\"}",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "noValue": "Nothing fires"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "__name__"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "alertstate"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "warning": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "severity",
+            "desc": false
+          }
+        ]
+      }
+    },
+    {
       "id": 1,
       "type": "stat",
       "title": "Requests",
@@ -79,7 +209,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 5,
         "w": 4,
         "h": 4
       },
@@ -142,7 +272,7 @@
       },
       "gridPos": {
         "x": 4,
-        "y": 0,
+        "y": 5,
         "w": 4,
         "h": 4
       },
@@ -214,7 +344,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 0,
+        "y": 5,
         "w": 4,
         "h": 4
       },
@@ -285,7 +415,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 0,
+        "y": 5,
         "w": 4,
         "h": 4
       },
@@ -348,7 +478,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 0,
+        "y": 5,
         "w": 4,
         "h": 4
       },
@@ -419,7 +549,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 0,
+        "y": 5,
         "w": 4,
         "h": 4
       },
@@ -486,7 +616,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 9,
         "w": 24,
         "h": 1
       },
@@ -503,7 +633,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 10,
         "w": 12,
         "h": 8
       },
@@ -631,7 +761,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 5,
+        "y": 10,
         "w": 12,
         "h": 8
       },
@@ -789,7 +919,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 18,
         "w": 12,
         "h": 8
       },
@@ -940,7 +1070,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 18,
         "w": 12,
         "h": 8
       },
@@ -1068,7 +1198,7 @@
       "description": "Every RPC and route that was called in the time range: busiest first.",
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 26,
         "w": 24,
         "h": 10
       },
@@ -1392,7 +1522,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 36,
         "w": 24,
         "h": 1
       },
@@ -1409,7 +1539,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 37,
         "w": 8,
         "h": 8
       },
@@ -1507,7 +1637,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 32,
+        "y": 37,
         "w": 8,
         "h": 8
       },
@@ -1574,7 +1704,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 32,
+        "y": 37,
         "w": 8,
         "h": 8
       },
@@ -1679,7 +1809,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 45,
         "w": 24,
         "h": 1
       },
@@ -1696,7 +1826,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 41,
+        "y": 46,
         "w": 12,
         "h": 8
       },
@@ -1809,7 +1939,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 41,
+        "y": 46,
         "w": 12,
         "h": 8
       },
@@ -1877,7 +2007,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 54,
         "w": 12,
         "h": 8
       },
@@ -1975,7 +2105,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 49,
+        "y": 54,
         "w": 12,
         "h": 8
       },

@@ -1,9 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toDate, type video } from "@tokuly/api";
 import { UserRow } from "#/components/identity";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, nextCursor, videoKeys } from "../api";
 
@@ -22,7 +22,7 @@ export function ChannelSubscribers({ channel }: { channel: video.Channel }) {
 
   if (query.isPending) return <Skeleton className="h-40 rounded-card" />;
   if (query.isError)
-    return <EmptyState emoji="😵‍💫" title={errorMessage(query.error, { namespace: "video" })} />;
+    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />;
   if (subscribers.length === 0)
     return (
       <EmptyState

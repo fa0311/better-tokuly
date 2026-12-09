@@ -41,7 +41,9 @@ elif ! has COMPOSE_PROFILES; then
   echo 'COMPOSE_PROFILES=demo' >>.env
   added+=(COMPOSE_PROFILES)
 elif ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES=.*\bdemo\b' .env; then
-  echo "COMPOSE_PROFILES is already set in .env: add 'demo' to it yourself (comma-separated)." >&2
+  # Other profiles are on (a new .env has `monitoring`): `demo` joins them.
+  sed -i.bak -E 's/^([[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES=.*[^[:space:]])[[:space:]]*$/\1,demo/' .env && rm -f .env.bak
+  added+=(COMPOSE_PROFILES)
 fi
 
 if [ "${#added[@]}" -eq 0 ]; then

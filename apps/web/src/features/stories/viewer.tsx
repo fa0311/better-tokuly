@@ -16,13 +16,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import {
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -40,17 +34,12 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { patchStory, removeStory, storyClient, storyKeys } from "./api";
 import { HighlightEditor, HighlightPicker, useDeleteHighlight } from "./highlights";
+import { useStageGestures } from "./stage-gestures";
 import { closeStoryViewer, useStoryViewer, type ViewerReel } from "./viewer-store";
 import { ViewersDialog } from "./viewers";
 
 /** How long a photo stays before the next one. */
 const PHOTO_MS = 5000;
-/** A press longer than this pauses instead of tapping. */
-const HOLD_MS = 220;
-/** Finger travel that makes a press a swipe. */
-const SWIPE_SLOP = 14;
-const SWIPE_REEL = 56;
-const SWIPE_CLOSE = 90;
 const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "👏", "🔥"];
 
 const segmentsOf = (reel: ViewerReel): StorySegment[] => storySegments(reel.stories);
@@ -105,13 +94,6 @@ export function StoryViewer({
   const marked = useRef(new Set<string>());
   const bar = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const press = useRef<{
-    x: number;
-    y: number;
-    timer: ReturnType<typeof setTimeout> | undefined;
-    held: boolean;
-    swiped: boolean;
-  } | null>(null);
   const deleteHighlight = useDeleteHighlight();
   const { fire, burst } = useBurst(["💜"]);
 
@@ -283,57 +265,14 @@ export function StoryViewer({
     }
   };
 
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    const state = {
-      x: event.clientX,
-      y: event.clientY,
-      held: false,
-      swiped: false,
-      timer: undefined as ReturnType<typeof setTimeout> | undefined,
-    };
-    state.timer = setTimeout(() => {
-      state.held = true;
-      setHolding(true);
-    }, HOLD_MS);
-    press.current = state;
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const state = press.current;
-    if (!state || state.swiped) return;
-    if (Math.hypot(event.clientX - state.x, event.clientY - state.y) > SWIPE_SLOP) {
-      state.swiped = true;
-      clearTimeout(state.timer);
-    }
-  };
-  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const state = press.current;
-    press.current = null;
-    if (!state) return;
-    clearTimeout(state.timer);
-    if (state.held) {
-      setHolding(false);
-      return;
-    }
-    const dx = event.clientX - state.x;
-    const dy = event.clientY - state.y;
-    if (state.swiped) {
-      if (Math.abs(dx) > Math.abs(dy)) {
-        if (dx <= -SWIPE_REEL) goReel(1);
-        else if (dx >= SWIPE_REEL) goReel(-1);
-      } else if (dy >= SWIPE_CLOSE) close();
-      return;
-    }
-    const box = event.currentTarget.getBoundingClientRect();
-    if (event.clientX - box.left < box.width * 0.3) previous();
-    else next();
-  };
-  const onPointerCancel = () => {
-    clearTimeout(press.current?.timer);
-    press.current = null;
-    setHolding(false);
-  };
+  const stage = useStageGestures({
+    onTap: (across) => (across < 0.3 ? previous() : next()),
+    onHold: setHolding,
+    onSwipe: (direction) => {
+      if (direction === "down") close();
+      else goReel(direction === "left" ? 1 : -1);
+    },
+  });
 
   const actions: MenuAction[] = mine
     ? [
@@ -397,16 +336,26 @@ export function StoryViewer({
         <ChevronLeft className="size-6" />
       </button>
 
-      <div className="relative flex size-full flex-col overflow-hidden bg-black sm:aspect-[9/16] sm:h-[min(92dvh,56rem)] sm:w-auto sm:shrink-0 sm:rounded-[1.75rem] sm:border-2 sm:border-white/25">
+      <div
+        className={cn(
+          "relative flex size-full flex-col overflow-hidden bg-black sm:aspect-[9/16] sm:h-[min(92dvh,56rem)] sm:w-auto sm:shrink-0 sm:rounded-[1.75rem] sm:border-2 sm:border-white/25",
+          !stage.dragging && "transition-transform duration-200 ease-out-soft",
+        )}
+        // The stage goes with the finger: sideways toward the next person, down (shrinking) to close.
+        style={
+          stage.dragging
+            ? {
+                transform: `translate(${stage.offset.x}px, ${stage.offset.y}px) scale(${1 - Math.min(stage.offset.y, 300) / 1500})`,
+              }
+            : undefined
+        }
+      >
         {/* The picture or video, and the surface that takes taps, holds and swipes. */}
         <div
           className="absolute inset-0 touch-none select-none"
           // Its own gestures (a swipe down closes too): the sheet does not drag from here.
           data-base-ui-swipe-ignore=""
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
+          {...stage.bind()}
           data-testid="story-stage"
         >
           <SegmentMedia

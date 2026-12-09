@@ -1,6 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
@@ -156,6 +157,31 @@ export function ProfileMissing({
       <FloatingBack />
       <div className="grid min-h-full place-items-center">
         <EmptyState emoji={emoji} title={title} body={body} action={action} />
+      </div>
+    </Scroller>
+  );
+}
+
+/** A profile whose read failed, with the way back and another try (`LoadFailed`). */
+export function ProfileFailed({
+  error,
+  retry,
+  namespace,
+}: {
+  error: unknown;
+  retry(): void;
+  namespace?: string;
+}) {
+  return (
+    <Scroller className="relative">
+      <FloatingBack />
+      <div className="grid min-h-full place-items-center">
+        <LoadFailed
+          data-testid="profile-failed"
+          error={error}
+          retry={retry}
+          namespace={namespace}
+        />
       </div>
     </Scroller>
   );

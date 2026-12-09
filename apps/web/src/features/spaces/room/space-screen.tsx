@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { spaces } from "@tokuly/api";
+import { isNotFound, spaces } from "@tokuly/api";
 import { spacesKeys } from "@tokuly/core/spaces";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { useSpace } from "../api";
@@ -55,19 +56,23 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
   if (!space)
     return (
       <Page title={t("title")} back="/spaces">
-        <EmptyState
-          emoji="🫥"
-          title={t("room.notFound")}
-          body={t("room.notFoundBody")}
-          action={
-            <Link
-              to="/spaces"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
-            >
-              {t("exit.toList")}
-            </Link>
-          }
-        />
+        {query.error && !isNotFound(query.error) ? (
+          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="spaces" />
+        ) : (
+          <EmptyState
+            emoji="🫥"
+            title={t("room.notFound")}
+            body={t("room.notFoundBody")}
+            action={
+              <Link
+                to="/spaces"
+                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+              >
+                {t("exit.toList")}
+              </Link>
+            }
+          />
+        )}
       </Page>
     );
   if (space.state === spaces.SpaceState.SCHEDULED) return <ScheduledRoom space={space} />;

@@ -1,17 +1,13 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { type common, engagement } from "@tokuly/api";
 import { compactCount, LIKE, type Subject } from "@tokuly/core/engagement";
 import {
   Bookmark,
   Heart,
-  Link2,
   type LucideIcon,
   MessageCircle,
   MessageCircleOff,
   MoreHorizontal,
-  Send,
   Share2,
-  Upload,
 } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
@@ -26,12 +22,11 @@ import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { recordShare, useBookmark, useEngagement, useReact, useUnreact } from "./api";
+import { useBookmark, useEngagement, useReact, useUnreact } from "./api";
 import { useBurst } from "./burst";
 import { openCollectionChooser } from "./collection-chooser-host";
-import { appLink, copyLink, useShareToChat } from "./sharing";
+import { type ShareOptions, useShareEntries } from "./sharing";
 import { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";
 
 /**
@@ -339,19 +334,12 @@ export function CommentAction({
 
 // ────────────────────────────── Share ──────────────────────────────
 
-export type ShareWay = "chat" | "copy" | "system";
-
-const SHARE_TARGET: Record<ShareWay, engagement.ShareTarget> = {
-  chat: engagement.ShareTarget.CHAT,
-  copy: engagement.ShareTarget.LINK_COPY,
-  system: engagement.ShareTarget.EXTERNAL,
-};
-
 /**
- * Sharing, one sheet everywhere: send in chat, copy the link, the device's
- * share sheet where there is one. Every way is recorded (the count) through
- * engagement, or through `record` for content that counts its shares itself
- * (it answers with the link to pass on).
+ * Sharing, one sheet everywhere: the places the thing's kind can go to
+ * (`shareSurfaces`: a chat, a note, a community thread, the link, another
+ * app), each recorded (the count) through engagement, or through `record`
+ * for content that counts its shares itself (it answers with the link to
+ * pass on).
  */
 export function ShareAction({
   subject,
@@ -363,54 +351,14 @@ export function ShareAction({
   ...props
 }: {
   subject: Subject;
-  /** What is shared, for the chat sheet and the share sheet. */
-  title?: string;
-  /** This app's page of the subject, when the server's link points elsewhere (`SubjectMenuOptions.path`). */
-  path?: string;
-  record?(way: ShareWay): Promise<string>;
   /** The share count when the content keeps it; otherwise engagement's. */
   count?: number;
   showCount?: boolean;
-} & ButtonHTMLAttributes<HTMLButtonElement>) {
+} & ShareOptions &
+  ButtonHTMLAttributes<HTMLButtonElement>) {
   const { t } = useTranslation("engagement");
-  const queryClient = useQueryClient();
   const { data } = useEngagement(showCount && count === undefined ? subject : undefined);
-  const toChat = useShareToChat(subject, title, path);
-  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
-  const link = async (way: ShareWay) => {
-    const url = record
-      ? await record(way)
-      : await recordShare(queryClient, subject, SHARE_TARGET[way]);
-    return path ? appLink(path) : url;
-  };
-  const shareOut = async () => {
-    try {
-      await navigator.share({ url: await link("system"), title });
-    } catch (error) {
-      // Closing the share sheet is not an error worth a toast.
-      if (!(error instanceof DOMException && error.name === "AbortError"))
-        toast.error(errorMessage(error, { namespace: "engagement" }));
-    }
-  };
-  const actions: MenuAction[] = [
-    {
-      label: t("share.chat"),
-      icon: <Send />,
-      onSelect: () => {
-        // The chat sheet sends the link itself; with a `record` of its own the share is counted there.
-        if (record) void record("chat").catch(() => {});
-        toChat.open();
-      },
-    },
-    {
-      label: t("share.copy"),
-      icon: <Link2 />,
-      onSelect: () => void copyLink(() => link("copy"), t),
-    },
-    ...(canShare
-      ? [{ label: t("share.other"), icon: <Upload />, onSelect: () => void shareOut() }]
-      : []),
-  ];
+  const share = useShareEntries(subject, { title, path, record });
   return (
     <>
       <Menu
@@ -422,9 +370,9 @@ export function ShareAction({
             {...props}
           />
         }
-        actions={actions}
+        actions={share.actions}
       />
-      {toChat.sheet}
+      {share.sheets}
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { errorReason, toMillis } from "@tokuly/api";
+import { isNotFound, toMillis } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import {
   badgesChanged,
@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { useAccountTimeZone, zonedDate } from "#/lib/account-time";
@@ -39,7 +40,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
   const badgeName = useBadgeName();
   const queryClient = useQueryClient();
   const zone = useAccountTimeZone();
-  const { data, isPending, error } = useQuery(questQueries.badge(badgeClient, badgeKey));
+  const { data, isPending, error, refetch } = useQuery(questQueries.badge(badgeClient, badgeKey));
   const mine = useUserBadges("");
   const [sharing, setSharing] = useState(false);
   const badge = data?.badge;
@@ -79,20 +80,20 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
   if (!badge)
     return (
       <Page title={t("badge.title")} back="/quest/badges">
-        <EmptyState
-          emoji="🫥"
-          title={
-            errorReason(error) === "BADGE_NOT_FOUND" || !error
-              ? t("badge.notFound")
-              : errorMessage(error, { namespace: "quest" })
-          }
-          body={t("badge.notFoundBody")}
-          action={
-            <Link to="/quest/badges" className="font-black text-brand">
-              {t("badge.toCollection")}
-            </Link>
-          }
-        />
+        {error && !isNotFound(error) ? (
+          <LoadFailed error={error} retry={() => void refetch()} namespace="quest" />
+        ) : (
+          <EmptyState
+            emoji="🫥"
+            title={t("badge.notFound")}
+            body={t("badge.notFoundBody")}
+            action={
+              <Link to="/quest/badges" className="font-black text-brand">
+                {t("badge.toCollection")}
+              </Link>
+            }
+          />
+        )}
       </Page>
     );
 

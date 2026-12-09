@@ -11,6 +11,7 @@ import {
   pressInToast,
   rpc,
   signInAs,
+  swipeAcross,
   test,
 } from "./support";
 
@@ -145,22 +146,6 @@ async function live(page: Page): Promise<void> {
   };
   if ((await page.evaluate(connected)) === null) await page.waitForTimeout(3000);
   else await page.waitForFunction(connected, null, { timeout: 20_000 });
-}
-
-/** A leftward swipe with a finger across `target` (real touch input, through the browser). */
-async function swipeLeft(page: Page, target: Locator): Promise<void> {
-  const box = await target.boundingBox();
-  if (!box) throw new Error("nothing to swipe");
-  const session = await page.context().newCDPSession(page);
-  const y = Math.round(box.y + box.height / 2);
-  let x = Math.round(box.x + box.width - 40);
-  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  for (let step = 0; step < 10; step++) {
-    x -= 22;
-    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
-  }
-  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await session.detach();
 }
 
 /**
@@ -421,13 +406,19 @@ test("an entry's menu marks it read or deletes it", async ({ page, request, me }
     .toEqual([sora.handle]);
 });
 
-test("on a phone, swiping an entry away deletes it", async ({ page, request, me }, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "swiping needs a touch screen");
+test("swiping an entry away deletes it: a finger on a phone, a mouse drag on a desktop", async ({
+  page,
+  request,
+  me,
+}) => {
   const { sora } = await twoRequests(request, me);
 
   await page.goto("/notifications");
   await expect(row(page, "haruさんから")).toBeVisible();
-  await swipeLeft(page, row(page, "haruさんから"));
+  // A short swipe is not enough: the row comes back.
+  await swipeAcross(page, row(page, "haruさんから"), -40);
+  await expect(row(page, "haruさんから")).toBeVisible();
+  await swipeAcross(page, row(page, "haruさんから"), -220);
   await expect(row(page, "haruさんから")).toHaveCount(0);
   // The swipe did not also open the entry.
   await expect(page).toHaveURL(/\/notifications$/);

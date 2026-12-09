@@ -28,6 +28,8 @@ on:
       - tools/init-env.sh
       - tools/ci/smoke.sh
       - tools/ci/stack-up.sh
+      - tools/ci/monitoring-check.sh
+      - tools/alert-test.sh
       - tools/ci/backup-roundtrip.sh
       - tools/backup.sh
       - tools/restore.sh

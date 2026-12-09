@@ -191,7 +191,10 @@ function following(): boolean {
 
 /**
  * Gives an open overlay a history entry, so that back closes it. `close` is called when back is
- * pressed over it (unless `dismissible` is false), and whenever the router leaves the page.
+ * pressed over it (unless `dismissible` is false), and when a back or forward press moves to
+ * another page. A navigation forward (a link inside the overlay, `navigate`) does not close it:
+ * what opens a page from inside an overlay closes the overlay itself (the identity components'
+ * `onOpen`, a link's `onClick`).
  */
 export function useBackToClose(
   open: boolean,
