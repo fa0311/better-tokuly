@@ -9,7 +9,7 @@ export type AppTarget =
   /** Not in the app yet: opened in the in-app browser. */
   | { type: "web"; url: string };
 
-export const INBOX = "/inbox";
+export const INBOX = "/notifications";
 
 /**
  * Reads a notification's `path` (`resolveTarget` of `@tokuly/core/notifications`

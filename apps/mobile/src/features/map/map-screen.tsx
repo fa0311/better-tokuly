@@ -32,6 +32,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
+import { NotificationsBell } from "#/features/navigation/notifications-bell";
+import { SectionSwitcher } from "#/features/navigation/section-switcher";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
 import { useNow } from "./clock";
@@ -345,22 +347,26 @@ export function MapScreen() {
       <View
         pointerEvents="box-none"
         className="absolute items-stretch gap-2"
-        style={{ top: insets.top + 12, left: insets.left + 16, right: insets.right + 80 }}
+        style={{ top: insets.top + 12, left: insets.left, right: insets.right + 64 }}
       >
-        <MapTitle center={mapView.center} zoom={mapView.zoom} />
-        {ghostChip && (
-          <StatusPill
-            testID="ghost-status"
-            tone="ink"
-            icon={<Ghost size={16} color={theme.colors.surface} />}
-            label={ghostChip}
-            onPress={() => setPanel({ kind: "ghost" })}
-          />
-        )}
-        <SharingStatus onPress={() => setPanel({ kind: "sharing" })} />
-        {layer === "moments" && (
-          <MomentsStatus query={momentsQuery} onPress={() => setPanel({ kind: "moments" })} />
-        )}
+        {/* マップ's sub-pages, as on the web: あしあと, りれき, 場所. */}
+        <SectionSwitcher parent="map" path="/map" className="-mt-2" />
+        <View pointerEvents="box-none" className="ml-4 gap-2">
+          <MapTitle center={mapView.center} zoom={mapView.zoom} />
+          {ghostChip && (
+            <StatusPill
+              testID="ghost-status"
+              tone="ink"
+              icon={<Ghost size={16} color={theme.colors.surface} />}
+              label={ghostChip}
+              onPress={() => setPanel({ kind: "ghost" })}
+            />
+          )}
+          <SharingStatus onPress={() => setPanel({ kind: "sharing" })} />
+          {layer === "moments" && (
+            <MomentsStatus query={momentsQuery} onPress={() => setPanel({ kind: "moments" })} />
+          )}
+        </View>
       </View>
 
       <View
@@ -370,6 +376,7 @@ export function MapScreen() {
         accessibilityRole="toolbar"
         accessibilityLabel={t("controls.label")}
       >
+        <NotificationsBell />
         <MapAction
           testID="map-friend-list"
           label={t("list.title")}

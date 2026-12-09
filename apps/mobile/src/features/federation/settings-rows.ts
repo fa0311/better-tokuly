@@ -6,6 +6,7 @@ import type { SettingsRow } from "#/seams/settings";
 export default [
   {
     id: "federation",
+    group: "connections",
     order: 5,
     icon: Globe,
     label: () => i18n.t("federation:settingsRow.title"),

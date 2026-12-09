@@ -28,29 +28,7 @@ describe("the seam registries", () => {
       "video",
       "web",
     ]);
-    expect(areasOf("tabs")).toEqual(["chat", "map", "notes", "notifications", "profile", "shorts"]);
-    expect(areasOf("hub")).toEqual([
-      "ask",
-      "community",
-      "emoji",
-      "footprints",
-      "friends",
-      "history",
-      "live",
-      "moments",
-      "news",
-      "places",
-      "plans",
-      "quest",
-      "school",
-      "search",
-      "settings",
-      "spaces",
-      "stamps",
-      "video",
-      "wallet",
-      "web",
-    ]);
+    expect(areasOf("tabs")).toEqual(["chat", "map", "notes", "profile", "shorts"]);
     expect(areasOf("profile")).toEqual(["ask", "footprints", "friends", "notes", "plans", "quest"]);
   });
 

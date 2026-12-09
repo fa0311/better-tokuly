@@ -1,3 +1,4 @@
+import { SETTINGS_GROUPS } from "@tokuly/core/navigation";
 import { LogOut } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,11 +10,12 @@ import { signOut } from "#/features/session/session";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { appVersion } from "#/platform/device";
-import { SETTINGS_CARDS, SETTINGS_ROWS } from "#/seams/settings";
+import { rowsOf, SETTINGS_CARDS } from "#/seams/settings";
 
 /**
- * The native settings so far: the features' rows and cards (`#/seams/settings`: privacy,
- * notifications, accounts) and signing out; the rest opens on the web.
+ * The settings in the eight groups of `@tokuly/core/navigation`, as on the web, each a titled
+ * section of the features' rows (`#/seams/settings`); what the app does not have yet opens on
+ * the web, signed in. Then the cards, signing out (only here) and the version.
  */
 export function SettingsScreen() {
   const { t } = useTranslation("mobile");
@@ -28,18 +30,26 @@ export function SettingsScreen() {
   const confirmSignOut = () => setAskingSignOut(true);
   return (
     <Page testID="settings-screen">
-      <Section>
-        {SETTINGS_ROWS.map((row) => (
-          <Row
-            key={row.id}
-            testID={`settings-${row.id}`}
-            icon={<row.icon size={20} color={colors.ink} />}
-            label={row.label()}
-            hint={row.hint?.()}
-            onPress={row.onPress}
-          />
-        ))}
-      </Section>
+      {SETTINGS_GROUPS.map((group) => {
+        const rows = rowsOf(group.id);
+        if (rows.length === 0) return null;
+        return (
+          <View key={group.id} testID={`settings-group-${group.id}`}>
+            <Section title={tc(group.label)}>
+              {rows.map((row) => (
+                <Row
+                  key={row.id}
+                  testID={`settings-${row.id}`}
+                  icon={<row.icon size={20} color={colors.ink} />}
+                  label={row.label()}
+                  hint={row.hint?.()}
+                  onPress={row.onPress}
+                />
+              ))}
+            </Section>
+          </View>
+        );
+      })}
       <Text className="px-1 text-xs text-ink-soft">{t("settings.webNote")}</Text>
       {SETTINGS_CARDS.map((card) => (
         <card.Component key={card.id} />

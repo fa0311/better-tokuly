@@ -7,6 +7,7 @@ import type { SettingsRow } from "#/seams/settings";
 export default [
   {
     id: "import",
+    group: "connections",
     order: 8,
     icon: FileUp,
     label: () => i18n.t("footprints:settingsRow.title"),
