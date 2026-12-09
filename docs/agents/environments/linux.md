@@ -15,10 +15,19 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
 
 - Nothing costlier than Opus 5.5 at effort medium, for the lead, delegates and reviews alike: no effort high,
   no Fable, no Mythos. Sonnet 5.5 may be used freely.
-- 3 to 5 agents at once, reviewers included: more fight over memory, disk and the emulator. Within that, at most
-  3 build the Rust backend and 1 builds Android with Gradle; the rest do light work (web, docs, reviews).
-- While memguard has killed builds in the last hour, start no new heavy agent. Lower the count by not handing
-  out the next item, never by cancelling work in flight.
+- 3 to 5 agents at once, reviewers included, and never a sixth "because a slot looked free". An agent itself
+  costs 0.3 GB; what it runs costs the rest: a web build with its server and four test browsers about 3 GB, a
+  development server 1.5 to 2 GB, a Rust build several GB at its peak, the emulator 4 GB. So count the heavy
+  ones: at most 3 agents that run browsers, the emulator or a Rust build at the same time, of which 1 holds the
+  emulator and 1 builds Android with Gradle; the others edit, run type checks, lint and unit tests, or review.
+- Hand an agent the issues of one area in sequence (it keeps its build, its server and its warm caches) rather
+  than starting an agent per issue: five agents on five slices of the web each build the web.
+- Writing and checking are separate jobs. An agent that changes screens runs the checks of its area and the
+  specs it touched. Walking the whole product in a browser or on the emulator is one agent at a time, after the
+  merges, on main with the shared servers, not a step at the end of every brief.
+- While memguard has killed builds in the last hour, or the container's `oom_kill` count
+  (`/sys/fs/cgroup/memory.events`) rose, start no new heavy agent. Lower the count by not handing out the next
+  item, never by cancelling work in flight.
 
 ## Every agent on this box
 
