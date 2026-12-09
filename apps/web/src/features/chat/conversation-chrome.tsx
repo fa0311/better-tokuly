@@ -14,16 +14,15 @@ import {
   Search,
   Video,
 } from "lucide-react";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { chatKeys, messageClient } from "./api";
-import { BotMark } from "./bot";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
@@ -31,7 +30,7 @@ import type { ConversationDialog } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
 import type { PanelKind } from "./info-panel";
 import { useLive, useLiveCall, usePresent, useTyping } from "./live";
-import { displayName, titleOf, useOnline } from "./people";
+import { titleOf, useOnline } from "./people";
 import { useCountdown } from "./pov";
 import { contentText } from "./preview";
 import { playTime } from "./text";
@@ -41,7 +40,7 @@ import { playTime } from "./text";
 function namesOf(conversation: chat.Conversation, userIds: string[]): string {
   const names = userIds.map((userId) => {
     const member = conversation.members.find((candidate) => candidate.id === userId);
-    return member ? displayName(member) : "";
+    return member ? nameOf({ user: member }) : "";
   });
   return names.filter(Boolean).join("、");
 }
@@ -121,10 +120,15 @@ export function ConversationHeader({
         <ConversationAvatar conversation={conversation} myId={me.id} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-black" data-testid="conversation-title">
-              {title}
-            </span>
-            {!group && <BotMark user={peer} />}
+            {group ? (
+              <span className="truncate font-black" data-testid="conversation-title">
+                {title}
+              </span>
+            ) : (
+              <span className="flex min-w-0 font-black" data-testid="conversation-title">
+                <UserName user={peer} link={false} />
+              </span>
+            )}
           </span>
           <span
             className={cn("flex items-center gap-1 truncate text-xs font-bold", subtitle.className)}
@@ -257,7 +261,7 @@ function PinnedBar({ onOpen }: { onOpen(): void }) {
       <Pin className="size-4 shrink-0 text-brand" />
       <span className="min-w-0 flex-1 truncate text-sm">
         <span className="font-black">
-          <EmojiText text={displayName(latest.sender)} />
+          <UserName user={latest.sender} link={false} />
         </span>{" "}
         <span className="text-ink-soft">{contentText(latest, me.id)}</span>
       </span>
@@ -298,7 +302,7 @@ export function RequestBar({ onDeclined }: { onDeclined(): void }) {
       className="shrink-0 border-t-2 border-line bg-surface px-4 pt-3 pb-safe text-center"
       data-testid="request-bar"
     >
-      <p className="font-black">{t("request.title", { name: displayName(peer) })}</p>
+      <p className="font-black">{t("request.title", { name: nameOf({ user: peer }) })}</p>
       <p className="mt-0.5 text-sm text-ink-soft">{t("request.lead")}</p>
       <div className="mt-3 flex justify-center gap-2">
         <Button

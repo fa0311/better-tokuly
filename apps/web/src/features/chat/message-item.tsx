@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { chat, toMillis } from "@tokuly/api";
 import type { PendingState, Row } from "@tokuly/core/chat";
 import { abilitiesOf, isGroup, type MessageAbilities } from "@tokuly/core/chat";
@@ -21,15 +20,13 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { ContextActions, Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
-import { EmojiText } from "#/features/emoji";
 import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { TranslationBlock, toggleTranslation, useIsTranslated } from "./assist";
-import { BotMark } from "./bot";
 import { useConversationContext } from "./conversation-context";
 import { QUICK_REACTIONS } from "./emoji";
 import { errorMessage } from "./errors";
@@ -47,7 +44,6 @@ import { useMessageActions } from "./messages";
 import { CallCard, SystemLine } from "./notice-rows";
 import { discard, retry, send, useOutgoing } from "./outbox";
 import { useHover } from "./parts";
-import { displayName } from "./people";
 import { PovReplyFooter, PovRequestCard } from "./pov";
 import { clock } from "./text";
 
@@ -256,15 +252,7 @@ function BubbleRow({
     >
       {!own && (
         <div className="w-8 shrink-0">
-          {row.first && message.sender && (
-            <Link
-              to="/u/$handle"
-              params={{ handle: message.sender.handle }}
-              aria-label={displayName(message.sender)}
-            >
-              <Avatar user={message.sender} size="sm" />
-            </Link>
-          )}
+          {row.first && message.sender && <UserFace user={message.sender} size="sm" />}
         </div>
       )}
       <div
@@ -275,10 +263,7 @@ function BubbleRow({
       >
         {group && !own && row.first && (
           <span className="flex max-w-full items-center gap-1 px-1 pb-0.5 text-xs font-bold text-ink-soft">
-            <span className="truncate">
-              <EmojiText text={displayName(message.sender)} />
-            </span>
-            <BotMark user={message.sender} />
+            <UserName user={message.sender} />
           </span>
         )}
         <div
@@ -438,7 +423,9 @@ function Bubble({
         >
           <span className="inline-block origin-[70%_70%] animate-wiggle text-6xl">👋</span>
           <p className="text-sm font-bold text-ink-soft">
-            {own ? t("hello.sent") : t("hello.received", { name: displayName(message.sender) })}
+            {own
+              ? t("hello.sent")
+              : t("hello.received", { name: nameOf({ user: message.sender }) })}
           </p>
           {!own && context.writable && (
             <button

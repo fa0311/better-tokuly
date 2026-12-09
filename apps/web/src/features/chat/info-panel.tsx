@@ -1,6 +1,5 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { chat, type common } from "@tokuly/api";
 import { isGroup, isMuted, manages, peerOf } from "@tokuly/core/chat";
 import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
@@ -23,6 +22,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -33,11 +33,10 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
-import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { chatKeys, conversationClient } from "./api";
-import { BotMark, InviteBotButton } from "./bot";
+import { InviteBotButton } from "./bot";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
@@ -47,7 +46,7 @@ import { FriendPicker } from "./friend-picker";
 import { GroupIconPicker } from "./group-icon";
 import { useMembers } from "./members";
 import { SectionTitle } from "./parts";
-import { displayName, titleOf } from "./people";
+import { titleOf } from "./people";
 
 export type PanelKind = "info" | "search" | "pinned" | "media";
 
@@ -82,14 +81,13 @@ export function InfoPanel({
           {peer && !peer.deleted && (
             <>
               <p className="-mt-1 font-bold text-ink-soft">@{peer.handle}</p>
-              <Link
-                to="/u/$handle"
-                params={{ handle: peer.handle }}
+              <UserLink
+                user={peer}
                 className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-bold"
               >
                 <UserRound className="size-4" />
                 {t("info.profile")}
-              </Link>
+              </UserLink>
             </>
           )}
         </div>
@@ -399,27 +397,22 @@ function Members() {
                 className="flex items-center gap-3 rounded-2xl px-2 py-1.5 hover:bg-surface-2"
                 data-testid="member-row"
               >
-                <Link
-                  to="/u/$handle"
-                  params={{ handle: member.user.handle }}
-                  className="flex min-w-0 flex-1 items-center gap-3"
-                >
+                <UserLink user={member.user} className="flex min-w-0 flex-1 items-center gap-3">
                   <Avatar user={member.user} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 text-sm font-bold">
                       <span className="truncate">
-                        <EmojiText text={displayName(member.user)} />
+                        <UserName user={member.user} link={false} />
                         {member.user.id === me.id && (
                           <span className="text-ink-faint"> ({t("people.you")})</span>
                         )}
                       </span>
-                      <BotMark user={member.user} />
                     </span>
                     <span className="block truncate text-xs text-ink-soft">
                       @{member.user.handle}
                     </span>
                   </span>
-                </Link>
+                </UserLink>
                 {member.role === chat.MemberRole.OWNER && (
                   <Chip className="bg-sun text-[#17122b]">{t("members.owner")}</Chip>
                 )}
@@ -432,7 +425,7 @@ function Members() {
                     trigger={
                       <button
                         type="button"
-                        aria-label={t("members.manage", { name: displayName(member.user) })}
+                        aria-label={t("members.manage", { name: nameOf({ user: member.user }) })}
                         className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3"
                       >
                         <MoreHorizontal className="size-4" />
@@ -458,8 +451,8 @@ function Members() {
         onOpenChange={(open) => !open && setPending(null)}
         title={
           pending?.type === "handOver"
-            ? t("members.handOverTitle", { name: displayName(pending.member.user) })
-            : t("members.removeTitle", { name: displayName(pending?.member.user) })
+            ? t("members.handOverTitle", { name: nameOf({ user: pending.member.user }) })
+            : t("members.removeTitle", { name: nameOf({ user: pending?.member.user }) })
         }
         description={
           pending?.type === "handOver" ? t("members.handOverLead") : t("members.removeLead")

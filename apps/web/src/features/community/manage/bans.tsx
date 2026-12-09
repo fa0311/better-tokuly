@@ -2,11 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
+import { UserFace, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useBans } from "../api";
@@ -37,10 +36,10 @@ export function BansSection({ community: c }: { community: community.Community }
           {bans.items?.map((ban) => (
             <article key={ban.user?.id} className="rounded-card bg-surface p-4">
               <div className="flex items-center gap-3">
-                <Avatar user={ban.user} />
+                <UserFace user={ban.user} besideName />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">
-                    <EmojiText text={ban.user?.displayName || ban.user?.handle || ""} />
+                    <UserName user={ban.user} />
                   </p>
                   <p className="truncate text-sm text-ink-soft">@{ban.user?.handle}</p>
                 </div>

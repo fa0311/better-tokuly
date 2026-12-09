@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { notes } from "@tokuly/api";
 import { parseNoteText } from "@tokuly/core/notes";
 import { createContext, useContext } from "react";
+import { UserLink } from "#/components/identity";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 
@@ -49,14 +50,9 @@ export function NoteText({
             );
           case "mention":
             return mentioned.has(segment.handle) ? (
-              <Link
-                key={index}
-                to="/u/$handle"
-                params={{ handle: segment.handle }}
-                className={LINK}
-              >
+              <UserLink key={index} user={segment} className={LINK}>
                 {segment.text}
-              </Link>
+              </UserLink>
             ) : (
               segment.text
             );
@@ -167,9 +163,9 @@ function InlineNode({ node, inLink }: { node: notes.TextInline; inLink?: boolean
     case "mention": {
       const mention = value.value;
       return mention.userId && !inLink ? (
-        <Link to="/u/$handle" params={{ handle: mention.handle }} className={LINK}>
+        <UserLink user={mention} className={LINK}>
           @{mention.handle}
-        </Link>
+        </UserLink>
       ) : (
         <>@{mention.handle}</>
       );

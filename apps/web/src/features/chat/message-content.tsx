@@ -1,8 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { type chat, media } from "@tokuly/api";
 import { miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
 import { CornerUpRight, MapPin, Play } from "lucide-react";
 import { type MouseEvent, Suspense, useState } from "react";
+import { nameOf, UserLink } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { CommunityLinkCard } from "#/features/community";
 import { EmojiText } from "#/features/emoji";
@@ -13,7 +13,7 @@ import { linkPreviewImage } from "#/lib/link-preview-image";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "./conversation-context";
 import { FileRow, isVisual, VisualTile, VoicePlayer } from "./media-parts";
-import { displayName } from "./people";
+
 import { replyText } from "./preview";
 import { tokenize } from "./text";
 
@@ -69,9 +69,9 @@ export function MessageText({ message, tone }: { message: chat.Message; tone: To
             );
           case "mention":
             return (
-              <Link key={index} to="/u/$handle" params={{ handle: token.handle }} className={mark}>
+              <UserLink key={index} user={token} className={mark}>
                 {token.text}
-              </Link>
+              </UserLink>
             );
           case "everyone":
             return (
@@ -107,7 +107,7 @@ export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: 
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate font-black">
-          {reply.unavailable ? t("reply.unavailableTitle") : displayName(reply.sender)}
+          {reply.unavailable ? t("reply.unavailableTitle") : nameOf({ user: reply.sender })}
         </span>
         <span
           className={cn("block truncate", tone === "own" ? "text-on-brand/80" : "text-ink-soft")}

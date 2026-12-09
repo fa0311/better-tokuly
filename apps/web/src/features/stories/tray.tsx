@@ -1,9 +1,9 @@
 import type { common, notes } from "@tokuly/api";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -120,7 +120,7 @@ export function StoryTray() {
                   reel.hasUnseen ? "font-black text-ink" : "font-bold text-ink-faint",
                 )}
               >
-                <EmojiText text={reel.user?.displayName ?? ""} />
+                <UserName user={reel.user} link={false} className="justify-center" />
               </span>
             </button>
           </li>

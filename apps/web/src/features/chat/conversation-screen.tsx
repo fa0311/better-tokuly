@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { EmptyState } from "#/components/ui/page";
@@ -63,7 +64,7 @@ import {
 } from "./messages";
 import { previewMessage, send, useOutgoing } from "./outbox";
 import { MediaPanel, PinnedPanel, SearchPanel, SidePanel } from "./panels";
-import { displayName } from "./people";
+
 import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
@@ -304,7 +305,7 @@ function OpenConversation({
 
   // ── Message actions that need the screen ──
   const openMedia = ({ message, index }: MediaTarget) => {
-    const sender = displayName(message.sender);
+    const sender = nameOf({ user: message.sender });
     const items = message.attachments.filter(isVisual).map((attachment, position) => ({
       key: `${message.id}:${position}`,
       attachment,
@@ -433,7 +434,7 @@ function OpenConversation({
                   <EmptyState
                     emoji="👋"
                     title={t("empty.direct.title", {
-                      name: displayName(peerOf(conversation, me.id)),
+                      name: nameOf({ user: peerOf(conversation, me.id) }),
                     })}
                     body={t("empty.direct.body")}
                     action={
@@ -526,7 +527,7 @@ function OpenConversation({
             subject={{ type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
             open
             onOpenChange={(open) => !open && setReporting(null)}
-            label={`${displayName(reporting.sender)}: ${contentText(reporting, me.id)}`}
+            label={`${nameOf({ user: reporting.sender })}: ${contentText(reporting, me.id)}`}
           />
         )}
         <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />

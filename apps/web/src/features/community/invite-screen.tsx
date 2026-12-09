@@ -10,6 +10,7 @@ import {
   storeCommunity,
 } from "@tokuly/core/community";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -103,7 +104,7 @@ export function InviteScreen({ code }: { code: string }) {
                 <p className="mt-3 flex items-center gap-2 text-sm text-ink-soft">
                   <Avatar user={inviter} size="xs" />
                   <span className="min-w-0 truncate">
-                    {t("invite.from", { name: inviter.displayName || inviter.handle })}
+                    {t("invite.from", { name: nameOf({ user: inviter }) })}
                   </span>
                 </p>
               )}

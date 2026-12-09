@@ -3,6 +3,7 @@ import type { community } from "@tokuly/api";
 import { Eye } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -138,7 +139,7 @@ export function RevealAuthorDialog({
             <Avatar user={result.author} />
             <div className="min-w-0 flex-1">
               <p className="truncate font-bold">
-                <EmojiText text={result.author?.displayName || result.author?.handle || "?"} />
+                <UserName user={result.author} link={false} />
               </p>
               <p className="truncate text-sm text-ink-soft">@{result.author?.handle}</p>
             </div>

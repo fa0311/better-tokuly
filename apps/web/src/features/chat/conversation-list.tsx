@@ -3,14 +3,13 @@ import { type chat, toMillis } from "@tokuly/api";
 import { isGroup, isMuted, peerOf } from "@tokuly/core/chat";
 import { AtSign, BellOff, Check, MoreHorizontal, PhoneCall, Pin, SquarePen } from "lucide-react";
 import { useState } from "react";
-import { Avatar } from "#/components/ui/avatar";
+import { UserName, UserRow } from "#/components/identity";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { ContextActions, Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
 import { useLinkedMiniApp } from "#/features/miniapps";
 import { FreeFriendsStrip } from "#/features/plans";
 import { cn } from "#/lib/cn";
@@ -18,7 +17,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversationActions } from "./actions";
 import type { ListFilter } from "./api";
-import { BotMark } from "./bot";
 import { ConversationAvatar } from "./conversation-avatar";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
@@ -27,7 +25,7 @@ import { useTyping } from "./live";
 import { NewChatDialog } from "./new-chat-dialog";
 import { useOpenDirect } from "./open-direct";
 import { SearchField, SectionTitle } from "./parts";
-import { displayName, matchesQuery, titleOf, useFriends } from "./people";
+import { matchesQuery, titleOf, useFriends } from "./people";
 import { previewText } from "./preview";
 import { listTime } from "./text";
 
@@ -202,8 +200,11 @@ function ConversationRow({
           <ConversationAvatar conversation={conversation} myId={myId} />
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
-              <span className="truncate font-black">{title}</span>
-              {!group && <BotMark user={peerOf(conversation, myId)} />}
+              {group ? (
+                <span className="truncate font-black">{title}</span>
+              ) : (
+                <UserName user={peerOf(conversation, myId)} link={false} className="font-black" />
+              )}
               {group && (
                 <span className="shrink-0 text-xs font-bold text-ink-faint">
                   {conversation.memberCount}
@@ -336,22 +337,12 @@ function FriendMatches({
           (friend) =>
             friend.user && (
               <li key={friend.user.id}>
-                <button
-                  type="button"
+                <UserRow
+                  user={friend.user}
+                  outlined
                   disabled={starting !== null}
                   onClick={() => void start(friend.user!.id)}
-                  className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
-                >
-                  <Avatar user={friend.user} outlined />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-black">
-                      <EmojiText text={displayName(friend.user)} />
-                    </span>
-                    <span className="block truncate text-sm text-ink-soft">
-                      @{friend.user.handle}
-                    </span>
-                  </span>
-                </button>
+                />
               </li>
             ),
         )}

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { common, community, errorReason } from "@tokuly/api";
 import {
   can,
@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
+import { UserFace, UserLink, UserName } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -211,17 +212,13 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
             </p>
           )}
           {event.organizer && (
-            <Link
-              to="/u/$handle"
-              params={{ handle: event.organizer.handle }}
-              className="mt-4 flex items-center gap-2 text-sm"
-            >
+            <UserLink user={event.organizer} className="mt-4 flex items-center gap-2 text-sm">
               <Avatar user={event.organizer} size="sm" />
               <span className="text-ink-soft">{t("event.organizer")}</span>
               <span className="truncate font-bold">
-                <EmojiText text={event.organizer.displayName || event.organizer.handle} />
+                <UserName user={event.organizer} link={false} />
               </span>
-            </Link>
+            </UserLink>
           )}
           <div className="mt-4 flex flex-wrap gap-1.5">
             <Chip>
@@ -491,10 +488,8 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
             {attendees.items?.map((attendee) => (
               <ListRow
                 key={attendee.user?.id}
-                leading={<Avatar user={attendee.user} />}
-                title={
-                  <EmojiText text={attendee.user?.displayName || attendee.user?.handle || ""} />
-                }
+                leading={<UserFace user={attendee.user} besideName />}
+                title={<UserName user={attendee.user} />}
                 subtitle={
                   attendee.checkedInAt
                     ? t("checkIn.at", {

@@ -3,7 +3,7 @@ import { errorReason, type notes } from "@tokuly/api";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -133,22 +133,24 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
       ) : moderators.data?.length ? (
         <ul className="flex flex-col gap-1" aria-label={t("manage.tabs.moderators")}>
           {moderators.data.map((user) => (
-            <li key={user.id} className="flex items-center gap-3 rounded-2xl px-2 py-2">
-              <Avatar user={user} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold">{user.displayName}</span>
-                <span className="block truncate text-xs text-ink-faint">@{user.handle}</span>
-              </span>
-              {channel.isOwner && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  loading={remove.isPending && remove.variables === user.id}
-                  onClick={() => remove.mutate(user.id)}
-                >
-                  {t("manage.remove")}
-                </Button>
-              )}
+            <li key={user.id}>
+              <UserRow
+                user={user}
+                size="sm"
+                nameClassName="font-bold"
+                className="rounded-2xl px-2 py-2"
+              >
+                {channel.isOwner && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={remove.isPending && remove.variables === user.id}
+                    onClick={() => remove.mutate(user.id)}
+                  >
+                    {t("manage.remove")}
+                  </Button>
+                )}
+              </UserRow>
             </li>
           ))}
         </ul>

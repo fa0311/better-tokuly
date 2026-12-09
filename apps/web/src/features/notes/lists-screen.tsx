@@ -17,6 +17,7 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import { nameOf, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -66,9 +67,7 @@ export function ListCard({ list, showOwner }: { list: notes.NoteList; showOwner?
             list.public ? t("lists.public") : t("lists.private"),
             t("lists.members", { count: list.memberCount }),
             list.public ? t("lists.followers", { count: list.followerCount }) : null,
-            showOwner && list.owner
-              ? t("lists.by", { name: list.owner.displayName || `@${list.owner.handle}` })
-              : null,
+            showOwner && list.owner ? t("lists.by", { name: nameOf({ user: list.owner }) }) : null,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -318,14 +317,13 @@ function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
       </div>
       {list.description && <p className="whitespace-pre-wrap text-sm">{list.description}</p>}
       {!own && list.owner && (
-        <Link
-          to="/u/$handle"
-          params={{ handle: list.owner.handle }}
+        <UserLink
+          user={list.owner}
           className="flex items-center gap-2 text-sm font-bold text-ink-soft hover:text-ink"
         >
           <Avatar user={list.owner} size="xs" />
-          {t("lists.by", { name: list.owner.displayName || `@${list.owner.handle}` })}
-        </Link>
+          {t("lists.by", { name: nameOf({ user: list.owner }) })}
+        </UserLink>
       )}
     </div>
   );
@@ -459,22 +457,18 @@ function Members({ list, own }: { list: notes.NoteList; own: boolean }) {
         <>
           {rows.map((member) => (
             <div key={member.id} data-testid="list-member" className="flex items-center">
-              <Link
-                to="/u/$handle"
-                params={{ handle: member.handle }}
-                className="min-w-0 flex-1 rounded-2xl hover:bg-surface-2"
-              >
+              <UserLink user={member} className="min-w-0 flex-1 rounded-2xl hover:bg-surface-2">
                 <ListRow
                   leading={<Avatar user={member} />}
-                  title={member.displayName || `@${member.handle}`}
+                  title={nameOf({ user: member })}
                   subtitle={`@${member.handle}`}
                 />
-              </Link>
+              </UserLink>
               {own && (
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={t("list.removeMember", { name: member.displayName || member.handle })}
+                  aria-label={t("list.removeMember", { name: nameOf({ user: member }) })}
                   disabled={remove.isPending}
                   onClick={() => remove.mutate(member.id)}
                 >
@@ -553,7 +547,7 @@ function UserSearchAdd({ list }: { list: notes.NoteList }) {
             <ListRow
               key={result.user.id}
               leading={<Avatar user={result.user} />}
-              title={result.user.displayName || `@${result.user.handle}`}
+              title={nameOf({ user: result.user })}
               subtitle={`@${result.user.handle}`}
               trailing={
                 added.has(result.user.id) ? (

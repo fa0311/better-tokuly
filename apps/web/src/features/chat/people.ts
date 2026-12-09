@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { type chat, type common, social } from "@tokuly/api";
+import { type chat, social } from "@tokuly/api";
 import { isGroup, peerOf } from "@tokuly/core/chat";
 import { friendQueries } from "@tokuly/core/friends";
+import { nameOf } from "#/components/identity";
 import { api, profileClient } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { useLive } from "./live";
@@ -38,16 +39,10 @@ export async function resolveUserId(handleOrUserId: string): Promise<string> {
   return profile?.user?.id ?? "";
 }
 
-/** A person's name for headings and rows. */
-export function displayName(user: common.UserSummary | undefined): string {
-  if (!user || user.deleted) return i18n.t("people.deleted", { ns: "chat" });
-  return user.displayName || `@${user.handle}`;
-}
-
 /** What a conversation is called: the group's name, or the other person. */
 export function titleOf(conversation: chat.Conversation, myId: string): string {
   if (isGroup(conversation)) return conversation.name || i18n.t("group.unnamed", { ns: "chat" });
-  return displayName(peerOf(conversation, myId));
+  return nameOf({ user: peerOf(conversation, myId) });
 }
 
 /** Whether a conversation matches a search typed into the list (name, member names, handles). */

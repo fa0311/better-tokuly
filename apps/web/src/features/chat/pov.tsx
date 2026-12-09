@@ -4,6 +4,7 @@ import { peerOf } from "@tokuly/core/chat";
 import { BookmarkCheck, Camera, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea } from "#/components/ui/field";
@@ -13,7 +14,7 @@ import { useConversationContext } from "./conversation-context";
 import { errorMessage } from "./errors";
 import { useLive } from "./live";
 import { readTimeline, storeCreated, storeUpdated } from "./messages";
-import { displayName } from "./people";
+
 import { playTime } from "./text";
 
 /** Milliseconds until `targetMs`, counting down once a second (0 when it has passed or is unset). */
@@ -70,7 +71,7 @@ export function PovRequestDialog({
       onOpenChange={onOpenChange}
       title={t("pov.requestTitle")}
       description={t("pov.requestLead", {
-        name: displayName(peer),
+        name: nameOf({ user: peer }),
         hours: Math.round(capabilities.povAnswerSeconds / 3600),
       })}
       footer={
@@ -169,7 +170,7 @@ export function PovRequestCard({ message }: { message: chat.Message }) {
         return t("pov.state.answered");
       case chat.PovState.DECLINED:
         return mine
-          ? t("pov.state.declinedByThem", { name: displayName(peer) })
+          ? t("pov.state.declinedByThem", { name: nameOf({ user: peer }) })
           : t("pov.state.declined");
       case chat.PovState.CANCELLED:
         return t("pov.state.cancelled");
@@ -188,8 +189,8 @@ export function PovRequestCard({ message }: { message: chat.Message }) {
       </span>
       <p className="font-black">
         {mine
-          ? t("pov.askedByMe", { name: displayName(peer) })
-          : t("pov.askedByThem", { name: displayName(peer) })}
+          ? t("pov.askedByMe", { name: nameOf({ user: peer }) })
+          : t("pov.askedByThem", { name: nameOf({ user: peer }) })}
       </p>
       {request.note && <p className="text-sm text-ink-soft">「{request.note}」</p>}
       <p

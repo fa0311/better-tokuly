@@ -6,6 +6,7 @@ import { Check, ChevronRight, Copy, Radar, Star, UserPlus, X } from "lucide-reac
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -23,7 +24,7 @@ import { useLocations } from "#/stores/locations";
 import { useFollowRequestCount } from "./follow-data";
 import { FollowRequests } from "./follow-requests";
 import { FollowSuggestions } from "./follow-suggestions";
-import { RowsSkeleton, SearchInput, SectionTitle, UserRow } from "./parts";
+import { RowsSkeleton, SearchInput, SectionTitle } from "./parts";
 
 const friendClient = () => api().service(social.FriendService);
 
@@ -104,21 +105,19 @@ function FriendList() {
                 <UserRow
                   key={friend.user.id}
                   user={friend.user}
-                  subtitle={
-                    friend.status?.text
-                      ? `${friend.status.emoji} ${friend.status.text}`
-                      : `@${friend.user.handle}`
+                  note={
+                    friend.status?.text ? `${friend.status.emoji} ${friend.status.text}` : undefined
                   }
-                  trailing={
-                    <span className="flex items-center gap-2 text-lg">
-                      {friend.bestFriendRank > 0 && <span title="best friend">💜</span>}
-                      {friend.favorite && <span title="favorite">⭐</span>}
-                      {online[friend.user.id] && (
-                        <span className="size-2.5 rounded-full bg-success" />
-                      )}
-                    </span>
-                  }
-                />
+                  className="rounded-2xl px-3 py-2.5"
+                >
+                  <span className="flex items-center gap-2 text-lg">
+                    {friend.bestFriendRank > 0 && <span title="best friend">💜</span>}
+                    {friend.favorite && <span title="favorite">⭐</span>}
+                    {online[friend.user.id] && (
+                      <span className="size-2.5 rounded-full bg-success" />
+                    )}
+                  </span>
+                </UserRow>
               ),
           )}
         </>
@@ -171,33 +170,33 @@ function Requests() {
                 <UserRow
                   key={request.id}
                   user={request.from}
-                  subtitle={
+                  note={
                     // Whom both know is what helps decide: it may take a second line.
                     <span className="line-clamp-2 whitespace-normal">
-                      {requestNote(i18n, request) ?? `@${request.from.handle}`}
+                      {requestNote(i18n, request)}
                     </span>
                   }
-                  trailing={
-                    <span className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="lime"
-                        icon={<Check className="size-4" />}
-                        onClick={() => respond.mutate({ requestId: request.id, accept: true })}
-                      >
-                        {t("requests.accept")}
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("requests.decline")}
-                        onClick={() => respond.mutate({ requestId: request.id, accept: false })}
-                      >
-                        <X className="size-4" />
-                      </Button>
-                    </span>
-                  }
-                />
+                  className="rounded-2xl px-3 py-2.5"
+                >
+                  <span className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="lime"
+                      icon={<Check className="size-4" />}
+                      onClick={() => respond.mutate({ requestId: request.id, accept: true })}
+                    >
+                      {t("requests.accept")}
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t("requests.decline")}
+                      onClick={() => respond.mutate({ requestId: request.id, accept: false })}
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </span>
+                </UserRow>
               ),
           )
         ) : (
@@ -212,15 +211,11 @@ function Requests() {
           outgoing.data.requests.map(
             (request) =>
               request.to && (
-                <UserRow
-                  key={request.id}
-                  user={request.to}
-                  trailing={
-                    <Button size="sm" variant="secondary" onClick={() => cancel.mutate(request.id)}>
-                      {t("requests.cancel")}
-                    </Button>
-                  }
-                />
+                <UserRow key={request.id} user={request.to} className="rounded-2xl px-3 py-2.5">
+                  <Button size="sm" variant="secondary" onClick={() => cancel.mutate(request.id)}>
+                    {t("requests.cancel")}
+                  </Button>
+                </UserRow>
               ),
           )
         ) : (
@@ -318,19 +313,19 @@ function Find() {
                   <UserRow
                     key={result.user.id}
                     user={result.user}
-                    subtitle={
+                    note={
                       result.mutualFriendCount > 0
                         ? t("requests.mutual", { count: result.mutualFriendCount })
                         : undefined
                     }
-                    trailing={
-                      <RelationshipButton
-                        user={result.user}
-                        relationship={result.relationship}
-                        source={social.FriendSource.HANDLE}
-                      />
-                    }
-                  />
+                    className="rounded-2xl px-3 py-2.5"
+                  >
+                    <RelationshipButton
+                      user={result.user}
+                      relationship={result.relationship}
+                      source={social.FriendSource.HANDLE}
+                    />
+                  </UserRow>
                 ),
             )}
           </div>
@@ -349,19 +344,19 @@ function Find() {
                     <UserRow
                       key={suggestion.user.id}
                       user={suggestion.user}
-                      subtitle={
+                      note={
                         suggestion.mutualFriendCount > 0
                           ? t("suggestions.mutual", { count: suggestion.mutualFriendCount })
                           : undefined
                       }
-                      trailing={
-                        <RelationshipButton
-                          user={suggestion.user}
-                          relationship={identity.Relationship.NONE}
-                          source={social.FriendSource.SUGGESTION}
-                        />
-                      }
-                    />
+                      className="rounded-2xl px-3 py-2.5"
+                    >
+                      <RelationshipButton
+                        user={suggestion.user}
+                        relationship={identity.Relationship.NONE}
+                        source={social.FriendSource.SUGGESTION}
+                      />
+                    </UserRow>
                   ),
               )}
             </section>
@@ -482,15 +477,15 @@ function Nearby() {
                 <UserRow
                   key={nearby.user.id}
                   user={nearby.user}
-                  subtitle={t("nearby.distance", { meters: Math.round(nearby.distanceMeters) })}
-                  trailing={
-                    <RelationshipButton
-                      user={nearby.user}
-                      relationship={nearby.relationship}
-                      source={social.FriendSource.NEARBY}
-                    />
-                  }
-                />
+                  note={t("nearby.distance", { meters: Math.round(nearby.distanceMeters) })}
+                  className="rounded-2xl px-3 py-2.5"
+                >
+                  <RelationshipButton
+                    user={nearby.user}
+                    relationship={nearby.relationship}
+                    source={social.FriendSource.NEARBY}
+                  />
+                </UserRow>
               ),
           )}
         </div>

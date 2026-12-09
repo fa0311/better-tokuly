@@ -19,6 +19,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { ComponentType } from "react";
+import { UserHandle, UserName } from "#/components/identity";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -212,8 +213,8 @@ export function VisibilityChoices({
                         });
                       }}
                     />
-                    {friend.displayName || friend.handle}
-                    <span className="text-ink-faint">@{friend.handle}</span>
+                    <UserName user={friend} link={false} />
+                    <UserHandle user={friend} className="text-ink-faint" />
                   </label>
                 ))}
               </fieldset>

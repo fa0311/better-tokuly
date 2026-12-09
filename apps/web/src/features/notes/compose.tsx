@@ -39,10 +39,11 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { EmojiSuggestBar, EmojiText } from "#/features/emoji";
+import { EmojiSuggestBar } from "#/features/emoji";
 import { useSettings } from "#/features/settings";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { api, profileClient } from "#/lib/api";
@@ -770,9 +771,7 @@ function ContextNote({
       {label && <p className="mb-1.5 text-xs font-black text-brand">{label}</p>}
       <div className="mb-1 flex items-center gap-1.5">
         <Avatar user={note.author} size="xs" />
-        <span className="truncate text-sm font-black">
-          <EmojiText text={note.author?.displayName ?? ""} />
-        </span>
+        <UserName user={note.author} link={false} className="text-sm font-black" />
         <span className="truncate text-xs text-ink-faint">@{note.author?.handle}</span>
       </div>
       <NoteBody note={note} embedded />

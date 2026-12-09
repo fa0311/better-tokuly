@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { community } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
+import { UserFace, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -38,15 +37,9 @@ export function RequestsSection({ community: c }: { community: community.Communi
       {requests.items?.map((request) => (
         <article key={request.id} className="rounded-card bg-surface p-4">
           <div className="flex items-center gap-3">
-            <Avatar user={request.user} />
+            <UserFace user={request.user} besideName />
             <div className="min-w-0 flex-1">
-              <Link
-                to="/u/$handle"
-                params={{ handle: request.user?.handle ?? "" }}
-                className="block truncate font-bold"
-              >
-                <EmojiText text={request.user?.displayName || request.user?.handle || ""} />
-              </Link>
+              <UserName user={request.user} className="font-bold" />
               <p className="truncate text-sm text-ink-soft">
                 @{request.user?.handle} ·{" "}
                 <Age ms={Number(request.createdAt?.seconds ?? 0n) * 1000} />

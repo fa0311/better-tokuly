@@ -2,6 +2,7 @@ import { community } from "@tokuly/api";
 import { can, pseudonymName } from "@tokuly/core/community";
 import { History } from "lucide-react";
 import { useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -101,8 +102,8 @@ export function LogSection({ community: c }: { community: community.Community })
                 <p className="mt-0.5 text-sm text-ink-soft">
                   {entry.actor
                     ? entry.siteModeration
-                      ? t("log.bySite", { name: entry.actor.displayName || entry.actor.handle })
-                      : t("log.by", { name: entry.actor.displayName || entry.actor.handle })
+                      ? t("log.bySite", { name: nameOf({ user: entry.actor }) })
+                      : t("log.by", { name: nameOf({ user: entry.actor }) })
                     : t("log.automatic")}
                   {target && ` → ${target}`}
                 </p>

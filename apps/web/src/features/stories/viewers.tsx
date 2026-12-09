@@ -1,10 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import { toMillis } from "@tokuly/api";
+import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useStoryViewers } from "./api";
@@ -41,9 +40,8 @@ export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose()
             (viewer) =>
               viewer.user && (
                 <li key={viewer.user.id}>
-                  <Link
-                    to="/u/$handle"
-                    params={{ handle: viewer.user.handle }}
+                  <UserLink
+                    user={viewer.user}
                     onClick={() => {
                       onClose();
                       closeStoryViewer();
@@ -53,7 +51,7 @@ export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose()
                     <Avatar user={viewer.user} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-bold">
-                        <EmojiText text={viewer.user.displayName} />
+                        <UserName user={viewer.user} link={false} />
                       </span>
                       <span className="block truncate text-sm text-ink-soft">
                         @{viewer.user.handle} · {compactAge(toMillis(viewer.viewedAt))}
@@ -68,7 +66,7 @@ export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose()
                         {viewer.reaction}
                       </span>
                     )}
-                  </Link>
+                  </UserLink>
                 </li>
               ),
           )}

@@ -3,12 +3,12 @@ import { chat, toMillis } from "@tokuly/api";
 import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { EmojiText } from "#/features/emoji";
 import { useMediaQuery } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, messageClient } from "./api";
@@ -18,7 +18,7 @@ import { Lightbox, type LightboxItem } from "./lightbox";
 import { FileRow, VisualTile, VoicePlayer } from "./media-parts";
 import { useMessageActions } from "./messages";
 import { SearchField } from "./parts";
-import { displayName } from "./people";
+
 import { contentText } from "./preview";
 import { dateTime } from "./text";
 
@@ -106,7 +106,7 @@ function MessageResult({
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className="truncate text-sm font-black">
-              <EmojiText text={displayName(message.sender)} />
+              <UserName user={message.sender} link={false} />
             </span>
             <span className="shrink-0 text-[11px] font-bold text-ink-faint">
               {dateTime(toMillis(message.createdAt))}
@@ -251,7 +251,9 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const items = (shared.data?.pages.flatMap((page) => page.items) ?? []).filter(
     (item) => item.attachment,
   );
-  const names = new Map(conversation.members.map((member) => [member.id, displayName(member)]));
+  const names = new Map(
+    conversation.members.map((member) => [member.id, nameOf({ user: member })]),
+  );
   const viewer: LightboxItem[] =
     tab === "visual"
       ? items.map((item) => ({

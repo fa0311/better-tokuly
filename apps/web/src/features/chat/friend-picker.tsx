@@ -1,13 +1,13 @@
 import type { common } from "@tokuly/api";
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { SearchField } from "./parts";
-import { displayName, useFriends } from "./people";
+import { useFriends } from "./people";
 
 /**
  * Picks several friends: a search, the friends as rows to tick, and the
@@ -59,11 +59,11 @@ export function FriendPicker({
                 type="button"
                 onClick={() => toggle(user)}
                 className="flex h-8 items-center gap-1.5 rounded-full bg-brand-soft pr-2 pl-1 text-sm font-bold"
-                aria-label={t("picker.remove", { name: displayName(user) })}
+                aria-label={t("picker.remove", { name: nameOf({ user }) })}
               >
                 <Avatar user={user} size="xs" />
                 <span className="max-w-28 truncate">
-                  <EmojiText text={displayName(user)} />
+                  <UserName user={user} link={false} />
                 </span>
                 <X className="size-3.5 text-ink-soft" />
               </button>
@@ -101,7 +101,7 @@ export function FriendPicker({
                   <Avatar user={user} outlined />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold">
-                      <EmojiText text={displayName(user)} />
+                      <UserName user={user} link={false} />
                     </span>
                     <span className="block truncate text-sm text-ink-soft">
                       {why ?? `@${user.handle}`}

@@ -3,11 +3,11 @@ import { type chat, toMillis } from "@tokuly/api";
 import { isGroup } from "@tokuly/core/chat";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { useEffect, useState } from "react";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversation } from "../conversations";
-import { displayName, titleOf } from "../people";
+import { titleOf } from "../people";
 import { ring } from "./ringtone";
 import { declineCall, joinCall } from "./session";
 
@@ -35,7 +35,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
   return (
     <div
       role="alertdialog"
-      aria-label={t("call.incoming.label", { name: displayName(caller) })}
+      aria-label={t("call.incoming.label", { name: nameOf({ user: caller }) })}
       className="pointer-events-none fixed inset-x-0 top-0 z-[80] flex justify-center px-3 pt-safe"
       data-testid="incoming-call"
     >
@@ -46,7 +46,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-black">
-            <EmojiText text={displayName(caller)} />
+            <UserName user={caller} link={false} />
           </p>
           <p className="truncate text-sm font-bold text-ink-soft">
             {group

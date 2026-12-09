@@ -79,7 +79,7 @@ test("Tokuly Bot is found from a new chat, answers in its conversation, and can 
     await page.getByTestId("talk-to-bot").click();
 
     // Its conversation opens, the name carrying the bot badge.
-    await expect(page.getByTestId("conversation-title")).toHaveText("Tokuly Bot");
+    await expect(page.getByTestId("conversation-title")).toHaveText(/^Tokuly Bot/);
     await expect(page.locator("header").getByTestId("bot-badge")).toBeVisible();
     await send(page, "渋谷でおすすめのカフェある？");
     await expect(page.getByTestId("message").filter({ hasText: BOT_ANSWER })).toBeVisible();
@@ -177,7 +177,7 @@ test("with the person's leave, Tokuly Bot answers from their plans in its conver
       .getByTestId("bot-settings")
       .getByRole("button", { name: "Tokuly Bot に話しかける" })
       .click();
-    await expect(page.getByTestId("conversation-title")).toHaveText("Tokuly Bot");
+    await expect(page.getByTestId("conversation-title")).toHaveText(/^Tokuly Bot/);
     await send(page, "明日の予定の集合どこだっけ？");
     await expect(
       page.getByTestId("message").filter({ hasText: "集合は渋谷駅 ハチ公前だよ！" }),
