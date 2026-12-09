@@ -118,7 +118,7 @@ RUN apt-get update \
 # provider, and the CUDA and cuDNN libraries it loads: NVIDIA ships them as Python wheels, which
 # are the one place to get matching versions of all three. Only the shared libraries are kept.
 # Without a GPU handed to the container they stay unused (docs/operate/hardware.md, "GPU").
-FROM python:3.12-slim-trixie AS onnxruntime
+FROM python:3.13-slim-trixie AS onnxruntime
 ARG ONNXRUNTIME_VERSION=1.32.0
 RUN pip install --no-cache-dir --target /wheels "onnxruntime-gpu[cuda,cudnn]==${ONNXRUNTIME_VERSION}" \
  && mkdir /onnxruntime \
