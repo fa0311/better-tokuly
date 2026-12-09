@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useClip, useClipNotes, useClips } from "./data";
@@ -44,9 +45,7 @@ export function ClipsScreen() {
             </Text>
           </Pressable>
         )}
-        onEndReached={() => {
-          if (clips.hasNextPage && !clips.isFetchingNextPage) void clips.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(clips)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         ListEmptyComponent={<EmptyState emoji="📎" title={t("empty")} body={t("emptyBody")} />}
@@ -79,9 +78,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
             </View>
           ) : undefined
         }
-        onEndReached={() => {
-          if (notes.hasNextPage && !notes.isFetchingNextPage) void notes.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(notes)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
       />

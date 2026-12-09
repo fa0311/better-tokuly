@@ -2,7 +2,7 @@ import { common, identity } from "@tokuly/api";
 import { router } from "expo-router";
 import { Ban } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -63,13 +63,13 @@ export function PrivacyScreen() {
         ? offered
         : [...offered, current];
     return (
-      <ChoiceRow<AudienceName>
+      <SelectField<AudienceName>
         testID={`privacy-${field}`}
         label={t(`privacy.${field}.label`)}
         hint={t(`privacy.${field}.hint`)}
         value={names.includes(current) ? current : (names[0] ?? "EVERYONE")}
         onChange={(next) => change({ [field]: identity.Audience[next] })}
-        choices={names.map((name) => ({
+        options={names.map((name) => ({
           value: name,
           label: t(`privacy.audience.${name}`),
           hint: t(`privacy.${field}.options.${name}`),
@@ -121,13 +121,13 @@ export function PrivacyScreen() {
 
       <Section title={t("privacy.groups.history.title")} lead={t("privacy.groups.history.lead")}>
         {toggle("recordHistory")}
-        <ChoiceRow<string>
+        <SelectField<string>
           testID="privacy-locationHistoryDays"
           label={t("privacy.locationHistoryDays.label")}
           hint={t("privacy.locationHistoryDays.hint")}
           value={String(privacy.locationHistoryDays)}
           onChange={(next) => change({ locationHistoryDays: Number(next) })}
-          choices={historyDays.map((days) => ({
+          options={historyDays.map((days) => ({
             value: String(days),
             label:
               days === 0
@@ -139,13 +139,13 @@ export function PrivacyScreen() {
       </Section>
 
       <Section title={t("privacy.groups.birthday.title")} lead={t("privacy.groups.birthday.lead")}>
-        <ChoiceRow<AudienceName>
+        <SelectField<AudienceName>
           testID="privacy-birthdayVisibleTo"
           label={t("privacy.birthdayVisibleTo.label")}
           hint={t("privacy.birthdayVisibleTo.hint")}
           value={birthdayAudience}
           onChange={(next) => change({ birthdayVisibleTo: identity.Audience[next] })}
-          choices={BIRTHDAY_AUDIENCES.map((name) => ({
+          options={BIRTHDAY_AUDIENCES.map((name) => ({
             value: name,
             label: t(`privacy.audience.${name}`),
             hint: t(`privacy.birthdayVisibleTo.options.${name}`),
@@ -163,7 +163,7 @@ export function PrivacyScreen() {
 
       <Section title={t("privacy.groups.other.title")}>
         {toggle("shareViews")}
-        <ChoiceRow<VisibilityName>
+        <SelectField<VisibilityName>
           testID="privacy-defaultNoteVisibility"
           label={t("privacy.defaultNoteVisibility.label")}
           hint={t("privacy.defaultNoteVisibility.hint")}
@@ -176,7 +176,7 @@ export function PrivacyScreen() {
                 : "PRIVATE"
           }
           onChange={(next) => change({ defaultNoteVisibility: common.Visibility[next] })}
-          choices={NOTE_VISIBILITIES.map((name) => ({
+          options={NOTE_VISIBILITIES.map((name) => ({
             value: name,
             label: t(`privacy.visibility.${name}.label`),
             hint: t(`privacy.visibility.${name}.hint`),

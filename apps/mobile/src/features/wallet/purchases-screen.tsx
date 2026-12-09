@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -43,9 +44,7 @@ export function PurchasesScreen() {
         data={list.purchases}
         keyExtractor={(purchase) => purchase.id}
         contentContainerClassName="px-4 pt-4 pb-12"
-        onEndReached={() => {
-          if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(list)}
         renderItem={({ item: purchase, index }) => {
           const pending = purchase.status === wallet.PurchaseStatus.PENDING;
           const done = purchase.status === wallet.PurchaseStatus.COMPLETED;

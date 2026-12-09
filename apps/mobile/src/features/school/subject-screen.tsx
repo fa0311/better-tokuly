@@ -4,10 +4,10 @@ import { router } from "expo-router";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Button } from "#/components/button";
 import { Page, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -62,8 +62,7 @@ function SubjectForm({ color: offered }: { color: string }) {
         maxLength={6}
         onChangeText={setShortName}
       />
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("subjects.color")}</Text>
+      <Field label={t("subjects.color")}>
         <View className="flex-row flex-wrap gap-2">
           {SUBJECT_COLORS.map((option) => {
             const on = option === color;
@@ -83,7 +82,7 @@ function SubjectForm({ color: offered }: { color: string }) {
             );
           })}
         </View>
-      </View>
+      </Field>
       <Button
         testID="subject-save"
         block

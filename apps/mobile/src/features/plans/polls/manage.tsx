@@ -14,10 +14,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asPollViewer, showPlanError } from "../actions";
 import { usePlanZone } from "../data";
@@ -153,7 +154,6 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
  */
 export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): void }) {
   const { t, i18n } = useTranslation(["plans", "mobile"]);
-  const { colors } = useTheme();
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   // Mounted while open: the fields start from the poll as it is now.
@@ -208,8 +208,7 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
           multiline
           onChangeText={setDescription}
         />
-        <View className="gap-1.5">
-          <Text className="px-1 text-sm font-bold text-ink-soft">{t("plans:poll.editSlots")}</Text>
+        <Field label={t("plans:poll.editSlots")}>
           {poll.slots.map((slot, index) => {
             const out = removed.includes(slot.id);
             return (
@@ -239,19 +238,18 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
           {removed.length > 0 && (
             <Text className="px-1 text-xs text-ink-soft">{t("plans:poll.removeSlotHint")}</Text>
           )}
-        </View>
+        </Field>
         {dayPoll && (
-          <View className="gap-1.5">
-            <Text className="px-1 text-sm font-bold text-ink-soft">{t("plans:poll.addSlots")}</Text>
-            <View className="overflow-hidden rounded-card bg-surface p-2" style={sticker(colors)}>
+          <Field label={t("plans:poll.addSlots")}>
+            <Card className="overflow-hidden p-2">
               <DayPicker
                 value={added}
                 today={todayYmd(zone)}
                 taken={poll.slots.map((slot) => slotDay(slot, zone))}
                 onChange={setAdded}
               />
-            </View>
-          </View>
+            </Card>
+          </Field>
         )}
         <Section>
           <SwitchRow

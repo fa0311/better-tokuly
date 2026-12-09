@@ -19,6 +19,7 @@ import { Pressable, Text, View } from "react-native";
 import { Calendar } from "react-native-calendars";
 import type { MarkedDates } from "react-native-calendars/src/types";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { UserFace } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
@@ -90,7 +91,7 @@ export function CalendarScreen() {
             ) : null,
         }}
       />
-      <View className="overflow-hidden rounded-card bg-surface p-2" style={sticker(colors)}>
+      <Card className="overflow-hidden p-2">
         <Calendar
           testID="calendar-month"
           key={month}
@@ -135,7 +136,7 @@ export function CalendarScreen() {
             </View>
           ))}
         </View>
-      </View>
+      </Card>
 
       <View testID="calendar-day" className="gap-2">
         <View className="flex-row items-center gap-2 px-1">

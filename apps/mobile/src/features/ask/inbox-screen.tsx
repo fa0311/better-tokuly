@@ -7,13 +7,15 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useInbox, useInboxCounts } from "./data";
-import { Age, MoreButton, Picture, QaCard, Sender } from "./parts";
+import { Age, Picture, QaCard, Sender } from "./parts";
 import { useQuestionActions } from "./question-actions";
 import { ShareBoxButton } from "./share";
 
@@ -125,7 +127,7 @@ function Folder({ tab }: { tab: Tab }) {
               <QuestionRow key={question.id} question={question} />
             ),
           )}
-          <MoreButton query={query} />
+          <LoadMore button query={query} />
         </>
       )}
     </ScrollView>
@@ -139,11 +141,7 @@ function QuestionRow({ question }: { question: ask.Question }) {
   const actions = useQuestionActions(question);
   const unread = !question.read && question.folder === ask.QuestionFolder.INBOX;
   return (
-    <View
-      testID="ask-question-row"
-      className="gap-2 rounded-card bg-surface px-4 pt-3.5 pb-3"
-      style={sticker(colors)}
-    >
+    <Card testID="ask-question-row" className="gap-2 px-4 pt-3.5 pb-3">
       <View className="flex-row items-center gap-2">
         <Sender anonymous={question.anonymous} user={question.asker} />
         {unread && (
@@ -174,7 +172,7 @@ function QuestionRow({ question }: { question: ask.Question }) {
         />
       </View>
       {actions.sheets}
-    </View>
+    </Card>
   );
 }
 

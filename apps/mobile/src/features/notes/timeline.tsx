@@ -6,6 +6,7 @@ import { type ReactElement, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
@@ -221,9 +222,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
         ListHeaderComponent={header}
         ListEmptyComponent={<EmptyState {...empty} />}
         ListFooterComponent={timeline.isFetchingNextPage ? <Spinner /> : null}
-        onEndReached={() => {
-          if (timeline.hasNextPage && !timeline.isFetchingNextPage) void timeline.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(timeline)}
         onRefresh={() => void refresh()}
         refreshing={refreshing}
         viewabilityConfig={VIEWABILITY}

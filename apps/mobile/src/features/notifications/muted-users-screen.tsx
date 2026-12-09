@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserRow } from "#/components/identity";
+import { loadMore } from "#/components/load-more";
 import { Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -32,9 +33,7 @@ export function MutedUsersScreen() {
           data={users}
           keyExtractor={(entry) => entry.user?.id ?? ""}
           renderItem={({ item }) => <MutedUserRow entry={item} />}
-          onEndReached={() => {
-            if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
-          }}
+          onEndReached={() => loadMore(query)}
           onRefresh={refresh.onRefresh}
           refreshing={refresh.refreshing}
           ListEmptyComponent={

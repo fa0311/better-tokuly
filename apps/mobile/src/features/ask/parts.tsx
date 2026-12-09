@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { CommentAction, ContentActions, LikeAction } from "#/features/engagement/content-actions";
@@ -15,7 +15,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /** An API failure in this area's words. */
 export const showAskError = (error: unknown): void => {
@@ -146,17 +146,12 @@ export function QaCard({
   extra?: ReactNode;
 }) {
   const { t } = useTranslation("ask");
-  const { colors } = useTheme();
   const answer = question.answer;
   const text = (
     <Text className="mt-1.5 text-lg leading-6 font-black text-ink">{question.text}</Text>
   );
   return (
-    <View
-      testID="ask-qa-card"
-      className="overflow-hidden rounded-card bg-surface"
-      style={sticker(colors)}
-    >
+    <Card testID="ask-qa-card" className="overflow-hidden">
       <View className="gap-2 bg-brand-soft px-4 pt-3.5 pb-4">
         <View className="flex-row items-center gap-2">
           <Sender anonymous={question.anonymous} user={question.asker} />
@@ -205,7 +200,7 @@ export function QaCard({
           </View>
         </View>
       )}
-    </View>
+    </Card>
   );
 }
 
@@ -258,26 +253,5 @@ export function ReportSheet({
         onPress: () => void send(category),
       }))}
     />
-  );
-}
-
-/** "もっと見る" under a list that has more pages. */
-export function MoreButton({
-  query,
-}: {
-  query: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage(): unknown };
-}) {
-  const { t } = useTranslation("mobile");
-  if (!query.hasNextPage) return null;
-  return (
-    <View className="items-center">
-      <Button
-        variant="ghost"
-        loading={query.isFetchingNextPage}
-        onPress={() => void query.fetchNextPage()}
-      >
-        {t("ask.more")}
-      </Button>
-    </View>
   );
 }

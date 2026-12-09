@@ -19,16 +19,18 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, boxClient, promptClient } from "./data";
-import { Age, Counter, MoreButton, Picture, ReportSheet, Sender, showAskError } from "./parts";
+import { Age, Counter, Picture, ReportSheet, Sender, showAskError } from "./parts";
 import { PromptState } from "./prompt-card";
 
 /**
@@ -62,14 +64,9 @@ export function PromptScreen() {
 /** The prompt itself: whose, how long it still takes responses, and the question. */
 function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
   const { t } = useTranslation("ask");
-  const { colors } = useTheme();
   const owner = prompt.owner!;
   return (
-    <View
-      testID="prompt-header"
-      className="gap-3 rounded-card bg-sun px-5 pt-4 pb-5"
-      style={sticker(colors)}
-    >
+    <Card testID="prompt-header" tone="sun" className="gap-3 px-5 pt-4 pb-5">
       <View className="flex-row items-center gap-2">
         <UserFace user={owner} size="xs" outlined />
         <Text
@@ -84,7 +81,7 @@ function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
       <Text className="text-2xl font-black" style={{ color: INK_ON_BRIGHT }}>
         {prompt.emoji ? `${prompt.emoji} ${prompt.text}` : prompt.text}
       </Text>
-    </View>
+    </Card>
   );
 }
 
@@ -202,7 +199,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
               {responses.map((response) => (
                 <OwnerResponse key={response.id} response={response} />
               ))}
-              <MoreButton query={query} />
+              <LoadMore button query={query} />
             </>
           )}
         </View>
@@ -443,7 +440,7 @@ function FriendView({
                 <Picture image={response.image} />
               </View>
             ))}
-            <MoreButton query={published} />
+            <LoadMore button query={published} />
           </View>
         )}
         <Pressable

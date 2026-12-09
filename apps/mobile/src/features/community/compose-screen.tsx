@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Page, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
@@ -98,8 +98,7 @@ export function ComposeThreadScreen({ handle, channel }: { handle: string; chann
 
   return (
     <Page testID="thread-compose">
-      <View className="gap-2">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("compose.channel")}</Text>
+      <Field label={t("compose.channel")}>
         <View className="flex-row flex-wrap gap-2">
           {open.map((each) => {
             const picked = each.id === chosen?.id;
@@ -124,7 +123,7 @@ export function ComposeThreadScreen({ handle, channel }: { handle: string; chann
             {`🎭 ${t("anonymous.body")}`}
           </Text>
         )}
-      </View>
+      </Field>
       <TextField
         testID="compose-title"
         label={t("compose.title")}

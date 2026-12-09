@@ -42,7 +42,7 @@ export function SwitchRow({
   );
 }
 
-export interface Choice<T extends string> {
+export interface SelectOption<T extends string> {
   value: T;
   label: string;
   /** What this choice means, in the sheet. */
@@ -54,24 +54,24 @@ export interface Choice<T extends string> {
  * under the label, and a tap opens the choices (with what each means) from
  * the bottom.
  */
-export function ChoiceRow<T extends string>({
+export function SelectField<T extends string>({
   label,
   hint,
   value,
-  choices,
+  options,
   onChange,
   testID,
 }: {
   label: string;
   hint?: string;
   value: T;
-  choices: readonly Choice<T>[];
+  options: readonly SelectOption<T>[];
   onChange(value: T): void;
   testID?: string;
 }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
-  const current = choices.find((choice) => choice.value === value);
+  const current = options.find((choice) => choice.value === value);
   return (
     <>
       <Pressable
@@ -91,7 +91,7 @@ export function ChoiceRow<T extends string>({
       <Sheet visible={open} onClose={() => setOpen(false)}>
         <Text className="px-4 pb-2 text-center font-black text-ink-soft">{label}</Text>
         <ScrollView>
-          {choices.map((choice) => {
+          {options.map((choice) => {
             const selected = choice.value === value;
             return (
               <Pressable

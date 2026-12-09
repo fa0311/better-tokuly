@@ -75,8 +75,12 @@ Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which
 
 In the app they are the primitives of `apps/mobile/src/components`: `Sheet` (the platform's own bottom
 sheet, which closes by drag, back and a tap outside), `ActionSheet` for a list of choices, and
-`ConfirmDialog` with its `confirm()` for a question asked from a handler. A system alert is not used: it
-looks like no other overlay of the app and cannot hold an icon, a description or a third choice.
+`ConfirmDialog` with its `confirm()` for a question asked from a handler, `SelectField` for one choice
+among several (the choices in a `Sheet`), and `FullScreenModal` for a screen over everything (the camera,
+the trimmer, a photo viewer), whose sheets and questions are drawn inside it. `ActionSheet` is the app's
+`Menu` and `ContextActions`: a row's long press opens it. `dismissible={false}` is only for a sheet whose
+answer is on its way. A system alert is not used: it looks like no other overlay of the app and cannot hold
+an icon, a description or a third choice.
 
 ## Messages
 
@@ -177,4 +181,6 @@ and `useCameraAccess`, and what is not media (a subtitle, a theme) `useFilePicke
 The app is the web made native ([`product.md`](../product.md#rules)): the same areas, names, order, icons and
 states, laid out the phone's way. A primitive that one app has, the other has under the same name with the same
 behaviour (sheet, dialog and confirm, menu, tabs, toast, sortable, identity, skeleton, empty state), so a
-screen can be carried over by reading it.
+screen can be carried over by reading it. In the app, a sticker-outlined block is a `Card` (a quiet one a
+`Panel`), a label over a control is a `Field` (`TextField` is one), a number in a range is a `Slider`, and the
+end of a paged list is `LoadMore` (`loadMore(query)` for a list's `onEndReached`).

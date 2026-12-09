@@ -6,11 +6,11 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { promptClient } from "./data";
-import { MoreButton } from "./parts";
 import { PromptCard } from "./prompt-card";
 
 /**
@@ -59,7 +59,7 @@ export function PromptsScreen() {
               {friendPrompts.map((prompt) => (
                 <PromptCard key={prompt.id} prompt={prompt} />
               ))}
-              <MoreButton query={friends} />
+              <LoadMore button query={friends} />
             </>
           )}
         </View>
@@ -78,7 +78,7 @@ export function PromptsScreen() {
               {myPrompts.map((prompt) => (
                 <PromptCard key={prompt.id} prompt={prompt} mine />
               ))}
-              <MoreButton query={mine} />
+              <LoadMore button query={mine} />
             </>
           )}
         </View>

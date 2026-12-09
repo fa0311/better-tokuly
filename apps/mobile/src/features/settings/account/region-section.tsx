@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
-import { ChoiceRow } from "#/components/form-rows";
+import { SelectField } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -56,12 +56,12 @@ export function RegionSection({ me }: { me: identity.Me }) {
   };
   return (
     <Section title={t("account.region.title")}>
-      <ChoiceRow<Language>
+      <SelectField<Language>
         testID="account-language"
         label={t("account.region.language")}
         hint={t("account.region.languageHint")}
         value={normalizeLanguage(i18n.language)}
-        choices={SUPPORTED_LANGUAGES.map((value) => ({
+        options={SUPPORTED_LANGUAGES.map((value) => ({
           value,
           label: LOCALE_METADATA[value].label,
         }))}

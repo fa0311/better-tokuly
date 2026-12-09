@@ -21,6 +21,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -177,15 +178,7 @@ export function StreaksScreen() {
                 ))}
               </View>
             )}
-            {query.hasNextPage && (
-              <Button
-                variant="ghost"
-                loading={query.isFetchingNextPage}
-                onPress={() => void query.fetchNextPage()}
-              >
-                {t("mobile:ask.more")}
-              </Button>
-            )}
+            <LoadMore button query={query} />
             <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
               {t("streaks.rules")}
             </Text>

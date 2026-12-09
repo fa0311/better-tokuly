@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Row, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
@@ -192,8 +193,7 @@ function Inside({ community: c }: { community: community.Community }) {
         renderItem={renderThread(c.handle)}
         refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}
         onEndReached={() => {
-          if (tab !== "about" && list.hasNextPage && !list.isFetchingNextPage)
-            void list.fetchNextPage();
+          if (tab !== "about") loadMore(list);
         }}
         ListHeaderComponent={
           <View>

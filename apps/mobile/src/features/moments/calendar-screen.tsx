@@ -8,11 +8,12 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { useMomentCalendar, useMomentToday } from "./data";
 
 export function MomentCalendarScreen() {
@@ -83,7 +84,7 @@ export function MomentCalendarScreen() {
       {today.isError && (
         <ErrorNote>{errorMessage(today.error, { namespace: "moments" })}</ErrorNote>
       )}
-      <View className="gap-2 rounded-card bg-surface p-3" style={sticker(colors)}>
+      <Card className="gap-2 p-3">
         <View className="flex-row items-center justify-between">
           <IconButton
             testID="moment-calendar-previous"
@@ -188,7 +189,7 @@ export function MomentCalendarScreen() {
             })}
           </View>
         ))}
-      </View>
+      </Card>
 
       {query.isPending ? (
         <Spinner />

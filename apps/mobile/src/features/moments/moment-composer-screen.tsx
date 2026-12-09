@@ -16,9 +16,10 @@ import { router } from "expo-router";
 import { CalendarDays, Camera, RotateCcw, Users } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Modal, Pressable, Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { SelectField, SwitchRow } from "#/components/form-rows";
+import { FullScreenModal } from "#/components/full-screen-modal";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -444,12 +445,12 @@ export function MomentComposerScreen() {
         />
 
         <View pointerEvents={busy ? "none" : "auto"} className={busy ? "opacity-50" : ""}>
-          <ChoiceRow<MomentAudienceChoice>
+          <SelectField<MomentAudienceChoice>
             testID="moment-audience"
             label={t("camera.audience")}
             hint={t("camera.audienceHint")}
             value={audience}
-            choices={[
+            options={[
               { value: "friends", label: t("camera.friends") },
               { value: "closeFriends", label: t("camera.closeFriends") },
             ]}
@@ -507,10 +508,10 @@ export function MomentComposerScreen() {
         </Button>
       </Page>
 
-      <Modal
+      <FullScreenModal
         visible={cameraFor !== null}
-        animationType="slide"
-        onRequestClose={() => setCameraFor(null)}
+        animation="slide"
+        onClose={() => setCameraFor(null)}
       >
         {cameraFor && (
           <CameraScreen
@@ -530,7 +531,7 @@ export function MomentComposerScreen() {
             onClose={() => setCameraFor(null)}
           />
         )}
-      </Modal>
+      </FullScreenModal>
     </>
   );
 }

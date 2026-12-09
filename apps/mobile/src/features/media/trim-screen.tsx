@@ -3,9 +3,11 @@ import { clock } from "@tokuly/core/shorts";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Modal, PanResponder, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { FullScreenModal } from "#/components/full-screen-modal";
 import { ErrorNote } from "#/components/page";
 import i18n from "#/lib/i18n";
 import { trimFile } from "#/platform/trim";
@@ -62,19 +64,23 @@ export function TrimScreen({
   const drag = useRef({ from: 0 });
   const live = useRef({ start, track, windowWidth });
   live.current = { start, track, windowWidth };
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        drag.current.from = live.current.start;
-      },
-      onPanResponderMove: (_event, gesture) => {
-        const { track: width } = live.current;
-        if (width <= 0) return;
-        setStart(clampStart(drag.current.from + (gesture.dx / width) * duration, length, duration));
-      },
-    }),
-  ).current;
+  // The window follows the finger from where it was picked up (on the JS thread: it is state).
+  const pan = Gesture.Pan()
+    .withTestId("trim-pan")
+    .runOnJS(true)
+    .minDistance(0)
+    .onStart(() => {
+      drag.current.from = live.current.start;
+    })
+    .onUpdate((event) => {
+      const { track: width } = live.current;
+      if (width <= 0) return;
+      setStart(
+        clampStart(drag.current.from + (event.translationX / width) * duration, length, duration),
+      );
+    });
+  /** A screen reader moves the window a second at a time. */
+  const nudge = (seconds: number) => setStart((at) => clampStart(at + seconds, length, duration));
 
   const done = async () => {
     setBusy(true);
@@ -127,15 +133,20 @@ export function TrimScreen({
           className="h-14 justify-center rounded-xl bg-white/15"
           onLayout={(event) => setTrack(event.nativeEvent.layout.width)}
         >
-          <View
-            testID="trim-window"
-            accessibilityRole="adjustable"
-            accessibilityLabel={t("media.trimWindow")}
-            accessibilityValue={{ text: `${clock(start)} – ${clock(start + length)}` }}
-            {...pan.panHandlers}
-            className="absolute h-14 rounded-xl border-4 border-sun bg-sun/25"
-            style={{ left: track * (start / duration), width: windowWidth }}
-          />
+          <GestureDetector gesture={pan}>
+            <View
+              testID="trim-window"
+              accessibilityRole="adjustable"
+              accessibilityLabel={t("media.trimWindow")}
+              accessibilityValue={{ text: `${clock(start)} – ${clock(start + length)}` }}
+              accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+              onAccessibilityAction={(event) =>
+                nudge(event.nativeEvent.actionName === "increment" ? 1 : -1)
+              }
+              className="absolute h-14 rounded-xl border-4 border-sun bg-sun/25"
+              style={{ left: track * (start / duration), width: windowWidth }}
+            />
+          </GestureDetector>
         </View>
         {failed && <ErrorNote>{t("media.trimFailed")}</ErrorNote>}
         <View className="flex-row justify-end gap-3">
@@ -172,7 +183,7 @@ export function useTrimmer(): {
   return {
     trim: (video, maxSeconds) => new Promise((resolve) => setJob({ video, maxSeconds, resolve })),
     element: (
-      <Modal visible={job !== null} animationType="slide" onRequestClose={() => finish(null)}>
+      <FullScreenModal visible={job !== null} animation="slide" onClose={() => finish(null)}>
         {job && (
           <TrimScreen
             video={job.video}
@@ -181,7 +192,7 @@ export function useTrimmer(): {
             onCancel={() => finish(null)}
           />
         )}
-      </Modal>
+      </FullScreenModal>
     ),
   };
 }

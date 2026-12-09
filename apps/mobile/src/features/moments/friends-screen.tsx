@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -108,9 +109,7 @@ export function MomentFriendsScreen() {
             />
           ) : null
         }
-        onEndReached={() => {
-          if (friends.hasNextPage && !friends.isFetchingNextPage) void friends.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(friends)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         contentContainerClassName="gap-3 px-4 pb-10"

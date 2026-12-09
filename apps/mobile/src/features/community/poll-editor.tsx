@@ -8,6 +8,7 @@ import {
 import { Plus, Trash2, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, TextInput, View } from "react-native";
+import { Field } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
@@ -84,8 +85,7 @@ export function ThreadPollEditor({
           onValueChange={(multiple) => onChange({ ...poll, multiple })}
         />
       </View>
-      <View className="gap-2">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("poll.deadline")}</Text>
+      <Field label={t("poll.deadline")}>
         <View className="flex-row flex-wrap gap-2">
           {POLL_DEADLINES.map(({ hours, key }) => {
             const picked = poll.hours === hours;
@@ -105,7 +105,7 @@ export function ThreadPollEditor({
             );
           })}
         </View>
-      </View>
+      </Field>
       {filled && !pollReady(poll) && (
         <Text className="px-1 text-xs text-danger">{t("poll.needOptions")}</Text>
       )}

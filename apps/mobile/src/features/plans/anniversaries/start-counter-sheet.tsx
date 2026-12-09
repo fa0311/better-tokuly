@@ -8,6 +8,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
@@ -108,8 +109,7 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
           </View>
           <ChevronRight size={16} color={colors["ink-faint"]} />
         </Pressable>
-        <View className="gap-1.5">
-          <Text className="px-1 text-sm font-bold text-ink-soft">{t("plans:anniv.startDate")}</Text>
+        <Field label={t("plans:anniv.startDate")}>
           <View className="flex-row items-center gap-2">
             <Pressable
               testID="counter-start-date"
@@ -137,7 +137,7 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
               ? t("plans:anniv.startHintCouple")
               : t("plans:anniv.startHintFriend")}
           </Text>
-        </View>
+        </Field>
         <Button
           testID="counter-start"
           size="lg"

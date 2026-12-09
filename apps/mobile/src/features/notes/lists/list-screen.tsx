@@ -10,6 +10,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName, UserRow } from "#/components/identity";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
@@ -250,9 +251,7 @@ function Members({
             />
           )
         }
-        onEndReached={() => {
-          if (members.hasNextPage && !members.isFetchingNextPage) void members.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(members)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
       />

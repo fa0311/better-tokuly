@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { webScreenHref } from "#/features/web/handoff";
@@ -157,9 +158,7 @@ function LiveNow() {
           />
         )
       }
-      onEndReached={() => {
-        if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
-      }}
+      onEndReached={() => loadMore(query)}
     />
   );
 }
@@ -203,9 +202,7 @@ function Upcoming() {
           />
         )
       }
-      onEndReached={() => {
-        if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
-      }}
+      onEndReached={() => loadMore(query)}
     />
   );
 }

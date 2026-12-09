@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -59,9 +60,7 @@ export function HistoryScreen() {
         data={days}
         keyExtractor={(day) => day.day}
         contentContainerClassName="gap-4 px-4 pt-2 pb-12"
-        onEndReached={() => {
-          if (ledger.hasNextPage && !ledger.isFetchingNextPage) void ledger.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(ledger)}
         renderItem={({ item: day }) => (
           <View className="gap-2">
             <Text testID="wallet-history-day" className="px-1 text-xs font-black text-ink-soft">

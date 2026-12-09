@@ -14,6 +14,7 @@ import { type ComponentProps, lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { nameOf, UserFace, UserRow } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -219,11 +220,7 @@ function Hero({ stats }: { stats: geo.GetFootprintStatsResponse }) {
     stats.regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? stats.regions[0];
   const km2 = stats.world?.exploredKm2 ?? 0;
   return (
-    <View
-      testID="footprints-hero"
-      className="gap-4 rounded-card bg-surface p-5"
-      style={sticker(colors)}
-    >
+    <Card testID="footprints-hero" className="gap-4 p-5">
       {top?.region && (
         <Text className="text-2xl font-black text-ink">
           {t("hero.headline", {
@@ -260,7 +257,7 @@ function Hero({ stats }: { stats: geo.GetFootprintStatsResponse }) {
         <Fact label={t("hero.countries")} value={String(stats.countryCount)} />
         <Fact label={t("hero.area")} value={`${km2.toFixed(km2 < 100 ? 1 : 0)} km²`} />
       </View>
-    </View>
+    </Card>
   );
 }
 
@@ -278,7 +275,6 @@ function Fact({ label, value }: { label: string; value: string }) {
 /** What was uncovered since the account last looked; "見たよ" starts the next one from now. */
 function RecapCard() {
   const { t, i18n } = useTranslation(NS);
-  const { colors } = useTheme();
   const zone = useAccountTimeZone();
   const recap = useRecap();
   const seen = useMarkRecapSeen();
@@ -286,11 +282,7 @@ function RecapCard() {
   if (!recap.data || count === 0) return null;
   const since = toDate(recap.data.since);
   return (
-    <View
-      testID="footprints-recap"
-      className="gap-2 rounded-card bg-sun p-4"
-      style={sticker(colors)}
-    >
+    <Card testID="footprints-recap" tone="sun" className="gap-2 p-4">
       <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT }}>
         🎁 {t("recap.title")}
         {since
@@ -321,7 +313,7 @@ function RecapCard() {
           {t("mobile:footprints.recapSeen")}
         </Button>
       </View>
-    </View>
+    </Card>
   );
 }
 
@@ -330,7 +322,6 @@ type Kind = "admin1" | "country";
 /** Percent explored per prefecture and per country, each with its level and the way to the next. */
 function RegionList({ stats }: { stats: geo.RegionStat[] }) {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const [kind, setKind] = useState<Kind>("admin1");
   const admin1 = stats.filter((stat) => stat.region?.kind === geo.RegionKind.ADMIN1);
   const countries = stats.filter((stat) => stat.region?.kind === geo.RegionKind.COUNTRY);
@@ -355,11 +346,7 @@ function RegionList({ stats }: { stats: geo.RegionStat[] }) {
         if (!region) return null;
         const level = regionLevel(stat.percent);
         return (
-          <View
-            key={region.id}
-            className="gap-3 rounded-card bg-surface p-4"
-            style={sticker(colors)}
-          >
+          <Card key={region.id} className="gap-3 p-4">
             <View className="flex-row items-center gap-3">
               <Text className="text-3xl">{flagEmoji(region.countryCode)}</Text>
               <View className="min-w-0 flex-1">
@@ -390,7 +377,7 @@ function RegionList({ stats }: { stats: geo.RegionStat[] }) {
                 : t("regions.next", { percent: formatPercent(level.nextPercent) })}
               {stat.friendRank > 0 ? `・${t("regions.friendRank", { rank: stat.friendRank })}` : ""}
             </Text>
-          </View>
+          </Card>
         );
       })}
     </View>
@@ -402,7 +389,6 @@ type Scope = "friends" | "global";
 /** The ranking among friends or everyone who shows their footprints, by region. */
 function Leaderboard({ regions }: { regions: geo.Region[] }) {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const me = useMe();
   const [regionId, setRegionId] = useState("world");
   const [scope, setScope] = useState<Scope>("friends");
@@ -446,7 +432,7 @@ function Leaderboard({ regions }: { regions: geo.Region[] }) {
           </Pressable>
         ))}
       </View>
-      <View className="rounded-card bg-surface p-2" style={sticker(colors)}>
+      <Card className="p-2">
         {board.isPending ? (
           <Spinner />
         ) : board.isError ? (
@@ -481,7 +467,7 @@ function Leaderboard({ regions }: { regions: geo.Region[] }) {
             </Button>
           </View>
         )}
-      </View>
+      </Card>
     </View>
   );
 }

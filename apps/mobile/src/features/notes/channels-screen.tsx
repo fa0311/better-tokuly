@@ -16,8 +16,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Page, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -149,15 +150,7 @@ export function ChannelsScreen() {
                 </View>
               </Pressable>
             ))}
-            {list.hasNextPage && (
-              <Button
-                variant="ghost"
-                loading={list.isFetchingNextPage}
-                onPress={() => void list.fetchNextPage()}
-              >
-                {t("mobile:ask.more")}
-              </Button>
-            )}
+            <LoadMore button query={list} />
           </>
         )}
       </ScrollView>
@@ -217,9 +210,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
         }}
         refreshing={pull.refreshing}
         onRefresh={pull.onRefresh}
-        onEndReached={() => {
-          if (timeline.hasNextPage && !timeline.isFetchingNextPage) void timeline.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(timeline)}
         header={
           <View className="gap-3 px-4 pt-4 pb-3">
             <View
@@ -342,13 +333,12 @@ export function NewChannelScreen() {
         multiline
         onChangeText={setDescription}
       />
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("form.color")}</Text>
+      <Field label={t("form.color")}>
         <View className="flex-row flex-wrap gap-2">
           {swatch("", t("form.colorDefault"))}
           {CHANNEL_COLORS.map((value) => swatch(value, t("form.colorLabel", { color: value })))}
         </View>
-      </View>
+      </Field>
       <Button
         testID="channel-create"
         block

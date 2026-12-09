@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { ErrorNote, Spinner } from "#/components/page";
 import { errorMessage } from "#/lib/errors";
@@ -36,11 +37,7 @@ export function HistoryCalendar() {
 
   return (
     <View className="gap-3">
-      <View
-        testID="history-calendar"
-        className="rounded-card bg-surface p-3"
-        style={sticker(colors)}
-      >
+      <Card testID="history-calendar" className="p-3">
         <View className="flex-row items-center justify-between">
           <IconButton
             testID="history-month-previous"
@@ -111,7 +108,7 @@ export function HistoryCalendar() {
             })}
           </View>
         ))}
-      </View>
+      </Card>
       {query.isPending ? (
         <Spinner />
       ) : query.isError ? (

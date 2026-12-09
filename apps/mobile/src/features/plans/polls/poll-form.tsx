@@ -17,12 +17,13 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { ErrorNote, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
 import { DaySheet, TimeSheet } from "../when-sheets";
 import { DayPicker } from "./day-picker";
@@ -65,11 +66,10 @@ export function PollForm({
         onChangeText={(title) => set({ title })}
       />
 
-      <View className="gap-2">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("plans:poll.form.days")}</Text>
-        <View className="overflow-hidden rounded-card bg-surface p-2" style={sticker(colors)}>
+      <Field label={t("plans:poll.form.days")}>
+        <Card className="overflow-hidden p-2">
           <DayPicker value={value.days} today={today} onChange={(days) => set({ days })} />
-        </View>
+        </Card>
         {value.days.length > 0 ? (
           <View className="flex-row flex-wrap gap-1.5">
             {value.days.map((day) => (
@@ -93,7 +93,7 @@ export function PollForm({
         ) : (
           <Text className="px-1 text-xs text-ink-soft">{t("plans:poll.form.daysHint")}</Text>
         )}
-      </View>
+      </Field>
 
       <View className="gap-2">
         <Text className="px-1 text-sm font-bold text-ink-soft">
@@ -310,8 +310,7 @@ export function DeadlineField({
   // The day picked so far: read when its picker closes, in the same tick as the pick on Android.
   const day = useRef("");
   return (
-    <View className="gap-1.5">
-      <Text className="px-1 text-sm font-bold text-ink-soft">{t("plans:poll.form.deadline")}</Text>
+    <Field label={t("plans:poll.form.deadline")}>
       <View className="flex-row items-center gap-2">
         <Pressable
           testID="poll-form-deadline"
@@ -363,6 +362,6 @@ export function DeadlineField({
         onChange={(time) => onChange(combine(day.current || today, time, zone))}
         onClose={() => setStep(null)}
       />
-    </View>
+    </Field>
   );
 }

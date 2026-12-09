@@ -12,6 +12,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { webScreenHref } from "#/features/web/handoff";
@@ -93,9 +94,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
           )
         }
         ListFooterComponent={list.isFetchingNextPage ? <Spinner /> : <View className="h-8" />}
-        onEndReached={() => {
-          if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(list)}
         onEndReachedThreshold={0.5}
         refreshControl={
           <PullRefreshControl refresh={() => Promise.all([list.refetch(), tags.refetch()])} />

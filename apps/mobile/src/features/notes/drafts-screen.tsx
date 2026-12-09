@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
 import { toast } from "#/components/toast";
@@ -98,9 +99,7 @@ export function DraftsScreen() {
             </Pressable>
           </SwipeableRow>
         )}
-        onEndReached={() => {
-          if (drafts.hasNextPage && !drafts.isFetchingNextPage) void drafts.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(drafts)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         ListEmptyComponent={

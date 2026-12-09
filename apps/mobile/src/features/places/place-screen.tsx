@@ -17,6 +17,7 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserName } from "#/components/identity";
 import { EmptyState, ErrorNote, Page, Row, Section, Spinner } from "#/components/page";
@@ -146,7 +147,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
     <Page testID="place">
       <Stack.Screen options={{ title: place.name }} />
       <PlaceMap place={place} center={center} />
-      <View className="gap-4 rounded-card bg-surface p-5" style={sticker(colors)}>
+      <Card className="gap-4 p-5">
         <View className="flex-row items-start gap-4">
           <PlaceBubble place={place} size="lg" />
           <View className="min-w-0 flex-1 gap-2">
@@ -219,13 +220,9 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
             ))}
           </View>
         )}
-      </View>
+      </Card>
 
-      <View
-        testID="place-my-visits"
-        className="gap-2 rounded-card bg-surface p-5"
-        style={sticker(colors)}
-      >
+      <Card testID="place-my-visits" className="gap-2 p-5">
         <Text className="font-black text-ink">{t("place.myVisits")}</Text>
         {place.myVisitCount === 0 ? (
           <Text className="text-sm text-ink-soft">{t("place.noVisits")}</Text>
@@ -268,14 +265,10 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
             })}
           </>
         )}
-      </View>
+      </Card>
 
       {(regulars.length > 0 || friendsVisited.length > 0) && (
-        <View
-          testID="place-regulars"
-          className="gap-2 rounded-card bg-surface p-5"
-          style={sticker(colors)}
-        >
+        <Card testID="place-regulars" className="gap-2 p-5">
           <Text className="font-black text-ink">{t("place.regulars")}</Text>
           <Text className="text-sm font-bold text-ink-soft">
             {t("place.totalVisits", { count: query.data?.totalVisitCount ?? 0 })}
@@ -302,7 +295,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
               </Text>
             </View>
           )}
-        </View>
+        </Card>
       )}
 
       <Section>

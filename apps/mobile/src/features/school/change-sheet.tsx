@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -230,8 +230,7 @@ function Chips<T extends string | number>({
 }) {
   const { colors } = useTheme();
   return (
-    <View className="gap-1.5">
-      <Text className="px-1 text-sm font-bold text-ink-soft">{label}</Text>
+    <Field label={label}>
       <View
         className="flex-row flex-wrap gap-2"
         accessibilityRole="radiogroup"
@@ -256,6 +255,6 @@ function Chips<T extends string | number>({
           );
         })}
       </View>
-    </View>
+    </Field>
   );
 }

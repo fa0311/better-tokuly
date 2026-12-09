@@ -26,12 +26,13 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf } from "#/components/identity";
 import { Page, Row, Section, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { usePlan, usePlanZone } from "./data";
 import { Participants } from "./participants";
@@ -163,7 +164,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
           ),
         }}
       />
-      <View className="gap-4 rounded-card bg-surface p-4" style={sticker(colors)}>
+      <Card className="gap-4 p-4">
         <View className="flex-row items-start gap-4">
           <PlanEmoji emoji={plan.emoji} size="lg" />
           <View className="flex-1 gap-1.5">
@@ -231,7 +232,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         <Text className="text-sm font-bold text-ink-faint">
           {t("plans:plan.hostedBy", { name: nameOf({ user: host?.user }) })}
         </Text>
-      </View>
+      </Card>
 
       <RsvpCard plan={plan} />
       <Participants plan={plan} />

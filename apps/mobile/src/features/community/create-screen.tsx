@@ -20,9 +20,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { fromPicker } from "#/features/media/pick";
 import { AVATAR_FRAME, fitToFrame } from "#/features/settings/profile-image";
@@ -32,7 +32,7 @@ import { uploadAndProcess } from "#/lib/upload";
 import { asAccount, communityClient, NS, useMyCommunities } from "./data";
 
 const V = community.CommunityVisibility;
-type Field = "name" | "handle" | "description" | "tags" | "schoolName";
+type FieldName = "name" | "handle" | "description" | "tags" | "schoolName";
 
 /**
  * `/new-community`: starting a community — its name, handle, introduction,
@@ -49,14 +49,14 @@ export function CreateCommunityScreen() {
   const first = mine.data?.pages[0];
   const atLimit = first !== undefined && first.maxOwned > 0 && first.ownedCount >= first.maxOwned;
   const [draft, setDraft] = useState<CommunityDraft>(emptyDraft);
-  const [refused, setRefused] = useState<Partial<Record<Field, string>>>({});
+  const [refused, setRefused] = useState<Partial<Record<FieldName, string>>>({});
   const [uploading, setUploading] = useState(false);
   const update = (patch: Partial<CommunityDraft>) => {
     setDraft({ ...draft, ...patch });
     setRefused({});
   };
-  const problems: Partial<Record<Field, string>> = { ...draftProblems(draft), ...refused };
-  const problem = (field: Field) => {
+  const problems: Partial<Record<FieldName, string>> = { ...draftProblems(draft), ...refused };
+  const problem = (field: FieldName) => {
     const reason = problems[field];
     // An empty name is only a problem once something else was typed: not before anything is.
     if (!reason || (field === "name" && draft.name === "")) return undefined;
@@ -179,8 +179,7 @@ export function CreateCommunityScreen() {
         error={problem("description")}
         onChangeText={(description) => update({ description })}
       />
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("form.category")}</Text>
+      <Field label={t("form.category")}>
         <View className="flex-row flex-wrap gap-2">
           {CATEGORIES.map((option) => {
             const on = option.value === draft.category;
@@ -201,7 +200,7 @@ export function CreateCommunityScreen() {
             );
           })}
         </View>
-      </View>
+      </Field>
       {usesSchool(draft.category) && (
         <TextField
           testID="community-school"
@@ -213,11 +212,11 @@ export function CreateCommunityScreen() {
         />
       )}
       <Section>
-        <ChoiceRow
+        <SelectField
           testID="community-visibility"
           label={t("form.visibility")}
           value={String(draft.visibility)}
-          choices={[V.PUBLIC, V.RESTRICTED, V.HIDDEN].map((value) => ({
+          options={[V.PUBLIC, V.RESTRICTED, V.HIDDEN].map((value) => ({
             value: String(value),
             label: t(`visibility.${VISIBILITY_KEYS[value]}`),
             hint: t(`visibility.${VISIBILITY_KEYS[value]}Hint`),

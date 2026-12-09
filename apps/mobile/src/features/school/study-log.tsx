@@ -21,7 +21,7 @@ import { confirm } from "#/components/confirm";
 import { EmptyState, ErrorNote, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -351,8 +351,7 @@ function MomentField({
     onChange(picking === "date" ? `${pickedDate}T${time}` : `${date}T${pickedTime}`);
   };
   return (
-    <View className="gap-1.5">
-      <Text className="px-1 text-sm font-bold text-ink-soft">{label}</Text>
+    <Field label={label}>
       <View className="flex-row gap-2">
         <Chip
           testID={`${testID}-date`}
@@ -373,7 +372,7 @@ function MomentField({
         onSelect={picked}
         onClose={() => setPicking(undefined)}
       />
-    </View>
+    </Field>
   );
 }
 

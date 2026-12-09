@@ -9,6 +9,7 @@ import {
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Card } from "#/components/card";
 import { useMapStyle } from "#/lib/map-style";
 import { sticker, useTheme } from "#/lib/theme";
 import { footprintsWithheld, NS, personGone, useFootprintCells } from "./data";
@@ -63,11 +64,7 @@ export function FootprintMap({
   // Someone's numbers can be shown while their cells are not: the map then stays away.
   if (cells.isError && (footprintsWithheld(cells.error) || personGone(cells.error))) return null;
   return (
-    <View
-      testID="footprint-map"
-      className="h-80 overflow-hidden rounded-card bg-surface"
-      style={sticker(colors)}
-    >
+    <Card testID="footprint-map" className="h-80 overflow-hidden">
       <MapLibre
         style={{ flex: 1 }}
         mapStyle={mapStyle}
@@ -142,6 +139,6 @@ export function FootprintMap({
           </View>
         </View>
       )}
-    </View>
+    </Card>
   );
 }

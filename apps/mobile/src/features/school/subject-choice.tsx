@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { schoolQueries } from "@tokuly/core/school";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Field } from "#/components/text-field";
 import { NS, timetableClient } from "./data";
 import { SubjectPill } from "./parts";
 
@@ -21,8 +22,7 @@ export function SubjectChoice({
   const list = subjects.data ?? [];
   if (list.length === 0) return null;
   return (
-    <View className="gap-1.5">
-      <Text className="px-1 text-sm font-bold text-ink-soft">{t("mobile:school.subject")}</Text>
+    <Field label={t("mobile:school.subject")}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View className="flex-row gap-2 px-1 py-1">
           <Choice
@@ -46,7 +46,7 @@ export function SubjectChoice({
           ))}
         </View>
       </ScrollView>
-    </View>
+    </Field>
   );
 }
 

@@ -15,7 +15,7 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { type Choice, ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { SelectField, type SelectOption, SwitchRow } from "#/components/form-rows";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { TextField } from "#/components/text-field";
@@ -102,7 +102,7 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
   const [giftsEnabled, setGifts] = useState<boolean>(DELIVERY_DEFAULTS.giftsEnabled);
   const [busy, setBusy] = useState(false);
 
-  const visibilities: Choice<string>[] = STREAM_VISIBILITIES.filter(
+  const visibilities: SelectOption<string>[] = STREAM_VISIBILITIES.filter(
     // A circle needs its own picker; until the screen has one, streams go to the other audiences.
     (entry) => entry.value !== Visibility.CIRCLE,
   ).map((entry) => ({
@@ -110,7 +110,7 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
     label: t(`visibility.${entry.key}`),
     hint: t(`visibility.${entry.key}Hint`),
   }));
-  const categories: Choice<string>[] = [
+  const categories: SelectOption<string>[] = [
     { value: "0", label: t("form.noCategory") },
     ...STREAM_CATEGORIES.map((entry) => ({
       value: String(entry.value),
@@ -157,11 +157,11 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
     <Page testID="stream-form">
       {channels.length > 1 && (
         <Section>
-          <ChoiceRow
+          <SelectField
             testID="form-channel"
             label={t("studio.channelPicker")}
             value={channelId}
-            choices={channels.map((entry) => ({
+            options={channels.map((entry) => ({
               value: entry.summary?.id ?? "",
               label: entry.summary?.name ?? "",
               hint: `@${entry.summary?.handle ?? ""}`,
@@ -205,20 +205,20 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
             onChangeText={setGame}
           />
         </View>
-        <ChoiceRow
+        <SelectField
           testID="form-category"
           label={t("form.category")}
           value={String(category)}
-          choices={categories}
+          options={categories}
           onChange={(value) => setCategory(Number(value))}
         />
       </Section>
       <Section title={t("form.audience")} lead={t("form.audienceLead")}>
-        <ChoiceRow
+        <SelectField
           testID="form-visibility"
           label={t("form.visibility")}
           value={String(visibility)}
-          choices={visibilities}
+          options={visibilities}
           onChange={(value) => setVisibility(Number(value) as common.Visibility)}
         />
       </Section>

@@ -5,7 +5,7 @@ import { type ShortSettings, VISIBILITIES, visibilityKey } from "@tokuly/core/sh
 import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { SelectField, SwitchRow } from "#/components/form-rows";
 import { useAccountLocked } from "#/features/friends/data";
 import { api } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
@@ -39,11 +39,11 @@ export function SettingsFields({
     !custom.some((circle) => circle.id === value.circleId);
   return (
     <>
-      <ChoiceRow
+      <SelectField
         testID="short-visibility"
         label={t("form.visibility")}
         value={visibilityKey(value.visibility)}
-        choices={VISIBILITIES.map(([, key]) => ({
+        options={VISIBILITIES.map(([, key]) => ({
           value: key,
           label: t(`visibility.${key}.label`),
           // Public, from a locked account, is not public: it never says "everyone, search too".
@@ -68,11 +68,11 @@ export function SettingsFields({
           <Text className="px-4 py-3 text-sm text-ink-soft">{t("form.circleNone")}</Text>
         ) : (
           <>
-            <ChoiceRow
+            <SelectField
               testID="short-circle"
               label={t("form.circle")}
               value={missing ? "" : value.circleId}
-              choices={custom.map((circle) => ({
+              options={custom.map((circle) => ({
                 value: circle.id,
                 label: `${circle.emoji} ${circle.name}`,
               }))}

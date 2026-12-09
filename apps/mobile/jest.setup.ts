@@ -303,6 +303,20 @@ jest.mock("react-native-gesture-handler", () => ({
   ...jest.requireActual<object>("react-native-gesture-handler"),
   GestureDetector: ({ children }: { children: unknown }) => children,
 }));
+// The platform's slider: a view that hands over the values a test gives it (`valueChange`).
+jest.mock("@expo/ui/community/slider", () => {
+  const { createElement } = jest.requireActual<typeof import("react")>("react");
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  const Slider = ({
+    onValueChange,
+    ...props
+  }: {
+    onValueChange?(value: number): void;
+    testID?: string;
+    value?: number;
+  }) => createElement(View, { ...props, onValueChange } as object);
+  return { __esModule: true, default: Slider, Slider };
+});
 // A sortable grid is its items in order: tests move them through their accessibility actions.
 jest.mock("react-native-sortables", () => {
   const { createElement, Fragment } = jest.requireActual<typeof import("react")>("react");

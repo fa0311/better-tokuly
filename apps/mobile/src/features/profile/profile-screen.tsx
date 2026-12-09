@@ -7,10 +7,11 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Card } from "#/components/card";
 import { nameOf, UserFace, UserHandle, UserName } from "#/components/identity";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { profileClient } from "#/lib/api";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { type ProfileSectionProps, ProfileSlotView } from "#/seams/profile";
 
 /**
@@ -87,14 +88,14 @@ export function ProfileScreen({ handle, footer }: { handle: string; footer?: Rea
         <ProfileSlotView slot="action" {...section} />
       </View>
       {numbers.length > 0 && (
-        <View className="flex-row rounded-card bg-surface py-3" style={sticker(colors)}>
+        <Card className="flex-row py-3">
           {numbers.map((cell) => (
             <View key={cell.label} className="flex-1 items-center">
               <Text className="text-lg font-black text-ink">{cell.value}</Text>
               <Text className="text-xs font-bold text-ink-soft">{cell.label}</Text>
             </View>
           ))}
-        </View>
+        </Card>
       )}
       {stats && stats.daysSinceJoined > 0 && (
         <Text className="text-center text-xs text-ink-faint">

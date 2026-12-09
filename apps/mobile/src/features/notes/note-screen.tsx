@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -77,9 +78,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
             <NoteCard note={item.note} focused={item.kind === "focus"} />
           )
         }
-        onEndReached={() => {
-          if (thread.hasNextPage && !thread.isFetchingNextPage) void thread.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(thread)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         ListFooterComponent={thread.isFetchingNextPage ? <Spinner /> : null}

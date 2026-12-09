@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
@@ -258,15 +259,7 @@ function SavedPlaces() {
       {places.map((place) => (
         <PlaceRow key={place.id} place={place} subtitle={place.address} />
       ))}
-      {query.hasNextPage && (
-        <Button
-          variant="ghost"
-          loading={query.isFetchingNextPage}
-          onPress={() => void query.fetchNextPage()}
-        >
-          {t("common:actions.more")}
-        </Button>
-      )}
+      <LoadMore button query={query} />
     </View>
   );
 }

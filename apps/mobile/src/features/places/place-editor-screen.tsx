@@ -33,15 +33,16 @@ import {
 } from "@tokuly/core/places";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
-import { ImagePlus, LocateFixed, Minus, Plus } from "lucide-react-native";
+import { ImagePlus, LocateFixed } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ChoiceRow } from "#/components/form-rows";
+import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, Page, Section, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Slider } from "#/components/slider";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
 import { fromPicker } from "#/features/media/pick";
@@ -177,9 +178,6 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
     }
   };
 
-  const radiusBy = (step: number) =>
-    set({ radius: Math.min(RADIUS.max, Math.max(RADIUS.min, form.radius + step)) });
-
   return (
     <Page testID="place-editor">
       <EditorMap form={form} onMove={(center) => set({ center })} />
@@ -193,8 +191,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
         </View>
       ) : null}
 
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("editor.kind")}</Text>
+      <Field label={t("editor.kind")}>
         <View className="flex-row gap-2" accessibilityRole="radiogroup">
           {LABEL_ORDER.map((label) => {
             const meta = LABELS[label];
@@ -219,7 +216,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
             );
           })}
         </View>
-      </View>
+      </Field>
 
       <TextField
         testID="place-name"
@@ -230,8 +227,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
         onChangeText={(name) => set({ name })}
       />
 
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("editor.icon")}</Text>
+      <Field label={t("editor.icon")}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View className="flex-row gap-1.5 px-1">
             {(EMOJI_CHOICES.includes(form.emoji) || !form.emoji
@@ -251,33 +247,19 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
             ))}
           </View>
         </ScrollView>
-      </View>
+      </Field>
 
       <View className="gap-1.5">
-        <View className="flex-row items-center justify-between px-1">
-          <Text className="text-sm font-bold text-ink-soft">{t("editor.radius")}</Text>
-          <View className="flex-row items-center gap-2">
-            <IconButton
-              testID="place-radius-less"
-              label={`${t("editor.radius")} −${RADIUS.step} m`}
-              icon={<Minus size={18} color={colors.ink} />}
-              onPress={() => radiusBy(form.radius > 200 ? -100 : -RADIUS.step)}
-            />
-            <Text
-              testID="place-radius"
-              className="w-20 text-center font-black text-ink"
-              style={{ fontVariant: ["tabular-nums"] }}
-            >
-              {form.radius} m
-            </Text>
-            <IconButton
-              testID="place-radius-more"
-              label={`${t("editor.radius")} +${RADIUS.step} m`}
-              icon={<Plus size={18} color={colors.ink} />}
-              onPress={() => radiusBy(form.radius >= 200 ? 100 : RADIUS.step)}
-            />
-          </View>
-        </View>
+        <Slider
+          testID="place-radius"
+          label={t("editor.radius")}
+          value={form.radius}
+          min={RADIUS.min}
+          max={RADIUS.max}
+          step={RADIUS.step}
+          valueText={`${form.radius} m`}
+          onChange={(radius) => set({ radius })}
+        />
         <Text className="px-1 text-xs text-ink-faint">{t("editor.radiusHint")}</Text>
       </View>
 
@@ -293,11 +275,11 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
             <Text className="text-xs text-ink-soft">{t("editor.visibilityFixed")}</Text>
           </View>
         ) : (
-          <ChoiceRow
+          <SelectField
             testID="place-visibility"
             label={t("editor.visibility")}
             value={visibilityKey(form.visibility)}
-            choices={VISIBILITIES.map((entry) => ({
+            options={VISIBILITIES.map((entry) => ({
               value: entry.key,
               label: t(`visibility.${entry.key}`),
               hint: t(`visibility.${entry.key}Hint`),
@@ -310,11 +292,11 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
             }
           />
         )}
-        <ChoiceRow
+        <SelectField
           testID="place-category"
           label={t("editor.category")}
           value={form.category || NO_CATEGORY}
-          choices={[
+          options={[
             { value: NO_CATEGORY, label: t("categories.none") },
             ...CATEGORIES.map((category) => ({
               value: category as string,
@@ -329,8 +311,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
         />
       </Section>
 
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("editor.photo")}</Text>
+      <Field label={t("editor.photo")}>
         <View className="flex-row items-center gap-3">
           {form.photoUrl ? (
             <Image
@@ -364,7 +345,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
             )}
           </View>
         </View>
-      </View>
+      </Field>
 
       <Button
         testID="place-save"

@@ -14,10 +14,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
-import { ChoiceRow, SwitchRow } from "#/components/form-rows";
+import { SelectField, SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { ErrorNote, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { sticker, useTheme } from "#/lib/theme";
 import { usePlanZone } from "./data";
@@ -57,8 +57,7 @@ export function PlanForm({
 
   return (
     <View className="gap-4">
-      <View className="gap-1.5">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("plans:plan.form.emoji")}</Text>
+      <Field label={t("plans:plan.form.emoji")}>
         <View className="flex-row flex-wrap gap-2">
           {PLAN_EMOJI.map((emoji) => {
             const chosen = value.emoji === emoji;
@@ -78,7 +77,7 @@ export function PlanForm({
             );
           })}
         </View>
-      </View>
+      </Field>
       <TextField
         testID="plan-form-title"
         labelTestID="plan-form-title-label"
@@ -89,8 +88,7 @@ export function PlanForm({
         onChangeText={(title) => set({ title })}
       />
 
-      <View className="gap-2">
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("plans:plan.form.when")}</Text>
+      <Field label={t("plans:plan.form.when")}>
         <View className="flex-row gap-2">
           {WHEN.map((when) => {
             const chosen = value.when === when;
@@ -160,7 +158,7 @@ export function PlanForm({
             )}
           </View>
         )}
-      </View>
+      </Field>
 
       <TextField
         testID="plan-form-place"
@@ -241,11 +239,11 @@ export function PlanForm({
           value={value.remindDayBefore}
           onChange={(remindDayBefore) => set({ remindDayBefore })}
         />
-        <ChoiceRow
+        <SelectField
           testID="plan-form-remind-before"
           label={t("plans:plan.form.remindBefore")}
           value={String(value.remindMinutesBefore)}
-          choices={REMINDER_MINUTES.map((minutes) => ({
+          options={REMINDER_MINUTES.map((minutes) => ({
             value: String(minutes),
             label:
               minutes === 0

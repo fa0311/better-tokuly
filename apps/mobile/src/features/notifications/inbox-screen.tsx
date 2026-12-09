@@ -18,6 +18,7 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
+import { loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
@@ -182,9 +183,7 @@ function InboxList({ tab }: { tab: Tab }) {
             />
           )
         }
-        onEndReached={() => {
-          if (inbox.hasNextPage && !inbox.isFetchingNextPage) void inbox.fetchNextPage();
-        }}
+        onEndReached={() => loadMore(inbox)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         ListEmptyComponent={

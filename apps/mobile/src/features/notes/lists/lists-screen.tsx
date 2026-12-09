@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -120,7 +121,6 @@ function PagedLists({
   query: ReturnType<typeof useFollowedLists> | ReturnType<typeof useListsContainingMe>;
   empty: ReactNode;
 }) {
-  const { t } = useTranslation("notelists");
   if (query.isPending) return <Spinner />;
   if (query.isError) return <EmptyState emoji="😵" title={errorMessage(query.error, NS)} />;
   const lists = query.data.pages.flatMap((page) => page.lists);
@@ -130,15 +130,7 @@ function PagedLists({
       {lists.map((list) => (
         <ListCard key={list.id} list={list} showOwner />
       ))}
-      {query.hasNextPage && (
-        <Button
-          variant="ghost"
-          loading={query.isFetchingNextPage}
-          onPress={() => void query.fetchNextPage()}
-        >
-          {t("common:actions.more")}
-        </Button>
-      )}
+      <LoadMore button query={query} />
     </>
   );
 }
