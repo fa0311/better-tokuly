@@ -30,7 +30,7 @@
     "@lottiefiles/dotlottie-web": "0.83.2",
     "@scure/base": "2.4.0",
     "@simplewebauthn/browser": "catalog:",
-    "@tanstack/react-form": "1.33.5",
+    "@tanstack/react-form": "1.33.6",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
@@ -86,11 +86,11 @@
     "zustand": "catalog:"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.3",
+    "@babel/core": "^8.1.5",
     "@playwright/test": "catalog:",
-    "@rolldown/plugin-babel": "^0.3.1",
+    "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "catalog:",
-    "@tanstack/router-generator": "1.168.0",
+    "@tanstack/router-generator": "1.169.0",
     "@types/d3-scale": "4.0.9",
     "@types/d3-shape": "3.2.0",
     "@types/mdast": "4.0.4",
