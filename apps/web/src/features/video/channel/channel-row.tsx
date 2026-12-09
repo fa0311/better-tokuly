@@ -1,6 +1,6 @@
 import type { common, video } from "@tokuly/api";
 import type { ReactNode } from "react";
-import { UserFace, UserName } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount } from "../format";
 import { SubscribeButton } from "../subscribe-button";
@@ -19,18 +19,16 @@ export function ChannelRow({
 }) {
   const { t } = useTranslation("video");
   return (
-    <div data-testid="channel-row" className="flex items-center gap-3 rounded-2xl px-3 py-2.5">
-      <UserFace channel={channel} besideName size="md" outlined />
-      <div className="min-w-0 flex-1">
-        <UserName channel={channel} className="font-bold" />
-        <span className="block truncate text-sm text-ink-soft">
-          @{channel.handle}・
-          {t("channel.subscribers", {
-            count: Number(channel.subscriberCount),
-            formatted: formatCount(channel.subscriberCount),
-          })}
-        </span>
-      </div>
+    <UserRow
+      data-testid="channel-row"
+      channel={channel}
+      outlined
+      detail={t("channel.subscribers", {
+        count: Number(channel.subscriberCount),
+        formatted: formatCount(channel.subscriberCount),
+      })}
+      className="rounded-2xl px-3 py-2.5"
+    >
       {trailing ?? (
         <SubscribeButton
           channel={channel}
@@ -39,6 +37,6 @@ export function ChannelRow({
           size="sm"
         />
       )}
-    </div>
+    </UserRow>
   );
 }

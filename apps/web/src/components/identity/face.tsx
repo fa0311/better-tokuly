@@ -12,12 +12,15 @@ export interface UserFaceProps extends AvatarProps {
    * but leaves the keyboard and screen readers to the name.
    */
   besideName?: boolean;
+  /** Runs before the page opens: the dialog or viewer the face is in closes first. */
+  onOpen?(): void;
 }
 
 /** The face of a person or a channel, a link to its page unless `link={false}`. */
 export function UserFace({
   link = true,
   besideName,
+  onOpen,
   className,
   user,
   channel,
@@ -31,6 +34,7 @@ export function UserFace({
   return (
     <UserLink
       {...who}
+      onClick={onOpen}
       className={cn("inline-block shrink-0 rounded-[0.6rem]", className)}
       {...(besideName ? { tabIndex: -1, "aria-hidden": true } : { "aria-label": nameOf(who) })}
     >

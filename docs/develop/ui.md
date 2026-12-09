@@ -28,7 +28,8 @@ two versions drift apart and the difference is what people notice.
 - A deleted account is plain text with the deleted look, never a link.
 - The components, under the same names in both apps: `UserFace` (the picture), `UserName` (the name with its
   custom emoji, then `VerifiedMark`, then `BotMark`), `UserHandle`, `UserRow` (face, name, handle, a detail
-  and a note, then the row's controls), `UserByline` (who wrote a post, at its head) and `nameOf` (plain text
+  and a note, then the row's controls; with `onClick` the whole row is one button, `checked` when it is a
+  choice among several; the handle is the row's own, so a note never repeats it), `UserByline` (who wrote a post, at its head) and `nameOf` (plain text
   for sentences, labels and toasts); the web adds `UserLink` for anything else that opens the page. Each
   takes `user`, `channel` or `author` (the channel it acted as, else the person), read by `identityOf`
   (`@tokuly/core/identity` on the web; the app has its own copy), and `link={false}` inside a row that is

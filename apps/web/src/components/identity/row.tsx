@@ -19,9 +19,13 @@ export interface UserRowProps extends IdentityProps {
   online?: boolean;
   /** Face and name link to the page (default). `false` when something around the row is the target. */
   link?: boolean;
+  /** Runs before the page opens from the face or the name: the dialog the row is in closes first. */
+  onOpen?(): void;
   /** Makes the whole row one button (a choice in a picker): face and name are then no links. */
   onClick?(): void;
   disabled?: boolean;
+  /** With `onClick`: the row is ticked or not (a choice among several in a picker). */
+  checked?: boolean;
   /** Controls at the row's end (follow, remove), each a target of its own. */
   children?: ReactNode;
   className?: string;
@@ -43,8 +47,10 @@ export function UserRow({
   outlined,
   online,
   link: linkWanted = true,
+  onOpen,
   onClick,
   disabled,
+  checked,
   children,
   className,
   nameClassName,
@@ -55,9 +61,22 @@ export function UserRow({
   const body = (
     <>
       {leading}
-      <UserFace {...who} link={link} besideName size={size} outlined={outlined} online={online} />
+      <UserFace
+        {...who}
+        link={link}
+        onOpen={onOpen}
+        besideName
+        size={size}
+        outlined={outlined}
+        online={online}
+      />
       <span className="flex min-w-0 flex-1 flex-col">
-        <UserName {...who} link={link} className={cn("font-black", nameClassName)} />
+        <UserName
+          {...who}
+          link={link}
+          onOpen={onOpen}
+          className={cn("font-black", nameClassName)}
+        />
         {hideHandle ? (
           detail && <span className="min-w-0 truncate text-sm text-ink-soft">{detail}</span>
         ) : (
@@ -75,6 +94,7 @@ export function UserRow({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={checked}
       data-testid={testId}
       className={cn(
         "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition-colors hover:bg-surface-2 disabled:opacity-60",

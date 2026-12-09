@@ -4,7 +4,7 @@ import { identity, type quest, toMillis } from "@tokuly/api";
 import { profileQuery } from "@tokuly/core/profile";
 import { formatDay, streakRuns, streakStatus } from "@tokuly/core/quest";
 import { EyeOff, MessageCircle } from "lucide-react";
-import { UserLink, UserName } from "#/components/identity";
+import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { type BackTarget, EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -73,7 +73,7 @@ export function PersonScreen({ handle }: { handle: string }) {
             <p className="truncate text-xl font-black">
               <UserName user={user} link={false} />
             </p>
-            <p className="truncate text-sm font-bold text-ink-soft">@{user.handle}</p>
+            <UserHandle user={user} className="block text-sm font-bold text-ink-soft" />
             {!shown.hidden && (
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <LevelPill level={shown.level} className="h-6 px-2 text-xs" />

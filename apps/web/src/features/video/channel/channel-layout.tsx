@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import { common, type video } from "@tokuly/api";
 import { Clapperboard, Pencil } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserHandle, UserName } from "#/components/identity";
 import {
   ProfileActionLink,
   ProfileCount,
@@ -88,7 +88,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
           <UserName channel={summary} link={false} />
         </span>
       }
-      handle={<span className="truncate">@{summary.handle}</span>}
+      handle={<UserHandle channel={summary} />}
       bio={
         channel.description && (
           <Link

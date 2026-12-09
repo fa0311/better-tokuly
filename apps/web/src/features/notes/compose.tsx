@@ -39,7 +39,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { UserName } from "#/components/identity";
+import { UserHandle, UserName } from "#/components/identity";
 import { askPermission } from "#/components/permission";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -777,7 +777,7 @@ function ContextNote({
       <div className="mb-1 flex items-center gap-1.5">
         <Avatar user={note.author} size="xs" />
         <UserName user={note.author} link={false} className="text-sm font-black" />
-        <span className="truncate text-xs text-ink-faint">@{note.author?.handle}</span>
+        <UserHandle user={note.author} className="text-xs text-ink-faint" />
       </div>
       <NoteBody note={note} embedded />
     </div>

@@ -3,8 +3,7 @@ import type { community } from "@tokuly/api";
 import { Eye } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -135,16 +134,9 @@ export function RevealAuthorDialog({
     >
       {result ? (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
-            <Avatar user={result.author} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold">
-                <UserName user={result.author} link={false} />
-              </p>
-              <p className="truncate text-sm text-ink-soft">@{result.author?.handle}</p>
-            </div>
+          <UserRow user={result.author} link={false} className="rounded-2xl bg-surface-2 p-3">
             {result.role ? <RoleChip role={result.role} /> : null}
-          </div>
+          </UserRow>
           {!result.role && <p className="text-sm text-ink-soft">{t("reveal.notMember")}</p>}
           <Notice>{t("reveal.shownOnce")}</Notice>
         </div>

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community";
 import { toast } from "sonner";
-import { UserFace, UserName } from "#/components/identity";
+import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -35,14 +35,7 @@ export function BansSection({ community: c }: { community: community.Community }
         <>
           {bans.items?.map((ban) => (
             <article key={ban.user?.id} className="rounded-card bg-surface p-4">
-              <div className="flex items-center gap-3">
-                <UserFace user={ban.user} besideName />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">
-                    <UserName user={ban.user} />
-                  </p>
-                  <p className="truncate text-sm text-ink-soft">@{ban.user?.handle}</p>
-                </div>
+              <UserRow user={ban.user}>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -51,13 +44,14 @@ export function BansSection({ community: c }: { community: community.Community }
                 >
                   {t("manage.bans.lift")}
                 </Button>
-              </div>
+              </UserRow>
               <p className="mt-2 break-words text-sm">{ban.reason}</p>
               <p className="mt-1 text-xs text-ink-faint">
                 {ban.expiresAt
                   ? t("ban.until", { time: when(Number(ban.expiresAt.seconds) * 1000) })
                   : t("ban.forever")}
-                {ban.bannedBy && ` · ${t("manage.bans.by", { name: ban.bannedBy.displayName })}`}
+                {ban.bannedBy &&
+                  ` · ${t("manage.bans.by", { name: nameOf({ user: ban.bannedBy }) })}`}
               </p>
             </article>
           ))}

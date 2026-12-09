@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { errorReason, identity, social } from "@tokuly/api";
 import { appInviteUrl, friendInviteHref, friendKeys, friendQueries } from "@tokuly/core/friends";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { nameOf, UserHandle } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Logo } from "#/components/ui/logo";
@@ -86,7 +86,7 @@ export function InviteScreen({ code }: { code: string }) {
             <h1 className="break-words text-2xl font-black leading-tight">
               {t("link.from", { name: nameOf({ user: inviter }) })}
             </h1>
-            <p className="text-sm text-ink-soft">@{inviter.handle}</p>
+            <UserHandle user={inviter} className="block text-sm text-ink-soft" />
             <p className="leading-relaxed text-ink-soft">{t("link.lead")}</p>
             <div className="mt-3 flex w-full flex-col gap-2">
               {status !== "signedIn" ? (

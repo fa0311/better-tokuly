@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { SETTINGS_GROUPS, type SettingsGroupId } from "@tokuly/core/navigation";
 import { ChevronRight, LogOut } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { UserLink, UserName } from "#/components/identity";
+import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { NavIcon, TINT_CLASS } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -26,7 +26,7 @@ export function IdentityCard() {
         <span className="block truncate font-black">
           <UserName user={me.user} link={false} />
         </span>
-        <span className="block truncate text-sm font-bold text-ink-soft">@{me.user.handle}</span>
+        <UserHandle user={me.user} className="block text-sm font-bold text-ink-soft" />
         <span className="mt-0.5 block text-xs font-bold text-brand">{t("home.viewProfile")}</span>
       </span>
       <ChevronRight className="size-5 shrink-0 text-ink-faint" />

@@ -22,7 +22,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
-import { nameOf, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -80,7 +80,7 @@ export function InfoPanel({
           <p className="max-w-full truncate text-xl font-black">{titleOf(conversation, me.id)}</p>
           {peer && !peer.deleted && (
             <>
-              <p className="-mt-1 font-bold text-ink-soft">@{peer.handle}</p>
+              <UserHandle user={peer} className="block -mt-1 font-bold text-ink-soft" />
               <UserLink
                 user={peer}
                 className="pressable sticker-sm inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-bold"
@@ -408,9 +408,7 @@ function Members() {
                         )}
                       </span>
                     </span>
-                    <span className="block truncate text-xs text-ink-soft">
-                      @{member.user.handle}
-                    </span>
+                    <UserHandle user={member.user} className="block text-xs text-ink-soft" />
                   </span>
                 </UserLink>
                 {member.role === chat.MemberRole.OWNER && (

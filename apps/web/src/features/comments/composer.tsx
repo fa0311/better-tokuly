@@ -9,7 +9,7 @@ import {
 import { ChevronDown, Clock, ImagePlus, SendHorizontal, Smile, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserName } from "#/components/identity";
+import { nameOf, UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
@@ -459,7 +459,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                   <span className="block truncate text-sm font-black">
                     <UserName user={user} link={false} />
                   </span>
-                  <span className="block truncate text-xs text-ink-soft">@{user.handle}</span>
+                  <UserHandle user={user} className="block text-xs text-ink-soft" />
                 </span>
               </div>
             ))}

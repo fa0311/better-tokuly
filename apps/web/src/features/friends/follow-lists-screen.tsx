@@ -161,13 +161,15 @@ function FollowList({
                   data-testid="follow-row"
                   user={entry.user}
                   note={
-                    <span className="flex items-center gap-2">
-                      <span className="truncate">@{entry.user.handle}</span>
-                      {entry.relation?.followsYou && !entry.relation.self && (
-                        <Tag>{t("tag.followsYou")}</Tag>
-                      )}
-                      {entry.relation?.friends && <Tag>{t("tag.friend")}</Tag>}
-                    </span>
+                    ((entry.relation?.followsYou && !entry.relation.self) ||
+                      entry.relation?.friends) && (
+                      <span className="flex items-center gap-2">
+                        {entry.relation.followsYou && !entry.relation.self && (
+                          <Tag>{t("tag.followsYou")}</Tag>
+                        )}
+                        {entry.relation.friends && <Tag>{t("tag.friend")}</Tag>}
+                      </span>
+                    )
                   }
                   className="rounded-2xl px-3 py-2.5"
                 >

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
 import { X } from "lucide-react";
 import { toast } from "sonner";
-import { UserRow } from "#/components/identity";
+import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -67,7 +67,7 @@ export function FollowSuggestions() {
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={t("suggestions.dismiss", { name: suggestion.user.displayName })}
+                  aria-label={t("suggestions.dismiss", { name: nameOf({ user: suggestion.user }) })}
                   onClick={() => dismiss.mutate(suggestion.user!.id)}
                 >
                   <X className="size-4" />
@@ -84,6 +84,7 @@ function Reasons({ suggestion }: { suggestion: social.FollowSuggestion }) {
   const { t } = useTranslation("follows");
   const reasons = suggestion.reasons.filter(known).slice(0, 2);
   const first = suggestion.followedBy[0];
+  if (reasons.length === 0 && !first) return null;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {reasons.map((reason) => (
@@ -93,14 +94,11 @@ function Reasons({ suggestion }: { suggestion: social.FollowSuggestion }) {
         <span className="truncate text-xs">
           {suggestion.followedByCount > 1
             ? t("suggestions.followedByMany", {
-                name: first.displayName,
+                name: nameOf({ user: first }),
                 count: suggestion.followedByCount - 1,
               })
-            : t("suggestions.followedBy", { name: first.displayName })}
+            : t("suggestions.followedBy", { name: nameOf({ user: first }) })}
         </span>
-      )}
-      {reasons.length === 0 && !first && (
-        <span className="truncate">@{suggestion.user?.handle}</span>
       )}
     </span>
   );
