@@ -1,7 +1,7 @@
-import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { Sheet, SheetDescription, SheetTitle } from "#/components/ui/sheet";
 import { dopamineFactor } from "#/lib/appearance";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -60,57 +60,52 @@ export function TodayMoment({
   const { t } = useTranslation("plans");
   const [pieces] = useState(() => makeConfetti(emoji));
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
-      <BaseDialog.Portal>
-        <BaseDialog.Popup
-          data-testid="today-moment"
-          className="fixed inset-0 z-[60] flex flex-col items-center justify-center overflow-hidden bg-brand px-6 text-center text-on-brand outline-none transition-opacity duration-300 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      fullScreen
+      data-testid="today-moment"
+      viewportClassName="z-[60]"
+      className="items-center justify-center overflow-hidden bg-brand px-6 text-center text-on-brand"
+    >
+      <div className="pointer-events-none absolute inset-0" aria-hidden>
+        {pieces.map((piece) => (
+          <motion.span
+            key={piece.id}
+            className="absolute top-0 select-none"
+            style={{ left: `${piece.left}%`, fontSize: `${piece.size}rem` }}
+            initial={{ y: "-12vh", rotate: 0, opacity: 0 }}
+            animate={{ y: "112vh", rotate: piece.rotate, opacity: [0, 1, 1, 0.8] }}
+            transition={{
+              duration: piece.seconds,
+              delay: piece.delay,
+              repeat: Number.POSITIVE_INFINITY,
+              ease: "linear",
+            }}
+          >
+            {piece.glyph}
+          </motion.span>
+        ))}
+      </div>
+      <div className="relative flex flex-col items-center">
+        <span
+          className="animate-float text-[7rem] leading-none drop-shadow-[0_6px_0_rgb(0_0_0/0.25)]"
+          aria-hidden
         >
-          <div className="pointer-events-none absolute inset-0" aria-hidden>
-            {pieces.map((piece) => (
-              <motion.span
-                key={piece.id}
-                className="absolute top-0 select-none"
-                style={{ left: `${piece.left}%`, fontSize: `${piece.size}rem` }}
-                initial={{ y: "-12vh", rotate: 0, opacity: 0 }}
-                animate={{ y: "112vh", rotate: piece.rotate, opacity: [0, 1, 1, 0.8] }}
-                transition={{
-                  duration: piece.seconds,
-                  delay: piece.delay,
-                  repeat: Number.POSITIVE_INFINITY,
-                  ease: "linear",
-                }}
-              >
-                {piece.glyph}
-              </motion.span>
-            ))}
-          </div>
-          <div className="relative flex flex-col items-center">
-            <span
-              className="animate-float text-[7rem] leading-none drop-shadow-[0_6px_0_rgb(0_0_0/0.25)]"
-              aria-hidden
-            >
-              {emoji || "🎉"}
-            </span>
-            <BaseDialog.Description className="mt-6 animate-pop-in rounded-full border-[2.5px] border-[#17122b] bg-lime px-5 py-1.5 text-lg font-black text-[#17122b]">
-              {kicker}
-            </BaseDialog.Description>
-            <BaseDialog.Title className="mt-4 max-w-lg animate-slide-up text-4xl leading-tight font-black break-words sm:text-5xl">
-              {title}
-            </BaseDialog.Title>
-            {detail && <p className="mt-3 text-lg font-bold opacity-90">{detail}</p>}
-            <Button
-              variant="secondary"
-              size="lg"
-              className="mt-10"
-              onClick={() => onOpenChange(false)}
-            >
-              {t("countdown.momentClose")}
-            </Button>
-          </div>
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+          {emoji || "🎉"}
+        </span>
+        <SheetDescription className="mt-6 animate-pop-in rounded-full border-[2.5px] border-[#17122b] bg-lime px-5 py-1.5 text-lg font-black text-[#17122b]">
+          {kicker}
+        </SheetDescription>
+        <SheetTitle className="mt-4 max-w-lg animate-slide-up text-4xl leading-tight font-black break-words sm:text-5xl">
+          {title}
+        </SheetTitle>
+        {detail && <p className="mt-3 text-lg font-bold opacity-90">{detail}</p>}
+        <Button variant="secondary" size="lg" className="mt-10" onClick={() => onOpenChange(false)}>
+          {t("countdown.momentClose")}
+        </Button>
+      </div>
+    </Sheet>
   );
 }
 

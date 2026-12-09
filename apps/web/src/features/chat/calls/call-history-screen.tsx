@@ -13,6 +13,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { useHideTabBar } from "#/stores/shell";
 import { callClient, chatKeys, useCapabilities } from "../api";
 import { readConversation } from "../conversations";
 import { titleOf } from "../people";
@@ -35,9 +36,11 @@ export function CallHistoryScreen() {
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
   const rows = calls.data?.pages.flatMap((page) => page.calls) ?? [];
+  // The whole height on a phone, like a conversation.
+  useHideTabBar();
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-bg md:static md:z-auto md:h-full">
+    <div className="flex h-full flex-col bg-bg">
       <header className="glass flex h-16 shrink-0 items-center gap-2 border-b-2 border-line px-3">
         <Link
           to="/chat"

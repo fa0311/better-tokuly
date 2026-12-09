@@ -1,12 +1,11 @@
-import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { durationLimit } from "@tokuly/core/errors";
 import { usePinch } from "@use-gesture/react";
 import { Camera, Flashlight, FlashlightOff, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Sheet } from "#/components/ui/sheet";
 import { cn } from "#/lib/cn";
-import { useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
 import {
   CameraPermission,
@@ -59,19 +58,17 @@ export interface GeneralCameraProps {
 export function GeneralCamera(props: GeneralCameraProps) {
   const { t } = useTranslation("media");
   const { open, onOpenChange } = props;
-  useBackToClose(open, () => onOpenChange(false));
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
-      <BaseDialog.Portal>
-        <BaseDialog.Popup
-          className="fixed inset-0 z-[60] flex flex-col bg-black text-white outline-none transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
-          data-testid="general-camera"
-        >
-          <BaseDialog.Title className="sr-only">{t("camera.title")}</BaseDialog.Title>
-          {open && <CameraBody {...props} />}
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      fullScreen
+      title={t("camera.title")}
+      viewportClassName="z-[60]"
+      data-testid="general-camera"
+    >
+      {open && <CameraBody {...props} />}
+    </Sheet>
   );
 }
 

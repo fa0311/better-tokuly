@@ -109,7 +109,11 @@ test("a note's picture is taken with the camera, cropped and turned, then posted
   await expect(posted.getByRole("button", { name: /写真を開く/ }).locator("img")).toBeVisible();
 });
 
-test("a chat video is recorded with the camera, trimmed and sent", async ({ page, me, request }) => {
+test("a chat video is recorded with the camera, trimmed and sent", async ({
+  page,
+  me,
+  request,
+}) => {
   test.setTimeout(120_000);
   const conversationId = await conversationWithFriend(request, me);
   await openConversation(page, conversationId);
@@ -157,7 +161,11 @@ test("a chat picture chosen from the library loses its background before it is s
 }) => {
   const conversationId = await conversationWithFriend(request, me);
   await openConversation(page, conversationId);
-  await chooseFromLibrary(page, () => openChatSheet(page), discPicture("neko.png", [230, 40, 60], 240));
+  await chooseFromLibrary(
+    page,
+    () => openChatSheet(page),
+    discPicture("neko.png", [230, 40, 60], 240),
+  );
 
   const editor = mediaEditor(page);
   await editor.getByRole("button", { name: "背景を消す" }).click();
