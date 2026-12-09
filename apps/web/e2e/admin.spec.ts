@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import type { APIRequestContext, Page } from "@playwright/test";
+import { keepAsIs } from "./media";
 import {
   type Account,
   adminAccount,
@@ -490,6 +491,7 @@ test.describe("announcements", () => {
         mimeType: "image/png",
         buffer: solidPng(640, 280, [124, 92, 255]),
       });
+      await keepAsIs(page);
       await expect(page.getByRole("button", { name: "画像を変える" })).toBeVisible({
         timeout: 30_000,
       });

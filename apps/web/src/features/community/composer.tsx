@@ -341,6 +341,7 @@ export function ThreadComposer({
                 <ImagePickButton
                   label={t("compose.addImage")}
                   disabled={attachments.full}
+                  room={attachments.room}
                   onPick={attachments.add}
                 />
                 <StampButton onPick={setStamp} />
@@ -532,6 +533,7 @@ export function ReplyComposer({
             <ImagePickButton
               label={t("compose.addImage")}
               disabled={attachments.full}
+              room={attachments.room}
               onPick={attachments.add}
             />
             <StampButton

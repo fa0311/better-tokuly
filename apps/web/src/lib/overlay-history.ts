@@ -1,4 +1,4 @@
-import type { AnyRouter } from "@tanstack/react-router";
+import type { AnyRouter, RouterHistory } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 /**
@@ -8,8 +8,11 @@ import { useEffect, useLayoutEffect, useRef } from "react";
  * again, marked with its depth (`tokulyOverlay`). Back pops one entry, and the overlays above that
  * depth close. The router never sees these entries: they are pushed with the browser's own
  * `pushState` (the router wraps the instance's), and a pop between two entries of the same router
- * entry is stopped before the router's listener (same key: nothing to navigate). A pop that moves
- * to another router entry is a navigation; open overlays close with it.
+ * entry is nothing to navigate (same key). Where the router's listener still hears that pop
+ * (listeners on the window may run in the order they were added, and the router's came first), its
+ * blockers are told to let it through: a page that asks before it is left (an upload under way)
+ * does not ask when back closes an overlay over it. A pop that moves to another router entry is a
+ * navigation; open overlays close with it.
  *
  * Nothing here ever moves through the history by itself, except in answer to a back or forward
  * press: a traversal is asynchronous, and one started when an overlay closes would cancel a
@@ -139,11 +142,24 @@ export function followOverlays(next: AnyRouter): void {
   }
   router = next;
   here = depthOf(window.history.state as State);
-  // Capture listeners on the window run before the router's (a plain listener), so a pop between
-  // overlay entries can be kept from it.
+  // Where capture listeners on the window run first, a pop between overlay entries is kept from the
+  // router's listener; where they run in the order added, its blockers let it through (below).
   window.addEventListener("popstate", onPopState, { capture: true });
+  const history: RouterHistory = next.history;
   // A navigation by the router leaves the open overlays without an entry above the new one.
-  next.history.subscribe(schedule);
+  history.subscribe(schedule);
+  // A pop between overlay entries of one router entry leaves nothing to block.
+  const block = history.block.bind(history);
+  history.block = (blocker) =>
+    block({
+      ...blocker,
+      blockerFn: (args) =>
+        args.action !== "PUSH" &&
+        args.action !== "REPLACE" &&
+        args.nextLocation.state.__TSR_key === args.currentLocation.state.__TSR_key
+          ? false
+          : blocker.blockerFn(args),
+    });
   // The router's push from an overlay entry takes that entry's place, so the page reached from an
   // overlay sits right above the page it was opened on, and no closed overlay's entry is left
   // between them. These are the router's own wrappers of the browser's functions.
@@ -159,7 +175,6 @@ export function followOverlays(next: AnyRouter): void {
     here = depthOf(window.history.state as State);
   };
   // The app's back controls leave the page, not the topmost overlay.
-  const history = next.history;
   const back = history.back.bind(history);
   history.back = (options?: Parameters<typeof back>[0]) => {
     const state = window.history.state as State;

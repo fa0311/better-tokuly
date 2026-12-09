@@ -39,10 +39,14 @@ import { TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient, api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+
+const OSHI_IMAGE: MediaRules = { kinds: ["image"], max: 1, aspect: 1 };
+
 import { useMe } from "#/stores/session";
 import { adoptMe } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
@@ -692,21 +696,11 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
                       key={o.id || `new-${index}`}
                       className="flex flex-wrap items-end gap-2 rounded-2xl border-2 border-line p-3"
                     >
-                      <label className="pressable grid size-14 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border-2 border-ink bg-surface-2">
-                        {o.imageUrl ? (
-                          <img src={o.imageUrl} alt="" className="size-full object-cover" />
-                        ) : uploading === index ? (
-                          <RefreshCw className="size-5 animate-spin" />
-                        ) : (
-                          <ImagePlus className="size-5" aria-label={t("oshi.image")} />
-                        )}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="sr-only"
-                          onChange={(e) => void pick(index, e.target.files?.[0])}
-                        />
-                      </label>
+                      <OshiImage
+                        imageUrl={o.imageUrl}
+                        uploading={uploading === index}
+                        onPick={(file) => void pick(index, file)}
+                      />
                       <form.AppField
                         name={`oshi[${index}].name`}
                         validators={{ onChange: oshiNameRule }}
@@ -1159,5 +1153,38 @@ function SongGroup({ extras }: { extras: identity.ProfileExtras }) {
         </form.Form>
       </form.AppForm>
     </Group>
+  );
+}
+
+/** An oshi's picture: a square, taken or chosen and cut like a profile picture. */
+function OshiImage({
+  imageUrl,
+  uploading,
+  onPick,
+}: {
+  imageUrl?: string;
+  uploading: boolean;
+  onPick(file: File): void;
+}) {
+  const { t } = useTranslation(NS);
+  const adding = useAddMedia({ rules: OSHI_IMAGE, onAdd: ([file]) => onPick(file) });
+  return (
+    <>
+      <button
+        type="button"
+        onClick={adding.open}
+        aria-label={t("oshi.image")}
+        className="pressable grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-surface-2"
+      >
+        {imageUrl ? (
+          <img src={imageUrl} alt="" className="size-full object-cover" />
+        ) : uploading ? (
+          <RefreshCw className="size-5 animate-spin" />
+        ) : (
+          <ImagePlus className="size-5" />
+        )}
+      </button>
+      {adding.node}
+    </>
   );
 }

@@ -5,6 +5,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { holdAnswers } from "./answers";
+import { keepAsIs } from "./media";
 import { type Account, test as baseTest, createAccount, expect, rpc, signInAs } from "./support";
 
 /**
@@ -647,7 +648,8 @@ test("a comment can carry a picture and a moment of the video", async ({
   await thread(page)
     .getByRole("button", { name: /いまの再生位置（0:1\d）をつける/ })
     .click();
-  await thread(page).locator('input[type="file"]').setInputFiles(picture());
+  await page.getByTestId("comment-image").setInputFiles(picture());
+  await keepAsIs(page);
   await expect(thread(page).getByRole("button", { name: "画像を外す" })).toBeVisible();
   // The post button waits for the upload.
   await expect(thread(page).getByRole("button", { name: "コメント", exact: true })).toBeEnabled({

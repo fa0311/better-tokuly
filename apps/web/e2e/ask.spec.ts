@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { keepAsIs } from "./media";
 import { holdAnswers, pushes } from "./races";
 import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 
@@ -390,6 +391,7 @@ test("an anonymous question can carry a picture when the owner takes pictures", 
     mimeType: "image/png",
     buffer: solidPng(320, 240, [255, 92, 157]),
   });
+  await keepAsIs(page);
   await expect(page.getByText("画像は相手に送られるよ")).toBeVisible();
   await page.getByPlaceholder("質問を書いてね").fill("これどこだと思う?");
   // The button waits for the upload to be processed.

@@ -25,6 +25,7 @@ import { Slider } from "#/components/ui/slider";
 import { SwitchRow } from "#/components/ui/switch";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { EmojiText } from "#/features/emoji";
+import { type MediaRules, trimVideo, useAddMedia, videoLimitOf } from "#/features/media";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -39,7 +40,17 @@ import { type CoverChoice, CoverPicker } from "./cover-picker";
 import { FormSection } from "./form-section";
 import { SettingsFields } from "./settings-fields";
 import { SoundField } from "./sound-field";
-import { canTrim, probeVideo, trimVideo } from "./video-tools";
+import { probeVideo } from "./video-tools";
+
+/** One video, cut to a short's length. */
+const SHORT: MediaRules = {
+  kinds: ["video"],
+  types: ["video/*", ".mkv"],
+  max: 1,
+  maxVideoSeconds: videoLimitOf(media.AssetPurpose.SHORT),
+  // The composer trims on its own: the cover frame and the filmstrip follow the range.
+  tools: [],
+};
 
 const clipClient = () => api().service(live.ClipService);
 
@@ -74,7 +85,15 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const me = useMe();
   const { query: channelsQuery, channels, channel } = useStudioChannel();
 
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: SHORT,
+
+    onAdd: ([file]) => void chooseFile(file),
+
+    testId: "short-file",
+
+    label: t("create.choose"),
+  });
   const abort = useRef<AbortController | null>(null);
   const uploadedVideo = useRef<Uploaded | null>(null);
   const uploadedCover = useRef<Uploaded | null>(null);
@@ -88,7 +107,6 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const [phase, setPhase] = useState<Phase>({ step: "idle" });
   const [dragging, setDragging] = useState(false);
   const [clipsOpen, setClipsOpen] = useState(false);
-  const trimmable = canTrim();
 
   // "Use this sound", "remix this short", "make a short of this clip": what the link asked for.
   const linkedSound = useSound(search.sound);
@@ -138,11 +156,6 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
       if (facts.width > 0 && facts.width / facts.height > MAX_ASPECT + 0.01) {
         URL.revokeObjectURL(url);
         toast.error(t("errors:SHORT_NOT_VERTICAL"));
-        return;
-      }
-      if (facts.durationSeconds > MAX_SECONDS + 0.5 && !trimmable) {
-        URL.revokeObjectURL(url);
-        toast.error(t("errors:SHORT_TOO_LONG"));
         return;
       }
       take({ kind: "file", file, url, duration: facts.durationSeconds });
@@ -200,7 +213,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
         let file: File = source.file;
         if (trimmed) {
           setPhase({ step: "trimming", progress: 0 });
-          file = await trimVideo(source.url, from, to, {
+          file = await trimVideo(source.file, from, to, {
             signal: controller.signal,
             onProgress: (progress) => setPhase({ step: "trimming", progress }),
           });
@@ -320,19 +333,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
 
   return (
     <Page title={t("create.title")} back="/shorts" wide>
-      <input
-        ref={input}
-        type="file"
-        accept="video/*,.mkv"
-        className="hidden"
-        data-testid="short-file"
-        aria-label={t("create.choose")}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) void chooseFile(file);
-        }}
-      />
+      {input.node}
       {search.remix && remixOf.data && (
         <p
           className="mb-4 flex items-center gap-2 rounded-2xl border-2 border-ink bg-brand-soft px-4 py-3 text-sm font-bold"
@@ -357,7 +358,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                 ? "border-brand bg-brand-soft"
                 : "border-line bg-surface hover:border-ink-faint",
             )}
-            onClick={() => input.current?.click()}
+            onClick={input.open}
             onDragOver={(event) => {
               event.preventDefault();
               setDragging(true);
@@ -366,8 +367,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
             onDrop={(event: DragEvent) => {
               event.preventDefault();
               setDragging(false);
-              const file = event.dataTransfer.files[0];
-              if (file) void chooseFile(file);
+              input.add(event.dataTransfer.files);
             }}
           >
             <span className="sticker grid size-16 place-items-center rounded-3xl bg-pink text-white">
@@ -422,7 +422,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
           </div>
 
           <div className="flex min-w-0 flex-col gap-4">
-            {source.kind === "file" && source.duration > 0 && trimmable && (
+            {source.kind === "file" && source.duration > 0 && (
               <FormSection title={t("create.trim.title")} lead={t("create.trim.lead")}>
                 <Slider
                   label={t("create.trim.start")}

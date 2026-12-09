@@ -1,11 +1,12 @@
 import type { ThemeColors } from "@tokuly/core/theme";
 import { parseThemeFile } from "@tokuly/core/theme/file";
 import { FileUp } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea } from "#/components/ui/field";
+import { useFilePicker } from "#/features/media";
 import { useTranslation } from "#/lib/use-translation";
 
 /** Takes a theme file in, pasted or chosen; its colours replace the editor's. */
@@ -21,7 +22,12 @@ export function ImportThemeDialog({
   const { t } = useTranslation("themeEditor");
   const [text, setText] = useState("");
   const [error, setError] = useState<string>();
-  const fileInput = useRef<HTMLInputElement>(null);
+  const fileInput = useFilePicker({
+    accept: "application/json,.json",
+    onPick: async ([file]) => {
+      if (file) submit(await file.text());
+    },
+  });
 
   const close = (next: boolean) => {
     onOpenChange(next);
@@ -52,11 +58,7 @@ export function ImportThemeDialog({
       description={t("import.description")}
       footer={
         <>
-          <Button
-            variant="secondary"
-            icon={<FileUp className="size-4" />}
-            onClick={() => fileInput.current?.click()}
-          >
+          <Button variant="secondary" icon={<FileUp className="size-4" />} onClick={fileInput.open}>
             {t("import.file")}
           </Button>
           <Button disabled={!text.trim()} onClick={() => submit(text)}>
@@ -77,17 +79,7 @@ export function ImportThemeDialog({
           setError(undefined);
         }}
       />
-      <input
-        ref={fileInput}
-        type="file"
-        accept="application/json,.json"
-        hidden
-        onChange={async (event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) submit(await file.text());
-        }}
-      />
+      {fileInput.node}
     </Dialog>
   );
 }

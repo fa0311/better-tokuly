@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
+import { cropToFrame, keepAsIs } from "./media";
 import { holdAnswers, pushes } from "./races";
 import {
   type Account,
@@ -339,6 +340,7 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   // Upload: the file goes up while the title is typed.
   await page.getByRole("link", { name: "動画をアップロード" }).first().click();
   await page.getByTestId("video-file").setInputFiles(videoFile);
+  await keepAsIs(page);
   await expect(page.getByTestId("upload-status")).toContainText("アップロード完了", {
     timeout: 60_000,
   });
@@ -437,6 +439,7 @@ test("a channel is edited — name, art, links — and deleted after typing its 
 
   await page.getByLabel("チャンネル名").fill("編集したなまえ");
   await page.getByLabel("アイコン", { exact: true }).setInputFiles(picture("icon.png"));
+  await cropToFrame(page);
   await page.getByRole("button", { name: "リンクを追加" }).click();
   await page.getByLabel("なまえ", { exact: true }).fill("ブログ");
   await page.getByLabel("URL", { exact: true }).fill("https://example.com/blog");
@@ -605,6 +608,7 @@ test("chapters, a thumbnail and subtitles set in the studio show up for viewers"
   await expect(page.getByText("サムネイルを変更しました！")).toBeVisible({ timeout: 30_000 });
   await expect(picker).toHaveCount(0);
   await page.getByLabel("画像をアップロード").setInputFiles(picture("thumbnail.png"));
+  await cropToFrame(page);
   await expect(page.getByText("サムネイルを変更しました！").last()).toBeVisible({
     timeout: 30_000,
   });

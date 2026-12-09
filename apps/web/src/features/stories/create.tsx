@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { maxItems, media, notes, social } from "@tokuly/api";
 import { friendQueries } from "@tokuly/core/friends";
 import { Check, GripVertical, ImagePlus, Search } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -11,6 +11,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { Tabs } from "#/components/ui/tabs";
+import { useAddMedia, videoLimitOf } from "#/features/media";
 import { charCount, type Upload, UploadTile, useUploads } from "#/features/notes";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -38,8 +39,16 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
   const { t } = useTranslation("stories");
   const me = useMe();
   const queryClient = useQueryClient();
-  const picker = useRef<HTMLInputElement>(null);
   const uploads = useUploads({ purpose: () => media.AssetPurpose.STORY, maxItems: MAX_ITEMS });
+  const picker = useAddMedia({
+    rules: {
+      kinds: ["image", "video"],
+      max: MAX_ITEMS - uploads.uploads.length,
+      maxVideoSeconds: videoLimitOf(media.AssetPurpose.STORY),
+    },
+    onAdd: uploads.add,
+    testId: "story-files",
+  });
   const [title, setTitle] = useState("");
   const [captions, setCaptions] = useState<Record<string, string>>({});
   const [audience, setAudience] = useState<Audience>("friends");
@@ -102,26 +111,15 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
-          uploads.add(event.dataTransfer.files);
+          picker.add(event.dataTransfer.files);
         }}
       >
-        <input
-          ref={picker}
-          type="file"
-          accept="image/*,video/*"
-          multiple
-          hidden
-          data-testid="story-files"
-          onChange={(event) => {
-            uploads.add(event.target.files ?? []);
-            event.target.value = "";
-          }}
-        />
+        {picker.node}
 
         {uploads.uploads.length === 0 ? (
           <button
             type="button"
-            onClick={() => picker.current?.click()}
+            onClick={picker.open}
             className="flex w-full flex-col items-center gap-2 rounded-card border-2 border-dashed border-line bg-surface-2 px-4 py-10 text-center hover:border-ink-faint"
           >
             <span className="grid size-14 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
@@ -171,7 +169,7 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
             {uploads.canAdd && (
               <button
                 type="button"
-                onClick={() => picker.current?.click()}
+                onClick={picker.open}
                 className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line text-sm font-black text-ink-soft hover:border-ink-faint hover:text-ink"
               >
                 <ImagePlus className="size-4" />

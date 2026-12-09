@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { admin, type common, fromDate, isNotFound, media } from "@tokuly/api";
 import { CalendarClock, ExternalLink, ImagePlus, Save, Send, Trash2, Undo2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -18,6 +18,7 @@ import {
   announcementCategoryKey,
   markdownExcerpt,
 } from "#/features/announcements";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
@@ -28,6 +29,13 @@ import { FilterInput, FilterSelect } from "../ui/filters";
 import { ErrorState } from "../ui/states";
 import { UserCell } from "../ui/user";
 import { AnnouncementStatusChip } from "./list-screen";
+
+/** The header image: one picture in a format every reader's device shows. */
+const HEADER_IMAGE: MediaRules = {
+  kinds: ["image"],
+  types: ["image/jpeg", "image/png", "image/webp", "image/gif"],
+  max: 1,
+};
 
 // Limits of the API, per language.
 const TITLE_MAX = 120;
@@ -362,7 +370,11 @@ function HeaderImage({
   onChange(image: common.Image | undefined): void;
 }) {
   const { t } = useTranslation("admin");
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: HEADER_IMAGE,
+    onAdd: ([file]) => void upload(file),
+    label: t("announcements.image.choose"),
+  });
   const [progress, setProgress] = useState<number | null>(null);
 
   const upload = async (file: File) => {
@@ -396,24 +408,13 @@ function HeaderImage({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <input
-          ref={input}
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
-          className="hidden"
-          aria-label={t("announcements.image.choose")}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void upload(file);
-          }}
-        />
+        {input.node}
         <Button
           size="sm"
           variant="secondary"
           icon={<ImagePlus className="size-4" />}
           loading={progress !== null}
-          onClick={() => input.current?.click()}
+          onClick={input.open}
         >
           {progress !== null
             ? t("announcements.image.uploading", { percent: Math.round(progress * 100) })

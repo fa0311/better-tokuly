@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Spinner } from "#/components/ui/spinner";
+import { useAddMedia } from "#/features/media";
 import { ImageViewer, imageUrl } from "#/features/notes";
 import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -262,21 +263,14 @@ export function ImageAttachmentField({
   addLabel: string;
   removeLabel: string;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: { kinds: ["image"], max: 1 },
+    onAdd: ([file]) => attachment.pick(file),
+    testId: "image-input",
+  });
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        hidden
-        data-testid="image-input"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) attachment.pick(file);
-          event.target.value = "";
-        }}
-      />
+      {input.node}
       {attachment.previewUrl ? (
         <span className="relative inline-block">
           <img
@@ -306,7 +300,7 @@ export function ImageAttachmentField({
           type="button"
           aria-label={addLabel}
           title={addLabel}
-          onClick={() => input.current?.click()}
+          onClick={input.open}
           className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
         >
           <ImagePlus className="size-5" />

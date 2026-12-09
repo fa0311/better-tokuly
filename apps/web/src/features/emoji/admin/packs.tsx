@@ -4,7 +4,7 @@ import { emojiKeys } from "@tokuly/core/emoji";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Download, FileArchive, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -12,6 +12,7 @@ import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
+import { useFilePicker } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
@@ -56,7 +57,12 @@ export function Packs() {
 function ImportForm({ onStarted }: { onStarted(importId: string): void }) {
   const { t } = useTranslation("emoji");
   const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useFilePicker({
+    accept: ".zip,application/zip,application/x-zip-compressed",
+    onPick: ([file]) => setFile(file),
+    testId: "import-file",
+    label: t("admin.importChoose"),
+  });
   const [file, setFile] = useState<File>();
   const [policy, setPolicy] = useState<"skip" | "rename">("skip");
   const [category, setCategory] = useState("");
@@ -99,7 +105,7 @@ function ImportForm({ onStarted }: { onStarted(importId: string): void }) {
       <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("admin.importLead")}</p>
       <button
         type="button"
-        onClick={() => input.current?.click()}
+        onClick={input.open}
         disabled={start.isPending}
         className={cn(
           "pressable mt-3 flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-ink-faint bg-surface-2 px-4 py-4 text-left",
@@ -116,19 +122,7 @@ function ImportForm({ onStarted }: { onStarted(importId: string): void }) {
           </span>
         </span>
       </button>
-      <input
-        ref={input}
-        type="file"
-        accept=".zip,application/zip,application/x-zip-compressed"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label={t("admin.importChoose")}
-        data-testid="import-file"
-        onChange={(event) => {
-          setFile(event.target.files?.[0]);
-          event.target.value = "";
-        }}
-      />
+      {input.node}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <SelectField<"skip" | "rename">
           label={t("admin.conflict")}

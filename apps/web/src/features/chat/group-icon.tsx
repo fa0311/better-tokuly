@@ -1,11 +1,20 @@
 import { media } from "@tokuly/api";
 import { Camera, Users } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Spinner } from "#/components/ui/spinner";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { errorMessage } from "./errors";
+
+const ICON: MediaRules = {
+  kinds: ["image"],
+  types: ["image/png", "image/jpeg", "image/webp", "image/gif"],
+  max: 1,
+  aspect: 1,
+  round: true,
+};
 
 /**
  * The round "choose a picture" button for a group's icon. Uploads the chosen
@@ -21,7 +30,11 @@ export function GroupIconPicker({
   disabled?: boolean;
 }) {
   const { t } = useTranslation("chat");
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: ICON,
+    onAdd: ([file]) => void choose(file),
+    testId: "group-icon-input",
+  });
   const [uploading, setUploading] = useState(false);
 
   const choose = async (file: File | undefined) => {
@@ -34,7 +47,6 @@ export function GroupIconPicker({
       toast.error(errorMessage(error));
     } finally {
       setUploading(false);
-      if (input.current) input.current.value = "";
     }
   };
 
@@ -43,7 +55,7 @@ export function GroupIconPicker({
       <button
         type="button"
         disabled={disabled || uploading}
-        onClick={() => input.current?.click()}
+        onClick={input.open}
         aria-label={t("group.chooseIcon")}
         className="pressable sticker relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-[1.4rem] bg-sky text-[#17122b] disabled:opacity-60"
       >
@@ -56,14 +68,7 @@ export function GroupIconPicker({
           {uploading ? <Spinner className="size-4" /> : <Camera className="size-4" />}
         </span>
       </button>
-      <input
-        ref={input}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
-        className="hidden"
-        data-testid="group-icon-input"
-        onChange={(event) => void choose(event.target.files?.[0])}
-      />
+      {input.node}
     </>
   );
 }

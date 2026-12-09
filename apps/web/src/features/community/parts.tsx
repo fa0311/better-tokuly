@@ -17,6 +17,7 @@ import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
+import { useAddMedia } from "#/features/media";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -482,6 +483,7 @@ export function useImageAttachments(max: number) {
     uploading: images.some((image) => !image.assetId),
     assetIds: images.flatMap((image) => (image.assetId ? [image.assetId] : [])),
     full: images.length >= max,
+    room: Math.max(0, max - images.length),
   };
 }
 
@@ -525,35 +527,31 @@ export function ImageAttachmentRow({
   );
 }
 
-/** An icon button that opens the file chooser for pictures. */
+/** An icon button that opens the add-media sheet for pictures. */
 export function ImagePickButton({
   onPick,
+  room,
   disabled,
   label,
 }: {
-  onPick(files: FileList): void;
+  onPick(files: File[]): void;
+  /** How many more pictures the post takes. */
+  room: number;
   disabled?: boolean;
   label: string;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: { kinds: ["image"], max: room },
+    onAdd: onPick,
+  });
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={(event) => {
-          if (event.target.files?.length) onPick(event.target.files);
-          event.target.value = "";
-        }}
-      />
+      {input.node}
       <button
         type="button"
         disabled={disabled}
         aria-label={label}
-        onClick={() => input.current?.click()}
+        onClick={input.open}
         className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 disabled:opacity-40"
       >
         <ImagePlus className="size-5" />

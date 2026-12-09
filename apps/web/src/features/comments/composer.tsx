@@ -15,6 +15,7 @@ import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiSuggestBar } from "#/features/emoji";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -36,6 +37,12 @@ import { withComment, withReply, withReplyCountMoved } from "./cache";
 import { formatClock } from "./clock";
 import { completeMention, mentionAtCaret } from "./text";
 import { useThread } from "./thread-context";
+
+const IMAGE: MediaRules = {
+  kinds: ["image"],
+  types: ["image/png", "image/jpeg", "image/webp", "image/gif"],
+  max: 1,
+};
 
 const IDENTITY_KEY = "tokuly.comments.identity";
 
@@ -76,7 +83,11 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   const queryClient = useQueryClient();
   const me = useMe();
   const field = useRef<HTMLTextAreaElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const fileInput = useAddMedia({
+    rules: IMAGE,
+    onAdd: ([file]) => void attachImage(file),
+    testId: "comment-image",
+  });
 
   // Answering a reply starts with its author's handle, the way people expect a thread to read.
   const [text, setText] = useState(() =>
@@ -329,21 +340,11 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                 size="icon-sm"
                 aria-label={t("composer.image")}
                 disabled={Boolean(stamp)}
-                onClick={() => fileInput.current?.click()}
+                onClick={fileInput.open}
               >
                 <ImagePlus className="size-5" />
               </Button>
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (file) void attachImage(file);
-                }}
-              />
+              {fileInput.node}
               {thread.video && moment === null && (
                 <Button
                   variant="ghost"

@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { geo, maxItems, media } from "@tokuly/api";
 import { ImagePlus, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextArea } from "#/components/ui/field";
+import { useAddMedia } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
@@ -30,7 +31,11 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
   const [text, setText] = useState(savedText);
   const [photos, setPhotos] = useState(savedPhotos);
   const [uploading, setUploading] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const fileInput = useAddMedia({
+    rules: { kinds: ["image"], max: MAX_PHOTOS - photos.length },
+    onAdd: (files) => void addPhotos(files),
+    label: t("memo.addPhoto"),
+  });
   const dirty =
     text !== savedText ||
     photos.map((photo) => photo.assetId).join() !==
@@ -53,8 +58,8 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
     onError: (error) => toast.error(errorMessage(error, { namespace: "history" })),
   });
 
-  const addPhotos = async (files: FileList | null) => {
-    const picked = [...(files ?? [])].slice(0, MAX_PHOTOS - photos.length);
+  const addPhotos = async (files: File[]) => {
+    const picked = files.slice(0, MAX_PHOTOS - photos.length);
     if (picked.length === 0) return;
     setUploading(true);
     try {
@@ -66,7 +71,6 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
       toast.error(errorMessage(error, { namespace: "history" }));
     } finally {
       setUploading(false);
-      if (fileInput.current) fileInput.current.value = "";
     }
   };
 
@@ -104,22 +108,14 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
         </ul>
       )}
       <div className="mt-3 flex items-center justify-between gap-2">
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*"
-          multiple
-          className="sr-only"
-          aria-label={t("memo.addPhoto")}
-          onChange={(event) => void addPhotos(event.target.files)}
-        />
+        {fileInput.node}
         <Button
           variant="ghost"
           size="sm"
           icon={<ImagePlus className="size-4" />}
           loading={uploading}
           disabled={photos.length >= MAX_PHOTOS}
-          onClick={() => fileInput.current?.click()}
+          onClick={fileInput.open}
         >
           {t("memo.addPhoto")}
         </Button>

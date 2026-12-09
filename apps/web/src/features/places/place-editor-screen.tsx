@@ -22,7 +22,7 @@ import {
   withLabel,
 } from "@tokuly/core/places";
 import { Crosshair, ImagePlus, LocateFixed, SmilePlus, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
@@ -41,6 +41,7 @@ import {
   useMap,
   zoomForRadius,
 } from "#/features/map";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
@@ -101,6 +102,9 @@ function EditorSkeleton({ title }: { title: string }) {
   );
 }
 
+/** A place's photo: one picture, cut and cleaned up as people like. */
+const PHOTO: MediaRules = { kinds: ["image"], max: 1 };
+
 function PlaceEditor({
   title,
   placeId,
@@ -115,7 +119,11 @@ function PlaceEditor({
   const navigate = useNavigate();
   const [form, setForm] = useState(initial);
   const [uploading, setUploading] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const photo = useAddMedia({
+    rules: PHOTO,
+    onAdd: ([file]) => void pickPhoto(file),
+    label: t("editor.photo"),
+  });
   const set = (change: Partial<Form>) => setForm((current) => ({ ...current, ...change }));
   const isFixedPrivate = fixedPrivate(form);
 
@@ -343,20 +351,8 @@ function PlaceEditor({
                 </span>
               )}
               <div className="flex flex-col items-start gap-1">
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  aria-label={t("editor.photo")}
-                  onChange={(event) => void pickPhoto(event.target.files?.[0])}
-                />
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={uploading}
-                  onClick={() => fileInput.current?.click()}
-                >
+                {photo.node}
+                <Button variant="secondary" size="sm" loading={uploading} onClick={photo.open}>
                   {form.photoUrl ? t("editor.photoChange") : t("editor.photoAdd")}
                 </Button>
                 {form.photoUrl && (

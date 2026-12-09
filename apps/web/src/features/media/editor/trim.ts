@@ -28,11 +28,11 @@ export async function trimVideo(
   file: File,
   start: number,
   end: number,
-  onProgress?: (fraction: number) => void,
+  options: { onProgress?(fraction: number): void; signal?: AbortSignal } = {},
 ): Promise<File> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   try {
-    return await trimInput(input, file, start, end, onProgress);
+    return await trimInput(input, file, start, end, options);
   } finally {
     input.dispose();
   }
@@ -43,7 +43,7 @@ async function trimInput(
   file: File,
   start: number,
   end: number,
-  onProgress?: (fraction: number) => void,
+  { onProgress, signal }: { onProgress?(fraction: number): void; signal?: AbortSignal },
 ): Promise<File> {
   const webm = file.type.includes("webm");
   const output = new Output({
@@ -59,7 +59,15 @@ async function trimInput(
   });
   if (!conversion.isValid) throw new Error("this video cannot be trimmed here");
   if (onProgress) conversion.onProgress = (fraction) => onProgress(fraction);
-  await conversion.execute();
+  signal?.throwIfAborted();
+  const cancel = () => void conversion.cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    await conversion.execute();
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
+  signal?.throwIfAborted();
   const buffer = output.target.buffer;
   if (!buffer) throw new Error("the trimmed video is empty");
   const type = webm ? "video/webm" : "video/mp4";

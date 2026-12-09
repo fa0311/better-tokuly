@@ -20,6 +20,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { useFilePicker } from "#/features/media";
 import { accountTimeZone } from "#/lib/account-time";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { uploadFile, waitForAsset } from "#/lib/upload";
@@ -106,7 +107,13 @@ function Privacy() {
 function NewImport({ running }: { running: boolean }) {
   const { t } = useTranslation("footprints");
   const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useFilePicker({
+    accept: IMPORT_FILE_TYPES,
+    onPick: ([file]) => {
+      if (file) start.mutate(file);
+    },
+    testId: "import-file",
+  });
   const [shared, setShared] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -149,25 +156,10 @@ function NewImport({ running }: { running: boolean }) {
         onChange={setShared}
       />
       <div className="p-2.5">
-        <input
-          ref={input}
-          type="file"
-          accept={IMPORT_FILE_TYPES}
-          className="hidden"
-          data-testid="import-file"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) start.mutate(file);
-          }}
-        />
+        {input.node}
         {progress === null ? (
           <>
-            <Button
-              icon={<FileUp className="size-5" />}
-              disabled={running}
-              onClick={() => input.current?.click()}
-            >
+            <Button icon={<FileUp className="size-5" />} disabled={running} onClick={input.open}>
               {t("import.choose")}
             </Button>
             <p className="mt-2 px-1 text-xs text-ink-faint">

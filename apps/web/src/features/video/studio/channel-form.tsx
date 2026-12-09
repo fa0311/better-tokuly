@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, media, video } from "@tokuly/api";
 import { ImagePlus, Plus, Star, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type * as v from "valibot";
 import { type HandleCheck, HandleField, useHandleValidators } from "#/components/handle-field";
@@ -15,6 +15,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Spinner } from "#/components/ui/spinner";
 import { selectStudioChannel } from "#/features/creator-studio/channel-selection";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
@@ -32,6 +33,10 @@ import {
 } from "./rules";
 import { FormSection } from "./shared";
 import { useSetDefaultChannel } from "./studio-home";
+
+const ART_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const ICON: MediaRules = { kinds: ["image"], types: ART_TYPES, max: 1, aspect: 1, round: true };
+const BANNER: MediaRules = { kinds: ["image"], types: ART_TYPES, max: 1 };
 
 const NO_TRAILER = "none";
 
@@ -442,7 +447,11 @@ function ArtField({
   onChange(draft: ArtDraft): void;
 }) {
   const { t } = useTranslation("video");
-  const input = useRef<HTMLInputElement>(null);
+  const input = useAddMedia({
+    rules: shape === "icon" ? ICON : BANNER,
+    onAdd: ([file]) => void choose(file),
+    label,
+  });
   // The preview is a blob URL of this page: release it when it is replaced or the form goes away.
   const preview = draft.url.startsWith("blob:") ? draft.url : undefined;
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
@@ -488,7 +497,7 @@ function ArtField({
           size="sm"
           icon={<ImagePlus className="size-4" />}
           disabled={draft.uploading}
-          onClick={() => input.current?.click()}
+          onClick={input.open}
         >
           {draft.url ? t("studio.channel.changeImage") : t("studio.channel.chooseImage")}
         </Button>
@@ -502,18 +511,7 @@ function ArtField({
           </Button>
         )}
       </div>
-      <input
-        ref={input}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        className="hidden"
-        aria-label={label}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) void choose(file);
-        }}
-      />
+      {input.node}
     </div>
   );
 }

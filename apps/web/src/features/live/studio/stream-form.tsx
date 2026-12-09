@@ -6,7 +6,7 @@ import { common, live, media, toMillis, video } from "@tokuly/api";
 import { minuteClock } from "@tokuly/core/format";
 import { parseStreamTags } from "@tokuly/core/live";
 import { ImagePlus, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -16,6 +16,7 @@ import { PaneSpinner, Spinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
+import { type MediaRules, useAddMedia } from "#/features/media";
 import { CircleField, LockedNote } from "#/features/video/audience";
 import { useAccountTimeZone, zonedMoment, zonedTime } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
@@ -27,6 +28,9 @@ import { ChatSettingsFields, defaultChatSettings } from "../chat/chat-settings";
 import { CATEGORIES, VISIBILITIES } from "../labels";
 import { imageUrl } from "../parts";
 import { NoChannel, Section } from "./shared";
+
+/** A stream's thumbnail, shown 16:9. */
+const THUMBNAIL: MediaRules = { kinds: ["image"], max: 1, aspect: 16 / 9 };
 
 const { StreamStatus } = live;
 
@@ -118,7 +122,11 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(() => draftOf(stream, zone));
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
-  const file = useRef<HTMLInputElement>(null);
+  const file = useAddMedia({
+    rules: THUMBNAIL,
+    onAdd: ([image]) => upload.mutate(image),
+    label: t("form.thumbnailChoose"),
+  });
   const editing = stream !== undefined;
   const started = editing && stream.summary?.status !== StreamStatus.UPCOMING;
   const ended = stream?.summary?.status === StreamStatus.ENDED;
@@ -279,23 +287,12 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
                     </span>
                   )}
                 </span>
-                <input
-                  ref={file}
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  aria-label={t("form.thumbnailChoose")}
-                  onChange={(event) => {
-                    const image = event.target.files?.[0];
-                    if (image) upload.mutate(image);
-                    event.target.value = "";
-                  }}
-                />
+                {file.node}
                 <Button
                   variant="secondary"
                   size="sm"
                   loading={upload.isPending}
-                  onClick={() => file.current?.click()}
+                  onClick={file.open}
                 >
                   {t("form.thumbnailChoose")}
                 </Button>
