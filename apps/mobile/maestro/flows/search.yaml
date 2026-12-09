@@ -13,13 +13,10 @@ env:
     env:
       ACCOUNT: ${output.me}
 
-# さがす is the search field on top of the hub, under the own profile.
+# さがす is under the own profile.
 - runFlow:
-    file: ../subflows/open-tab.yaml
-    env: { TAB: tab-me }
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: me-search }
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: search }
 - extendedWaitUntil:
     visible: { id: "search-screen" }
     timeout: 15000

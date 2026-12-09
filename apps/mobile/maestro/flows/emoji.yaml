@@ -44,8 +44,7 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env:
-      ENTRY: stamps
-- tapOn: { id: "section-emoji" }
+      ENTRY: emoji
 - extendedWaitUntil:
     visible: { id: "emoji-browse" }
     timeout: 15000

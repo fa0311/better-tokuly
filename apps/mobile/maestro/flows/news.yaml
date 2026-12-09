@@ -17,8 +17,8 @@ env:
       ACCOUNT: ${output.me}
 
 - runFlow:
-    file: ../subflows/open-section.yaml
-    env: { TAB: tab-shorts, SECTION: news }
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: news }
 - extendedWaitUntil:
     visible: { id: "news" }
     timeout: 15000

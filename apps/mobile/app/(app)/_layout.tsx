@@ -3,7 +3,6 @@ import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmHost } from "#/components/confirm";
 import { ModalSheetHost } from "#/components/sheet";
-import { SectionFrame } from "#/features/navigation/section-switcher";
 import { routeFor, usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
 import { AccountTheme } from "#/features/settings/account-theme";
@@ -60,11 +59,11 @@ function SignedIn() {
             headerTitleStyle: { fontWeight: "900" },
             contentStyle: { backgroundColor: colors.bg },
           }}
-          screenLayout={({ route, options, children }) =>
+          screenLayout={({ options, children }) =>
             options.presentation && options.presentation !== "card" ? (
               <ModalScreen>{children}</ModalScreen>
             ) : (
-              <SectionFrame route={route.name}>{children}</SectionFrame>
+              children
             )
           }
         >

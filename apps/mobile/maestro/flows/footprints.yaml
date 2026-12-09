@@ -14,8 +14,8 @@ env:
 
 # Footprints are under the own profile.
 - runFlow:
-    file: ../subflows/open-section.yaml
-    env: { TAB: tab-map, SECTION: footprints }
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: footprints }
 - extendedWaitUntil:
     visible: { id: "footprints-hero" }
     timeout: 15000

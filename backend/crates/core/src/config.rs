@@ -178,6 +178,18 @@ pub struct Config {
     #[arg(long, env = "TOKULY_LIVEKIT_API_SECRET", default_value = "", hide_env_values = true)]
     pub livekit_api_secret: String,
 
+    // ── Models (ML inference) ──
+    /// Seconds a model (the cut-out, the news ranker) stays loaded after its
+    /// last use; then its memory, on the GPU above all, goes back to video
+    /// encoding and everything else. The next use loads it again, which
+    /// takes a few seconds.
+    #[arg(long, env = "TOKULY_MODEL_IDLE_SECONDS", default_value_t = 300)]
+    pub model_idle_seconds: u64,
+    /// Keep every model loaded from its first use on, never releasing it:
+    /// for a server whose GPU does nothing else.
+    #[arg(long, env = "TOKULY_MODEL_KEEP_LOADED", default_value_t = false, action = clap::ArgAction::Set)]
+    pub model_keep_loaded: bool,
+
     // ── Telemetry ──
     /// OTLP gRPC endpoint (e.g. `http://otel:4317`). Empty disables export.
     #[arg(long, env = "TOKULY_OTLP_ENDPOINT", default_value = "")]
@@ -195,6 +207,14 @@ pub struct Config {
 impl Config {
     pub fn is_production(&self) -> bool {
         self.env == "production"
+    }
+
+    /// When the models are released (`TOKULY_MODEL_*`).
+    pub fn model_policy(&self) -> crate::models::ModelPolicy {
+        crate::models::ModelPolicy {
+            idle: std::time::Duration::from_secs(self.model_idle_seconds),
+            keep_loaded: self.model_keep_loaded,
+        }
     }
 
     /// The API path prefix without a trailing slash (`""` or e.g. `"/api"`).
@@ -274,6 +294,7 @@ impl Config {
         // saved, and a value the server cannot start with must be refused.
         crate::mail::Mailer::new(&self.smtp_url, &self.mail_from)?;
         crate::livekit::LiveKit::from_config(self)?;
+        anyhow::ensure!(self.model_idle_seconds >= 10, "TOKULY_MODEL_IDLE_SECONDS must be at least 10");
         Ok(())
     }
 }
@@ -289,5 +310,5 @@ impl Config {
     /// environment only: addresses, credentials, egress guards, paths,
     /// money and privacy floors never belong here (backend/README.md,
     /// "Declaring a setting").
-    pub const CONSOLE_EDITABLE: &'static [&'static str] = &["mail_from"];
+    pub const CONSOLE_EDITABLE: &'static [&'static str] = &["mail_from", "model_idle_seconds", "model_keep_loaded"];
 }

@@ -98,7 +98,7 @@ impl Feed {
         let news_policy = Policy { allow_loopback: cfg.news_allow_loopback };
         let news_http = news::fetch::guarded_client(news_policy, Duration::from_secs(cfg.news_fetch_timeout_seconds))?;
         let dictionary = TagDictionary::from_config(&cfg.news_tag_keywords)?;
-        let news_ranker = news::model::load_configured(&cfg).map(Arc::new);
+        let news_ranker = news::model::load_configured(&cfg, core.cfg.model_policy()).map(Arc::new);
 
         core.exporters.register(Arc::new(maintenance::FeedExporter { core: core.clone() }));
         core.subjects.register(

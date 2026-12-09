@@ -12,14 +12,15 @@ env:
       ACCOUNT: ${output.handle}
       PASSWORD: ${PASSWORD}
 
-# The settings open what the app does not have yet on the web, signed in (the hand-off),
-# without asking for the password again.
+# 「もっと見る」 lists what the app does not have yet; the web settings open signed in
+# (the hand-off), without asking for the password again.
 - runFlow:
     file: ../subflows/open-hub.yaml
-    env: { ENTRY: settings }
-- runFlow:
-    file: ../subflows/tap-in-view.yaml
-    env: { ID: settings-web }
+    env: { ENTRY: more }
+- extendedWaitUntil:
+    visible: { id: "more-screen" }
+    timeout: 15000
+- tapOn: { id: "more-settings" }
 # The web's settings show the account's name only to that account, signed in.
 - extendedWaitUntil:
     visible: ${output.displayName}

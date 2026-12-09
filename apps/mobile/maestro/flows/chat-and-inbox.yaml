@@ -137,11 +137,8 @@ env:
     timeout: 15000
 - runFlow: ../subflows/back.yaml
 
-# The inbox, behind the bell on じぶん: the friend request is in it.
-- runFlow:
-    file: ../subflows/open-tab.yaml
-    env: { TAB: tab-me }
-- tapOn: { id: "notifications-bell" }
+# The inbox: the friend request is in it.
+- tapOn: { id: "tab-inbox" }
 - extendedWaitUntil:
     visible: { id: "inbox-screen" }
     timeout: 15000

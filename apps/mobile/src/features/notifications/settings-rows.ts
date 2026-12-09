@@ -6,7 +6,6 @@ import type { SettingsRow } from "#/seams/settings";
 export default [
   {
     id: "notifications",
-    group: "notifications",
     order: 5,
     icon: Bell,
     label: () => i18n.t("notifications:settings.title"),

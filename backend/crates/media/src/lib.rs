@@ -75,7 +75,7 @@ pub struct MediaInner {
     /// Animations are decoded into memory frame by frame; processing one at
     /// a time keeps a burst of large GIFs from exhausting the worker.
     pub(crate) animation_slot: tokio::sync::Semaphore,
-    /// "背景を消す": the segmentation model, loaded when the server starts.
+    /// "背景を消す": the segmentation model, loaded on use and released when idle.
     pub cutout: cutout::Cutout,
 }
 
@@ -100,7 +100,7 @@ impl Media {
         let ffmpeg = Ffmpeg::new(cfg.ffmpeg_path.clone(), cfg.ffprobe_path.clone(), cfg.ffmpeg_threads);
         core.exporters.register(Arc::new(MediaExport { core: core.clone() }));
         let originals = store::OriginalStore::new(&core.cfg);
-        let cutout = cutout::Cutout::new(&cfg);
+        let cutout = cutout::Cutout::new(&cfg, core.cfg.model_policy());
         Ok(Self(Arc::new(MediaInner {
             core,
             cfg,
@@ -132,7 +132,7 @@ impl Media {
     /// Registers this domain's RPC service on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::media::MediaServiceExt;
-        // The cut-out's model is large: fetched and loaded while the server starts, not on the first request.
+        // The cut-out's weights are large: fetched while the server starts, not on the first request.
         let cutout = self.cutout.clone();
         tokio::spawn(async move { cutout.warm_up().await });
         MediaServiceExt::register(Arc::new(self.clone()), router)

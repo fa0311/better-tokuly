@@ -12,10 +12,10 @@ env:
       ACCOUNT: ${output.me}
       PASSWORD: ${PASSWORD}
 
-# 配信する, on the live list of みる.
+# 配信する, on the live list under the hub.
 - runFlow:
-    file: ../subflows/open-section.yaml
-    env: { TAB: tab-shorts, SECTION: live }
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: live }
 - extendedWaitUntil:
     visible: { id: "live-browse" }
     timeout: 15000
