@@ -10,7 +10,7 @@ import { Share, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, ProfileSkeleton } from "#/components/page";
 import {
   ProfileBio,
   ProfileCount,
@@ -54,7 +54,7 @@ export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode
     ...profileQuery(profileClient, handle),
     enabled: Boolean(handle),
   });
-  if (isPending) return <Spinner />;
+  if (isPending) return <ProfileSkeleton />;
   const profile = data?.profile;
   if (isError || !profile?.user) return <EmptyState emoji="🫥" title={t("notFound")} />;
   return <PersonProfile profile={profile} user={profile.user} hub={hub} />;

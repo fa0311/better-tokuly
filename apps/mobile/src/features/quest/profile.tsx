@@ -23,23 +23,34 @@ function QuestCard({ profile, isSelf }: ProfileSectionProps) {
   const streak = !isSelf && read.streakDays > 0;
   if (!read.shown && !streak) return null;
   const title = localized(read.title, i18n.language);
+  const showcase = read.shown && (read.showcase.length > 0 || isSelf);
+  const pills = (
+    <View className="flex-row flex-wrap items-center gap-2">
+      {read.level > 0 && <LevelPill level={read.level} />}
+      {title ? <TitlePill title={title} /> : null}
+      {streak && (
+        <View className="rounded-full bg-surface-2 px-2.5 py-0.5">
+          <Text className="text-xs font-black text-ink">
+            {read.streakExpiring ? "⌛ " : "🔥 "}
+            {t(read.streakExpiring ? "profile.streakExpiring" : "profile.streak", {
+              count: read.streakDays,
+            })}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+  // Only the pills (a level, a title, a streak): they sit under the numbers by themselves, not in a card.
+  if (!showcase)
+    return (
+      <View testID="quest-profile" className="px-1">
+        {pills}
+      </View>
+    );
   return (
     <Card testID="quest-profile" className="gap-3 p-4">
-      <View className="flex-row flex-wrap items-center gap-2">
-        {read.level > 0 && <LevelPill level={read.level} />}
-        {title ? <TitlePill title={title} /> : null}
-        {streak && (
-          <View className="rounded-full bg-surface-2 px-2.5 py-0.5">
-            <Text className="text-xs font-black text-ink">
-              {read.streakExpiring ? "⌛ " : "🔥 "}
-              {t(read.streakExpiring ? "profile.streakExpiring" : "profile.streak", {
-                count: read.streakDays,
-              })}
-            </Text>
-          </View>
-        )}
-      </View>
-      {read.shown && (read.showcase.length > 0 || isSelf) && (
+      {pills}
+      {showcase && (
         <>
           <Pressable
             testID="quest-profile-badges"

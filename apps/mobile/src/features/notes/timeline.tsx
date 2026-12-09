@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, ListSkeleton, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -211,7 +211,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
     previousNewestEntry.current = newestEntryKey;
   }, [newestEntryKey, newestEntry?.note.author?.id, myId]);
 
-  if (timeline.isPending) return <Spinner />;
+  if (timeline.isPending) return <ListSkeleton testID="timeline-loading" />;
   if (timeline.isError)
     return (
       <View className="items-center gap-3 py-10">

@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import type { notes } from "@tokuly/api";
 import type { ReactElement } from "react";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, ListSkeleton } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useDeletedNotes } from "./data";
 import { NoteCard } from "./note-card";
@@ -27,7 +27,7 @@ export function NoteList({
 }) {
   const deleted = useDeletedNotes();
   const myId = useMe()?.user?.id ?? "";
-  if (pending) return <Spinner />;
+  if (pending) return <ListSkeleton />;
   return (
     <FlashList
       data={list.filter((note) => !deleted.has(note.id))}
