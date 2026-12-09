@@ -163,9 +163,7 @@ export function ExpenseDialog({
           options={people.map((user) => ({
             value: user.id,
             label:
-              user.id === myId
-                ? t("split.form.me", { name: nameOf({ user }) })
-                : nameOf({ user }),
+              user.id === myId ? t("split.form.me", { name: nameOf({ user }) }) : nameOf({ user }),
           }))}
         />
 
