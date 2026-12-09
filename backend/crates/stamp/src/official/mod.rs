@@ -21,6 +21,7 @@ mod luna_family_pack;
 mod luna_game_pack;
 mod luna_oshikatsu_pack;
 mod luna_school_pack;
+mod luna_summer_night_pack;
 mod luna_travel_pack;
 mod luna_visual_pack;
 mod luna_work_pack;

@@ -657,6 +657,7 @@ pub fn packs() -> Vec<PackDesign> {
     packs.push(super::luna_game_pack::game_pack());
     packs.push(super::luna_oshikatsu_pack::oshikatsu_pack());
     packs.push(super::luna_school_pack::school_life_pack());
+    packs.push(super::luna_summer_night_pack::summer_night_pack());
     packs.push(super::luna_work_pack::workday_messages_pack());
     packs.push(super::luna_travel_pack::travel_days_pack());
     packs.push(super::luna_visual_pack::small_animals_pack());
