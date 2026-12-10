@@ -70,11 +70,14 @@ const OPENED_FROM: Record<string, string> = {
   "/live/gifts": "/studio/live",
   "/moments/calendar": "/moments",
   "/moments/camera": "/moments",
+  "/moments/year": "/moments/calendar",
   "/news/interests": "/news",
   "/news/sources": "/news",
   // Where a notification's push lands before it opens what it is about.
   "/notifications/open": "/notifications",
   "/places/new": "/places",
+  // Where the system's share sheet lands (the manifest's `share_target`).
+  "/share-in": "/pwa",
   "/plans/calendar": "/plans",
   "/plans/free": "/plans",
   "/plans/new": "/plans",

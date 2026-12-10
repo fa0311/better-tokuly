@@ -37,6 +37,7 @@ import { StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 import { realtime } from "#/lib/realtime";
+import { takeShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { AssistButton, SuggestedReplies } from "./assist";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
@@ -245,6 +246,15 @@ export function Composer({
     if (dropped.length > 0) adding.add(dropped);
     // A new drop is the only trigger.
   }, [dropped]);
+  // What another app shared and the person sent on to this chat: its text in the field, its
+  // files through the same rules as dropped ones. Nothing is sent until they send it.
+  useEffect(() => {
+    const shared = takeShared(`chat:${conversation.id}`);
+    if (!shared) return;
+    if (shared.text) setText((current) => (current ? `${current}\n${shared.text}` : shared.text));
+    adding.add(shared.files);
+    // Once, when the composer opens.
+  }, []);
 
   // Files that were never sent are released when the composer goes away.
   const held = useRef(files);

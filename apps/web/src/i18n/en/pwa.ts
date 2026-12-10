@@ -112,6 +112,24 @@ export default {
     },
   },
 
+  // What another app shared with the installed app (the manifest's `share_target`).
+  shareIn: {
+    title: "Share to Tokuly",
+    files: "Photos, videos and files: {{count}}",
+    where: "Where should it go?",
+    chat: "Send to a chat",
+    chatHint: "Pick a friend or a group",
+    note: "Write a note",
+    noteHint: "Post it with a few words!",
+    story: "Make a story",
+    storyHint: "Turn photos and videos into a story!",
+    pickChat: "Pick the chat to send it to!",
+    toChat: "Open in this chat",
+    dismiss: "Never mind",
+    empty: "Nothing to share arrived…",
+    emptyBody: "Try sharing it again!",
+  },
+
   storage: {
     title: "Storage",
     lead: "How much Tokuly keeps on this device.",

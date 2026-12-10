@@ -136,4 +136,22 @@ export default {
   offline: {
     label: "オフラインだよ",
   },
+
+  // What another app shared with the installed app (the manifest's `share_target`).
+  shareIn: {
+    title: "Tokulyに共有",
+    files: "写真・動画・ファイル: {{count}}件",
+    where: "どこに送る？",
+    chat: "トークに送る",
+    chatHint: "ともだちやグループをえらんでね",
+    note: "ノートに書く",
+    noteHint: "ひとことそえて投稿しよう！",
+    story: "ストーリーにする",
+    storyHint: "写真や動画をストーリーにしよう！",
+    pickChat: "送るトークをえらぼう！",
+    toChat: "このトークで開く",
+    dismiss: "やめる",
+    empty: "共有するものが届かなかったみたい…",
+    emptyBody: "もう一度、共有しなおしてみてね！",
+  },
 } as const;

@@ -9,6 +9,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { imageUrl } from "#/features/notes";
 import { cn } from "#/lib/cn";
+import { hasShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { storyCover, useArchivedStories, useStoryCalendar } from "./api";
@@ -26,7 +27,8 @@ export function StoryArchiveScreen() {
   const today = new Date();
   const [month, setMonth] = useState({ year: today.getFullYear(), month: today.getMonth() + 1 });
   const [date, setDate] = useState("");
-  const [creating, setCreating] = useState(false);
+  // Opened from the share page with what another app shared: the new story starts with it.
+  const [creating, setCreating] = useState(() => hasShared("story"));
   const calendar = useStoryCalendar(month.year, month.month);
   const archive = useArchivedStories(date);
   const stories = archive.data?.pages.flatMap((page) => page.stories) ?? [];
