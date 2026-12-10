@@ -1,0 +1,54 @@
+appId: app.tokuly.mobile
+name: A message's sheet (forward, who reacted, report)
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/chat-friends.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- tapOn: { id: "tab-chats" }
+- tapOn: { id: "${'conversation-' + output.friendName}" }
+- extendedWaitUntil:
+    visible: "やっほー！あそぼ"
+    timeout: 15000
+
+# Forwarded to a conversation picked in the sheet (this one): the copy arrives marked as forwarded.
+- longPressOn: "やっほー！あそぼ"
+- tapOn: { id: "sheet-forward" }
+- extendedWaitUntil:
+    visible: { id: "forward-sheet" }
+    timeout: 10000
+- tapOn: { id: "${'forward-to-' + output.conversation}" }
+- waitForAnimationToEnd
+- takeScreenshot: 60-forward-sheet
+- tapOn: { id: "forward-send" }
+- extendedWaitUntil:
+    visible: { id: "message-forwarded" }
+    timeout: 15000
+- takeScreenshot: 61-forwarded
+
+# A reaction, then who reacted, from the message's sheet.
+- longPressOn: "やっほー！あそぼ"
+- tapOn: { id: "react-❤️" }
+- longPressOn: "やっほー！あそぼ"
+- tapOn: { id: "sheet-reactions" }
+- extendedWaitUntil:
+    visible: { id: "${'person-' + output.me}" }
+    timeout: 10000
+- takeScreenshot: 62-who-reacted
+- back
+
+# A friend's message is reported with a category.
+- longPressOn: "やっほー！あそぼ"
+- tapOn: { id: "sheet-report" }
+- tapOn: { id: "sheet-SPAM" }
+- extendedWaitUntil:
+    notVisible: { id: "action-sheet" }
+    timeout: 10000
+# The toast goes by itself; the server has the report.
+- runScript: ../scripts/my-reports.js

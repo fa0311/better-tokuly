@@ -56,4 +56,5 @@ output.me = me.handle;
 output.friend = friend.handle;
 output.friendName = `fr ${friend.handle.slice(-4)}`;
 output.friendToken = friend.token;
+output.meToken = me.token;
 output.conversation = direct.conversation.id;

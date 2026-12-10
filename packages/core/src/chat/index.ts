@@ -60,6 +60,7 @@ export {
   listOf,
   type MessageAbilities,
   manages,
+  matchesQuery,
   mentionsUser,
   missedBy,
   participantState,

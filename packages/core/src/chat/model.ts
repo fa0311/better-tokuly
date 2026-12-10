@@ -16,6 +16,23 @@ export function peerOf(
   return conversation.members.find((member) => member.id !== myId) ?? conversation.members[0];
 }
 
+/** Whether a conversation matches a search typed into a list (its name, its members' names and handles). */
+export function matchesQuery(
+  conversation: chat.Conversation,
+  myId: string,
+  query: string,
+): boolean {
+  const needle = query.trim().toLowerCase().replace(/^@/, "");
+  if (!needle) return true;
+  const haystack = [
+    conversation.name,
+    ...conversation.members
+      .filter((member) => member.id !== myId)
+      .flatMap((member) => [member.displayName, member.handle]),
+  ];
+  return haystack.some((value) => value.toLowerCase().includes(needle));
+}
+
 /** Whether a mute is in force right now (a timed mute ends by itself). */
 export function isMuted(viewer: chat.ViewerState | undefined, nowMs = Date.now()): boolean {
   if (!viewer?.muted) return false;

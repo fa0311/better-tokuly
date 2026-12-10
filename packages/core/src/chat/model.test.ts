@@ -6,6 +6,7 @@ import {
   compareConversations,
   isMuted,
   listOf,
+  matchesQuery,
   mentionsUser,
   missedBy,
   peerOf,
@@ -246,5 +247,29 @@ describe("calls", () => {
     expect(missedBy(call(chat.CallState.ENDED, chat.CallParticipantState.MISSED, "me"), "me")).toBe(
       false,
     );
+  });
+});
+
+describe("matchesQuery", () => {
+  const group = conversation(
+    "g1",
+    {},
+    {
+      kind: chat.ConversationKind.GROUP,
+      name: "放課後メンバー",
+      members: [user("me"), { id: "aoi", handle: "aoi_23", displayName: "あおい" }],
+    },
+  );
+
+  it("finds a conversation by its name, a member's name or handle, with or without the @", () => {
+    expect(matchesQuery(group, "me", "")).toBe(true);
+    expect(matchesQuery(group, "me", "放課後")).toBe(true);
+    expect(matchesQuery(group, "me", "あお")).toBe(true);
+    expect(matchesQuery(group, "me", "@AOI_")).toBe(true);
+    expect(matchesQuery(group, "me", "ren")).toBe(false);
+  });
+
+  it("does not find a conversation by the viewer's own name", () => {
+    expect(matchesQuery(group, "me", "me")).toBe(false);
   });
 });

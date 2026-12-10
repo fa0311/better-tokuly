@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type chat, social } from "@tokuly/api";
 import { isGroup, peerOf } from "@tokuly/core/chat";
+
+export { matchesQuery } from "@tokuly/core/chat";
 import { friendQueries } from "@tokuly/core/friends";
 import { nameOf } from "#/components/identity";
 import { api, profileClient } from "#/lib/api";
@@ -43,21 +45,4 @@ export async function resolveUserId(handleOrUserId: string): Promise<string> {
 export function titleOf(conversation: chat.Conversation, myId: string): string {
   if (isGroup(conversation)) return conversation.name || i18n.t("group.unnamed", { ns: "chat" });
   return nameOf({ user: peerOf(conversation, myId) });
-}
-
-/** Whether a conversation matches a search typed into the list (name, member names, handles). */
-export function matchesQuery(
-  conversation: chat.Conversation,
-  myId: string,
-  query: string,
-): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return true;
-  const haystack = [
-    conversation.name,
-    ...conversation.members
-      .filter((member) => member.id !== myId)
-      .flatMap((member) => [member.displayName, member.handle]),
-  ];
-  return haystack.some((value) => value.toLowerCase().includes(needle.replace(/^@/, "")));
 }
