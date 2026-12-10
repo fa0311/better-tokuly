@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common, engagement } from "@tokuly/api";
+import { common } from "@tokuly/api";
 import {
   admit,
   cardMessage,
@@ -32,9 +32,9 @@ import { IconButton } from "#/components/icon-button";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { titleOf } from "#/features/chat/text";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { webScreenOpened } from "#/features/web/open-screens";
-import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -97,14 +97,6 @@ type Waiting =
   | { id: string; kind: "friends"; max: number }
   /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
   | { id: string; kind: "share"; card: Card; clientId: string };
-
-const REPORT_CATEGORIES = [
-  ["SPAM", engagement.ReportCategory.SPAM],
-  ["IMPERSONATION", engagement.ReportCategory.IMPERSONATION],
-  ["SEXUAL", engagement.ReportCategory.SEXUAL],
-  ["ILLEGAL", engagement.ReportCategory.ILLEGAL],
-  ["OTHER", engagement.ReportCategory.OTHER],
-] as const;
 
 /**
  * `/miniapps/<id>`: an approved mini app in a web view under Tokuly's bar,
@@ -399,20 +391,6 @@ function Host({
     }
   };
 
-  const report = async (category: engagement.ReportCategory) => {
-    const reports = api().service(engagement.ReportService);
-    try {
-      await reports.createReport({
-        subject: { type: common.SubjectType.APP, id: miniApp.appId },
-        category,
-        text: "",
-      });
-      toast.success(t("miniApps.report.sent"));
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
-  };
-
   // Whatever took the page off its origin (a redirect or a form a platform
   // did not ask about, a question Android stopped waiting for after 250 ms,
   // a frame iOS mistook), it is not shown, and no answer goes there. Progress
@@ -558,15 +536,9 @@ function Host({
           },
         ]}
       />
-      <ActionSheet
-        visible={reporting}
-        title={t("miniApps.report.title")}
+      <ReportSheet
+        subject={reporting ? { type: common.SubjectType.APP, id: miniApp.appId } : null}
         onClose={() => setReporting(false)}
-        actions={REPORT_CATEGORIES.map(([key, category]) => ({
-          key: `mini-app-report-${key}`,
-          label: t(`miniApps.report.categories.${key}`),
-          onPress: () => void report(category),
-        }))}
       />
       <ConsentSheet
         visible={waiting?.kind === "consent"}

@@ -456,17 +456,6 @@ export default {
       revoked: "Permissions withdrawn",
       report: "Report",
     },
-    report: {
-      title: "Why are you reporting it?",
-      sent: "Reported. Thanks for telling us!",
-      categories: {
-        SPAM: "Spam or advertising",
-        IMPERSONATION: "Impersonation or a fake sign-in",
-        SEXUAL: "Sexual content",
-        ILLEGAL: "Illegal content",
-        OTHER: "Something else",
-      },
-    },
     consent: {
       title: 'Allow "{{name}}"?',
       lead: "Somebody outside Tokuly made this app. You allow this app only, and only what is listed here.",
