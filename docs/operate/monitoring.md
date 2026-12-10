@@ -16,7 +16,7 @@ monitoring, take the profile and the three addresses out.
 
 | Dashboard | Shows |
 |---|---|
-| Tokuly | the alerts that fire, requests, errors and latency per RPC, realtime connections, event lag and dead letters, jobs, federation delivery |
+| Tokuly | the alerts that fire, requests, errors and latency per RPC, realtime connections, event lag and dead letters, jobs, federation delivery, errors of the web and the apps by release and by route |
 | Infrastructure | the host (CPU, memory, traffic per service), its disks and what the media store holds by kind with its growth per day, the containers (memory against each limit, restarts, kills at the limit), the GPU, and the essentials of PostgreSQL, Valkey, NATS, ClickHouse, storage and LiveKit |
 | Postgres / Valkey / NATS | the exporter projects' own dashboards ([sources and licences](../../infra/grafana/dashboards/Infrastructure/NOTICE.md)) |
 
@@ -33,6 +33,13 @@ monitoring, take the profile and the three addresses out.
   `originals`, `video`, `img`, …). The staff console's dashboard shows the same numbers with each kind's growth per
   day. Live recordings in progress and backups are files on the host: their disks are in the Disks row, the last
   backup's size beside the media kinds.
+- **Web and apps.** An uncaught error or a failed render in the web or the app is reported to this server and to
+  nobody else (`tokuly_client_errors_total` by platform, kind, release and route pattern). The stack is in the
+  server's log, one line `client error` each with a `fingerprint` that is the same for the same failure: with the
+  `observability` profile `{service_name="tokuly"} |= "client error"` in Loki, otherwise
+  `docker compose logs api | grep 'client error'`. The web's stack names the built files (no source maps are
+  published). No account, address or written text is in a report; `[admin] client_error_reports = false` takes none,
+  and each person can turn theirs off under Settings, Privacy.
 - **Exposure.** Grafana and Alertmanager listen on `127.0.0.1` only. Grafana is read-only: dashboards come from the
   files in [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish
   no ports. cAdvisor runs privileged and node-exporter sees the host's filesystem read-only: both need it to measure

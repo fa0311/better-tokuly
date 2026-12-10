@@ -32,6 +32,8 @@ tracing.workspace = true
 anyhow.workspace = true
 askama.workspace = true
 opentelemetry.workspace = true
+sha2.workspace = true
+hex.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

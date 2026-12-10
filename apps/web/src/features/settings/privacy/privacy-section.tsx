@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { common, identity } from "@tokuly/api";
 import { Ban, ChevronRight } from "lucide-react";
+import { useState } from "react";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { AiMessageConsentSwitch } from "#/features/chat";
 import { SharingOffer } from "#/features/map";
+import { clientErrorsEnabled, setClientErrorsEnabled } from "#/lib/client-errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useChangeSettings, useSettings } from "../data";
@@ -56,6 +58,7 @@ export function PrivacySection() {
   const change = useChangeSettings();
   const minor = useMe()?.minor ?? false;
   const privacy = data?.privacy;
+  const [errorReports, setErrorReports] = useState(clientErrorsEnabled);
 
   if (!privacy) {
     return (
@@ -213,6 +216,16 @@ export function PrivacySection() {
             label: t(`privacy.visibility.${name}.label`),
             hint: t(`privacy.visibility.${name}.hint`),
           }))}
+        />
+        {/* This browser's own choice: off, nothing about its errors is sent. */}
+        <SwitchRow
+          label={t("privacy.errorReports.label")}
+          hint={t("privacy.errorReports.hint")}
+          checked={errorReports}
+          onChange={(checked) => {
+            setClientErrorsEnabled(checked);
+            setErrorReports(checked);
+          }}
         />
       </Group>
 

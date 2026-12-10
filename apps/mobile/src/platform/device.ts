@@ -31,6 +31,17 @@ export const apiClientKind = Platform.OS === "ios" ? "ios" : "android";
 
 export const appVersion = Application.nativeApplicationVersion ?? "dev";
 
+/** `ios` or `android`, as an error report names the app. */
+export const osKind: "ios" | "android" = Platform.OS === "ios" ? "ios" : "android";
+
+/** The system and its version (`Android 15`, `iOS 19.1`). */
+export const osName =
+  `${Platform.OS === "ios" ? "iOS" : "Android"} ${Device.osVersion ?? ""}`.trim();
+
+/** The kind of device, as far as a phone and a tablet differ. */
+export const deviceClass: "phone" | "tablet" =
+  Device.deviceType === Device.DeviceType.TABLET ? "tablet" : "phone";
+
 /** The time zone this phone is set to. */
 export function deviceZone(): string {
   return getCalendars()[0]?.timeZone ?? "Asia/Tokyo";

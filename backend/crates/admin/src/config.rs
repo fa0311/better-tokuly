@@ -55,6 +55,13 @@ pub struct AdminConfig {
     /// dashboard then lists the alerts that fire. Empty: it shows none.
     #[arg(long, env = "TOKULY_ADMIN_ALERTMANAGER_URL", default_value = "")]
     pub alertmanager_url: String,
+
+    /// Whether the errors the web and the apps report about themselves are
+    /// kept: counted in the `tokuly.client.errors` metric and written to the
+    /// log, without an account, a text or a position. Off, the reports are
+    /// dropped. A person can also turn the reporting off on their device.
+    #[arg(long, env = "TOKULY_ADMIN_CLIENT_ERROR_REPORTS", action = clap::ArgAction::Set, default_value_t = true)]
+    pub client_error_reports: bool,
 }
 
 impl Default for AdminConfig {
@@ -69,6 +76,7 @@ impl Default for AdminConfig {
             moderation_evidence_days: 90,
             storage_usage_interval_minutes: 60,
             alertmanager_url: String::new(),
+            client_error_reports: true,
         }
     }
 }
@@ -115,6 +123,7 @@ impl AdminConfig {
         "moderator_reveals_per_hour",
         "moderation_evidence_days",
         "storage_usage_interval_minutes",
+        "client_error_reports",
     ];
 }
 

@@ -122,6 +122,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteFlag", Session, SignedIn),
         ("EvaluateFlags", Session, SignedIn),
     ]),
+    ("tokuly.admin.v1.ClientReportService", &[
+        ("ReportClientError", Session, Anyone),
+    ]),
     ("tokuly.admin.v1.AnnouncementService", &[
         ("ListAnnouncements", Session, Anyone),
         ("GetAnnouncement", Session, Anyone),
