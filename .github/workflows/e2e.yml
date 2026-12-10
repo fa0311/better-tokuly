@@ -130,6 +130,24 @@ jobs:
 
       # The backend first and alone (in parallel with the web build a release build ran the
       # runner out of memory; the ci profile needs less, but the order costs nothing).
+      # Only what changes rarely is written to the cache (the stage `api`: third-party crates and
+      # the API crate); the layer of our own crates is new with every commit and never read again.
+      - name: Backend's dependencies and API crate
+        if: contains(steps.plan.outputs.build, 'backend')
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/docker/backend.Dockerfile
+          target: api
+          build-args: |
+            PROFILE=ci
+            CARGO_BUILD_JOBS=4
+          outputs: type=cacheonly
+          cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/ci-cache:backend-${{ env.CACHE }}
+            type=registry,ref=${{ env.REGISTRY }}/ci-cache:backend-main
+          cache-to: ${{ env.PUSH == 'true' && format('type=registry,ref={0}/ci-cache:backend-{1},mode=max', env.REGISTRY, env.CACHE) || '' }}
+      # The same builder still holds what the step above built or read.
       - name: Backend
         if: contains(steps.plan.outputs.build, 'backend')
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -145,7 +163,6 @@ jobs:
           cache-from: |
             type=registry,ref=${{ env.REGISTRY }}/ci-cache:backend-${{ env.CACHE }}
             type=registry,ref=${{ env.REGISTRY }}/ci-cache:backend-main
-          cache-to: ${{ env.PUSH == 'true' && format('type=registry,ref={0}/ci-cache:backend-{1},mode=max', env.REGISTRY, env.CACHE) || '' }}
       - name: Web
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
