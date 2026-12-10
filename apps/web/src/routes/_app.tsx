@@ -5,6 +5,7 @@ import { AppShell } from "#/components/app-shell";
 import { BackgroundFeatures } from "#/components/background-features";
 import { LogoMark } from "#/components/ui/logo";
 import { BirthdateGate, FirstRunGate, TooYoungGate } from "#/features/settings";
+import { wordsOfPath } from "#/lib/i18n";
 import { BadgeSourceRunner } from "#/seams/badges";
 import { useSessionStatus } from "#/stores/session";
 
@@ -13,7 +14,12 @@ import { useSessionStatus } from "#/stores/session";
  * access token, which only exists in the browser, so these routes render on
  * the client.
  */
-export const Route = createFileRoute("/_app")({ ssr: false, component: AppLayout });
+export const Route = createFileRoute("/_app")({
+  ssr: false,
+  // Nothing here hydrates, so nothing else waits for the words of the address opened first.
+  beforeLoad: ({ location }) => wordsOfPath(location.pathname),
+  component: AppLayout,
+});
 
 function AppLayout() {
   const status = useSessionStatus();

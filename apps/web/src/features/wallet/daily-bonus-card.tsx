@@ -60,7 +60,26 @@ export function DailyBonusCard() {
     },
   });
 
-  if (isPending) return <Skeleton className="h-56 rounded-card" />;
+  if (isPending) {
+    // The card with a week's ladder and the claim, so what is under it stays where it is.
+    return (
+      <Card className="p-4" aria-busy>
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-12 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h2 className="font-black">{t("bonus.title")}</h2>
+            <Skeleton className="text-sm leading-snug">{t("bonus.leadClaimable")}</Skeleton>
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-7 gap-1.5">
+          {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+            <Skeleton key={day} className="h-[4.375rem]" />
+          ))}
+        </div>
+        <Skeleton className="mt-4 h-14 rounded-full" />
+      </Card>
+    );
+  }
   if (!bonus || bonus.cycle.length === 0) return null;
 
   const collected = collectedSteps(bonus);

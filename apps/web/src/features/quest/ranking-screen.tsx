@@ -218,7 +218,42 @@ function SeasonCard() {
   const { ms: now } = useAccountNow(60_000);
   const { data: season, isPending } = useQuery(rankingQueries.season(leaderboardClient));
 
-  if (isPending) return <Skeleton className="h-52" />;
+  if (isPending) {
+    // The card of a season nobody contests yet, so the boards under it stay where they are.
+    return (
+      <section
+        aria-label={t("season.title")}
+        aria-busy
+        className="sticker overflow-hidden rounded-card bg-surface"
+      >
+        <div className="flex items-center gap-4 bg-surface-2 p-5">
+          <Skeleton className="size-24 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-black text-ink-soft">{t("season.title")}</p>
+            <Skeleton className="w-2/3 text-xl leading-tight font-black">&nbsp;</Skeleton>
+            <Skeleton className="mt-1 w-1/2 text-sm font-bold">&nbsp;</Skeleton>
+            <p
+              aria-hidden
+              className="mt-1.5 inline-block animate-pulse rounded-full bg-surface-3 px-2.5 py-0.5 text-xs font-black text-transparent select-none"
+            >
+              {t("season.endsIn", { left: "00" })}
+            </p>
+          </div>
+        </div>
+        <dl className="grid grid-cols-3 divide-x-2 divide-line border-t-2 border-ink text-center">
+          {[t("season.xp"), t("season.rank"), t("season.badgeLine")].map((label) => (
+            <div key={label} className="flex flex-col-reverse px-2 py-3">
+              <dt className="text-xs font-bold text-ink-faint">{label}</dt>
+              <dd className="text-lg font-black text-ink-faint">–</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="border-t-2 border-line px-4 py-3 text-sm font-bold">
+          <Skeleton>{t("season.noContest")}</Skeleton>
+        </div>
+      </section>
+    );
+  }
   if (!season) return null;
   const standing = seasonStanding(season);
   const contest = standing !== "noContest";

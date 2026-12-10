@@ -42,7 +42,18 @@ function line(limit: wallet.SpendingLimit, t: TFunction<"wallet">, language: str
  */
 export function SpendingLimitBanner({ className }: { className?: string }) {
   const { t, i18n } = useTranslation("wallet");
-  const { data: limit } = useSpendingLimit();
+  const { data: limit, isPending } = useSpendingLimit();
+  // The banner of someone who set no limit, so the cards under it do not move when it comes.
+  if (isPending) {
+    return (
+      <Skeleton
+        className={cn("rounded-card border-[2.5px] border-transparent p-3 pr-24", className)}
+      >
+        <span className="block min-h-5 text-sm font-black">{t("limit.none")}</span>
+        <span className="block text-xs font-bold">{t("limit.change")}</span>
+      </Skeleton>
+    );
+  }
   if (!limit) return null;
   const reached = limit.remainingYen !== undefined && limit.remainingYen <= 0n;
   return (

@@ -157,7 +157,40 @@ function CreatorCard({
   loading: boolean;
 }) {
   const { t } = useTranslation("stamps");
-  if (loading || !profile) return <Skeleton className="h-40" />;
+  if (loading || !profile) {
+    // The card of someone who has made nothing yet, so what is under it stays where it is.
+    return (
+      <section
+        aria-label={t("studio.profile")}
+        aria-busy
+        className="sticker flex flex-col gap-4 rounded-card bg-surface p-4"
+      >
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-12 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <Skeleton className="w-fit font-black">{t("studio.reviewed")}</Skeleton>
+            <Skeleton className="mt-px text-sm leading-snug">{t("studio.reviewedHint")}</Skeleton>
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {[
+            { label: t("studio.figures.packs"), hint: "\u00a0" },
+            { label: t("stats.installs") },
+            { label: t("stats.sends") },
+            { label: t("stats.sales") },
+            { label: t("stats.earnings"), hint: "\u00a0" },
+          ].map((figure) => (
+            <Figure
+              key={figure.label}
+              label={figure.label}
+              value={<Skeleton className="w-12 rounded-lg">0</Skeleton>}
+              hint={figure.hint}
+            />
+          ))}
+        </dl>
+      </section>
+    );
+  }
   return (
     <section
       aria-label={t("studio.profile")}

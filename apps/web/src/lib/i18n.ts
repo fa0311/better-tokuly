@@ -209,6 +209,7 @@ function namespacesOfPath(path: string): string[] {
 
 /** The words of an area whose address is not the name of its namespace. */
 const AREAS: Record<string, readonly string[]> = {
+  notifications: ["permissions"],
   friends: ["follows", "circles"],
   watch: ["video"],
   studio: ["video"],
@@ -253,6 +254,19 @@ export function wordsFor(path: string): Promise<unknown> | undefined {
   const words = saving ? i18n.loadNamespaces(namespacesOfPath(path)) : loadEveryNamespace();
   return Promise.race([
     words.catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, WORDS_WAIT_MS)),
+  ]);
+}
+
+/**
+ * The words of the address a page drawn only in the browser opens on (the signed-in layout's
+ * `beforeLoad`): nothing hydrates there, so nothing else would wait for them, and a loading
+ * state that takes the room of its words would start without any.
+ */
+export function wordsOfPath(path: string): Promise<unknown> | undefined {
+  if (typeof document === "undefined") return undefined;
+  return Promise.race([
+    i18n.loadNamespaces(namespacesOfPath(path)).catch(() => {}),
     new Promise((resolve) => setTimeout(resolve, WORDS_WAIT_MS)),
   ]);
 }
