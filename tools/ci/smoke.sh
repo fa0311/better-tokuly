@@ -84,8 +84,10 @@ curl -fsS -o "$WORK/processed" "$image_url" || fail "the processed image could n
 
 step "Map tiles, fonts and icons"
 curl -fsS -o "$WORK/tile" "$ORIGIN/tiles/world/0/0/0.mvt" && [ -s "$WORK/tile" ] || fail "the world tile 0/0/0 is missing"
-curl -fsS -o /dev/null "$ORIGIN/map-assets/fonts/Noto%20Sans%20Regular/0-255.pbf" || fail "map fonts are not served"
-curl -fsS -o /dev/null "$ORIGIN/map-assets/sprites/v4/light.json" || fail "map icons are not served"
+# The tiles container fetches the fonts and icons only after it has made the world tiles
+# (infra/tiles/entrypoint.sh), so they may not be there yet: wait for them, up to five minutes.
+curl -fsS -o /dev/null --retry 60 --retry-delay 5 --retry-all-errors "$ORIGIN/map-assets/fonts/Noto%20Sans%20Regular/0-255.pbf" || fail "map fonts are not served"
+curl -fsS -o /dev/null --retry 60 --retry-delay 5 --retry-all-errors "$ORIGIN/map-assets/sprites/v4/light.json" || fail "map icons are not served"
 
 step "Realtime endpoints"
 endpoints="$(rpc tokuly.realtime.v1.RealtimeService/GetEndpoints '{}' "$token")"
