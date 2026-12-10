@@ -38,8 +38,6 @@ runs:
         {
           echo "RUSTC_WRAPPER=$RUNNER_TEMP/sccache/sccache"
           echo "SCCACHE_GHA_ENABLED=true"
-          echo "SCCACHE_LOG=debug"
-          echo "SCCACHE_ERROR_LOG=$RUNNER_TEMP/sccache.log"
           [ "$WRITE" = true ] || echo "SCCACHE_GHA_RW_MODE=READ_ONLY"
         } >> "$GITHUB_ENV"
         "$RUNNER_TEMP/sccache/sccache" --version
