@@ -4,9 +4,8 @@ import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { useProfileEnd } from "#/components/profile";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useShortList } from "./data";
@@ -26,7 +25,7 @@ function ProfileShorts({ user }: ProfileSectionProps) {
   useProfileEnd(() => loadMore(query));
   if (query.isPending) return <Spinner />;
   if (query.isError)
-    return <ErrorNote>{errorMessage(query.error, { namespace: "shorts" })}</ErrorNote>;
+    return <LoadFailed error={query.error} namespace="shorts" retry={() => void query.refetch()} />;
   const list = query.data.pages.flatMap((page) => page.entries.map((entry) => entry.short));
   if (list.length === 0) return <EmptyState emoji="🎬" title={t("profile.empty")} />;
   const handles = new Set(list.map((short) => short.channel?.handle ?? ""));
