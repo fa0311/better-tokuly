@@ -12,7 +12,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, type ScrollViewInstance, View } from "react-native";
+import { ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import PagerView from "react-native-pager-view";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -38,15 +38,16 @@ const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<
   SegmentedControlProps & { testIDS?: string[]; accessibilityHintSeperator?: string }
 >;
 
+/** A segment is never narrower than this, and holds its label with this much around it. */
+const SEGMENT_MIN = 56;
+const SEGMENT_PADDING = 24;
+
 /**
- * Room for one segment's label at the control's 14px: a Japanese character
- * runs about as wide as the font size, a Latin one a little over half of it.
+ * Room for one segment's label before it has been measured (the first frame): a Japanese
+ * character runs about as wide as the 14px font size, a Latin one a little over half of it.
  */
-const segmentWidth = (label: string) =>
-  Math.max(
-    56,
-    [...label].reduce((width, character) => width + (character > "\u2e7f" ? 14 : 8.5), 24),
-  );
+const guessedWidth = (label: string) =>
+  [...label].reduce((width, character) => width + (character > "\u2e7f" ? 14 : 8.5), 0);
 
 const FADE = 28;
 
@@ -82,7 +83,7 @@ function Fade({ side, color }: { side: "left" | "right"; color: string }) {
  * The views of one screen (the web's `Tabs`), on the platform's segmented
  * control: UISegmentedControl on iOS, the package's own on Android, with the
  * platform's accessibility. A count that waits in a view is part of its
- * label. All segments are equally wide, each with room for the longest label;
+ * label. All segments are equally wide, each with room for the longest label as measured;
  * when they do not fit, the rail scrolls sideways, its edges fade where there
  * is more, and the chosen view is scrolled into sight. A tab's test ID is `<testID>-<value>`.
  */
@@ -101,9 +102,15 @@ export function Tabs<T extends string>({
   const rail = useRef<ScrollViewInstance>(null);
   const [shown, setShown] = useState({ width: 0, x: 0 });
   const labels = items.map((item) => (item.badge ? `${item.label} ${item.badge}` : item.label));
+  // How wide each label is drawn, by the label: measured below in the control's own type, so a
+  // long word, a narrow script or a larger system font gets the room it takes.
+  const [measured, setMeasured] = useState<Record<string, number>>({});
   // Every segment is as wide as the others (the package's control, and UISegmentedControl as it
   // is configured): each gets room for the longest label.
-  const segment = Math.max(0, ...labels.map(segmentWidth));
+  const segment = Math.max(
+    SEGMENT_MIN,
+    ...labels.map((label) => (measured[label] ?? guessedWidth(label)) + SEGMENT_PADDING),
+  );
   const width = labels.length * segment;
   const selected = Math.max(
     0,
@@ -123,6 +130,27 @@ export function Tabs<T extends string>({
 
   return (
     <View className="shrink grow-0">
+      {/* The labels as the chosen segment draws them, out of sight: only their widths are used. */}
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="absolute flex-row opacity-0"
+      >
+        {labels.map((label) => (
+          <Text
+            key={label}
+            numberOfLines={1}
+            style={{ fontSize: 14, fontWeight: "900" }}
+            onLayout={(event) => {
+              const width = Math.ceil(event.nativeEvent.layout.width);
+              setMeasured((now) => (now[label] === width ? now : { ...now, [label]: width }));
+            }}
+          >
+            {label}
+          </Text>
+        ))}
+      </View>
       <ScrollView
         ref={rail}
         horizontal
