@@ -460,17 +460,6 @@ export default {
       revoked: "許可を取り消したよ",
       report: "通報する",
     },
-    report: {
-      title: "どうして通報する？",
-      sent: "通報したよ。教えてくれてありがとう！",
-      categories: {
-        SPAM: "スパム・宣伝",
-        IMPERSONATION: "なりすまし・にせのログイン画面",
-        SEXUAL: "性的な内容",
-        ILLEGAL: "違法な内容",
-        OTHER: "その他",
-      },
-    },
     consent: {
       title: "「{{name}}」に許可する？",
       lead: "Tokulyの外の人がつくったアプリです。許可するのは、このアプリにだけ・ここに書いてあることだけ。",
