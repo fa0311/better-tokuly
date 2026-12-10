@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, emoji } from "@tokuly/api";
+import { chat, create, emoji } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
@@ -11,14 +11,25 @@ import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { Composer } from "../composer";
+import { clearDrafts, loadDraft } from "../drafts";
 import { send } from "../outbox";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/lib/realtime", () => ({ realtime: () => ({ sendTyping: jest.fn() }) }));
 jest.mock("../outbox", () => ({ send: jest.fn() }));
 jest.mock("../data", () => ({
-  editMessage: jest.fn(),
+  editMessage: jest.fn(async () => {}),
   useCapabilities: () => ({ maxTextLength: 12, maxAttachments: 4 }),
+  // A group of three: the viewer, Mio and Riku.
+  conversationClient: () => ({
+    listMembers: async () => ({
+      members: [
+        { user: { id: "u1", handle: "me", displayName: "わたし" } },
+        { user: { id: "u2", handle: "mio", displayName: "みお" } },
+        { user: { id: "u3", handle: "riku", displayName: "りく" } },
+      ],
+    }),
+  }),
 }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("#/features/session/account", () => ({
@@ -66,7 +77,7 @@ jest.mock("#/features/places/data", () => ({ devicePosition: async () => null })
 const picked = (name: string, mimeType: string) =>
   ({ canceled: false, assets: [{ uri: `file:///${name}`, name, mimeType, size: 2048 }] }) as never;
 
-async function openComposer() {
+async function openComposer(props: Partial<Parameters<typeof Composer>[0]> = {}) {
   const service = {
     getCatalog: async () => ({
       version: 1n,
@@ -81,14 +92,15 @@ async function openComposer() {
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
   useCatalogStore.setState({ catalog: EMPTY_CATALOG });
   await syncCatalog();
-  await render(
+  const queryClient = testQueryClient();
+  const tree = (with_: Partial<Parameters<typeof Composer>[0]>) => (
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 320, height: 640 },
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <Composer
           conversationId="c1"
           myId="u1"
@@ -97,11 +109,23 @@ async function openComposer() {
           onDone={() => {}}
           textOnly={false}
           group={false}
+          {...with_}
         />
       </QueryClientProvider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
+  const view = await render(tree(props));
+  return {
+    ...view,
+    show: (next: Partial<Parameters<typeof Composer>[0]>) => view.rerender(tree(next)),
+  };
 }
+
+const field = () => screen.getByTestId("composer-input");
+const caretAt = (at: number) =>
+  fireEvent(field(), "selectionChange", { nativeEvent: { selection: { start: at, end: at } } });
+
+afterEach(() => clearDrafts());
 
 describe("Composer", () => {
   it("writes a custom emoji in as its code", async () => {
@@ -240,5 +264,75 @@ describe("Composer", () => {
         location: { lat: 35.6595, lng: 139.7005, name: "駅前のカフェ", address: "" },
       }),
     );
+  });
+
+  it("keeps what was typed and not sent for when the conversation opens again", async () => {
+    const first = await openComposer();
+    await fireEvent.changeText(field(), "あとで送る");
+    await first.unmount();
+    await openComposer();
+    expect(field().props.value).toBe("あとで送る");
+    // Another conversation has its own field.
+    await screen.unmount();
+    await openComposer({ conversationId: "c2" });
+    expect(field().props.value).toBe("");
+  });
+
+  it("has no draft left once the message is sent", async () => {
+    await openComposer();
+    await fireEvent.changeText(field(), "いま送る");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    expect(send).toHaveBeenCalledWith(
+      expect.anything(),
+      "c1",
+      expect.objectContaining({ text: "いま送る" }),
+    );
+    expect(loadDraft("c1")).toBe("");
+  });
+
+  it("gives the draft back after a message was edited", async () => {
+    const view = await openComposer();
+    await fireEvent.changeText(field(), "書きかけ");
+    const editing = create(chat.MessageSchema, { id: "m1", text: "なおす前" });
+    await view.show({ editing });
+    expect(field().props.value).toBe("なおす前");
+    // What is typed into an edit is not the conversation's draft.
+    await fireEvent.changeText(field(), "なおした");
+    expect(loadDraft("c1")).toBe("書きかけ");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    await view.show({ editing: null });
+    expect(field().props.value).toBe("書きかけ");
+  });
+
+  it("lists a group's members for the @ being typed, and writes the one picked in", async () => {
+    await openComposer({ group: true });
+    await fireEvent.changeText(field(), "@");
+    await caretAt(1);
+    // Everyone, then the others: never the viewer.
+    expect(await screen.findByTestId("mention-mio")).toBeTruthy();
+    expect(screen.getByTestId("mention-all")).toBeTruthy();
+    expect(screen.getByTestId("mention-riku")).toBeTruthy();
+    expect(screen.queryByTestId("mention-me")).toBeNull();
+    await fireEvent.changeText(field(), "@ri");
+    await caretAt(3);
+    expect(screen.queryByTestId("mention-mio")).toBeNull();
+    await fireEvent.press(screen.getByTestId("mention-riku"));
+    expect(field().props.value).toBe("@riku ");
+    expect(screen.queryByTestId("mention-list")).toBeNull();
+  });
+
+  it("finds a member by the name shown, and offers nobody outside a group", async () => {
+    const view = await openComposer({ group: true });
+    await fireEvent.changeText(field(), "ねえ @");
+    await caretAt(4);
+    expect(await screen.findByTestId("mention-mio")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("mention-all"));
+    expect(field().props.value).toBe("ねえ @all ");
+    await view.unmount();
+    clearDrafts();
+    await openComposer();
+    await fireEvent.changeText(field(), "@");
+    await caretAt(1);
+    expect(screen.queryByTestId("mention-list")).toBeNull();
   });
 });

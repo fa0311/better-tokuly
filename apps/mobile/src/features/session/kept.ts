@@ -31,7 +31,9 @@ import { keepOnly, readKept, removeKept, writeKept } from "#/platform/kept";
  * - each account's last lists (`<server>.<session>.cache`: the queries `@tokuly/core/query`
  *   names, shortened), restored into its query cache before its screens draw;
  * - each account's chat messages still on their way (`<server>.<session>.outbox`: text the
- *   server never got, `#/features/chat/outbox`), sent when the app runs again.
+ *   server never got, `#/features/chat/outbox`), sent when the app runs again;
+ * - each account's chat drafts (`<server>.<session>.drafts`: what was typed in a conversation
+ *   and not sent, `#/features/chat/drafts`), back in the field when the conversation opens.
  *
  * An account's files are its own: another account never reads them (the name carries the
  * session), and they are removed when it signs out here, when the server ends its session, and
@@ -43,8 +45,9 @@ const scope = () => serverScope(SERVER_URL);
 const activeName = () => `${scope()}.active`;
 const cacheName = (sessionId: string) => `${scope()}.${sessionId}.cache`;
 const outboxName = (sessionId: string) => `${scope()}.${sessionId}.outbox`;
+const draftsName = (sessionId: string) => `${scope()}.${sessionId}.drafts`;
 /** The endings of an account's own files. */
-const ACCOUNT_FILES = [".cache", ".outbox"];
+const ACCOUNT_FILES = [".cache", ".outbox", ".drafts"];
 
 /** The cache is written at most this often, and when the app leaves the screen. */
 const WRITE_EVERY_MS = 3_000;
@@ -85,6 +88,7 @@ export async function rememberedAccount(): Promise<RememberedAccount | undefined
 export function forgetKept(sessionId: string): void {
   removeKept(cacheName(sessionId));
   removeKept(outboxName(sessionId));
+  removeKept(draftsName(sessionId));
 }
 
 /** What the account's outbox last wrote (`writeKeptOutbox`), if anything. */
@@ -97,6 +101,18 @@ export function writeKeptOutbox(sessionId: string, text: string | null): void {
   if (active !== sessionId) return;
   if (text === null) removeKept(outboxName(sessionId));
   else writeKept(outboxName(sessionId), text);
+}
+
+/** What the account's chat drafts last wrote (`writeKeptDrafts`), if anything. */
+export function readKeptDrafts(sessionId: string): Promise<string | null> {
+  return readKept(draftsName(sessionId));
+}
+
+/** Writes the account's chat drafts, or removes the file when there is none (`null`). Only while it is signed in. */
+export function writeKeptDrafts(sessionId: string, text: string | null): void {
+  if (active !== sessionId) return;
+  if (text === null) removeKept(draftsName(sessionId));
+  else writeKept(draftsName(sessionId), text);
 }
 
 /**
