@@ -192,6 +192,14 @@ services:
       TOKULY_ANDROID_PACKAGE: ${TOKULY_ANDROID_PACKAGE:-}
       # Your own iOS build's app ID (<team>.<bundle>): links then open that app too.
       TOKULY_IOS_APP_ID: ${TOKULY_IOS_APP_ID:-}
+      # Your terms, privacy policy and community rules, when they are pages of your own elsewhere
+      # (otherwise Markdown files in config/legal/; docs/operate/configuration.md).
+      TOKULY_TERMS_URL: ${TOKULY_TERMS_URL:-}
+      TOKULY_PRIVACY_URL: ${TOKULY_PRIVACY_URL:-}
+      TOKULY_RULES_URL: ${TOKULY_RULES_URL:-}
+    volumes:
+      # config/legal/: the documents the pages /terms, /privacy and /rules show.
+      - ./config:/etc/tokuly:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 15s

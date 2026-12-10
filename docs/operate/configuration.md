@@ -72,6 +72,19 @@ in two places:
   `{ servers { trusted_proxies static <ranges…> } }`.
 - Tokuly: the same ranges, besides the defaults, in `TOKULY_TRUSTED_PROXIES` and `TOKULY_RT_TRUSTED_PROXIES`.
 
+## Terms, privacy policy and community rules
+
+Sign-up asks people to agree to the terms and the community rules, and both app stores ask for a reachable privacy
+policy. Tokuly ships none of these texts: they are yours to write. Their pages are `/terms`, `/privacy` and `/rules`,
+readable without an account and linked from sign-up, sign-in and the settings. Until you provide a document, its
+page says that it is not written yet.
+
+- As Markdown, in `config/legal/` (the web container reads it at `/etc/tokuly/legal`; `TOKULY_LEGAL_DIR` names
+  another directory): `terms.md`, `privacy.md`, `rules.md`. A file per language wins for that language:
+  `terms.ja.md`, `privacy.en.md`. A changed file shows within minutes, without a restart.
+- Or as a page of your own elsewhere: `TOKULY_TERMS_URL`, `TOKULY_PRIVACY_URL`, `TOKULY_RULES_URL` in `.env`
+  (`https` only). The page then links there, and it wins over a file.
+
 ## Links pasted elsewhere, and crawlers
 
 A link to a page of your server pasted into another product (LINE, X, Discord, a search engine) shows a card: the

@@ -289,6 +289,11 @@ export function robotsTxt(env: Env): string {
     "/invite/",
     "/join/",
     "/docs/",
+    // The operator's documents, and what their pages read (`#/lib/legal`).
+    "/terms",
+    "/privacy",
+    "/rules",
+    "/legal.json",
   ];
   return [
     "User-agent: *",
