@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { chipClass } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -27,7 +28,6 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportDialog } from "#/features/engagement";
-import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import {
@@ -257,12 +257,7 @@ function Received({ queue }: { queue?: boolean }) {
                 key={option.value}
                 type="button"
                 aria-pressed={status === option.value}
-                className={cn(
-                  "h-9 shrink-0 rounded-full border-2 px-4 text-sm font-bold",
-                  status === option.value
-                    ? "border-ink bg-ink text-bg"
-                    : "border-line bg-surface text-ink-soft",
-                )}
+                className={chipClass(status === option.value)}
                 onClick={() => setStatus(option.value)}
               >
                 {t(option.key)}

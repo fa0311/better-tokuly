@@ -2,10 +2,10 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { channelVideosQuery } from "@tokuly/core/video";
 import { type ReactNode, useState } from "react";
+import { chipClass } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient } from "../api";
 import { VideoCard, VideoCardSkeleton, VideoGrid } from "../video-card";
@@ -95,17 +95,7 @@ function Chip({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "h-9 shrink-0 rounded-full border-2 px-3.5 text-sm font-bold",
-        active
-          ? "border-ink bg-ink text-bg"
-          : "border-line bg-surface text-ink-soft hover:text-ink",
-      )}
-    >
+    <button type="button" aria-pressed={active} onClick={onClick} className={chipClass(active)}>
       {children}
     </button>
   );
