@@ -2,6 +2,7 @@ import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import type { moments } from "@tokuly/api";
 import { pushTo, reread } from "../query";
 import { momentKeys } from "./keys";
+import { applyVlogEvent } from "./vlog";
 
 /**
  * The moment caches kept in step with what the caller does and what realtime
@@ -176,6 +177,10 @@ export function applyMomentsEvent(
       void reread(queryClient, [momentKeys.moment(momentId), momentKeys.reactions(momentId)]);
       break;
     }
+    case "vlogPosted":
+    case "vlogDeleted":
+      applyVlogEvent(queryClient, event);
+      break;
     default:
       break;
   }

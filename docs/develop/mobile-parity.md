@@ -190,7 +190,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/moments/$momentId` | `moments/friends/[momentId]` | unchecked |
 | `/moments/calendar` | `moments/calendar` | unchecked |
 | `/moments/year` | `moments/recap` | unchecked |
-| the 2-second vlog (server only so far: no web screen either) | — | missing |
+| the 2-second vlog (no web screen yet: the app is first) | `vlog/index` (friends' clips by the hour, the caller's days, a day played through), `vlog/new` (film two seconds, a word, who sees it, the place), `vlog/[id]` (the clip, replies, report, delete) | `same` (nothing on the web to compare with: its screens are still to come) |
 
 ## Ask, school, plans, quests, communities
 

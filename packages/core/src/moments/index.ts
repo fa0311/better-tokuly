@@ -27,3 +27,14 @@ export {
   realmojiGlyph,
 } from "./rules";
 export { countdownText, latenessText, momentDayLabel } from "./text";
+export {
+  applyVlogEvent,
+  cleanVlogCaption,
+  VLOG_CAPTION_MAX,
+  VLOG_SECONDS,
+  type VlogHour,
+  vlogHours,
+  vlogKeys,
+  vlogQueries,
+  vlogsChanged,
+} from "./vlog";

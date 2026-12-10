@@ -24,6 +24,14 @@ describe("moments links", () => {
     expect(open("/moments/friends")).toBe("/moments/friends");
   });
 
+  it("opens the vlog's screen and one vlog by its ID", () => {
+    expect(open("/vlog")).toBe("/vlog");
+    expect(open("/vlog/0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b")).toBe(
+      "/vlog/0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+    );
+    expect(open("/vlog/somewhere-else")).toBeNull();
+  });
+
   it("claims nothing else under /moments", () => {
     expect(open("/moments/unknown-page")).toBeNull();
   });
