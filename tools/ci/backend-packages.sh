@@ -4,7 +4,8 @@
 #   tools/ci/backend-packages.sh            everything the server is built from
 #   tools/ci/backend-packages.sh <base>     for the changes since <base> (a pull request):
 #                                           the crates it touches, or everything the server is
-#                                           built from when the shared foundation changed
+#                                           built from when the shared foundation changed, or
+#                                           how CI builds and tests the backend
 #   ONLY_TOUCHED=1 tools/ci/backend-packages.sh <base>
 #                                           only the crates whose own files the change touches
 #
@@ -37,8 +38,9 @@ else
   if printf '%s\n' "$changed_files" | grep -q '^packages/i18n/src/locales/'; then
     crates="$(printf '%s\ntokuly-core\n' "$crates" | sort -u)"
   fi
-  # A change to what every crate builds on has to be checked against all of them.
-  if [ -z "${ONLY_TOUCHED:-}" ] && printf '%s\n' "$changed_files" | grep -Eq '^(backend/crates/(core|proto|testkit|server|identity)/|backend/Cargo\.toml$|proto/tokuly/(common|realtime|identity)/)'; then
+  # A change to what every crate builds on has to be checked against all of them; so has a
+  # change to how they are built and tested in CI, which no crate's files would show.
+  if [ -z "${ONLY_TOUCHED:-}" ] && printf '%s\n' "$changed_files" | grep -Eq '^(backend/crates/(core|proto|testkit|server|identity)/|backend/Cargo\.toml$|proto/tokuly/(common|realtime|identity)/|tools/ci/(backend-packages\.sh|test-archive\.sh|test-seconds\.tsv)$|\.github/actions/setup-(rust|sccache)/|compose\.dev\.yaml$)'; then
     crates="$(printf '%s\n%s\n' "$crates" "$(integrated)" | sort -u)"
   fi
   # A domain's settings are in tokuly.example.toml and the released migrations in
