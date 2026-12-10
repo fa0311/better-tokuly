@@ -13,7 +13,8 @@ export function StudioWelcome() {
         <p className="animate-float text-6xl" aria-hidden>
           🎬
         </p>
-        <h2 className="mt-3 text-2xl font-black">{t("studio.welcome.title")}</h2>
+        {/* Sized to fit one line on a phone: its long katakana word cannot break. */}
+        <h2 className="mt-3 text-xl font-black sm:text-2xl">{t("studio.welcome.title")}</h2>
         <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
           {t("studio.welcome.lead")}
         </p>
