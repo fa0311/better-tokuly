@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 import { AppShell } from "#/components/app-shell";
 import { BackgroundFeatures } from "#/components/background-features";
 import { LogoMark } from "#/components/ui/logo";
-import { BirthdateGate, FirstRunGate, TooYoungGate } from "#/features/settings";
+import { BirthdateGate, FirstRunGate, TooYoungGate, VerifyEmailGate } from "#/features/settings";
 import { wordsOfPath } from "#/lib/i18n";
 import { BadgeSourceRunner } from "#/seams/badges";
 import { useSessionStatus } from "#/stores/session";
@@ -44,17 +44,19 @@ function AppLayout() {
   // The page shows once the background features listen: nothing they handle is missed.
   return (
     <TooYoungGate>
-      <BirthdateGate>
-        <FirstRunGate>
-          <Suspense fallback={<Splash />}>
-            <AppShell>
-              <Outlet />
-              <BackgroundFeatures />
-              <BadgeSourceRunner />
-            </AppShell>
-          </Suspense>
-        </FirstRunGate>
-      </BirthdateGate>
+      <VerifyEmailGate>
+        <BirthdateGate>
+          <FirstRunGate>
+            <Suspense fallback={<Splash />}>
+              <AppShell>
+                <Outlet />
+                <BackgroundFeatures />
+                <BadgeSourceRunner />
+              </AppShell>
+            </Suspense>
+          </FirstRunGate>
+        </BirthdateGate>
+      </VerifyEmailGate>
     </TooYoungGate>
   );
 }

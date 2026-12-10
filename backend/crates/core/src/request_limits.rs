@@ -246,6 +246,7 @@ mod tests {
                 expires_at: Utc::now(),
                 api_token: None,
                 too_young: false,
+                unverified: false,
             })
         };
         let address = Some(ip("2001:db8::5"));

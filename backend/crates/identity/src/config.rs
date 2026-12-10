@@ -1,11 +1,18 @@
 //! Identity-specific settings.
-use clap::Args;
+use clap::{Args, ValueEnum};
 
 #[derive(Debug, Clone, Args)]
 pub struct IdentityConfig {
     /// Allow new accounts to be created.
     #[arg(long, env = "TOKULY_REGISTRATION_OPEN", default_value_t = true, action = clap::ArgAction::Set)]
     pub registration_open: bool,
+
+    /// Whether an account must confirm its email address before it can do
+    /// anything but confirm it, change it, sign out or delete itself.
+    /// `auto` asks for it when mail is delivered: an SMTP server is set that
+    /// is not the mail catcher of the stack. `on` and `off` say it outright.
+    #[arg(long, env = "TOKULY_REQUIRE_VERIFIED_EMAIL", value_enum, default_value_t = RequireVerifiedEmail::Auto)]
+    pub require_verified_email: RequireVerifiedEmail,
 
     /// Minimum age in years to sign up.
     #[arg(long, env = "TOKULY_MIN_AGE", default_value_t = 13)]
@@ -46,10 +53,20 @@ pub struct IdentityConfig {
     pub profile_links_allow_loopback: bool,
 }
 
+/// Whether an unconfirmed address holds an account back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum RequireVerifiedEmail {
+    /// When mail is delivered (`tokuly_core::config::Config::mail_is_delivered`).
+    Auto,
+    On,
+    Off,
+}
+
 impl Default for IdentityConfig {
     fn default() -> Self {
         Self {
             registration_open: true,
+            require_verified_email: RequireVerifiedEmail::Auto,
             min_age: 13,
             session_days: 60,
             deletion_grace_days: 30,
@@ -77,6 +94,7 @@ impl IdentityConfig {
     /// "Declaring a setting").
     pub const CONSOLE_EDITABLE: &'static [&'static str] = &[
         "registration_open",
+        "require_verified_email",
         "session_days",
         "deletion_grace_days",
         "device_account_limit",

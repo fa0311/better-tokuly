@@ -225,6 +225,7 @@ impl Identity {
         me.minor = age::is_minor(&self.core, user.id).await?;
         me.too_young = self.too_young(user.birthdate, &user.time_zone);
         me.too_young_until = opt_ts(self.too_young_until(user.birthdate, &user.time_zone));
+        me.email_verification_required = self.held_unverified(user);
         me.extras = self.own_extras(user.id, user.birthdate).await?.into();
         if let Some(owner) = user.bot_owner_id {
             me.bot_owner = users::summary(&self.core, owner).await?.into();

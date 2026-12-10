@@ -14,7 +14,8 @@ syntax = "proto3";
 // - Reasons every RPC may return besides its own: INVALID_ID (a malformed
 //   ID), RATE_LIMITED (not repeated under each RPC), ACCOUNT_TOO_YOUNG (an
 //   account under the minimum age reaches only AuthService, GetMe and the
-//   deletion RPCs, see `Me.too_young`).
+//   deletion RPCs, see `Me.too_young`), EMAIL_UNVERIFIED (the server asks for a
+//   confirmed address first, see `Me.email_verification_required`).
 package tokuly.identity.v1;
 
 import "buf/validate/validate.proto";
@@ -646,6 +647,14 @@ message Me {
   // account's time zone): the client refreshes its access token then, and
   // the new one is a normal one. Unset when the account is not too young.
   google.protobuf.Timestamp too_young_until = 23;
+  // The server asks for a confirmed address before an account acts, and
+  // this one has not confirmed its (`email_verified` false). Its sessions
+  // reach the AuthService (RequestEmailVerification and VerifyEmail are
+  // there), GetMe, ChangeEmail, RequestAccountDeletion and
+  // CancelAccountDeletion only; everything else answers PERMISSION_DENIED
+  // with EMAIL_UNVERIFIED. After the confirmation the client refreshes its
+  // access token: the new one is a normal one.
+  bool email_verification_required = 24;
 }
 
 // Ephemeral mood/status shown on the profile and next to the map pin.

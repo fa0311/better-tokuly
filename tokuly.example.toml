@@ -390,6 +390,12 @@
 # (TOKULY_REGISTRATION_OPEN; console; restart: api, worker)
 # registration_open = true
 
+# Whether an account must confirm its email address before it can do anything but confirm it, change
+# it, sign out or delete itself. `auto` asks for it when mail is delivered: an SMTP server is set
+# that is not the mail catcher of the stack. `on` and `off` say it outright.
+# (TOKULY_REQUIRE_VERIFIED_EMAIL; console; restart: api, worker; one of: auto, on, off)
+# require_verified_email = "auto"
+
 # Minimum age in years to sign up.
 # (TOKULY_MIN_AGE; restart: api, worker)
 # min_age = 13

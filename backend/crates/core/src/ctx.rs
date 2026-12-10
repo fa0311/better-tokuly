@@ -82,6 +82,7 @@ mod tests {
             expires_at: chrono::Utc::now(),
             api_token: None,
             too_young: false,
+            unverified: false,
         };
         assert!(context(AuthState::Authenticated(session)).require_session().is_ok());
 

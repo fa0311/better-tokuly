@@ -19,3 +19,4 @@ export {
   firstRunSchema,
   nextFirstRunStep,
 } from "./first-run";
+export { asksToVerifyEmail, watchEmailVerification } from "./verification";

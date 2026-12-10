@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
-import { authClient } from "#/lib/api";
+import { api, authClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -25,7 +25,11 @@ export function MailLinkPage({ token, kind }: { token?: string; kind: "verify" |
     setState("working");
     authClient()
       .verifyEmail({ token })
-      .then((response) => setState(response.emailChangeReverted ? "reverted" : "done"))
+      .then((response) => {
+        setState(response.emailChangeReverted ? "reverted" : "done");
+        // A browser signed in to the account is let in at once where the server waited for this.
+        if (api().session.state.status === "signedIn") void api().session.refresh();
+      })
       .catch(() => setState("failed"));
   };
 

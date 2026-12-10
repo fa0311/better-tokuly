@@ -205,6 +205,28 @@ pub struct Config {
 }
 
 impl Config {
+    /// Whether mail leaves for the people it is addressed to
+    /// ([`mail_is_delivered`]). What depends on a mail arriving (asking for a
+    /// confirmed address) goes by this unless the operator says otherwise.
+    pub fn mail_is_delivered(&self) -> bool {
+        mail_is_delivered(&self.smtp_url)
+    }
+}
+
+/// Whether mail sent through `smtp_url` leaves for the people it is
+/// addressed to: a server is set, and it is not the catcher the stack ships
+/// (`mailpit`) or one on this machine itself.
+pub fn mail_is_delivered(smtp_url: &str) -> bool {
+    // `url` reads the host of a scheme it does not know as a name, an IP address included.
+    let Ok(url) = url::Url::parse(smtp_url) else { return false };
+    let Some(host) = url.host_str().filter(|host| !host.is_empty()) else { return false };
+    match host.trim_matches(['[', ']']).parse::<std::net::IpAddr>() {
+        Ok(address) => !address.is_loopback(),
+        Err(_) => !matches!(host, "mailpit" | "localhost"),
+    }
+}
+
+impl Config {
     pub fn is_production(&self) -> bool {
         self.env == "production"
     }
@@ -311,4 +333,21 @@ impl Config {
     /// money and privacy floors never belong here (backend/README.md,
     /// "Declaring a setting").
     pub const CONSOLE_EDITABLE: &'static [&'static str] = &["mail_from", "model_idle_seconds", "model_keep_loaded"];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mail_is_delivered;
+
+    #[test]
+    fn mail_is_delivered_by_a_server_that_is_not_the_catcher() {
+        for url in ["smtps://user:pass@smtp.example.com:465", "smtp://relay.internal:25", "smtp://192.0.2.10"] {
+            assert!(mail_is_delivered(url), "{url}");
+        }
+        for url in
+            ["", "smtp://mailpit:1025", "smtp://localhost:1025", "smtp://127.0.0.1:1025", "smtp://[::1]:25", "nope"]
+        {
+            assert!(!mail_is_delivered(url), "{url}");
+        }
+    }
 }

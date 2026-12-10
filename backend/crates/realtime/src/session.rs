@@ -349,6 +349,11 @@ impl<'g> Session<'g> {
             // tells the client whether refreshing its token will help.
             // Not a token a refresh would mend.
             Err(tokuly_core::auth::ACCOUNT_TOO_YOUNG) => return Some(self.fatal(id, ACCOUNT_TOO_YOUNG)),
+            Err(tokuly_core::auth::EMAIL_UNVERIFIED) => {
+                return Some(
+                    self.fatal(id, Rejection::new(Code::PermissionDenied, tokuly_core::auth::EMAIL_UNVERIFIED)),
+                );
+            }
             Err(reason) => return Some(self.fatal(id, Rejection::new(Code::Unauthenticated, reason))),
         };
         // A connection may sign in, and refresh its token, but never become
@@ -431,6 +436,10 @@ impl<'g> Session<'g> {
             // An account under the minimum age has nothing to listen to.
             tokuly_core::auth::AuthState::Authenticated(verified) if verified.too_young => {
                 return Err(tokuly_core::auth::ACCOUNT_TOO_YOUNG);
+            }
+            // Nor has one that has yet to confirm its address where that comes first.
+            tokuly_core::auth::AuthState::Authenticated(verified) if verified.unverified => {
+                return Err(tokuly_core::auth::EMAIL_UNVERIFIED);
             }
             tokuly_core::auth::AuthState::Authenticated(verified) => verified,
             tokuly_core::auth::AuthState::Invalid(reason) => return Err(reason),

@@ -10,7 +10,7 @@ use tokuly_core::{auth::ClientMeta, keys::random_token, prelude::*};
 use tokuly_proto::identity::{ClientInfo, Session};
 
 pub use crate::device_accounts::SessionOrigin;
-use crate::{Identity, users::UserRow};
+use crate::{Identity, config::RequireVerifiedEmail, users::UserRow};
 
 /// How long an access token lives: a session revoked longer than this
 /// before a ban has no token left that the ban would need to stop.
@@ -58,13 +58,35 @@ fn session_id_of(token: &str) -> Option<Uuid> {
 }
 
 impl Identity {
+    /// Whether the server asks for a confirmed address before an account
+    /// acts (`require_verified_email`).
+    pub fn requires_verified_email(&self) -> bool {
+        match self.cfg.require_verified_email {
+            RequireVerifiedEmail::On => true,
+            RequireVerifiedEmail::Off => false,
+            RequireVerifiedEmail::Auto => self.core.cfg.mail_is_delivered(),
+        }
+    }
+
+    /// Whether `user` is held back until it confirms its address
+    /// ([`Self::requires_verified_email`]). A bot has no address to confirm
+    /// and goes by its owner.
+    pub fn held_unverified(&self, user: &UserRow) -> bool {
+        user.email_verified_at.is_none() && user.bot_owner_id.is_none() && self.requires_verified_email()
+    }
+
     /// An access token of `user`'s session. While the account is under the
     /// minimum age it reaches signing in and the account's deletion only
     /// ([`Self::too_young`]); from that birthday on, the next token
-    /// is a normal one.
+    /// is a normal one. Where the server asks for a confirmed address first
+    /// ([`Self::held_unverified`]), the account reaches its confirmation and
+    /// itself only until then.
     fn access_token(&self, user: &UserRow, session_id: Uuid) -> AppResult<(String, Time)> {
         if self.too_young(user.birthdate, &user.time_zone) {
             return self.core.tokens.issue_too_young(user.id, session_id);
+        }
+        if self.held_unverified(user) {
+            return self.core.tokens.issue_unverified(user.id, session_id);
         }
         self.core.tokens.issue(user.id, session_id, &user.roles)
     }

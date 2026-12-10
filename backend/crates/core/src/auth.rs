@@ -62,6 +62,10 @@ pub struct AuthContext {
     /// The account is under the minimum age: its session reaches only what
     /// [`reachable_while_too_young`] lets through.
     pub too_young: bool,
+    /// The account has not confirmed its address on a server that asks for
+    /// it first: its session reaches only what [`reachable_while_unverified`]
+    /// lets through.
+    pub unverified: bool,
 }
 
 impl AuthContext {
@@ -75,6 +79,7 @@ impl AuthContext {
             expires_at: token.expires_at.unwrap_or(Time::MAX_UTC),
             api_token: Some(token),
             too_young: false,
+            unverified: false,
         }
     }
 
@@ -123,6 +128,9 @@ struct Claims {
     /// [`AuthContext::too_young`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     young: bool,
+    /// [`AuthContext::unverified`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unverified: bool,
     iat: i64,
     exp: i64,
     iss: String,
@@ -229,13 +237,22 @@ impl Tokens {
 
     /// Issues an access token; returns it with its expiry.
     pub fn issue(&self, user_id: Uuid, session_id: Uuid, roles: &[String]) -> AppResult<(String, Time)> {
-        self.issue_claims(user_id, session_id, roles, false)
+        self.issue_claims(user_id, session_id, roles, false, false)
+    }
+
+    /// Issues an access token of an account that has yet to confirm its
+    /// address where the server asks for that first
+    /// ([`AuthContext::unverified`]); it carries no roles. The token issued
+    /// after the confirmation is a normal one: the hold ends with the next
+    /// refresh, at the latest when this token expires.
+    pub fn issue_unverified(&self, user_id: Uuid, session_id: Uuid) -> AppResult<(String, Time)> {
+        self.issue_claims(user_id, session_id, &[], false, true)
     }
 
     /// Issues an access token of an account under the minimum age
     /// ([`AuthContext::too_young`]); it carries no roles.
     pub fn issue_too_young(&self, user_id: Uuid, session_id: Uuid) -> AppResult<(String, Time)> {
-        self.issue_claims(user_id, session_id, &[], true)
+        self.issue_claims(user_id, session_id, &[], true, false)
     }
 
     fn issue_claims(
@@ -244,6 +261,7 @@ impl Tokens {
         session_id: Uuid,
         roles: &[String],
         young: bool,
+        unverified: bool,
     ) -> AppResult<(String, Time)> {
         let now = Utc::now();
         let expires = now + ACCESS_TOKEN_TTL;
@@ -252,6 +270,7 @@ impl Tokens {
             sid: session_id,
             roles: roles.to_vec(),
             young,
+            unverified,
             iat: now.timestamp(),
             exp: expires.timestamp(),
             iss: ISSUER.to_owned(),
@@ -285,6 +304,7 @@ impl Tokens {
             expires_at: chrono::DateTime::from_timestamp(data.claims.exp, 0).unwrap_or_default(),
             api_token: None,
             too_young: data.claims.young || self.is_too_young(data.claims.sub),
+            unverified: data.claims.unverified,
         })
     }
 
@@ -551,6 +571,26 @@ pub fn reachable_while_too_young(path: &str) -> bool {
     }
 }
 
+/// Why a session of an account that has not confirmed its address is refused
+/// ([`reachable_while_unverified`]).
+pub const EMAIL_UNVERIFIED: &str = "EMAIL_UNVERIFIED";
+
+/// What a session reaches before its account has confirmed its address, on
+/// a server that asks for that first: signing in, out and between accounts
+/// (the confirmation itself and asking for the mail again are there), its
+/// own account, a new address for it, and its deletion. Nothing others
+/// would see, and nothing of theirs.
+pub fn reachable_while_unverified(path: &str) -> bool {
+    let Some((service, method)) = path.strip_prefix('/').unwrap_or(path).split_once('/') else { return false };
+    match service {
+        "tokuly.identity.v1.AuthService" => true,
+        "tokuly.identity.v1.AccountService" => {
+            matches!(method, "GetMe" | "ChangeEmail" | "RequestAccountDeletion" | "CancelAccountDeletion")
+        }
+        _ => false,
+    }
+}
+
 /// What Valkey says about a session's revocation.
 #[derive(Debug, PartialEq, Eq)]
 enum Revocation {
@@ -734,6 +774,13 @@ pub async fn auth_middleware(
         let error = AppError::denied(ACCOUNT_TOO_YOUNG, "Tokuly is for people of the minimum age and older");
         return api_tokens::render(error, headers);
     }
+    if let AuthState::Authenticated(ctx) = &state
+        && ctx.unverified
+        && !reachable_while_unverified(req.uri().path())
+    {
+        let error = AppError::denied(EMAIL_UNVERIFIED, "confirm the account's email address first");
+        return api_tokens::render(error, headers);
+    }
     // A stream opened with a session must not outlive it either, nor the
     // account's becoming too young for what it streams.
     let session = match &state {
@@ -836,6 +883,36 @@ mod tests {
         assert!(t.verify(&t.issue(user, new, &[]).unwrap().0).is_ok());
         // An ID that carries no instant is the database's to revoke.
         assert!(t.verify(&t.issue(user, Uuid::new_v4(), &[]).unwrap().0).is_ok());
+    }
+
+    #[test]
+    fn a_session_with_an_unconfirmed_address_reaches_its_confirmation_and_its_account_only() {
+        let t = tokens();
+        let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
+        let (held, _) = t.issue_unverified(user, session).unwrap();
+        let ctx = t.verify(&held).unwrap();
+        assert!(ctx.unverified && !ctx.too_young && ctx.roles.is_empty());
+        assert!(!t.verify(&t.issue(user, session, &[]).unwrap().0).unwrap().unverified);
+        for path in [
+            "/tokuly.identity.v1.AuthService/RequestEmailVerification",
+            "/tokuly.identity.v1.AuthService/VerifyEmail",
+            "/tokuly.identity.v1.AuthService/RefreshToken",
+            "/tokuly.identity.v1.AuthService/SignOut",
+            "/tokuly.identity.v1.AccountService/GetMe",
+            "/tokuly.identity.v1.AccountService/ChangeEmail",
+            "/tokuly.identity.v1.AccountService/RequestAccountDeletion",
+        ] {
+            assert!(reachable_while_unverified(path), "{path}");
+        }
+        for path in [
+            "/tokuly.identity.v1.AccountService/UpdateSettings",
+            "/tokuly.identity.v1.ProfileService/UpdateProfile",
+            "/tokuly.notes.v1.NoteService/CreateNote",
+            "/tokuly.chat.v1.MessageService/SendMessage",
+            "/media/upload",
+        ] {
+            assert!(!reachable_while_unverified(path), "{path}");
+        }
     }
 
     #[test]
