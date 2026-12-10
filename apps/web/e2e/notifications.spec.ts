@@ -406,11 +406,11 @@ test("an entry's menu marks it read or deletes it", async ({ page, request, me }
     .toEqual([sora.handle]);
 });
 
-test("swiping an entry away deletes it: a finger on a phone, a mouse drag on a desktop", async ({
+test("swiping an entry away deletes it with a finger; a mouse drag leaves it", async ({
   page,
   request,
   me,
-}) => {
+}, testInfo) => {
   const { sora } = await twoRequests(request, me);
 
   await page.goto("/notifications");
@@ -419,6 +419,12 @@ test("swiping an entry away deletes it: a finger on a phone, a mouse drag on a d
   await swipeAcross(page, row(page, "haruさんから"), -40);
   await expect(row(page, "haruさんから")).toBeVisible();
   await swipeAcross(page, row(page, "haruさんから"), -220);
+  if (testInfo.project.name === "desktop") {
+    // A mouse selects text by dragging: the row stays, and its menu deletes.
+    await expect(row(page, "haruさんから")).toBeVisible();
+    await expect.poll(async () => (await inboxOf(request, me)).length).toBe(2);
+    return;
+  }
   await expect(row(page, "haruさんから")).toHaveCount(0);
   // The swipe did not also open the entry.
   await expect(page).toHaveURL(/\/notifications$/);

@@ -216,7 +216,10 @@ the shorts feeds and the live lists under it swipe.
 A row's swipe is `SwipeableRow`: a swipe to the right takes its `left` action (mark read, pin), a swipe to the
 left its `right` one (delete, archive); swiped past the threshold and let go, the action runs with a light
 haptic and the row comes back. Its actions are the row's accessibility actions too, and the row's long-press
-menu holds them as well. A swipe that removes asks nothing when the web's menu asks nothing.
+menu holds them as well. A swipe that removes asks nothing when the web's menu asks nothing. The web has
+the same `SwipeableRow` (`components/ui/swipeable-row.tsx`, on `@use-gesture/react`): a finger and a pen
+swipe it, a mouse drag selects the row's text as anywhere else and takes the action from the row's menu.
+Top-level tabs do not swipe on the web: a sideways swipe from the edge is the browser's own back and forward.
 
 A list the person orders is a `Sortable` (react-native-sortables): an item rested on for a moment lifts with a
 haptic and follows the finger, so a tap still taps and a swipe still scrolls; items whose long press opens a
