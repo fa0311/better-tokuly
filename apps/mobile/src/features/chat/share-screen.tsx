@@ -10,7 +10,7 @@ import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -69,7 +69,8 @@ export function ShareToChatScreen({ url, title }: { url: string; title?: string 
   };
 
   if (list.isPending) return <Spinner />;
-  if (list.isError) return <ErrorNote>{errorMessage(list.error, { namespace: "chat" })}</ErrorNote>;
+  if (list.isError)
+    return <LoadFailed error={list.error} namespace="chat" retry={() => void list.refetch()} />;
   const conversations = list.data.pages.flatMap((page) => page.conversations);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="share-chat-screen">
