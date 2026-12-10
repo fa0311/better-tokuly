@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { EmptyState, ErrorNote, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -180,7 +180,8 @@ export function TimetableScreen() {
   };
 
   if (terms.isPending) return <Spinner />;
-  if (terms.isError) return <ErrorNote>{errorMessage(terms.error, { namespace: NS })}</ErrorNote>;
+  if (terms.isError)
+    return <LoadFailed error={terms.error} namespace={NS} retry={() => void terms.refetch()} />;
   if (!term)
     return (
       <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">

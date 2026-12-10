@@ -13,9 +13,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { timerAt } from "./clock";
 import { NS, useRooms } from "./data";
@@ -67,7 +66,7 @@ export function RoomsScreen() {
         {rooms.isPending ? (
           <Spinner />
         ) : rooms.error && !rooms.data ? (
-          <ErrorNote>{errorMessage(rooms.error, { namespace: NS })}</ErrorNote>
+          <LoadFailed error={rooms.error} namespace={NS} retry={() => void rooms.refetch()} />
         ) : others.length === 0 ? (
           <EmptyState
             emoji="🪑"

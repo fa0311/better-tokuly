@@ -8,9 +8,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
-import { ErrorNote, Row, Section, Spinner } from "#/components/page";
+import { LoadFailed, Row, Section, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
-import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { ChangeSheet } from "./change-sheet";
 import { NS, useAccountNow, useDay, useWeek } from "./data";
@@ -180,7 +179,7 @@ function Classes() {
           <ChangeSheet day={day.data} period={changing} onClose={() => setChanging(undefined)} />
         </>
       ) : (
-        <ErrorNote>{errorMessage(day.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={day.error} namespace={NS} retry={() => void day.refetch()} />
       )}
       {day.data?.kind === school.DayKind.OUT_OF_TERM && (
         <Pressable testID="school-setup-timetable" onPress={() => router.push("/school/timetable")}>

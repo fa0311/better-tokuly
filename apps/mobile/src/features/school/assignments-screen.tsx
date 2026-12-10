@@ -6,9 +6,8 @@ import { useTranslation } from "react-i18next";
 import { FlatList, View } from "react-native";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
-import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { NS, useAssignments } from "./data";
@@ -66,7 +65,7 @@ function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
     <Spinner />
   ) : list.error && !list.data ? (
     <View className="px-4">
-      <ErrorNote>{errorMessage(list.error, { namespace: NS })}</ErrorNote>
+      <LoadFailed error={list.error} namespace={NS} retry={() => void list.refetch()} />
     </View>
   ) : (
     <FlatList

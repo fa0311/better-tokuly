@@ -5,11 +5,11 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useFriendTimetables } from "./data";
-import { LoadFailed, SubjectPill } from "./parts";
+import { SubjectPill } from "./parts";
 
 /**
  * `/school/friends`: the friends who share their timetable with the
@@ -36,9 +36,11 @@ export function FriendsScreen() {
         ListEmptyComponent={
           timetables.isError ? (
             <LoadFailed
+              compact
+              namespace={NS}
               testID="school-friends-failed"
               error={timetables.error}
-              onRetry={() => void timetables.refetch()}
+              retry={() => void timetables.refetch()}
             />
           ) : (
             <EmptyState emoji="🤝" title={t("friends.empty")} body={t("friends.emptyBody")} />

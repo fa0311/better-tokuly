@@ -128,16 +128,24 @@ export function EmptyState({
   title,
   body,
   action,
+  alert,
 }: {
   emoji: string;
   title: string;
   body?: string;
   action?: ReactNode;
+  /** The title says something went wrong: a screen reader announces it. */
+  alert?: boolean;
 }) {
   return (
     <View className="items-center gap-2 px-6 py-14">
       <Text className="text-6xl leading-[72px]">{emoji}</Text>
-      <Text className="mt-2 text-center text-lg font-black text-ink">{title}</Text>
+      <Text
+        accessibilityRole={alert ? "alert" : undefined}
+        className="mt-2 text-center text-lg font-black text-ink"
+      >
+        {title}
+      </Text>
       {body && <Text className="max-w-xs text-center text-sm leading-5 text-ink-soft">{body}</Text>}
       {action && <View className="mt-3">{action}</View>}
     </View>
@@ -146,27 +154,48 @@ export function EmptyState({
 
 /**
  * A read that failed, in place of the content: what went wrong in the person's words
- * (`errorMessage`) and the way to try again. Not for a thing that is not there: that is an
- * `EmptyState` of its own.
+ * (`errorMessage`) and the way to try again; `compact` for a card among others on a page. Not
+ * for a thing that is not there: that is an `EmptyState` of its own.
  */
 export function LoadFailed({
   error,
   retry,
   namespace,
+  compact,
   testID,
 }: {
   error: unknown;
   retry(): void;
   /** The namespace that holds the area's refusals. */
   namespace?: string;
+  /** A card among others on a page (a widget's read), not the page's whole content. */
+  compact?: boolean;
   testID?: string;
 }) {
   const { t } = useTranslation();
+  const message = errorMessage(error, namespace ? { namespace } : undefined);
+  if (compact)
+    return (
+      <View testID={testID} className="items-center gap-3 rounded-2xl bg-surface-2 px-4 py-5">
+        <Text accessibilityRole="alert" className="text-center text-sm font-bold text-ink-soft">
+          {message}
+        </Text>
+        <Button
+          size="sm"
+          variant="secondary"
+          testID={testID ? `${testID}-retry` : undefined}
+          onPress={retry}
+        >
+          {t("common:actions.retry")}
+        </Button>
+      </View>
+    );
   return (
-    <View testID={testID} accessibilityRole="alert">
+    <View testID={testID}>
       <EmptyState
+        alert
         emoji="😵‍💫"
-        title={errorMessage(error, namespace ? { namespace } : undefined)}
+        title={message}
         action={
           <Button
             variant="secondary"

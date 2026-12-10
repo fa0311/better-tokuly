@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { ErrorNote, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -166,7 +166,18 @@ export function DueList({ limit }: { limit: number }) {
   if (exams.isPending || assignments.isPending) return <Spinner />;
   // Half a list, or none, is not "nothing is due".
   const failed = (exams.error && !exams.data) || (assignments.error && !assignments.data);
-  if (failed) return <ErrorNote>{errorMessage(failed, { namespace: NS })}</ErrorNote>;
+  if (failed)
+    return (
+      <LoadFailed
+        compact
+        error={failed}
+        namespace={NS}
+        retry={() => {
+          void exams.refetch();
+          void assignments.refetch();
+        }}
+      />
+    );
   const items = dueItems(exams.data ?? [], assignments.data?.assignments ?? [], zone);
   const leftOut = dueLeftOut(items, limit);
   if (items.length === 0)

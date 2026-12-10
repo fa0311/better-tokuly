@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@tokuly/api";
 import * as errors from "@tokuly/core/errors";
 import i18n from "#/lib/i18n";
 
@@ -12,4 +13,16 @@ export function reasonText(
   options: errors.ErrorMessageOptions = {},
 ): string | undefined {
   return errors.reasonText(i18n, reason, options);
+}
+
+/**
+ * Whether a read failed because the thing is not there for this viewer: gone, or not theirs to
+ * see (the server does not always tell the two apart). Such a read shows the screen's "not
+ * found"; any other failure (no network, a server error) shows `LoadFailed` with a retry.
+ */
+export function notThere(error: unknown): boolean {
+  return (
+    error instanceof ConnectError &&
+    (error.code === Code.NotFound || error.code === Code.PermissionDenied)
+  );
 }
