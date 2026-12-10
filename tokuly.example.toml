@@ -877,6 +877,12 @@
 # (TOKULY_ADMIN_ALERTMANAGER_URL; restart: api, worker)
 # alertmanager_url = ""
 
+# Whether the errors the web and the apps report about themselves are kept: counted in the
+# `tokuly.client.errors` metric and written to the log, without an account, a text or a position.
+# Off, the reports are dropped. A person can also turn the reporting off on their device.
+# (TOKULY_ADMIN_CLIENT_ERROR_REPORTS; console; restart: api, worker)
+# client_error_reports = true
+
 [feed]
 
 # Days an activity entry is kept before the retention sweep deletes it. 0 keeps entries forever.

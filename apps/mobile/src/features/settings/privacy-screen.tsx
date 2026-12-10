@@ -7,6 +7,7 @@ import { Page, Row, Section, Spinner } from "#/components/page";
 import { agreeToContacts, useContactsAgreed, withdrawContacts } from "#/features/friends/contacts";
 import { SharingCard } from "#/features/map/sharing-card";
 import { useMe } from "#/features/session/store";
+import { setClientErrorsEnabled, useClientErrorsEnabled } from "#/lib/client-errors";
 import { useTheme } from "#/lib/theme";
 import { useChangePrivacy, useSettings } from "./data";
 
@@ -58,6 +59,7 @@ export function PrivacyScreen() {
   const minor = me?.minor ?? false;
   const userId = me?.user?.id;
   const contacts = useContactsAgreed();
+  const errorReports = useClientErrorsEnabled();
   const privacy = data?.privacy;
   if (!privacy) return <Spinner />;
 
@@ -122,6 +124,14 @@ export function PrivacyScreen() {
             if (value) void agreeToContacts(userId);
             else void withdrawContacts(userId);
           }}
+        />
+        {/* This phone's own choice: off, nothing about the app's errors is sent. */}
+        <SwitchRow
+          testID="privacy-error-reports"
+          label={t("privacy.errorReports.label")}
+          hint={t("privacy.errorReports.hint")}
+          value={errorReports}
+          onChange={setClientErrorsEnabled}
         />
       </Section>
 

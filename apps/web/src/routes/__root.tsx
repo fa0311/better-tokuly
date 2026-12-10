@@ -15,6 +15,7 @@ import { PermissionHost } from "#/components/permission-host";
 import { PWA_LINKS, PWA_META } from "#/features/pwa/head";
 import { BOOT_SCRIPT } from "#/lib/appearance";
 import { useBottomSheetHeight } from "#/lib/bottom-sheets";
+import { watchClientErrors } from "#/lib/client-errors";
 import { watchForRedeploy } from "#/lib/deploy";
 import i18n, { createI18n, normalizeLanguage, wordsFor } from "#/lib/i18n";
 import { getRequestStart, type RequestStart } from "#/lib/request-start";
@@ -161,10 +162,16 @@ function RootComponent() {
   const phonePlace = usePhoneToastPlace();
   const place = phone ? phonePlace : { position: "top-center" as const };
   const handedOff = (Route.useLoaderData() as RequestStart | undefined)?.handedOff ?? false;
+  const router = useRouter();
   useEffect(() => {
     startSession({ handedOff });
-    return watchForRedeploy();
-  }, [handedOff]);
+    const stopReports = watchClientErrors(() => router.state.matches.at(-1)?.routeId ?? "");
+    const stopRedeploy = watchForRedeploy();
+    return () => {
+      stopReports();
+      stopRedeploy();
+    };
+  }, [handedOff, router]);
   return (
     <>
       <Outlet />

@@ -8,9 +8,9 @@ syntax = "proto3";
 // hold every role). A signed-in caller without the role gets
 // PERMISSION_DENIED / `FORBIDDEN`; an anonymous caller gets UNAUTHENTICATED /
 // `SIGN_IN_REQUIRED`. Only AnnouncementService.ListAnnouncements and
-// GetAnnouncement are public.
+// GetAnnouncement and ClientReportService are public.
 //
-// Every state-changing RPC here is written to the audit log
+// Every state-changing RPC of the staff is written to the audit log
 // (SystemService.ListAuditLog).
 //
 // Conventions of this package:
@@ -1438,3 +1438,104 @@ message ListServerSettingChangesResponse {
   repeated ServerSettingChange changes = 1;
   tokuly.common.v1.PageInfo page = 2;
 }
+
+// ───────────────────────────── Client errors ─────────────────────────────
+
+// Where the web and the apps report their own crashes and errors, so that
+// whoever runs this server sees them: each report becomes a count of the
+// `tokuly.client.errors` metric and one log line, and nothing is stored in
+// the database. A report names no account, carries no text a person wrote
+// and no position, and the server does not record who sent it.
+service ClientReportService {
+  // Takes one error of a client. Public: a client can fail before anyone
+  // signs in. Answers the same when the operator has turned the reports off
+  // (`[admin] client_error_reports`), so a client learns nothing from it.
+  // Errors: RATE_LIMITED (30 an hour for an account or an address).
+  rpc ReportClientError(ReportClientErrorRequest) returns (ReportClientErrorResponse);
+}
+
+enum ClientPlatform {
+  CLIENT_PLATFORM_UNSPECIFIED = 0;
+  CLIENT_PLATFORM_WEB = 1;
+  CLIENT_PLATFORM_ANDROID = 2;
+  CLIENT_PLATFORM_IOS = 3;
+  CLIENT_PLATFORM_DESKTOP = 4;
+}
+
+enum ClientErrorKind {
+  CLIENT_ERROR_KIND_UNSPECIFIED = 0;
+  // An error nothing caught.
+  CLIENT_ERROR_KIND_UNCAUGHT = 1;
+  // A promise nobody handled the rejection of.
+  CLIENT_ERROR_KIND_UNHANDLED_REJECTION = 2;
+  // An error while rendering, caught by an error boundary: one screen failed.
+  CLIENT_ERROR_KIND_RENDER = 3;
+  // The app's native side crashed; reported at the next start.
+  CLIENT_ERROR_KIND_NATIVE_CRASH = 4;
+}
+
+message ReportClientErrorRequest {
+  ClientPlatform platform = 1 [
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    },
+    (tokuly.common.v1.reason) = "INVALID_CLIENT_REPORT"
+  ];
+  ClientErrorKind kind = 2 [
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    },
+    (tokuly.common.v1.reason) = "INVALID_CLIENT_REPORT"
+  ];
+  // The build that failed: the app's version, or the web's build id.
+  string release = 3 [
+    (buf.validate.field).string = {
+      max_len: 64
+      pattern: "^[0-9A-Za-z_.+-]*$"
+    },
+    (tokuly.common.v1.reason) = "INVALID_CLIENT_REPORT"
+  ];
+  // The route's pattern, never the address: `/u/$handle`, not `/u/hana`.
+  string route = 4 [
+    (buf.validate.field).string = {
+      max_len: 120
+      pattern: "^[0-9A-Za-z_$./()\\[\\]+-]*$"
+    },
+    (tokuly.common.v1.reason) = "INVALID_CLIENT_REPORT"
+  ];
+  // The error's class (`TypeError`).
+  string name = 5 [
+    (buf.validate.field).string.max_len = 100,
+    (tokuly.common.v1.reason) = "INVALID_CLIENT_REPORT"
+  ];
+  // The error's message, with what could name a person or a place taken
+  // out by the client (addresses, e-mail addresses, IDs, numbers, quoted
+  // text). The server takes the same out again.
+  string message = 6 [
+    (buf.validate.field).string.max_len = 500,
+    (tokuly.common.v1.reason) = "INVALID_CLIENT_REPORT"
+  ];
+  // The stack: function names and positions in the program's own files.
+  // The server keeps its frames only, without origins and queries.
+  string stack = 7 [
+    (buf.validate.field).string.max_len = 8000,
+    (tokuly.common.v1.reason) = "INVALID_CLIENT_REPORT"
+  ];
+  // The system and its version (`Android 15`, `iOS 19`, `Windows`).
+  string os = 8 [
+    (buf.validate.field).string.max_len = 64,
+    (tokuly.common.v1.reason) = "INVALID_CLIENT_REPORT"
+  ];
+  // `phone`, `tablet` or `desktop`.
+  string device_class = 9 [
+    (buf.validate.field).string = {
+      max_len: 16
+      pattern: "^[a-z]*$"
+    },
+    (tokuly.common.v1.reason) = "INVALID_CLIENT_REPORT"
+  ];
+}
+
+message ReportClientErrorResponse {}

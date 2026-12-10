@@ -14,6 +14,7 @@ import { Toaster } from "#/components/toast";
 import { AccountScope } from "#/features/session/account-scope";
 import { startSession } from "#/features/session/session";
 import { useSessionStore } from "#/features/session/store";
+import { useClientErrorRoute, watchClientErrors } from "#/lib/client-errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { touchLogProps } from "#/lib/touch-log";
@@ -21,6 +22,8 @@ import { useOrientationByWindow } from "#/platform/orientation";
 
 void SplashScreen.preventAutoHideAsync();
 void startSession();
+// What nothing catches is told to the operator of the server (`#/lib/client-errors`).
+watchClientErrors();
 
 /**
  * The root: theme, strings, and the stack of whoever is signed in. While the
@@ -39,6 +42,7 @@ export default function RootLayout() {
   const { i18n: strings } = useTranslation("common", { i18n });
   const direction = languageDirection(normalizeLanguage(strings.language));
   useOrientationByWindow();
+  useClientErrorRoute();
   const status = useSessionStore((s) => s.state.status);
   const generation = useSessionStore((s) => s.generation);
   useEffect(() => {

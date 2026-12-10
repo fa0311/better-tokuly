@@ -434,6 +434,10 @@ export default {
       label: "Default audience for notes",
       hint: "You can still change it for each note",
     },
+    errorReports: {
+      label: "Tell the operator about app errors",
+      hint: "When something fails, only the kind of error, the screen, the app's version and the system are sent. Never your name, what you wrote or where you are",
+    },
     visibility: {
       PUBLIC: { label: "Public", hint: "Anyone can see it, and it appears in feeds and search" },
       FOLLOWERS: { label: "Followers", hint: "Your followers and friends see it" },

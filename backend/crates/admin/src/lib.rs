@@ -46,6 +46,7 @@ mod announcements_svc;
 mod audit;
 mod cases;
 mod cleanup;
+mod client_errors;
 pub mod config;
 pub mod events;
 pub mod evidence;
@@ -124,14 +125,15 @@ impl Admin {
     /// Registers this domain's RPC services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::admin::{
-            AnnouncementServiceExt, FeatureFlagServiceExt, ModerationServiceExt, ServerSettingsServiceExt,
-            SystemServiceExt, UserAdminServiceExt,
+            AnnouncementServiceExt, ClientReportServiceExt, FeatureFlagServiceExt, ModerationServiceExt,
+            ServerSettingsServiceExt, SystemServiceExt, UserAdminServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = ModerationServiceExt::register(me.clone(), router);
         let router = UserAdminServiceExt::register(me.clone(), router);
         let router = FeatureFlagServiceExt::register(me.clone(), router);
         let router = AnnouncementServiceExt::register(me.clone(), router);
+        let router = ClientReportServiceExt::register(me.clone(), router);
         let router = ServerSettingsServiceExt::register(me.clone(), router);
         SystemServiceExt::register(me, router)
     }
