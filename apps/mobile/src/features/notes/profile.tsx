@@ -1,13 +1,13 @@
 import { notes } from "@tokuly/api";
-import type { ComponentType } from "react";
+import { type ComponentType, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
-import { useProfileEnd } from "#/components/profile";
+import { ProfileRows, useProfileEnd } from "#/components/profile";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useUserActivity } from "./activity/data";
-import { ActivityDays, ActivityRow } from "./activity/row";
+import { ActivityDayLabel, ActivityRow, activityRows } from "./activity/row";
 import { useDeletedNotes, useTimeline } from "./data";
 import { AddToListSheet, ProfileLists } from "./lists/profile-lists";
 import { rowKey, TimelineRowView, timelineRows } from "./timeline";
@@ -45,12 +45,16 @@ function ProfileNotes({
   const timeline = useTimeline({ kind: "user", userId, filter: FILTERS[tab] });
   const deleted = useDeletedNotes();
   useProfileEnd(() => loadMore(timeline));
+  // The same rows while the pages and the deleted notes are the same: the page's list is theirs.
+  const pages = timeline.data?.pages;
+  const gone = [...deleted].join(",");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `gone` stands for `deleted`.
+  const rows = useMemo(() => (pages ? timelineRows(pages, deleted) : []), [pages, gone]);
   if (timeline.isPending) return <Spinner />;
   if (timeline.isLoadingError)
     return (
       <LoadFailed error={timeline.error} namespace="notes" retry={() => void timeline.refetch()} />
     );
-  const rows = timelineRows(timeline.data.pages, deleted);
   if (rows.length === 0)
     return (
       <EmptyState
@@ -60,9 +64,11 @@ function ProfileNotes({
     );
   return (
     <View testID={`profile-notes-${tab}`} className="-mx-4">
-      {rows.map((row) => (
-        <TimelineRowView key={rowKey(row)} row={row} />
-      ))}
+      <ProfileRows
+        data={rows}
+        keyExtractor={rowKey}
+        renderItem={(row) => <TimelineRowView row={row} />}
+      />
       <LoadMore query={timeline} />
     </View>
   );
@@ -73,16 +79,30 @@ function ProfileActivity({ user }: ProfileSectionProps) {
   const { t } = useTranslation("notes");
   const query = useUserActivity(user.id);
   useProfileEnd(() => loadMore(query));
+  const pages = query.data?.pages;
+  const rows = useMemo(
+    () => (pages ? activityRows(pages.flatMap((page) => page.activities)) : []),
+    [pages],
+  );
   if (query.isPending) return <Spinner />;
   if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />;
-  const activities = query.data.pages.flatMap((page) => page.activities);
-  if (activities.length === 0) return <EmptyState emoji="🐾" title={t("profile.empty.activity")} />;
+  if (rows.length === 0) return <EmptyState emoji="🐾" title={t("profile.empty.activity")} />;
   return (
     <View testID="profile-activity">
-      <ActivityDays
-        activities={activities}
-        row={(activity) => <ActivityRow activity={activity} />}
+      <ProfileRows
+        data={rows}
+        keyExtractor={(row) => row.key}
+        getItemType={(row) => ("activity" in row ? "entry" : "day")}
+        renderItem={(row) => (
+          <View className="px-4 pb-1.5">
+            {"activity" in row ? (
+              <ActivityRow activity={row.activity} />
+            ) : (
+              <ActivityDayLabel day={row.day} />
+            )}
+          </View>
+        )}
       />
       <LoadMore query={query} />
     </View>
