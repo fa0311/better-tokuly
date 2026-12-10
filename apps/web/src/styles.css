@@ -160,6 +160,15 @@
     word-break: auto-phrase;
     text-wrap: pretty;
   }
+  /*
+   * What a person wrote (a message, a note, a comment, a description: the texts that keep their
+   * own line breaks) wraps as plain text does, filling each line: a chat bubble broken by phrase
+   * was a wide box around three short lines.
+   */
+  .whitespace-pre-wrap {
+    word-break: normal;
+    text-wrap: wrap;
+  }
   body {
     min-height: 100dvh;
     overscroll-behavior-y: none;
