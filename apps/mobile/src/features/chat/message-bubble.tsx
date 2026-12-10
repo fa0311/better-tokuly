@@ -3,7 +3,7 @@ import { chat, toMillis } from "@tokuly/api";
 import { isBubble, type PendingState, tokenize } from "@tokuly/core/chat";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import * as WebBrowser from "expo-web-browser";
-import { Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
+import { CornerUpRight, Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -169,6 +169,7 @@ export function MessageBubble({
   canCall = false,
   onLongPress,
   onReact,
+  onShowReactions,
   onRetry,
 }: {
   message: chat.Message;
@@ -183,10 +184,13 @@ export function MessageBubble({
   canCall?: boolean;
   onLongPress(): void;
   onReact(emoji: string): void;
+  /** A long press on a reaction: who reacted. */
+  onShowReactions?(): void;
   onRetry(): void;
 }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
+  const { colors } = useTheme();
   if (message.kind === chat.MessageKind.CALL)
     return <CallCard message={message} myId={myId} canCall={canCall} />;
   if (!isBubble(message))
@@ -243,6 +247,17 @@ export function MessageBubble({
             pending?.status === "sending" ? "opacity-60" : ""
           }`}
         >
+          {message.forwarded && !message.deleted && (
+            <View className="flex-row items-center gap-1">
+              <CornerUpRight size={12} color={onBrand ? colors["on-brand"] : colors["ink-soft"]} />
+              <Text
+                testID="message-forwarded"
+                className={`text-xs font-bold ${onBrand ? "text-on-brand" : "text-ink-soft"}`}
+              >
+                {t("message.forwarded")}
+              </Text>
+            </View>
+          )}
           {message.replyTo && (
             <View
               className={`rounded-xl border-l-4 px-2 py-1 ${onBrand ? "border-on-brand/60 bg-black/10" : "border-brand bg-surface-2"}`}
@@ -305,6 +320,8 @@ export function MessageBubble({
                 })}
                 accessibilityState={{ selected: reaction.reactedByMe }}
                 onPress={() => onReact(reaction.emoji)}
+                onLongPress={onShowReactions}
+                delayLongPress={300}
                 className={`flex-row items-center gap-1 rounded-full border px-2 py-0.5 ${
                   reaction.reactedByMe ? "border-brand bg-brand-soft" : "border-line bg-surface"
                 }`}

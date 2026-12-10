@@ -1,6 +1,6 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, type common, errorReason } from "@tokuly/api";
+import { chat, common, errorReason } from "@tokuly/api";
 import { abilitiesOf, canWrite, isGroup, peerOf, type Row } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { Images, Info, MoreVertical, Phone, Pin, Search, Sparkles } from "lucide-react-native";
@@ -16,6 +16,7 @@ import { nameOf, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
@@ -41,6 +42,7 @@ import {
 import { useJump } from "./jump";
 import { useLive, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
+import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
 import { discard, type Outgoing, retry, useOutgoing } from "./outbox";
 import { dayLabel, titleOf } from "./text";
@@ -280,6 +282,11 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [editing, setEditing] = useState<chat.Message | null>(null);
   const [menuFor, setMenuFor] = useState<chat.Message | null>(null);
   const [failed, setFailed] = useState<Outgoing | null>(null);
+  // What the message sheet opens: each is a sheet of its own, about one message.
+  const [forwarding, setForwarding] = useState<chat.Message | null>(null);
+  const [reporting, setReporting] = useState<chat.Message | null>(null);
+  const [receiptsOf, setReceiptsOf] = useState<chat.Message | null>(null);
+  const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
   const conversationActions = useConversationActions();
 
   const id = conversation.id;
@@ -381,6 +388,12 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       });
     if (abilities.edit)
       actions.push({ key: "edit", label: t("message.edit"), onPress: () => setEditing(message) });
+    if (abilities.forward)
+      actions.push({
+        key: "forward",
+        label: t("message.forward"),
+        onPress: () => setForwarding(message),
+      });
     if (abilities.pin)
       actions.push({
         key: "pin",
@@ -392,6 +405,25 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                 toast.success(message.pinned ? t("toast.unpinned") : t("toast.pinned"));
             }),
           ),
+      });
+    const own = message.sender?.id === me.id;
+    if (own && isGroup(conversation) && !message.deleted)
+      actions.push({
+        key: "read-by",
+        label: t("message.readBy"),
+        onPress: () => setReceiptsOf(message),
+      });
+    if (message.reactions.length > 0)
+      actions.push({
+        key: "reactions",
+        label: t("message.reactions"),
+        onPress: () => setReactionsOf(message),
+      });
+    if (!own && !message.deleted && message.sender)
+      actions.push({
+        key: "report",
+        label: t("message.report"),
+        onPress: () => setReporting(message),
       });
     if (abilities.delete)
       actions.push({
@@ -442,6 +474,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             canCall={callsEnabled && writable && accepted}
             onLongPress={() => setMenuFor(item.message)}
             onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
+            onShowReactions={() => setReactionsOf(item.message)}
             onRetry={() => {
               if (!item_) return;
               setFailed(item_);
@@ -587,6 +620,13 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           </View>
         )}
       </ActionSheet>
+      <ForwardSheet message={forwarding} onClose={() => setForwarding(null)} />
+      <ReceiptsSheet message={receiptsOf} onClose={() => setReceiptsOf(null)} />
+      <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />
+      <ReportSheet
+        subject={reporting && { type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
+        onClose={() => setReporting(null)}
+      />
     </SafeAreaView>
   );
 }
