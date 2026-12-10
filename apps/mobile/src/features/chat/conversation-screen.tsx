@@ -280,6 +280,13 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const cursors = useLive((state) => state.cursors[conversation.id]);
   const list = useRef<FlashListRef<Row>>(null);
   const [atEnd, setAtEnd] = useState(true);
+  // Where the list opens, decided once its first messages are there: the row of "unread from
+  // here" (`null`: nothing was unread, it opens at the newest message).
+  const [opensAt, setOpensAt] = useState<number | null>();
+  if (opensAt === undefined && !window.loading) {
+    const unread = window.rows.findIndex((row) => row.type === "unread");
+    setOpensAt(unread >= 0 ? unread : null);
+  }
   const [replyTo, setReplyTo] = useState<chat.Message | null>(null);
   const [editing, setEditing] = useState<chat.Message | null>(null);
   const [menuFor, setMenuFor] = useState<chat.Message | null>(null);
@@ -464,7 +471,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         behavior="padding"
       >
         <Header conversation={conversation} myId={me.id} />
-        {window.loading ? (
+        {window.loading || opensAt === undefined ? (
           <Spinner />
         ) : (
           <FlashList
@@ -474,8 +481,9 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             keyExtractor={(row) => row.key}
             getItemType={(row) => row.type}
             renderItem={renderRow}
+            initialScrollIndex={opensAt ?? undefined}
             maintainVisibleContentPosition={{
-              startRenderingFromBottom: true,
+              startRenderingFromBottom: opensAt == null,
               autoscrollToBottomThreshold: 0.2,
             }}
             onStartReached={window.loadOlder}
