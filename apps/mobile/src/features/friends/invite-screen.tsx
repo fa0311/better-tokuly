@@ -5,16 +5,21 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { notThere } from "#/lib/errors";
 import { friendClient, useSendRequest } from "./data";
 
 /** An invite link opened in the app: whose it is, and one tap to send them a request. */
 export function InviteScreen({ code }: { code: string }) {
   const { t } = useTranslation("mobile");
   const send = useSendRequest();
-  const { data, isPending, isError } = useQuery(friendQueries.resolvedInvite(friendClient, code));
+  const { data, isPending, isError, error, refetch } = useQuery(
+    friendQueries.resolvedInvite(friendClient, code),
+  );
   if (isPending) return <Spinner />;
   const inviter = data?.inviter;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !inviter) return <EmptyState emoji="🤔" title={t("friends.invalidInvite")} />;
   const friends = data.relationship === identity.Relationship.FRIENDS;
   return (
