@@ -36,9 +36,15 @@ export function useEmbedded(): boolean {
 /**
  * What the page tells the app (`WebMessage` of the app's `features/web/messages.ts`):
  * - `ready`: the session is settled and the page draws: the app's loading state goes;
- * - `title`: the name of the page on show, for the app's header.
+ * - `title`: the name of the page on show, for the app's header;
+ * - `back`: whether a back press has something to do in the page (an overlay to close, a page
+ *   before this one) before it leaves the app's screen. The web view's own answer is late for
+ *   pages the router changes without a load.
  */
-export type EmbeddedMessage = { type: "ready" } | { type: "title"; title: string };
+export type EmbeddedMessage =
+  | { type: "ready" }
+  | { type: "title"; title: string }
+  | { type: "back"; inPage: boolean };
 
 /** Tells the app; nothing happens in a browser. */
 export function tellApp(message: EmbeddedMessage): void {

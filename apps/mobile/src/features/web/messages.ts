@@ -2,13 +2,20 @@
  * What a page of the web tells the web screen it is shown in (the web's
  * `lib/embedded.ts` sends them through the web view's bridge):
  * - `ready`: someone is signed in there and the page draws: the loading state goes;
- * - `title`: the name of the page on show, for the header.
+ * - `title`: the name of the page on show, for the header;
+ * - `back`: whether a back press has something to do in the page first (an overlay to close, a
+ *   page before this one). Android's web view answers that late for a page the web's router
+ *   changes without a load, so the page says it.
  *
  * A message is text from a page, and an embed of another site inside the
  * page can send one too: it is read as data, never trusted. Nothing here
- * navigates, and a title is plain text of a bounded length.
+ * navigates, a title is plain text of a bounded length, and a `back` that is
+ * not true costs one press (`WebScreen` leaves on the next).
  */
-export type WebMessage = { type: "ready" } | { type: "title"; title: string };
+export type WebMessage =
+  | { type: "ready" }
+  | { type: "title"; title: string }
+  | { type: "back"; inPage: boolean };
 
 /** The longest title the header takes; a page's name is far shorter. */
 const TITLE_LENGTH = 60;
@@ -23,8 +30,9 @@ export function parseWebMessage(data: unknown): WebMessage | null {
     return null;
   }
   if (!message || typeof message !== "object") return null;
-  const { type, title } = message as { type?: unknown; title?: unknown };
+  const { type, title, inPage } = message as { type?: unknown; title?: unknown; inPage?: unknown };
   if (type === "ready") return { type };
+  if (type === "back" && typeof inPage === "boolean") return { type, inPage };
   if (type === "title" && typeof title === "string")
     return {
       type,
