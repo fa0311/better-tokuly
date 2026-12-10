@@ -342,6 +342,12 @@ impl DataExporter for SocialExporter {
             "blocked_users": self.list(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('user_id', blocked_id, 'blocked_at', created_at) ORDER BY created_at), '[]'::jsonb)
                  FROM user_blocks WHERE blocker_id = $1", user_id).await?,
+            // What contact matching kept of the address book. Hints of other domains
+            // (NEARBY_OFTEN) are not listed: they are stored unfiltered and may name
+            // someone the suggestions would not show; invites are below.
+            "contact_matches": self.list(
+                "SELECT COALESCE(jsonb_agg(jsonb_build_object('user_id', suggested_id, 'matched_at', created_at) ORDER BY created_at, suggested_id), '[]'::jsonb)
+                 FROM friend_suggestions WHERE user_id = $1 AND reason = 'CONTACT'", user_id).await?,
             "dismissed_suggestions": self.list(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('user_id', dismissed_id, 'dismissed_at', created_at) ORDER BY created_at), '[]'::jsonb)
                  FROM friend_suggestion_dismissals WHERE user_id = $1", user_id).await?,

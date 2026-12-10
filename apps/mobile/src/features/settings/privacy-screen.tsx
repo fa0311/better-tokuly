@@ -4,7 +4,7 @@ import { Ban } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
-import { agreeToContacts, setContactsAgreed, useContactsAgreed } from "#/features/friends/contacts";
+import { agreeToContacts, useContactsAgreed, withdrawContacts } from "#/features/friends/contacts";
 import { SharingCard } from "#/features/map/sharing-card";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -110,7 +110,8 @@ export function PrivacyScreen() {
         {audience("discoverableTo", minor ? forMinors(DISCOVERY_AUDIENCES) : DISCOVERY_AUDIENCES)}
         {toggle("nearbyDiscoverable")}
         {audience("friendListVisibleTo")}
-        {/* The account's own choice on this device: off, its contacts are not sent again. */}
+        {/* The account's own choice on this device: off, its contacts are not sent again and
+            the server forgets the people it found. */}
         <SwitchRow
           testID="privacy-contacts"
           label={tm("friends.contacts.setting")}
@@ -119,7 +120,7 @@ export function PrivacyScreen() {
           onChange={(value) => {
             if (!userId) return;
             if (value) void agreeToContacts(userId);
-            else setContactsAgreed(userId, false);
+            else void withdrawContacts(userId);
           }}
         />
       </Section>

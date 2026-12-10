@@ -84,6 +84,11 @@ service FriendService {
   // free), in at most 6 calls an hour.
   // Errors: TOO_MANY_CONTACTS (more than 2000), INVALID_CONTACT_HASH, RATE_LIMITED.
   rpc MatchContacts(MatchContactsRequest) returns (MatchContactsResponse);
+  // Removes what MatchContacts left of the caller's address book: every
+  // CONTACT suggestion made for the caller. For taking back the agreement to
+  // search by contacts; safe to repeat.
+  // Errors: RATE_LIMITED.
+  rpc ForgetContactMatches(ForgetContactMatchesRequest) returns (ForgetContactMatchesResponse);
 
   // Blocks a user silently: ends the friendship, drops pending requests in
   // both directions and hides both users from each other everywhere.
@@ -358,6 +363,13 @@ message MatchContactsRequest {
 
 message MatchContactsResponse {
   repeated ContactMatch matches = 1;
+}
+
+message ForgetContactMatchesRequest {}
+
+message ForgetContactMatchesResponse {
+  // How many suggestions were removed.
+  int32 removed = 1;
 }
 
 message ContactMatch {

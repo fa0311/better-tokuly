@@ -202,6 +202,18 @@ impl FriendService for Social {
         .await
     }
 
+    async fn forget_contact_matches(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, ForgetContactMatchesRequest>,
+    ) -> ServiceResult<ForgetContactMatchesResponse> {
+        handle(async {
+            let removed = Social::forget_contact_matches(self, ctx.user_id()?).await?;
+            ok(ForgetContactMatchesResponse { removed, ..Default::default() })
+        })
+        .await
+    }
+
     async fn block_user(
         &self,
         ctx: RequestContext,

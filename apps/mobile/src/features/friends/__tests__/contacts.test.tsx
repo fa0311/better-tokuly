@@ -5,7 +5,12 @@ import { contactsKey } from "@tokuly/core/friends";
 import { Share } from "react-native";
 import { answerConfirm, pendingConfirms, resetConfirms } from "#/components/confirm";
 import { testQueryClient } from "#/testing/query";
-import { searchContacts, setContactsAgreed } from "../contacts";
+import {
+  forgetContactsOwed,
+  searchContacts,
+  setContactsAgreed,
+  withdrawContacts,
+} from "../contacts";
 import { ContactsCard } from "../contacts-card";
 
 /** The phone: its address book, and whether the system lets the app read it. */
@@ -48,12 +53,20 @@ const mockHana = () =>
     relationship: identity.Relationship.NONE,
   });
 let mockBeforeAnswer: () => void = () => {};
+/** Who had the server forget its matches, and whether the server can be reached. */
+const mockForgot: string[] = [];
+let mockOnline = true;
 const mockApi = (as: string) => ({
   service: () => ({
     matchContacts: async (request: { contactHashes: string[] }) => {
       mockSent.push({ as, hashes: request.contactHashes });
       mockBeforeAnswer();
       return create(social.MatchContactsResponseSchema, { matches: [mockHana()] });
+    },
+    forgetContactMatches: async () => {
+      if (!mockOnline) throw new Error("offline");
+      mockForgot.push(as);
+      return create(social.ForgetContactMatchesResponseSchema, { removed: 1 });
     },
     getMyInvite: async () => ({ invite: { url: "https://tokuly.example/invite/abc" } }),
   }),
@@ -77,6 +90,8 @@ beforeEach(() => {
   mockAccess = "ask";
   mockActive = "me";
   mockSent.length = 0;
+  mockForgot.length = 0;
+  mockOnline = true;
   mockSecure.clear();
   mockRead.mockClear();
   mockBeforeAnswer = () => {};
@@ -155,6 +170,36 @@ describe("friends from the phone's contacts", () => {
     await fireEvent.press(screen.getByTestId("contacts-search"));
     await waitFor(() => expect(pendingConfirms()).toHaveLength(1));
     expect(mockSent).toHaveLength(1);
+  });
+});
+
+describe("taking the agreement back", () => {
+  it("has the server forget who was found", async () => {
+    setContactsAgreed("me", true);
+    await withdrawContacts("me");
+    expect(mockForgot).toEqual(["me"]);
+    expect(mockSecure.has(contactsKey("me"))).toBe(false);
+  });
+
+  it("stays owed without a connection, and reaches the server later", async () => {
+    setContactsAgreed("me", true);
+    mockOnline = false;
+    await withdrawContacts("me");
+    expect(mockForgot).toEqual([]);
+    expect(mockSecure.get(contactsKey("me"))).toBe("forget");
+
+    // Another account in use is not the one that owes it.
+    mockOnline = true;
+    mockActive = "other";
+    await forgetContactsOwed("me");
+    expect(mockForgot).toEqual([]);
+
+    mockActive = "me";
+    await forgetContactsOwed("me");
+    expect(mockForgot).toEqual(["me"]);
+    expect(mockSecure.has(contactsKey("me"))).toBe(false);
+    await forgetContactsOwed("me");
+    expect(mockForgot).toEqual(["me"]);
   });
 });
 
