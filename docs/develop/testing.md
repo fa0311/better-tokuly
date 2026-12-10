@@ -141,7 +141,7 @@ repository; jobs stay isolated per runner.
   ([`agents/release.md`](../agents/release.md)).
 - `tools/ci/` holds what the workflows run, each documented in its header: `smoke.sh`,
   `stack-up.sh`, `backup-roundtrip.sh`, `migrations-upgrade.sh`, `previous-release.sh`,
-  `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh`,
+  `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh` (with `test-seconds.tsv`),
   `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py`, `test-modules.sh`, `doc-links.py`,
   `env-example.sh`.
 - A workflow step runs once before it is merged: a pull request that changes `stack.yml`, `images.yml`, a

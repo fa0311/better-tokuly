@@ -96,6 +96,7 @@ jobs:
               - 'compose.dev.yaml'
               - 'tools/ci/backend-packages.sh'
               - 'tools/ci/test-archive.sh'
+              - 'tools/ci/test-seconds.tsv'
               - 'tools/ci/domain-boundaries.py'
               - 'tools/ci/test-modules.sh'
               - '.github/workflows/ci.yml'
