@@ -15,6 +15,8 @@ use crate::{
 };
 
 const VERIFY_TTL_HOURS: i64 = 24;
+/// Sign-ups one account's invite code lets in a day where registration is by invitation only.
+const INVITED_SIGN_UPS_PER_DAY: u32 = 20;
 /// How long the previous address can undo an e-mail change.
 const REVERT_TTL_DAYS: i64 = 7;
 const RESET_TTL_MINUTES: i64 = 60;
@@ -266,6 +268,53 @@ impl Identity {
         Ok(())
     }
 
+    /// Who may sign up (`AuthCapabilities.registration`).
+    pub fn registration(&self) -> Registration {
+        match (self.cfg.registration_open, self.cfg.registration_invite_only) {
+            (false, _) => Registration::REGISTRATION_CLOSED,
+            (true, true) => Registration::REGISTRATION_INVITE_ONLY,
+            (true, false) => Registration::REGISTRATION_OPEN,
+        }
+    }
+
+    /// On a server that takes sign-ups by invitation only: `code` is the
+    /// current invite code (or link) of an account in good standing, one
+    /// that could act itself (not banned, deleted, too young or held until
+    /// it confirms its address; not a bot). One account's code lets in a
+    /// limited number of people a day, so a single account is no open door.
+    async fn require_invitation(&self, code: &str) -> AppResult<()> {
+        if !self.cfg.registration_invite_only {
+            return Ok(());
+        }
+        let mut inviter = None;
+        if !code.trim().is_empty() {
+            for extension in self.profile_extensions() {
+                if let Some(found) = extension.inviter_of(code.trim()).await? {
+                    inviter = users::find_by_id(&self.core, found).await?;
+                    break;
+                }
+            }
+        }
+        let vouches = inviter.as_ref().is_some_and(|user| {
+            user.is_active()
+                && !user.bot
+                && !self.too_young(user.birthdate, &user.time_zone)
+                && !self.held_unverified(user)
+        });
+        ensure!(vouches, denied, "INVITE_REQUIRED", "sign-ups need an invite from someone on this server");
+        if let Some(inviter) = inviter {
+            self.core
+                .cache
+                .rate_limit(
+                    &format!("signup:invite:{}", inviter.id),
+                    INVITED_SIGN_UPS_PER_DAY,
+                    Duration::from_secs(86_400),
+                )
+                .await?;
+        }
+        Ok(())
+    }
+
     /// Sends (or re-sends) the address verification mail without blocking the caller.
     pub(crate) fn spawn_verification_mail(&self, user_id: Uuid, email: String, locale: String, purpose: &'static str) {
         let identity = self.clone();
@@ -310,6 +359,7 @@ impl AuthService for Identity {
         let core = &self.core;
         ensure!(self.cfg.registration_open, denied, "REGISTRATION_CLOSED", "sign-ups are currently closed");
         core.cache.rate_limit(&format!("signup:{}", meta.ip), 10, Duration::from_secs(3600)).await?;
+        self.require_invitation(&req.invite_code).await?;
 
         let email = users::validate_email(&req.email)?;
         users::validate_password(&req.password)?;
@@ -570,7 +620,11 @@ impl AuthService for Identity {
         _ctx: RequestContext,
         _request: ServiceRequest<'_, GetAuthCapabilitiesRequest>,
     ) -> ServiceResult<GetAuthCapabilitiesResponse> {
-        let capabilities = AuthCapabilities { passkeys_available: self.passkeys_available(), ..Default::default() };
+        let capabilities = AuthCapabilities {
+            passkeys_available: self.passkeys_available(),
+            registration: self.registration().into(),
+            ..Default::default()
+        };
         handle(async { ok(GetAuthCapabilitiesResponse { capabilities: capabilities.into(), ..Default::default() }) })
             .await
     }

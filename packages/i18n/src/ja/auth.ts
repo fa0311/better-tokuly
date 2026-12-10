@@ -44,6 +44,9 @@ export default {
   },
   signUp: {
     title: "Tokulyをはじめよう！",
+    inviteCode: "招待コード",
+    inviteCodeHint: "いまは招待された人だけ登録できるよ。ともだちの招待リンクかコードを入れてね",
+    closed: "ただいま新規登録を停止しています",
     displayName: "なまえ",
     displayNameHint: "ともだちに表示される名前",
     handle: "ハンドル",

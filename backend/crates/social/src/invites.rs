@@ -109,7 +109,7 @@ impl Social {
     }
 
     /// The owner of an invite code (or invite link), if it is current.
-    async fn inviter_of(&self, code_or_link: &str) -> AppResult<Option<Uuid>> {
+    pub(crate) async fn inviter_of(&self, code_or_link: &str) -> AppResult<Option<Uuid>> {
         let code = code_in(code_or_link);
         if !plausible_code(code) {
             return Ok(None);

@@ -7,6 +7,12 @@ pub struct IdentityConfig {
     #[arg(long, env = "TOKULY_REGISTRATION_OPEN", default_value_t = true, action = clap::ArgAction::Set)]
     pub registration_open: bool,
 
+    /// Take sign-ups by invitation only: a new account needs the invite
+    /// code or link of a person already on the server. Nothing changes
+    /// while `registration_open` is off.
+    #[arg(long, env = "TOKULY_REGISTRATION_INVITE_ONLY", default_value_t = false, action = clap::ArgAction::Set)]
+    pub registration_invite_only: bool,
+
     /// Whether an account must confirm its email address before it can do
     /// anything but confirm it, change it, sign out or delete itself.
     /// `auto` asks for it when mail is delivered: an SMTP server is set that
@@ -66,6 +72,7 @@ impl Default for IdentityConfig {
     fn default() -> Self {
         Self {
             registration_open: true,
+            registration_invite_only: false,
             require_verified_email: RequireVerifiedEmail::Auto,
             min_age: 13,
             session_days: 60,
@@ -94,6 +101,7 @@ impl IdentityConfig {
     /// "Declaring a setting").
     pub const CONSOLE_EDITABLE: &'static [&'static str] = &[
         "registration_open",
+        "registration_invite_only",
         "require_verified_email",
         "session_days",
         "deletion_grace_days",

@@ -26,6 +26,7 @@ export default {
   INVALID_TOTP: "認証コードがちがいます",
   ACCOUNT_BANNED: "このアカウントは利用停止中です",
   REGISTRATION_CLOSED: "ただいま新規登録を停止しています",
+  INVITE_REQUIRED: "この招待は使えないみたい。ともだちに招待リンクをもらってね",
   TERMS_REQUIRED: "利用規約への同意が必要です",
   EMAIL_INVALID: "メールアドレスの形式が正しくありません",
   EMAIL_TAKEN: "このメールアドレスはすでに登録されています",

@@ -38,6 +38,14 @@ beside rotating refresh tokens.
   in only to read why and to delete itself until its 13th birthday (midnight in
   the account's time zone), and cannot answer again. Sign-up refuses under 13.
   Product-wide minors' rules are in [`docs/product.md`](../product.md#rules).
+- **Who may sign up**: anyone, someone invited, or nobody (`registration_open`,
+  `registration_invite_only`; `AuthCapabilities.registration` tells the sign-up
+  screens, which ask for the code or say that sign-ups are closed). By
+  invitation only, `SignUp` needs the current invite code or link of an account
+  in good standing (not banned, deleted, too young, held until it confirms its
+  address, nor a bot), else `INVITE_REQUIRED`; the codes are the friend invites
+  of the social domain, asked through `ProfileExtension::inviter_of` (identity
+  depends on no other domain). One account's code lets in 20 sign-ups a day.
 - **A confirmed address first** (`require_verified_email`): where it holds, an
   account that has not opened the link of its verification mail signs in only
   to do that: the mail again, another address (`ChangeEmail`), its own account,
@@ -183,7 +191,8 @@ Consumed:
 
 ## Settings
 
-`TOKULY_REGISTRATION_OPEN`, `TOKULY_REQUIRE_VERIFIED_EMAIL` (`auto`, `on`,
+`TOKULY_REGISTRATION_OPEN`, `TOKULY_REGISTRATION_INVITE_ONLY`,
+`TOKULY_REQUIRE_VERIFIED_EMAIL` (`auto`, `on`,
 `off`), `TOKULY_MIN_AGE`, `TOKULY_SESSION_DAYS` (also the
 lifetime of the parked-accounts cookie), `TOKULY_DELETION_GRACE_DAYS`,
 `TOKULY_SPOTIFY_*` (now playing and pinned songs; off when empty),

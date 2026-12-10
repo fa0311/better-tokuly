@@ -28,6 +28,8 @@ pub struct FakeSocial {
     close_friends: Mutex<HashSet<(Uuid, Uuid)>>,
     /// (circle, member)
     circles: Mutex<HashSet<(Uuid, Uuid)>>,
+    /// Invite code → whose it is.
+    invites: Mutex<HashMap<String, Uuid>>,
 }
 
 fn pair(a: Uuid, b: Uuid) -> (Uuid, Uuid) {
@@ -35,6 +37,10 @@ fn pair(a: Uuid, b: Uuid) -> (Uuid, Uuid) {
 }
 
 impl FakeSocial {
+    pub fn invite_code(&self, code: &str, owner: Uuid) {
+        self.invites.lock().unwrap().insert(code.to_owned(), owner);
+    }
+
     pub fn befriend(&self, a: Uuid, b: Uuid) {
         self.friends.lock().unwrap().insert(pair(a, b));
     }
@@ -76,6 +82,10 @@ impl FakeSocial {
 
 #[async_trait]
 impl ProfileExtension for FakeSocial {
+    async fn inviter_of(&self, code: &str) -> AppResult<Option<Uuid>> {
+        Ok(self.invites.lock().unwrap().get(code).copied())
+    }
+
     async fn enrich_profile(&self, viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
         if let Some(viewer) = viewer
             && viewer != owner

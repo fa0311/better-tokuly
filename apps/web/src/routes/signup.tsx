@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { identity } from "@tokuly/api";
 import { DISPLAY_NAME_MAX, displayNameRule } from "@tokuly/core/profile/rules";
 import {
   acceptTermsRule,
@@ -12,7 +13,7 @@ import { AuthLayout } from "#/components/auth-layout";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { SharedThing } from "#/features/guest/shared-thing";
-import { enterAccount, startFirstRun } from "#/features/settings";
+import { enterAccount, startFirstRun, useRegistration } from "#/features/settings";
 import { api, authClient } from "#/lib/api";
 import { parseRedirect } from "#/lib/redirect";
 import { useTranslation } from "#/lib/use-translation";
@@ -41,6 +42,7 @@ const FIELD_OF_REASON = {
   PASSWORD_TOO_WEAK: "password",
   BIRTHDATE_INVALID: "birthdate",
   AGE_RESTRICTED: "birthdate",
+  INVITE_REQUIRED: "inviteCode",
 } as const;
 
 function SignUp() {
@@ -50,6 +52,9 @@ function SignUp() {
   const [error, setError] = useState<string>();
   const handle = useHandleValidators();
   const today = format(new Date(), "yyyy-MM-dd");
+  // By invitation only: the code is asked for (the one of an invite link is already in).
+  const registration = useRegistration();
+  const invited = registration === identity.Registration.INVITE_ONLY;
 
   const form = useAppForm({
     defaultValues: {
@@ -58,6 +63,7 @@ function SignUp() {
       email: "",
       password: "",
       birthdate: "",
+      inviteCode: invite ?? "",
       acceptTerms: false,
     },
     onSubmit: async ({ value }) => {
@@ -65,7 +71,7 @@ function SignUp() {
       try {
         const response = await authClient().signUp({
           ...value,
-          inviteCode: invite ?? "",
+          inviteCode: value.inviteCode.trim() || (invite ?? ""),
           addAccount: add === true,
           client: {
             locale: navigator.language,
@@ -101,8 +107,30 @@ function SignUp() {
       }
     >
       <SharedThing path={redirect} />
+      {registration === identity.Registration.CLOSED && (
+        <p
+          role="status"
+          className="mb-4 rounded-2xl bg-brand-soft px-4 py-3 text-sm font-bold leading-relaxed"
+          data-testid="sign-up-closed"
+        >
+          {t("signUp.closed")}
+        </p>
+      )}
       <form.AppForm>
         <form.Form className="flex flex-col gap-4">
+          {invited && (
+            <form.AppField name="inviteCode">
+              {(field) => (
+                <field.TextField
+                  label={t("signUp.inviteCode")}
+                  hint={t("signUp.inviteCodeHint")}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+              )}
+            </form.AppField>
+          )}
           <form.AppField name="displayName" validators={{ onChange: displayNameRule }}>
             {(field) => (
               <field.TextField

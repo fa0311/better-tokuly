@@ -24,6 +24,10 @@ const MUTUAL_PREVIEW: i64 = 6;
 
 #[async_trait]
 impl ProfileExtension for Social {
+    async fn inviter_of(&self, code: &str) -> AppResult<Option<Uuid>> {
+        Social::inviter_of(self, code).await
+    }
+
     async fn enrich_profile(&self, viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
         let core = &self.core;
         let stats = profile.stats.get_or_insert_default();

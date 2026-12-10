@@ -44,6 +44,9 @@ export default {
   },
   signUp: {
     title: "Let's set up your Tokuly!",
+    inviteCode: "Invite code",
+    inviteCodeHint: "Sign-ups are by invitation for now. Enter a friend's invite link or code",
+    closed: "Sign-ups are closed right now",
     displayName: "Name",
     displayNameHint: "Shown to your friends",
     handle: "Handle",
