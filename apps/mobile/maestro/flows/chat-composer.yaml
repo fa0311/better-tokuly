@@ -1,0 +1,76 @@
+appId: app.tokuly.mobile
+name: The chat composer in a group - an @ lists the members, and what was typed waits as a draft
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/chat-group.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- tapOn: { id: "tab-chats" }
+- extendedWaitUntil:
+    visible: { id: "conversation-houkago" }
+    timeout: 20000
+- tapOn: { id: "conversation-houkago" }
+
+# An @ lists everyone and the members; the one picked is written in.
+- tapOn: { id: "composer-input" }
+- inputText: "hi @"
+- extendedWaitUntil:
+    visible: { id: "mention-all" }
+    timeout: 15000
+- assertVisible: { id: "${'mention-' + output.ren}" }
+- takeScreenshot: 69-chat-mentions
+- tapOn: { id: "${'mention-' + output.ren}" }
+- assertNotVisible: { id: "mention-list" }
+- assertVisible: "${'hi @' + output.ren + ' '}"
+- inputText: "see you"
+- takeScreenshot: 70-chat-mention-picked
+
+# Not sent: leaving the conversation keeps it, in the field when it opens again.
+- hideKeyboard
+- back
+- extendedWaitUntil:
+    visible: { id: "conversation-houkago" }
+    timeout: 15000
+- tapOn: { id: "conversation-houkago" }
+- extendedWaitUntil:
+    visible: "${'hi @' + output.ren + ' see you'}"
+    timeout: 15000
+- takeScreenshot: 71-chat-draft
+
+# And closing the app keeps it too.
+- stopApp
+- launchApp: { clearState: false }
+# A development build asks for its JavaScript again (DEV_CLIENT_URL: Metro as the device sees it).
+- runFlow:
+    when:
+      true: ${!!DEV_CLIENT_URL}
+    commands:
+      - extendedWaitUntil:
+          visible: "(?i)development servers"
+          timeout: 60000
+          optional: true
+      - openLink: "${DEV_CLIENT_URL}"
+      - runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "tab-chats" }
+    timeout: 120000
+- tapOn: { id: "tab-chats" }
+- extendedWaitUntil:
+    visible: { id: "conversation-houkago" }
+    timeout: 30000
+- tapOn: { id: "conversation-houkago" }
+- extendedWaitUntil:
+    visible: "${'hi @' + output.ren + ' see you'}"
+    timeout: 15000
+
+# Sent, it is no draft any more.
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: { id: "composer-input", text: "" }
+    timeout: 15000

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, create } from "@tokuly/api";
-import { classifyAttachment, needsConversion, playTime } from "@tokuly/core/chat";
+import { classifyAttachment, mentionAt, needsConversion, playTime } from "@tokuly/core/chat";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
 import {
@@ -16,7 +16,7 @@ import { type ComponentRef, Suspense, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { nameOf } from "#/components/identity";
+import { nameOf, UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { useAddMedia, useLimitsText } from "#/features/media/add-media";
@@ -31,12 +31,23 @@ import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities } from "./data";
+import { loadDraft, saveDraft, useDrafts } from "./drafts";
+import { useMembers } from "./members";
 import { type OutgoingFile, send } from "./outbox";
 import { PlaceShare } from "./place-card";
 import { replyText } from "./text";
 
 /** A typing indicator is repeated this often while typing goes on (others drop it after 6 s). */
 const TYPING_EVERY_MS = 3_000;
+
+/** As many members as the web's list offers at once. */
+const MENTION_CHOICES = 6;
+
+interface MentionChoice {
+  key: string;
+  handle: string;
+  user?: common.UserSummary;
+}
 
 function fileOf(media: LocalMedia): OutgoingFile {
   return {
@@ -54,7 +65,9 @@ function fileOf(media: LocalMedia): OutgoingFile {
  * Writing in a conversation: text with custom emoji, photos and videos from the library or the
  * camera (through `useAddMedia`), a file from the system's chooser, a place, a stamp, a mini app
  * from the store (its card), a reply to a message, or editing one of the viewer's own messages.
- * Others see "typing" while it goes on.
+ * In a group, an `@` being typed lists the members (and everyone) to pick from. What is typed
+ * and not sent is the conversation's draft (`./drafts`): it is back when the conversation opens
+ * again and after an edit. Others see "typing" while it goes on.
  */
 export function Composer({
   conversationId,
@@ -73,7 +86,7 @@ export function Composer({
   onDone(): void;
   /** A message request still waiting: text and stamps only. */
   textOnly: boolean;
-  /** A group: a mention of Tokuly Bot it will not answer gets a hint. */
+  /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
   group: boolean;
 }) {
   const { t } = useTranslation("chat");
@@ -82,16 +95,33 @@ export function Composer({
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { maxTextLength, maxAttachments } = useCapabilities();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => loadDraft(conversationId));
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [place, setPlace] = useState(false);
   const [picking, setPicking] = useState(false);
   const [stamps, setStamps] = useState(false);
   const [miniApps, setMiniApps] = useState(false);
   const [emoji, setEmoji] = useState(false);
-  const caret = useRef(0);
+  const [caret, setCaret] = useState(text.length);
+  /** Where the caret belongs once an inserted mention or emoji is in the field. */
+  const caretAfterInsert = useRef<number | null>(null);
   const typedAt = useRef(0);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the text with the insertion is in the field.
+  useEffect(() => {
+    const position = caretAfterInsert.current;
+    if (position === null) return;
+    caretAfterInsert.current = null;
+    input.current?.setSelection?.(position, position);
+  }, [text]);
+
+  // What the device kept arrives a moment after a cold start: a field still empty takes its draft.
+  const draftsReady = useDrafts((state) => state.ready);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the kept drafts are in.
+  useEffect(() => {
+    if (draftsReady && !editing) setText((current) => current || loadDraft(conversationId));
+  }, [draftsReady]);
 
   // What the share chooser handed to this conversation: the text and the files are here to be
   // looked at and sent, as if they had been written and picked.
@@ -99,7 +129,11 @@ export function Composer({
   useEffect(() => {
     const handed = useHanded.getState().take(`chat:${conversationId}`);
     if (!handed) return;
-    if (handed.text) setText(handed.text.slice(0, maxTextLength));
+    const handedText = handed.text;
+    if (handedText)
+      setText((current) =>
+        (current ? `${current}\n${handedText}` : handedText).slice(0, maxTextLength),
+      );
     if (!textOnly && handed.files.length > 0) {
       if (handed.files.length > maxAttachments)
         toast.error(t("composer.tooManyFiles", { count: maxAttachments }));
@@ -115,11 +149,16 @@ export function Composer({
     }
   }, [conversationId]);
 
-  // Starting or ending an edit resets the field.
+  // Editing takes over the field; the draft comes back afterwards.
+  const editingId = editing?.id;
+  const wasEditing = useRef(editingId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only switching into or out of editing resets the field.
   useEffect(() => {
-    setText(editing ? editing.text : "");
+    if (wasEditing.current === editingId) return;
+    wasEditing.current = editingId;
+    setText(editing ? editing.text : loadDraft(conversationId));
     if (editing) input.current?.focus();
-  }, [editing]);
+  }, [editingId]);
   useEffect(() => {
     if (replyTo) input.current?.focus();
   }, [replyTo]);
@@ -135,6 +174,7 @@ export function Composer({
   const change = (value: string) => {
     setText(value);
     if (editing) return;
+    saveDraft(conversationId, value);
     if (!value.trim()) stopTyping();
     else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
       typedAt.current = Date.now();
@@ -196,10 +236,42 @@ export function Composer({
         replyTo: replyTo ?? undefined,
       });
       typedAt.current = 0;
+      saveDraft(conversationId, "");
     }
     setText("");
     setFiles([]);
     onDone();
+  };
+
+  // ── Mentions ──
+  const mention = group ? mentionAt(text, Math.min(caret, text.length)) : null;
+  const members = useMembers(conversationId, mention !== null);
+  const asked = mention?.query.toLowerCase() ?? "";
+  const choices: MentionChoice[] = mention
+    ? [
+        ...("all".startsWith(asked) ? [{ key: "all", handle: "all" }] : []),
+        ...(members.data?.pages ?? [])
+          .flatMap((page) => page.members)
+          .flatMap((member) =>
+            member.user && member.user.id !== myId && !member.user.deleted ? [member.user] : [],
+          )
+          .filter(
+            (user) =>
+              user.handle.toLowerCase().startsWith(asked) ||
+              nameOf({ user }).toLowerCase().includes(asked),
+          )
+          .map((user) => ({ key: user.id, handle: user.handle, user })),
+      ].slice(0, MENTION_CHOICES)
+    : [];
+  const pickMention = (choice: MentionChoice) => {
+    if (!mention) return;
+    const inserted = `@${choice.handle} `;
+    const next = text.slice(0, mention.start) + inserted + text.slice(caret);
+    if (next.length > maxTextLength) return;
+    const position = mention.start + inserted.length;
+    caretAfterInsert.current = position;
+    setCaret(position);
+    change(next);
   };
 
   // A stamp goes out on its own, as the answer to the message being replied to.
@@ -210,15 +282,16 @@ export function Composer({
 
   // An emoji goes in where the caret is (a custom one as its `:name:`, between spaces), while the message has room for it.
   const insertEmoji = (code: string) => {
-    const at = Math.min(caret.current, text.length);
+    const at = Math.min(caret, text.length);
     const before = text.slice(0, at);
     const spaced = code.startsWith(":")
       ? `${before && !/\s$/.test(before) ? " " : ""}${code} `
       : code;
     const next = before + spaced + text.slice(at);
     if (next.length > maxTextLength) return;
+    caretAfterInsert.current = at + spaced.length;
+    setCaret(at + spaced.length);
     change(next);
-    caret.current = at + spaced.length;
   };
 
   const banner = editing
@@ -242,6 +315,44 @@ export function Composer({
   return (
     <View className="gap-2 border-t border-line bg-surface px-3 pt-2 pb-2">
       {group && <BotMentionHint text={text} />}
+      {choices.length > 0 && (
+        <View
+          testID="mention-list"
+          accessibilityLabel={t("composer.mentions")}
+          className="rounded-2xl border-2 border-line bg-surface p-1.5"
+        >
+          {choices.map((choice) => (
+            <Pressable
+              key={choice.key}
+              testID={`mention-${choice.handle}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${choice.user ? nameOf({ user: choice.user }) : t("composer.everyone")} @${choice.handle}`}
+              onPress={() => pickMention(choice)}
+              className="flex-row items-center gap-2.5 rounded-xl px-2.5 py-1.5 active:bg-surface-2"
+            >
+              {choice.user ? (
+                <UserFace user={choice.user} size="sm" />
+              ) : (
+                <View className="size-8 items-center justify-center rounded-[10px] bg-sun">
+                  <Text className="text-sm font-black text-[#17122b]">@</Text>
+                </View>
+              )}
+              <View className="min-w-0 flex-1">
+                {choice.user ? (
+                  <UserName user={choice.user} size="sm" link={false} />
+                ) : (
+                  <Text numberOfLines={1} className="text-sm font-black text-ink">
+                    {t("composer.everyone")}
+                  </Text>
+                )}
+                <Text numberOfLines={1} className="text-xs text-ink-soft">
+                  @{choice.handle}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
       {banner && (
         <View className="flex-row items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2">
           <View className="min-w-0 flex-1">
@@ -334,9 +445,7 @@ export function Composer({
           placeholderTextColor={colors["ink-faint"]}
           value={text}
           onChangeText={change}
-          onSelectionChange={(event) => {
-            caret.current = event.nativeEvent.selection.end;
-          }}
+          onSelectionChange={(event) => setCaret(event.nativeEvent.selection.end)}
           onBlur={stopTyping}
           multiline
           maxLength={maxTextLength}

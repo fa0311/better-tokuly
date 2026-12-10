@@ -124,7 +124,7 @@ through `asAccount`, and leaves in `lifecycle.ts`. UI copy is Japanese first
 
 ## What the device keeps
 
-Besides the accounts' tokens (secure storage), the app keeps three things in its own files
+Besides the accounts' tokens (secure storage), the app keeps four things in its own files
 (`src/features/session/kept.ts`, `src/platform/kept.ts`), so that a start shows what was last seen
 before the network answers, and at all without one:
 
@@ -138,7 +138,9 @@ before the network answers, and at all without one:
   screens draw and read again as soon as they are shown;
 - per account, the chat messages still on their way that are text, a stamp or a place (a file
   may be gone by the next run): sent when the app runs again, with the same idempotency key;
-  older than an hour they come back waiting for the person.
+  older than an hour they come back waiting for the person;
+- per account, what was typed in a chat and not sent (`src/features/chat/drafts.ts`): back in
+  the field when the conversation opens again.
 
 To keep another list, add its key to `isKept` and `keptPrefixes` in `packages/core/src/query/persist.ts`
 and bump `KEPT_VERSION` when a kept shape changes. An account's files go when it signs out; no
