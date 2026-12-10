@@ -115,3 +115,16 @@ patchedDependencies:
   '@react-native-segmented-control/segmented-control@2.6.0': patches/@react-native-segmented-control__segmented-control@2.6.0.patch
   expo-modules-autolinking@58.1.0: patches/expo-modules-autolinking@58.1.0.patch
   react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
+
+# Advisories `pnpm audit` does not fail for, each with why it cannot be reached.
+auditConfig:
+  ignoreGhsas:
+    # css-what (selectors that escape their scope when written back to a stylesheet, and deep
+    # nesting that overflows the stack): fixed only in 8.1, which css-select 5 does not take.
+    # It comes with react-native-svg, whose CSS support parses the <style> of an SVG. The app
+    # renders no SVG text through it: its only user, react-native-qrcode-svg, would for a logo
+    # given as an SVG asset, and the invite card's code has none. No selector comes from a
+    # person. Drop these once react-native-svg depends on css-select 7.
+    - GHSA-4x64-245j-54h4
+    - GHSA-2xp8-p559-r942
+    - GHSA-9j36-46c5-8qff
