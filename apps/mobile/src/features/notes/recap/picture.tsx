@@ -27,6 +27,9 @@ export interface PictureLabels {
 /** A character's width in ems, near enough to break lines: full width for kana and kanji. */
 const emOf = (char: string) => ((char.codePointAt(0) ?? 0) > 0x2e7f ? 1 : 0.56);
 
+/** The marks that stay at the end of a line (行頭禁則). */
+const CLOSING = ")）]］」』】、。，．！？!?…ー";
+
 /**
  * Breaks text into lines no wider than `maxWidth`. Japanese has no spaces to break at, so it goes
  * character by character; a text longer than `maxLines` ends in an ellipsis.
@@ -38,7 +41,8 @@ export function wrap(text: string, fontSize: number, maxWidth: number, maxLines:
   const chars = Array.from(text);
   for (const [at, char] of chars.entries()) {
     const next = emOf(char) * fontSize;
-    if (width + next > maxWidth && line) {
+    // A closing mark never starts a line: it stays with what it closes, a little over the width.
+    if (width + next > maxWidth && line && !CLOSING.includes(char)) {
       if (lines.length === maxLines - 1) {
         lines.push(`${line.slice(0, -1)}…`);
         return lines;

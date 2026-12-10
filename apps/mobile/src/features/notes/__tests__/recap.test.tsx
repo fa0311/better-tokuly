@@ -161,7 +161,9 @@ describe("the recap", () => {
   });
 
   it("shares the recap as text and as a picture", async () => {
-    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
+    const share = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: "sharedAction", activityType: undefined });
     serviceOf();
     await show("2026-10");
     await screen.findByText("2026年10月のまとめ");
@@ -226,5 +228,7 @@ describe("the picture's lines", () => {
     expect(wrap("みじかい", 10, 100, 2)).toEqual(["みじかい"]);
     expect(wrap("あいうえおかきくけこ", 10, 50, 2)).toEqual(["あいうえお", "かきくけこ"]);
     expect(wrap("あいうえおかきくけこさしすせそ", 10, 50, 2)).toEqual(["あいうえお", "かきくけ…"]);
+    // A closing mark stays with the line it ends.
+    expect(wrap("あいうえ（お）かき", 10, 60, 2)).toEqual(["あいうえ（お）", "かき"]);
   });
 });
