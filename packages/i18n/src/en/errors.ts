@@ -25,6 +25,7 @@ export default {
   INVALID_TOTP: "Wrong authentication code",
   ACCOUNT_BANNED: "This account has been suspended",
   REGISTRATION_CLOSED: "Sign-ups are closed right now",
+  INVITE_REQUIRED: "That invite doesn't work. Ask a friend for their invite link",
   TERMS_REQUIRED: "You need to accept the terms",
   EMAIL_INVALID: "That doesn't look like an email address",
   EMAIL_TAKEN: "An account with this email already exists",

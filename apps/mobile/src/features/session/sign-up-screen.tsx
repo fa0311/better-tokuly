@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { identity } from "@tokuly/api";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, View } from "react-native";
@@ -47,7 +49,24 @@ function useHandleCheck(handle: string): HandleState {
 
 const EMPTY = { displayName: "", handle: "", email: "", password: "", birthdate: "" };
 
-/** A new account (`add`: beside the one in use). `inviteCode` counts the sign-up as an intro. */
+/**
+ * Who may sign up on this server; unspecified until it has said so (the form
+ * shows as for an open server meanwhile, and the server refuses what it does
+ * not take).
+ */
+function useRegistration(): identity.Registration {
+  const { data } = useQuery({
+    queryKey: ["identity", "auth-capabilities"],
+    queryFn: () => authClient().getAuthCapabilities({}),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  return data?.capabilities?.registration ?? identity.Registration.UNSPECIFIED;
+}
+
+/**
+ * A new account (`add`: beside the one in use). `inviteCode` counts the sign-up as an intro;
+ * where the server takes sign-ups by invitation only it is asked for.
+ */
 export function SignUpScreen({
   add = false,
   inviteCode = "",
@@ -58,6 +77,8 @@ export function SignUpScreen({
   const { t } = useTranslation("auth");
   const [form, setForm] = useState(EMPTY);
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [typedInvite, setTypedInvite] = useState(inviteCode);
+  const registration = useRegistration();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const handleState = useHandleCheck(form.handle);
@@ -86,7 +107,7 @@ export function SignUpScreen({
         email: form.email.trim(),
         handle: form.handle.trim(),
         acceptTerms,
-        inviteCode,
+        inviteCode: typedInvite.trim() || inviteCode,
         addAccount: add,
         client: await clientInfo(),
       });
@@ -104,6 +125,26 @@ export function SignUpScreen({
   return (
     <Page testID="sign-up-screen">
       <Text className="text-2xl font-black text-ink">{t("signUp.title")}</Text>
+      {registration === identity.Registration.CLOSED && (
+        <Text
+          testID="sign-up-closed"
+          accessibilityRole="alert"
+          className="rounded-control bg-brand-soft px-4 py-3 text-sm font-bold text-ink"
+        >
+          {t("signUp.closed")}
+        </Text>
+      )}
+      {registration === identity.Registration.INVITE_ONLY && (
+        <TextField
+          testID="sign-up-invite-code"
+          label={t("signUp.inviteCode")}
+          hint={t("signUp.inviteCodeHint")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={typedInvite}
+          onChangeText={setTypedInvite}
+        />
+      )}
       <TextField
         testID="sign-up-display-name"
         label={t("signUp.displayName")}

@@ -83,6 +83,13 @@ pub trait ProfileExtension: Send + Sync + 'static {
         Ok(HashMap::new())
     }
 
+    /// The account whose invite code (or invite link) `code` is, when this
+    /// domain hands such codes out: who vouches for a sign-up on a server
+    /// that takes them by invitation only.
+    async fn inviter_of(&self, _code: &str) -> AppResult<Option<Uuid>> {
+        Ok(None)
+    }
+
     /// Whether `viewer` may see `owner` at all (false hides the profile, e.g.
     /// when either side blocked the other).
     async fn can_view(&self, _viewer: Uuid, _owner: Uuid) -> AppResult<bool> {

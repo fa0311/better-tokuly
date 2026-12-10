@@ -34,7 +34,9 @@ import "tokuly/common/v1/options.proto";
 // HttpOnly cookie and leaves `refresh_token` empty in responses.
 service AuthService {
   // Creates an account and signs it in.
-  // Errors: REGISTRATION_CLOSED, EMAIL_INVALID, PASSWORD_TOO_WEAK,
+  // Errors: REGISTRATION_CLOSED, INVITE_REQUIRED (the server takes sign-ups
+  // by invitation only and `invite_code` is not the current code of an
+  // account in good standing), EMAIL_INVALID, PASSWORD_TOO_WEAK,
   // HANDLE_INVALID, HANDLE_RESERVED, HANDLE_TAKEN, DISPLAY_NAME_INVALID,
   // BIRTHDATE_INVALID, AGE_RESTRICTED (under the minimum age), EMAIL_TAKEN,
   // TOO_MANY_ACCOUNTS (`add_account`).
@@ -201,7 +203,9 @@ message SignUpRequest {
   // ISO date (YYYY-MM-DD). Used for the minimum-age check.
   string birthdate = 5;
   ClientInfo client = 6;
-  // Optional invite code; the inviter gets an "intro" and a friend suggestion.
+  // An invite code or link; the inviter gets an "intro" and a friend
+  // suggestion. Optional unless registration is by invitation only
+  // (`AuthCapabilities.registration`).
   string invite_code = 7;
   // The user accepted the terms of service and community rules.
   bool accept_terms = 8 [
@@ -277,6 +281,21 @@ message AuthCapabilities {
   // an IP address (`TOKULY_PUBLIC_URL=http://192.168.1.10`): WebAuthn needs
   // a domain name (localhost counts as one).
   bool passkeys_available = 1;
+  // Who may sign up, so the sign-up screen says so before the form is
+  // filled in.
+  Registration registration = 2;
+}
+
+// Who may create an account on this server.
+enum Registration {
+  REGISTRATION_UNSPECIFIED = 0;
+  // Anyone.
+  REGISTRATION_OPEN = 1;
+  // Someone with the invite code (or link) of a person already here
+  // (`SignUpRequest.invite_code`).
+  REGISTRATION_INVITE_ONLY = 2;
+  // Nobody.
+  REGISTRATION_CLOSED = 3;
 }
 
 message GetAuthCapabilitiesRequest {}

@@ -44,6 +44,20 @@ export function usePasskeysAvailable(): boolean {
   return data?.capabilities?.passkeysAvailable ?? false;
 }
 
+/**
+ * Who may sign up on this server; `REGISTRATION_UNSPECIFIED` until it has
+ * said so (the sign-up form shows as for an open server meanwhile, and the
+ * server refuses what it does not take).
+ */
+export function useRegistration(): identity.Registration {
+  const { data } = useQuery({
+    queryKey: ["identity", "auth-capabilities"],
+    queryFn: () => authClient().getAuthCapabilities({}),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  return data?.capabilities?.registration ?? identity.Registration.UNSPECIFIED;
+}
+
 /** The account's privacy and appearance settings. */
 export function useSettings() {
   return useQuery({

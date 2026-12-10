@@ -390,6 +390,11 @@
 # (TOKULY_REGISTRATION_OPEN; console; restart: api, worker)
 # registration_open = true
 
+# Take sign-ups by invitation only: a new account needs the invite code or link of a person already
+# on the server. Nothing changes while `registration_open` is off.
+# (TOKULY_REGISTRATION_INVITE_ONLY; console; restart: api, worker)
+# registration_invite_only = false
+
 # Whether an account must confirm its email address before it can do anything but confirm it, change
 # it, sign out or delete itself. `auto` asks for it when mail is delivered: an SMTP server is set
 # that is not the mail catcher of the stack. `on` and `off` say it outright.
