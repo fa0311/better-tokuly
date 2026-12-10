@@ -93,7 +93,7 @@
     "expo-web-browser": "~58.1.0",
     "i18next": "catalog:",
     "livekit-client": "catalog:",
-    "lucide-react-native": "1.86.0",
+    "lucide-react-native": "1.87.0",
     "nativewind": "4.2.7",
     "p-retry": "catalog:",
     "react": "19.3.0",
