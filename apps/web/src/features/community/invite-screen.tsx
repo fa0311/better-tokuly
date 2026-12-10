@@ -18,6 +18,7 @@ import { Logo } from "#/components/ui/logo";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
+import { OpenInApp } from "#/features/pwa";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
@@ -160,6 +161,8 @@ export function InviteScreen({ code }: { code: string }) {
                     {t("invite.join")}
                   </Button>
                 )}
+                {/* A phone with the app opens the same invite there. */}
+                <OpenInApp className="mt-2 text-center" />
               </div>
             </div>
           </article>

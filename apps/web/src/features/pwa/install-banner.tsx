@@ -13,6 +13,7 @@ import {
   useInstallWay,
 } from "./install";
 import { useOnline } from "./online";
+import { OpenInApp } from "./open-in-app";
 
 /**
  * Pages where the offer may appear: the calm top-level ones. Never the map
@@ -96,6 +97,8 @@ export function InstallBanner() {
                 ? t("banner.inAppBody")
                 : t("banner.body")}
           </p>
+          {/* Someone who already has the app goes on there, on the page being shown. */}
+          {store && <OpenInApp className="text-[13px]" />}
         </div>
         {store ? (
           <Button

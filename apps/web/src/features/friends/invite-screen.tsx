@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { errorReason, identity, social } from "@tokuly/api";
-import { appInviteUrl, friendInviteHref, friendKeys, friendQueries } from "@tokuly/core/friends";
+import { friendInviteHref, friendKeys, friendQueries } from "@tokuly/core/friends";
 import { toast } from "sonner";
 import { nameOf, UserHandle } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { Logo } from "#/components/ui/logo";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { OpenInApp } from "#/features/pwa";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -129,13 +130,8 @@ export function InviteScreen({ code }: { code: string }) {
                   {t("link.add")}
                 </Button>
               )}
-              {/* A phone with the app opens the same invite there; the button does nothing elsewhere. */}
-              <a
-                href={appInviteUrl(code)}
-                className="mt-2 text-sm font-bold text-ink-soft underline underline-offset-4"
-              >
-                {t("link.openApp")}
-              </a>
+              {/* A phone with the app opens the same invite there. */}
+              <OpenInApp className="mt-2" />
             </div>
           </article>
         )}

@@ -59,7 +59,6 @@ export default {
     mine: "This is your own invite link. Share it with your friends!",
     signUp: "Create an account and become friends",
     signIn: "Log in and become friends",
-    openApp: "Open in the app",
     invalid: "This invite link doesn't work",
     invalidBody:
       "It may have changed or been mistyped. Ask the person who invited you to send it again.",

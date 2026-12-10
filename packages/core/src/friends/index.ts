@@ -15,7 +15,7 @@ export {
 } from "./contacts";
 export { FOLLOW_CARD, isCloseFriends, refreshFollows, summaryFromProfile } from "./follows";
 export { FRIEND_PUSHES, forgetUserFriends } from "./forget";
-export { appInviteUrl, friendInviteHref } from "./invite";
+export { friendInviteHref } from "./invite";
 export { circleKeys, followKeys, friendKeys } from "./keys";
 export { friendQueries } from "./queries";
 export { mutualFriendsOf, requestNote } from "./requests";
