@@ -1,5 +1,6 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { SETTINGS_GROUPS, type SettingsGroupId } from "@tokuly/core/navigation";
+import { LegalLinks } from "#/features/legal";
 import { useTranslation } from "#/lib/use-translation";
 import { rowAt } from "#/seams/settings";
 import { IdentityCard, SettingsNav, SignOutButton } from "./settings-nav";
@@ -34,6 +35,7 @@ export function SettingsLayout() {
           <SettingsNav activeGroup={activeGroup} activeRow={activeRow} />
           <div className="flex-1" />
           <SignOutButton />
+          <LegalLinks className="mt-1 flex-col items-center" />
         </div>
       </aside>
       <div className="h-full min-w-0 flex-1">

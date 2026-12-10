@@ -205,6 +205,9 @@ type. Two features can be built side by side without touching the same file.
   (`src/lib/security-headers.ts`, applied in `src/start.ts`): scripts run from this origin or with
   the response's nonce, no inline handlers or `eval`. A new site the browser must reach or a new
   browser feature is added there; the browser tests fail on a violation.
+- The operator's terms, privacy policy and community rules (`/terms`, `/privacy`, `/rules`) come from
+  Markdown files or addresses the deployment provides (`src/lib/legal.ts`, served as `/legal.json`);
+  Tokuly ships no legal text, and a missing document says so on its page.
 - Addresses of the deployment (realtime, LiveKit, media server, uploads) come from the backend's
   `TOKULY_*` variables, which Compose hands the web server too: set them in `.env`, not only in
   `tokuly.toml`.

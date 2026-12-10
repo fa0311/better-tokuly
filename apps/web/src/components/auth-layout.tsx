@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Logo } from "#/components/ui/logo";
+import { LegalLinks } from "#/features/legal";
 
 /** Centered card on a playful backdrop, shared by every signed-out form. */
 export function AuthLayout({
@@ -29,6 +30,8 @@ export function AuthLayout({
         {footer && (
           <div className="mt-5 text-center text-sm font-normal text-ink-soft">{footer}</div>
         )}
+        {/* What the forms ask someone to agree to; in a tab of its own, so nothing typed is lost. */}
+        <LegalLinks className="mt-3" newTab />
       </div>
     </main>
   );
