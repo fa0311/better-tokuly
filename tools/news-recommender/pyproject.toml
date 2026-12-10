@@ -3,10 +3,10 @@ name = "tokuly-news-recommender"
 version = "0.1.0"
 description = "Offline Transformer fine-tuning experiments for Tokuly news recommendations"
 requires-python = ">=3.11,<3.15"
-dependencies = ["accelerate>=1,<2", "torch>=2.15,<3", "torchmetrics>=1.8,<2", "transformers>=4.51,<5"]
+dependencies = ["accelerate>=1,<2", "torch>=2.15,<3", "torchmetrics>=1.8,<2", "transformers>=5.10,<6"]
 
 [project.optional-dependencies]
-export = ["optimum-onnx[onnxruntime]>=0.0.3,<1"]
+export = ["onnx>=1.18,<2", "onnxruntime>=1.22,<2", "onnxscript>=0.3,<1"]
 
 [tool.uv]
 package = false

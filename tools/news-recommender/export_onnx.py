@@ -9,7 +9,53 @@ import json
 import shutil
 from pathlib import Path
 
-from optimum.exporters.onnx import main_export
+import numpy
+import onnxruntime
+import torch
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+# What the Rust runtime feeds the model and reads from it (backend/crates/feed/src/news/model.rs).
+INPUTS = ("input_ids", "attention_mask", "token_type_ids")
+OUTPUT = "logits"
+
+
+def export(model_dir: Path, output: Path) -> None:
+    """Writes `output` from the model in `model_dir`, with any batch size and sequence length, and
+    checks that ONNX Runtime gives the scores PyTorch gives."""
+    tokenizer = AutoTokenizer.from_pretrained(str(model_dir))
+    model = AutoModelForSequenceClassification.from_pretrained(str(model_dir)).eval()
+    # The exporter traces the model's return value: a tuple, not the dictionary-like output.
+    model.config.return_dict = False
+
+    def encode(pairs: list[tuple[str, str]]) -> dict[str, torch.Tensor]:
+        encoded = tokenizer([a for a, _ in pairs], [b for _, b in pairs], padding=True, return_tensors="pt")
+        return {name: encoded[name] for name in INPUTS}
+
+    sample = encode([("a reader's history", "a candidate article"), ("another, longer history of clicks", "news")])
+    batch, sequence = torch.export.Dim("batch_size"), torch.export.Dim("sequence_length")
+    torch.onnx.export(
+        model,
+        kwargs=sample,
+        f=str(output),
+        input_names=list(INPUTS),
+        output_names=[OUTPUT],
+        dynamic_shapes={name: {0: batch, 1: sequence} for name in INPUTS},
+        opset_version=18,
+        dynamo=True,
+        external_data=False,
+    )
+
+    session = onnxruntime.InferenceSession(str(output), providers=["CPUExecutionProvider"])
+    if [value.name for value in session.get_inputs()] != list(INPUTS) or session.get_outputs()[0].name != OUTPUT:
+        raise RuntimeError("the exported model does not have the inputs and the output the runtime uses")
+    # Other shapes than the traced one: one row, and three rows of another length.
+    for pairs in ([("x", "y")], [("one two three four five six seven", "eight nine")] * 3):
+        inputs = encode(pairs)
+        with torch.no_grad():
+            expected = model(**inputs)[0].numpy()
+        (got,) = session.run([OUTPUT], {name: tensor.numpy() for name, tensor in inputs.items()})
+        if got.shape != expected.shape or not numpy.allclose(got, expected, atol=1e-4):
+            raise RuntimeError("ONNX Runtime and PyTorch disagree on the exported model's scores")
 
 
 def sha256(path: Path) -> str:
@@ -42,10 +88,8 @@ def main() -> None:
         raise ValueError("the trained history and sequence lengths are outside the Rust runtime limits")
 
     args.output.mkdir(parents=True, exist_ok=True)
-    main_export(str(args.model_dir), str(args.output), task="text-classification", device="cpu")
     exported_model = args.output / "model.onnx"
-    if not exported_model.is_file():
-        raise FileNotFoundError(f"ONNX exporter did not create {exported_model}")
+    export(args.model_dir, exported_model)
     shutil.copyfile(tokenizer_path, args.output / "tokenizer.json")
 
     manifest = {
