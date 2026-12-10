@@ -1,18 +1,30 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Suspense, useEffect } from "react";
 import { AppShell } from "#/components/app-shell";
 import { BackgroundFeatures } from "#/components/background-features";
+import { onDemand } from "#/components/on-demand";
 import { LogoMark } from "#/components/ui/logo";
-import { BirthdateGate, FirstRunGate, TooYoungGate, VerifyEmailGate } from "#/features/settings";
+import { isGuestPath } from "#/features/guest/paths";
+import {
+  BirthdateGate,
+  FirstRunGate,
+  TooYoungGate,
+  useGuestViewing,
+  VerifyEmailGate,
+} from "#/features/settings";
 import { wordsOfPath } from "#/lib/i18n";
 import { BadgeSourceRunner } from "#/seams/badges";
 import { useSessionStatus } from "#/stores/session";
 
+// Few see it: someone without an account on a public page.
+const GuestShell = onDemand(() => import("#/features/guest/guest-shell").then((m) => m.default));
+
 /**
- * Everything under this layout needs a signed-in user. Data lives behind the
- * access token, which only exists in the browser, so these routes render on
- * the client.
+ * Everything under this layout needs a signed-in user, except the pages of
+ * one public thing (`isGuestPath`), which someone without an account reads
+ * where the server lets guests in. Data lives behind the access token, which
+ * only exists in the browser, so these routes render on the client.
  */
 export const Route = createFileRoute("/_app")({
   ssr: false,
@@ -31,15 +43,35 @@ function AppLayout() {
     if (status === "signedOut") queryClient.clear();
   }, [status, queryClient]);
 
+  // A public page stays open for someone without an account where the server shows such pages
+  // to guests; `undefined` while it has not said.
+  // The page that is shown: on the way out of this layout (a guest pressing the logo or a way
+  // in) the address is already the next page's, which is not this layout's to judge.
+  const pathname = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  });
+  const guestViewing = useGuestViewing();
+  const guest = status === "signedOut" && isGuestPath(pathname) ? guestViewing : false;
+
   // Send signed-out visitors to the login page, remembering where they were
-  // headed. This runs once per sign-out: reading the address inside the effect
-  // (not during render) keeps the redirect from feeding on itself.
+  // headed. This runs once per sign-out and per page a guest may not open:
+  // reading the address inside the effect (not during render) keeps the
+  // redirect from feeding on itself.
   useEffect(() => {
-    if (status !== "signedOut") return;
+    if (status !== "signedOut" || guest !== false) return;
     const destination = window.location.pathname + window.location.search;
     void navigate({ to: "/login", search: { redirect: destination }, replace: true });
-  }, [status, navigate]);
+  }, [status, guest, navigate]);
 
+  if (guest) {
+    return (
+      <Suspense fallback={<Splash />}>
+        <GuestShell>
+          <Outlet />
+        </GuestShell>
+      </Suspense>
+    );
+  }
   if (status !== "signedIn") return <Splash />;
   // The page shows once the background features listen: nothing they handle is missed.
   return (

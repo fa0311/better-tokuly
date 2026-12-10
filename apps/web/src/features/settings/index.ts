@@ -11,7 +11,7 @@
 export { enterAccount } from "./accounts/enter-account";
 export { type Appearance, useAppearance } from "./appearance/appearance-store";
 export { BirthdateGate } from "./birthdate/birthdate-prompt";
-export { usePasskeysAvailable, useRegistration, useSettings } from "./data";
+export { useGuestViewing, usePasskeysAvailable, useRegistration, useSettings } from "./data";
 export { FirstRunGate, startFirstRun } from "./first-run/first-run-gate";
 export { TooYoungGate } from "./too-young/too-young-gate";
 export { VerifyEmailGate } from "./verify-email/verify-email-gate";

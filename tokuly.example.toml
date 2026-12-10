@@ -395,6 +395,13 @@
 # (TOKULY_REGISTRATION_INVITE_ONLY; console; restart: api, worker)
 # registration_invite_only = false
 
+# Whether someone without an account may open what everyone may see (a public video, note or
+# profile, by its link). `auto` lets them where anyone may sign up, and not on a server that takes
+# sign-ups by invitation only or not at all. `on` and `off` say it outright. Off, every such page
+# asks to sign in and the API answers guests nothing but what signing in needs.
+# (TOKULY_GUEST_VIEWING; console; restart: api, worker; one of: auto, on, off)
+# guest_viewing = "auto"
+
 # Whether an account must confirm its email address before it can do anything but confirm it, change
 # it, sign out or delete itself. `auto` asks for it when mail is delivered: an SMTP server is set
 # that is not the mail catcher of the stack. `on` and `off` say it outright.

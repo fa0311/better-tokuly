@@ -13,6 +13,15 @@ pub struct IdentityConfig {
     #[arg(long, env = "TOKULY_REGISTRATION_INVITE_ONLY", default_value_t = false, action = clap::ArgAction::Set)]
     pub registration_invite_only: bool,
 
+    /// Whether someone without an account may open what everyone may see
+    /// (a public video, note or profile, by its link). `auto` lets them
+    /// where anyone may sign up, and not on a server that takes sign-ups by
+    /// invitation only or not at all. `on` and `off` say it outright. Off,
+    /// every such page asks to sign in and the API answers guests nothing
+    /// but what signing in needs.
+    #[arg(long, env = "TOKULY_GUEST_VIEWING", value_enum, default_value_t = GuestViewing::Auto)]
+    pub guest_viewing: GuestViewing,
+
     /// Whether an account must confirm its email address before it can do
     /// anything but confirm it, change it, sign out or delete itself.
     /// `auto` asks for it when mail is delivered: an SMTP server is set that
@@ -59,6 +68,15 @@ pub struct IdentityConfig {
     pub profile_links_allow_loopback: bool,
 }
 
+/// Whether someone without an account sees public content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum GuestViewing {
+    /// Where anyone may sign up.
+    Auto,
+    On,
+    Off,
+}
+
 /// Whether an unconfirmed address holds an account back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum RequireVerifiedEmail {
@@ -73,6 +91,7 @@ impl Default for IdentityConfig {
         Self {
             registration_open: true,
             registration_invite_only: false,
+            guest_viewing: GuestViewing::Auto,
             require_verified_email: RequireVerifiedEmail::Auto,
             min_age: 13,
             session_days: 60,
@@ -88,6 +107,15 @@ impl Default for IdentityConfig {
 }
 
 impl IdentityConfig {
+    /// Whether callers without an account are shown what everyone may see.
+    pub fn guests_may_view(&self) -> bool {
+        match self.guest_viewing {
+            GuestViewing::On => true,
+            GuestViewing::Off => false,
+            GuestViewing::Auto => self.registration_open && !self.registration_invite_only,
+        }
+    }
+
     pub fn spotify_enabled(&self) -> bool {
         !self.spotify_client_id.is_empty() && !self.spotify_client_secret.is_empty()
     }
@@ -102,6 +130,7 @@ impl IdentityConfig {
     pub const CONSOLE_EDITABLE: &'static [&'static str] = &[
         "registration_open",
         "registration_invite_only",
+        "guest_viewing",
         "require_verified_email",
         "session_days",
         "deletion_grace_days",

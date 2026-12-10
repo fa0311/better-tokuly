@@ -15,6 +15,7 @@ import {
   type ReactNode,
   type Ref,
   Suspense,
+  type SyntheticEvent,
   use,
   useState,
 } from "react";
@@ -23,6 +24,8 @@ import { onDemand } from "#/components/on-demand";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { askToSignUp } from "#/stores/guest-prompt";
+import { useSessionStatus } from "#/stores/session";
 import { useBookmark, useEngagement, useReact, useUnreact } from "./api";
 import { useBurst } from "./burst";
 import { openCollectionChooser } from "./collection-chooser-host";
@@ -69,10 +72,20 @@ export function ContentActions({
   className?: string;
   children: ReactNode;
 }) {
+  // Someone without an account: every action here takes one, except sharing the link.
+  const guest = useSessionStatus() === "signedOut";
+  const askGuest = (event: SyntheticEvent, ask: boolean) => {
+    if (!guest || (event.target as Element).closest("[data-guest-ok]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (ask) askToSignUp();
+  };
   return (
     <LookContext value={{ layout, onMedia }}>
       <div
         data-testid="content-actions"
+        onPointerDownCapture={(event) => askGuest(event, false)}
+        onClickCapture={(event) => askGuest(event, true)}
         className={cn(
           layout === "row"
             ? "flex min-w-0 flex-wrap items-center gap-1"
@@ -366,6 +379,7 @@ export function ShareAction({
           <ActionButton
             icon={Share2}
             label={t("share.label")}
+            data-guest-ok
             count={showCount ? (count ?? data?.shareCount ?? 0) : undefined}
             {...props}
           />

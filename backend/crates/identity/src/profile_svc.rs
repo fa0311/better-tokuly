@@ -216,6 +216,12 @@ impl ProfileService for Identity {
             };
             let user = user.filter(|u| u.is_active()).or_not_found("USER_NOT_FOUND", "user not found")?;
             ensure!(self.can_view(viewer, user.id).await?, not_found, "USER_NOT_FOUND", "user not found");
+            // Someone without an account gets a profile only where a stranger's search would
+            // find the account (never a minor's), and the same answer as for nobody otherwise.
+            if viewer.is_none() {
+                let findable = users::findable_by_anyone_among(&self.core, &[user.id]).await?;
+                ensure!(findable.contains(&user.id), not_found, "USER_NOT_FOUND", "user not found");
+            }
             ok(GetProfileResponse { profile: self.profile_of(&user, viewer).await?.into(), ..Default::default() })
         })
         .await

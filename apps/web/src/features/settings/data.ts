@@ -58,6 +58,20 @@ export function useRegistration(): identity.Registration {
   return data?.capabilities?.registration ?? identity.Registration.UNSPECIFIED;
 }
 
+/**
+ * Whether someone without an account may open public pages on this server;
+ * `undefined` until it has said so.
+ */
+export function useGuestViewing(): boolean | undefined {
+  const { data, isError } = useQuery({
+    queryKey: ["identity", "auth-capabilities"],
+    queryFn: () => authClient().getAuthCapabilities({}),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  // A server that does not answer shows the sign-in form, as before.
+  return isError ? false : data?.capabilities?.guestViewing;
+}
+
 /** The account's privacy and appearance settings. */
 export function useSettings() {
   return useQuery({

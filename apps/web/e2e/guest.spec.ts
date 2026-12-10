@@ -1,0 +1,155 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { APIRequestContext } from "@playwright/test";
+import { type Account, createAccount, expect, rpc, test } from "./support";
+
+// Someone without an account opens the page of one public thing and reads it; what takes an
+// account opens the one sign-up prompt, and every other page asks to sign in
+// (`src/features/guest`, `routes/_app.tsx`).
+
+const NOTES = "tokuly.notes.v1.NoteService";
+const CHANNELS = "tokuly.video.v1.ChannelService";
+const VIDEOS = "tokuly.video.v1.VideoService";
+const MEDIA = "tokuly.media.v1.MediaService";
+
+const tag = () => `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 6)}`;
+
+async function post(request: APIRequestContext, as: Account, text: string): Promise<string> {
+  const rules = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, as);
+  await rpc(request, `${NOTES}/AgreeToNoteRules`, { version: rules.version }, as);
+  const { note } = await rpc<{ note: { id: string } }>(
+    request,
+    `${NOTES}/CreateNote`,
+    { text, visibility: "VISIBILITY_PUBLIC" },
+    as,
+  );
+  return note.id;
+}
+
+/** A published video for everyone on a channel of `owner`. */
+async function publish(request: APIRequestContext, owner: Account, title: string) {
+  const { channel } = await rpc<{ channel: { summary: { handle: string } } }>(
+    request,
+    `${CHANNELS}/CreateChannel`,
+    { handle: `ch_${tag()}`, name: `ゲストのチャンネル${tag()}` },
+    owner,
+  );
+  const file = path.join(import.meta.dirname, "fixtures", "remote-clip.mp4");
+  const bytes = fs.readFileSync(file);
+  const upload = await rpc<{
+    uploadId: string;
+    putUrl: string;
+    putHeaders?: Record<string, string>;
+  }>(
+    request,
+    `${MEDIA}/CreateUpload`,
+    {
+      purpose: "ASSET_PURPOSE_VIDEO",
+      fileName: path.basename(file),
+      contentType: "video/mp4",
+      sizeBytes: String(bytes.length),
+    },
+    owner,
+  );
+  const put = await request.put(upload.putUrl, { data: bytes, headers: upload.putHeaders ?? {} });
+  expect(put.ok(), "upload of the test video").toBeTruthy();
+  const { asset } = await rpc<{ asset: { id: string } }>(
+    request,
+    `${MEDIA}/CompleteUpload`,
+    { uploadId: upload.uploadId },
+    owner,
+  );
+  const created = await rpc<{ video: { summary: { id: string } } }>(
+    request,
+    `${VIDEOS}/CreateVideo`,
+    { assetId: asset.id, title, visibility: "VISIBILITY_PUBLIC" },
+    owner,
+  );
+  const videoId = created.video.summary.id;
+  await expect(async () => {
+    const current = await rpc<{ video: { summary: { processing: string } } }>(
+      request,
+      `${VIDEOS}/GetVideo`,
+      { videoId },
+      owner,
+    );
+    expect(current.video.summary.processing).toBe("PROCESSING_STATE_READY");
+  }).toPass({ timeout: 90_000 });
+  await rpc(request, `${VIDEOS}/PublishVideo`, { videoId }, owner);
+  return { videoId, channel: channel.summary.handle };
+}
+
+test("a guest reads a public note and profile, is asked to sign up for an action, and comes back after signing in", async ({
+  page,
+  request,
+}) => {
+  const author = await createAccount(request, "author");
+  const text = `e2e だれでも読めるノート ${tag()}`;
+  const noteId = await post(request, author, text);
+
+  await page.goto(`/notes/${noteId}`);
+  await expect(page.getByTestId("guest-shell")).toBeVisible();
+  await expect(page.getByText(text)).toBeVisible();
+
+  // An action that takes an account: the one prompt, without the refusal's own toast.
+  await page.getByRole("button", { name: "いいね" }).first().click();
+  const prompt = page.getByRole("dialog", { name: "アカウントをつくってつづけよう！" });
+  await expect(prompt).toBeVisible();
+  await expect(page.getByText("ログインが必要です")).toBeHidden();
+  // Back closes the prompt and stays on the note.
+  await page.goBack();
+  await expect(prompt).toBeHidden();
+  await expect(page.getByText(text)).toBeVisible();
+
+  // The byline opens the author's profile, read-only too.
+  await page.goto(`/u/${author.handle}`);
+  await expect(page.getByRole("heading", { name: author.displayName })).toBeVisible();
+  await page.getByRole("button", { name: "ともだちになる" }).click();
+  await expect(prompt).toBeVisible();
+
+  // The way in comes back to the page it was pressed on.
+  await prompt.getByTestId("guest-sign-in").click();
+  await expect(page).toHaveURL(new RegExp(`/login\\?redirect=%2Fu%2F${author.handle}$`));
+  await page.getByLabel("メールアドレス または ハンドル").fill(author.handle);
+  await page.getByLabel("パスワード", { exact: true }).fill("correct horse battery");
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/u/${author.handle}$`));
+  await expect(page.getByTestId("guest-shell")).toBeHidden();
+});
+
+test("a guest gets no profile of a minor, and every page that is not a public thing asks to sign in", async ({
+  page,
+  request,
+}) => {
+  const minor = await createAccount(request, "minor", { birthdate: "2012-04-02" });
+  await page.goto(`/u/${minor.handle}`);
+  await expect(page.getByText("ユーザーが見つかりません")).toBeVisible();
+  await expect(page.getByText(minor.handle)).toBeHidden();
+
+  await page.goto("/map");
+  await expect(page).toHaveURL(/\/login\?redirect=%2Fmap$/);
+
+  // The logo of a guest's page leads to the front page, not to the sign-in form.
+  await page.goto(`/u/${minor.handle}`);
+  await page.getByTestId("guest-shell").getByRole("link", { name: "Tokuly" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("a guest watches a public video and opens its channel", async ({ page, request }) => {
+  test.slow();
+  const owner = await createAccount(request, "creator");
+  const title = `e2e ゲストが見る動画 ${tag()}`;
+  const { videoId, channel } = await publish(request, owner, title);
+
+  await page.goto(`/watch/${videoId}`);
+  await expect(page.getByTestId("guest-shell")).toBeVisible();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.getByRole("button", { name: "登録", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "アカウントをつくってつづけよう！" }),
+  ).toBeVisible();
+  await page.goBack();
+
+  await page.goto(`/c/${channel}`);
+  await expect(page.getByText(title)).toBeVisible();
+});

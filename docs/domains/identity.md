@@ -46,6 +46,15 @@ beside rotating refresh tokens.
   address, nor a bot), else `INVITE_REQUIRED`; the codes are the friend invites
   of the social domain, asked through `ProfileExtension::inviter_of` (identity
   depends on no other domain). One account's code lets in 20 sign-ups a day.
+- **Guests** (`guest_viewing`: `auto`, `on`, `off`): whether someone without an account may read what
+  everyone may see. The RPCs that read such content are one class (`Caller::Guest` in
+  `tokuly_core::api_access`); with guest viewing off they need an account like any other, so a closed
+  server answers a guest nothing but what signing in needs (`Caller::Anyone`: sign-in, capabilities,
+  an invitation or a shared position by its code). `auto` is on where anyone may sign up and off where
+  sign-ups are by invitation only or closed. `AuthCapabilities.guest_viewing` tells the web, which then
+  shows the pages of one public thing without a session. A guest gets a profile (`GetProfile`) only
+  where a stranger's search would find the account (`users::findable_by_anyone_among`), never a
+  minor's: the answer is `USER_NOT_FOUND`, as for nobody.
 - **A confirmed address first** (`require_verified_email`): where it holds, an
   account that has not opened the link of its verification mail signs in only
   to do that: the mail again, another address (`ChangeEmail`), its own account,
@@ -191,7 +200,7 @@ Consumed:
 
 ## Settings
 
-`TOKULY_REGISTRATION_OPEN`, `TOKULY_REGISTRATION_INVITE_ONLY`,
+`TOKULY_REGISTRATION_OPEN`, `TOKULY_REGISTRATION_INVITE_ONLY`, `TOKULY_GUEST_VIEWING` (`auto`, `on`, `off`),
 `TOKULY_REQUIRE_VERIFIED_EMAIL` (`auto`, `on`,
 `off`), `TOKULY_MIN_AGE`, `TOKULY_SESSION_DAYS` (also the
 lifetime of the parked-accounts cookie), `TOKULY_DELETION_GRACE_DAYS`,

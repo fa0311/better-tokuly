@@ -1,5 +1,6 @@
 import * as errors from "@tokuly/core/errors";
 import i18n from "#/lib/i18n";
+import { noticeRefusal } from "#/stores/guest-prompt";
 
 export type { ErrorMessageOptions } from "@tokuly/core/errors";
 
@@ -7,8 +8,10 @@ export type { ErrorMessageOptions } from "@tokuly/core/errors";
  * A message fit to show the user for any thrown value, in the language the
  * web app shows (`@tokuly/core/errors`): the shared `errors` namespace has
  * every reason, a feature's own wording is under `errors` in its namespace.
+ * A guest whose press took an account also gets the sign-up prompt.
  */
 export function errorMessage(error: unknown, options: errors.ErrorMessageOptions = {}): string {
+  noticeRefusal(error);
   return errors.errorMessage(i18n, error, options);
 }
 

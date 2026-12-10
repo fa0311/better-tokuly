@@ -480,7 +480,11 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         .fallback_service(
             connect
                 .into_axum_service()
-                .with_interceptor(RequestChecks::from_descriptors(tokuly_proto::FILE_DESCRIPTOR_SET))
+                .with_interceptor(
+                    // Callers without an account read public content only where the operator lets guests in.
+                    RequestChecks::from_descriptors(tokuly_proto::FILE_DESCRIPTOR_SET)
+                        .guests(domains.identity.cfg.guests_may_view()),
+                )
                 .with_deadline_policy(api.deadlines()),
         )
         .layer(axum::middleware::from_fn_with_state(core.auth_layer.clone(), auth_middleware))
