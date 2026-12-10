@@ -44,6 +44,10 @@ const pinned = create(admin.AnnouncementSchema, {
     "[あやしいリンク](javascript:alert(1))",
     "",
     "<b>そのまま</b>",
+    "",
+    "| プラン | 料金 |",
+    "| --- | --- |",
+    "| むりょう | 0 |",
   ].join("\n"),
 });
 const update = create(admin.AnnouncementSchema, {
@@ -184,6 +188,9 @@ describe("one announcement", () => {
     expect(screen.getByText("太字")).toBeOnTheScreen();
     // Raw HTML stays the text it is.
     expect(screen.getByText(/<b>そのまま<\/b>/)).toBeOnTheScreen();
+    // A narrow table shares the width of the text: its cells are a row, not a sideways scroll.
+    expect(screen.getByText("料金")).toBeOnTheScreen();
+    expect(screen.getByText("むりょう")).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByText("アプリのページ"));
     expect(router.push).toHaveBeenCalledWith("/news");
