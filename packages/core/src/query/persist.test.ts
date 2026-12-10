@@ -79,7 +79,9 @@ describe("what is kept", () => {
 
   it("leaves out what is not kept, and a query that failed or never answered", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(["wallet", "balance"], { coins: 500 });
+    // A marker no other part of the copy can hold (its timestamp is a number, and once in a
+    // hundred runs that number contained the balance this test used to look for).
+    client.setQueryData(["wallet", "balance"], { coins: 500, memo: "never-kept-balance" });
     await client
       .fetchQuery({
         queryKey: ["notify", "inbox", "all"],
@@ -87,7 +89,7 @@ describe("what is kept", () => {
       })
       .catch(() => {});
     const text = encodeKept(copyOf(client)) ?? "";
-    expect(text).not.toContain("500");
+    expect(text).not.toContain("never-kept-balance");
     expect(decodeKept(text)?.clientState.queries).toEqual([]);
   });
 
