@@ -4,8 +4,10 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Play, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
+import { fitContainer, Gallery } from "react-native-zoom-toolkit";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { SERVER_URL } from "#/lib/config";
 
@@ -91,7 +93,10 @@ export function NoteMedia({ note }: { note: notes.Note }) {
   );
 }
 
-/** The photos full screen, one at a time; tap the sides to go back and on (notes, chat). */
+/**
+ * The photos full screen (notes, chat), as a gallery (`react-native-zoom-toolkit`): swipe or tap
+ * the sides to move, pinch or double tap to look closer, pull down to close.
+ */
 export function PhotoViewer({
   attachments,
   index,
@@ -103,35 +108,32 @@ export function PhotoViewer({
 }) {
   const { t } = useTranslation("notes");
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
   const [at, setAt] = useState(index ?? 0);
   const [shownFor, setShownFor] = useState(index);
   if (index !== shownFor) {
     setShownFor(index);
     setAt(index ?? 0);
   }
-  const attachment = attachments[at];
   return (
     <FullScreenModal visible={index !== undefined} animation="fade" onClose={onClose}>
-      <View className="flex-1 bg-black" testID="photo-viewer">
-        {attachment && (
-          <Image
-            source={imageSource(attachment.image, 480) ?? absolute(attachment.url)}
-            contentFit="contain"
-            style={{ flex: 1 }}
-          />
-        )}
-        <View className="absolute inset-0 flex-row">
-          <Pressable
-            accessibilityLabel={t("media.previous")}
-            className="flex-1"
-            onPress={() => setAt(Math.max(0, at - 1))}
-          />
-          <Pressable
-            accessibilityLabel={t("media.next")}
-            className="flex-1"
-            onPress={() => setAt(Math.min(attachments.length - 1, at + 1))}
-          />
-        </View>
+      <View
+        className="flex-1 bg-black"
+        testID="photo-viewer"
+        accessibilityLabel={t("media.viewer")}
+      >
+        <Gallery
+          data={attachments}
+          keyExtractor={(attachment, position) => attachment.assetId || String(position)}
+          initialIndex={index ?? 0}
+          onIndexChange={setAt}
+          // Let go after pulling a photo down: the viewer closes.
+          onVerticalPull={({ released, translateY }) => {
+            "worklet";
+            if (released && translateY > PULL_TO_CLOSE) scheduleOnRN(onClose);
+          }}
+          renderItem={(attachment) => <ViewerPhoto attachment={attachment} window={window} />}
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("media.close")}
@@ -143,6 +145,7 @@ export function PhotoViewer({
         </Pressable>
         {attachments.length > 1 && (
           <Text
+            testID="photo-viewer-position"
             className="absolute self-center font-black text-white"
             style={{ bottom: insets.bottom + 16 }}
           >
@@ -151,6 +154,37 @@ export function PhotoViewer({
         )}
       </View>
     </FullScreenModal>
+  );
+}
+
+/** How far down a photo is pulled before letting go closes the viewer. */
+const PULL_TO_CLOSE = 80;
+
+/**
+ * One photo of the viewer, in a box of its own shape (the gallery zooms and pans within the
+ * box): the stored size, or the picture's once it has loaded.
+ */
+function ViewerPhoto({
+  attachment,
+  window,
+}: {
+  attachment: media.Attachment;
+  window: { width: number; height: number };
+}) {
+  const stored = attachment.image;
+  const [ratio, setRatio] = useState(
+    stored && stored.width > 0 && stored.height > 0 ? stored.width / stored.height : undefined,
+  );
+  const box = ratio ? fitContainer(ratio, window) : window;
+  return (
+    <Image
+      source={imageSource(stored, 480) ?? absolute(attachment.url)}
+      contentFit="contain"
+      style={box}
+      onLoad={({ source }) => {
+        if (!ratio && source.width > 0 && source.height > 0) setRatio(source.width / source.height);
+      }}
+    />
   );
 }
 

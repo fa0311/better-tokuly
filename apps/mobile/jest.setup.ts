@@ -256,6 +256,29 @@ jest.mock("react-native-pager-view", () => {
 // Reanimated and Worklets run on the JavaScript thread in tests (their own mocks); Gesture
 // Handler's native module is its own mock.
 jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
+// The gallery of the photo viewer draws on Reanimated and gestures: tests get its pages laid out
+// side by side, and its props to call what a swipe or a pull would (`gallery`).
+jest.mock("react-native-zoom-toolkit", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return {
+    fitContainer: (ratio: number, box: { width: number; height: number }) =>
+      box.width / ratio > box.height
+        ? { width: box.height * ratio, height: box.height }
+        : { width: box.width, height: box.width / ratio },
+    Gallery: (props: {
+      data: unknown[];
+      renderItem(item: unknown, index: number): React.ReactElement;
+    }) =>
+      React.createElement(
+        View,
+        { testID: "gallery", ...props },
+        props.data.map((item, index) =>
+          React.createElement(React.Fragment, { key: index }, props.renderItem(item, index)),
+        ),
+      ),
+  };
+});
 // Reanimated on the JavaScript thread: its own setup refuses to start under jest-expo's platforms
 // (4.7 initialises CSS animations JS Reanimated does not have), so tests get a still one. Shared
 // values are plain objects, animated styles are computed once, animations land at once.
