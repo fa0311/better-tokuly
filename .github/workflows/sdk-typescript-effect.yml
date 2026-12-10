@@ -17,11 +17,11 @@ on:
       - '.github/workflows/sdk-typescript-effect.yml'
   push:
     branches: [main]
+    # On main, only a change to this SDK itself: the shared contract, catalogue and IR move with
+    # the API, and the SDKs follow them only when the owner asks (sdk/README.md). Pull requests
+    # that change them still run this.
     paths:
       - 'sdk/typescript-effect/**'
-      - 'sdk/contract/**'
-      - 'sdk/catalog/**'
-      - 'sdk/ir/**'
       - '.github/workflows/sdk-typescript-effect.yml'
 
 concurrency:

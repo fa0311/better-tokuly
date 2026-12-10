@@ -50,6 +50,7 @@ jobs:
       workflows: ${{ steps.filter.outputs.workflows }}
       sdk: ${{ steps.filter.outputs.sdk }}
       sdk-go: ${{ steps.filter.outputs.sdk-go }}
+      sdk-go-own: ${{ steps.filter.outputs.sdk-go-own }}
       images: ${{ steps.filter.outputs.images }}
       compose-env: ${{ steps.filter.outputs.compose-env }}
       test-parts: ${{ steps.parts.outputs.list }}
@@ -158,6 +159,9 @@ jobs:
               - 'sdk/contract/**'
               - 'sdk/catalog/**'
               - 'sdk/ir/**'
+              - '.github/workflows/ci.yml'
+            sdk-go-own:
+              - 'sdk/go/**'
               - '.github/workflows/ci.yml'
             # What the images are built from beyond the source the other jobs already build:
             # the Dockerfiles and their contexts, the toolchain, the lock files, what only an image copies.
@@ -706,7 +710,9 @@ jobs:
   sdk-go:
     name: "SDK: Go client"
     needs: changes
-    if: needs.changes.outputs.sdk-go == 'true'
+    # On main, only a change to the Go client itself: the shared contract, catalogue and IR move
+    # with the API, and the SDKs follow them only when the owner asks (sdk/README.md).
+    if: needs.changes.outputs.sdk-go == 'true' && (github.event_name != 'push' || needs.changes.outputs.sdk-go-own == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
