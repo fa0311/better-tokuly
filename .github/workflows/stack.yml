@@ -1,11 +1,13 @@
 # Builds the Docker images and checks the whole Compose stack end to end, on
 # amd64 and arm64 (see images.yml). When that passes on main, the images are
 # published to the GitHub Container Registry as `edge` — what
-# `docker compose up` pulls by default. A pull request that changes the
-# workflow, its scripts or `.env.example` runs the same checks without publishing.
+# `docker compose up` pulls by default. It runs nightly, on a push to a
+# release-candidate branch and by hand (docs/develop/testing.md#ci).
 name: Stack
 
 on:
+  # Not on every push or pull request (docs/develop/testing.md#ci): nightly on main, on a push to a
+  # release-candidate branch, and by hand.
   workflow_dispatch:
     inputs:
       rehearse-release:
@@ -15,73 +17,20 @@ on:
   # Every night (04:00 JST), in case a base image moved.
   schedule:
     - cron: "0 19 * * *"
-  # Whenever something that ends up in an image changes, so `edge` follows main.
   push:
-    branches: [main]
-    paths:
-      - backend/**
-      - proto/**
-      - apps/web/**
-      - packages/**
-      - pnpm-lock.yaml
-      - compose.yaml
-      - compose.small.yaml
-      - infra/**
-      - .env.example
-      - config/**
-      - .dockerignore
-      - tools/init-env.sh
-      - tools/alert-test.sh
-      - tools/backup.sh
-      - tools/restore.sh
-      # Every script of tools/ci but the ones known to belong to other workflows: a script
-      # added for a new check is in without anyone listing it.
-      - tools/ci/**
-      - "!tools/ci/backend-packages.sh"
-      - "!tools/ci/test-archive.sh"
-      - "!tools/ci/domain-boundaries.py"
-      - "!tools/ci/doc-links.py"
-      - "!tools/ci/env-example.sh"
-      - "!tools/ci/maestro-*"
-      - "!tools/ci/migrations-upgrade.sh"
-      - "!tools/ci/native-stack.sh"
-      - .github/workflows/stack.yml
-      - .github/workflows/images.yml
-  # A pull request that changes how the stack is built or checked runs it once before it is
-  # merged: a step that never ran does not reach main. Nothing is published from it. What only
-  # a release does is tried with the manual run above (`rehearse-release`).
-  pull_request:
-    paths:
-      - .github/workflows/stack.yml
-      - .github/workflows/images.yml
-      - .env.example
-      - tools/init-env.sh
-      - tools/ci/**
-      - "!tools/ci/backend-packages.sh"
-      - "!tools/ci/test-archive.sh"
-      - "!tools/ci/domain-boundaries.py"
-      - "!tools/ci/doc-links.py"
-      - "!tools/ci/env-example.sh"
-      - "!tools/ci/maestro-*"
-      - "!tools/ci/migrations-upgrade.sh"
-      - "!tools/ci/native-stack.sh"
+    branches: ["rc/**"]
 
-# One run per branch at a time: a newer run replaces it, on main too. Every run builds and
-# checks the whole stack of its commit, so the newest run covers what the cancelled one would
-# have; `edge` follows main once the merges pause for the length of a run, and the nightly run
-# publishes it at the latest (docs/develop/testing.md#runs-nobody-needs).
+# One run per branch at a time: on a candidate branch a newer run replaces it; on main and on a
+# tag nothing cancels a run (docs/develop/testing.md#runs-nobody-needs).
 concurrency:
   group: stack-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 # Nothing for the workflow; the images job says what it needs.
 permissions: {}
 
 jobs:
   images:
-    # A fork's pull request cannot write the build caches to the registry: its author asks for
-    # a run by hand on a branch of this repository.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read # check out the source
       packages: write # publish the images that passed (edge) and the build caches

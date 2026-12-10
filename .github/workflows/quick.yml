@@ -1,0 +1,40 @@
+# The checks of seconds that catch a broken tree, on every pull request. Everything heavier runs
+# nightly on main, on release-candidate branches and by hand (ci.yml, docs/develop/testing.md#ci).
+name: Quick checks
+
+on:
+  pull_request:
+
+# A newer push to the pull request replaces the run before it.
+concurrency:
+  group: quick-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read # check out the source
+
+jobs:
+  # Every relative link and anchor in the Markdown files, and every `docs/….md` path named in the
+  # repository, resolves (tools/ci/doc-links.py).
+  docs-links:
+    name: "Docs: links"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/ci/doc-links.py
+
+  proto-lint:
+    name: "API contract: lint"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
+        with:
+          setup_only: true
+      - run: buf lint

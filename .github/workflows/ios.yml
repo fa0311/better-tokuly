@@ -7,31 +7,19 @@
 name: iOS
 
 on:
+  # Not on every push or pull request (docs/develop/testing.md#ci): nightly on main, on a push to a
+  # release-candidate branch, and by hand.
   workflow_dispatch:
-  # Not on pull requests: they merge without waiting for it (docs/agents/process.md); main
-  # rebuilds it when an app or build input changes. A pull request can still start it by hand.
+  schedule:
+    - cron: "30 16 * * *" # 01:30 in Japan
   push:
-    branches: [main]
-    # Backend-only and docs pushes should not consume scarce macOS arm64 capacity.
-    paths:
-      - apps/mobile/**
-      - packages/**
-      - proto/**
-      - buf.yaml
-      - buf.lock
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - .github/workflows/ios.yml
-      - .github/actions/setup-js/**
-      - .github/actions/ios-simulator-app/**
-      - .github/actions/ghcr-cache/**
+    branches: ["rc/**"]
 
-# A newer run replaces the one before it, on main too: every run builds the whole app of its
-# commit, so the newest one covers the cancelled one (docs/develop/testing.md#runs-nobody-needs).
+# On a candidate branch a newer run replaces the one before it; on main nothing cancels a run
+# (docs/develop/testing.md#runs-nobody-needs).
 concurrency:
   group: ios-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read

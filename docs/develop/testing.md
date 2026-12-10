@@ -121,43 +121,42 @@ repository; jobs stay isolated per runner.
 
 | Workflow | Triggers | Checks |
 |---|---|---|
-| `ci.yml` | every pull request, push to `main` | per area and only when its files changed: `buf lint`/`build`, `cargo fmt`/`clippy`/`check`, backend tests (binaries built once, split across runners, the crates the change touches; our libraries come from sccache where their inputs did not change, written by `main`, read by pull requests), `tools/ci/domain-boundaries.py`, `tools/ci/doc-links.py` (every change), `tools/ci/env-example.sh`, the migration upgrade check, web, packages, mobile and Studio lint, typecheck, tests and build, workflow lint (zizmor), image build |
-| `audit.yml` | weekly, and pull requests that change its inputs | `cargo-deny`, third-party notices, `pnpm audit` |
-| `stack.yml` | push to `main` touching the stack, nightly, pull requests that change the workflow, its scripts in `tools/ci/` or `.env.example` | calls `images.yml` to publish the `edge` images and `sha-<commit>` (a pull request publishes nothing); run by hand with `rehearse-release`, it does what a release does and publishes under `rehearsal` |
+| `quick.yml` | every pull request | `tools/ci/doc-links.py`, `buf lint`: seconds, the checks that catch a broken tree |
+| `ci.yml` | nightly, push to `rc/**`, manual (the SDK jobs only when asked) | everything: `buf lint`/`build`, `cargo fmt`/`clippy`/`check`, backend tests (binaries built once, split across runners; our libraries come from sccache where their inputs did not change, written by `main`, read by other branches), `tools/ci/domain-boundaries.py`, `tools/ci/doc-links.py`, `tools/ci/env-example.sh`, the migration upgrade check, web, packages, mobile and Studio lint, typecheck, tests and build, workflow lint (zizmor) |
+| `audit.yml` | weekly, push to `rc/**`, manual | `cargo-deny`, third-party notices, `pnpm audit` |
+| `stack.yml` | nightly, push to `rc/**`, manual | calls `images.yml` to publish the `edge` images (from `main`) and `sha-<commit>`; run by hand with `rehearse-release`, it does what a release does and publishes under `rehearsal` |
 | `images.yml` | reusable: called by `stack.yml` and `release.yml` | builds the images for amd64 and arm64, brings the Compose stack up as a self-hoster would, `tools/ci/smoke.sh` and the backup round trip; publishes under the caller's tags. A commit that leaves the backend's files alone takes the backend image `main` published for them (`tools/ci/registry-image.sh`) instead of compiling it again, except at night; when it is built, only the layers that change rarely (third-party crates, the generated API) go to the build cache. For a release it takes the images that already passed on `main` for the same sources (`tools/ci/image-source.sh`) instead of building and checking them again, runs the previous-release and demo-data checks on them, and publishes those very images under the version; it builds only when none are found |
-| `e2e.yml` | nightly, manual | Playwright shards and Maestro shards on Android emulators, each against its own Compose stack from images built once per commit |
-| `ios-e2e.yml` | nightly, manual | the same Maestro flows on an iPhone simulator against a native stack (`tools/ci/native-stack.sh`) |
-| `ios.yml` | push to `main` touching the app, manual | builds the app for the iOS simulator: Xcode project, config plugins, pods and Swift modules; no flows |
-| `release.yml` | version tags, manual dry run, pull requests that change it | images, previous-release and upgrade checks, the Android APK and Studio bundles, the GitHub Release |
-| `backend-image.yml` | push to `main` touching the backend image, manual | publishes the backend image the end to end runs and the shared dev API reuse |
+| `e2e.yml` | nightly, push to `rc/**`, manual | Playwright shards and Maestro shards on Android emulators, each against its own Compose stack from images built once per commit |
+| `ios-e2e.yml` | nightly, push to `rc/**`, manual | the same Maestro flows on an iPhone simulator against a native stack (`tools/ci/native-stack.sh`) |
+| `ios.yml` | nightly, push to `rc/**`, manual | builds the app for the iOS simulator: Xcode project, config plugins, pods and Swift modules; no flows |
+| `release.yml` | version tags, manual dry run | images, previous-release and upgrade checks, the Android APK and Studio bundles, the GitHub Release |
+| `backend-image.yml` | nightly, manual | publishes the backend image the end to end runs and the shared dev API reuse |
 | `ci-cleanup.yml` | nightly, when a pull request closes, manual | cancels the runs of closed pull requests, removes old CI images and the Actions caches of closed pull requests |
 
-- Pull requests run only the light checks (`ci.yml`). The heavy end to end runs are nightly on `main`
-  and by hand on the commit a release is cut from or on a branch that needs them
-  (`gh workflow run e2e.yml --ref <branch>`), never on every merge.
-- Merging does not wait for CI: a pull request merges after review and the local checks for its
-  area, and a CI failure is fixed afterwards. `main` is green when `ci.yml`, `stack.yml` and
-  `e2e.yml` pass on the same commit; a release needs that
-  ([`agents/release.md`](../agents/release.md)).
+- No workflow but `quick.yml` runs on a pull request or a push to `main`: in a repository this size a full run
+  per push is waste, and with merges every few minutes `main` never finished one. The author's own narrow
+  checks are the gate before merging ([`agents/process.md`](../agents/process.md#reviewing-and-merging)); `main`
+  is verified nightly (in Japan: `ci.yml` 02:00, End to end 02:30, iOS end to end 03:00, Stack 04:00) and before
+  a release, and a failure is fixed forward.
+- Any workflow runs by hand on any branch of the repository: `gh workflow run <file> --ref <branch>`. A change
+  to a workflow or to a script of `tools/ci/` is tried that way before it is merged, and the pull request says
+  what ran.
+- A release needs a complete green run of every workflow on the candidate, the SDK workflows aside: pushing the
+  candidate branch `rc/<version>` starts them ([`agents/release.md`](../agents/release.md)).
+- The SDK workflows (`sdk-*.yml`, and `ci.yml`'s SDK jobs with `-f sdk=true`) run by hand only: the SDKs follow
+  the API only when the owner asks ([`sdk/README.md`](../../sdk/README.md)), so on any other run they are red.
 - `tools/ci/` holds what the workflows run, each documented in its header: `smoke.sh`,
   `stack-up.sh`, `backup-roundtrip.sh`, `migrations-upgrade.sh`, `previous-release.sh`,
   `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh` (with `test-seconds.tsv`),
   `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py`, `test-modules.sh`, `doc-links.py`,
   `env-example.sh`.
-- A workflow step runs once before it is merged: a pull request that changes `stack.yml`, `images.yml`, a
-  script of `tools/ci/` the stack uses or `.env.example` starts Stack, and its author waits for that run (merging
-  cancels it). Other workflows are started by hand on the branch (`gh workflow run <file> --ref <branch>`), and
-  the pull request says what ran.
 - Maestro shards are balanced by each flow's time on CI (`tools/ci/maestro-durations.txt`,
   refreshed with `tools/ci/maestro-shards.py durations <junit…>`).
 - Backend CI uses `compose.dev.yaml` for its backing services.
 
 ### Runs nobody needs
 
-A newer run of a workflow on the same branch cancels the older one, on `main` too (`concurrency` in each
-workflow): the newest commit's run starts at once. Nothing goes unchecked by it: `ci.yml` compares a push with
-the last commit whose run finished, and the other workflows build and check the whole of their commit. A day
-of many merges therefore finishes only the last run of `stack.yml`, and `edge` follows `main` when the merges
-pause. When a pull request is merged or closed, `ci-cleanup.yml` cancels its runs and the ones started by hand
-on its branch. A run on a tag (`v*`) is never cancelled by anything: each tag is a group of its own, without
-cancelling, and the cleanup never touches a run started by a push.
+One run per workflow and branch at a time (`concurrency` in each workflow). On `main` and on a tag nothing
+cancels a run: the nightly run is what `main` is judged by, and each tag is a group of its own. On any other
+branch a newer run replaces the older one. When a pull request is merged or closed, `ci-cleanup.yml` cancels
+the runs started by hand on its branch; the cleanup never touches a run on `main` or a tag.
