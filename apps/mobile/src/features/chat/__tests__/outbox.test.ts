@@ -1,7 +1,8 @@
-import { media } from "@tokuly/api";
+import { onlineManager } from "@tanstack/react-query";
+import { Code, ConnectError, media } from "@tokuly/api";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { testQueryClient } from "#/testing/query";
-import { clearOutbox, send, useOutbox } from "../outbox";
+import { clearOutbox, resendWaiting, send, useOutbox } from "../outbox";
 
 const mockSend = jest.fn(async (_request: Record<string, unknown>) => ({}));
 const mockOtherSend = jest.fn(async (_request: Record<string, unknown>) => ({}));
@@ -105,4 +106,51 @@ test("nothing is sent once another account took over while the files went up", a
   expect(mockSend).not.toHaveBeenCalled();
   expect(mockOtherSend).not.toHaveBeenCalled();
   expect(useOutbox.getState().items.c1).toEqual([]);
+});
+
+describe("a message that got no answer", () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  it("waits while the phone is offline and goes out when the network is back", async () => {
+    const queryClient = testQueryClient();
+    onlineManager.setOnline(false);
+    mockSend.mockRejectedValueOnce(new TypeError("Network request failed"));
+    send(queryClient, "c1", { text: "トンネルの中！" });
+    await settled();
+    // Drawn as on its way, not as failed: nobody has to tap "retry".
+    expect(useOutbox.getState().items.c1?.[0]).toMatchObject({ status: "sending", waiting: true });
+
+    onlineManager.setOnline(true);
+    resendWaiting(queryClient);
+    await settled();
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    // The same idempotency key: the server takes it once.
+    expect(mockSend.mock.calls[1]?.[0]).toMatchObject({
+      clientId: "client-1",
+      text: "トンネルの中！",
+    });
+    expect(useOutbox.getState().items.c1?.[0]).toMatchObject({ status: "sending", waiting: false });
+  });
+
+  it("waits for the person when the server refused it", async () => {
+    mockSend.mockRejectedValueOnce(new ConnectError("blocked", Code.PermissionDenied));
+    send(testQueryClient(), "c1", { text: "やあ" });
+    await settled();
+    expect(useOutbox.getState().items.c1?.[0]).toMatchObject({ status: "failed", waiting: false });
+  });
+
+  it("is given up to the person after a few tries with the network there", async () => {
+    jest.useFakeTimers();
+    try {
+      mockSend.mockRejectedValue(new ConnectError("down", Code.Unavailable));
+      send(testQueryClient(), "c1", { text: "やあ" });
+      for (let round = 0; round < 8; round++) await jest.advanceTimersByTimeAsync(61_000);
+      expect(mockSend).toHaveBeenCalledTimes(6);
+      expect(useOutbox.getState().items.c1?.[0]).toMatchObject({ status: "failed" });
+    } finally {
+      mockSend.mockReset();
+      mockSend.mockImplementation(async () => ({}));
+      jest.useRealTimers();
+    }
+  });
 });
