@@ -272,7 +272,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         <Row
           testID="plan-comments"
           icon={<RowIcon icon={<MessageCircle size={18} color={INK_ON_BRIGHT} />} box="bg-sky" />}
-          label={t("mobile:plans.commentsTitle")}
+          label={t("comments:title")}
           hint={
             plan.commentCount > 0
               ? t("mobile:plans.commentCount", { count: plan.commentCount })

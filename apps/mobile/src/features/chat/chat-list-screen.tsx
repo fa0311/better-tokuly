@@ -29,7 +29,6 @@ const FILTERS: ListFilter[] = ["inbox", "requests", "archived"];
 /** The conversations: the inbox, message requests and the archive, newest (and pinned) first. */
 export function ChatListScreen() {
   const { t } = useTranslation("chat");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const [filter, setFilter] = useState<ListFilter>("inbox");
   const unread = useUnread();
@@ -52,14 +51,14 @@ export function ChatListScreen() {
           />
           <IconButton
             testID="chat-new"
-            label={tm("chat.newChat")}
+            label={t("new.title")}
             icon={<SquarePen size={22} color={colors.ink} />}
             onPress={() => router.push("/new-chat")}
           />
         </View>
       ),
     });
-  }, [navigation, t, tm, colors.ink]);
+  }, [navigation, t, colors.ink]);
   return (
     <View className="flex-1 bg-bg" testID="chat-list-screen">
       <View className="px-4 pt-3 pb-2">
