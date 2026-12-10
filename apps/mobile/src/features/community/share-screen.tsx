@@ -17,7 +17,7 @@ export function ShareToThreadScreen({ url }: { url: string }) {
   const { t } = useTranslation("community");
   const mine = useMyCommunities();
   if (mine.isPending) return <Spinner />;
-  if (mine.isError)
+  if (mine.isLoadingError)
     return (
       <LoadFailed error={mine.error} namespace="community" retry={() => void mine.refetch()} />
     );

@@ -86,7 +86,7 @@ function MyLists({ onCreate }: { onCreate(): void }) {
   const { colors } = useTheme();
   const lists = useLists();
   if (lists.isPending) return <Spinner />;
-  if (lists.isError) return <EmptyState emoji="😵" title={errorMessage(lists.error, NS)} />;
+  if (lists.isLoadingError) return <EmptyState emoji="😵" title={errorMessage(lists.error, NS)} />;
   if (lists.data.length === 0)
     return (
       <EmptyState
@@ -122,7 +122,7 @@ function PagedLists({
   empty: ReactNode;
 }) {
   if (query.isPending) return <Spinner />;
-  if (query.isError) return <EmptyState emoji="😵" title={errorMessage(query.error, NS)} />;
+  if (query.isLoadingError) return <EmptyState emoji="😵" title={errorMessage(query.error, NS)} />;
   const lists = query.data.pages.flatMap((page) => page.lists);
   if (lists.length === 0) return empty;
   return (

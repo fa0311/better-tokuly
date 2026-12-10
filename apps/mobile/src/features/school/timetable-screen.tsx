@@ -180,7 +180,7 @@ export function TimetableScreen() {
   };
 
   if (terms.isPending) return <Spinner />;
-  if (terms.isError)
+  if (terms.isLoadingError)
     return <LoadFailed error={terms.error} namespace={NS} retry={() => void terms.refetch()} />;
   if (!term)
     return (

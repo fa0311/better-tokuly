@@ -24,7 +24,7 @@ function ProfileShorts({ user }: ProfileSectionProps) {
   const query = useShortList(context);
   useProfileEnd(() => loadMore(query));
   if (query.isPending) return <Spinner />;
-  if (query.isError)
+  if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace="shorts" retry={() => void query.refetch()} />;
   const list = query.data.pages.flatMap((page) => page.entries.map((entry) => entry.short));
   if (list.length === 0) return <EmptyState emoji="🎬" title={t("profile.empty")} />;

@@ -35,6 +35,8 @@ function serve(
     self?: boolean;
     entries?: social.FollowEntry[];
     list?: Error;
+    /** The first page says there is more, and every read after it fails this way. */
+    more?: Error;
     switchFirst?: boolean;
   } = {},
 ) {
@@ -49,10 +51,19 @@ function serve(
           relationship: options.self ? identity.Relationship.SELF : identity.Relationship.NONE,
         }),
       }),
-      listFollows: async (request: { list: social.FollowList; query: string }) => {
+      listFollows: async (request: {
+        list: social.FollowList;
+        query: string;
+        page?: { cursor: string };
+      }) => {
         sent.push(`list ${request.list} ${request.query}`);
         if (options.list) throw options.list;
-        return { entries, total: entries.length, page: { nextCursor: "" } };
+        if (options.more && request.page?.cursor) throw options.more;
+        return {
+          entries,
+          total: entries.length,
+          page: { nextCursor: options.more ? "next" : "" },
+        };
       },
       removeFollower: async (request: { userId: string }) => {
         sent.push(`remove ${request.userId}`);
@@ -127,6 +138,22 @@ describe("someone's follow lists", () => {
       await screen.findByText("うまくいかなかったよ…もう一度ためしてね", {}, { timeout: 6000 }),
     ).toBeTruthy();
   });
+
+  it("keeps the rows when the next page fails, and offers it again under them", async () => {
+    const sent = serve({ entries: [follower], more: new Error("offline") });
+    await show();
+    await screen.findByTestId("follow-row-aoi");
+    fireEvent(screen.getByTestId("follow-list-followers"), "onEndReached");
+    // Tried three times, as any read, before it says so.
+    expect(
+      await screen.findByText("つづきを読み込めなかった…", {}, { timeout: 8000 }),
+    ).toBeTruthy();
+    expect(screen.getByTestId("follow-row-aoi")).toBeTruthy();
+    const reads = sent.length;
+    fireEvent.press(screen.getByTestId("load-more-retry"));
+    await waitFor(() => expect(sent.length).toBe(reads + 1));
+    expect(screen.getByTestId("follow-row-aoi")).toBeTruthy();
+  }, 15000);
 
   it("lets the owner remove a follower once asked, and leaves out 知り合い", async () => {
     const sent = serve({ self: true, entries: [follower] });

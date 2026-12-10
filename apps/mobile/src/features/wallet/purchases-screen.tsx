@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { usePurchases } from "./data";
@@ -82,7 +82,7 @@ export function PurchasesScreen() {
         ListEmptyComponent={
           list.isPending ? (
             <Spinner />
-          ) : list.isError ? (
+          ) : list.isLoadingError ? (
             <LoadFailed error={list.error} namespace="wallet" retry={() => void list.refetch()} />
           ) : (
             <EmptyState
@@ -97,7 +97,7 @@ export function PurchasesScreen() {
             />
           )
         }
-        ListFooterComponent={list.isFetchingNextPage ? <Spinner /> : undefined}
+        ListFooterComponent={<LoadMore query={list} />}
       />
     </SafeAreaView>
   );

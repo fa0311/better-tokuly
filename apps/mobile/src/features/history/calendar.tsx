@@ -110,7 +110,7 @@ export function HistoryCalendar() {
       </Card>
       {query.isPending ? (
         <Spinner />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       ) : active.length === 0 ? (
         <Text className="px-1 text-center text-sm text-ink-soft">{t("calendar.emptyMonth")}</Text>

@@ -12,7 +12,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { webScreenHref } from "#/features/web/handoff";
@@ -59,7 +59,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
         ListEmptyComponent={
           list.isPending ? (
             <Spinner />
-          ) : list.isError ? (
+          ) : list.isLoadingError ? (
             <EmptyState
               emoji="🌀"
               title={errorMessage(list.error, { namespace: NS })}
@@ -93,7 +93,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
             <EmptyState emoji="📰" title={t("empty.title")} body={t("empty.body")} />
           )
         }
-        ListFooterComponent={list.isFetchingNextPage ? <Spinner /> : <View className="h-8" />}
+        ListFooterComponent={<LoadMore query={list} />}
         onEndReached={() => loadMore(list)}
         onEndReachedThreshold={0.5}
         refreshControl={

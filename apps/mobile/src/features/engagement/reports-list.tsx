@@ -40,7 +40,7 @@ export function ReportsList({ testID }: { testID?: string }) {
         <Skeleton className="h-24 w-full" />
       </View>
     );
-  if (query.isError)
+  if (query.isLoadingError)
     return (
       <View className="px-4">
         <LoadFailed error={query.error} retry={() => void query.refetch()} />

@@ -89,7 +89,7 @@ function MyFootprints() {
   const stats = useFootprintStats();
   const recap = useRecap();
   if (stats.isPending) return <Spinner />;
-  if (stats.isError)
+  if (stats.isLoadingError)
     return (
       <Page testID="footprints" refresh={refresh}>
         <LoadFailed error={stats.error} namespace={NS} retry={() => void stats.refetch()} />
@@ -424,7 +424,7 @@ function Leaderboard({ regions }: { regions: geo.Region[] }) {
       <Card className="p-2">
         {board.isPending ? (
           <Spinner />
-        ) : board.isError ? (
+        ) : board.isLoadingError ? (
           <LoadFailed error={board.error} namespace={NS} retry={() => void board.refetch()} />
         ) : entries.length === 0 ? (
           <EmptyState emoji="🏝️" title={t("leaderboard.empty")} body={t("leaderboard.emptyBody")} />

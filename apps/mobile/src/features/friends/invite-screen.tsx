@@ -13,14 +13,16 @@ import { friendClient, useSendRequest } from "./data";
 export function InviteScreen({ code }: { code: string }) {
   const { t } = useTranslation("mobile");
   const send = useSendRequest();
-  const { data, isPending, isError, error, refetch } = useQuery(
+  const { data, isPending, isError, error, refetch, isLoadingError } = useQuery(
     friendQueries.resolvedInvite(friendClient, code),
   );
   if (isPending) return <Spinner />;
   const inviter = data?.inviter;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
-  if (isError || !inviter) return <EmptyState emoji="🤔" title={t("friends.invalidInvite")} />;
+  if (isLoadingError && !notThere(error))
+    return <LoadFailed error={error} retry={() => void refetch()} />;
+  if ((isError && notThere(error)) || !inviter)
+    return <EmptyState emoji="🤔" title={t("friends.invalidInvite")} />;
   const friends = data.relationship === identity.Relationship.FRIENDS;
   return (
     <Page testID="invite-screen">

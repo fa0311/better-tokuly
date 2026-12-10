@@ -70,7 +70,7 @@ export function ShareToChatScreen({ url, title }: { url: string; title?: string 
   };
 
   if (list.isPending) return <Spinner />;
-  if (list.isError)
+  if (list.isLoadingError)
     return <LoadFailed error={list.error} namespace="chat" retry={() => void list.refetch()} />;
   const conversations = list.data.pages.flatMap((page) => page.conversations);
   return (

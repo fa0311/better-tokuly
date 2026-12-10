@@ -20,11 +20,19 @@ import { useQuestionActions } from "./question-actions";
 /** `/ask/q/<id>`: one question with its answer, where notifications and links lead. */
 export function QuestionScreen({ questionId }: { questionId: string }) {
   const { t } = useTranslation("ask");
-  const { data: question, isPending, isError, error, refetch } = useQuestion(questionId);
+  const {
+    data: question,
+    isPending,
+    isError,
+    error,
+    refetch,
+    isLoadingError,
+  } = useQuestion(questionId);
   if (isPending) return <Spinner />;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
-  if (isError || !question)
+  if (isLoadingError && !notThere(error))
+    return <LoadFailed error={error} retry={() => void refetch()} />;
+  if ((isError && notThere(error)) || !question)
     return (
       <EmptyState emoji="🫥" title={t("question.notFound")} body={t("question.notFoundBody")} />
     );

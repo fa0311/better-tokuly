@@ -204,7 +204,7 @@ function MyLog() {
       ListEmptyComponent={
         query.isPending ? (
           <ListSkeleton rows={6} />
-        ) : query.isError ? (
+        ) : query.isLoadingError ? (
           <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />
         ) : (
           <EmptyState
@@ -251,7 +251,7 @@ function FriendsLog() {
       ListEmptyComponent={
         query.isPending ? (
           <ListSkeleton rows={6} />
-        ) : query.isError ? (
+        ) : query.isLoadingError ? (
           <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />
         ) : (
           <EmptyState

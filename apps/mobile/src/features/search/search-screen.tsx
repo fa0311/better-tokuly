@@ -13,7 +13,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { confirm } from "#/components/confirm";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useTheme } from "#/lib/theme";
@@ -345,7 +345,7 @@ function Results({
       )}
       {results.isPending ? (
         <Spinner />
-      ) : results.isError ? (
+      ) : results.isLoadingError ? (
         <View className="px-4">
           <LoadFailed
             error={results.error}
@@ -361,7 +361,7 @@ function Results({
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => <HitRow hit={item} onPress={() => openHit(item, onSearch)} />}
           onEndReached={() => loadMore(results)}
-          ListFooterComponent={results.isFetchingNextPage ? <Spinner /> : null}
+          ListFooterComponent={<LoadMore query={results} />}
           ListEmptyComponent={
             <EmptyState
               emoji="🔍"

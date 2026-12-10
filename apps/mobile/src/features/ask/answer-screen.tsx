@@ -25,12 +25,20 @@ const AUDIENCES = [
 export function AnswerScreen({ questionId }: { questionId: string }) {
   const { t } = useTranslation("ask");
   const me = useMe();
-  const { data: question, isPending, isError, error, refetch } = useQuestion(questionId);
+  const {
+    data: question,
+    isPending,
+    isError,
+    error,
+    refetch,
+    isLoadingError,
+  } = useQuestion(questionId);
   if (isPending) return <Spinner />;
   // Only the owner of the box answers; anyone else is refused by the server, so there is nothing here for them.
   // A read that failed is not "not found": it says so and can be tried again.
-  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
-  if (isError || !question || question.owner?.id !== me?.user?.id)
+  if (isLoadingError && !notThere(error))
+    return <LoadFailed error={error} retry={() => void refetch()} />;
+  if ((isError && notThere(error)) || !question || question.owner?.id !== me?.user?.id)
     return (
       <EmptyState emoji="🫥" title={t("question.notFound")} body={t("question.notFoundBody")} />
     );

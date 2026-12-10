@@ -110,7 +110,7 @@ export function ChatSearchScreen({ conversationId }: { conversationId: string })
         <EmptyState emoji="🔎" title={t("search.start")} />
       ) : results.isPending ? (
         <Spinner />
-      ) : results.isError ? (
+      ) : results.isLoadingError ? (
         <View className="px-4">
           <LoadFailed error={results.error} namespace="chat" retry={() => void results.refetch()} />
         </View>
@@ -157,7 +157,7 @@ export function ChatPinsScreen({ conversationId }: { conversationId: string }) {
     );
 
   if (pinned.isPending) return <Spinner />;
-  if (pinned.isError)
+  if (pinned.isLoadingError)
     return (
       <View className="flex-1 bg-bg px-4 pt-4">
         <LoadFailed error={pinned.error} namespace="chat" retry={() => void pinned.refetch()} />
@@ -249,7 +249,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   const senderOf = (id: string) => members.find((member) => member.id === id);
 
   if (shared.isPending) return <Spinner />;
-  if (shared.isError)
+  if (shared.isLoadingError)
     return (
       <View className="px-4">
         <LoadFailed error={shared.error} namespace="chat" retry={() => void shared.refetch()} />

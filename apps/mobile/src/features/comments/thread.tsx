@@ -146,7 +146,7 @@ export function CommentThread({
   // Before the rows, or instead of them: still reading, the read failed, nobody wrote yet.
   const state = thread.isPending ? (
     <Spinner />
-  ) : thread.isError && comments.length === 0 ? (
+  ) : thread.isLoadingError && comments.length === 0 ? (
     <LoadFailed
       testID="comments-failed"
       error={thread.error}

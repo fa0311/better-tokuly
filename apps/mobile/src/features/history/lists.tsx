@@ -43,7 +43,7 @@ export function VisitsList() {
       />
       {query.isPending ? (
         <Spinner />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       ) : visits.length === 0 ? (
         period === "all" ? (
@@ -117,7 +117,7 @@ export function NightsList() {
       </Section>
       {query.isPending ? (
         <Spinner />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       ) : nights.length === 0 ? (
         <EmptyState

@@ -68,7 +68,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
         <ClipView clip={query.data} />
       ) : query.isPending ? (
         <Spinner />
-      ) : query.isError ? (
+      ) : query.isLoadingError ? (
         <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />
       ) : (
         <EmptyState emoji="✂️" title={t("clip.notFoundTitle")} body={t("clip.notFoundBody")} />

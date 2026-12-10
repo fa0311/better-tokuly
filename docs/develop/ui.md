@@ -192,6 +192,10 @@ an icon, a description or a third choice.
 - **A read that failed is not "not found" and not "nothing here".** In place of the content it says what went
   wrong and offers another try (`LoadFailed`, in both apps); "not found" is only for what the server says is not
   there, an empty state only for a read that came back empty.
+- **What is on screen stays when a later read fails.** The error takes the content's place only when nothing
+  was read (`isLoadingError`, never `isError`: that one is also true over loaded rows). A next page that failed
+  says so under the rows with another try (the app's `LoadMore`, given the query); a re-read that failed leaves
+  the rows and says so once, quietly (the app: one toast from the query cache, `lib/query.ts`).
 
 Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app
 never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).

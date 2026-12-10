@@ -5,9 +5,8 @@ import { entryKey, lookForNewEntries, notesKeys, type TimelineSource } from "@to
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
-import { loadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, Spinner } from "#/components/page";
+import { LoadMore, loadMore } from "#/components/load-more";
+import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -212,16 +211,9 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
   }, [newestEntryKey, newestEntry?.note.author?.id, myId]);
 
   if (timeline.isPending) return <ListSkeleton testID="timeline-loading" />;
-  if (timeline.isError)
+  if (timeline.isLoadingError)
     return (
-      <View className="items-center gap-3 py-10">
-        <Text className="px-6 text-center text-ink-soft">
-          {errorMessage(timeline.error, { namespace: "notes" })}
-        </Text>
-        <Button variant="secondary" size="sm" onPress={() => void timeline.refetch()}>
-          {t("timeline.retry")}
-        </Button>
-      </View>
+      <LoadFailed error={timeline.error} namespace="notes" retry={() => void timeline.refetch()} />
     );
   return (
     <View className="flex-1" testID={testID}>
@@ -232,7 +224,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
         renderItem={({ item }) => <TimelineRowView row={item} />}
         ListHeaderComponent={header}
         ListEmptyComponent={<EmptyState {...empty} />}
-        ListFooterComponent={timeline.isFetchingNextPage ? <Spinner /> : null}
+        ListFooterComponent={<LoadMore query={timeline} />}
         onEndReached={() => loadMore(timeline)}
         onRefresh={() => void refresh()}
         refreshing={refreshing}

@@ -72,7 +72,7 @@ export function FollowListsScreen({ handle, tab }: { handle: string; tab: Follow
           onChange={setCurrent}
         />
       </View>
-      {profile.isError ? (
+      {profile.isLoadingError ? (
         <EmptyState emoji="🫥" title={errorMessage(profile.error, { namespace: "follows" })} />
       ) : !user ? (
         <Spinner />
@@ -168,7 +168,7 @@ function FollowList({
         <Spinner />
       </View>
     );
-  if (list.isError)
+  if (list.isLoadingError)
     return (
       <View className="flex-1">
         {search}

@@ -36,7 +36,8 @@ export function MomentReactionsSheet({
   };
   const rows = reactions.data?.pages.flatMap((page) => page.reactions) ?? [];
   const accessRevoked = ACCESS_ERRORS.has(errorReason(reactions.error) ?? "");
-  const hideCachedRows = accessRevoked || (reactions.isError && !reactions.isFetchNextPageError);
+  const hideCachedRows =
+    accessRevoked || (reactions.isLoadingError && !reactions.isFetchNextPageError);
   const loadingFirstPage =
     reactions.isPending || (reactions.isFetching && !reactions.isFetchingNextPage);
   const visibleRows = hideCachedRows ? [] : rows;

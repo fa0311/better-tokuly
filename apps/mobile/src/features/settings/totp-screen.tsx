@@ -116,7 +116,7 @@ export function TotpSetupScreen() {
   return (
     <Page testID="totp-setup">
       <Text className="text-sm text-ink-soft">{t("settings:security.totp.setupLead")}</Text>
-      {setup.isError ? (
+      {setup.isLoadingError ? (
         <View className="gap-3">
           <LoadFailed error={setup.error} namespace="settings" retry={() => void setup.refetch()} />
           <Button variant="secondary" size="sm" onPress={() => void setup.refetch()}>

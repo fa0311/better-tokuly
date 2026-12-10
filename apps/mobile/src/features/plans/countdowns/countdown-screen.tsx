@@ -22,11 +22,19 @@ import { countdownLook } from "./tint";
 /** `/plans/countdowns/<id>`: one countdown, big; its owner pins, changes or deletes it. */
 export function CountdownScreen({ countdownId }: { countdownId: string }) {
   const { t } = useTranslation("plans");
-  const { data: countdown, isPending, isError, error, refetch } = useCountdown(countdownId);
+  const {
+    data: countdown,
+    isPending,
+    isError,
+    error,
+    refetch,
+    isLoadingError,
+  } = useCountdown(countdownId);
   if (isPending) return <Spinner />;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
-  if (isError || !countdown) {
+  if (isLoadingError && !notThere(error))
+    return <LoadFailed error={error} retry={() => void refetch()} />;
+  if ((isError && notThere(error)) || !countdown) {
     return (
       <Page testID="countdown-missing">
         <EmptyState

@@ -46,7 +46,7 @@ export function PollsScreen() {
   const [finishedNow, setFinishedNow] = useState(false);
   const [coolingUntil, setCoolingUntil] = useState(0);
   const round = query.data;
-  const reason = query.isError ? errorReason(query.error) : undefined;
+  const reason = query.isLoadingError ? errorReason(query.error) : undefined;
 
   const start = async () => {
     setFinishedNow(false);

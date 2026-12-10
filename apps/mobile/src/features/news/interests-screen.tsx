@@ -41,7 +41,7 @@ export function InterestsScreen() {
       <Text className="px-1 text-sm leading-5 text-ink-soft">{t("interests.lead")}</Text>
       {tags.isPending ? (
         <Spinner />
-      ) : tags.isError ? (
+      ) : tags.isLoadingError ? (
         <LoadFailed error={tags.error} namespace={NS} retry={() => void tags.refetch()} />
       ) : (
         <>
