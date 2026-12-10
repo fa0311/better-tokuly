@@ -18,11 +18,13 @@ import {
   storeCreated,
   storeUpdated,
 } from "@tokuly/core/chat";
+import { fromKeptText, toKeptText } from "@tokuly/core/query";
 import { randomUUID } from "expo-crypto";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { create as createStore } from "zustand";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
+import { readKeptOutbox, writeKeptOutbox } from "#/features/session/kept";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { type LocalFile, uploadAndProcess, uploadFile } from "#/lib/upload";
@@ -273,12 +275,78 @@ export function resendWaiting(queryClient: QueryClient): void {
     }
 }
 
+/** Kept text older than this comes back waiting for the person: sent by itself it would surprise. */
+const KEPT_SENDS_ITSELF_MS = 60 * 60 * 1000;
+
+/** The session whose outbox is written to the device, while its screens are up. */
+let keptFor: string | null = null;
+
+/** What of an outbox the device keeps: text, a stamp, a place. A file may be gone by the next run. */
+function keptText(sessionId: string): string | null {
+  const items = Object.values(useOutbox.getState().items)
+    .flat()
+    .filter((item) => item.account?.sessionId === sessionId && item.files.length === 0)
+    .map(
+      ({ account: _account, waiting: _waiting, tries: _tries, progress: _progress, ...item }) =>
+        item,
+    );
+  return items.length > 0 ? toKeptText({ version: 1, items }) : null;
+}
+
+/** Puts back what the device kept of `account`'s outbox and sends it; older text waits for the person. */
+async function restoreOutbox(queryClient: QueryClient, account: Account): Promise<void> {
+  const text = await readKeptOutbox(account.sessionId);
+  const kept = text
+    ? (fromKeptText(text) as { version?: number; items?: OutgoingMessage[] })
+    : null;
+  if (keptFor !== account.sessionId || kept?.version !== 1 || !Array.isArray(kept.items)) return;
+  const now = Date.now();
+  for (const held of kept.items) {
+    if (typeof held?.clientId !== "string" || typeof held.conversationId !== "string") continue;
+    if (find(held.conversationId, held.clientId)) continue;
+    const fresh = held.status === "sending" && now - held.createdAt < KEPT_SENDS_ITSELF_MS;
+    const item: Outgoing = {
+      ...held,
+      files: [],
+      account,
+      status: fresh ? "sending" : "failed",
+      progress: 0,
+    };
+    edit(item.conversationId, (items) =>
+      [...items, item].sort((a, b) => a.createdAt - b.createdAt),
+    );
+    if (fresh) void deliver(queryClient, item.conversationId, item.clientId);
+  }
+}
+
 /**
  * While someone is signed in: what got no answer goes out again when the network is back and
- * when the app comes back to the front, without anyone tapping "retry".
+ * when the app comes back to the front, without anyone tapping "retry"; and text on its way is
+ * on the device, so that closing the app does not lose it.
  */
 export function useOutboxResend(): void {
   const queryClient = useQueryClient();
+  useEffect(() => {
+    const account = currentAccount();
+    if (!account) return;
+    keptFor = account.sessionId;
+    let written: string | null | undefined;
+    const write = () => {
+      if (keptFor !== account.sessionId) return;
+      const text = keptText(account.sessionId);
+      if (text !== written) writeKeptOutbox(account.sessionId, text);
+      written = text;
+    };
+    let offStore = () => {};
+    void restoreOutbox(queryClient, account).then(() => {
+      if (keptFor !== account.sessionId) return;
+      offStore = useOutbox.subscribe(write);
+    });
+    return () => {
+      offStore();
+      if (keptFor === account.sessionId) keptFor = null;
+    };
+  }, [queryClient]);
   useEffect(() => {
     const offOnline = onlineManager.subscribe((online) => {
       if (online) resendWaiting(queryClient);
@@ -295,6 +363,8 @@ export function useOutboxResend(): void {
 
 /** Forgets everything on its way: the account left, and none of it may be sent, or seen, by the next one. */
 export function clearOutbox(): void {
+  // First: an outbox emptied for the next account is not what the device keeps of this one.
+  keptFor = null;
   useOutbox.setState({ items: {} });
   queue.clear();
   if (later) clearTimeout(later);

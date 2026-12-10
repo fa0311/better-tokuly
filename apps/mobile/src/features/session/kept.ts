@@ -29,7 +29,9 @@ import { keepOnly, readKept, removeKept, writeKept } from "#/platform/kept";
  * - who is signed in (`<server>.active`: the account as the server last described it), for
  *   `Session.restore` to start as when the server cannot be reached;
  * - each account's last lists (`<server>.<session>.cache`: the queries `@tokuly/core/query`
- *   names, shortened), restored into its query cache before its screens draw.
+ *   names, shortened), restored into its query cache before its screens draw;
+ * - each account's chat messages still on their way (`<server>.<session>.outbox`: text the
+ *   server never got, `#/features/chat/outbox`), sent when the app runs again.
  *
  * An account's files are its own: another account never reads them (the name carries the
  * session), and they are removed when it signs out here, when the server ends its session, and
@@ -40,6 +42,9 @@ import { keepOnly, readKept, removeKept, writeKept } from "#/platform/kept";
 const scope = () => serverScope(SERVER_URL);
 const activeName = () => `${scope()}.active`;
 const cacheName = (sessionId: string) => `${scope()}.${sessionId}.cache`;
+const outboxName = (sessionId: string) => `${scope()}.${sessionId}.outbox`;
+/** The endings of an account's own files. */
+const ACCOUNT_FILES = [".cache", ".outbox"];
 
 /** The cache is written at most this often, and when the app leaves the screen. */
 const WRITE_EVERY_MS = 3_000;
@@ -59,7 +64,7 @@ export function rememberSession(state: SessionState): void {
     active = state.sessionId;
     writeKept(activeName(), toKeptText({ me: state.me, sessionId: state.sessionId }));
   } else if (state.status === "signedOut") {
-    if (active) removeKept(cacheName(active));
+    if (active) forgetKept(active);
     active = null;
     removeKept(activeName());
   } else {
@@ -79,6 +84,19 @@ export async function rememberedAccount(): Promise<RememberedAccount | undefined
 /** An account set aside on this device signed out: its lists go with it. */
 export function forgetKept(sessionId: string): void {
   removeKept(cacheName(sessionId));
+  removeKept(outboxName(sessionId));
+}
+
+/** What the account's outbox last wrote (`writeKeptOutbox`), if anything. */
+export function readKeptOutbox(sessionId: string): Promise<string | null> {
+  return readKept(outboxName(sessionId));
+}
+
+/** Writes the account's outbox, or removes the file when nothing waits (`null`). Only while it is signed in. */
+export function writeKeptOutbox(sessionId: string, text: string | null): void {
+  if (active !== sessionId) return;
+  if (text === null) removeKept(outboxName(sessionId));
+  else writeKept(outboxName(sessionId), text);
 }
 
 /**
@@ -92,7 +110,8 @@ export function sweepKept(sessionIds: ReadonlySet<string>): void {
     if (!name.startsWith(prefix)) return true;
     const rest = name.slice(prefix.length);
     if (rest === "active") return sessionIds.size > 0;
-    return rest.endsWith(".cache") && sessionIds.has(rest.slice(0, -".cache".length));
+    const ending = ACCOUNT_FILES.find((item) => rest.endsWith(item));
+    return ending !== undefined && sessionIds.has(rest.slice(0, -ending.length));
   });
 }
 
