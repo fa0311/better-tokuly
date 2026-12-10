@@ -64,7 +64,7 @@ gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method="$method" -f sha="$h
 # A fork's branch lives in the fork: a branch of the same name here is someone else's, with its own
 # stacked PRs. Nothing more to do for it.
 if [ "$fork" = true ]; then
-  git -C "$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)" pull -q --ff-only 2>/dev/null || true
+  "$(dirname "$(readlink -f "$0")")/pull-main.sh" 2>/dev/null || true
   echo "merged #$pr ($head), from a fork: its branch is the fork's to delete"
   exit 0
 fi
@@ -74,5 +74,5 @@ for child in $(gh pr list --repo "$repo" --base "$branch" --json number --jq '.[
   gh api -X PATCH "repos/$repo/pulls/$child" -f base=main --jq '"#\(.number) now targets \(.base.ref)"'
 done
 gh api -X DELETE "repos/$repo/git/refs/heads/$branch" >/dev/null 2>&1 || true
-git -C "$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)" pull -q --ff-only 2>/dev/null || true
+"$(dirname "$(readlink -f "$0")")/pull-main.sh" 2>/dev/null || true
 echo "merged #$pr ($head) and deleted $branch"
