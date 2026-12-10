@@ -11,14 +11,15 @@ import {
 } from "@tokuly/core/moments";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
-import { router } from "expo-router";
-import { CalendarDays, Camera, RotateCcw, Users } from "lucide-react-native";
+import { router, Stack } from "expo-router";
+import { CalendarDays, Camera, RotateCcw, Settings2, Smile, Users } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
+import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
@@ -54,7 +55,43 @@ function promptKey(day: moments.MomentDay | undefined): string | undefined {
   return promptAt ? `${day.date}:${promptAt.seconds}:${promptAt.nanos}` : day.date;
 }
 
+/**
+ * Today's moment, with the two pages the web keeps in its header: the selfie
+ * reaction library and the settings.
+ */
 export function MomentComposerScreen() {
+  const { t } = useTranslation("moments");
+  const { colors } = useTheme();
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <View className="flex-row items-center">
+              <IconButton
+                testID="moment-open-library"
+                look="bar"
+                label={t("today.library")}
+                icon={<Smile size={22} color={colors.ink} />}
+                onPress={() => router.push("/moments/library")}
+              />
+              <IconButton
+                testID="moment-open-settings"
+                look="bar"
+                label={t("today.settings")}
+                icon={<Settings2 size={22} color={colors.ink} />}
+                onPress={() => router.push("/moments/settings")}
+              />
+            </View>
+          ),
+        }}
+      />
+      <MomentComposer />
+    </>
+  );
+}
+
+function MomentComposer() {
   const { t, i18n } = useTranslation("moments");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
