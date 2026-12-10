@@ -17,13 +17,12 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { nameOf, UserFace, UserRow } from "#/components/identity";
-import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useAccountTimeZone } from "#/features/history/data";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import {
   footprintsWithheld,
@@ -93,7 +92,7 @@ function MyFootprints() {
   if (stats.isError)
     return (
       <Page testID="footprints" refresh={refresh}>
-        <ErrorNote>{errorMessage(stats.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={stats.error} namespace={NS} retry={() => void stats.refetch()} />
       </Page>
     );
   const total = Number(stats.data.totalCellCount);
@@ -426,7 +425,7 @@ function Leaderboard({ regions }: { regions: geo.Region[] }) {
         {board.isPending ? (
           <Spinner />
         ) : board.isError ? (
-          <ErrorNote>{errorMessage(board.error, { namespace: NS })}</ErrorNote>
+          <LoadFailed error={board.error} namespace={NS} retry={() => void board.refetch()} />
         ) : entries.length === 0 ? (
           <EmptyState emoji="🏝️" title={t("leaderboard.empty")} body={t("leaderboard.emptyBody")} />
         ) : (
