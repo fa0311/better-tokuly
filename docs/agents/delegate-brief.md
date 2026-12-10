@@ -36,8 +36,16 @@ is not enough, agents forget it.
   [`docs/domains/realtime.md`](../domains/realtime.md#client-contract); extend the contract rather than patching
   one race. A flaky test is first suspected to be an app bug.
 - **Checks**: the ones your change can break, by your judgment ([`process.md`](process.md#reviewing-and-merging)):
-  no warnings, the type check and lint of the area, the tests of what you touched. Do not wait for GitHub
-  Actions.
+  no warnings, the lint of the files you changed, the narrowest type check that holds them, the tests of what
+  you touched; never a command over the whole workspace or a whole app, whose checks take far longer than the
+  change. Do not wait for GitHub Actions.
+- **A screen is watched working before it is done**: open the changed screen once, on the emulator for the app
+  and at phone width in a browser for the web, do its main action and one failure, and look at the screenshot;
+  say what you saw in the pull request. Type checks and unit tests do not show a button under the keyboard, a
+  dead action or a list that does not page, and nobody else looks before the owner does.
+- **An app screen has everything its web page has**: read the web's route and feature folder whole first, list
+  what a person can do and see there (actions, menu entries, loading, empty, error and offline states), and
+  put the list in the pull request, each line done or with its reason. A thinner copy is a gap, not a port.
 - **Pull request**: with `agent:*` and area labels, as [`CONTRIBUTING.md`](../../CONTRIBUTING.md#pull-requests)
   says; when your checks pass, merge it yourself with `tools/agent/merge-pr.sh`.
 - **Report** (your last message; the lead reads only this): what changed, what you checked, what is not done
