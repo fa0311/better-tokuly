@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { maxItems, media, notes, social } from "@tokuly/api";
 import { friendQueries } from "@tokuly/core/friends";
 import { Check, GripVertical, ImagePlus, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -16,6 +16,7 @@ import { charCount, type Upload, UploadTile, useUploads } from "#/features/notes
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { takeShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { addStory, storyClient } from "./api";
@@ -49,6 +50,12 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
     onAdd: uploads.add,
     testId: "story-files",
   });
+  // The pictures and videos another app shared, for a story made from the share page.
+  useEffect(() => {
+    const shared = takeShared("story");
+    if (shared) picker.add(shared.files);
+    // Once, when the dialog opens.
+  }, []);
   const [title, setTitle] = useState("");
   const [captions, setCaptions] = useState<Record<string, string>>({});
   const [audience, setAudience] = useState<Audience>("friends");

@@ -8,6 +8,7 @@
  *   4. Notification click    focus or open the app at the notification's path
  *   5. Subscription change   tell open pages to register the new subscription
  *   6. Messages from pages   update now, clear the offline data
+ *   7. Share target          keep what another app shared for the page that follows
  *
  * Messages to pages (received on `navigator.serviceWorker`):
  *   { type: "tokuly:notification-click", id, kind, path }   answered through the message port
@@ -21,6 +22,7 @@ import { ExpirationPlugin } from "workbox-expiration";
 import * as navigationPreload from "workbox-navigation-preload";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
+import { SHARE_IN_PATH, SHARED_CACHE, stashShared } from "../src/lib/shared-in";
 import { fresh, keepFor, stamped, storable } from "./policy";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -223,7 +225,7 @@ function bareOfflinePage(): Response {
 
 /** Caches of earlier versions of this worker (the hand-written one's shell cache among them). */
 async function dropForeignCaches(): Promise<void> {
-  const known = [SHELL_CACHE, ASSETS_CACHE, MAP_CACHE];
+  const known = [SHELL_CACHE, ASSETS_CACHE, MAP_CACHE, SHARED_CACHE];
   const names = await caches.keys();
   await Promise.all(
     names
@@ -380,3 +382,24 @@ self.addEventListener("message", (event) => {
     );
   }
 });
+
+// ── 7. Share target ─────────────────────────────────────────────────
+
+/*
+ * The installed app is in the system's share sheet (`share_target` in the manifest): what is
+ * shared arrives as a form posted to `/share-in`. A page cannot read a posted form, so it is
+ * kept here (`src/lib/shared-in.ts`) and the browser goes on to the page of the same address,
+ * which reads it and asks where it should go. A share that could not be kept still opens that
+ * page, which says nothing arrived.
+ */
+registerRoute(
+  ({ url }) => sameOrigin(url) && url.pathname === SHARE_IN_PATH,
+  async ({ request }) => {
+    await request
+      .formData()
+      .then(stashShared)
+      .catch(() => {});
+    return Response.redirect(SHARE_IN_PATH, 303);
+  },
+  "POST",
+);

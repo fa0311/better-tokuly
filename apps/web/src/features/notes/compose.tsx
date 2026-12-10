@@ -55,6 +55,7 @@ import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { isInputMethodKey } from "#/lib/input-method";
 import { currentPosition } from "#/lib/permissions";
+import { takeShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { postNote } from "./actions";
@@ -187,6 +188,13 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     onAdd: uploads.add,
     testId: "note-files",
   });
+  // The pictures or the video another app shared, for a note written from the share page
+  // (its text came as the composer's starting text).
+  useEffect(() => {
+    const shared = takeShared("note");
+    if (shared) adding.add(shared.files);
+    // Once, when the composer opens.
+  }, []);
 
   const completion = completionAt(text, caret);
   const suggestions = useSuggestions(completion);

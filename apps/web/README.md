@@ -197,6 +197,10 @@ type. Two features can be built side by side without touching the same file.
 
 - The service worker (`sw/sw.ts`, Workbox via `vite-plugin-pwa`) handles the offline page, asset
   caches, push and notification clicks. Only a production build has it.
+- The installed app is a share target (`share_target` in `public/manifest.webmanifest`): the
+  worker keeps what the share sheet posts (`src/lib/shared-in.ts`) and `/share-in` offers a chat, a
+  note or a story, whose composer opens with it attached. Without a worker the route answers the
+  post itself and only the text survives.
 - Every page gets a Content-Security-Policy and a Permissions-Policy
   (`src/lib/security-headers.ts`, applied in `src/start.ts`): scripts run from this origin or with
   the response's nonce, no inline handlers or `eval`. A new site the browser must reach or a new

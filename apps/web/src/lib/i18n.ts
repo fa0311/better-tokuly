@@ -211,6 +211,7 @@ function namespacesOfPath(path: string): string[] {
 const AREAS: Record<string, readonly string[]> = {
   notifications: ["permissions"],
   friends: ["follows", "circles"],
+  "share-in": ["pwa", "chat"],
   watch: ["video"],
   studio: ["video"],
   u: ["profile"],

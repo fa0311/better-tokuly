@@ -70,7 +70,7 @@ describe("pageCard", () => {
     });
     expect(hidden).toBeUndefined();
     for (const path of ["/u/mio", "/@mio"]) {
-      const card = pageCard(path, site, hidden);
+      const card = pageCard(path, site, hidden && { ...hidden, kindLabel: "プロフィール" });
       expect(card).toMatchObject({ title: site.title, description: site.description });
       expect(card.noindex, path).toBe(true);
       expect(card.own).toBe(false);
