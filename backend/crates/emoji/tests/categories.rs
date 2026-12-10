@@ -1,6 +1,7 @@
 //! The managed list of categories. One test walks through it from an empty
 //! list: the list is one for the whole database, and `ReorderCategories`
 //! names all of it, so nothing else in this file creates categories.
+#[path = "emoji/common/mod.rs"]
 mod common;
 
 use common::*;

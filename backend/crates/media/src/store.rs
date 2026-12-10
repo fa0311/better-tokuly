@@ -12,7 +12,10 @@
 //!   cache keeps a copy;
 //! - type detection reads only the first bytes of an object, and checksums
 //!   are computed on a stream, so neither loads a large upload into memory.
-use std::{sync::OnceLock, time::Duration};
+use std::{
+    sync::{Mutex, PoisonError},
+    time::Duration,
+};
 
 use aws_sdk_s3::{
     Client,
@@ -114,7 +117,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// Signs URLs for the private bucket. Signing is pure computation — no
-/// connection is ever opened — so one process-wide instance ([`presigner`])
+/// connection is ever opened — so one instance per bucket ([`presigner`])
 /// serves every caller, including the ones that only have a `Core`.
 pub struct Presigner {
     client: Client,
@@ -149,16 +152,23 @@ fn presigning(ttl: Duration) -> AppResult<PresigningConfig> {
     PresigningConfig::expires_in(ttl).map_err(|e| s3_err("presign", e))
 }
 
-/// The process-wide presigner. A process talks to exactly one object store,
-/// so it is built once, from the first `Core` that asks.
+/// The presigner of `core`'s private bucket, built once per bucket and kept
+/// for the life of the process. A server has one; a test binary has one per
+/// module, each with a bucket of its own.
 pub fn presigner(core: &Core) -> &'static Presigner {
-    static PRESIGNER: OnceLock<Presigner> = OnceLock::new();
-    PRESIGNER.get_or_init(|| Presigner {
+    static PRESIGNERS: Mutex<Vec<&'static Presigner>> = Mutex::new(Vec::new());
+    let mut presigners = PRESIGNERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(presigner) = presigners.iter().find(|presigner| presigner.bucket == core.cfg.s3_private_bucket) {
+        return presigner;
+    }
+    let presigner: &'static Presigner = Box::leak(Box::new(Presigner {
         // Signatures cover the host, so URLs handed to clients are signed
         // for the endpoint clients use.
         client: client(core.cfg.s3_public_endpoint(), &core.cfg),
         bucket: core.cfg.s3_private_bucket.clone(),
-    })
+    }));
+    presigners.push(presigner);
+    presigner
 }
 
 impl Presigner {

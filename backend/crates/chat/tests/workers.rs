@@ -3,6 +3,7 @@
 //!
 //! This file holds a single test on purpose: it starts the periodic sweeps,
 //! which would do the work other tests set up for themselves.
+#[path = "chat/common/mod.rs"]
 mod common;
 
 use std::time::Duration;

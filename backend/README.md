@@ -102,6 +102,7 @@ cargo run -p tokuly-server -- all     # migrations + API + realtime gateway + wo
 ```sh
 cargo test -p tokuly-<domain>         # needs the infrastructure and the env above
 tools/ci/domain-boundaries.py         # the domain table against Cargo.toml and SQL (repo root)
+tools/ci/test-modules.sh              # every test file is a module of its crate's test binary (repo root)
 buf lint                              # repo root
 ```
 

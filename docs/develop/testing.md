@@ -37,13 +37,20 @@ RPC is called in-process through the real authentication middleware.
   would push; listen before the action, then read as the domain's event type
   (`next_event`, `events`) or as raw frames (`next`, `drain`).
 - `app.flush_analytics()` makes tracked analytics events queryable.
-- All tests of one binary share a database: create fresh users per test.
+- A crate's integration tests are one test binary, `tests/<crate>/main.rs`, and each file is a
+  module of it (`mod places;`): a file that `main.rs` does not list does not run, which `tools/ci/test-modules.sh` catches. Linking a binary
+  per file took most of the backend's build in CI.
+- Each module has an environment of its own (database, streams, buckets, indexes), as if it were
+  its own binary; the tests of one module share it: create fresh users per test.
+- A test that needs the whole process to itself (it breaks a connection every test shares, or runs
+  a worker over everything there is) is a file next to that directory, a binary of its own, and its
+  header says why. It reaches the shared helpers with `#[path = "<crate>/common/mod.rs"] mod common;`.
 - Cover every RPC: the happy path, authorization (someone else's data, anonymous) and each
   validation error with its reason. Pure logic gets unit tests beside it.
 
-Everything a test binary creates on the shared infrastructure (a PostgreSQL and a ClickHouse
+Everything a module's tests create on the shared infrastructure (a PostgreSQL and a ClickHouse
 database, NATS subjects and streams, buckets, search indexes, the Valkey database) is named
-after the run, `<started unix time>_<random id>`, and removed when the binary exits, passed or
+after its run, `<started unix time>_<random id>`, and removed when the binary exits, passed or
 panicked. Leftovers of killed runs are swept at the next start once they are six hours old;
 only names of that shape are ever touched, never a dev API's. Use the run's buckets through
 `app.core.storage` and give `search_index_prefix()` to the search config so the indexes are
@@ -135,7 +142,7 @@ repository; jobs stay isolated per runner.
 - `tools/ci/` holds what the workflows run, each documented in its header: `smoke.sh`,
   `stack-up.sh`, `backup-roundtrip.sh`, `migrations-upgrade.sh`, `previous-release.sh`,
   `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh`,
-  `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py`, `doc-links.py`,
+  `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py`, `test-modules.sh`, `doc-links.py`,
   `env-example.sh`.
 - A workflow step runs once before it is merged: a pull request that changes `stack.yml`, `images.yml`, a
   script of `tools/ci/` the stack uses or `.env.example` starts Stack, and its author waits for that run (merging

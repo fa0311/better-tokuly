@@ -2,6 +2,7 @@
 //! `subject:` topics (reactions, counters) of its threads too (issue #51).
 //! A test binary of its own: it needs the engagement domain's tables, and
 //! all tests of one binary share a database.
+#[path = "community/common/mod.rs"]
 mod common;
 
 use std::time::Duration;

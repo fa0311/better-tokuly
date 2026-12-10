@@ -7,6 +7,7 @@
 //! test database has five connections, so a handler that asked for a second
 //! one while holding a transaction would stall here — and with it everyone
 //! else's requests.
+#[path = "community/common/mod.rs"]
 mod common;
 
 use std::{collections::HashSet, time::Duration};

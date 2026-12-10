@@ -3,6 +3,7 @@
 //! account never runs more than `TOKULY_MEDIA_TRANSCODES_PER_ACCOUNT`
 //! transcodes at once. (On its own so that no other test's videos are in
 //! the queue: the queue is global.)
+#[path = "media/support/mod.rs"]
 mod support;
 
 use support::*;

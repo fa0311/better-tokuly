@@ -2,6 +2,7 @@
 //! written or read, location sharing and the PostgreSQL side of the timeline
 //! carry on. (A test binary of its own: it breaks the binary's private
 //! ClickHouse database.)
+#[path = "geo/common/mod.rs"]
 mod common;
 
 use chrono::{Duration, Timelike as _, Utc};
