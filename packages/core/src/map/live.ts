@@ -26,6 +26,11 @@ export interface LiveLocations {
    * not undo it.
    */
   presence: Record<string, PresenceMark>;
+  /**
+   * Whose pin is what the device kept from the last run (`withKeptPins`), not yet heard of in
+   * this one: a push or the first snapshot replaces it, whatever its time says.
+   */
+  kept: Record<string, true>;
   /** Snapshots asked for so far; each answer is applied with its ticket. */
   asked: number;
   /** The ticket of the snapshot applied last: older answers are dropped. */
@@ -54,6 +59,7 @@ export const NO_LOCATIONS: LiveLocations = {
   removed: {},
   appeared: {},
   presence: {},
+  kept: {},
   asked: 0,
   applied: 0,
 };
@@ -96,7 +102,8 @@ export function withSnapshot(
     ...snapshot.locations
       .filter((location) => !after(removed, location.userId))
       .map((location) => {
-        const pin = live.friends[location.userId];
+        // A pin the device kept is older than any snapshot, whatever its precision was.
+        const pin = live.kept[location.userId] ? undefined : live.friends[location.userId];
         return pin && supersedes(pin, location)
           ? held(pin)
           : { location, online: pushed(location.userId) ?? location.online };
@@ -113,6 +120,7 @@ export function withSnapshot(
     removed,
     appeared,
     presence,
+    kept: {},
     asked: live.asked,
     applied: ticket,
   };
@@ -147,10 +155,12 @@ export function withLocation(
   removalSequence = 0n,
 ): LiveLocations {
   const { [location.userId]: _back, ...removed } = live.removed;
+  const { [location.userId]: _fresh, ...kept } = live.kept;
   return {
     ...withPresence(live, location.userId, location.online),
     friends: { ...live.friends, [location.userId]: location },
     removed,
+    kept,
     appeared:
       removalSequence > 0n
         ? { ...live.appeared, [location.userId]: { sequence: removalSequence, after: live.asked } }
@@ -182,16 +192,37 @@ export function withoutFriend(
 ): LiveLocations {
   const { [userId]: _removed, ...friends } = live.friends;
   const { [userId]: _gone, ...appeared } = live.appeared;
+  const { [userId]: _kept, ...kept } = live.kept;
   const last = live.removed[userId]?.sequence ?? 0n;
   const sequence = removalSequence > last ? removalSequence : last;
   return {
     ...live,
     friends,
+    kept,
     removed:
       removalSequence > 0n
         ? { ...live.removed, [userId]: { sequence, after: live.asked } }
         : live.removed,
     appeared,
+  };
+}
+
+/**
+ * The pins the device kept from the last run, shown until this run hears of each friend: where
+ * they were last seen, nobody online. Only friends not heard of yet get one, so it never
+ * replaces what a push said. Called when the sync starts, before its first snapshot is asked
+ * for: later, a kept pin could bring back someone a snapshot left out.
+ */
+export function withKeptPins(live: LiveLocations, pins: geo.FriendLocation[]): LiveLocations {
+  const fresh = pins.filter((pin) => !live.friends[pin.userId] && !live.removed[pin.userId]);
+  if (fresh.length === 0) return live;
+  return {
+    ...live,
+    friends: {
+      ...live.friends,
+      ...Object.fromEntries(fresh.map((pin) => [pin.userId, { ...pin, online: false }])),
+    },
+    kept: { ...live.kept, ...Object.fromEntries(fresh.map((pin) => [pin.userId, true as const])) },
   };
 }
 

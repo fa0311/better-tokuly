@@ -45,6 +45,8 @@ describe("what is kept", () => {
     expect(isKept(["notes", "timeline", "home"], viewer)).toBe(true);
     expect(isKept(["notify", "inbox", "all"], viewer)).toBe(true);
     expect(isKept(["social", "friends"], viewer)).toBe(true);
+    expect(isKept(["geo", "lastPins"], viewer)).toBe(true);
+    expect(isKept(["geo", "ghost"], viewer)).toBe(false);
     expect(isKept(["identity", "profile", "haru"], viewer)).toBe(true);
     expect(isKept(["identity", "profile", "mio"], viewer)).toBe(false);
     expect(isKept(["chat", "list", "requests"], viewer)).toBe(false);

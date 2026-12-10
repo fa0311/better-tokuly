@@ -6,6 +6,7 @@ import {
   cleared,
   NO_LOCATIONS as EMPTY,
   type LiveLocations,
+  withKeptPins,
   withLocation,
   withoutFriend,
   withPresence,
@@ -172,6 +173,42 @@ describe("live locations", () => {
     const newer = withSnapshot(second, snapshot([location("aoi", true)]), second.asked);
     const older = withSnapshot(newer, snapshot([]), first.asked);
     expect(Object.keys(older.friends)).toEqual(["aoi"]);
+  });
+
+  it("shows the pins the device kept until this run hears of each friend", () => {
+    const kept = withKeptPins(EMPTY, [
+      location("aoi", true, { precision: geo.GhostMode.BLURRED }),
+      location("ren", true),
+      location("mio", true),
+    ]);
+    // Where they were last seen; nobody is online on the word of the last run.
+    expect(Object.keys(kept.friends).sort()).toEqual(["aoi", "mio", "ren"]);
+    expect(kept.friends.aoi?.online).toBe(false);
+    expect(kept.online).toEqual({});
+
+    // A push is this run's word: the first snapshot keeps it when it is the newer one.
+    const pushed = withLocation(kept, location("ren", true, { minute: 9 }));
+    // The snapshot replaces a kept pin whatever its precision was, and drops who is not in it.
+    const read = answer(
+      pushed,
+      snapshot([location("aoi", true, { minute: 5 }), location("ren", true, { minute: 5 })]),
+    );
+    expect(read.friends.aoi?.precision).toBe(geo.GhostMode.PRECISE);
+    expect(read.friends.ren?.recordedAt).toEqual(location("ren", true, { minute: 9 }).recordedAt);
+    expect(read.friends.mio).toBeUndefined();
+    expect(read.kept).toEqual({});
+  });
+
+  it("never puts a kept pin over what this run already heard", () => {
+    const live = withoutFriend(
+      withLocation(EMPTY, location("aoi", true, { minute: 3 })),
+      "ren",
+      2n,
+    );
+    const kept = withKeptPins(live, [location("aoi", false), location("ren", false)]);
+    expect(kept.friends.aoi?.online).toBe(true);
+    expect(kept.friends.ren).toBeUndefined();
+    expect(kept.kept).toEqual({});
   });
 
   it("drops the answers to snapshots asked for before everything was forgotten", () => {

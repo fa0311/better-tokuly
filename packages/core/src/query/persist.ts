@@ -36,7 +36,7 @@ const isTimeline = (key: QueryKey) => startsWith(key, "chat", "timeline");
 
 /**
  * Whether a query is kept: the chat list and its conversations, their message
- * windows, the unread counts, the friends, the home timeline, the
+ * windows, the unread counts, the friends and their last pins, the home timeline, the
  * notification inbox, and the viewer's own profile (`handle`).
  */
 export function isKept(key: QueryKey, viewer: { handle: string }): boolean {
@@ -46,6 +46,7 @@ export function isKept(key: QueryKey, viewer: { handle: string }): boolean {
     isTimeline(key) ||
     startsWith(key, "chat", "unread") ||
     startsWith(key, "social", "friends") ||
+    startsWith(key, "geo", "lastPins") ||
     (startsWith(key, "notes", "timeline", "home") && key.length === 3) ||
     startsWith(key, "notify", "inbox", "all") ||
     startsWith(key, "notify", "unread") ||
@@ -64,6 +65,7 @@ export function keptPrefixes(viewer: { handle: string }): QueryKey[] {
     ["chat", "timeline"],
     ["chat", "unread"],
     ["social", "friends"],
+    ["geo", "lastPins"],
     ["notes", "timeline", "home"],
     ["notify", "inbox", "all"],
     ["notify", "unread"],
