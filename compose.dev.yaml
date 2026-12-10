@@ -90,7 +90,7 @@ services:
       retries: 30
 
   mailpit:
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     ports: ["1025:1025", "8025:8025"]
 
   livekit:
@@ -114,7 +114,7 @@ services:
   #   TOKULY_DEV_MEDIAMTX=1 eval "$(tools/dev/infra.sh env)"
   mediamtx:
     profiles: [live]
-    image: bluenviron/mediamtx:1.21.4
+    image: bluenviron/mediamtx:1.22.1
     # Your own user, so the API on the host can delete what this records.
     user: "${UID:-1000}:${GID:-1000}"
     environment:
