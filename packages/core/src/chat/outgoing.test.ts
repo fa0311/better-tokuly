@@ -1,6 +1,13 @@
-import { chat } from "@tokuly/api";
+import { Code, ConnectError, chat } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { bigEmojiCount, type OutgoingMessage, previewMessage, SendQueue } from "./outgoing";
+import {
+  bigEmojiCount,
+  type OutgoingMessage,
+  previewMessage,
+  SendQueue,
+  sendMayPass,
+  sendRetryDelay,
+} from "./outgoing";
 import { rowKey } from "./timeline";
 
 const me = {
@@ -89,5 +96,29 @@ describe("the send queue", () => {
     });
     await Promise.allSettled([first, second]);
     expect(sent).toEqual(["photo", "text"]);
+  });
+});
+
+describe("a send that failed", () => {
+  it("may pass later when nothing answered, or the server could not", () => {
+    expect(sendMayPass(new TypeError("Network request failed"))).toBe(true);
+    expect(sendMayPass(new ConnectError("down", Code.Unavailable))).toBe(true);
+    expect(sendMayPass(new ConnectError("fetch failed", Code.Unknown))).toBe(true);
+    expect(sendMayPass(new ConnectError("late", Code.DeadlineExceeded))).toBe(true);
+    const away = new Error("network request failed");
+    away.name = "NetworkError";
+    expect(sendMayPass(away)).toBe(true);
+  });
+
+  it("waits for the person when the server refused the message", () => {
+    expect(sendMayPass(new ConnectError("blocked", Code.PermissionDenied))).toBe(false);
+    expect(sendMayPass(new ConnectError("too long", Code.InvalidArgument))).toBe(false);
+    expect(sendMayPass(new ConnectError("slow down", Code.ResourceExhausted))).toBe(false);
+    expect(sendMayPass(new ConnectError("gone", Code.NotFound))).toBe(false);
+    expect(sendMayPass(new Error("the file is gone"))).toBe(false);
+  });
+
+  it("is tried again after two seconds, then ever later, a minute at most", () => {
+    expect([1, 2, 3, 9].map(sendRetryDelay)).toEqual([2000, 4000, 8000, 60_000]);
   });
 });

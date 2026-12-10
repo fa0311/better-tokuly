@@ -72,8 +72,11 @@ export {
   type OutgoingPlace,
   placeOf,
   previewMessage,
+  SEND_TRIES,
   SendQueue,
   sendChangesViewer,
+  sendMayPass,
+  sendRetryDelay,
 } from "./outgoing";
 export { type FetchPage, MessagePager, type Position } from "./pager";
 export { chatSentences, type LinkedMiniApp } from "./preview";

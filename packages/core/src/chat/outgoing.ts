@@ -1,4 +1,4 @@
-import { chat, type common, create, fromDate, type media } from "@tokuly/api";
+import { Code, ConnectError, chat, type common, create, fromDate, type media } from "@tokuly/api";
 import type { PendingState } from "./timeline";
 
 /**
@@ -133,6 +133,38 @@ export class SendQueue {
   clear(): void {
     this.tails.clear();
   }
+}
+
+/** The server's answers to a send that the same message will get again: it waits for the person. */
+const REFUSALS = new Set([
+  Code.NotFound,
+  Code.PermissionDenied,
+  Code.Unauthenticated,
+  Code.InvalidArgument,
+  Code.FailedPrecondition,
+  Code.AlreadyExists,
+  Code.Unimplemented,
+  Code.ResourceExhausted,
+  Code.OutOfRange,
+]);
+
+/**
+ * Whether a send that failed may go through later by itself: the network was away or the server
+ * could not answer, as opposed to the server refusing the message. Such a message is tried again
+ * (its idempotency key keeps it from arriving twice); a refused one waits with "retry".
+ */
+export function sendMayPass(error: unknown): boolean {
+  if (error instanceof ConnectError) return !REFUSALS.has(error.code);
+  // What fetch and the uploads throw when nothing answered.
+  return error instanceof TypeError || (error instanceof Error && error.name === "NetworkError");
+}
+
+/** The longest an outgoing message is tried again by itself while the network is there. */
+export const SEND_TRIES = 5;
+
+/** How long after its `tries`-th failure a message is tried again: 2 s, doubling, a minute at most. */
+export function sendRetryDelay(tries: number): number {
+  return Math.min(1000 * 2 ** Math.max(1, tries), 60_000);
 }
 
 /**

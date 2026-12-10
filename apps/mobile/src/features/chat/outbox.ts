@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { onlineManager, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { chat, type common, create, media } from "@tokuly/api";
 import {
   ATTACHMENT_ASSET_KIND,
@@ -10,12 +10,17 @@ import {
   placeOf,
   previewMessage as preview,
   readConversation,
+  SEND_TRIES,
   SendQueue,
   sendChangesViewer,
+  sendMayPass,
+  sendRetryDelay,
   storeCreated,
   storeUpdated,
 } from "@tokuly/core/chat";
 import { randomUUID } from "expo-crypto";
+import { useEffect } from "react";
+import { AppState } from "react-native";
 import { create as createStore } from "zustand";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
@@ -37,13 +42,18 @@ export interface OutgoingFile extends LocalFile {
 
 /**
  * A message on its way to the server. It is drawn in the conversation the
- * moment it is sent and lives here until the server has it (or refused it:
- * then it waits with "retry" until the person decides).
+ * moment it is sent and lives here until the server has it. One the server
+ * refused waits with "retry" until the person decides; one that got no
+ * answer (no network, a server that is away) is sent again by itself.
  */
 export interface Outgoing extends OutgoingMessage {
   files: OutgoingFile[];
   /** Who wrote it: its files and the message itself go to that account's server, or nowhere. */
   account: Account | null;
+  /** It got no answer and waits to be sent again by itself (`resendWaiting`); drawn as sending. */
+  waiting?: boolean;
+  /** How often it was sent again by itself while the network was there. */
+  tries?: number;
 }
 
 export const useOutbox = createStore<{ items: Record<string, Outgoing[]> }>(() => ({ items: {} }));
@@ -178,8 +188,20 @@ function deliver(
       if (sendChangesViewer(viewer))
         void fetchConversation(queryClient, conversationId).catch(() => {});
     } catch (error) {
+      const held = find(conversationId, clientId);
+      if (!held) return; // Discarded, or the account left, while it was on its way.
+      // Nothing answered: it goes out again by itself, when the network is back or a little
+      // later. Offline tries are not counted: the phone may stay in a tunnel for long.
+      const online = onlineManager.isOnline();
+      const tries = (held.tries ?? 0) + (online ? 1 : 0);
+      if (sendMayPass(error) && tries <= SEND_TRIES) {
+        patch(conversationId, clientId, { waiting: true, tries });
+        if (online) resendLater(queryClient, tries);
+        return;
+      }
       // A message that failed waits for the person; the ones behind it go on.
       patch(conversationId, clientId, {
+        waiting: false,
         status: "failed",
         error: errorMessage(error, { namespace: "chat" }),
       });
@@ -219,7 +241,12 @@ export function send(
 
 /** Tries a failed message again, with the same idempotency key. */
 export function retry(queryClient: QueryClient, item: Outgoing): void {
-  patch(item.conversationId, item.clientId, { status: "sending", error: undefined });
+  patch(item.conversationId, item.clientId, {
+    status: "sending",
+    error: undefined,
+    waiting: false,
+    tries: 0,
+  });
   void deliver(queryClient, item.conversationId, item.clientId);
 }
 
@@ -227,8 +254,49 @@ export function discard(item: Outgoing): void {
   settle(item.conversationId, item.clientId);
 }
 
+let later: ReturnType<typeof setTimeout> | undefined;
+
+function resendLater(queryClient: QueryClient, tries: number): void {
+  later ??= setTimeout(() => {
+    later = undefined;
+    resendWaiting(queryClient);
+  }, sendRetryDelay(tries));
+}
+
+/** Sends again what got no answer, in the order it was written. */
+export function resendWaiting(queryClient: QueryClient): void {
+  for (const items of Object.values(useOutbox.getState().items))
+    for (const item of items) {
+      if (!item.waiting) continue;
+      patch(item.conversationId, item.clientId, { waiting: false });
+      void deliver(queryClient, item.conversationId, item.clientId);
+    }
+}
+
+/**
+ * While someone is signed in: what got no answer goes out again when the network is back and
+ * when the app comes back to the front, without anyone tapping "retry".
+ */
+export function useOutboxResend(): void {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const offOnline = onlineManager.subscribe((online) => {
+      if (online) resendWaiting(queryClient);
+    });
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active" && onlineManager.isOnline()) resendWaiting(queryClient);
+    });
+    return () => {
+      offOnline();
+      appState.remove();
+    };
+  }, [queryClient]);
+}
+
 /** Forgets everything on its way: the account left, and none of it may be sent, or seen, by the next one. */
 export function clearOutbox(): void {
   useOutbox.setState({ items: {} });
   queue.clear();
+  if (later) clearTimeout(later);
+  later = undefined;
 }
