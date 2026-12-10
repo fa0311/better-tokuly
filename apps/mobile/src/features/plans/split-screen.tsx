@@ -9,8 +9,9 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace } from "#/components/identity";
-import { Page, Spinner } from "#/components/page";
+import { LoadFailed, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { useExpenses, usePlan, useSplit } from "./data";
@@ -24,8 +25,10 @@ import { PlanMissing } from "./parts";
  * only they can take it back.
  */
 export function PlanSplitScreen({ planId }: { planId: string }) {
-  const { data: plan, isPending, isError } = usePlan(planId);
+  const { data: plan, isPending, isError, error, refetch } = usePlan(planId);
   if (isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !plan) return <PlanMissing />;
   return <CostSplit plan={plan} />;
 }
