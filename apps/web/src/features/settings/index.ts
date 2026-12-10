@@ -14,3 +14,4 @@ export { BirthdateGate } from "./birthdate/birthdate-prompt";
 export { usePasskeysAvailable, useSettings } from "./data";
 export { FirstRunGate, startFirstRun } from "./first-run/first-run-gate";
 export { TooYoungGate } from "./too-young/too-young-gate";
+export { VerifyEmailGate } from "./verify-email/verify-email-gate";

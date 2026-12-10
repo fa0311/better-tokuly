@@ -7,3 +7,4 @@ mod identity;
 mod minors;
 mod profile_extras;
 mod secret_rotation;
+mod verified_email;

@@ -664,6 +664,14 @@ export default {
     laterHint: "Until you answer, you use Tokuly with the settings for under-18s",
   },
 
+  verifyEmail: {
+    title: "Confirm your email address",
+    lead: "We sent you a confirmation mail. Open the link in it to start using Tokuly!",
+    check: "I've confirmed it",
+    notYet: "Not confirmed yet. Open the link in the mail",
+    signOut: "Sign out",
+  },
+
   tooYoung: {
     title: "Sorry, Tokuly is for 13 and up",
     lead: "Your account opens up again on your 13th birthday. See you then!",

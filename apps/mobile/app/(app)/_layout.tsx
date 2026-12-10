@@ -12,6 +12,7 @@ import { AccountTheme } from "#/features/settings/account-theme";
 import { BirthdateGate } from "#/features/settings/birthdate-gate";
 import { FirstRunGate } from "#/features/settings/first-run";
 import { TooYoungGate } from "#/features/settings/too-young-gate";
+import { VerifyEmailGate } from "#/features/settings/verify-email-gate";
 import { useTheme } from "#/lib/theme";
 import { BackgroundFeatures } from "#/seams/background";
 import { BadgeSourceRunner } from "#/seams/badges";
@@ -21,7 +22,8 @@ import { SCREENS } from "#/seams/screens";
  * Signed in: the tabs, the screens pushed over them, and what runs on every one of them.
  * All three come from the features (`#/seams`): nothing is listed here. An
  * account without a birthdate is asked for it first (`BirthdateGate`); one under 13
- * sees nothing of the app, background work included (`TooYoungGate`). Everything
+ * sees nothing of the app, background work included (`TooYoungGate`), and neither does one
+ * the server holds until it confirms its address (`VerifyEmailGate`). Everything
  * here wears the account's colours (`AccountTheme`). A screen presented as a modal draws
  * its own sheets (`ModalSheetHost`).
  */
@@ -52,38 +54,40 @@ function SignedIn() {
   const { colors } = useTheme();
   return (
     <TooYoungGate>
-      <BackgroundFeatures />
-      <BadgeSourceRunner />
-      <BirthdateGate>
-        <FirstRunGate>
-          <Stack
-            screenOptions={{
-              headerTintColor: colors.ink,
-              headerStyle: { backgroundColor: colors.bg },
-              headerShadowVisible: false,
-              headerTitleStyle: { fontWeight: "900" },
-              contentStyle: { backgroundColor: colors.bg },
-            }}
-            screenLayout={({ route, options, children }) =>
-              options.presentation && options.presentation !== "card" ? (
-                <ModalScreen>{children}</ModalScreen>
-              ) : (
-                <SectionFrame route={route.name}>{children}</SectionFrame>
-              )
-            }
-          >
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            {SCREENS.map((screen) => {
-              // A destination of the navigation is titled by the navigation: the word its hub
-              // entry and its section's pill show, the same as on the web.
-              const label = navLabelOf(screen.name);
-              const options = { ...screen.options?.(), ...(label ? { title: t(label) } : {}) };
-              return <Stack.Screen key={screen.name} name={screen.name} options={options} />;
-            })}
-          </Stack>
-        </FirstRunGate>
-      </BirthdateGate>
-      <OfflineNote />
+      <VerifyEmailGate>
+        <BackgroundFeatures />
+        <BadgeSourceRunner />
+        <BirthdateGate>
+          <FirstRunGate>
+            <Stack
+              screenOptions={{
+                headerTintColor: colors.ink,
+                headerStyle: { backgroundColor: colors.bg },
+                headerShadowVisible: false,
+                headerTitleStyle: { fontWeight: "900" },
+                contentStyle: { backgroundColor: colors.bg },
+              }}
+              screenLayout={({ route, options, children }) =>
+                options.presentation && options.presentation !== "card" ? (
+                  <ModalScreen>{children}</ModalScreen>
+                ) : (
+                  <SectionFrame route={route.name}>{children}</SectionFrame>
+                )
+              }
+            >
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              {SCREENS.map((screen) => {
+                // A destination of the navigation is titled by the navigation: the word its hub
+                // entry and its section's pill show, the same as on the web.
+                const label = navLabelOf(screen.name);
+                const options = { ...screen.options?.(), ...(label ? { title: t(label) } : {}) };
+                return <Stack.Screen key={screen.name} name={screen.name} options={options} />;
+              })}
+            </Stack>
+          </FirstRunGate>
+        </BirthdateGate>
+        <OfflineNote />
+      </VerifyEmailGate>
     </TooYoungGate>
   );
 }

@@ -38,6 +38,18 @@ beside rotating refresh tokens.
   in only to read why and to delete itself until its 13th birthday (midnight in
   the account's time zone), and cannot answer again. Sign-up refuses under 13.
   Product-wide minors' rules are in [`docs/product.md`](../product.md#rules).
+- **A confirmed address first** (`require_verified_email`): where it holds, an
+  account that has not opened the link of its verification mail signs in only
+  to do that: the mail again, another address (`ChangeEmail`), its own account,
+  its deletion. Nothing others would see and nothing of theirs
+  (`EMAIL_UNVERIFIED`; `Me.email_verification_required` tells the apps, which
+  show one screen). The link may be opened anywhere; the session's next token
+  is a normal one, and the apps ask for it when they come back to the screen.
+  `auto` (the default) holds accounts when mail is delivered: an SMTP server is
+  set that is not the stack's mail catcher or one on the machine itself, so a
+  server whose mail reaches nobody never locks anyone out. `on` and `off` say
+  it outright. It holds accounts that already exist as well; a bot has no
+  address and is not held. An API token made before the hold keeps working.
 - **Several accounts on one device** (main, 裏垢, creator; a limit of five):
   each is added by a full sign-in with `add_account` and keeps its own session;
   the others are parked (`RefreshToken` answers `SWITCH_REQUIRED` for a parked
@@ -79,7 +91,10 @@ beside rotating refresh tokens.
   `Me.too_young`, `Identity::too_young(birthdate, time_zone)` for what acts for
   an account without a session; its sessions reach
   `tokuly_core::auth::reachable_while_too_young` only, tokens already out
-  included (`Core::hold_too_young`).
+  included (`Core::hold_too_young`). An unconfirmed address:
+  `Identity::requires_verified_email()`, `Identity::held_unverified(user)`;
+  its sessions reach `tokuly_core::auth::reachable_while_unverified` only (the
+  claim is in the access token, so the hold ends with the next token).
 - **Bots** (`bots`): `create_bot_account(tx, owner, handle, display_name, bio)`,
   `set_bot_owner`, `service_bot(core, handle, display_name, bio)` (an ownerless
   bot the server runs, made on first use under a handle nobody can claim:
@@ -168,7 +183,8 @@ Consumed:
 
 ## Settings
 
-`TOKULY_REGISTRATION_OPEN`, `TOKULY_MIN_AGE`, `TOKULY_SESSION_DAYS` (also the
+`TOKULY_REGISTRATION_OPEN`, `TOKULY_REQUIRE_VERIFIED_EMAIL` (`auto`, `on`,
+`off`), `TOKULY_MIN_AGE`, `TOKULY_SESSION_DAYS` (also the
 lifetime of the parked-accounts cookie), `TOKULY_DELETION_GRACE_DAYS`,
 `TOKULY_SPOTIFY_*` (now playing and pinned songs; off when empty),
 `TOKULY_DEVICE_ACCOUNT_LIMIT`, `TOKULY_ACCOUNT_SWITCH_MFA_HOURS` and
