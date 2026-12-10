@@ -224,7 +224,8 @@ Top-level tabs do not swipe on the web: a sideways swipe from the edge is the br
 On the web a paged feed or a carousel is the browser's own scroll snapping (the shorts feed, a note's
 pictures, the recap, a shelf of stamp packs), so a finger gets the platform's swipe; every element that
 scrolls sideways contains its overscroll (`styles.css`), and none sets `touch-action`, so the page still
-scrolls up and down from a finger that lands on it.
+scrolls up and down from a finger that lands on it. A timeline's pull to refresh is `usePullToRefresh`
+(`lib/pull-to-refresh.ts`, the same library), beside the refresh button in its header.
 
 A list the person orders is a `Sortable` (react-native-sortables): an item rested on for a moment lifts with a
 haptic and follows the finger, so a tap still taps and a swipe still scrolls; items whose long press opens a
