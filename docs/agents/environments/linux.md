@@ -69,6 +69,13 @@ Copy this section into each delegate's brief.
 - The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has room for its browsers (170 MB
   each and 100 more: 610 MB for three workers; the production server, the development API and the emulator keep the rest); otherwise in software, as in CI. The run's first
   line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
+- The shared Metro serves the main checkout, and a change to the app's files there reloads the app on the emulator:
+  in the middle of a Maestro flow that ends it on the map. So the main checkout is pulled with
+  `tools/agent/pull-main.sh` (`merge-pr.sh` and the watchdog do), which waits for the emulator's lock when the
+  pull changes `apps/mobile`, `packages` or the lockfile, and does not pull when a flow still holds it after
+  twenty seconds (`--wait <seconds>` waits longer). Do not `git pull` or switch branches in the main
+  checkout by hand while a flow runs; a long walk can run against a Metro of its own on a worktree instead
+  (`dev.sh metro-here <name> <port>`, `adb reverse` of that port, `DEV_CLIENT_URL` pointing at it).
 - The emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
 
 ## After the container is recreated

@@ -12,7 +12,7 @@ cd "$repo_root" || exit 1
 # main checks the machine against old rules. Clean main follows origin.
 if [ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)" ]; then
   before=$(git rev-parse HEAD)
-  git pull -q --ff-only origin main 2>/dev/null || echo "FAIL this checkout cannot fast-forward to origin/main"
+  "$script_dir/pull-main.sh" origin main 2>/dev/null || echo "FAIL this checkout cannot fast-forward to origin/main"
   # Rerun as the version just pulled, once.
   [ "$(git rev-parse HEAD)" != "$before" ] && [ -z "${WATCHDOG_PULLED:-}" ] && WATCHDOG_PULLED=1 exec "$self" "$@"
 fi
