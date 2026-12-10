@@ -454,7 +454,8 @@ impl Social {
         .bind(to_user_id)
         .fetch_optional(&self.core.db)
         .await?;
-        let (request_id, recipient, was_declined) = cancelled.or_not_found("REQUEST_NOT_FOUND", "friend request not found")?;
+        let (request_id, recipient, was_declined) =
+            cancelled.or_not_found("REQUEST_NOT_FOUND", "friend request not found")?;
         if !was_declined {
             // A declined request is already gone from the recipient's screen.
             self.push(recipient, Push::FriendRequestCancelledId(request_id.to_string())).await;

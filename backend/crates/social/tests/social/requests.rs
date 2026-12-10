@@ -380,7 +380,11 @@ async fn a_request_is_withdrawn_by_the_person_it_was_sent_to() {
     assert_eq!(withdraw(&alice, &first).await.unwrap_err().reason, "REQUEST_NOT_FOUND");
     // Neither an ID nor a person.
     let nothing = ctx
-        .friends::<_, CancelFriendRequestResponse>("CancelFriendRequest", &alice, &CancelFriendRequestRequest::default())
+        .friends::<_, CancelFriendRequestResponse>(
+            "CancelFriendRequest",
+            &alice,
+            &CancelFriendRequestRequest::default(),
+        )
         .await
         .unwrap_err();
     assert_eq!(nothing.reason, "INVALID_ID");
