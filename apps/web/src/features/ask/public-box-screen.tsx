@@ -9,6 +9,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Logo } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { OpenInApp } from "#/features/pwa";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { boxClient } from "./api";
@@ -134,6 +135,8 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
                       {t("guest.signIn")}
                     </Button>
                     <p className="px-1 text-xs leading-relaxed text-ink-soft">{t("guest.note")}</p>
+                    {/* A phone with the app opens the same box there. */}
+                    <OpenInApp className="text-center" />
                   </form>
                 ) : (
                   <div className="flex flex-col items-center gap-2 py-2 text-center">

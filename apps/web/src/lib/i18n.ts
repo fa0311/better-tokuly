@@ -212,6 +212,10 @@ const AREAS: Record<string, readonly string[]> = {
   notifications: ["permissions"],
   friends: ["follows", "circles"],
   "share-in": ["pwa", "chat"],
+  // Pages a link from outside opens, which offer the phone app (`OpenInApp`).
+  invite: ["pwa"],
+  join: ["pwa"],
+  q: ["pwa"],
   watch: ["video"],
   studio: ["video"],
   u: ["profile"],

@@ -20,3 +20,4 @@ export {
   useIsStandalone,
 } from "./install";
 export { useOnline } from "./online";
+export { OpenInApp } from "./open-in-app";

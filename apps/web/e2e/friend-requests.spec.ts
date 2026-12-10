@@ -103,10 +103,8 @@ test("a friend invite link names who invited and sends them a request (#1212)", 
 
   await page.goto(`/invite/${code}`);
   await expect(page.getByRole("heading", { name: "Aoiさんからの招待だよ！" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "アプリで開く" })).toHaveAttribute(
-    "href",
-    `tokuly://invite/${code}`,
-  );
+  // A computer has no app to hand the invite to.
+  await expect(page.getByRole("link", { name: "アプリで開く" })).toHaveCount(0);
   await page.getByRole("button", { name: "ともだちになる" }).click();
   await expect(page.getByText("リクエストを送ったよ！返事を待とう")).toBeVisible();
 
@@ -149,4 +147,26 @@ test("a friend invite link shows a visitor without an account who invited them, 
   await visitor.goto("/invite/nosuchcode0");
   await expect(visitor.getByText("この招待リンクは使えないみたい")).toBeVisible();
   await context.close();
+});
+
+test.describe("on a phone", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+  });
+
+  test("a friend invite link offers the app, on the same invite (#1596)", async ({
+    page,
+    request,
+  }) => {
+    const aoi = await createAccount(request, "Aoi");
+    const code = await inviteCodeOf(request, aoi);
+
+    await page.goto(`/invite/${code}`);
+    await expect(page.getByRole("heading", { name: "Aoiさんからの招待だよ！" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "アプリで開く" })).toHaveAttribute(
+      "href",
+      `tokuly://invite/${code}`,
+    );
+  });
 });

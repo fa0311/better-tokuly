@@ -112,6 +112,9 @@ export default {
     },
   },
 
+  // The hand-over of a page to the phone app (`OpenInApp`).
+  openInApp: "Open in the app",
+
   // What another app shared with the installed app (the manifest's `share_target`).
   shareIn: {
     title: "Share to Tokuly",

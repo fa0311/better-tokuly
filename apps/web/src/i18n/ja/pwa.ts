@@ -137,6 +137,9 @@ export default {
     label: "オフラインだよ",
   },
 
+  // The hand-over of a page to the phone app (`OpenInApp`).
+  openInApp: "アプリで開く",
+
   // What another app shared with the installed app (the manifest's `share_target`).
   shareIn: {
     title: "Tokulyに共有",
