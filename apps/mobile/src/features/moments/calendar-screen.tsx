@@ -10,9 +10,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useMomentCalendar, useMomentToday } from "./data";
 
@@ -82,7 +81,7 @@ export function MomentCalendarScreen() {
   return (
     <Page testID="moment-calendar">
       {today.isError && (
-        <ErrorNote>{errorMessage(today.error, { namespace: "moments" })}</ErrorNote>
+        <LoadFailed error={today.error} namespace="moments" retry={() => void today.refetch()} />
       )}
       <Card className="gap-2 p-3">
         <View className="flex-row items-center justify-between">
@@ -195,7 +194,7 @@ export function MomentCalendarScreen() {
         <Spinner />
       ) : query.isError ? (
         <View className="gap-2">
-          <ErrorNote>{errorMessage(query.error, { namespace: "moments" })}</ErrorNote>
+          <LoadFailed error={query.error} namespace="moments" retry={() => void query.refetch()} />
           <Button variant="secondary" onPress={() => void query.refetch()}>
             {t("composer.retry")}
           </Button>

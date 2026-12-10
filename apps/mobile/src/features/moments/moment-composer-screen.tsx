@@ -19,7 +19,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
-import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -306,7 +306,7 @@ export function MomentComposerScreen() {
   if (today.isError) {
     return (
       <Page testID="moment-composer">
-        <ErrorNote>{errorMessage(today.error)}</ErrorNote>
+        <LoadFailed error={today.error} retry={() => void today.refetch()} />
         <Button variant="secondary" onPress={() => void today.refetch()}>
           {t("composer.retry")}
         </Button>
