@@ -2650,7 +2650,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4340,10 +4340,11 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "livekit-api"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ddeff67bdf0847650e19afb76dfa7deda8c8281f2cabfa2b1b00b30ea8074f3"
+checksum = "47e53219f2a4c51768631d20e93e5f4f6e18b220713102199893bebff08a474b"
 dependencies = [
+ "async-trait",
  "base64 0.21.7",
  "chrono",
  "http",
@@ -4366,9 +4367,9 @@ dependencies = [
 
 [[package]]
 name = "livekit-protocol"
-version = "0.9.0"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fb2dcd698010d85521b104daed2696c0247f6f2bd4f762af4004aaab78b56f6"
+checksum = "5ddcae133e0a7aa5b5ada8a08ad6be1964f343148513e132c0628fea63eebe2d"
 dependencies = [
  "pbjson",
  "pbjson-types",
@@ -4378,23 +4379,24 @@ dependencies = [
 
 [[package]]
 name = "livekit-region"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e94621b7d7cbb4544cd568c8e632852cc174d383055b0e77f4638eb91e43d3b"
+checksum = "ffaa2c33e776a13b8cfb17ae9c1825799c4d2f59bb431b68bbc3303c488000fd"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "livekit-token"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b2bbb6d6f66b63e1345aedc4dd994c7fff551b51fd9be0fe29c97288f6a1a980"
+checksum = "c67514ffdfd1b33ff9fefdc52dfacbe421d84cee4ab8c10db757a27114c405ec"
 dependencies = [
  "hmac 0.12.1",
  "jsonwebtoken 10.4.0",
  "livekit-protocol",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
  "signature 2.2.0",
  "thiserror 2.0.21",
@@ -6149,7 +6151,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6776,7 +6778,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6835,7 +6837,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7908,10 +7910,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -10767,7 +10769,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
