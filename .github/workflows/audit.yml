@@ -13,14 +13,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 0 * * 1" # Monday 09:00 in Japan
-  pull_request:
-    paths:
-      - 'backend/deny.toml'
-      - 'backend/Cargo.lock'
-      - 'backend/about.toml'
-      - 'backend/about.hbs'
-      - 'tools/ci/third-party-notices.sh'
-      - '.github/workflows/audit.yml'
+  # And on a push to a release-candidate branch; not on pull requests (docs/develop/testing.md#ci).
+  push:
+    branches: ["rc/**"]
 
 concurrency:
   group: audit-${{ github.ref }}

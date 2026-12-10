@@ -2,21 +2,9 @@
 name: "SDK: PHP"
 
 on:
-  pull_request:
-    paths:
-      - 'sdk/php/**'
-      - 'sdk/contract/**'
-      - 'sdk/ir/**'
-      - 'sdk/catalog/**'
-      - '.github/workflows/sdk-php.yml'
-  push:
-    branches: [main]
-    # On main, only a change to this SDK itself: the shared contract, catalogue and IR move with
-    # the API, and the SDKs follow them only when the owner asks (sdk/README.md). Pull requests
-    # that change them still run this.
-    paths:
-      - 'sdk/php/**'
-      - '.github/workflows/sdk-php.yml'
+  # By hand only, when the SDKs are being brought up to date (sdk/README.md): the SDKs follow the
+  # API only when the owner asks, so they would be red on every other run.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

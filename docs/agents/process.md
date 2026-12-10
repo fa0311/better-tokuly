@@ -13,8 +13,9 @@ Run `tools/agent/watchdog.sh`, then act on what it shows (what it checks of the 
   issue gets its `agent:*` label and assignee when the agent starts.
 - **Pull requests ready for review**: every open pull request has someone on it, a reviewer or its author
   fixing; none waits unassigned.
-- **Failed runs on `main`**: one issue per failure, fixed in batches. Judge End to end by its pass rate over the
-  last finished runs, not the latest one: under half green, finding the causes comes first.
+- **Failed runs on `main`**: the nightly runs and the ones started by hand (nothing runs per push). One issue per
+  failure, fixed in batches. Judge End to end by its pass rate over the last finished runs, not the latest one:
+  under half green, finding the causes comes first.
 - **Idle agents**: list every delegate thread, not only running ones. An agent that is not running gets its
   next item at once, within the limits of your environment's file. A completion report is answered in the same
   turn with the next item; a turn that only states a plan counts as idle.
@@ -37,8 +38,10 @@ completion does not wake them.
   tool refuses a pull request that puts files back to an older content of `main`). No review, no label and no
   CI run is waited for, whatever the change touches.
 - Which checks to run is the author's judgment: the ones the change can break (the type check and lint of the
-  area, the tests of what was touched), not every suite, every Maestro flow or a walk of the whole product. A
-  failure that reaches `main` is fixed forward by whoever sees it.
+  area, the tests of what was touched), not every suite, every Maestro flow or a walk of the whole product.
+  They are the only gate before merging: CI does not run per pull request or per push (in a repository this
+  size that is waste), only the quick checks do. `main` is verified by the nightly runs and before a release
+  ([`testing.md`](../develop/testing.md#ci)); a failure that reaches `main` is fixed forward by whoever sees it.
 - Review happens on `main`, in batches: before a release, and when the lead asks, one reviewer reads what was
   merged since the last review ([`review.md`](review.md); backend changes also against
   [`docs/develop/backend/checklist.md`](../develop/backend/checklist.md)), risky areas first (auth, money,

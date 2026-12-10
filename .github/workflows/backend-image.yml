@@ -6,29 +6,16 @@
 name: Backend image
 
 on:
+  # Nightly, before End to end, and by hand: not on every push (docs/develop/testing.md#ci).
   workflow_dispatch:
-  push:
-    branches: [main]
-    # What infra/docker/backend.Dockerfile builds from.
-    paths:
-      - backend/**
-      - packages/i18n/src/locales/**
-      - proto/**
-      - buf.yaml
-      - buf.lock
-      - infra/docker/backend.Dockerfile
-      - tools/ci/third-party-notices.sh
-      - docs/operate/third-party.md
-      - LICENSE
-      - .github/workflows/backend-image.yml
-      - tools/ci/registry-image.sh
+  schedule:
+    - cron: "0 16 * * *" # 01:00 in Japan
 
-# A newer push replaces the build before it: End to end looks for an image of the same backend
-# files and builds its own when there is none, so only the newest commit's image is needed
+# On main nothing cancels a build; elsewhere a newer run replaces it
 # (docs/develop/testing.md#runs-nobody-needs).
 concurrency:
   group: backend-image-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 # Nothing for the workflow; the job says what it needs.
 permissions: {}

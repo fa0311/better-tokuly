@@ -16,16 +16,15 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # A dry run by hand on a branch (docs/agents/release.md); not on pull requests.
   workflow_dispatch:
-  pull_request:
-    paths: [.github/workflows/release.yml]
 
 # Read only, but for the jobs that publish: the images (packages) and the Release (contents).
-# A newer push to a pull request replaces its dry run; a tag's release always runs to the end
-# (each tag is a group of its own).
+# A newer dry run on the same branch replaces the older one; a tag's release always runs to the
+# end (each tag is a group of its own).
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 permissions:
   contents: read # check out the source

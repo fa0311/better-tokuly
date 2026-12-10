@@ -21,16 +21,18 @@ name: End to end
 
 on:
   # Heavy, so neither on pull requests nor on every merge (docs/develop/testing.md#ci): nightly on main,
-  # and by hand on the commit a release is cut from or on a branch that needs it.
+  # on a push to a release-candidate branch, and by hand on a branch that needs it.
   workflow_dispatch:
   schedule:
     - cron: "30 17 * * *" # 02:30 in Japan, before iOS end to end (03:00) and Stack (04:00)
+  push:
+    branches: ["rc/**"]
 
-# One run per branch at a time: a newer run replaces it, on main too (runs start nightly or by
-# hand, so a newer one on main is one somebody asked for; docs/develop/testing.md#runs-nobody-needs).
+# One run per branch at a time: on a candidate branch a newer run replaces it; on main nothing
+# cancels a run (docs/develop/testing.md#runs-nobody-needs).
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read # check out the source

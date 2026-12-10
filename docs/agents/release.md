@@ -1,8 +1,17 @@
 # Releasing
 
 The lead cuts a release whenever it can be released: `main` has changes users would notice since the last tag,
-and CI, Stack and End to end are green on the commit (for a pre-release the server's part is enough, see below). A release is a tag; `.github/workflows/release.yml` does
-the rest.
+and a complete run of every workflow is green on the commit (for a pre-release the server's part is enough, see
+below). A release is a tag; `.github/workflows/release.yml` does the rest.
+
+## The release gate
+
+CI runs nightly and before a release, not per push ([`testing.md`](../develop/testing.md#ci)), so the release
+is where everything is checked: no release goes out without a complete green run on the commit it is cut from.
+Pin the candidate as the branch `rc/<version>` (`git push origin <commit>:refs/heads/rc/<version>`): the push
+starts CI, Audit, Stack, iOS, End to end and iOS end to end on it. A workflow that is missing or red there is
+run again by hand (`gh workflow run <file> --ref rc/<version>`) until every one is green. The SDK workflows are
+not part of the gate: they run only when the SDKs are brought up to date.
 
 ## The server first
 
@@ -12,9 +21,8 @@ waits for its images, so the time until the images are in the registry is what c
 - The tag waits for the server only: the backend's jobs of CI and the image build of Stack on the candidate.
   A red that belongs to the apps (the Android build, Maestro, the app's strings) does not hold the tag; fix it
   after. End to end and the dry run are started early and read when they finish.
-- Get ahead before the owner asks: stop merging features (every merge that touches the stack cancels `main`'s
-  Stack run and starts it again, [`testing.md`](../develop/testing.md#runs-nobody-needs)), pin the candidate, start
-  Stack. A full Stack run is about 40 minutes without the cache and about 12 with it.
+- Get ahead before the owner asks: pin the candidate (`rc/<version>`, which starts the gate's runs). A full
+  Stack run is about 40 minutes without the cache and about 12 with it.
 - The tag does not build: it takes the images Stack published for the candidate's sources (`sha-<commit>`,
   found by `tools/ci/image-source.sh`), runs the checks only a release has on them, and publishes those very
   images under the version, about 9 minutes in all. So Stack is green on the candidate before the tag; when
@@ -30,8 +38,7 @@ waits for its images, so the time until the images are in the registry is what c
 
 - Tag a commit of `main` only. The tag run gets the Android signing key (the environment `release` admits
   `v*` tags only), and `v*` tags cannot be moved or deleted.
-- End to end runs nightly, not on every merge: run it on the candidate with a branch pinned to that commit,
-  `gh workflow run e2e.yml --ref <branch>`.
+- End to end runs nightly and on the candidate branch; read its result there before the tag.
 - A dry run of the apps: `gh workflow run release.yml --ref <branch>` builds and signs the apps with a key made
   for the run and keeps them as workflow artifacts; no images, no tag, no Release.
 

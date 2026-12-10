@@ -2,15 +2,9 @@
 name: "SDK: Scratch extension"
 
 on:
-  pull_request:
-    paths:
-      - 'sdk/scratch/**'
-      - '.github/workflows/sdk-scratch.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'sdk/scratch/**'
-      - '.github/workflows/sdk-scratch.yml'
+  # By hand only, when the SDKs are being brought up to date (sdk/README.md): the SDKs follow the
+  # API only when the owner asks, so they would be red on every other run.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

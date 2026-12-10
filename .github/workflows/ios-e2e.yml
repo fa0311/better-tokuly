@@ -18,11 +18,14 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 18 * * *" # 03:00 in Japan
-  # Nightly and by hand only: the macOS runners are the scarcest, and nobody waits for it.
+  # Nightly, on a push to a release-candidate branch, and by hand (docs/develop/testing.md#ci).
+  push:
+    branches: ["rc/**"]
 
+# On main nothing cancels a run; elsewhere a newer run replaces it.
 concurrency:
   group: ios-e2e-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

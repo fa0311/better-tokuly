@@ -1,25 +1,33 @@
-# Checks every pull request and every push to main.
+# The repository's checks, run in full: nightly on main, on every push to a release-candidate
+# branch (rc/**), and by hand on any branch (`gh workflow run ci.yml --ref <branch>`). Not on every
+# push or pull request: a repository this size makes that waste, so an author's own narrow checks
+# are the gate before merging and main is verified nightly and before a release
+# (docs/develop/testing.md#ci). The few checks of seconds that catch a broken tree run on pull
+# requests in quick.yml.
 #
-# Each job checks one thing, on a runner of its own, and runs only when the
-# files it is about changed. The backend is built once; its test binaries are
-# then split across several runners, each with its own backing services
-# (compose.dev.yaml), for the crates the change touches (all of them on main):
+# Each job checks one thing, on a runner of its own. The backend is built once; its test binaries
+# are then split across several runners, each with its own backing services (compose.dev.yaml):
 # see tools/ci/backend-packages.sh and tools/ci/test-archive.sh.
 name: CI
 
 on:
-  pull_request:
+  workflow_dispatch:
+    inputs:
+      sdk:
+        description: Also check the SDKs (only when they are being brought up to date, sdk/README.md)
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 17 * * *" # 02:00 in Japan, before End to end (02:30)
   push:
-    branches: [main]
+    branches: ["rc/**"]
 
-# A newer push replaces the run before it, on a pull request's branch and on main: the newest
-# commit's run starts at once instead of waiting behind runs nobody reads any more. Nothing goes
-# unchecked on main: a push is compared with the last commit whose run finished (`changes`), so
-# the newest run checks what the cancelled ones would have. The rule for every workflow is in
-# docs/develop/testing.md#runs-nobody-needs.
+# One run per branch at a time. On main nothing cancels a run (the nightly one is what main is
+# judged by); on a candidate branch a newer push replaces the run before it
+# (docs/develop/testing.md#runs-nobody-needs).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read # check out the source
@@ -29,238 +37,39 @@ env:
   BACKEND_TEST_PARTS: 3
 
 jobs:
+  # Every run checks everything (all the crates the server is built from, every app); the jobs
+  # read their switches here. The SDKs only when asked for.
   changes:
-    name: What changed
+    name: What to check
     runs-on: ubuntu-latest
     permissions:
-      contents: read # compare the commits
-      pull-requests: read # the pull request's changed files
-      actions: read # find the last run on this branch that finished (below)
+      contents: read # the crates the server is built from
     outputs:
-      proto: ${{ steps.filter.outputs.proto }}
-      backend: ${{ steps.filter.outputs.backend }}
-      migrations: ${{ steps.filter.outputs.migrations }}
-      web: ${{ steps.filter.outputs.web }}
+      proto: "true"
+      backend: "true"
+      migrations: "true"
+      web: "true"
       packages: ${{ steps.packages.outputs.flags }}
-      touched: ${{ steps.packages.outputs.touched }}
-      mobile: ${{ steps.filter.outputs.mobile }}
-      studio: ${{ steps.filter.outputs.studio }}
-      studio-shell: ${{ steps.filter.outputs.studio-shell }}
-      packages-js: ${{ steps.filter.outputs.packages }}
-      workflows: ${{ steps.filter.outputs.workflows }}
-      sdk: ${{ steps.filter.outputs.sdk }}
-      sdk-go: ${{ steps.filter.outputs.sdk-go }}
-      sdk-go-own: ${{ steps.filter.outputs.sdk-go-own }}
-      images-backend: ${{ steps.filter.outputs.images-backend }}
-      images-web: ${{ steps.filter.outputs.images-web }}
-      images-tiles: ${{ steps.filter.outputs.images-tiles }}
-      images-postgres: ${{ steps.filter.outputs.images-postgres }}
-      compose-env: ${{ steps.filter.outputs.compose-env }}
+      mobile: "true"
+      studio: "true"
+      studio-shell: "true"
+      packages-js: "true"
+      workflows: "true"
+      sdk: ${{ inputs.sdk && 'true' || 'false' }}
+      compose-env: "true"
       test-parts: ${{ steps.parts.outputs.list }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      # A push is compared with the commit before it. On main a newer push cancels the run before
-      # it (see `concurrency`), and what a cancelled run did not check, the next one would not
-      # check either: a push is compared with the last commit whose run finished (passed or
-      # failed, never cancelled) instead.
-      - name: Last commit whose run finished
-        id: base
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          sha=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$BRANCH" --event push --limit 100 \
-            --json headSha,conclusion --jq '[.[] | select(.conclusion == "success" or .conclusion == "failure")][0].headSha // ""')
-          # Unknown here (a force-push rewrote it, or no run finished yet): the commit before, as usual.
-          if [ -n "$sha" ] && git cat-file -e "$sha^{commit}" 2>/dev/null; then
-            echo "Comparing with $sha, the last commit whose run finished"
-            echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        with:
-          # Empty (pull requests, or no finished run): the filter's own choice of base.
-          base: ${{ steps.base.outputs.sha }}
-          filters: |
-            proto:
-              - 'proto/**'
-              - 'buf.yaml'
-              - 'buf.lock'
-            backend:
-              - 'backend/**'
-              - 'packages/i18n/src/locales/**'
-              - 'tokuly.example.toml'
-              - 'proto/**'
-              - 'buf.yaml'
-              - 'buf.lock'
-              - 'compose.dev.yaml'
-              - 'tools/ci/backend-packages.sh'
-              - 'tools/ci/test-archive.sh'
-              - 'tools/ci/test-seconds.tsv'
-              - 'tools/ci/domain-boundaries.py'
-              - 'tools/ci/test-modules.sh'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/setup-rust/**'
-              - '.github/actions/setup-sccache/**'
-            migrations:
-              - 'backend/migrations/**'
-              - 'tools/ci/migrations-upgrade.sh'
-              - '.github/workflows/ci.yml'
-            web:
-              - 'apps/web/**'
-              - 'packages/**'
-              - 'proto/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/setup-js/**'
-            mobile:
-              - 'apps/mobile/**'
-              - 'packages/**'
-              - 'proto/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/setup-js/**'
-            studio:
-              - 'apps/studio/**'
-              - 'packages/**'
-              - 'proto/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/setup-js/**'
-            studio-shell:
-              - 'apps/studio/src-tauri/**'
-              - 'backend/rust-toolchain.toml'
-              - '.github/actions/setup-rust/**'
-              - '.github/workflows/ci.yml'
-            packages:
-              - 'packages/**'
-              - 'proto/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/setup-js/**'
-            workflows:
-              - '.github/**'
-            # The SDKs follow the API only when someone is asked to bring them up to date
-            # (sdk/README.md): a change to proto/ does not run their checks.
-            sdk:
-              - 'sdk/**'
-              - '.github/workflows/ci.yml'
-            sdk-go:
-              - 'sdk/go/**'
-              - 'sdk/contract/**'
-              - 'sdk/catalog/**'
-              - 'sdk/ir/**'
-              - '.github/workflows/ci.yml'
-            sdk-go-own:
-              - 'sdk/go/**'
-              - '.github/workflows/ci.yml'
-            # What each image is built from beyond the source the other jobs already build: its
-            # Dockerfile and context, the toolchain, the lock files, what only the image copies. Per
-            # image, so a lock file of one language does not build the other's image (the backend's
-            # takes 25 min). A change to the images-build job itself is not among them.
-            images-backend:
-              - 'infra/docker/backend.Dockerfile'
-              - '.dockerignore'
-              - 'backend/rust-toolchain.toml'
-              - 'backend/Cargo.lock'
-              - 'buf.yaml'
-              - 'buf.lock'
-              - 'tools/ci/third-party-notices.sh'
-              - 'docs/operate/third-party.md'
-              - 'LICENSE'
-            images-web:
-              - 'infra/docker/web.Dockerfile'
-              - '.dockerignore'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'patches/**'
-              - 'tsconfig.base.json'
-              - 'buf.yaml'
-              - 'buf.lock'
-            images-tiles:
-              - 'infra/tiles/**'
-            images-postgres:
-              - 'infra/postgres/**'
-            # What `docker compose up` reads on a new machine.
-            compose-env:
-              - '.env.example'
-              - 'tools/init-env.sh'
-              - 'compose.yaml'
-              - 'tools/ci/env-example.sh'
-              - '.github/workflows/ci.yml'
       - name: Choose the crates to build and test
         id: packages
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ -n "$BASE" ]; then flags="$(tools/ci/backend-packages.sh "$BASE")"; else flags="$(tools/ci/backend-packages.sh)"; fi
+          flags="$(tools/ci/backend-packages.sh)"
           echo "flags=$flags" >> "$GITHUB_OUTPUT"
           echo "Crates: ${flags:-none}"
-          # The crates the pull request itself edits: each is also checked on its own.
-          if [ -n "$BASE" ]; then touched="$(ONLY_TOUCHED=1 tools/ci/backend-packages.sh "$BASE")"; else touched=""; fi
-          echo "touched=$touched" >> "$GITHUB_OUTPUT"
       - id: parts
         run: echo "list=[$(seq -s , 1 "$BACKEND_TEST_PARTS")]" >> "$GITHUB_OUTPUT"
-
-  # ── Images ──────────────────────────────────────────────────────────────────
-  # The images are otherwise built only on main (stack.yml, e2e.yml): a pull request that changes
-  # what they are built from builds them here, for amd64, as the Stack workflow does. Nothing is
-  # pushed, and the layer caches main saved are only read.
-  images-build:
-    name: "Images: build (amd64)"
-    needs: changes
-    if: >-
-      github.event_name == 'pull_request' && (needs.changes.outputs.images-backend == 'true' ||
-      needs.changes.outputs.images-web == 'true' || needs.changes.outputs.images-tiles == 'true' ||
-      needs.changes.outputs.images-postgres == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      REGISTRY: ghcr.io/${{ github.repository }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # The backend first and alone, as in images.yml (next to the web build it ran out of memory).
-      - name: Backend
-        if: needs.changes.outputs.images-backend == 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infra/docker/backend.Dockerfile
-          build-args: CARGO_BUILD_JOBS=4
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/ci-cache:backend-release-amd64
-      - name: Web
-        if: needs.changes.outputs.images-web == 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infra/docker/web.Dockerfile
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/ci-cache:web-main
-      - name: Tiles
-        if: needs.changes.outputs.images-tiles == 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: infra/tiles
-      - name: Postgres
-        if: needs.changes.outputs.images-postgres == 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: infra/postgres
 
   # `.env.example` assigns each variable once, and the `.env` tools/init-env.sh writes from it on
   # a clean checkout runs the Compose profiles the file names (tools/ci/env-example.sh). Seconds:
@@ -368,7 +177,7 @@ jobs:
           shared-key: backend
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Our own libraries, compiled once per content: written on main only, read by pull requests.
+      # Our own libraries, compiled once per content: written on main only, read by the other runs.
       - uses: $/.github/actions/setup-sccache
         with:
           write: ${{ github.ref == 'refs/heads/main' }}
@@ -548,43 +357,6 @@ jobs:
       - run: docker compose -f compose.dev.yaml up -d --wait --wait-timeout 300 postgres
       - run: tools/ci/migrations-upgrade.sh postgres://tokuly@127.0.0.1:5432/tokuly
 
-  # Built together, the crates share the API packages one of them enables (cargo unifies
-  # features), so a crate that forgot one of its own still compiles. Alone it does not:
-  # every crate the pull request edits is checked by itself.
-  backend-crates:
-    name: "Backend: each edited crate on its own"
-    needs: changes
-    if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.touched != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      TOUCHED: ${{ needs.changes.outputs.touched }}
-      CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
-        with:
-          setup_only: true
-      - uses: $/.github/actions/setup-rust
-      # Runs on pull requests only: starts from main's cache of the build job (same toolchain
-      # and settings), saves nothing.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: backend
-          shared-key: backend
-          save-if: false
-      - working-directory: backend
-        run: |
-          for crate in $(printf '%s\n' $TOUCHED | grep '^tokuly-'); do
-            [ -f "crates/${crate#tokuly-}/src/lib.rs" ] || continue
-            echo "::group::cargo check -p $crate --lib"
-            cargo check --locked -p "$crate" --lib
-            echo "::endgroup::"
-          done
-
   # ── Web app ─────────────────────────────────────────────────────────────────
   web-lint:
     name: "Web: format and lint"
@@ -728,9 +500,7 @@ jobs:
   sdk-go:
     name: "SDK: Go client"
     needs: changes
-    # On main, only a change to the Go client itself: the shared contract, catalogue and IR move
-    # with the API, and the SDKs follow them only when the owner asks (sdk/README.md).
-    if: needs.changes.outputs.sdk-go == 'true' && (github.event_name != 'push' || needs.changes.outputs.sdk-go-own == 'true')
+    if: needs.changes.outputs.sdk == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

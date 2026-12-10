@@ -134,7 +134,9 @@ printf '%s\n' "$checked_at" >"$state.tmp" && mv -f "$state.tmp" "$state"
 
 # main: only workflows whose latest finished run failed.
 echo "== main CI failures"
-gh run list --repo "$repo" --branch main -L 60 --json name,status,conclusion,headSha,url --jq '
-  [.[]|select(.status=="completed" and .conclusion!="cancelled" and .conclusion!="skipped")] |
+# The nightly runs and the ones started by hand: nothing runs per push (docs/develop/testing.md#ci).
+gh run list --repo "$repo" --branch main -L 60 --json name,event,status,conclusion,headSha,url --jq '
+  [.[]|select(.event=="schedule" or .event=="workflow_dispatch")
+   |select(.status=="completed" and .conclusion!="cancelled" and .conclusion!="skipped")] |
   group_by(.name) | map(.[0]) | .[] | select(.conclusion!="success") |
   "MAIN RED \(.name) \(.conclusion) \(.headSha[0:8]) \(.url)"' || echo "FAIL GitHub CI query failed"
