@@ -126,15 +126,28 @@ export function ProfileLayout({
   );
 }
 
-/** The layout while the page loads: the same banner and column, so nothing jumps. */
+/**
+ * The layout while the page loads, in `ProfileLayout`'s own frame: the banner with the way back,
+ * the face over its edge, the name and the handle, the numbers, the main action and the tabs,
+ * each where the profile will put it. What a profile adds beyond those (a bio, facts, cards)
+ * comes in under the fold of what is drawn here.
+ */
 export function ProfileSkeleton({ wide }: { wide?: boolean }) {
   return (
-    <Scroller className="relative" aria-busy>
-      <FloatingBack />
-      <Skeleton className="h-32 w-full rounded-none md:h-48" />
-      <div className={cn("mx-auto px-4 pt-4", wide ? "max-w-6xl" : "max-w-2xl")}>
-        <Skeleton className="h-24" />
-        <Skeleton className="mt-4 h-11" />
+    <Scroller className="pb-32 md:pb-10" aria-busy>
+      <div className="relative">
+        <FloatingBack />
+        <Skeleton className="h-32 w-full rounded-none md:h-48" />
+      </div>
+      <div className={cn("mx-auto px-4", wide ? "max-w-6xl" : "max-w-2xl")}>
+        <div className="-mt-12 md:-mt-14">
+          <Skeleton className="size-24 rounded-[1.6rem] ring-4 ring-surface" />
+        </div>
+        <Skeleton className="mt-3 w-40 text-2xl leading-tight font-black">&nbsp;</Skeleton>
+        <Skeleton className="mt-1 h-5 w-24" />
+        <Skeleton className="mt-3 w-56 text-sm">&nbsp;</Skeleton>
+        <Skeleton className="mt-4 h-11 rounded-full md:max-w-72" />
+        <Skeleton className="mt-6 h-11 rounded-full" />
       </div>
     </Scroller>
   );
