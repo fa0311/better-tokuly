@@ -6,8 +6,7 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
-import { errorMessage } from "#/lib/errors";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { usePurchases } from "./data";
 import { coinText } from "./parts";
@@ -83,7 +82,7 @@ export function PurchasesScreen() {
           list.isPending ? (
             <Spinner />
           ) : list.isError ? (
-            <ErrorNote>{errorMessage(list.error, { namespace: "wallet" })}</ErrorNote>
+            <LoadFailed error={list.error} namespace="wallet" retry={() => void list.refetch()} />
           ) : (
             <EmptyState
               emoji="🧾"

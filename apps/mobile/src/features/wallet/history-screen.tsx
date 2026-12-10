@@ -7,9 +7,8 @@ import { FlatList, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { errorMessage } from "#/lib/errors";
 import { useLedger } from "./data";
 import { EntryRow, EntrySheet } from "./parts";
 
@@ -77,7 +76,11 @@ export function HistoryScreen() {
           ledger.isPending ? (
             <Spinner />
           ) : ledger.isError ? (
-            <ErrorNote>{errorMessage(ledger.error, { namespace: "wallet" })}</ErrorNote>
+            <LoadFailed
+              error={ledger.error}
+              namespace="wallet"
+              retry={() => void ledger.refetch()}
+            />
           ) : filter === "earnings" ? (
             <EmptyState
               emoji="🌱"
