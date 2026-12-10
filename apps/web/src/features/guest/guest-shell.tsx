@@ -3,6 +3,7 @@ import { type ReactNode, useEffect } from "react";
 import { toast } from "sonner";
 import { Dialog } from "#/components/ui/dialog";
 import { Logo } from "#/components/ui/logo";
+import { OpenInApp } from "#/features/pwa";
 import { useTranslation } from "#/lib/use-translation";
 import { closeGuestPrompt, useGuestPrompt } from "#/stores/guest-prompt";
 
@@ -48,6 +49,8 @@ export default function GuestShell({ children }: { children: ReactNode }) {
         </Link>
         {ways}
       </header>
+      {/* A phone with the app opens the same page there, as from every other page without a session. */}
+      <OpenInApp className="block shrink-0 bg-surface-2 py-1.5 text-center" />
       <div className="relative min-h-0 flex-1">{children}</div>
       <Dialog
         open={open}
