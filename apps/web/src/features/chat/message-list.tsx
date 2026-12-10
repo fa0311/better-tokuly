@@ -122,18 +122,30 @@ export function MessageList({
 
   // Where the list opens: at the message asked for, else at "unread from here", else at the newest message.
   const opened = useRef(false);
+  const latest = useRef(rows);
+  latest.current = rows;
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => {
     if (opened.current || rows.length === 0) return;
     opened.current = true;
-    const focus = focusId
-      ? rows.findIndex((row) => row.type === "message" && row.message.id === focusId)
-      : -1;
-    const unread = rows.findIndex((row) => row.type === "unread");
+    // Which of the three, decided once; where that row is, looked up each time: older messages
+    // load above it while the list settles, and the row is then further down the list.
+    const target = rows.some((row) => row.type === "message" && row.message.id === focusId)
+      ? "focus"
+      : rows.some((row) => row.type === "unread")
+        ? "unread"
+        : "end";
     const place = () => {
-      if (focus >= 0) virtualizer.scrollToIndex(focus, { align: "center" });
-      else if (unread >= 0) virtualizer.scrollToIndex(unread, { align: "start" });
-      else toEnd();
+      const now = latest.current;
+      const index =
+        target === "focus"
+          ? now.findIndex((row) => row.type === "message" && row.message.id === focusId)
+          : target === "unread"
+            ? now.findIndex((row) => row.type === "unread")
+            : -1;
+      if (target === "end") toEnd();
+      else if (index >= 0)
+        virtualizer.scrollToIndex(index, { align: target === "focus" ? "center" : "start" });
     };
     place();
     // Rows are measured over the next frames, which moves everything: the opening position is taken

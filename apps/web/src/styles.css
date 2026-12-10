@@ -165,6 +165,21 @@
   fieldset {
     min-inline-size: 0;
   }
+  /*
+   * A page whose tab switched to a shorter view stays as long as it was scrolled to
+   * (`keepPagePlace` in `components/ui/scroller.tsx`): a box of no size, moved down to that
+   * length, which the scroller counts as content.
+   */
+  [data-scroll-restoration-id][data-kept]::before {
+    content: "";
+    display: block;
+    block-size: 1px;
+    margin-block-end: -1px;
+    position: relative;
+    inset-block-start: calc(var(--kept-extent) - 1px);
+    visibility: hidden;
+    pointer-events: none;
+  }
   /* A visible, on-brand focus ring for keyboard users everywhere. */
   :focus-visible {
     outline: 3px solid var(--brand);

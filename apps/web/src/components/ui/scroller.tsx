@@ -19,7 +19,8 @@ import { cn } from "#/lib/cn";
  * where the person was; the page's own scroller is also one of its
  * `scrollToTopSelectors`, so every new navigation (another page, other route
  * params, another search-param filter) starts at the top, even when the route
- * keeps its component.
+ * keeps its component. A tab of the page is the exception (`keepPagePlace`):
+ * it changes what is under it and leaves the page where it is.
  *
  * A page has exactly one. A screen that needs the whole height (a
  * conversation, a room) puts the `Scroller` around the list that scrolls, and
@@ -33,6 +34,47 @@ const PAGE = "page";
 
 /** For `scrollToTopSelectors`: the scroller of the page being shown. */
 export const PAGE_SCROLLER_SELECTOR = `[data-scroll-restoration-id="${PAGE}"]`;
+
+/** When a control in the page last chose another view of it (`keepPagePlace`). */
+let keptAt = 0;
+/** The address that choice led to: the page stays where it is when it shows. */
+let keptHref: string | undefined;
+
+/**
+ * The navigation about to start shows another view of the page the person is on (a tab below a
+ * profile's header): the page stays where it is. Only what the control governs changes; what is
+ * above it, and the control under the finger, must not jump away. `Tabs` calls this.
+ */
+export function keepPagePlace(control: HTMLElement): void {
+  keptAt = performance.now();
+  // A shorter view would leave the page too short to stay scrolled this far, and the control
+  // would jump down under the finger: the page keeps the length it is scrolled to (`styles.css`).
+  const scroller = control.closest<HTMLElement>("[data-scroll-restoration-id]");
+  if (!scroller) return;
+  scroller.style.setProperty("--kept-extent", `${scroller.scrollTop + scroller.clientHeight}px`);
+  scroller.dataset.kept = "";
+}
+
+/** Told every address the history moves to (`src/router.tsx`). */
+export function notePageNavigation(href: string): void {
+  keptHref = performance.now() - keptAt < 250 ? href : undefined;
+  keptAt = 0;
+}
+
+/**
+ * For `scrollToTopSelectors`: the scroller of the page being shown, which a new navigation puts
+ * at its top; none when the navigation only switched a view inside the page (`keepPagePlace`).
+ */
+export function pageScrollerToReset(): Element | null {
+  const here = window.location.pathname + window.location.search + window.location.hash;
+  if (keptHref === here) return null;
+  const scroller = document.querySelector<HTMLElement>(PAGE_SCROLLER_SELECTOR);
+  if (scroller) {
+    delete scroller.dataset.kept;
+    scroller.style.removeProperty("--kept-extent");
+  }
+  return scroller;
+}
 
 const ScopeContext = createContext(PAGE);
 

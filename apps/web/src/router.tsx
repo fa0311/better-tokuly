@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { getGlobalStartContext } from "@tanstack/react-start";
 import { RouteError } from "#/components/route-error";
-import { PAGE_SCROLLER_SELECTOR } from "#/components/ui/scroller";
+import { notePageNavigation, pageScrollerToReset } from "#/components/ui/scroller";
 import { followOverlays } from "#/lib/overlay-history";
 import { createQueryClient } from "#/lib/query";
 import { routeTree } from "./routeTree.gen";
@@ -17,7 +17,7 @@ export function getRouter() {
     // Back and forward return each scroller to where it was; a new navigation starts the page's at the top
     // (`#/components/ui/scroller`: the window never scrolls).
     scrollRestoration: true,
-    scrollToTopSelectors: [PAGE_SCROLLER_SELECTOR],
+    scrollToTopSelectors: [pageScrollerToReset],
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
     // A page that fails shows so in its place, inside the layout around it.
@@ -27,7 +27,11 @@ export function getRouter() {
     ),
   });
   // Back closes the topmost overlay before it leaves the page.
-  if (typeof document !== "undefined") followOverlays(router);
+  if (typeof document !== "undefined") {
+    followOverlays(router);
+    // A tab of the page keeps the page where it is; any other navigation starts at the top.
+    router.history.subscribe(({ location }) => notePageNavigation(location.href));
+  }
   return router;
 }
 

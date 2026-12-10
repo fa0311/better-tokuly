@@ -130,3 +130,34 @@ test("another tab starts at the top", async ({ page, me, request }) => {
   await expect(page).toHaveURL(/tab=global/);
   expect(await scrollTop(page)).toBe(0);
 });
+
+test("a tab under a profile's header leaves the page where it is, also when its view is shorter", async ({
+  page,
+  me,
+  request,
+}) => {
+  const friend = await longProfile(request, me, `e2e プロフィールのタブ ${tag()}`);
+  await page.goto(`/u/${friend.handle}`);
+  await expect(page.getByTestId("note").first()).toBeVisible();
+  const tabs = page.getByRole("tablist");
+  const tabsTop = async () => Math.round((await tabs.boundingBox())?.y ?? -1);
+
+  await scroller(page).evaluate((element) => element.scrollTo({ top: 420 }));
+  const top = await tabsTop();
+  // The media tab of someone who posted only text is nearly empty: shorter than where the page is.
+  for (const tab of ["media", "replies"]) {
+    await page
+      .getByRole("tab")
+      .nth(tab === "media" ? 2 : 1)
+      .click();
+    await expect(page).toHaveURL(new RegExp(`tab=${tab}`));
+    await expect.poll(tabsTop).toBe(top);
+    expect(await scrollTop(page)).toBe(420);
+  }
+  // Another page still starts at its top, and is as long as its own content again.
+  await page.goto("/me");
+  await scroller(page).evaluate((element) => element.scrollTo({ top: 300 }));
+  await page.locator('main a[href="/settings"]').first().click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect.poll(() => scrollTop(page)).toBe(0);
+});

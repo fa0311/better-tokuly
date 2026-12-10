@@ -1666,3 +1666,34 @@ test("only what was on screen counts as read", async ({ page, request, me }) => 
   await expect(chatBadge(page)).toBeVisible();
   await expect(chatBadge(page)).not.toContainText(/\d/);
 });
+
+test("a long conversation opens at the first unread message, and stays there as older ones load", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  for (let index = 0; index < 40; index++)
+    await sendText(request, me, conversationId, `よんだ ${index}\n.\n.`);
+  for (let index = 0; index < 30; index++)
+    await sendText(request, friend, conversationId, `みどく ${index}\n.\n.`);
+
+  /** The unread divider sits at the top of the list, with the first unread message under it. */
+  const opensAtUnread = async () => {
+    const divider = page.getByTestId("unread-divider");
+    await expect(divider).toBeVisible();
+    await expect(bubble(page, /みどく 0\b/)).toBeVisible();
+    // It stays there once the older messages above it have loaded.
+    await page.waitForTimeout(1500);
+    await expect(bubble(page, /みどく 0\b/)).toBeInViewport();
+    const offset = await divider.evaluate((element) => {
+      const list = element.closest("[data-scroll-restoration-id]");
+      return element.getBoundingClientRect().top - (list?.getBoundingClientRect().top ?? 0);
+    });
+    expect(offset).toBeGreaterThanOrEqual(-1);
+    expect(offset).toBeLessThan(40);
+  };
+
+  await page.goto(`/chat/${conversationId}`);
+  await opensAtUnread();
+});
