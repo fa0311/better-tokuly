@@ -17,7 +17,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/settings` (home: the eight groups) | `settings/index` (the groups as sections; missing pages open on the web) | same |
+| `/settings` (home: the eight groups) | `settings/index` (the groups as sections; about a dozen rows open pages that are `missing` below, as web screens) | partial |
 | `/settings/profile` | `settings/profile` | partial |
 | `/settings/profile-book` | — | missing |
 | `/settings/accounts` | `accounts` | same |
@@ -55,16 +55,19 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/chat` (talk, requests, archive; pin and archive by swipe) | `(tabs)/chats` | partial |
 | `/chat/$conversationId` (messages, photos, stamps, replies, calls) | `chat/[id]` | partial |
 | a conversation's info panel (search, pins, media; pin, mute, archive; a group's name, icon and members; hide, leave) | `chat/[id]/info`, from the header, with `chat/[id]/search`, `chat/[id]/pins` and `chat/[id]/media`; the header's menu and a row's long press share the web's entries | same |
-| the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ; pictures only, no videos, files, voice or place) and ミニアプリ | partial |
+| the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ with photos and videos, up to ten, ファイル, 位置情報) and ミニアプリ; no voice message (#1756) | partial |
+| a message's sheet (reply, react, copy, pin, edit, delete, 転送, 通報する, 既読メンバー, リアクションした人) | the message sheet; 転送, 通報する, 既読メンバー and リアクションした人 are not there (#1755) | partial |
+| the composer (@mention picker in groups, drafts kept per conversation, POV request) | the composer of `chat/[id]`; none of the three (#1756) | partial |
 | new chat, new group | `new-chat` | unchecked |
-| `/chat/calls` | `chat/calls` | unchecked |
+| `/chat/calls` | `chat/calls` (すべて, 不在着信, the empty state) | partial |
 | `/friends` (friends, requests) | `friends` | partial |
 | `/friends/follow-requests` | `friends/follow-requests`, and under the friends screen's requests tab (承認, 削除, キャンセル; the settings stay on the web) | same |
 | `/u/$handle` | `u/[handle]` (the counts open their lists; フォローされています and the known followers, as on the web; the tabs ノート, 返信, メディア, ショート, いいね and lists are whole lists read on as the page scrolls; and ログ) | same |
 | `/u/$handle/followers`, `/following`, `/mutuals`, `/known-followers` | `u/[handle]/follows` (the four lists in one swipeable rail) | same |
 | `/notifications` (all, unread; read and delete by swipe) | `notifications`, behind the bell | partial |
 | `/notifications/settings` | `settings/notifications` | same |
-| `/search` | `search` | unchecked |
+| `/search` | `search` (すべて, ユーザー, ノート, コミュニティ; tags, people, notes and communities are found) | partial |
+| `/circles`, `/circles/$circleId` (lists and close friends: make, rename, members, delete) | web screen, from the friends screen's リスト・親しいともだち pill (#1764) | missing |
 
 ## Notes
 
@@ -72,8 +75,9 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/notes` (home, following, global, mentions) | `(tabs)/notes` | partial |
 | `/notes/$noteId` | `notes/[id]` | partial |
-| note menu | note actions sheet | partial |
-| compose | `notes/compose` | partial |
+| note menu | note actions sheet; 通報する opens the web, and いいねした人, リノートした人, リンクをコピー, 公開範囲を変える and ノートの数字 are not there (#1757) | partial |
+| a note's reactions (the full picker, custom emoji, My deck) | six fixed emoji (#1782) | partial |
+| compose | `notes/compose`; no scheduled posting, place tag, alt text or per-photo sensitivity (#1765) | partial |
 | `/notes/drafts` | `notes/drafts` | partial |
 | `/notes/lists` | `notes/lists/index` | same |
 | `/notes/lists/$listId` | `notes/lists/[id]` | same |
@@ -149,7 +153,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/stamps/creator/$userId` | web screen | missing |
 | `/stamps/studio`, `stamps/studio/$packId` | web screen | missing |
 | `/emoji`, `emoji/$name` | `emoji/index`, `emoji/[name]` | partial |
-| `/emoji/my-deck` | web screen | missing |
+| `/emoji/my-deck` | the マイデッキ tab of `emoji/index` (pinned emoji, remove, the suggested deck) | partial |
 | `/emoji/new-emoji`, `emoji/submissions`, `emoji/submissions/$emojiId` | web screen | missing |
 
 ## Shorts, stories, recap
@@ -187,3 +191,23 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/moments/calendar` | `moments/calendar` | unchecked |
 | `/moments/year` | `moments/recap` | unchecked |
 | the 2-second vlog (server only so far: no web screen either) | — | missing |
+
+## Ask, school, plans, quests, communities
+
+These areas have not been compared line by line; the rows are the pages known to be missing or thin.
+
+| web route | app screen | status |
+|---|---|---|
+| `/ask/settings` | web screen (#1763) | missing |
+| `/school/assignments` | `school/assignments`, `school/new-assignment`; thinner than the web (#1763) | partial |
+| `/school/exams`, `/school/exams/$examId` | — (#1763) | missing |
+| `/plans/$planId` (the plan's menu) | `plans/[id]`; entries of the menu are not there (#1758) | partial |
+| `/plans/free` | — | missing |
+| `/places` (reactions and comments on a place) | `places`; neither is there (#1760) | partial |
+| `/spaces`, `/spaces/hangouts/$hangoutId` | see Live, rooms, hangouts; the gaps are in #1759 | partial |
+| `/stamps/$packId` (buying a paid pack), `/stamps/library` (favourites, ordering) | `stamps/[packId]`, `stamps/library`; none of the three (#1761) | partial |
+| `/quest/settings` | web screen | missing |
+| `/quest/showcase` | — | missing |
+| `/quest/xp` | — | missing |
+| `/quest/u/$handle` | — | missing |
+| `/g/$handle/manage`, `/g/$handle/manage/$section` | web screen | missing |
