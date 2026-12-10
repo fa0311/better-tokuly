@@ -210,8 +210,10 @@ jobs:
           - name: Windows
             runner: windows-latest
             args: --bundles nsis
+          # An Intel runner: the bundle is universal either way, and the arm64 runners are short
+          # of capacity (a job waiting for one is cancelled: "not acquired by Runner of type hosted").
           - name: macOS
-            runner: macos-latest
+            runner: macos-26-intel
             args: --bundles dmg --target universal-apple-darwin
             targets: aarch64-apple-darwin,x86_64-apple-darwin
     runs-on: ${{ matrix.runner }}
