@@ -17,7 +17,7 @@ import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -172,7 +172,7 @@ function FollowList({
       <View className="flex-1">
         {search}
         <View className="px-4">
-          <ErrorNote>{errorMessage(list.error, { namespace: "follows" })}</ErrorNote>
+          <LoadFailed error={list.error} namespace="follows" retry={() => void list.refetch()} />
         </View>
       </View>
     );
