@@ -180,6 +180,12 @@ type. Two features can be built side by side without touching the same file.
   twin in `src/i18n/en/` are a namespace named after the file; nothing needs registering. The
   areas every app has are in `packages/i18n/src/{ja,en}/`. The browser loads only the language it
   shows, and a namespace when a component first asks for it.
+- A page arrives with its words: text that came in after the page showed moved everything under
+  it. The root route's `beforeLoad` (`wordsFor` in `src/lib/i18n.ts`) starts the namespaces the
+  first address names while the page's code loads, loads the rest once the browser is idle, and
+  makes every later navigation wait for them (1.5 s at most) with the page being left still on
+  screen. An area whose address is not the name of its namespace is listed in `AREAS` there.
+  `e2e/layout-shift.spec.ts` opens pages from the hub and fails on a title drawn without its text.
 - `t` changes whenever any namespace loads, so an effect never lists it (a lint rule): read
   strings with `i18n.getFixedT(null, "<namespace>")`, or keep keys and translate where shown.
 

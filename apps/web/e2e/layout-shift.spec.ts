@@ -67,3 +67,35 @@ test("the main pages do not move while they load", async ({ page, request, me })
   for (const [path, shift] of Object.entries(shifts))
     expect(shift.total, `layout shift of ${path}: ${shift.sources.join(", ")}`).toBeLessThan(0.05);
 });
+
+test("a page opened from another arrives with its words", async ({ page, me }) => {
+  test.setTimeout(120_000);
+  void me;
+  for (const path of ["/wallet", "/friends", "/settings", "/quest"]) {
+    await page.goto("/me");
+    await page.waitForLoadState("networkidle");
+    // Every frame from the tap on: a title drawn without its text is words that came late.
+    await page.evaluate((target) => {
+      const seen = { empty: false };
+      (window as unknown as { __words: typeof seen }).__words = seen;
+      const sample = () => {
+        const title = document.querySelector("main h1");
+        if (location.pathname === target && title && !title.textContent?.trim()) seen.empty = true;
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    }, path);
+    await page.locator(`main a[href="${path}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.locator("main h1").first()).not.toBeEmpty();
+    await page.waitForTimeout(500);
+    const words = await page.evaluate(
+      () => (window as unknown as { __words: { empty: boolean } }).__words,
+    );
+    expect(words.empty, `${path} showed its title without the text`).toBe(false);
+    const shift = await page.evaluate(
+      () => (window as unknown as { __shift: { total: number; sources: string[] } }).__shift,
+    );
+    expect(shift.total, `layout shift of ${path}: ${shift.sources.join(", ")}`).toBeLessThan(0.05);
+  }
+});

@@ -192,6 +192,71 @@ const i18n =
     ? createServerI18n("ja", {})
     : createBrowserI18n(normalizeLanguage(document.documentElement.lang));
 
+/** Runs `task` once the browser has nothing else to do (Safari has no idle callback: a moment later). */
+function whenIdle(task: () => void): void {
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(task, { timeout: 2_000 });
+  } else setTimeout(task, 1_500);
+}
+
+/** The namespaces named like a part of `path` (`/quest/ranking`: `quest`), and those `AREAS` adds. */
+function namespacesOfPath(path: string): string[] {
+  const parts = path.split("/").filter(Boolean);
+  return [...parts, ...parts.flatMap((part) => AREAS[part] ?? [])].filter((name) =>
+    namespaces.includes(name),
+  );
+}
+
+/** The words of an area whose address is not the name of its namespace. */
+const AREAS: Record<string, readonly string[]> = {
+  friends: ["follows", "circles"],
+  watch: ["video"],
+  studio: ["video"],
+  u: ["profile"],
+  g: ["community"],
+  communities: ["community"],
+  me: ["profile"],
+};
+
+let every: Promise<unknown> | undefined;
+
+/** Every namespace of the language shown: the words of any page that can be opened from here. */
+function loadEveryNamespace(): Promise<unknown> {
+  every ??= i18n.loadNamespaces(namespaces);
+  return every;
+}
+
+/** How long a navigation waits for the words before it shows the page without them. */
+const WORDS_WAIT_MS = 1_500;
+
+let opened = false;
+
+/**
+ * A page arrives with its words (the root route's `beforeLoad`): text that
+ * came in after the page showed moved everything under it.
+ *
+ * The page the visit starts on begins loading the namespaces its address
+ * names while its code loads, and the rest follow once the browser is idle.
+ * Every navigation after that waits for them, for at most `WORDS_WAIT_MS`,
+ * with the page being left still on screen. A connection that saves data
+ * keeps loading a namespace only when a page asks for it.
+ */
+export function wordsFor(path: string): Promise<unknown> | undefined {
+  if (typeof document === "undefined") return undefined;
+  const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+  if (!opened) {
+    opened = true;
+    void i18n.loadNamespaces(namespacesOfPath(path));
+    if (!saving) whenIdle(() => void loadEveryNamespace());
+    return undefined;
+  }
+  const words = saving ? i18n.loadNamespaces(namespacesOfPath(path)) : loadEveryNamespace();
+  return Promise.race([
+    words.catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, WORDS_WAIT_MS)),
+  ]);
+}
+
 /**
  * The namespaces of some `namespace:key` keys, for `useTranslation(…)` to
  * load before a list of other features' names (the hub, the settings) shows.
