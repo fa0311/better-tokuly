@@ -226,6 +226,7 @@ case "${1:-}" in
     PORT=$port HOST=127.0.0.1 setsid nohup node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;
   web-here-stop) stop_one "web-${2:?name}" ;;
+  api-stop) stop_one api ;;
   stop) stop_one api; stop_one web ;;
-  *) echo "usage: dev.sh api [fresh] | web | metro | metro-here <name> <port> | metro-here-stop <name> | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
+  *) echo "usage: dev.sh api [fresh] | web | metro | metro-here <name> <port> | metro-here-stop <name> | api-stop | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
 esac

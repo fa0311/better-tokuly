@@ -75,8 +75,11 @@ Copy this section into each delegate's brief.
   in the middle of a Maestro flow that ends it on the map. So the main checkout is pulled with
   `tools/agent/pull-main.sh` (`merge-pr.sh` and the watchdog do), which waits for the emulator's lock when the
   pull changes `apps/mobile`, `packages` or the lockfile, and does not pull when a flow still holds it after
-  twenty seconds (`--wait <seconds>` waits longer). Do not `git pull` or switch branches in the main
-  checkout by hand while a flow runs; a long walk can run against a Metro of its own on a worktree instead
+  twenty seconds (`--wait <seconds>` waits longer). In the main checkout the same script then runs what the
+  pull needs, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile`
+  after a change of the lockfile or a `package.json`, `pnpm --filter @tokuly/api run generate` after a change
+  of `proto/` or the buf files (and it exits 1, naming them, if that left a tracked file changed). Do not `git pull` or switch
+  branches in the main checkout by hand while a flow runs; a long walk can run against a Metro of its own on a worktree instead
   (`dev.sh metro-here <name> <port>`, `adb reverse` of that port, `DEV_CLIENT_URL` pointing at it).
 - The emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
 
@@ -99,8 +102,17 @@ Restart it after pulling a change to the scripts it runs.
 
 On a new machine, first `setup-build.sh`, `setup-android.sh` and `vm/create-vm.sh`. A machine-wide setting
 lives in machine configuration and in `env-check.sh`, which the hourly `tools/agent/watchdog.sh` also runs.
-`dev.sh api fresh` recreates the dev database (after a migration that already ran was edited);
-`dev-api-from-ci.sh` runs CI's build of the API instead of compiling it here.
+`dev.sh api fresh` recreates the dev database (after a migration that already ran was edited).
+
+The shared API (:58081) is built here from `origin/main`, because CI no longer publishes an image per push and
+the Docker VM is off: `machine/dev-api-build.sh` (a worktree of its own, `target/dev-api`, the server binary
+only, then `mv` into `target/main/debug/tokuly`, which `dev.sh` runs) and restarts it: with keepalive running,
+`dev.sh api-stop` and keepalive brings it up on the new binary; otherwise `dev.sh api`. Migrations are applied
+as `dev.sh api` does; the database is kept. The watchdog starts it in the background when the binary is older
+than main's last backend or proto change and no build runs (`run/dev-api-refresh.log`), and an agent runs it
+by hand right after merging a backend change that someone needs to see running; it does nothing when the
+binary already has main's last backend change (`run/dev-api.sha` names the commit it was built from).
+`dev-api-from-ci.sh` (CI's image through the Docker VM) stays for a fresh box that has none yet.
 
 ## What keeps parallel agents from breaking the machine
 
@@ -124,6 +136,10 @@ instead of letting each agent retry.
 
 The container's limit is 36 GiB; the numbers are measured peaks, and what is not used by the first rows is the
 headroom a Rust build (the generated API crate: 3 to 6 GB, ordinary crates 0.2 to 0.7 GB each, eight at once) needs.
+
+Rebuilding the shared API (`dev-api-build.sh`) is one more big compilation (about 13 GB at its peak, a quarter
+of an hour), at most one at a time and behind `rustc-gate` like any other: it waits for the headroom and does
+not add a row. Its `target/dev-api` is about 13 GB of disk.
 
 | What | GiB |
 |---|---|
@@ -162,6 +178,22 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
   (the first start bundles for a few minutes; dismiss the developer menu's Continue). Maestro flows run against it with
   `--env SERVER=http://localhost:53000 --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'`.
+  A current client is rebuilt in the worktree `$TOKULY_DEV_HOME/wt/debug-apk` (x86_64 only, which is all the emulator
+  needs; its `apps/mobile/android/` keeps Gradle's output, which a rebuild reuses: run
+  `expo prebuild` without `--clean`; a build from nothing took 8 minutes). When a native module, `app.config.ts` or the Expo SDK changed since the
+  APK on disk (a change of JavaScript alone needs none: Metro serves it):
+
+  ```sh
+  cd $TOKULY_DEV_HOME/wt/debug-apk && git fetch -q origin && git checkout -q --detach origin/main
+  pnpm install --frozen-lockfile && pnpm --filter @tokuly/api run generate
+  cd apps/mobile && eval "$(../../tools/agent/android.sh env)"
+  EXPO_PUBLIC_TOKULY_URL=http://localhost:53000 pnpm exec expo prebuild --platform android
+  (cd android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64)
+  cp android/app/build/outputs/apk/debug/app-debug.apk $TOKULY_DEV_HOME/android/builds/tokuly-debug-$(git rev-parse --short=8 HEAD).apk
+  ```
+
+  Gradle takes the machine-wide lock (`one-android-build.gradle`) and is the one Android build at a time; the
+  emulator's lock is not needed to build, only to install. Delete the older `tokuly-debug-*.apk` after.
 - **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once, then `$TOKULY_DEV_HOME/vm/start-vm.sh` and
   `ssh-vm.sh '<command>'`.
 - **GPU** (RTX 3080 Ti, 12 GB, shared with the production server and the development API's models): headless Chrome
