@@ -79,6 +79,23 @@ jobs:
           docker buildx imagetools create "${names[@]}" "$SOURCE"
 
       # The layer cache is main's, shared with End to end; a run elsewhere reads it only.
+      # Only what changes rarely is written to it (the stage `api`: third-party crates and the
+      # API crate). The layer of our own crates is new with every commit; exporting it took
+      # minutes of every run and was never read again.
+      - name: Build the dependencies and the API crate
+        if: steps.existing.outputs.image == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/docker/backend.Dockerfile
+          target: api
+          build-args: |
+            PROFILE=ci
+            CARGO_BUILD_JOBS=4
+          outputs: type=cacheonly
+          cache-from: type=registry,ref=${{ env.CACHE }}
+          cache-to: ${{ env.MAIN == 'true' && format('type=registry,ref={0},mode=max', env.CACHE) || '' }}
+      # The same builder still holds what the step above built or read.
       - name: Build
         if: steps.existing.outputs.image == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -93,4 +110,3 @@ jobs:
           # One manifest, no attestation beside it: ci-cleanup removes untagged versions.
           provenance: false
           cache-from: type=registry,ref=${{ env.CACHE }}
-          cache-to: ${{ env.MAIN == 'true' && format('type=registry,ref={0},mode=max', env.CACHE) || '' }}
