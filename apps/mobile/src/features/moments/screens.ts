@@ -12,4 +12,7 @@ export default [
     name: "moments/friends/[momentId]",
     options: () => ({ title: i18n.t("moments:today.friends") }),
   },
+  { name: "vlog/index", options: () => ({ title: i18n.t("moments:vlog.title") }) },
+  { name: "vlog/new", options: () => ({ title: i18n.t("moments:vlog.review.title") }) },
+  { name: "vlog/[id]", options: () => ({ title: i18n.t("moments:vlog.title") }) },
 ] satisfies ScreenEntry[];

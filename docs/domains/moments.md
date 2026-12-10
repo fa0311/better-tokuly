@@ -108,6 +108,12 @@ other than its owner is recorded (`moment_vlog_deliveries`), so they can report
 it after it is deleted or its 24 hours are over, until the purge. One upload is
 one vlog (`UNIQUE (asset_id)`).
 
+Screens: the app has them (`apps/mobile/src/features/moments/vlog`: friends'
+clips by the hour, the caller's days with a day played through, the capture,
+one vlog with its replies); the keys, queries, hour grouping and what a pushed
+`vlog_posted` / `vlog_deleted` rereads are shared (`@tokuly/core/moments`,
+`vlog.ts`), ready for the web's screens, which do not exist yet.
+
 ## For other domains
 
 None. `Moments::new(core, identity, cfg)`, `register`, `spawn_workers` and the

@@ -12,7 +12,15 @@ import {
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
-import { CalendarDays, Camera, RotateCcw, Settings2, Smile, Users } from "lucide-react-native";
+import {
+  CalendarDays,
+  Camera,
+  Clapperboard,
+  RotateCcw,
+  Settings2,
+  Smile,
+  Users,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -68,6 +76,13 @@ export function MomentComposerScreen() {
         options={{
           headerRight: () => (
             <View className="flex-row items-center">
+              <IconButton
+                testID="moment-open-vlog"
+                look="bar"
+                label={t("vlog.open")}
+                icon={<Clapperboard size={22} color={colors.ink} />}
+                onPress={() => router.push("/vlog")}
+              />
               <IconButton
                 testID="moment-open-library"
                 look="bar"

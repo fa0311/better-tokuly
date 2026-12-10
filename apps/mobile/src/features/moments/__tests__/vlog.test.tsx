@@ -1,0 +1,326 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Code, ConnectError, fromDate, moments } from "@tokuly/api";
+import { router } from "expo-router";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSessionStore } from "#/features/session/store";
+import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
+import { testQueryClient } from "#/testing/query";
+import { VlogCaptureScreen } from "../vlog/capture-screen";
+import { localDay, shiftDay } from "../vlog/data";
+import { VlogDetailScreen } from "../vlog/detail-screen";
+import { VlogScreen } from "../vlog/vlog-screen";
+
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+let mockParams: Record<string, string> = {};
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
+  useLocalSearchParams: () => mockParams,
+  useNavigation: () => ({ setOptions: jest.fn() }),
+}));
+
+const mockListeners = new Map<string, Set<(payload: unknown) => void>>();
+const emit = (event: string, payload?: unknown) =>
+  act(async () => {
+    for (const listener of mockListeners.get(event) ?? []) listener(payload);
+  });
+const mockPlayer = {
+  playing: false,
+  loop: false,
+  addListener: (event: string, listener: (payload: unknown) => void) => {
+    const listeners = mockListeners.get(event) ?? new Set();
+    listeners.add(listener);
+    mockListeners.set(event, listeners);
+    return { remove: () => listeners.delete(listener) };
+  },
+  play: jest.fn(),
+  pause: jest.fn(),
+  replaceAsync: jest.fn(async (_source: { uri: string }) => {}),
+};
+jest.mock("expo-video", () => {
+  const { View } = require("react-native");
+  return {
+    VideoView: () => require("react").createElement(View, { testID: "vlog-video" }),
+    useVideoPlayer: (_source: unknown, setup?: (player: typeof mockPlayer) => void) => {
+      setup?.(mockPlayer);
+      return mockPlayer;
+    },
+  };
+});
+// The camera, the device's files and the upload are the edges of the capture screen.
+jest.mock("#/features/media/camera-screen", () => {
+  const { Pressable } = require("react-native");
+  return {
+    CameraScreen: ({ onCapture }: { onCapture(file: unknown): void }) =>
+      require("react").createElement(Pressable, {
+        testID: "camera-shutter",
+        onPress: () =>
+          onCapture({
+            uri: "file:///clip.mp4",
+            kind: "video",
+            name: "clip.mp4",
+            contentType: "video/mp4",
+          }),
+      }),
+  };
+});
+jest.mock("#/platform/transfer", () => ({
+  keepFile: jest.fn(async (_draft: string, uri: string) => ({ uri, size: 1200 })),
+  forgetFiles: jest.fn(),
+}));
+const mockUpload = jest.fn(async (..._args: unknown[]) => ({ id: "asset-1" }));
+jest.mock("#/features/media/upload", () => ({
+  uploadFile: (...args: unknown[]) => mockUpload(...args),
+}));
+jest.mock("#/features/comments/sheet", () => {
+  const { View } = require("react-native");
+  return {
+    CommentsSheet: ({ visible }: { visible: boolean }) =>
+      visible ? require("react").createElement(View, { testID: "vlog-comments-sheet" }) : null,
+  };
+});
+
+const today = localDay(new Date());
+
+function vlog(id: string, change: Partial<moments.Vlog> = {}) {
+  return {
+    id,
+    author: { id: "u2", handle: "mio", displayName: "みお" },
+    video: { mp4Url: `/media/${id}.mp4`, poster: { url: `/media/${id}.jpg`, variants: [] } },
+    caption: "",
+    postedAt: fromDate(new Date()),
+    date: today,
+    hour: 14,
+    mine: false,
+    audience: moments.VlogAudience.FRIENDS,
+    circleId: "",
+    ...change,
+  } as unknown as moments.Vlog;
+}
+
+function serve(handlers: Record<string, (request: never) => unknown>) {
+  const calls: [string, unknown][] = [];
+  const client = new Proxy(
+    {},
+    {
+      get: (_target, method: string) => async (request: never) => {
+        calls.push([method, request]);
+        const handler = handlers[method];
+        if (!handler) throw new Error(`unexpected ${method}`);
+        return handler(request);
+      },
+    },
+  );
+  const object = { service: () => client };
+  jest.mocked(api).mockReturnValue(object as never);
+  useSessionStore.setState({
+    state: { status: "signedIn", sessionId: "session-a", me: {} },
+  } as never);
+  return calls;
+}
+
+const show = (screenElement: React.ReactNode) =>
+  render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 800 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        {screenElement}
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockListeners.clear();
+  mockParams = {};
+});
+
+describe("the 2-second vlog", () => {
+  it("lists friends' vlogs by the hour and opens one", async () => {
+    serve({
+      listFriendVlogs: () => ({
+        vlogs: [vlog("a", { caption: "ねむい" }), vlog("b"), vlog("c", { hour: 9 })],
+        page: { nextCursor: "" },
+      }),
+    });
+    await show(<VlogScreen />);
+
+    expect(await screen.findByText("きょう 14時")).toBeOnTheScreen();
+    expect(screen.getByText("きょう 9時")).toBeOnTheScreen();
+    expect(screen.getByText("ねむい")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("vlog-a"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/vlog/[id]", params: { id: "a" } });
+
+    await fireEvent.press(screen.getByTestId("vlog-capture"));
+    expect(router.push).toHaveBeenCalledWith("/vlog/new");
+  });
+
+  it("says so when no friend has filmed, and offers another try when the read fails", async () => {
+    let fail = true;
+    serve({
+      listFriendVlogs: () => {
+        if (fail) throw new ConnectError("down", Code.Unavailable);
+        return { vlogs: [], page: { nextCursor: "" } };
+      },
+    });
+    await show(<VlogScreen />);
+
+    expect(await screen.findByTestId("vlog-friends-failed")).toBeOnTheScreen();
+    fail = false;
+    await fireEvent.press(screen.getByText("もう一度"));
+    expect(await screen.findByText("ともだちのVlogはまだないよ")).toBeOnTheScreen();
+  });
+
+  it("shows the caller's day, steps to another one and plays a day through", async () => {
+    const calls = serve({
+      listFriendVlogs: () => ({ vlogs: [], page: { nextCursor: "" } }),
+      listMyVlogs: ({ date }: { date: string }) => ({
+        vlogs:
+          date === today
+            ? [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })]
+            : [],
+      }),
+      getVlogCalendar: () => ({ days: [{ date: today, count: 2 }] }),
+    });
+    await show(<VlogScreen />);
+    await fireEvent.press(await screen.findByTestId("vlog-tab-mine"));
+
+    expect(await screen.findByText("8時")).toBeOnTheScreen();
+    expect(screen.getByText("12時")).toBeOnTheScreen();
+    expect(screen.getByTestId("vlog-day")).toHaveTextContent("きょう");
+    // There is no tomorrow to step to.
+    expect(screen.getByTestId("vlog-day-next")).toBeDisabled();
+
+    await fireEvent.press(screen.getByTestId("vlog-play-day"));
+    await waitFor(() =>
+      expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({
+        uri: expect.stringContaining("/media/m1.mp4"),
+      }),
+    );
+    await emit("playToEnd");
+    await waitFor(() =>
+      expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({
+        uri: expect.stringContaining("/media/m2.mp4"),
+      }),
+    );
+    // The last clip's end closes the player.
+    await emit("playToEnd");
+    await waitFor(() => expect(screen.queryByTestId("vlog-day-player")).toBeNull());
+
+    await fireEvent.press(screen.getByTestId("vlog-day-previous"));
+    expect(await screen.findByText("この日はまだ撮ってないよ")).toBeOnTheScreen();
+    expect(screen.getByTestId("vlog-day")).toHaveTextContent("きのう");
+    expect(calls).toContainEqual(["listMyVlogs", { date: shiftDay(today, -1) }]);
+  });
+
+  it("shows a friend's vlog with its replies and the way to report it", async () => {
+    mockParams = { id: "a" };
+    serve({ getVlog: () => ({ vlog: vlog("a", { caption: "おひるごはん" }) }) });
+    await show(<VlogDetailScreen />);
+
+    expect(await screen.findByText("おひるごはん")).toBeOnTheScreen();
+    expect(screen.queryByTestId("vlog-comments-sheet")).toBeNull();
+    await fireEvent.press(screen.getByTestId("vlog-comments"));
+    expect(screen.getByTestId("vlog-comments-sheet")).toBeOnTheScreen();
+    expect(screen.getByTestId("vlog-report")).toBeOnTheScreen();
+    expect(screen.queryByTestId("vlog-delete")).toBeNull();
+    // A tap stops the loop.
+    mockPlayer.playing = true;
+    await fireEvent.press(screen.getByTestId("vlog-clip"));
+    expect(mockPlayer.pause).toHaveBeenCalled();
+    mockPlayer.playing = false;
+  });
+
+  it("says a vlog that is gone can no longer be seen", async () => {
+    mockParams = { id: "gone" };
+    serve({
+      getVlog: () => {
+        throw new ConnectError(
+          "gone",
+          Code.NotFound,
+          new Headers({ "x-tokuly-error": "VLOG_NOT_FOUND" }),
+        );
+      },
+    });
+    await show(<VlogDetailScreen />);
+
+    expect(await screen.findByTestId("vlog-gone")).toBeOnTheScreen();
+    expect(screen.getByText("このVlogは見られないよ")).toBeOnTheScreen();
+  });
+
+  it("deletes the caller's own vlog after asking", async () => {
+    mockParams = { id: "m1" };
+    const calls = serve({
+      getVlog: () => ({ vlog: vlog("m1", { mine: true }) }),
+      deleteVlog: () => ({}),
+    });
+    await show(<VlogDetailScreen />);
+
+    await fireEvent.press(await screen.findByTestId("vlog-delete"));
+    expect(calls.some(([method]) => method === "deleteVlog")).toBe(false);
+    await answerNextConfirm(true);
+    await waitFor(() => expect(calls).toContainEqual(["deleteVlog", { vlogId: "m1" }]));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(said).toHaveBeenCalledWith("Vlogを削除したよ");
+    expect(screen.queryByTestId("vlog-report")).toBeNull();
+  });
+
+  it("films two seconds and posts them with a word to close friends", async () => {
+    const calls = serve({ postVlog: () => ({ vlog: vlog("new", { mine: true }) }) });
+    await show(<VlogCaptureScreen />);
+
+    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent.changeText(await screen.findByTestId("vlog-caption"), "  いま\n駅  ");
+    await fireEvent.press(screen.getByTestId("vlog-audience"));
+    await fireEvent.press(await screen.findByText("親しいともだち"));
+    await fireEvent.press(screen.getByTestId("vlog-post"));
+
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "postVlog",
+        {
+          assetId: "asset-1",
+          caption: "いま 駅",
+          location: undefined,
+          audience: moments.VlogAudience.CLOSE_FRIENDS,
+          circleId: "",
+        },
+      ]),
+    );
+    expect(mockUpload.mock.calls[0]?.[1]).toBe(28);
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(said).toHaveBeenCalledWith("Vlogをのせたよ！");
+  });
+
+  it("keeps the clip and says why when the server refuses it", async () => {
+    serve({
+      postVlog: () => {
+        throw new ConnectError(
+          "no",
+          Code.ResourceExhausted,
+          new Headers({ "x-tokuly-error": "RATE_LIMITED" }),
+        );
+      },
+    });
+    await show(<VlogCaptureScreen />);
+
+    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent.press(await screen.findByTestId("vlog-post"));
+
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith(
+        "Vlogをのせられなかったよ",
+        "ちょっと待ってから、もう一度ためしてね",
+      ),
+    );
+    expect(router.back).not.toHaveBeenCalled();
+    expect(screen.getByTestId("vlog-post")).toBeOnTheScreen();
+  });
+});
