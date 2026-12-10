@@ -6,6 +6,8 @@ import {
   SUB_PAGES,
   subPagesOf,
 } from "@tokuly/core/navigation";
+import { useLayoutEffect, useRef } from "react";
+import { centreInRail } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { namespacesOf } from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
@@ -39,9 +41,16 @@ export function SectionSwitcher({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const pages = subPagesOf(parent);
   const current = currentSubPage(parent, pathname);
+  // On phones the row scrolls: the sub-page on screen is brought into view, again once the
+  // names have arrived and the pills have their widths.
+  const rail = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    centreInRail(rail.current?.querySelector('[aria-current="page"]'));
+  });
   if (pages.length < 2) return null;
   return (
     <nav
+      ref={rail}
       aria-label={t("common:nav.sections", { name: t(parentLabel(parent)) })}
       data-testid={`section-switcher-${parent}`}
       className={cn(
@@ -61,12 +70,6 @@ export function SectionSwitcher({
             key={page.id}
             to={page.path}
             aria-current={active ? "page" : undefined}
-            // On phones the row scrolls: the sub-page on screen is brought into view.
-            ref={
-              active
-                ? (element) => element?.scrollIntoView({ block: "nearest", inline: "center" })
-                : undefined
-            }
             className={cn(
               "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold whitespace-nowrap transition-colors",
               onMedia

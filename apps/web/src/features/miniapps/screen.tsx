@@ -13,12 +13,12 @@ import {
   requestSignIn,
 } from "@tokuly/core/miniapps";
 import { answer, type Call, type Card, refuse, type Scope } from "@tokuly/miniapp/protocol";
-import { ArrowLeft, Flag, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
+import { Flag, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
 import { Menu } from "#/components/ui/menu";
+import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
@@ -306,51 +306,56 @@ function Frame({
   return (
     <div className="flex h-dvh flex-col bg-bg sm:items-center sm:justify-center sm:p-6">
       <div className="flex min-h-0 w-full flex-1 flex-col sm:sticker-lg sm:max-h-[52rem] sm:max-w-md sm:overflow-hidden sm:rounded-[2rem]">
-        <header className="flex items-center gap-2 border-b-2 border-line bg-surface px-2 py-2">
-          <a
-            href={back}
-            aria-label={t("back")}
-            className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <ArrowLeft className="size-5" />
-          </a>
-          <AppIcon icon={miniApp.icon} name={miniApp.name} className="size-8 rounded-lg" />
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate font-black">
-              <EmojiText text={miniApp.name} />
-            </p>
-            <p className="truncate text-[11px] font-bold text-ink-faint">
-              {t("byline", { handle: miniApp.developer?.handle ?? "" })}
-            </p>
-          </div>
-          <Menu
-            trigger={
-              <Button variant="ghost" size="sm" aria-label={t("menu.open")}>
-                <MoreHorizontal className="size-5" />
-              </Button>
-            }
-            actions={[
-              {
-                label: t("menu.reload"),
-                icon: <RotateCw className="size-4" />,
-                onSelect: () => setReloads(reloads + 1),
-              },
-              {
-                label: t("menu.revoke"),
-                icon: <ShieldOff className="size-4" />,
-                danger: true,
-                disabled: launch.grantedScopes.length === 0,
-                onSelect: () => void revoke(),
-              },
-              {
-                label: t("menu.report"),
-                icon: <Flag className="size-4" />,
-                danger: true,
-                onSelect: () => setReporting(true),
-              },
-            ]}
-          />
-        </header>
+        <PageHeader
+          sticky={false}
+          width="full"
+          // Out of the mini app's page for good: a document load, not a route change.
+          back={{ to: back, reloadDocument: true }}
+          heading={
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <AppIcon icon={miniApp.icon} name={miniApp.name} className="size-8 rounded-lg" />
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="truncate font-black">
+                  <EmojiText text={miniApp.name} />
+                </p>
+                <p className="truncate text-[11px] font-bold text-ink-faint">
+                  {t("byline", { handle: miniApp.developer?.handle ?? "" })}
+                </p>
+              </div>
+            </div>
+          }
+          actions={
+            <HeaderActions>
+              <Menu
+                trigger={
+                  <HeaderButton label={t("menu.open")}>
+                    <MoreHorizontal className="size-5" />
+                  </HeaderButton>
+                }
+                actions={[
+                  {
+                    label: t("menu.reload"),
+                    icon: <RotateCw className="size-4" />,
+                    onSelect: () => setReloads(reloads + 1),
+                  },
+                  {
+                    label: t("menu.revoke"),
+                    icon: <ShieldOff className="size-4" />,
+                    danger: true,
+                    disabled: launch.grantedScopes.length === 0,
+                    onSelect: () => void revoke(),
+                  },
+                  {
+                    label: t("menu.report"),
+                    icon: <Flag className="size-4" />,
+                    danger: true,
+                    onSelect: () => setReporting(true),
+                  },
+                ]}
+              />
+            </HeaderActions>
+          }
+        />
         {misnamed ? (
           <div className="grid flex-1 place-items-center">
             <LogoMark className="size-16 animate-float" />

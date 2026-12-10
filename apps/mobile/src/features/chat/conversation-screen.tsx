@@ -3,16 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, errorReason } from "@tokuly/api";
 import { abilitiesOf, canWrite, isGroup, peerOf, type Row } from "@tokuly/core/chat";
 import { router } from "expo-router";
-import {
-  ChevronLeft,
-  Images,
-  Info,
-  MoreVertical,
-  Phone,
-  Pin,
-  Search,
-  Sparkles,
-} from "lucide-react-native";
+import { Images, Info, MoreVertical, Phone, Pin, Search, Sparkles } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
@@ -20,8 +11,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { IconButton } from "#/components/icon-button";
 import { nameOf, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -76,18 +69,26 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
   const me = useMe()?.user;
   const conversation = useConversation(conversationId);
   if (!me) return null;
+  // The header keeps its place, with the way back, while the conversation is read and when it is gone.
   if (conversation.isError && !conversation.data)
     return (
-      <SafeAreaView className="flex-1 bg-bg">
+      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
+        <ScreenHeader fallback="/chats">{null}</ScreenHeader>
         <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />
         <View className="items-center">
-          <Button variant="secondary" onPress={() => router.back()}>
+          <Button variant="secondary" onPress={() => goBack("/chats")}>
             {t("gone.back")}
           </Button>
         </View>
       </SafeAreaView>
     );
-  if (!conversation.data) return <Spinner />;
+  if (!conversation.data)
+    return (
+      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
+        <ScreenHeader fallback="/chats">{null}</ScreenHeader>
+        <Spinner />
+      </SafeAreaView>
+    );
   return <Open conversation={conversation.data} me={me} />;
 }
 
@@ -111,15 +112,28 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
   const [dialog, setDialog] = useState<ConversationDialog>(null);
   const menu = useConversationMenu(conversation, setDialog);
   return (
-    <View className="flex-row items-center gap-1 border-b border-line bg-bg px-2 py-2">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("actions.back")}
-        onPress={() => router.back()}
-        className="p-1"
-      >
-        <ChevronLeft size={26} color={colors.ink} />
-      </Pressable>
+    <ScreenHeader
+      fallback="/chats"
+      actions={
+        <>
+          <IconButton
+            look="bar"
+            testID="conversation-assist"
+            label={tm("chat.assist.title")}
+            onPress={() => onWeb(tm("chat.assist.title"), tm("chat.assist.body"))}
+            icon={<Sparkles size={22} color={colors.ink} />}
+          />
+          <CallButton conversation={conversation} />
+          <IconButton
+            look="bar"
+            testID="conversation-menu"
+            label={t("menu.conversation")}
+            onPress={() => setMenuOpen(true)}
+            icon={<MoreVertical size={22} color={colors.ink} />}
+          />
+        </>
+      }
+    >
       <Pressable
         testID="conversation-info-open"
         accessibilityRole="button"
@@ -161,25 +175,6 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
           ) : null}
         </View>
       </Pressable>
-      <Pressable
-        testID="conversation-assist"
-        accessibilityRole="button"
-        accessibilityLabel={tm("chat.assist.title")}
-        onPress={() => onWeb(tm("chat.assist.title"), tm("chat.assist.body"))}
-        className="p-2"
-      >
-        <Sparkles size={22} color={colors.ink} />
-      </Pressable>
-      <CallButton conversation={conversation} />
-      <Pressable
-        testID="conversation-menu"
-        accessibilityRole="button"
-        accessibilityLabel={t("menu.conversation")}
-        onPress={() => setMenuOpen(true)}
-        className="p-2"
-      >
-        <MoreVertical size={22} color={colors.ink} />
-      </Pressable>
       <ActionSheet
         visible={menuOpen}
         title={titleOf(conversation, myId)}
@@ -220,9 +215,9 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
         dialog={dialog}
         myId={myId}
         onClose={() => setDialog(null)}
-        onGone={() => router.back()}
+        onGone={() => goBack("/chats")}
       />
-    </View>
+    </ScreenHeader>
   );
 }
 
@@ -246,16 +241,14 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
   if (!callsEnabled || !canWrite(conversation) || !accepted) return null;
   return (
     <>
-      <Pressable
+      <IconButton
+        look="bar"
         testID="conversation-call"
-        accessibilityRole="button"
-        accessibilityLabel={running ? t("call.join") : t("call.startVoice")}
+        label={running ? t("call.join") : t("call.startVoice")}
         disabled={inCall}
         onPress={() => (running ? void joinCall(queryClient, running) : setChoosing(true))}
-        className={`p-2 ${inCall ? "opacity-40" : ""}`}
-      >
-        <Phone size={22} color={running ? colors.success : colors.ink} />
-      </Pressable>
+        icon={<Phone size={22} color={running ? colors.success : colors.ink} />}
+      />
       <ActionSheet
         visible={choosing}
         title={tm("chat.call.choose")}

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { EmptyState, Page } from "#/components/ui/page";
+import { EmptyState, Page, PageHeader } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { openCompose } from "#/features/notes";
 import { SCREEN_KEYS, useHotkeys } from "#/lib/hotkeys";
@@ -219,46 +219,51 @@ function Deck({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b-2 border-line bg-surface px-4">
-        <Columns3 className="size-5 text-brand" aria-hidden />
-        <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("title")}</h1>
-        <Button
-          variant="lime"
-          size="sm"
-          icon={<Feather className="size-4" />}
-          aria-keyshortcuts="N"
-          onClick={() => openCompose()}
-        >
-          {t("compose")}
-        </Button>
-        <Button
-          size="sm"
-          icon={<Plus className="size-4" />}
-          aria-keyshortcuts="A"
-          onClick={() => setAdding("")}
-        >
-          {t("add.button")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("shortcuts.title")}
-          aria-keyshortcuts="?"
-          title={t("shortcuts.title")}
-          onClick={() => setHelping(true)}
-        >
-          <Keyboard className="size-5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("settings")}
-          title={t("settings")}
-          onClick={() => void navigate({ to: "/settings/deck" })}
-        >
-          <Settings className="size-5" />
-        </Button>
-      </header>
+      <PageHeader
+        sticky={false}
+        width="full"
+        title={t("title")}
+        actions={
+          <>
+            <Button
+              variant="lime"
+              size="sm"
+              icon={<Feather className="size-4" />}
+              aria-keyshortcuts="N"
+              onClick={() => openCompose()}
+            >
+              {t("compose")}
+            </Button>
+            <Button
+              size="sm"
+              icon={<Plus className="size-4" />}
+              aria-keyshortcuts="A"
+              onClick={() => setAdding("")}
+            >
+              {t("add.button")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("shortcuts.title")}
+              aria-keyshortcuts="?"
+              title={t("shortcuts.title")}
+              onClick={() => setHelping(true)}
+            >
+              <Keyboard className="size-5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("settings")}
+              title={t("settings")}
+              onClick={() => void navigate({ to: "/settings/deck" })}
+            >
+              <Settings className="size-5" />
+            </Button>
+          </>
+        }
+      />
 
       {columns.length === 0 ? (
         <div className="grid min-h-0 flex-1 place-items-center">

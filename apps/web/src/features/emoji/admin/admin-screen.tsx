@@ -1,7 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
-import { EmptyState } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { useTranslation } from "#/lib/use-translation";
@@ -24,30 +22,23 @@ export function AdminScreen({ search }: { search: AdminSearch }) {
   const tab = search.tab ?? "queue";
 
   return (
-    <Scroller>
-      <header className="glass sticky top-0 z-20 border-b-2 border-line">
-        <div className="flex h-14 items-center gap-2 px-4">
-          <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("admin.title")}</h1>
-        </div>
-      </header>
-      <div className="px-4 pt-4 pb-32 md:pb-10">
-        {access.moderator ? (
-          <Moderation
-            tab={tab}
-            query={search.q ?? ""}
-            onTab={(next) =>
-              navigate({
-                to: "/admin/emoji",
-                search: { tab: next === "queue" ? undefined : next },
-                replace: true,
-              })
-            }
-          />
-        ) : (
-          <EmptyState emoji="🔐" title={t("admin.gateTitle")} body={t("admin.gateBody")} />
-        )}
-      </div>
-    </Scroller>
+    <Page title={t("admin.title")} width="full">
+      {access.moderator ? (
+        <Moderation
+          tab={tab}
+          query={search.q ?? ""}
+          onTab={(next) =>
+            navigate({
+              to: "/admin/emoji",
+              search: { tab: next === "queue" ? undefined : next },
+              replace: true,
+            })
+          }
+        />
+      ) : (
+        <EmptyState emoji="🔐" title={t("admin.gateTitle")} body={t("admin.gateBody")} />
+      )}
+    </Page>
   );
 }
 
@@ -63,16 +54,9 @@ function Moderation({
   const { t } = useTranslation("emoji");
   const queue = useReviewQueue();
   const waiting = queue.data?.pages[0]?.pendingCount;
-  const strip = useRef<HTMLDivElement>(null);
-  // On phones the tabs scroll sideways: keep the open one in view (also when arriving with `?tab=`).
-  useEffect(() => {
-    strip.current
-      ?.querySelector('[role="tab"][aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [tab]);
   return (
     <>
-      <div ref={strip}>
+      <div>
         <Tabs<AdminTab>
           value={tab}
           onChange={onTab}

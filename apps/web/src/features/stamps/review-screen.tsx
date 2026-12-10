@@ -22,8 +22,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextArea } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -56,47 +55,40 @@ export function ReviewScreen() {
   const waiting = queue.data?.pages[0]?.pendingCount;
 
   return (
-    <Scroller>
-      <header className="glass sticky top-0 z-20 border-b-2 border-line">
-        <div className="flex h-14 items-center gap-2 px-4">
-          <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("review.title")}</h1>
-        </div>
-      </header>
-      <div className="px-4 pt-4 pb-32 md:pb-10">
-        {!moderator ? (
-          <EmptyState emoji="🔐" title={t("review.gateTitle")} body={t("review.gateBody")} />
-        ) : (
-          <>
-            <Tabs<Tab>
-              value={tab}
-              onChange={setTab}
-              items={[
-                { value: "queue", label: t("review.tabs.queue"), badge: waiting },
-                { value: "store", label: t("review.tabs.store") },
-              ]}
-            />
-            <div className="mt-4">
-              {tab === "queue" &&
-                (queue.isPending ? (
-                  <div className="flex flex-col gap-4">
-                    <Skeleton className="h-64" />
-                    <Skeleton className="h-64" />
-                  </div>
-                ) : queue.isError ? (
-                  <EmptyState emoji="😵‍💫" title={t("store.error")} />
-                ) : (
-                  <Queue
-                    items={queue.data.pages.flatMap((page) => page.items)}
-                    waiting={waiting ?? 0}
-                    more={<LoadMore query={queue} />}
-                  />
-                ))}
-              {tab === "store" && <StoreShelves />}
-            </div>
-          </>
-        )}
-      </div>
-    </Scroller>
+    <Page title={t("review.title")} width="full">
+      {!moderator ? (
+        <EmptyState emoji="🔐" title={t("review.gateTitle")} body={t("review.gateBody")} />
+      ) : (
+        <>
+          <Tabs<Tab>
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: "queue", label: t("review.tabs.queue"), badge: waiting },
+              { value: "store", label: t("review.tabs.store") },
+            ]}
+          />
+          <div className="mt-4">
+            {tab === "queue" &&
+              (queue.isPending ? (
+                <div className="flex flex-col gap-4">
+                  <Skeleton className="h-64" />
+                  <Skeleton className="h-64" />
+                </div>
+              ) : queue.isError ? (
+                <EmptyState emoji="😵‍💫" title={t("store.error")} />
+              ) : (
+                <Queue
+                  items={queue.data.pages.flatMap((page) => page.items)}
+                  waiting={waiting ?? 0}
+                  more={<LoadMore query={queue} />}
+                />
+              ))}
+            {tab === "store" && <StoreShelves />}
+          </div>
+        </>
+      )}
+    </Page>
   );
 }
 

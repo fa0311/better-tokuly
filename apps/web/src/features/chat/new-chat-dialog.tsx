@@ -1,14 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
-import { ChevronLeft, ChevronRight, UsersRound } from "lucide-react";
+import { ChevronRight, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
 import { UserRow } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { BackButton, EmptyState, Skeleton } from "#/components/ui/page";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -52,14 +52,7 @@ export function NewChatDialog({
       title={
         mode === "group" ? (
           <span className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label={t("actions.back")}
-              onClick={() => setMode("direct")}
-              className="-ml-2 grid size-9 place-items-center rounded-full hover:bg-surface-2"
-            >
-              <ChevronLeft className="size-6" />
-            </button>
+            <BackButton onBack={() => setMode("direct")} className="-my-2 -ms-2" />
             {t("group.createTitle")}
           </span>
         ) : (

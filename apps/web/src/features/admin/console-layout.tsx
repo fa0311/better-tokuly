@@ -2,7 +2,7 @@ import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { EmptyState } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { centreInRail, Scroller } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { ADMIN_NAMESPACES, ADMIN_SECTIONS } from "#/seams/admin";
@@ -39,7 +39,7 @@ function ConsoleNav({ access }: { access: StaffAccess }) {
 
   // On phones the navigation scrolls sideways: keep the open section in view whenever the page changes.
   useEffect(() => {
-    current.current?.scrollIntoView({ block: "nearest", inline: "center" });
+    centreInRail(current.current);
   }, [pathname]);
 
   return (

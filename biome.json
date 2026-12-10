@@ -141,6 +141,15 @@
       "includes": [
         "apps/mobile/src/**",
         "apps/mobile/app/**",
+        "!apps/mobile/src/components/screen-header.tsx",
+        "!apps/mobile/src/**/__tests__/**"
+      ],
+      "plugins": ["./apps/mobile/lint/no-hand-rolled-back.grit"]
+    },
+    {
+      "includes": [
+        "apps/mobile/src/**",
+        "apps/mobile/app/**",
         "!apps/mobile/src/platform/permissions.ts",
         "!apps/mobile/src/platform/bluetooth.android.ts",
         "!apps/mobile/src/platform/contacts.ts",
@@ -162,6 +171,14 @@
     {
       "includes": ["apps/web/src/**", "!apps/web/src/components/ui/scroller.tsx"],
       "plugins": ["./apps/web/lint/no-page-scroller.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!apps/web/src/components/ui/page.tsx",
+        "!apps/web/src/features/dev/reference/reference-screen.tsx"
+      ],
+      "plugins": ["./apps/web/lint/no-hand-rolled-header.grit"]
     }
   ]
 }

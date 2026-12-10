@@ -1,23 +1,16 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { shorts } from "@tokuly/api";
 import { type FeedContext, playbackSource } from "@tokuly/core/shorts";
-import {
-  Bookmark,
-  ChevronLeft,
-  Clapperboard,
-  Hash,
-  LayoutGrid,
-  Plus,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { Bookmark, Clapperboard, Hash, LayoutGrid, Plus, Volume2, VolumeX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
+import { BackButton, HeaderButton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
@@ -38,43 +31,52 @@ const windows = new Map<string, FeedWindow>();
 const pill =
   "pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-lime px-5 text-[15px] font-bold text-[#17122b]";
 
-const barButton =
-  "pointer-events-auto grid size-10 shrink-0 place-items-center rounded-full bg-black/35 text-white backdrop-blur-sm outline-none focus-visible:ring-[3px] focus-visible:ring-white";
-
 /** The sound switch of the feed: one setting for every short, remembered. */
 function MuteButton() {
   const { t } = useTranslation("shorts");
   const muted = useFeedSound((sound) => sound.muted || sound.blocked);
   return (
-    <button
-      type="button"
-      className={barButton}
-      aria-label={muted ? t("player.unmute") : t("player.mute")}
+    <HeaderButton
+      tone="media"
+      className="pointer-events-auto"
+      label={muted ? t("player.unmute") : t("player.mute")}
       aria-pressed={muted}
       data-testid="short-mute"
       onClick={() => setFeedMuted(!muted)}
     >
       {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
-    </button>
+    </HeaderButton>
   );
 }
 
-/** The frame of a swipe feed: black to the edges on a phone, a 9:16 stage next to the rail on wide screens. */
+/**
+ * The frame of a swipe feed: black to the edges on a phone, a 9:16 stage next to the rail on wide
+ * screens. The feed itself is a page of みる, so the tab bar stays and the stage ends above it
+ * (`tabBar`); a short opened from somewhere else takes the whole height and leads back.
+ */
 function Stage({
   bar,
   navigation,
+  tabBar = false,
   children,
 }: {
   bar: ReactNode;
   navigation?: ReactNode;
+  tabBar?: boolean;
   children: ReactNode;
 }) {
-  useHideTabBar();
+  useHideTabBar(!tabBar);
   return (
-    <div className="flex h-full justify-center bg-black md:bg-bg md:py-4">
+    <div
+      className={cn(
+        "flex h-full justify-center bg-black md:bg-bg md:py-4",
+        // The room the tab bar takes on a phone (`AppShell`).
+        tabBar && "pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+4rem)] md:pb-4",
+      )}
+    >
       <div className="relative h-full w-full md:aspect-[9/16] md:w-auto md:max-w-[calc(100%-10rem)]">
         {children}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/55 to-transparent px-3 pt-safe pb-6 md:rounded-t-[2rem]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/55 to-transparent px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-6 md:rounded-t-[2rem]">
           {navigation && <div className="mb-2 flex justify-center">{navigation}</div>}
           <div className="flex items-center gap-1.5">{bar}</div>
           <div className="mt-2 flex justify-end">
@@ -99,6 +101,7 @@ export function FeedScreen({
   const tab: FeedTab = search.tab ?? "forYou";
   return (
     <Stage
+      tabBar
       navigation={<SectionSwitcher parent="watch" onMedia />}
       bar={
         <>
@@ -124,9 +127,9 @@ export function FeedScreen({
           </BaseTabs.Root>
           <Menu
             trigger={
-              <button type="button" className={barButton} aria-label={t("bar.more")}>
+              <HeaderButton tone="media" className="pointer-events-auto" label={t("bar.more")}>
                 <LayoutGrid className="size-5" />
-              </button>
+              </HeaderButton>
             }
             actions={[
               {
@@ -162,9 +165,6 @@ export function FeedScreen({
 /** `/shorts/<id>`: the swipe feed opened on one short, inside the list it was tapped in. */
 export function ShortScreen({ shortId, context }: { shortId: string; context: FeedContext }) {
   const { t } = useTranslation("shorts");
-  const router = useRouter();
-  const canGoBack = useCanGoBack();
-  const navigate = useNavigate();
   const title =
     context.kind === "channel"
       ? `@${context.key}`
@@ -175,20 +175,18 @@ export function ShortScreen({ shortId, context }: { shortId: string; context: Fe
     <Stage
       bar={
         <>
-          <button
-            type="button"
-            className={barButton}
-            aria-label={t("bar.back")}
-            onClick={() => (canGoBack ? router.history.back() : void navigate({ to: "/shorts" }))}
-          >
-            <ChevronLeft className="size-6" />
-          </button>
+          <BackButton tone="media" className="pointer-events-auto" to={{ fallback: "/shorts" }} />
           <h1 className="min-w-0 flex-1 truncate text-center text-[15px] font-black text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.7)]">
             {title}
           </h1>
-          <Link to="/shorts" className={barButton} aria-label={t("bar.feed")}>
+          <HeaderButton
+            tone="media"
+            className="pointer-events-auto"
+            label={t("bar.feed")}
+            to="/shorts"
+          >
             <LayoutGrid className="size-5" />
-          </Link>
+          </HeaderButton>
         </>
       }
     >

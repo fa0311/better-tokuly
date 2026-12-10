@@ -1,0 +1,10 @@
+// The way back is the native header's, or `BackButton` / `ScreenHeader` / `FloatingBack` of
+// `#/components/screen-header` on a screen that draws its own: one arrow, one size, one place, and a
+// place to go when nothing is under the screen (`docs/develop/ui.md`, "Navigation"). A back control
+// written in a screen sits elsewhere, is smaller than a finger, and does nothing after a deep link.
+language js
+
+`accessibilityLabel={$label}` where {
+  $label <: r"(?s).*\bt\(\s*[\"'][^\"']*\bback[\"']\s*\).*",
+  register_diagnostic(span=$label, message="A way back of its own sits in another place than on the other screens and does nothing when the screen was opened by a link. Use `BackButton`, `ScreenHeader` or `FloatingBack` from `#/components/screen-header`.", severity="error")
+}

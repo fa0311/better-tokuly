@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { EmptyState } from "#/components/ui/page";
+import { EmptyState, FillPage } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { ReportDialog } from "#/features/engagement";
 import { StampSheet } from "#/features/stamps";
@@ -100,22 +100,33 @@ export function ConversationScreen({
   const gone = conversation.isError || (conversation.isSuccess && !conversation.data);
 
   // The conversation is not (or no longer) the viewer's: left, removed, hidden or declined meanwhile.
-  if (!me || conversation.isPending) return <ScreenFrame>{<PaneSpinner />}</ScreenFrame>;
+  // The header keeps its place while the conversation is read, and when it is not there.
+  if (!me || conversation.isPending) {
+    return (
+      <ScreenFrame>
+        <FillPage width="full" back="/chat" beside className="min-w-0 flex-1">
+          <PaneSpinner />
+        </FillPage>
+      </ScreenFrame>
+    );
+  }
   if (gone || !conversation.data) {
     return (
       <ScreenFrame>
-        <div className="grid h-full place-items-center">
-          <EmptyState
-            emoji="🫥"
-            title={t("gone.title")}
-            body={t("gone.body")}
-            action={
-              <Button onClick={() => void navigate({ to: "/chat", search: {} })}>
-                {t("gone.back")}
-              </Button>
-            }
-          />
-        </div>
+        <FillPage width="full" back="/chat" beside className="min-w-0 flex-1">
+          <div className="grid min-h-0 flex-1 place-items-center">
+            <EmptyState
+              emoji="🫥"
+              title={t("gone.title")}
+              body={t("gone.body")}
+              action={
+                <Button onClick={() => void navigate({ to: "/chat", search: {} })}>
+                  {t("gone.back")}
+                </Button>
+              }
+            />
+          </div>
+        </FillPage>
       </ScreenFrame>
     );
   }

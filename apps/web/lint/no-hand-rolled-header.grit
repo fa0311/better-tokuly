@@ -1,0 +1,22 @@
+// A page's bar and its way back come from `#/components/ui/page` (`Page`, `PageHeader`, `FillPage`,
+// `BackButton`, `FloatingBack`, `BackRow`), so they have one height, one title and one place on every
+// screen (`docs/develop/ui.md`, "Navigation"). A bar or a back control written in a screen drifts by a
+// few pixels from the others, and that is what people notice when they move between pages.
+language js
+
+or {
+  or {
+    JsxString() as $class,
+    JsStringLiteralExpression() as $class,
+    JsTemplateChunkElement() as $class
+  } where {
+    $class <: r"(?s).*\bglass\b.*",
+    $class <: r"(?s).*\bborder-b-2\b.*",
+    $class <: r"(?s).*(?:^|[\s\"'`])z-20(?:[\s\"'`]|$).*",
+    register_diagnostic(span=$class, message="A page's bar of its own drifts from the others in height, title and the place of the way back. Use `Page`, or `PageHeader` / `FillPage` for a screen with a layout of its own (`#/components/ui/page`).", severity="error")
+  },
+  `aria-label={$label}` where {
+    $label <: r"(?s).*\bt\(\s*[\"'][^\"']*\bback[\"']\s*\).*",
+    register_diagnostic(span=$label, message="A way back of its own sits in another place and has another size than on the other pages. Use `BackButton` (`FloatingBack` over a banner or a player, `BackRow` above one) from `#/components/ui/page`; `onBack` for a step back inside a sheet or a dialog.", severity="error")
+  }
+}

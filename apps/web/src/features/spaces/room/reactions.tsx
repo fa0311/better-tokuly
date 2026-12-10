@@ -104,7 +104,7 @@ export function ReactionBar({ spaceId }: { spaceId: string }) {
   const button =
     "pressable grid size-10 shrink-0 place-items-center rounded-full bg-surface-2 text-xl leading-none";
   return (
-    <fieldset className="scrollbar-none flex min-w-0 items-center gap-1.5 overflow-x-auto">
+    <fieldset className="scrollbar-none flex items-center gap-1.5 overflow-x-auto">
       <legend className="sr-only">{t("room.reactions")}</legend>
       {QUICK.map((emoji) => (
         <button

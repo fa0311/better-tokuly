@@ -9,8 +9,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
@@ -43,20 +42,13 @@ export function ServersScreen() {
   const { t } = useTranslation("federation");
   const access = useStaffAccess();
   return (
-    <Scroller>
-      <header className="glass sticky top-0 z-20 border-b-2 border-line">
-        <div className="flex h-14 items-center gap-2 px-4">
-          <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("staff.title")}</h1>
-        </div>
-      </header>
-      <div className="px-4 pt-4 pb-32 md:pb-10">
-        {access.moderator ? (
-          <Servers />
-        ) : (
-          <EmptyState emoji="🔐" title={t("staff.gateTitle")} body={t("staff.gateBody")} />
-        )}
-      </div>
-    </Scroller>
+    <Page title={t("staff.title")} width="full">
+      {access.moderator ? (
+        <Servers />
+      ) : (
+        <EmptyState emoji="🔐" title={t("staff.gateTitle")} body={t("staff.gateBody")} />
+      )}
+    </Page>
   );
 }
 

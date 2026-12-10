@@ -5,6 +5,8 @@ import { sticker, useTheme } from "#/lib/theme";
 const LOOKS = {
   /** A quiet round control inside a bar. */
   plain: { box: "size-10 bg-surface", outlined: false },
+  /** A control of a screen's own header (`ScreenHeader`): the icon alone, as in the native header. */
+  bar: { box: "size-11", outlined: false },
   /** A control floating over content (the map). */
   sticker: { box: "size-12 bg-surface", outlined: true },
   /** The screen's main action, floating in the corner. */

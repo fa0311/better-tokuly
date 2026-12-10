@@ -357,8 +357,18 @@ test("swiping goes to the next short; only the one on screen plays and at most t
   await page.goto("/shorts?tab=following");
   await expectPlaying(page, third);
   expect(await videos(page)).toEqual({ alive: 2, playing: 1 });
-  // The feed has the whole height of a phone: the tab bar is gone (the rail of wide screens stays).
-  await expect(page.getByRole("navigation", { name: "main" })).toHaveCount(isPhone(page) ? 0 : 1);
+  // The feed is a page of みる: the tab bar stays, and the short ends above it.
+  await expect(page.getByRole("navigation", { name: "main" }).locator("visible=true")).toHaveCount(
+    1,
+  );
+  if (isPhone(page)) {
+    const bar = await page
+      .getByRole("navigation", { name: "main" })
+      .locator(":scope > div")
+      .boundingBox();
+    const slide = await slideOf(page, third).boundingBox();
+    expect(slide && bar && slide.y + slide.height).toBeLessThanOrEqual((bar?.y ?? 0) + 1);
+  }
 
   await next(page);
   await expectPlaying(page, second);

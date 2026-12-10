@@ -130,7 +130,7 @@ function Discover({
       <Section
         title={t("discover.trending")}
         filters={
-          <fieldset className="scrollbar-none -mx-4 flex min-w-0 gap-2 overflow-x-auto px-4">
+          <fieldset className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
             <legend className="sr-only">{t("discover.filters")}</legend>
             {(["", "ja", "en"] as const).map((option) => (
               <button

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { PRIMARY_ITEMS, type SectionParent } from "@tokuly/core/navigation";
 import { ChevronLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Scroller } from "#/components/ui/scroller";
 import { backFallback } from "#/lib/back-path";
@@ -10,10 +10,15 @@ import { useTranslation } from "#/lib/use-translation";
 
 /**
  * Where the header's "back" goes: a route, or `{ fallback }` for a page that
- * is opened from many places — it returns to wherever the person came from,
- * and to `fallback` when the page was opened directly (a shared link, a reload).
+ * is opened from many places: it returns to wherever the person came from,
+ * and to `fallback` when the page was opened directly (a shared link, a
+ * reload). A route may carry the filters to return to (`search`), and leaves
+ * by a document load where the page has headers of its own (`reloadDocument`).
  */
-export type BackTarget = string | { fallback: string };
+export type BackTarget =
+  | string
+  | { fallback: string }
+  | { to: string; search?: object; reloadDocument?: boolean };
 
 /**
  * Where "back" goes by default, from the route being shown: every page below
@@ -31,12 +36,21 @@ export function useDefaultBack(): BackTarget | undefined {
   return fallback === undefined ? undefined : { fallback };
 }
 
+/** The widest a page's column gets; the header's bar lines up with it. */
+export type PageWidth = "narrow" | "medium" | "wide" | "full";
+
+const WIDTH: Record<PageWidth, string> = {
+  narrow: "max-w-2xl",
+  medium: "max-w-5xl",
+  wide: "max-w-6xl",
+  full: "",
+};
+
 /**
- * Standard scrolling page inside the app shell: a sticky header and a
+ * Standard scrolling page inside the app shell: a sticky `PageHeader` and a
  * centered column, in the page's `Scroller`. Use for every non-map screen so
- * they line up. The header
- * has a way back unless the page is a top-level destination; `back` says
- * where it goes when that is not the page before it.
+ * they line up. The header has a way back unless the page is a top-level
+ * destination; `back` says where it goes when that is not the page before it.
  */
 export function Page({
   title,
@@ -44,6 +58,7 @@ export function Page({
   actions,
   children,
   wide,
+  width = wide ? "wide" : "narrow",
   section,
 }: {
   title: ReactNode;
@@ -51,35 +66,149 @@ export function Page({
   actions?: ReactNode;
   children: ReactNode;
   wide?: boolean;
+  /** The column's width, when it is neither the narrow one nor `wide` (a staff page takes it all). */
+  width?: PageWidth;
   /** The primary item or hub entry whose sub-pages this page switches between, under the title. */
   section?: SectionParent;
 }) {
-  const defaultBack = useDefaultBack();
-  const backTarget = back ?? (section ? sectionBack(section) : defaultBack);
   return (
     <Scroller>
-      <header className="glass sticky top-0 z-20 border-b-2 border-line">
-        <div
-          className={cn(
-            "mx-auto flex h-16 items-center gap-3 px-4",
-            wide ? "max-w-6xl" : "max-w-2xl",
-          )}
-        >
-          {backTarget !== undefined && <BackButton to={backTarget} />}
-          <h1 className="min-w-0 flex-1 truncate text-xl font-black">{title}</h1>
-          {actions}
-        </div>
-        {section && (
-          <div className={cn("mx-auto px-4 pb-2.5", wide ? "max-w-6xl" : "max-w-2xl")}>
-            <SectionSwitcher parent={section} />
-          </div>
-        )}
-      </header>
-      {/* Room below the last control on phones: the tab bar, and a toast that may sit above it. */}
-      <div className={cn("mx-auto px-4 pt-4 pb-44 md:pb-10", wide ? "max-w-6xl" : "max-w-2xl")}>
-        {children}
-      </div>
+      <PageHeader title={title} back={back} actions={actions} section={section} width={width} />
+      <PageBody width={width}>{children}</PageBody>
     </Scroller>
+  );
+}
+
+/**
+ * The column under a `PageHeader`, with room below the last control on phones: the tab bar, and
+ * a toast that may sit above it.
+ */
+export function PageBody({
+  width = "narrow",
+  className,
+  children,
+}: {
+  width?: PageWidth;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("mx-auto px-4 pt-4 pb-44 md:pb-10", WIDTH[width], className)}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The bar at the top of every page: the way back, the title, the page's
+ * actions, and under them the rows that switch what the page shows (the
+ * section's sub-pages, a tab rail, a toolbar). One height, one place for the
+ * way back and one size of title on every screen: a screen never writes a
+ * header of its own (`lint/no-hand-rolled-header.grit`).
+ *
+ * In a `Scroller` it sticks to the top; a screen that fills the height and
+ * scrolls inside itself (`FillPage`) holds it in place instead.
+ */
+export function PageHeader({
+  title,
+  heading,
+  back,
+  beside = false,
+  start,
+  actions,
+  section,
+  children,
+  width = "narrow",
+  sticky = true,
+  className,
+  ref,
+}: {
+  /** The page's name: its `h1`. */
+  title?: ReactNode;
+  /** What stands in the title's place when it is more than a name (a conversation's face and state). */
+  heading?: ReactNode;
+  /** Where back goes (the route's own way back when left out); `false` on a page that has none. */
+  back?: BackTarget | false;
+  /** The page it leads back to is on screen beside this one on wide screens (chat's list): back shows on phones only. */
+  beside?: boolean;
+  /** What stands in the way back's place (a room's minimise): a `HeaderButton`. */
+  start?: ReactNode;
+  actions?: ReactNode;
+  /** The primary item or hub entry whose sub-pages this page switches between, under the bar. */
+  section?: SectionParent;
+  /** More rows under the bar, each lined up with it: a tab rail, a toolbar. */
+  children?: ReactNode;
+  width?: PageWidth;
+  sticky?: boolean;
+  className?: string;
+  ref?: Ref<HTMLElement>;
+}) {
+  const defaultBack = useDefaultBack();
+  const backTarget =
+    back === false ? undefined : (back ?? (section ? sectionBack(section) : defaultBack));
+  const leading = start ?? (backTarget !== undefined && <BackButton to={backTarget} />);
+  return (
+    <header
+      ref={ref}
+      data-page-header=""
+      className={cn(
+        "glass z-20 shrink-0 border-b-2 border-line",
+        sticky && "sticky top-0",
+        className,
+      )}
+    >
+      <div className={cn("mx-auto flex h-16 items-center gap-3 px-4", WIDTH[width])}>
+        {leading && (
+          <div className={cn("-ms-2 flex shrink-0", beside && "md:hidden")}>{leading}</div>
+        )}
+        {heading ?? <h1 className="min-w-0 flex-1 truncate text-xl font-black">{title}</h1>}
+        {actions}
+      </div>
+      {section && (
+        <PageHeaderRow width={width}>
+          <SectionSwitcher parent={section} />
+        </PageHeaderRow>
+      )}
+      {children}
+    </header>
+  );
+}
+
+/** A row under the bar of a `PageHeader`, lined up with it. */
+export function PageHeaderRow({
+  width = "narrow",
+  children,
+}: {
+  width?: PageWidth;
+  children: ReactNode;
+}) {
+  return <div className={cn("mx-auto px-4 pb-2.5", WIDTH[width])}>{children}</div>;
+}
+
+/**
+ * A screen that takes the whole height and scrolls inside itself (a
+ * conversation, a room, a studio's panes): the same `PageHeader`, held at
+ * the top, and the screen's own layout under it. The part that scrolls is a
+ * `Scroller`.
+ */
+export function FillPage({
+  children,
+  className,
+  ...header
+}: Omit<Parameters<typeof PageHeader>[0], "sticky" | "children" | "className"> & {
+  /** Rows under the bar (see `PageHeader`). */
+  rows?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  const { rows, ...bar } = header;
+  return (
+    <div className={cn("flex h-full flex-col bg-bg", className)}>
+      <PageHeader {...bar} sticky={false}>
+        {rows}
+      </PageHeader>
+      {children}
+    </div>
   );
 }
 
@@ -93,55 +222,166 @@ function sectionBack(section: SectionParent): BackTarget | undefined {
 
 const PRIMARY_IDS = new Set<string>(PRIMARY_ITEMS.map((item) => item.id));
 
-const BACK_CLASS = "grid size-9 place-items-center rounded-full hover:bg-surface-2";
+/**
+ * What a `HeaderButton` stands on: a page's bar (`plain`; `soft` for an
+ * action beside the title), a banner or a picture (`raised`), a dark stage
+ * such as a player (`media`).
+ */
+export type HeaderTone = "plain" | "soft" | "raised" | "media";
 
-/** The header's way back (see `BackTarget`). */
-export function BackButton({ to }: { to: BackTarget }) {
+const TONE: Record<HeaderTone, string> = {
+  plain: "group-hover:bg-surface-2",
+  soft: "text-ink-soft group-hover:bg-surface-2 group-hover:text-ink",
+  raised: "bg-surface/80 backdrop-blur",
+  media: "bg-black/55 text-white",
+};
+
+/**
+ * A round icon control of a page's chrome (the way back, an action beside
+ * the title, a menu's trigger): 44 px to the finger, a 36 px disc to the
+ * eye. A link with `to`, a button otherwise; it passes its props on, so it
+ * can open a `Menu`.
+ */
+export function HeaderButton({
+  label,
+  to,
+  search,
+  reloadDocument,
+  tone = "plain",
+  children,
+  className,
+  ...props
+}: Omit<ComponentProps<"button">, "children" | "aria-label"> & {
+  label: string;
+  to?: string;
+  search?: object;
+  reloadDocument?: boolean;
+  tone?: HeaderTone;
+  /** The icon. */
+  children: ReactNode;
+}) {
+  const disc = (
+    <span className={cn("grid size-9 place-items-center rounded-full", TONE[tone])}>
+      {children}
+    </span>
+  );
+  const classes = cn("group grid size-11 shrink-0 place-items-center rounded-full", className);
+  return to === undefined ? (
+    <button type="button" title={label} {...props} aria-label={label} className={classes}>
+      {disc}
+    </button>
+  ) : (
+    <Link
+      {...(props as object)}
+      to={to}
+      search={search as never}
+      reloadDocument={reloadDocument}
+      aria-label={label}
+      title={label}
+      className={classes}
+    >
+      {disc}
+    </Link>
+  );
+}
+
+/** A group of `HeaderButton`s at the end of a `PageHeader`, their discs lined up with the page's edge. */
+export function HeaderActions({ children }: { children: ReactNode }) {
+  return <div className="-me-2 flex shrink-0 items-center">{children}</div>;
+}
+
+/**
+ * The way back (see `BackTarget`): the route's own when `to` is left out,
+ * nothing on a top-level page. With `onBack` it is a step back inside an
+ * overlay (a sheet's or a dialog's earlier step) and goes nowhere by itself.
+ */
+export function BackButton({
+  to,
+  onBack,
+  tone,
+  className,
+}: {
+  to?: BackTarget;
+  onBack?(): void;
+  tone?: HeaderTone;
+  className?: string;
+}) {
   const router = useRouter();
   const navigate = useNavigate();
   const { t } = useTranslation("common");
-  if (typeof to === "string") {
+  const defaultBack = useDefaultBack();
+  const target = to ?? defaultBack;
+  const icon = <ChevronLeft className="size-6 rtl:scale-x-[-1]" />;
+  if (onBack) {
     return (
-      <Link to={to} aria-label={t("actions.back")} className={BACK_CLASS}>
-        <ChevronLeft className="size-6 rtl:scale-x-[-1]" />
-      </Link>
+      <HeaderButton label={t("actions.back")} tone={tone} className={className} onClick={onBack}>
+        {icon}
+      </HeaderButton>
+    );
+  }
+  if (target === undefined) return null;
+  if (typeof target === "string" || "to" in target) {
+    const link: { to: string; search?: object; reloadDocument?: boolean } =
+      typeof target === "string" ? { to: target } : target;
+    return (
+      <HeaderButton
+        label={t("actions.back")}
+        to={link.to}
+        search={link.search}
+        reloadDocument={link.reloadDocument}
+        tone={tone}
+        className={className}
+      >
+        {icon}
+      </HeaderButton>
     );
   }
   return (
-    <button
-      type="button"
-      aria-label={t("actions.back")}
+    <HeaderButton
+      label={t("actions.back")}
+      tone={tone}
+      className={className}
       onClick={() =>
-        router.history.canGoBack() ? router.history.back() : void navigate({ to: to.fallback })
+        router.history.canGoBack() ? router.history.back() : void navigate({ to: target.fallback })
       }
-      className={BACK_CLASS}
     >
-      <ChevronLeft className="size-6 rtl:scale-x-[-1]" />
-    </button>
+      {icon}
+    </HeaderButton>
   );
 }
 
 /**
  * The way back for a page without a header, whose first thing is a banner or
- * a player: a round button laid over the top-left corner, the page's own
- * `BackButton` otherwise. Nothing on a top-level page.
+ * a player: laid over its top-left corner, where a `PageHeader` has it.
+ * Nothing on a top-level page.
  */
-export function FloatingBack() {
+export function FloatingBack({
+  to,
+  tone = "raised",
+  className,
+}: {
+  to?: BackTarget;
+  tone?: HeaderTone;
+  className?: string;
+}) {
   const back = useDefaultBack();
-  if (back === undefined) return null;
+  if ((to ?? back) === undefined) return null;
   return (
-    <div className="absolute top-3 start-3 z-10 rounded-full bg-surface/80 backdrop-blur">
-      <BackButton to={back} />
+    <div className={cn("absolute top-2.5 start-2 z-10", className)}>
+      <BackButton to={to ?? back} tone={tone} />
     </div>
   );
 }
 
-/** The way back as a row of its own, for a page whose first thing is a player that nothing may cover. */
+/**
+ * The way back as a row of its own, for a page whose first thing is a player
+ * that nothing may cover: where a `PageHeader` has it.
+ */
 export function BackRow() {
   const back = useDefaultBack();
   if (back === undefined) return null;
   return (
-    <div className="px-2 pt-2 lg:px-0">
+    <div className="px-2 pt-2.5">
       <BackButton to={back} />
     </div>
   );

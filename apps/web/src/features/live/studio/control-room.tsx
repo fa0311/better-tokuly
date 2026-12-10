@@ -4,7 +4,6 @@ import { live, toMillis } from "@tokuly/api";
 import { liveQueries, raidTargetGone } from "@tokuly/core/live";
 import {
   BarChart3,
-  ChevronLeft,
   ExternalLink,
   Pencil,
   Play,
@@ -20,7 +19,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { EmptyState } from "#/components/ui/page";
+import { EmptyState, FillPage, PageHeader } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { Tabs } from "#/components/ui/tabs";
@@ -61,24 +60,32 @@ export function ControlRoomScreen({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const query = useStream(streamId);
   useHideTabBar();
-  if (query.isPending) return <PaneSpinner />;
+  // The header keeps its place while the stream is read, and when it is not the viewer's.
+  if (query.isPending)
+    return (
+      <FillPage width="full" back="/studio/live">
+        <PaneSpinner />
+      </FillPage>
+    );
   const stream = query.data;
   if (!stream?.viewer?.isOwner)
     return (
-      <div className="grid h-full place-items-center">
-        <EmptyState
-          emoji="🎛️"
-          title={t("studio.notYours")}
-          action={
-            <Link
-              to="/studio/live"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("studio.backToStudio")}
-            </Link>
-          }
-        />
-      </div>
+      <FillPage width="full" back="/studio/live">
+        <div className="grid min-h-0 flex-1 place-items-center">
+          <EmptyState
+            emoji="🎛️"
+            title={t("studio.notYours")}
+            action={
+              <Link
+                to="/studio/live"
+                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
+              >
+                {t("studio.backToStudio")}
+              </Link>
+            }
+          />
+        </div>
+      </FillPage>
     );
   return <ControlRoom key={stream.summary?.id} stream={stream} />;
 }
@@ -121,19 +128,13 @@ function ControlRoom({ stream }: { stream: live.Stream }) {
 
   return (
     <div className="flex h-full flex-col" data-testid="control-room" data-status={status}>
-      <header className="glass z-20 flex h-14 shrink-0 items-center gap-2 border-b-2 border-line px-3">
-        <Link
-          to="/studio/live"
-          aria-label={t("studio.backToStudio")}
-          className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-        >
-          <ChevronLeft className="size-6" />
-        </Link>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-black">
-          <EmojiText text={summary.title} />
-        </h1>
-        <StatusChip status={status} encoderConnected={stream.studio?.encoderConnected} />
-      </header>
+      <PageHeader
+        sticky={false}
+        width="full"
+        back="/studio/live"
+        title={<EmojiText text={summary.title} />}
+        actions={<StatusChip status={status} encoderConnected={stream.studio?.encoderConnected} />}
+      />
       <div className="shrink-0 border-b-2 border-line px-3 py-2 md:hidden">
         <Tabs<Pane> items={panes} value={pane} onChange={setPane} />
       </div>

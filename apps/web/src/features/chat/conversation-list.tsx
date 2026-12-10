@@ -8,7 +8,7 @@ import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { ContextActions, Menu } from "#/components/ui/menu";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { EmptyState, FillPage, HeaderButton, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { useLinkedMiniApp } from "#/features/miniapps";
@@ -64,28 +64,26 @@ export function ConversationList({
     : conversations;
 
   return (
-    <div className="flex h-full flex-col bg-bg">
-      <header className="flex h-16 shrink-0 items-center gap-2 px-4">
-        <h1 className="min-w-0 flex-1 truncate text-2xl font-black">{t("list.title")}</h1>
-        <Link
-          to="/chat/calls"
-          aria-label={t("calls.history")}
-          title={t("calls.history")}
-          className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-        >
-          <PhoneCall className="size-5" />
-        </Link>
-        <Button
-          size="icon-sm"
-          aria-label={t("new.title")}
-          title={t("new.title")}
-          onClick={() => setCreating(true)}
-        >
-          <SquarePen className="size-[18px]" />
-        </Button>
-      </header>
-
-      <div className="flex shrink-0 flex-col gap-3 px-4 pb-3">
+    <FillPage
+      title={t("list.title")}
+      width="full"
+      actions={
+        <>
+          <HeaderButton label={t("calls.history")} to="/chat/calls" tone="soft">
+            <PhoneCall className="size-5" />
+          </HeaderButton>
+          <Button
+            size="icon-sm"
+            aria-label={t("new.title")}
+            title={t("new.title")}
+            onClick={() => setCreating(true)}
+          >
+            <SquarePen className="size-[18px]" />
+          </Button>
+        </>
+      }
+    >
+      <div className="flex shrink-0 flex-col gap-3 px-4 pt-3 pb-3">
         <SearchField value={query} onChange={setQuery} placeholder={t("list.search")} />
         <Tabs<ListFilter>
           value={filter}
@@ -154,7 +152,7 @@ export function ConversationList({
 
       <NewChatDialog open={creating} onOpenChange={setCreating} onOpen={onOpen} />
       <ConversationDialogs dialog={dialog} myId={myId} onClose={() => setDialog(null)} />
-    </div>
+    </FillPage>
   );
 }
 

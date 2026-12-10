@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { common, spaces } from "@tokuly/api";
 import { answerSpace, isModerator, onStage, patchSpace } from "@tokuly/core/spaces";
 import {
@@ -28,6 +28,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { HeaderButton, PageHeader } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
@@ -208,27 +209,30 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
       data-testid="live-room"
       data-mic-published={active ? String(active.micPublished) : undefined}
     >
-      <header className="glass z-20 border-b-2 border-line">
-        <div className="mx-auto flex h-16 max-w-5xl items-center gap-2 px-4">
-          <Link
-            to="/spaces"
-            aria-label={t(inside ? "room.minimize" : "room.back")}
-            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-          >
+      <PageHeader
+        sticky={false}
+        width="medium"
+        start={
+          <HeaderButton to="/spaces" label={t(inside ? "room.minimize" : "room.back")}>
             <ChevronDown className="size-6" />
-          </Link>
-          <LiveBadge />
-          <span
-            className="inline-flex items-center gap-1 text-sm font-black text-ink-soft"
-            data-testid="listener-count"
-          >
-            <Headphones className="size-4" aria-hidden />
-            <span aria-hidden>{space.listenerCount.toLocaleString()}</span>
-            <span className="sr-only">
-              {t("room.listenerCount", { count: space.listenerCount })}
+          </HeaderButton>
+        }
+        heading={
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <LiveBadge />
+            <span
+              className="inline-flex items-center gap-1 text-sm font-black text-ink-soft"
+              data-testid="listener-count"
+            >
+              <Headphones className="size-4" aria-hidden />
+              <span aria-hidden>{space.listenerCount.toLocaleString()}</span>
+              <span className="sr-only">
+                {t("room.listenerCount", { count: space.listenerCount })}
+              </span>
             </span>
-          </span>
-          <span className="flex-1" />
+          </div>
+        }
+        actions={
           <Menu
             trigger={
               <Button variant="ghost" size="icon-sm" aria-label={t("room.more")}>
@@ -237,8 +241,8 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
             }
             actions={menu}
           />
-        </div>
-      </header>
+        }
+      />
 
       <Scroller className="min-h-0 flex-1">
         <div className="mx-auto grid max-w-5xl gap-6 px-4 pt-5 pb-8 lg:grid-cols-[minmax(0,1fr)_20rem]">

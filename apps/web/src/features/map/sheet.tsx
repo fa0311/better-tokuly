@@ -1,6 +1,7 @@
-import { ChevronLeft, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { MapMouseEvent } from "maplibre-gl";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { BackButton } from "#/components/ui/page";
 import { Sheet, SheetContent } from "#/components/ui/sheet";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
@@ -277,16 +278,7 @@ function SheetHeader({
   const { t } = useTranslation("common");
   return (
     <header className="flex items-center gap-2 px-4 pt-2 pb-2 md:pt-4">
-      {onBack && (
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t("actions.back")}
-          className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-        >
-          <ChevronLeft className="size-5" />
-        </button>
-      )}
+      {onBack && <BackButton onBack={onBack} className="-ms-2" />}
       {leading}
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-lg leading-tight font-black">{title}</h2>

@@ -1,11 +1,9 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type chat, toMillis } from "@tokuly/api";
 import { isGroup, joinedParticipants, peerOf } from "@tokuly/core/chat";
 import {
   Camera,
   ChevronDown,
-  ChevronLeft,
   Eye,
   Images,
   MoreVertical,
@@ -19,6 +17,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
@@ -103,73 +102,77 @@ export function ConversationHeader({
       : []),
     ...conversationMenu,
   ];
-  const round =
-    "grid size-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink";
 
   return (
-    <header className="glass z-20 flex h-16 shrink-0 items-center gap-1 border-b-2 border-line px-2">
-      <Link to="/chat" aria-label={t("actions.back")} className={cn(round, "md:hidden")}>
-        <ChevronLeft className="size-6" />
-      </Link>
-      <button
-        type="button"
-        onClick={() => onPanel("info")}
-        aria-label={t("info.open", { name: title })}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-1.5 py-1 text-left hover:bg-surface-2 md:ml-1"
-      >
-        <ConversationAvatar conversation={conversation} myId={me.id} />
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-1.5">
-            {group ? (
-              <span className="truncate font-black" data-testid="conversation-title">
-                {title}
-              </span>
-            ) : (
-              <span className="flex min-w-0 font-black" data-testid="conversation-title">
-                <UserName user={peer} link={false} />
-              </span>
-            )}
+    <PageHeader
+      sticky={false}
+      width="full"
+      back="/chat"
+      beside
+      heading={
+        <button
+          type="button"
+          onClick={() => onPanel("info")}
+          aria-label={t("info.open", { name: title })}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-1.5 py-1 text-left hover:bg-surface-2"
+        >
+          <ConversationAvatar conversation={conversation} myId={me.id} />
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center gap-1.5">
+              {group ? (
+                <span className="truncate font-black" data-testid="conversation-title">
+                  {title}
+                </span>
+              ) : (
+                <span className="flex min-w-0 font-black" data-testid="conversation-title">
+                  <UserName user={peer} link={false} />
+                </span>
+              )}
+            </span>
+            <span
+              className={cn(
+                "flex items-center gap-1 truncate text-xs font-bold",
+                subtitle.className,
+              )}
+              data-testid="conversation-subtitle"
+            >
+              {present.length > 0 && typing.length === 0 && <Eye className="size-3.5 shrink-0" />}
+              <span className="truncate">{subtitle.text}</span>
+            </span>
           </span>
-          <span
-            className={cn("flex items-center gap-1 truncate text-xs font-bold", subtitle.className)}
-            data-testid="conversation-subtitle"
-          >
-            {present.length > 0 && typing.length === 0 && <Eye className="size-3.5 shrink-0" />}
-            <span className="truncate">{subtitle.text}</span>
-          </span>
-        </span>
-      </button>
-      {canCall && (
-        <>
-          <button
-            type="button"
-            aria-label={t("call.startVoice")}
-            title={t("call.startVoice")}
-            className={round}
-            onClick={() => void startCall(queryClient, conversation.id, false)}
-          >
-            <Phone className="size-5" />
-          </button>
-          <button
-            type="button"
-            aria-label={t("call.startVideo")}
-            title={t("call.startVideo")}
-            className={round}
-            onClick={() => void startCall(queryClient, conversation.id, true)}
-          >
-            <Video className="size-5" />
-          </button>
-        </>
-      )}
-      <Menu
-        actions={menu}
-        trigger={
-          <button type="button" aria-label={t("menu.conversation")} className={round}>
-            <MoreVertical className="size-5" />
-          </button>
-        }
-      />
-    </header>
+        </button>
+      }
+      actions={
+        <HeaderActions>
+          {canCall && (
+            <>
+              <HeaderButton
+                label={t("call.startVoice")}
+                tone="soft"
+                onClick={() => void startCall(queryClient, conversation.id, false)}
+              >
+                <Phone className="size-5" />
+              </HeaderButton>
+              <HeaderButton
+                label={t("call.startVideo")}
+                tone="soft"
+                onClick={() => void startCall(queryClient, conversation.id, true)}
+              >
+                <Video className="size-5" />
+              </HeaderButton>
+            </>
+          )}
+          <Menu
+            actions={menu}
+            trigger={
+              <HeaderButton label={t("menu.conversation")} tone="soft">
+                <MoreVertical className="size-5" />
+              </HeaderButton>
+            }
+          />
+        </HeaderActions>
+      }
+    />
   );
 }
 

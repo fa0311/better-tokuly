@@ -1,6 +1,6 @@
-import { ChevronLeft } from "lucide-react";
 import { Suspense } from "react";
 import { Dialog } from "#/components/ui/dialog";
+import { BackButton } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -50,14 +50,7 @@ export function AddColumnDialog({
       title={
         Picker && picking ? (
           <span className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label={t("add.back")}
-              onClick={() => onKindChange("")}
-              className="-ml-2 grid size-8 place-items-center rounded-full hover:bg-surface-2"
-            >
-              <ChevronLeft className="size-5" />
-            </button>
+            <BackButton onBack={() => onKindChange("")} className="-my-2 -ms-2" />
             {name(picking.label)}
           </span>
         ) : (
