@@ -12,6 +12,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { useUntilReread } from "#/lib/until-reread";
 import { useTranslation } from "#/lib/use-translation";
 import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
 
@@ -45,20 +46,16 @@ export function FriendButton({
   const { t } = useTranslation("friends");
   const queryClient = useQueryClient();
   // What the last tap made of it, until the lists that carry `relationship` have re-read.
-  const [override, setOverride] = useState<{
-    from: identity.Relationship;
-    to: identity.Relationship;
-  }>();
-  const current = override?.from === relationship ? override.to : relationship;
+  const [current, setCurrent] = useUntilReread(relationship);
   const [withdrawing, setWithdrawing] = useState(false);
   const menu = useFriendMenu(user, current, {
     onChange: (next) => {
-      setOverride({ from: relationship, to: next });
+      setCurrent(next);
       onChange?.(next);
     },
   });
   const settle = (next: identity.Relationship) => {
-    setOverride({ from: relationship, to: next });
+    setCurrent(next);
     onChange?.(next);
     // Not the suggestions: a card someone just asked stays where it is, now 申請中.
     return Promise.all([

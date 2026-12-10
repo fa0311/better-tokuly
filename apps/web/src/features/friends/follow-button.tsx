@@ -9,6 +9,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
+import { useUntilReread } from "#/lib/until-reread";
 import { useTranslation } from "#/lib/use-translation";
 import {
   followClient,
@@ -57,15 +58,14 @@ export function FollowButton({
   const queryClient = useQueryClient();
   const shown = relation?.following ?? social.FollowState.NONE;
   // What the last tap made of it, until the lists that carry `relation` have re-read.
-  const [override, setOverride] = useState<{ from: social.FollowState; to: social.FollowState }>();
-  const state = override?.from === shown ? override.to : shown;
+  const [state, setState] = useUntilReread(shown);
   const [sheet, setSheet] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
 
   const follow = useMutation({
     mutationFn: () => followClient().follow({ target: { case: "userId", value: user.id } }),
     onSuccess: (response) => {
-      setOverride({ from: shown, to: response.state });
+      setState(response.state);
       toast.success(
         response.state === social.FollowState.REQUESTED
           ? t("toast.requested", { name: user.displayName })
@@ -78,7 +78,7 @@ export function FollowButton({
   const unfollow = useMutation({
     mutationFn: () => followClient().unfollow({ userId: user.id }),
     onSuccess: () => {
-      setOverride({ from: shown, to: social.FollowState.NONE });
+      setState(social.FollowState.NONE);
       setSheet(false);
       setWithdrawing(false);
       toast.success(
