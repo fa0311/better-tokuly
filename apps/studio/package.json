@@ -38,9 +38,9 @@
     "sonner": "catalog:"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.3",
+    "@babel/core": "^8.1.5",
     "@playwright/test": "catalog:",
-    "@rolldown/plugin-babel": "^0.3.1",
+    "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "catalog:",
     "@tauri-apps/cli": "2.13.0",
     "@types/node": "catalog:",
