@@ -2,7 +2,15 @@ import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import * as WebBrowser from "expo-web-browser";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
-import { type ImageStyle, Linking, Pressable, Text, type TextStyle, View } from "react-native";
+import {
+  type ImageStyle,
+  Linking,
+  Pressable,
+  Text,
+  type TextStyle,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { type MarkedStyles, Renderer, useMarkdown } from "react-native-marked";
 import { openPath } from "#/features/history/open";
 import { mediaUrl, SERVER_URL } from "#/lib/config";
@@ -59,6 +67,35 @@ class SafeRenderer extends Renderer {
     const source = safeImageSrc(uri);
     if (!source) return <Text key={this.next()}>{alt ?? ""}</Text>;
     return super.image(source, alt, style, title);
+  }
+
+  /**
+   * A table of up to three columns shares the width of the text; the library gives every column
+   * a fixed part of the window and scrolls sideways, which cuts a two-column table for nothing.
+   * A wider table keeps the library's sideways scroll.
+   */
+  override table(
+    header: ReactNode[][],
+    rows: ReactNode[][][],
+    tableStyle?: ViewStyle,
+    rowStyle?: ViewStyle,
+    cellStyle?: ViewStyle,
+  ): ReactNode {
+    if (header.length > 3) return super.table(header, rows, tableStyle, rowStyle, cellStyle);
+    const line = { borderColor: tableStyle?.borderColor, borderWidth: 1 };
+    return (
+      <View key={this.next()} style={[tableStyle, { borderWidth: 1 }]}>
+        {[header, ...rows].map((cells) => (
+          <View key={this.next()} style={[rowStyle, { flexDirection: "row" }]}>
+            {cells.map((cell) => (
+              <View key={this.next()} style={[cellStyle, line, { flex: 1 }]}>
+                {cell}
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+    );
   }
 
   override linkImage(
