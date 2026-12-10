@@ -8,11 +8,10 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, ErrorNote, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
-import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useStartPurchase } from "./actions";
 import { usePackages, usePurchase, useSpendingLimit } from "./data";
@@ -59,7 +58,11 @@ export function BuyScreen() {
         <Spinner />
       ) : packages.isError ? (
         <>
-          <ErrorNote>{errorMessage(packages.error, { namespace: "wallet" })}</ErrorNote>
+          <LoadFailed
+            error={packages.error}
+            namespace="wallet"
+            retry={() => void packages.refetch()}
+          />
           <Button variant="secondary" onPress={() => void packages.refetch()}>
             {t("common:actions.retry")}
           </Button>
