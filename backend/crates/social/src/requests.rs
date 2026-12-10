@@ -437,15 +437,24 @@ impl Social {
         Ok(Some(self.friend_as_seen_by(user_id, requester).await?))
     }
 
-    /// Withdraws a request `user_id` sent.
-    pub(crate) async fn cancel_request(&self, user_id: Uuid, request_id: Uuid) -> AppResult<()> {
-        let cancelled: Option<(Uuid, bool)> =
-            sqlx::query_as("DELETE FROM friend_requests WHERE id = $1 AND from_user_id = $2 RETURNING to_user_id, declined_at IS NOT NULL")
-                .bind(request_id)
-                .bind(user_id)
-                .fetch_optional(&self.core.db)
-                .await?;
-        let (recipient, was_declined) = cancelled.or_not_found("REQUEST_NOT_FOUND", "friend request not found")?;
+    /// Withdraws a request `user_id` sent: the one with `request_id`, or the
+    /// one to `to_user_id` (a pair has at most one).
+    pub(crate) async fn cancel_request(
+        &self,
+        user_id: Uuid,
+        request_id: Option<Uuid>,
+        to_user_id: Option<Uuid>,
+    ) -> AppResult<()> {
+        let cancelled: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
+            "DELETE FROM friend_requests WHERE from_user_id = $1 AND (id = $2 OR ($2::uuid IS NULL AND to_user_id = $3)) \
+             RETURNING id, to_user_id, declined_at IS NOT NULL",
+        )
+        .bind(user_id)
+        .bind(request_id)
+        .bind(to_user_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        let (request_id, recipient, was_declined) = cancelled.or_not_found("REQUEST_NOT_FOUND", "friend request not found")?;
         if !was_declined {
             // A declined request is already gone from the recipient's screen.
             self.push(recipient, Push::FriendRequestCancelledId(request_id.to_string())).await;

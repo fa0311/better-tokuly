@@ -90,13 +90,19 @@ function NewImport({ running }: { running: boolean }) {
   const start = useMutation({
     mutationFn: async (file: PickedFile) => {
       setProgress(0);
-      return asAccount(async () => {
+      // The file and the import belong to the account that picked it: both go through its own
+      // API, whoever is signed in by the time the upload is done.
+      return asAccount(async (account) => {
         const asset = await uploadAndProcess(
           { uri: file.uri, name: file.name, type: file.contentType ?? "" },
-          { purpose: media.AssetPurpose.LOCATION_IMPORT, onProgress: setProgress },
+          {
+            api: account.api,
+            purpose: media.AssetPurpose.LOCATION_IMPORT,
+            onProgress: setProgress,
+          },
         );
         setProgress(1);
-        return importClient().startImport({ assetId: asset.id, shared });
+        return account.api.service(geo.ImportService).startImport({ assetId: asset.id, shared });
       });
     },
     onSuccess: (answer) => {

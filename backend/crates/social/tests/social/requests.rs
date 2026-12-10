@@ -340,6 +340,52 @@ async fn declining_is_silent_and_cancelling_withdraws() {
     assert!(pushes(&mut bob_devices, QUIET).await.is_empty());
 }
 
+/// A profile knows that a request is on its way, not its ID: the sender
+/// withdraws it by naming the person, however many requests were sent since.
+#[tokio::test]
+async fn a_request_is_withdrawn_by_the_person_it_was_sent_to() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let first = ctx.app.user("first").await;
+    let _: SendFriendRequestResponse = ctx.friends("SendFriendRequest", &alice, &request_to(first.id)).await.unwrap();
+    // More than a page of newer requests: the first is not among the newest sent.
+    for index in 0..31 {
+        let other = ctx.app.user(&format!("later{index}")).await;
+        let _: SendFriendRequestResponse =
+            ctx.friends("SendFriendRequest", &alice, &request_to(other.id)).await.unwrap();
+    }
+    let withdraw = |from: &TestUser, to: &TestUser| {
+        let (ctx, from, to_user_id) = (&ctx, from.clone(), to.id.to_string());
+        async move {
+            ctx.friends::<_, CancelFriendRequestResponse>(
+                "CancelFriendRequest",
+                &from,
+                &CancelFriendRequestRequest { to_user_id, ..Default::default() },
+            )
+            .await
+        }
+    };
+    // Only the sender's own request: the recipient naming the sender withdraws nothing.
+    assert_eq!(withdraw(&first, &alice).await.unwrap_err().reason, "REQUEST_NOT_FOUND");
+    let mut first_devices = ctx.app.listen_user(first.id).await;
+    withdraw(&alice, &first).await.unwrap();
+    assert!(matches!(next_push(&mut first_devices).await, Some(Push::FriendRequestCancelledId(_))));
+    assert!(
+        list_requests(&ctx, &first, FriendRequestDirection::FRIEND_REQUEST_DIRECTION_INCOMING)
+            .await
+            .requests
+            .is_empty()
+    );
+    // Gone (or answered meanwhile): the caller is told, not shown a success.
+    assert_eq!(withdraw(&alice, &first).await.unwrap_err().reason, "REQUEST_NOT_FOUND");
+    // Neither an ID nor a person.
+    let nothing = ctx
+        .friends::<_, CancelFriendRequestResponse>("CancelFriendRequest", &alice, &CancelFriendRequestRequest::default())
+        .await
+        .unwrap_err();
+    assert_eq!(nothing.reason, "INVALID_ID");
+}
+
 #[tokio::test]
 async fn requests_are_listed_per_direction_with_pagination_and_mutual_friends() {
     let ctx = start().await;

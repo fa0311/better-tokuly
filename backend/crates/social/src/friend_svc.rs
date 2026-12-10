@@ -58,7 +58,13 @@ impl FriendService for Social {
         request: ServiceRequest<'_, CancelFriendRequestRequest>,
     ) -> ServiceResult<CancelFriendRequestResponse> {
         handle(async {
-            self.cancel_request(ctx.user_id()?, parse_id(request.request_id)?).await?;
+            // Named by its ID, or by the person it was sent to.
+            let (request_id, to_user_id) = if request.request_id.is_empty() {
+                (None, Some(parse_id(request.to_user_id)?))
+            } else {
+                (Some(parse_id(request.request_id)?), None)
+            };
+            self.cancel_request(ctx.user_id()?, request_id, to_user_id).await?;
             ok(CancelFriendRequestResponse::default())
         })
         .await
