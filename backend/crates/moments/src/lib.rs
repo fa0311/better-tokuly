@@ -14,11 +14,17 @@
 //! locked until they posted their own. Past days stay in the owner's
 //! calendar.
 //!
+//! The domain also holds the **2-second vlog** (`vlogs`): videos of at most
+//! two seconds, any number a day, stacked by the hour they were posted in.
+//! It shares the uploads, audiences, evidence and cleanup of moments, not
+//! their rows: nothing is locked and there is no prompt.
+//!
 //! # For other domains
 //!
 //! [`events`] holds the payloads of the `moments.*` events. Moments and
 //! reactions are subjects (`SUBJECT_TYPE_MOMENT`, `_MOMENT_REACTION`) that
-//! can be reported; they take no comments.
+//! can be reported; they take no comments. A vlog (`SUBJECT_TYPE_VLOG`)
+//! takes comments, its replies.
 //!
 //! # Map of the crate
 //!
@@ -32,6 +38,7 @@
 //! | `reactions` | RealMoji and stamp reactions, the RealMoji library |
 //! | `settings` | per-account settings and the defaults by age group |
 //! | `calendar` | the owner's month |
+//! | `vlogs` | 2-second vlogs: posting, who sees which one, the owner's days |
 //! | `staff` | admins' view of the regions, a prompt sent now |
 //! | `cleanup` | other domains' events, the purge after the evidence period |
 //! | `subjects` | subject resolvers and the personal data export |
@@ -67,6 +74,8 @@ mod settings;
 mod staff;
 mod subjects;
 mod viewing;
+mod vlog_svc;
+mod vlogs;
 mod workers;
 
 pub use config::MomentsConfig;
@@ -104,12 +113,15 @@ impl Moments {
         Ok(moments)
     }
 
-    /// Registers the three services on the Connect router.
+    /// Registers the four services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
-        use tokuly_proto::moments::{MomentAdminServiceExt, MomentReactionServiceExt, MomentServiceExt};
+        use tokuly_proto::moments::{
+            MomentAdminServiceExt, MomentReactionServiceExt, MomentServiceExt, VlogServiceExt,
+        };
         let me = Arc::new(self.clone());
         let router = MomentServiceExt::register(me.clone(), router);
         let router = MomentReactionServiceExt::register(me.clone(), router);
+        let router = VlogServiceExt::register(me.clone(), router);
         MomentAdminServiceExt::register(me, router)
     }
 

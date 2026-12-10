@@ -9163,6 +9163,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]

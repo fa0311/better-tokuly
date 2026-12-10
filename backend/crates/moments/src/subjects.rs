@@ -21,6 +21,7 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Moments,
     model::{MomentRow, moment_path},
+    vlogs::{VlogRow, vlog_path},
 };
 
 /// Registers the resolvers and the exporter. Called once from `Moments::new`.
@@ -28,6 +29,7 @@ pub(crate) fn register(moments: &Moments) {
     let core = &moments.core;
     core.subjects.register(SubjectType::SUBJECT_TYPE_MOMENT, Arc::new(MomentSubjects(moments.clone())));
     core.subjects.register(SubjectType::SUBJECT_TYPE_MOMENT_REACTION, Arc::new(ReactionSubjects(moments.clone())));
+    core.subjects.register(SubjectType::SUBJECT_TYPE_VLOG, Arc::new(VlogSubjects(moments.clone())));
     core.exporters.register(Arc::new(MomentsExporter { core: core.clone() }));
 }
 
@@ -135,6 +137,40 @@ impl SubjectResolver for ReactionSubjects {
     }
 }
 
+/// A vlog as a subject: it takes comments (its replies) while it is live.
+fn vlog_info(vlog: &VlogRow) -> SubjectInfo {
+    SubjectInfo {
+        id: vlog.id,
+        owner_id: vlog.user_id,
+        title: if vlog.caption.is_empty() { format!("2秒Vlog {}", vlog.date) } else { vlog.caption.clone() },
+        path: vlog_path(vlog.id),
+        image_url: vlog.video().poster.as_option().map(|poster| poster.url.clone()).filter(|url| !url.is_empty()),
+        interactions_enabled: vlog.deleted_at.is_none(),
+        own_replies: false,
+    }
+}
+
+struct VlogSubjects(Moments);
+
+#[async_trait]
+impl SubjectResolver for VlogSubjects {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let (Ok(id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
+        Ok(self.0.visible_vlog(viewer, id).await?.as_ref().map(vlog_info))
+    }
+
+    /// Also after it was deleted or its 24 hours are over, for its owner
+    /// and everyone it was shown to; until the purge.
+    async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let (Ok(vlog_id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
+        if let Some(found) = self.resolve(id, Some(viewer)).await? {
+            return Ok(Some(found));
+        }
+        let Some(vlog) = self.0.find_vlog(vlog_id).await? else { return Ok(None) };
+        Ok(self.0.vlog_was_shown(&vlog, viewer).await?.then(|| vlog_info(&vlog)))
+    }
+}
+
 struct MomentsExporter {
     core: Core,
 }
@@ -168,6 +204,12 @@ impl DataExporter for MomentsExporter {
             "realmojis": section(
                 "SELECT jsonb_build_object('emoji', emoji, 'image', image, 'updated_at', updated_at)
                  FROM moment_realmojis WHERE user_id = $1 ORDER BY emoji"
+            ).await?,
+            "vlogs": section(
+                "SELECT jsonb_build_object('id', id, 'date', date, 'hour', hour, 'posted_at', posted_at,
+                        'caption', caption, 'lat', lat, 'lng', lng, 'audience', audience, 'circle_id', circle_id,
+                        'video', video, 'deleted_at', deleted_at)
+                 FROM moment_vlogs WHERE user_id = $1 ORDER BY posted_at"
             ).await?,
             "settings": section(
                 "SELECT jsonb_build_object('share_location', share_location, 'audience', audience, 'prompts', prompts)

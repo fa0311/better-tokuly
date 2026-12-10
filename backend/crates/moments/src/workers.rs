@@ -63,7 +63,10 @@ impl Moments {
 
         let every = Duration::from_secs(self.cfg.worker_interval_seconds);
         self.spawn_periodic("planner", every, |moments| async move { moments.plan().await.map(|_| ()) });
-        self.spawn_periodic("purge", PURGE_INTERVAL, |moments| async move { moments.purge().await.map(|_| ()) });
+        self.spawn_periodic("purge", PURGE_INTERVAL, |moments| async move {
+            moments.purge().await?;
+            moments.purge_vlogs().await.map(|_| ())
+        });
     }
 
     /// Runs `job` every `every` until shutdown, logging failures.

@@ -21,6 +21,7 @@ client = []
 
 [dependencies]
 tokuly-proto-common = { path = "../common" }
+tokuly-proto-media = { path = "../media" }
 connectrpc.workspace = true
 buffa.workspace = true
 buffa-types.workspace = true

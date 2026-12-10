@@ -2,10 +2,11 @@
 
 Crate `tokuly-moments`, migrations `2500_moments.sql`,
 `2501_moments_bands.sql`, `2502_moments_sent_by.sql`, API `tokuly.moments.v1`
-(`MomentService`, `MomentReactionService`, `MomentAdminService`, realtime
-`MomentsEvent`). Depends on `identity`, `social` and `stamp`. Pictures are
-uploads of `ASSET_PURPOSE_MOMENT` (the pair) and `ASSET_PURPOSE_REALMOJI`
-(selfie reactions).
+(`MomentService`, `MomentReactionService`, `VlogService`, `MomentAdminService`,
+realtime `MomentsEvent`), and `2503_moments_vlogs.sql`. Depends on `identity`,
+`social` and `stamp`. Pictures are uploads of `ASSET_PURPOSE_MOMENT` (the pair)
+and `ASSET_PURPOSE_REALMOJI` (selfie reactions); a vlog is an upload of
+`ASSET_PURPOSE_VLOG`.
 
 BeReal's daily photo, with the map: everyone is told at the same moment,
 nobody can prepare, and you see your friends only once you shared yours.
@@ -87,6 +88,26 @@ and without suspended or deleted accounts. Unlocked moments shown to someone
 other than the owner are recorded for reports. The location starts off for
 accounts that began as minors.
 
+## The 2-second vlog
+
+Setlog's hourly clip, in the same domain: it shares a moment's uploads,
+audiences, evidence and cleanup, not its rows. A vlog is a video of at most two
+seconds (the media pipeline refuses a longer upload of its purpose), an optional
+one-line comment, the location if the poster sends it, and its audience. There
+is no prompt and nothing is locked: any number a day, each belonging to the
+owner's date and hour when it was posted, so several of one hour stack.
+
+| Viewer | Sees |
+|---|---|
+| the owner | every own vlog, day by day (`ListMyVlogs`, `GetVlogCalendar`), with the location, the audience and the circle |
+| a friend in the vlog's audience (friends, close friends, or the members of one circle of the owner who are friends) | the vlog for 24 hours after it was posted; never across a block, never of a suspended or deleted account; the location only while they see the owner's precise live position; never which circle |
+| anyone else | nothing (`VLOG_NOT_FOUND`) |
+
+Replies are the shared comments on `SUBJECT_TYPE_VLOG`. A vlog shown to someone
+other than its owner is recorded (`moment_vlog_deliveries`), so they can report
+it after it is deleted or its 24 hours are over, until the purge. One upload is
+one vlog (`UNIQUE (asset_id)`).
+
 ## For other domains
 
 None. `Moments::new(core, identity, cfg)`, `register`, `spawn_workers` and the
@@ -107,9 +128,12 @@ Emitted:
   actor the owner.
 - `moments.moment.deleted` — `reason`: `owner`, `moderation` (actor the
   moderator), `media_deleted` or `account_deleted`.
-- `subject.deleted` — a moment (`SUBJECT_TYPE_MOMENT`) or reaction
-  (`SUBJECT_TYPE_MOMENT_REACTION`) went for good: purged after the evidence
-  period, or with an erased account.
+- `moments.vlog.posted` — a vlog was posted (`date`, `audience`); actor the
+  owner.
+- `moments.vlog.deleted` — with the reasons of `moments.moment.deleted`.
+- `subject.deleted` — a moment (`SUBJECT_TYPE_MOMENT`), a reaction
+  (`SUBJECT_TYPE_MOMENT_REACTION`) or a vlog (`SUBJECT_TYPE_VLOG`) went for
+  good: purged after the evidence period, or with an erased account.
 
 Consumed (durable consumer `moments`; every handler gives the same result for
 a duplicate; blocks, unfriendings and suspensions need none, since every read
@@ -119,13 +143,14 @@ asks the social graph and the account's state):
   of the age group: location on for adults, off for minors (no `minor` reads as
   a minor's); never once the person set it themselves.
 - `identity.user.deleted` — its moments with every reaction on them, its
-  reactions on others', its selfie reaction library, settings and deliveries go at
-  once; uploads released.
+  reactions on others', its selfie reaction library, its vlogs, settings and
+  deliveries go at once; uploads released.
 - `admin.content.removed` — `SUBJECT_TYPE_MOMENT`: deleted (`moderation`),
   kept for reports like an owner's deletion; `SUBJECT_TYPE_MOMENT_REACTION`:
-  taken down.
+  taken down; `SUBJECT_TYPE_VLOG`: deleted (`moderation`).
 - `media.asset.deleted` — a moment showing the upload is deleted
-  (`media_deleted`), a reaction taken down, a library entry removed.
+  (`media_deleted`), so is a vlog; a reaction is taken down, a library entry
+  removed.
 
 ## Realtime
 
@@ -137,6 +162,8 @@ asks the social graph and the account's state):
 | `friend_posted` (`MomentRef`) | the moment's audience; clients fetch it to see it as they may |
 | `deleted` (`MomentRef`) | the audience and the owner |
 | `reactions_changed` | the owner (the count the owner sees) |
+| `vlog_posted` (`VlogRef`) | the vlog's audience; clients fetch it |
+| `vlog_deleted` (`VlogRef`) | the audience while it could still see it, and the owner |
 
 ## Notifications
 
@@ -159,10 +186,13 @@ priority: the window is two minutes).
   `SendPromptNow`) — `Moments::send_prompt`.
 - Purge (`Moments::purge`, hourly) — deletes for good what was kept for reports
   past the evidence period: deleted moments with their reactions, replaced or
-  taken-back reactions; uploads released, `subject.deleted` emitted.
+  taken-back reactions, deleted vlogs (`Moments::purge_vlogs`); uploads
+  released, `subject.deleted` emitted.
 
 ## Registrations
 
+- Subject `SUBJECT_TYPE_VLOG`: comments (its replies) while it is live; its
+  link is `/vlog/<id>`.
 - Subjects `SUBJECT_TYPE_MOMENT` and `SUBJECT_TYPE_MOMENT_REACTION` (no comments
   or engagement reactions). For a report a moment resolves also after its
   deletion or its day, for its owner and everyone it was shown to unlocked; a
@@ -170,8 +200,8 @@ priority: the window is two minutes).
   moment's owner and everyone the moment was shown to; until the purge.
 - Exporter `moments`.
 - Stamps sent as reactions are recorded with `SendContext::Comment`.
-- Media holders `moments:moment:<id>`, `moments:reaction:<id>` and
-  `moments:realmoji:<user>:<emoji>`.
+- Media holders `moments:moment:<id>`, `moments:reaction:<id>`,
+  `moments:realmoji:<user>:<emoji>` and `moments:vlog:<id>`.
 - One moment per person and day (`UNIQUE (user_id, day_id)`; a deleted one keeps
   its row until the purge) and one live reaction per person and moment (a
   partial unique index with a per-pair advisory lock around replacing it).

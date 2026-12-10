@@ -1,0 +1,110 @@
+//! `VlogService`: thin handlers over `vlogs`.
+use std::time::Duration;
+
+use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use tokuly_core::prelude::*;
+use tokuly_proto::moments::*;
+
+use crate::{Moments, vlogs::VlogCursor};
+
+impl Moments {
+    /// Every vlog read shares one budget per caller.
+    async fn limit_vlog_reads(&self, user_id: Uuid) -> AppResult<()> {
+        self.core.cache.rate_limit(&format!("moments-vlog-read:{user_id}"), 240, Duration::from_secs(60)).await
+    }
+}
+
+impl VlogService for Moments {
+    async fn post_vlog(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, PostVlogRequest>,
+    ) -> ServiceResult<PostVlogResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let vlog = Moments::post_vlog(self, user_id, request.to_owned_message()).await?;
+            let shown = self.render_vlogs(user_id, std::slice::from_ref(&vlog)).await?.pop();
+            ok(PostVlogResponse { vlog: shown.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn delete_vlog(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, DeleteVlogRequest>,
+    ) -> ServiceResult<DeleteVlogResponse> {
+        handle(async {
+            Moments::delete_vlog(self, ctx.user_id()?, parse_id(request.vlog_id)?).await?;
+            ok(DeleteVlogResponse::default())
+        })
+        .await
+    }
+
+    async fn get_vlog(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetVlogRequest>,
+    ) -> ServiceResult<GetVlogResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_vlog_reads(user_id).await?;
+            let vlog = self
+                .visible_vlog(user_id, parse_id(request.vlog_id)?)
+                .await?
+                .or_not_found("VLOG_NOT_FOUND", "vlog not found")?;
+            let shown = self.render_vlogs(user_id, std::slice::from_ref(&vlog)).await?.pop();
+            ok(GetVlogResponse { vlog: shown.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_friend_vlogs(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListFriendVlogsRequest>,
+    ) -> ServiceResult<ListFriendVlogsResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_vlog_reads(user_id).await?;
+            let page = Page::from_view(request.page.as_option(), 100);
+            let after: Option<VlogCursor> = page.decode()?;
+            let mut rows = self.friend_vlogs(user_id, after, page.fetch()).await?;
+            let info = page.finish(&mut rows, |vlog| VlogCursor { posted_at: vlog.posted_at, id: vlog.id });
+            ok(ListFriendVlogsResponse {
+                vlogs: self.render_vlogs(user_id, &rows).await?,
+                page: info.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn list_my_vlogs(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListMyVlogsRequest>,
+    ) -> ServiceResult<ListMyVlogsResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_vlog_reads(user_id).await?;
+            let rows = self.my_vlogs(user_id, request.date).await?;
+            ok(ListMyVlogsResponse { vlogs: self.render_vlogs(user_id, &rows).await?, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn get_vlog_calendar(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetVlogCalendarRequest>,
+    ) -> ServiceResult<GetVlogCalendarResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_vlog_reads(user_id).await?;
+            let days = self.vlog_calendar(user_id, request.year, request.month).await?;
+            ok(GetVlogCalendarResponse { days, ..Default::default() })
+        })
+        .await
+    }
+}
