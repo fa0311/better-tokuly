@@ -3,8 +3,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
-import { errorMessage } from "#/lib/errors";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { useMyCommunities } from "./data";
 import { CommunityIcon } from "./parts";
 
@@ -18,7 +17,9 @@ export function ShareToThreadScreen({ url }: { url: string }) {
   const mine = useMyCommunities();
   if (mine.isPending) return <Spinner />;
   if (mine.isError)
-    return <ErrorNote>{errorMessage(mine.error, { namespace: "community" })}</ErrorNote>;
+    return (
+      <LoadFailed error={mine.error} namespace="community" retry={() => void mine.refetch()} />
+    );
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="share-thread-screen">
       <FlatList

@@ -7,10 +7,9 @@ import { FlatList, Text, TextInput, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { UserRow } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { itemsOf, NS, useCommunity, useMembers } from "./data";
 import { RoleChip } from "./parts";
@@ -96,7 +95,7 @@ export function MembersScreen({ handle }: { handle: string }) {
             <Spinner />
           ) : list.error ? (
             <View className="px-4">
-              <ErrorNote>{errorMessage(list.error, { namespace: NS })}</ErrorNote>
+              <LoadFailed error={list.error} namespace={NS} retry={() => void list.refetch()} />
             </View>
           ) : (
             <EmptyState emoji="🔍" title={t("members.none")} />

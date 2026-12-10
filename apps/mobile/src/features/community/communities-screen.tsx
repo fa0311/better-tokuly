@@ -8,9 +8,8 @@ import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-na
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
-import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import {
@@ -99,7 +98,7 @@ function Mine({ onFind }: { onFind(): void }) {
   if (mine.error && !mine.communities)
     return (
       <View className="px-4">
-        <ErrorNote>{errorMessage(mine.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={mine.error} namespace={NS} retry={() => void mine.refetch()} />
       </View>
     );
   return (
