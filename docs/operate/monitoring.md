@@ -71,12 +71,12 @@ people are affected now, `warning` that they will be unless someone acts.
 | `DiskFullWithinAWeek` | a filesystem under half free runs out within 7 days at the last day's growth | warning |
 | `HostMemoryLow` | less than 5% of the host's memory is available for 10 minutes | warning |
 | `CertificateExpiresSoon`, `CertificateExpiresVerySoon` | the HTTPS certificate ends within 14 days (Caddy renews a month ahead); within 3 | warning; critical |
-| `BackupFailed` | the last run of `tools/backup.sh` failed | critical |
+| `BackupFailed` | the last backup failed | critical |
 | `BackupTooOld`, `NoBackup` | the last successful backup is older than 36 hours; none was recorded in 3 days | warning |
 | `NotificationsFailing` | Alertmanager could not deliver notifications | warning |
 
 Every disk the host has mounted is watched, so media on another disk or a NAS is covered without a setting. The
-certificate is checked when `TOKULY_PUBLIC_URL` is `https`. `tools/backup.sh` writes how it ended to
+certificate is checked when `TOKULY_PUBLIC_URL` is `https`. Every backup writes how it ended to
 `metrics/backup.prom` (`TOKULY_METRICS_DIR` moves the directory), which node-exporter reads.
 
 ### Where they go
@@ -111,7 +111,7 @@ dashboard, which asks Alertmanager (`TOKULY_ADMIN_ALERTMANAGER_URL`).
 | `TOKULY_ALERTMANAGER_PORT` | `9093` | Alertmanager's port, bound to `127.0.0.1` |
 | `TOKULY_ALERT_REPEAT_INTERVAL` | `12h` | how often a lasting alert is sent again |
 | `TOKULY_METRICS_RETENTION` | `15d` | how long Prometheus keeps metrics |
-| `TOKULY_METRICS_DIR` | `./metrics` | where `tools/backup.sh` records its outcome |
+| `TOKULY_METRICS_DIR` | `./metrics` | where a backup records its outcome |
 | `TOKULY_OTLP_METRICS_ENDPOINT` | none | where the backend sends metrics (OTLP/HTTP, full URL); unset, they go with the traces to `TOKULY_OTLP_ENDPOINT` |
 | `TOKULY_STORAGE_METRICS_ENDPOINT` | none | where the storage service sends metrics (OTLP/HTTP) |
 | `TOKULY_ADMIN_ALERTMANAGER_URL` | none | where the backend asks for the alerts the staff console shows |

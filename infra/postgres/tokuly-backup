@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# The backup of a Tokuly deployment (docs/operate/backup.md), run inside the `backup` and
+# `restore` services of compose.yaml: restic keeps deduplicated, encrypted snapshots in
+# the repository of RESTIC_REPOSITORY, and this script decides what goes in and in which
+# order. The server keeps serving while it runs.
+#
+#   tokuly-backup run                         one backup, then retention and a check of the repository
+#   tokuly-backup schedule                    `run` at the times of TOKULY_BACKUP_SCHEDULE (cron syntax), for ever
+#   tokuly-backup snapshots                   the restore points, oldest first
+#   tokuly-backup restic <arguments…>         restic on the repository (stats, check --read-data, …)
+#   tokuly-backup restore-settings <point> <dir>   .env (as `env`) and config/ of a point, into <dir>; prints the point's id
+#   tokuly-backup restore-data <point>        the stored files, queues, sessions and certificates, into the mounted volumes
+#   tokuly-backup restore-postgres <point>    the database, into the empty database of the running PostgreSQL
+#   tokuly-backup restore-analytics <point>   the analytics tables, into the running ClickHouse
+#
+# A restore point is a snapshot of the database: `latest` or an id of `snapshots`. One run
+# makes these snapshots, told apart by their second tag:
+#
+#   media-pre   the stored files before the database is dumped
+#   postgres    the dump (pg_dump's snapshot: one moment, while the server writes)
+#   media-post  the stored files after it
+#   state       queues (NATS), sessions and rate limits (Valkey), certificates, .env and config/
+#   analytics   one per ClickHouse table
+#
+# A restore writes media-pre and then media-post over it: a file the database names was
+# there before the dump or is still there after it, so it is in one of the two. (Only a
+# file both uploaded and deleted within the moments around the dump is in neither.)
+set -euo pipefail
+
+export RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-/repo}"
+source_dir="${TOKULY_BACKUP_SOURCE:-/source}"
+textfile_dir="${TOKULY_BACKUP_TEXTFILE_DIR:-/textfile}"
+clickhouse_url="${CLICKHOUSE_URL:-http://clickhouse:8123}"
+clickhouse_database="${CLICKHOUSE_DATABASE:-tokuly}"
+host=tokuly
+
+die() { echo "tokuly-backup: $*" >&2; exit 1; }
+need_password() {
+  [ -n "${RESTIC_PASSWORD:-}${RESTIC_PASSWORD_FILE:-}${RESTIC_PASSWORD_COMMAND:-}" ] \
+    || die "no repository password: set TOKULY_BACKUP_PASSWORD in .env (tools/init-env.sh adds one)"
+}
+
+# ── Making a backup ──────────────────────────────────────────────────────────
+
+# copy_tree <tag> <path…>: the directories as they are now. Files that change or go
+# while they are read (restic's exit code 3) are what a running server does: the
+# snapshot is kept, and the next run takes what this one missed.
+copy_tree() {
+  local tag="$1" status=0
+  shift
+  restic backup --quiet --host "$host" --tag "tokuly,$tag" "$@" || status=$?
+  [ "$status" -eq 0 ] || [ "$status" -eq 3 ] || return "$status"
+}
+
+clickhouse() { # <query>, the request body on stdin when there is one
+  curl -fsS --user "${CLICKHOUSE_USER:-tokuly}:${CLICKHOUSE_PASSWORD:-}" --data-binary @- \
+    "$clickhouse_url/?database=$clickhouse_database&query=$(jq -rn --arg q "$1" '$q | @uri')"
+}
+
+backup() {
+  restic cat config >/dev/null 2>&1 || restic init --quiet
+  # A run that was killed leaves its lock behind; locks of running processes stay.
+  restic unlock --quiet
+
+  local media="$source_dir/media" began
+  [ -d "$media" ] || die "$media is not mounted"
+  echo "Stored files, before the dump"
+  began=$(date +%s)
+  copy_tree media-pre "$media"
+  # A long first pass (a new repository, a big upload day) is followed by a short one, so
+  # that little is uploaded between the pass and the dump.
+  [ $(($(date +%s) - began)) -lt 120 ] || copy_tree media-pre "$media"
+
+  echo "Database"
+  # Uncompressed: restic compresses, and finds the unchanged tables of the last dump again.
+  restic backup --quiet --host "$host" --tag tokuly,postgres --stdin-filename postgres.dump \
+    --stdin-from-command -- pg_dump --format=custom --compress=0
+
+  echo "Stored files, after the dump"
+  copy_tree media-post "$media"
+
+  echo "Queues, sessions, certificates and settings"
+  local state=() name
+  for name in nats valkey edge settings; do
+    [ -e "$source_dir/$name" ] && state+=("$source_dir/$name")
+  done
+  [ ${#state[@]} -eq 0 ] || copy_tree state "${state[@]}"
+
+  if [ "${TOKULY_BACKUP_ANALYTICS:-true}" = true ]; then
+    echo "Analytics"
+    local table
+    for table in $(clickhouse "SELECT name FROM system.tables WHERE database = currentDatabase() AND engine LIKE '%MergeTree' ORDER BY name FORMAT TSV" </dev/null); do
+      restic backup --quiet --host "$host" --tag tokuly,analytics --stdin-filename "analytics/$table.native" \
+        --stdin-from-command -- curl -fsS --user "${CLICKHOUSE_USER:-tokuly}:${CLICKHOUSE_PASSWORD:-}" \
+        --data-binary "SELECT * FROM \`$table\` FORMAT Native" "$clickhouse_url/?database=$clickhouse_database"
+    done
+  fi
+
+  echo "Retention: ${TOKULY_BACKUP_KEEP_DAILY:-7} daily, ${TOKULY_BACKUP_KEEP_WEEKLY:-4} weekly, ${TOKULY_BACKUP_KEEP_MONTHLY:-6} monthly"
+  restic forget --quiet --host "$host" --tag tokuly --group-by host,tags,paths --prune \
+    --keep-daily "${TOKULY_BACKUP_KEEP_DAILY:-7}" --keep-weekly "${TOKULY_BACKUP_KEEP_WEEKLY:-4}" \
+    --keep-monthly "${TOKULY_BACKUP_KEEP_MONTHLY:-6}"
+  restic check --quiet
+}
+
+# How the run ended, where the monitoring profile's node-exporter reads it (the alerts
+# BackupFailed, BackupTooOld and NoBackup, docs/operate/monitoring.md).
+record() { # <1 succeeded | 0 failed> <started> [<size of the repository>]
+  [ -d "$textfile_dir" ] || return 0
+  local kept="" now
+  now=$(date +%s)
+  if [ "$1" = 1 ]; then
+    kept="tokuly_backup_last_success_timestamp_seconds $now"
+  else
+    kept="$(grep '^tokuly_backup_last_success_timestamp_seconds ' "$textfile_dir/backup.prom" 2>/dev/null || true)"
+  fi
+  cat >"$textfile_dir/backup.prom.tmp" <<METRICS
+# HELP tokuly_backup_last_run_success Whether the last backup succeeded (1) or failed (0).
+# TYPE tokuly_backup_last_run_success gauge
+tokuly_backup_last_run_success $1
+# HELP tokuly_backup_last_run_timestamp_seconds When the last backup ended.
+# TYPE tokuly_backup_last_run_timestamp_seconds gauge
+tokuly_backup_last_run_timestamp_seconds $now
+# HELP tokuly_backup_last_run_duration_seconds How long the last backup took.
+# TYPE tokuly_backup_last_run_duration_seconds gauge
+tokuly_backup_last_run_duration_seconds $((now - $2))
+# HELP tokuly_backup_last_run_size_bytes Size of the backup repository after the last successful backup.
+# TYPE tokuly_backup_last_run_size_bytes gauge
+tokuly_backup_last_run_size_bytes ${3:-0}
+# HELP tokuly_backup_last_success_timestamp_seconds When a backup last succeeded.
+# TYPE tokuly_backup_last_success_timestamp_seconds gauge
+$kept
+METRICS
+  chmod 644 "$textfile_dir/backup.prom.tmp" && mv "$textfile_dir/backup.prom.tmp" "$textfile_dir/backup.prom"
+}
+
+run() {
+  need_password
+  local started size status
+  started=$(date +%s)
+  # Not `if (backup)`: a command that is tested runs without `set -e`.
+  set +e; (set -e; backup); status=$?; set -e
+  if [ "$status" -eq 0 ]; then
+    size="$(restic stats --mode raw-data --json | jq -r .total_size)"
+    record 1 "$started" "$size"
+    echo "Done in $(($(date +%s) - started)) s; the repository holds $size bytes."
+  else
+    record 0 "$started" || true
+    die "the backup failed"
+  fi
+}
+
+# ── Restoring ────────────────────────────────────────────────────────────────
+
+snapshots_of() { restic snapshots --json --host "$host" --tag "tokuly,$1" | jq -c 'sort_by(.time)'; }
+
+# point <latest|id>: sets point_id and point_time to the database snapshot's.
+point() {
+  local found
+  found="$(snapshots_of postgres | jq -r --arg p "$1" '
+    (if $p == "latest" then . else map(select(.id | startswith($p))) end) | last // empty | "\(.id) \(.time)"')"
+  [ -n "$found" ] || die "no restore point $1 (see: tokuly-backup snapshots)"
+  point_id="${found%% *}" point_time="${found#* }"
+}
+# The snapshot of a kind that belongs to the point: the last made before it, the first after it.
+before() { snapshots_of "$1" | jq -r --arg t "$point_time" 'map(select(.time <= $t)) | last // empty | .id'; }
+after() { snapshots_of "$1" | jq -r --arg t "$point_time" 'map(select(.time >= $t)) | first // empty | .id'; }
+
+# put <snapshot> <directory>: the directory goes back where it was read, a mounted volume,
+# with its own owner and mode (restoring `snapshot:directory` would leave those out).
+put() { restic restore --quiet "$1" --target / --include "$2"; }
+# Empties a mounted directory without removing it (it is a mount point).
+empty() { find "$1" -mindepth 1 -delete; }
+
+restore_settings() {
+  need_password; point "$1"
+  local state out="$2"
+  state="$(after state)"
+  [ -n "$state" ] || die "the point $1 has no settings: its run did not finish"
+  mkdir -p "$out"
+  put "$state" "$source_dir/settings"
+  cp -Rp "$source_dir/settings/." "$out/"
+  # Whoever runs the restore owns them, as they own the directory they asked for.
+  chown -R "$(stat -c %u:%g "$out")" "$out"
+  echo "$point_id"
+}
+
+restore_data() {
+  need_password; point "$1"
+  local pre post state name
+  pre="$(before media-pre)" post="$(after media-post)" state="$(after state)"
+  [ -n "$pre$post" ] || die "the point $1 has no stored files"
+  empty "$source_dir/media"
+  [ -z "$pre" ] || { put "$pre" "$source_dir/media"; echo "  stored files, as before the dump"; }
+  [ -z "$post" ] || { put "$post" "$source_dir/media"; echo "  stored files, as after the dump"; }
+  [ -n "$state" ] || die "the point $1 has no queues and sessions: its run did not finish"
+  for name in nats valkey edge; do
+    [ -d "$source_dir/$name" ] || continue
+    empty "$source_dir/$name"
+    put "$state" "$source_dir/$name"
+    echo "  $name"
+  done
+}
+
+restore_postgres() {
+  need_password; point "$1"
+  restic dump --quiet "$point_id" /postgres.dump | pg_restore --dbname "${PGDATABASE:-tokuly}" --no-owner --exit-on-error
+  # The search index starts empty: have every document written to it again (what
+  # 「再インデックス」 in the staff console does, for every kind at once).
+  psql -qc "UPDATE search_documents SET generation = generation + 1, queued_at = now() WHERE doc IS NOT NULL"
+  echo "  database"
+}
+
+restore_analytics() {
+  need_password; point "$1"
+  local line id path table
+  snapshots_of analytics | jq -r --arg t "$point_time" '
+    map(select(.time >= $t)) | group_by(.paths[0]) | map(first) | .[] | "\(.id) \(.paths[0])"' | while read -r line; do
+    id="${line%% *}" path="${line#* }"
+    table="$(basename "$path" .native)"
+    restic dump --quiet "$id" "$path" | clickhouse "INSERT INTO \`$table\` FORMAT Native"
+    echo "  analytics: $table"
+  done
+}
+
+case "${1:-}" in
+  run) run ;;
+  schedule)
+    need_password
+    echo "${TOKULY_BACKUP_SCHEDULE:-0 4 * * *} $0 run" >/tmp/tokuly-backup.crontab
+    echo "Backups at: ${TOKULY_BACKUP_SCHEDULE:-0 4 * * *} (TOKULY_BACKUP_SCHEDULE), into $RESTIC_REPOSITORY"
+    exec supercronic -quiet /tmp/tokuly-backup.crontab
+    ;;
+  snapshots) need_password; restic snapshots --host "$host" --tag tokuly,postgres --compact ;;
+  restic) shift; need_password; exec restic "$@" ;;
+  restore-settings) [ $# -eq 3 ] || die "usage: restore-settings <point> <dir>"; restore_settings "$2" "$3" ;;
+  restore-data) [ $# -eq 2 ] || die "usage: restore-data <point>"; restore_data "$2" ;;
+  restore-postgres) [ $# -eq 2 ] || die "usage: restore-postgres <point>"; restore_postgres "$2" ;;
+  restore-analytics) [ $# -eq 2 ] || die "usage: restore-analytics <point>"; restore_analytics "$2" ;;
+  *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;
+esac
