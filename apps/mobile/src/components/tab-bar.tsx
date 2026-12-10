@@ -70,6 +70,14 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
               options.tabBarIcon?.({ focused, color, size: 24 })
             );
           const label = options.tabBarAccessibilityLabel ?? options.title ?? route.name;
+          const open = () => {
+            const event = emitter.emit({
+              type: "tabPress",
+              target: eventTarget,
+              canPreventDefault: true,
+            });
+            if (!focused && !event.defaultPrevented) navigateToTab(eventTarget);
+          };
 
           return (
             <Pressable
@@ -78,15 +86,14 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
               accessibilityLabel={label}
               accessibilityState={{ selected: focused }}
               testID={options.tabBarButtonTestID}
-              onPress={() => {
-                const event = emitter.emit({
-                  type: "tabPress",
-                  target: eventTarget,
-                  canPreventDefault: true,
-                });
-                if (!focused && !event.defaultPrevented) navigateToTab(eventTarget);
+              onPress={open}
+              // A press that lasts (a slow finger, or a stall between finger down and up while
+              // the map first draws after sign-in) is still a press: with `onLongPress` the
+              // button would fire only that and the tab would not open (#358).
+              onLongPress={() => {
+                emitter.emit({ type: "tabLongPress", target: eventTarget });
+                open();
               }}
-              onLongPress={() => emitter.emit({ type: "tabLongPress", target: eventTarget })}
               onPressIn={() => setPressedKey(eventTarget)}
               onPressOut={() => setPressedKey(null)}
               style={[
