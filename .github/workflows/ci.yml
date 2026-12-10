@@ -100,6 +100,7 @@ jobs:
               - 'tools/ci/test-modules.sh'
               - '.github/workflows/ci.yml'
               - '.github/actions/setup-rust/**'
+              - '.github/actions/setup-sccache/**'
             migrations:
               - 'backend/migrations/**'
               - 'tools/ci/migrations-upgrade.sh'
@@ -344,12 +345,17 @@ jobs:
           shared-key: backend
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Our own libraries, compiled once per content: written on main only, read by pull requests.
+      - uses: ./.github/actions/setup-sccache
+        with:
+          write: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         working-directory: backend
         run: |
           free -m | sed -n 1,2p; df -h / | tail -1
           cargo build --locked --all-targets $PACKAGES
           free -m | sed -n 1,2p; df -h / | tail -1
+          sccache --show-stats
       - name: Archive the test binaries
         run: tools/ci/test-archive.sh pack "$RUNNER_TEMP/tests.tar.zst" "$BACKEND_TEST_PARTS" --locked $PACKAGES
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

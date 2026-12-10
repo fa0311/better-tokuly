@@ -1,0 +1,42 @@
+# sccache between cargo and rustc, with GitHub's cache behind it: a crate of ours whose sources and
+# dependencies did not change is not compiled again, in whichever run it was compiled last.
+# (rust-cache keeps the third-party crates; it leaves ours out on purpose, their artifacts go stale
+# with every commit. sccache keys each compilation by its inputs instead.)
+#
+# Only libraries are served from the cache: a test binary or the server is linked every time.
+# The release is taken from GitHub with its checksum pinned here, not through an action.
+name: Set up sccache
+description: Puts sccache in front of rustc, backed by the Actions cache.
+inputs:
+  write:
+    description: Store what this job compiles ("true"); otherwise the cache is only read.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    # sccache talks to the cache service itself and needs the two values only actions are given.
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      with:
+        script: |
+          core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
+          core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+    - name: Install sccache
+      env:
+        VERSION: v0.21.0
+        SHA256: 178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80
+        WRITE: ${{ inputs.write }}
+      run: |
+        name="sccache-$VERSION-x86_64-unknown-linux-musl"
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/sccache.tar.gz" \
+          "https://github.com/mozilla/sccache/releases/download/$VERSION/$name.tar.gz"
+        echo "$SHA256  $RUNNER_TEMP/sccache.tar.gz" | sha256sum --check --quiet
+        mkdir -p "$RUNNER_TEMP/sccache"
+        tar -xzf "$RUNNER_TEMP/sccache.tar.gz" -C "$RUNNER_TEMP/sccache" --strip-components 1 "$name/sccache"
+        echo "$RUNNER_TEMP/sccache" >> "$GITHUB_PATH"
+        {
+          echo "RUSTC_WRAPPER=sccache"
+          echo "SCCACHE_GHA_ENABLED=true"
+          [ "$WRITE" = true ] || echo "SCCACHE_GHA_RW_MODE=READ_ONLY"
+        } >> "$GITHUB_ENV"
+        "$RUNNER_TEMP/sccache/sccache" --version
+      shell: bash
