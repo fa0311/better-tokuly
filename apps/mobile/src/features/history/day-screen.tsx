@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -82,7 +82,7 @@ export function DayScreen({ date }: { date: string }) {
     return (
       <Page testID="history-day">
         {header}
-        <ErrorNote>{errorMessage(day.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={day.error} namespace={NS} retry={() => void day.refetch()} />
       </Page>
     );
   }
