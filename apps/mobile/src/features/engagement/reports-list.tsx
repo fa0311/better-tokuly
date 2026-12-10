@@ -6,10 +6,9 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Skeleton } from "#/components/page";
+import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
 import { openPath } from "#/features/history/open";
 import { api } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 
 const STATUS: Record<engagement.ReportStatus, string> = {
@@ -43,7 +42,7 @@ export function ReportsList({ testID }: { testID?: string }) {
   if (query.isError)
     return (
       <View className="px-4">
-        <ErrorNote>{errorMessage(query.error)}</ErrorNote>
+        <LoadFailed error={query.error} retry={() => void query.refetch()} />
       </View>
     );
   const date = (value: Date) =>
