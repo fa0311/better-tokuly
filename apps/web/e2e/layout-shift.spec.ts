@@ -50,10 +50,25 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-const PAGES = ["/map", "/chat", "/notes", "/watch", "/shorts", "/settings", "/me"] as const;
+const PAGES = [
+  "/map",
+  "/chat",
+  "/notes",
+  "/watch",
+  "/shorts",
+  "/settings",
+  "/me",
+  // Pages whose loading states were once smaller than what came.
+  "/notifications/settings",
+  "/stamps/studio",
+  "/ask",
+  "/plans/free",
+  "/wallet",
+  "/quest/ranking",
+] as const;
 
 test("the main pages do not move while they load", async ({ page, request, me }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const friend = await createAccount(request, "friend");
   await befriend(request, me, friend);
   await post(request, friend, "きょうは晴れ！");

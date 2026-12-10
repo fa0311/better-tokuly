@@ -47,7 +47,12 @@ export function PushCard() {
             )}
           </h2>
           {push.status === "loading" ? (
-            <Skeleton className="mt-2 h-10" />
+            // The words of the state this is about to become, so the card keeps its height.
+            <Skeleton className="mt-1 text-sm leading-relaxed">
+              {t(lead(push.blocked ? "denied" : "off"), {
+                name: t("permissions:kinds.notifications.name"),
+              })}
+            </Skeleton>
           ) : (
             <p className="mt-1 text-sm leading-relaxed text-ink-soft">
               {t(lead(push.status), { name: t("permissions:kinds.notifications.name") })}
@@ -56,6 +61,10 @@ export function PushCard() {
         </div>
       </div>
 
+      {/* A browser that has not refused gets a button once the server has answered. */}
+      {push.status === "loading" && !push.blocked && (
+        <Skeleton className="mt-4 h-11 w-40 rounded-full" />
+      )}
       {(push.status === "off" || on) && (
         <div className="mt-4 flex flex-wrap gap-2">
           {on ? (
@@ -94,9 +103,12 @@ export function PushCard() {
           </Button>
         </div>
         {push.devicesPending ? (
-          <Skeleton className="mt-3 h-14" />
+          <Skeleton className="mt-2 h-14" />
         ) : push.devices.length === 0 ? (
-          <p className="mt-2 text-sm text-ink-faint">{t("devices.empty")}</p>
+          // As tall as a device's row, which is what the loading state stood for.
+          <p className="mt-2 flex min-h-14 items-center text-sm text-ink-faint">
+            {t("devices.empty")}
+          </p>
         ) : (
           <ul className="mt-2 flex flex-col">
             {push.devices.map((device) => {

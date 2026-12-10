@@ -43,7 +43,13 @@ export function FreeScreen() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="flex flex-col gap-6">
           {board.isPending ? (
-            <Skeleton className="h-48 rounded-card" />
+            // The card of someone who has not said they are free, which is what most come to.
+            <Card className="flex flex-col items-center gap-3 py-8 text-center" aria-busy>
+              <Skeleton className="size-[3.75rem]" />
+              <Skeleton className="text-xl font-black">{t("free.cta.title")}</Skeleton>
+              <Skeleton className="max-w-xs text-sm font-bold">{t("free.cta.body")}</Skeleton>
+              <Skeleton className="h-14 w-40 rounded-full" />
+            </Card>
           ) : (
             <MyStatus status={mine} now={now} onEdit={() => setSetting(true)} />
           )}

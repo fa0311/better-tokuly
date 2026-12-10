@@ -1,3 +1,4 @@
+import { create, notify } from "@tokuly/api";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -9,6 +10,23 @@ import { PauseCard } from "./settings/pause-card";
 import { PreviewCard } from "./settings/preview-card";
 import { PushCard } from "./settings/push-card";
 import { QuietHoursCard } from "./settings/quiet-hours-card";
+
+/** What the cards are drawn from while the account's own preferences are on their way. */
+const NOTHING_SET = create(notify.PreferencesSchema);
+
+/**
+ * The cards above the categories as they will stand, out of reach until the preferences
+ * arrive: a block of a guessed height moved everything under it when they did.
+ */
+function Awaited() {
+  return (
+    <div inert aria-busy className="flex animate-pulse flex-col gap-5 opacity-60">
+      <PreviewCard preferences={NOTHING_SET} />
+      <PauseCard preferences={NOTHING_SET} />
+      <QuietHoursCard preferences={NOTHING_SET} />
+    </div>
+  );
+}
 
 /**
  * Notification settings: push on this device and the account's devices, what
@@ -30,12 +48,7 @@ export function NotificationSettingsScreen() {
               <QuietHoursCard preferences={preferences.data} />
             </>
           ) : (
-            preferences.isPending && (
-              <>
-                <Skeleton className="h-36 rounded-card" />
-                <Skeleton className="h-56 rounded-card" />
-              </>
-            )
+            preferences.isPending && <Awaited />
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-5">

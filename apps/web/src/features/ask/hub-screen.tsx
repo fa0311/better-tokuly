@@ -71,7 +71,13 @@ export function HubScreen() {
             )}
           </div>
           {settings.isPending ? (
-            <Skeleton className="mt-3 h-24" />
+            // The words a new box shows (it starts closed), so the card is as tall as it will be.
+            <>
+              <Skeleton className="mt-3 border-2 border-transparent px-4 py-3 text-lg leading-snug font-black">
+                💌 {t("settings.promptPlaceholder")}
+              </Skeleton>
+              <Skeleton className="mt-3 px-1 text-sm font-bold">{t("hub.closedLead")}</Skeleton>
+            </>
           ) : (
             <>
               <p
@@ -88,44 +94,46 @@ export function HubScreen() {
               {!open && (
                 <p className="mt-3 px-1 text-sm font-bold text-ink-soft">{t("hub.closedLead")}</p>
               )}
-              <div className="mt-2">
-                <SwitchRow
-                  label={t("hub.openSwitch")}
-                  hint={t("hub.openHint")}
-                  checked={open}
-                  onChange={(next) => setOpen.mutate(next)}
-                />
-              </div>
-              <div className="mt-2 flex gap-2">
-                {/* A closed box is not shared: nobody could ask it anything. */}
-                {open ? (
-                  <Button
-                    className="flex-1"
-                    icon={<Share2 className="size-4" />}
-                    onClick={() => setSharing(true)}
-                  >
-                    {t("hub.share")}
-                  </Button>
-                ) : (
-                  <Button
-                    className="flex-1"
-                    data-testid="ask-start"
-                    loading={setOpen.isPending}
-                    onClick={() => setOpen.mutate(true)}
-                  >
-                    {t("hub.startTaking")}
-                  </Button>
-                )}
-                <Link
-                  to="/ask/settings"
-                  className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
-                >
-                  <Settings className="size-4" />
-                  {t("hub.settings")}
-                </Link>
-              </div>
             </>
           )}
+          <div className="mt-2">
+            <SwitchRow
+              label={t("hub.openSwitch")}
+              hint={t("hub.openHint")}
+              checked={open}
+              disabled={settings.isPending}
+              onChange={(next) => setOpen.mutate(next)}
+            />
+          </div>
+          <div className="mt-2 flex gap-2">
+            {/* A closed box is not shared: nobody could ask it anything. */}
+            {open ? (
+              <Button
+                className="flex-1"
+                icon={<Share2 className="size-4" />}
+                onClick={() => setSharing(true)}
+              >
+                {t("hub.share")}
+              </Button>
+            ) : (
+              <Button
+                className="flex-1"
+                data-testid="ask-start"
+                disabled={settings.isPending}
+                loading={setOpen.isPending}
+                onClick={() => setOpen.mutate(true)}
+              >
+                {t("hub.startTaking")}
+              </Button>
+            )}
+            <Link
+              to="/ask/settings"
+              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+            >
+              <Settings className="size-4" />
+              {t("hub.settings")}
+            </Link>
+          </div>
         </section>
 
         <div>

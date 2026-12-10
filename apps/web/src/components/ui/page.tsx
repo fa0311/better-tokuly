@@ -455,7 +455,14 @@ export function ListRow({
   );
 }
 
-/** Grey shimmer block shown while content loads. */
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-2xl bg-surface-3", className)} />;
+/**
+ * Grey shimmer block shown while content loads. Given `children` (the words that will stand
+ * there, or ones as long), it takes exactly their room at any width instead of a guessed height.
+ */
+export function Skeleton({ className, children }: { className?: string; children?: ReactNode }) {
+  return (
+    <div className={cn("animate-pulse rounded-2xl bg-surface-3", className)}>
+      {children !== undefined && <span className="invisible">{children}</span>}
+    </div>
+  );
 }

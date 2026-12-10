@@ -145,6 +145,8 @@ export function usePush() {
 
   return {
     status,
+    /** The browser refuses notifications for this site, known before the server has answered. */
+    blocked: supported && permission === "denied",
     devices: devices.data ?? [],
     devicesPending: devices.isPending,
     thisDevice,
