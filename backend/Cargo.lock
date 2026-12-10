@@ -4274,7 +4274,7 @@ dependencies = [
  "base64 0.21.7",
  "chrono",
  "http",
- "livekit-protocol",
+ "livekit-protocol 0.9.0",
  "livekit-region",
  "livekit-token",
  "log",
@@ -4304,6 +4304,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "livekit-protocol"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ddcae133e0a7aa5b5ada8a08ad6be1964f343148513e132c0628fea63eebe2d"
+dependencies = [
+ "pbjson",
+ "pbjson-types",
+ "prost",
+ "serde",
+]
+
+[[package]]
 name = "livekit-region"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4320,7 +4332,7 @@ checksum = "b2bbb6d6f66b63e1345aedc4dd994c7fff551b51fd9be0fe29c97288f6a1a980"
 dependencies = [
  "hmac 0.12.1",
  "jsonwebtoken 10.4.0",
- "livekit-protocol",
+ "livekit-protocol 0.9.0",
  "serde",
  "sha2 0.10.9",
  "signature 2.2.0",
@@ -7823,7 +7835,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -8308,7 +8320,7 @@ dependencies = [
  "lettre",
  "linkify",
  "livekit-api",
- "livekit-protocol",
+ "livekit-protocol 0.10.0",
  "lol_html",
  "meilisearch-sdk",
  "moka",
@@ -10103,7 +10115,7 @@ version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 dependencies = [
- "rand 0.9.5",
+ "rand 0.10.4",
 ]
 
 [[package]]
