@@ -16,12 +16,12 @@ import { type ReactNode, useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useInbox, usePreferences, useUnread } from "./api";
 import { CategoryIcon } from "./category";
@@ -238,18 +238,7 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
         ))}
       </div>
     );
-  if (inbox.isError)
-    return (
-      <EmptyState
-        emoji="😵‍💫"
-        title={errorMessage(inbox.error)}
-        action={
-          <Button variant="secondary" onClick={() => inbox.refetch()}>
-            {t("actions.retry")}
-          </Button>
-        }
-      />
-    );
+  if (inbox.isError) return <LoadFailed error={inbox.error} retry={() => void inbox.refetch()} />;
   if (entries.length === 0) return <Empty tab={tab} categoryLabel={categoryLabel} />;
   return (
     <>

@@ -5,11 +5,11 @@ import { ChevronRight, Clapperboard, Plus, Radio, Zap } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone } from "#/lib/account-time";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { ChannelHeading } from "./channel-heading";
 import { ChannelPicker } from "./channel-picker";
@@ -57,11 +57,7 @@ export function StudioOverview() {
       {query.isPending ? (
         <Skeleton className="h-80 rounded-card" />
       ) : query.isError ? (
-        <EmptyState
-          emoji="😵‍💫"
-          title={errorMessage(query.error, { namespace: "video" })}
-          action={<Button onClick={() => void query.refetch()}>{t("common:actions.retry")}</Button>}
-        />
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
       ) : channel && channelId ? (
         <>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

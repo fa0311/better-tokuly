@@ -14,9 +14,9 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { useScroller } from "#/components/ui/scroller";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -197,13 +197,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
 
   if (query.isPending) return <TimelineSkeleton />;
   if (query.isError && entries.length === 0) {
-    return (
-      <EmptyState
-        emoji="🌧️"
-        title={errorMessage(query.error, { namespace: "notes" })}
-        action={<Button onClick={() => void query.refetch()}>{t("timeline.retry")}</Button>}
-      />
-    );
+    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="notes" />;
   }
 
   const showPill = fresh !== null;

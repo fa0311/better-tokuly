@@ -16,6 +16,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { EmptyState } from "#/components/ui/page";
@@ -143,11 +144,7 @@ export function FeedsScreen({
             ))}
           </VideoGrid>
         ) : query.isError ? (
-          <EmptyState
-            emoji="😵‍💫"
-            title={errorMessage(query.error, { namespace: "video" })}
-            action={<Button onClick={() => void query.refetch()}>{t("actions.retry")}</Button>}
-          />
+          <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
         ) : videos.length === 0 && !query.hasNextPage ? (
           <FeedEmpty feed={feed} filtered={category !== VideoCategory.UNSPECIFIED} />
         ) : (

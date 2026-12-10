@@ -1,10 +1,7 @@
 import { feed } from "@tokuly/api";
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef } from "react";
-import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
-import { useTranslation } from "#/lib/use-translation";
 import { type TimelineHandle, TimelineSkeleton } from "../timeline";
 import { onTimelineHint } from "../timeline-hints";
 import { ActivityCardView } from "./activity-card";
@@ -20,7 +17,6 @@ export function hasMoreThanNotes(cards: feed.ActivityCard[]): boolean {
  * videos, bumps, new friends — as one list of cards, newest first.
  */
 export function HomeFeed({ empty, ref }: { empty: ReactNode; ref?: Ref<TimelineHandle> }) {
-  const { t } = useTranslation("notes");
   const query = useHomeFeed();
   const cards = query.data?.pages.flatMap((page) => page.cards) ?? [];
   const refetch = useRef(query.refetch);
@@ -47,13 +43,7 @@ export function HomeFeed({ empty, ref }: { empty: ReactNode; ref?: Ref<TimelineH
 
   if (query.isPending) return <TimelineSkeleton />;
   if (query.isError && cards.length === 0) {
-    return (
-      <EmptyState
-        emoji="🌧️"
-        title={errorMessage(query.error, { namespace: "notes" })}
-        action={<Button onClick={() => void query.refetch()}>{t("timeline.retry")}</Button>}
-      />
-    );
+    return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="notes" />;
   }
   if (cards.length === 0) return <>{empty}</>;
   return (
