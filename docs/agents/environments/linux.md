@@ -42,6 +42,10 @@ Copy this section into each delegate's brief.
   `CARGO_INCREMENTAL=0`; delete `debug/incremental` and the directory when done; never `cargo clean` anything
   else. A big compilation waits for memory in `rustc-gate` by itself (`rustc-gate: … waits for memory`): no wait
   loops of your own.
+- Type checks wait their turn: `pnpm typecheck` (and any `pnpm` script that runs `tsc`) goes through `tsc-gate`,
+  pnpm's script shell on this box, which lets two run at once machine-wide and starts one when 5.5 GB are free
+  (`tsc-gate: waits for …` names what it waits for). One `tsc` takes about 2.6 GB. `pnpm exec tsc` and `npx tsc` skip the
+  gate: use the script.
 - The shell agents type into is zsh, where `"$VAR:refs/…"` is a modifier of `$VAR` (`:r` cuts an extension),
   not `$VAR` followed by a colon: write `"${VAR}:refs/…"` (a `git push` refspec, a `--force-with-lease`). The
   scripts in `tools/` are bash and unaffected.
@@ -93,6 +97,7 @@ lives in machine configuration and in `env-check.sh`, which the hourly `tools/ag
 | Limit | Guard |
 |---|---|
 | Memory: the container's 36 GiB (the kernel's OOM killer takes the largest process, shared services included; every process starts at `oom_score_adj` 800 and cannot lower it, so the order is made by raising: compilations 900, test browsers and the browser scripts 1000) | `memguard.sh` counts the headroom as limit minus anonymous, shared and unreclaimable kernel memory (page cache is not used memory) and below 2.5 GB stops a test browser, then a worktree's extra web server, then a compiler, never a shared service; compilations wait for 3.5 GB of headroom before they start (`rustc-gate`), the big ones one at a time with 5 GB left after their peak, at most 8 compilations at once; the kernel's counters `oom` and `oom_kill` are in `run/memory.prom` and `logs/oom-counters.tsv`, `env-check.sh` fails when `oom_kill` rose in the last hour |
+| Type checks (`tsc`, 2.6 GB each) piling up beside the emulator | `tsc-gate` (pnpm's `scriptShell`, set by `setup-build.sh`): two at a time, each waits for 5.5 GB of headroom, and runs at `oom_score_adj` 900 |
 | The same crates rebuilt per agent | sccache behind the gate, shared across worktrees (needs `CARGO_INCREMENTAL=0`) |
 | Disk: build directories grow fast | one `CARGO_TARGET_DIR` per agent, deleted when its PR merges; `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | One Android emulator for everyone | `machine/emulator-lock` wraps adb and maestro: installs and Maestro runs wait for the lock |

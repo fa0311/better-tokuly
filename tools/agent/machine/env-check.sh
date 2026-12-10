@@ -19,6 +19,12 @@ grep -q 'REAL=' "$HOME/.cargo/bin/sccache" 2>/dev/null && ok "~/.cargo/bin/sccac
 max=$("$HOME/.cargo/bin/sccache" --show-stats 2>/dev/null | awk '/Max cache size/{print $4,$5}')
 case "$max" in "30 GiB") ok "sccache cache limit $max";; *) bad "sccache cache limit '${max:-unknown}', expected 30 GiB";; esac
 
+# Type checks: pnpm's script shell is the gate (tsc-gate), and the installed copy is the repository's.
+tsc_gate="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/tsc-gate"
+if grep -qx "scriptShell: $tsc_gate" "${XDG_CONFIG_HOME:-$HOME/.config}/pnpm/config.yaml" 2>/dev/null && cmp -s "$tsc_gate" "$(dirname "$(readlink -f "$0")")/tsc-gate"; then
+  ok "type checks take a machine slot and wait for memory (pnpm scriptShell: tsc-gate)"
+else bad "pnpm's scriptShell is not the repository's tsc-gate: run setup-build.sh"; fi
+
 # Android builds: one at a time (a Gradle lock) and at most 6 native compilers each (ninja wrapped).
 # A CMake version Gradle or sdkmanager installs later comes with an unwrapped ninja.
 cmp -s "$HOME/.gradle/init.d/one-android-build.gradle" "$(dirname "$(readlink -f "$0")")/one-android-build.gradle" && ok "Gradle builds take the machine-wide lock" || bad "~/.gradle/init.d/one-android-build.gradle missing or not the repository's: run setup-android.sh"

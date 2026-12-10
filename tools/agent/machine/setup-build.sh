@@ -36,4 +36,13 @@ grep -q '^rustc-wrapper' "$HOME/.cargo/config.toml" 2>/dev/null || cat >> "$HOME
 jobs = 6
 rustc-wrapper = "$HOME/.cargo/bin/sccache"
 CFG
+# Type checks: pnpm runs every package script through tsc-gate (its `scriptShell`), which lets at most
+# two `tsc` run at once and waits for memory before one starts. Renamed into place like rustc-gate.
+mkdir -p "$D/run/tsc-slots" "${XDG_CONFIG_HOME:-$HOME/.config}/pnpm"
+install -m 755 "$HERE/tsc-gate" "$D/libexec/tsc-gate.new"
+mv "$D/libexec/tsc-gate.new" "$D/libexec/tsc-gate"
+pnpm_config="${XDG_CONFIG_HOME:-$HOME/.config}/pnpm/config.yaml"
+touch "$pnpm_config"
+sed -i '/^scriptShell:/d' "$pnpm_config"
+echo "scriptShell: $D/libexec/tsc-gate" >> "$pnpm_config"
 echo "done: builds need CARGO_INCREMENTAL=0 for the cache to work"
