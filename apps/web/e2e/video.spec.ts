@@ -1050,7 +1050,8 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   // The host starts a party from the watch page.
   await page.goto(`/watch/${video.shortId}`);
   await expectPlaying(page);
-  await page.getByRole("button", { name: "一緒に見る" }).click();
+  await page.getByRole("button", { name: "その他" }).click();
+  await page.getByRole("menuitem", { name: "一緒に見る" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "パーティーをはじめる" }).click();
   await expect(page).toHaveURL(/\/party\//);
   await expect(page.getByTestId("party-room")).toBeVisible();
@@ -1061,7 +1062,7 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   await expect(page.getByTestId("party-link")).toHaveText(new RegExp(`/join/party/${code}$`));
   await page
     .getByRole("dialog")
-    .getByRole("checkbox", { name: new RegExp(friend.handle) })
+    .getByRole("button", { name: new RegExp(friend.handle) })
     .click();
   await page.getByRole("dialog").getByRole("button", { name: "1人に招待を送る" }).click();
   await expect(page.getByText("1人に招待を送りました！")).toBeVisible();
