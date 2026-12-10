@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type feed, fromDate, toMillis } from "@tokuly/api";
 import { CLEAR_RANGES, type ClearRange, filterKinds, rangeStart } from "@tokuly/core/feed";
+import { groupByDay } from "@tokuly/core/format";
 import { CalendarHeart, Ellipsis, EyeOff, Sparkles, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -26,7 +27,7 @@ import {
   useFriendsActivity,
   useMyActivity,
 } from "./api";
-import { dayLabel, groupByDay } from "./days";
+import { dayLabel } from "./days";
 
 /**
  * The log: everything the viewer did (which they can prune, clear and hide
@@ -180,32 +181,34 @@ function MyLog() {
         />
       ) : (
         <div className="flex flex-col gap-4">
-          {groupByDay(activities, (activity) => toMillis(activity.occurredAt)).map((day) => (
-            <section key={day.key}>
-              <h2 className="mb-1.5 px-1 text-sm font-black text-ink-soft">
-                {dayLabel(day.date, i18n.language, t)}
-              </h2>
-              <div className="flex flex-col gap-1.5">
-                {day.items.map((activity) => (
-                  <ActivityRow
-                    key={activity.id}
-                    activity={activity}
-                    showAudience
-                    trailing={
-                      <button
-                        type="button"
-                        aria-label={t("activity.delete")}
-                        onClick={() => setRemoving(activity)}
-                        className="grid size-9 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-danger"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    }
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
+          {groupByDay(activities, (activity) => new Date(toMillis(activity.occurredAt))).map(
+            (day) => (
+              <section key={day.day}>
+                <h2 className="mb-1.5 px-1 text-sm font-black text-ink-soft">
+                  {dayLabel(day.date, i18n.language, t)}
+                </h2>
+                <div className="flex flex-col gap-1.5">
+                  {day.items.map((activity) => (
+                    <ActivityRow
+                      key={activity.id}
+                      activity={activity}
+                      showAudience
+                      trailing={
+                        <button
+                          type="button"
+                          aria-label={t("activity.delete")}
+                          onClick={() => setRemoving(activity)}
+                          className="grid size-9 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-danger"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      }
+                    />
+                  ))}
+                </div>
+              </section>
+            ),
+          )}
           <LoadMore query={query} showEnd />
         </div>
       )}

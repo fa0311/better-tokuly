@@ -1,10 +1,11 @@
 import { notes, toMillis } from "@tokuly/api";
+import { groupByDay } from "@tokuly/core/format";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { ActivityRow } from "./feed/activity-card";
 import { useUserActivity } from "./feed/api";
-import { dayLabel, groupByDay } from "./feed/days";
+import { dayLabel } from "./feed/days";
 import { ComposeButton } from "./shell";
 import { Timeline } from "./timeline";
 
@@ -71,8 +72,8 @@ function ProfileActivity({ userId }: { userId: string }) {
   if (activities.length === 0) return <EmptyState emoji="🐾" title={t("profile.empty.activity")} />;
   return (
     <div className="flex flex-col gap-4">
-      {groupByDay(activities, (activity) => toMillis(activity.occurredAt)).map((day) => (
-        <section key={day.key}>
+      {groupByDay(activities, (activity) => new Date(toMillis(activity.occurredAt))).map((day) => (
+        <section key={day.day}>
           <h3 className="mb-1.5 px-1 text-sm font-black text-ink-soft">
             {dayLabel(day.date, i18n.language, t)}
           </h3>
