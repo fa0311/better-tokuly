@@ -18,12 +18,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { composeHref } from "./compose-href";
@@ -188,6 +188,9 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   });
   if (channel.isPending) return <Spinner />;
   const data = channel.data;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (channel.isError && !notThere(channel.error))
+    return <LoadFailed error={channel.error} retry={() => void channel.refetch()} />;
   if (channel.isError || !data)
     return <EmptyState emoji="📺" title={t("notFound")} body={t("notFoundBody")} />;
   const pages = timeline.data?.pages ?? [];

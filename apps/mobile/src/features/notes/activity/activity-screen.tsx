@@ -21,7 +21,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, ListSkeleton, Skeleton, Spinner } from "#/components/page";
+import { EmptyState, ListSkeleton, LoadFailed, Skeleton, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -203,7 +203,7 @@ function MyLog() {
         query.isPending ? (
           <ListSkeleton rows={6} />
         ) : query.isError ? (
-          <ErrorNote>{errorMessage(query.error, { namespace: "notes" })}</ErrorNote>
+          <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />
         ) : (
           <EmptyState
             emoji="🐾"
@@ -249,7 +249,7 @@ function FriendsLog() {
         query.isPending ? (
           <ListSkeleton rows={6} />
         ) : query.isError ? (
-          <ErrorNote>{errorMessage(query.error, { namespace: "notes" })}</ErrorNote>
+          <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />
         ) : (
           <EmptyState
             emoji="👀"

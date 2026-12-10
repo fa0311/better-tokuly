@@ -3,9 +3,8 @@ import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { useProfileEnd } from "#/components/profile";
-import { errorMessage } from "#/lib/errors";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useUserActivity } from "./activity/data";
 import { ActivityDays, ActivityRow } from "./activity/row";
@@ -48,7 +47,9 @@ function ProfileNotes({
   useProfileEnd(() => loadMore(timeline));
   if (timeline.isPending) return <Spinner />;
   if (timeline.isError)
-    return <ErrorNote>{errorMessage(timeline.error, { namespace: "notes" })}</ErrorNote>;
+    return (
+      <LoadFailed error={timeline.error} namespace="notes" retry={() => void timeline.refetch()} />
+    );
   const rows = timelineRows(timeline.data.pages, deleted);
   if (rows.length === 0)
     return (
@@ -74,7 +75,7 @@ function ProfileActivity({ user }: ProfileSectionProps) {
   useProfileEnd(() => loadMore(query));
   if (query.isPending) return <Spinner />;
   if (query.isError)
-    return <ErrorNote>{errorMessage(query.error, { namespace: "notes" })}</ErrorNote>;
+    return <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />;
   const activities = query.data.pages.flatMap((page) => page.activities);
   if (activities.length === 0) return <EmptyState emoji="🐾" title={t("profile.empty.activity")} />;
   return (
