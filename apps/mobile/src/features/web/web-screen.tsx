@@ -38,6 +38,8 @@ type Opening =
 const ORIGIN = new URL(SERVER_URL).origin;
 /** The web's sign-in: where a hand-off that did not work, or a web session that ended, leads. */
 const SIGN_IN = "/login";
+/** How long after the web view reports a new address its history has the entry. */
+const STEP_BACK_MS = 300;
 /** How long a page may take to draw before the loading state offers to try again. */
 const SLOW_MS = 12_000;
 
@@ -210,9 +212,10 @@ export function WebScreen({ path }: { path: string }) {
       // Reached from a page that was on show: that page is one step back. Reached while the
       // screen was still opening (the web sent its first page on): nothing is under it.
       if (drawnNow.current) {
-        backPending.current = true;
-        web.current?.goBack();
         router.push(native as never);
+        // The web view steps back once the new entry is in its history: at the moment it
+        // reports the address (Android), a step back would still be the page's own.
+        setTimeout(() => web.current?.goBack(), STEP_BACK_MS);
       } else router.replace(native as never);
       return;
     }
