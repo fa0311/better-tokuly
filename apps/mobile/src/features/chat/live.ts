@@ -16,18 +16,27 @@ interface LiveStore {
   calls: Record<string, chat.Call>;
   /** Calls known to be over: an answer that was on its way never brings one back. */
   endedCalls: Record<string, true>;
+  /** conversation → its POV request still waiting for an answer. */
+  openPov: Record<string, chat.PovRequest | undefined>;
+  /** conversation → the moment its `openPov` describes. */
+  povAsOf: Record<string, number>;
   setTyping(conversationId: string, userId: string, typing: boolean): void;
   /** Cursors only move forward: an answer that was on its way never takes back a newer event. */
   moveCursor(conversationId: string, userId: string, readSeq: bigint): void;
   setReading(conversationId: string | null): void;
   setCall(call: chat.Call): void;
+  /**
+   * The conversation's POV request as of `asOf` (now, for an event; when it was asked for, for
+   * an answer): one that is no longer open clears it, and an older moment never undoes a newer.
+   */
+  setOpenPov(conversationId: string, request: chat.PovRequest | undefined, asOf?: number): void;
   reset(): void;
 }
 
 /**
  * What the realtime connection says about conversations that no query
  * holds: who is typing, how far everyone has read, which one is being read,
- * the calls ringing or running.
+ * the calls ringing or running, the POV request waiting for an answer.
  */
 export const useLive = create<LiveStore>((set) => ({
   typing: {},
@@ -35,6 +44,8 @@ export const useLive = create<LiveStore>((set) => ({
   readingId: null,
   calls: {},
   endedCalls: {},
+  openPov: {},
+  povAsOf: {},
   setTyping: (conversationId, userId, typing) =>
     set((state) => {
       const { [userId]: _gone, ...others } = state.typing[conversationId] ?? {};
@@ -61,7 +72,27 @@ export const useLive = create<LiveStore>((set) => ({
       if (state.endedCalls[call.id]) return state;
       return { calls: { ...state.calls, [call.id]: call } };
     }),
-  reset: () => set({ typing: {}, cursors: {}, readingId: null, calls: {}, endedCalls: {} }),
+  setOpenPov: (conversationId, request, asOf = Date.now()) =>
+    set((state) => {
+      if ((state.povAsOf[conversationId] ?? 0) > asOf) return state;
+      return {
+        openPov: {
+          ...state.openPov,
+          [conversationId]: request?.state === chat.PovState.OPEN ? request : undefined,
+        },
+        povAsOf: { ...state.povAsOf, [conversationId]: asOf },
+      };
+    }),
+  reset: () =>
+    set({
+      typing: {},
+      cursors: {},
+      readingId: null,
+      calls: {},
+      endedCalls: {},
+      openPov: {},
+      povAsOf: {},
+    }),
 }));
 
 const NOBODY: string[] = [];

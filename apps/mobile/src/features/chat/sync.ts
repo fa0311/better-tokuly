@@ -12,7 +12,7 @@ import { callClient, chatSync, useConversationList } from "./data";
 import { useLive } from "./live";
 import { clearOutbox, settle } from "./outbox";
 
-/** What an event says that no query holds: typing, read cursors, calls, the message this phone was sending. */
+/** What an event says that no query holds: typing, read cursors, calls, a POV request, the message this phone was sending. */
 function noteLive(event: chat.ChatEvent["event"], myId: string): void {
   const live = useLive.getState();
   switch (event.case) {
@@ -20,6 +20,14 @@ function noteLive(event: chat.ChatEvent["event"], myId: string): void {
       const message = event.value.message;
       if (message?.clientId && message.sender?.id === myId)
         settle(message.conversationId, message.clientId);
+      if (message?.kind === chat.MessageKind.POV_REQUEST)
+        live.setOpenPov(message.conversationId, message.povRequest);
+      break;
+    }
+    case "messageUpdated": {
+      const message = event.value.message;
+      if (event.value.reason === chat.MessageUpdateReason.POV && message?.povRequest)
+        live.setOpenPov(message.conversationId, message.povRequest);
       break;
     }
     case "readReceipt":

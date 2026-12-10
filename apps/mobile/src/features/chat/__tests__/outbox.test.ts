@@ -6,10 +6,11 @@ import { clearOutbox, resendWaiting, send, useOutbox } from "../outbox";
 
 const mockSend = jest.fn(async (_request: Record<string, unknown>) => ({}));
 const mockOtherSend = jest.fn(async (_request: Record<string, unknown>) => ({}));
+const mockAnswerPov = jest.fn(async (_request: Record<string, unknown>) => ({}));
 const mockAccount = {
   sessionId: "main",
   userId: "u1",
-  api: { service: () => ({ sendMessage: mockSend }) },
+  api: { service: () => ({ sendMessage: mockSend, answerPov: mockAnswerPov }) },
 };
 let mockActive = true;
 
@@ -73,6 +74,23 @@ test("each file goes up for what it is; a video is not waited for", async () => 
       attachmentAssetIds: ["asset-1", "asset-2", "asset-3"],
     }),
   );
+});
+
+test("the answer to a POV request goes to the request, as the account that took it", async () => {
+  send(testQueryClient(), "c1", {
+    text: "屋上だよ",
+    files: [file("image", "pov.jpg")],
+    povRequestId: "r1",
+  });
+  await settled();
+  expect(mockAnswerPov).toHaveBeenCalledWith({
+    requestId: "r1",
+    attachmentAssetIds: ["asset-1"],
+    clientId: "client-1",
+    text: "屋上だよ",
+  });
+  expect(mockSend).not.toHaveBeenCalled();
+  expect(mockOtherSend).not.toHaveBeenCalled();
 });
 
 test("a place goes out as the message's location", async () => {

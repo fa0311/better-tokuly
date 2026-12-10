@@ -3,7 +3,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason } from "@tokuly/api";
 import { abilitiesOf, canWrite, isGroup, peerOf, type Row } from "@tokuly/core/chat";
 import { router } from "expo-router";
-import { Images, Info, MoreVertical, Phone, Pin, Search, Sparkles } from "lucide-react-native";
+import {
+  Camera,
+  Images,
+  Info,
+  MoreVertical,
+  Phone,
+  Pin,
+  Search,
+  Sparkles,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, Pressable, Text, View } from "react-native";
@@ -35,6 +44,7 @@ import {
   deleteMessage,
   markRead,
   pinMessage,
+  showMessage,
   toggleReaction,
   useCapabilities,
   useConversation,
@@ -45,6 +55,7 @@ import { MessageBubble } from "./message-bubble";
 import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
 import { discard, type Outgoing, retry, useOutgoing } from "./outbox";
+import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { dayLabel, titleOf } from "./text";
 
 /** "Has the conversation open" is repeated this often while it is on screen. */
@@ -83,7 +94,16 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
   return <Open conversation={conversation.data} me={me} />;
 }
 
-function Header({ conversation, myId }: { conversation: chat.Conversation; myId: string }) {
+function Header({
+  conversation,
+  myId,
+  onRequestPov,
+}: {
+  conversation: chat.Conversation;
+  myId: string;
+  /** Opens "ask for a POV": the menu offers it where the composer does. */
+  onRequestPov?(): void;
+}) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
@@ -198,6 +218,16 @@ function Header({ conversation, myId }: { conversation: chat.Conversation; myId:
             onPress: () =>
               router.push({ pathname: "/chat/[id]/media", params: { id: conversation.id } }),
           },
+          ...(onRequestPov
+            ? [
+                {
+                  key: "pov",
+                  label: t("composer.pov"),
+                  icon: <Camera size={20} color={colors.ink} />,
+                  onPress: onRequestPov,
+                },
+              ]
+            : []),
           ...menu,
         ]}
         onClose={() => setMenuOpen(false)}
@@ -287,6 +317,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [reporting, setReporting] = useState<chat.Message | null>(null);
   const [receiptsOf, setReceiptsOf] = useState<chat.Message | null>(null);
   const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
+  const [askingPov, setAskingPov] = useState(false);
+  const [answeringPov, setAnsweringPov] = useState<string | null>(null);
   const conversationActions = useConversationActions();
 
   const id = conversation.id;
@@ -295,6 +327,9 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
   const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
   const writable = canWrite(conversation);
+  // A POV is asked of the one other person, by someone who may write to them.
+  const canAskPov = !group && writable && accepted;
+  const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
 
   // Co-presence: "has the conversation open", repeated while it is on screen.
   useEffect(() => {
@@ -361,6 +396,13 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           : errorMessage(error, { namespace: "chat" }),
       ),
     );
+
+  /** Brings a message of this conversation on screen: the window around it is read when it is not held. */
+  const jumpTo = (messageId: string) =>
+    void run(
+      showMessage(queryClient, id, messageId).then(() => useJump.getState().ask(id, messageId)),
+    );
+  const toEnd = () => list.current?.scrollToEnd({ animated: true });
 
   const abilities = menuFor
     ? abilitiesOf(menuFor, {
@@ -486,147 +528,168 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   };
 
   return (
-    <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg" testID="conversation-screen">
-      <KeyboardAvoidingView
-        className="flex-1"
-        // Android draws edge to edge: the window is not resized for the keyboard, so both pad.
-        behavior="padding"
-      >
-        <Header conversation={conversation} myId={me.id} />
-        {window.loading || opensAt === undefined ? (
-          <Spinner />
-        ) : (
-          <FlashList
-            ref={list}
-            testID="message-list"
-            data={window.rows}
-            keyExtractor={(row) => row.key}
-            getItemType={(row) => row.type}
-            renderItem={renderRow}
-            initialScrollIndex={opensAt ?? undefined}
-            maintainVisibleContentPosition={{
-              startRenderingFromBottom: opensAt == null,
-              autoscrollToBottomThreshold: 0.2,
-            }}
-            onStartReached={window.loadOlder}
-            onStartReachedThreshold={0.5}
-            onEndReached={window.loadNewer}
-            onScroll={(event) => {
-              const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-              setAtEnd(
-                contentOffset.y + layoutMeasurement.height >= contentSize.height - AT_END_PX,
-              );
-            }}
-            scrollEventThrottle={100}
-            ListHeaderComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
-            ListFooterComponent={<View className="h-3" />}
-            ListEmptyComponent={
-              <EmptyState
-                emoji={group ? "🎉" : "👋"}
-                title={
-                  group
-                    ? t("empty.group.title")
-                    : t("empty.direct.title", { name: titleOf(conversation, me.id) })
-                }
-                body={group ? t("empty.group.body") : t("empty.direct.body")}
-              />
-            }
-          />
-        )}
-        {pendingRequest ? (
-          <View className="gap-2 border-t border-line bg-surface px-4 py-3">
-            <Text className="font-black text-ink">
-              {t("request.title", { name: titleOf(conversation, me.id) })}
-            </Text>
-            <Text className="text-sm text-ink-soft">{t("request.lead")}</Text>
-            <View className="flex-row gap-2">
-              <Button
-                size="sm"
-                testID="request-accept"
-                onPress={() => void conversationActions.respond(conversation, true)}
-              >
-                {t("request.accept")}
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onPress={() =>
-                  void conversationActions
-                    .respond(conversation, false)
-                    .then((done) => done && router.back())
-                }
-              >
-                {t("request.decline")}
-              </Button>
+    <PovProvider
+      value={{ peer: peerOf(conversation, me.id), writable, answer: setAnsweringPov, jumpTo }}
+    >
+      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg" testID="conversation-screen">
+        <KeyboardAvoidingView
+          className="flex-1"
+          // Android draws edge to edge: the window is not resized for the keyboard, so both pad.
+          behavior="padding"
+        >
+          <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
+          <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />
+          {window.loading || opensAt === undefined ? (
+            <Spinner />
+          ) : (
+            <FlashList
+              ref={list}
+              testID="message-list"
+              data={window.rows}
+              keyExtractor={(row) => row.key}
+              getItemType={(row) => row.type}
+              renderItem={renderRow}
+              initialScrollIndex={opensAt ?? undefined}
+              maintainVisibleContentPosition={{
+                startRenderingFromBottom: opensAt == null,
+                autoscrollToBottomThreshold: 0.2,
+              }}
+              onStartReached={window.loadOlder}
+              onStartReachedThreshold={0.5}
+              onEndReached={window.loadNewer}
+              onScroll={(event) => {
+                const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                setAtEnd(
+                  contentOffset.y + layoutMeasurement.height >= contentSize.height - AT_END_PX,
+                );
+              }}
+              scrollEventThrottle={100}
+              ListHeaderComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
+              ListFooterComponent={<View className="h-3" />}
+              ListEmptyComponent={
+                <EmptyState
+                  emoji={group ? "🎉" : "👋"}
+                  title={
+                    group
+                      ? t("empty.group.title")
+                      : t("empty.direct.title", { name: titleOf(conversation, me.id) })
+                  }
+                  body={group ? t("empty.group.body") : t("empty.direct.body")}
+                />
+              }
+            />
+          )}
+          {pendingRequest ? (
+            <View className="gap-2 border-t border-line bg-surface px-4 py-3">
+              <Text className="font-black text-ink">
+                {t("request.title", { name: titleOf(conversation, me.id) })}
+              </Text>
+              <Text className="text-sm text-ink-soft">{t("request.lead")}</Text>
+              <View className="flex-row gap-2">
+                <Button
+                  size="sm"
+                  testID="request-accept"
+                  onPress={() => void conversationActions.respond(conversation, true)}
+                >
+                  {t("request.accept")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onPress={() =>
+                    void conversationActions
+                      .respond(conversation, false)
+                      .then((done) => done && router.back())
+                  }
+                >
+                  {t("request.decline")}
+                </Button>
+              </View>
             </View>
-          </View>
-        ) : writable ? (
-          <Composer
+          ) : writable ? (
+            <Composer
+              conversationId={id}
+              myId={me.id}
+              replyTo={replyTo}
+              editing={editing}
+              textOnly={(viewer?.requestMessagesLeft ?? -1) >= 0}
+              group={isGroup(conversation)}
+              onRequestPov={requestPov}
+              onDone={() => {
+                setReplyTo(null);
+                setEditing(null);
+                toEnd();
+              }}
+            />
+          ) : (
+            <Text className="border-t border-line bg-surface px-4 py-4 text-center text-sm font-bold text-ink-soft">
+              {t("composer.readOnly")}
+            </Text>
+          )}
+        </KeyboardAvoidingView>
+        <ActionSheet
+          visible={failed !== null}
+          title={failed?.error ?? t("message.failed")}
+          actions={[
+            {
+              key: "retry",
+              label: t("message.retry"),
+              onPress: () => failed && retry(queryClient, failed),
+            },
+            {
+              key: "discard",
+              label: t("message.discard"),
+              destructive: true,
+              onPress: () => failed && discard(failed),
+            },
+          ]}
+          onClose={() => setFailed(null)}
+        />
+        <ActionSheet visible={menuFor !== null} actions={actions} onClose={() => setMenuFor(null)}>
+          {abilities?.react && menuFor && (
+            <View className="flex-row justify-around px-2 pb-2">
+              {QUICK_REACTIONS.map((emoji) => (
+                <Pressable
+                  key={emoji}
+                  testID={`react-${emoji}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("message.reactWith", { emoji })}
+                  onPress={() => {
+                    const message = menuFor;
+                    setMenuFor(null);
+                    void run(toggleReaction(queryClient, message, emoji));
+                  }}
+                  className="h-12 w-12 items-center justify-center rounded-full bg-surface-2"
+                >
+                  <Text className="text-2xl">{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </ActionSheet>
+        {canAskPov && (
+          <PovRequestSheet
+            visible={askingPov}
             conversationId={id}
-            myId={me.id}
-            replyTo={replyTo}
-            editing={editing}
-            textOnly={(viewer?.requestMessagesLeft ?? -1) >= 0}
-            group={isGroup(conversation)}
-            onDone={() => {
-              setReplyTo(null);
-              setEditing(null);
-              list.current?.scrollToEnd({ animated: true });
-            }}
+            peer={peerOf(conversation, me.id)}
+            onClose={() => setAskingPov(false)}
+            onSent={toEnd}
           />
-        ) : (
-          <Text className="border-t border-line bg-surface px-4 py-4 text-center text-sm font-bold text-ink-soft">
-            {t("composer.readOnly")}
-          </Text>
         )}
-      </KeyboardAvoidingView>
-      <ActionSheet
-        visible={failed !== null}
-        title={failed?.error ?? t("message.failed")}
-        actions={[
-          {
-            key: "retry",
-            label: t("message.retry"),
-            onPress: () => failed && retry(queryClient, failed),
-          },
-          {
-            key: "discard",
-            label: t("message.discard"),
-            destructive: true,
-            onPress: () => failed && discard(failed),
-          },
-        ]}
-        onClose={() => setFailed(null)}
-      />
-      <ActionSheet visible={menuFor !== null} actions={actions} onClose={() => setMenuFor(null)}>
-        {abilities?.react && menuFor && (
-          <View className="flex-row justify-around px-2 pb-2">
-            {QUICK_REACTIONS.map((emoji) => (
-              <Pressable
-                key={emoji}
-                testID={`react-${emoji}`}
-                accessibilityRole="button"
-                accessibilityLabel={t("message.reactWith", { emoji })}
-                onPress={() => {
-                  const message = menuFor;
-                  setMenuFor(null);
-                  void run(toggleReaction(queryClient, message, emoji));
-                }}
-                className="h-12 w-12 items-center justify-center rounded-full bg-surface-2"
-              >
-                <Text className="text-2xl">{emoji}</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </ActionSheet>
-      <ForwardSheet message={forwarding} onClose={() => setForwarding(null)} />
-      <ReceiptsSheet message={receiptsOf} onClose={() => setReceiptsOf(null)} />
-      <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />
-      <ReportSheet
-        subject={reporting && { type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
-        onClose={() => setReporting(null)}
-      />
-    </SafeAreaView>
+        <PovAnswerSheet
+          conversationId={id}
+          requestId={answeringPov}
+          onClose={() => setAnsweringPov(null)}
+          onSent={toEnd}
+        />
+        <ForwardSheet message={forwarding} onClose={() => setForwarding(null)} />
+        <ReceiptsSheet message={receiptsOf} onClose={() => setReceiptsOf(null)} />
+        <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />
+        <ReportSheet
+          subject={reporting && { type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
+          onClose={() => setReporting(null)}
+        />
+      </SafeAreaView>
+    </PovProvider>
   );
 }

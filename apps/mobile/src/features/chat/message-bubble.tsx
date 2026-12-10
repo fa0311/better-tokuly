@@ -24,6 +24,7 @@ import { useTheme } from "#/lib/theme";
 import { Attachments, isVisual } from "./attachments";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { PlaceCard } from "./place-card";
+import { PovReplyFooter, PovRequestCard } from "./pov";
 import { callText, clock, contentText, replyText, systemText } from "./text";
 
 const STAMP_SIZE = 140;
@@ -193,6 +194,8 @@ export function MessageBubble({
   const { colors } = useTheme();
   if (message.kind === chat.MessageKind.CALL)
     return <CallCard message={message} myId={myId} canCall={canCall} />;
+  if (message.kind === chat.MessageKind.POV_REQUEST)
+    return <PovRequestCard message={message} myId={myId} />;
   if (!isBubble(message))
     return (
       <Text className="px-8 py-2 text-center text-xs font-bold text-ink-soft">
@@ -213,12 +216,15 @@ export function MessageBubble({
     !hasText &&
     !stamp &&
     !message.replyTo &&
+    !message.povReply &&
     message.attachments.length > 0 &&
     message.attachments.every(isVisual);
   const onBrand = mine && !stamp;
   const place =
     message.kind === chat.MessageKind.LOCATION && !message.deleted ? message.location : undefined;
-  const otherContent = !hasText && !stamp && !place && message.attachments.length === 0;
+  // A POV answer nobody saved is gone after its time: the bubble says so in its place.
+  const povGone = Boolean(message.povReply?.expired) && !message.deleted;
+  const otherContent = !hasText && !stamp && !place && !povGone && message.attachments.length === 0;
   return (
     <View
       className={`flex-row gap-2 px-3 ${first ? "mt-2" : "mt-0.5"} ${mine ? "justify-end" : ""}`}
@@ -276,7 +282,16 @@ export function MessageBubble({
               </Text>
             </View>
           )}
-          {!message.deleted && <Attachments attachments={message.attachments} mine={mine} />}
+          {povGone ? (
+            <Text
+              testID="pov-reply-gone"
+              className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-faint"}`}
+            >
+              {t("pov.replyGone")}
+            </Text>
+          ) : (
+            !message.deleted && <Attachments attachments={message.attachments} mine={mine} />
+          )}
           {place && <PlaceCard place={place} mine={mine} />}
           {stamp && <StampImage stamp={stamp} size={STAMP_SIZE} />}
           {message.deleted ? (
@@ -307,6 +322,9 @@ export function MessageBubble({
               {contentText(message, myId)}
             </Text>
           ) : null}
+          {message.povReply && !message.deleted && !povGone && (
+            <PovReplyFooter message={message} myId={myId} onBrand={onBrand} />
+          )}
         </Pressable>
         {message.reactions.length > 0 && (
           <View className="flex-row flex-wrap gap-1">
