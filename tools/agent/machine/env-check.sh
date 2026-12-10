@@ -68,7 +68,7 @@ else note "no GPU: browser tests render WebGL in software"; fi
 # The kernel's OOM killer (memguard writes the counters; a rise means the memory budget in linux.md is exceeded).
 prom="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/memory.prom"
 if [ -f "$prom" ]; then
-  note "memory: $(awk '/headroom/ {printf "%s MB headroom under the limit, ", $2} /oom_kill/ {printf "oom_kill %s", $2}' "$prom")"
+  note "memory: $(awk '/headroom_mb/ {h=$2} /oom_kill_total/ {k=$2} END {printf "%s MB headroom under the limit, oom_kill %s", h, k}' "$prom")"
   recent=$(awk -F'\t' -v since="$(( $(date +%s) - 3600 ))" '$1 >= since' "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/oom-counters.tsv" 2>/dev/null | wc -l)
   [ "$recent" -eq 0 ] && ok "the kernel's OOM killer did not run in the last hour" || bad "the kernel's OOM killer ran $recent time(s) in the last hour (logs/oom-counters.tsv, memguard.log)"
 else bad "memguard does not write run/memory.prom: restart it (docs/agents/environments/linux.md)"; fi
@@ -100,6 +100,6 @@ for program in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/platform-tools/adb"
   cmp -s "$program" "$(dirname "$(readlink -f "$0")")/emulator-lock" && [ -x "$program.real" ] \
     && ok "${program##*/} takes the emulator's lock" || bad "${program##*/} is not wrapped by emulator-lock: run setup-android.sh"
 done
-note "emulator: $("${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/android.sh" status 2>/dev/null | head -1)"
+note "emulator: $("$(dirname "$(readlink -f "$0")")/../android.sh" status 2>/dev/null | head -1)"
 note "virtualisation: $(systemd-detect-virt 2>/dev/null || echo unknown)"
 exit $fail
