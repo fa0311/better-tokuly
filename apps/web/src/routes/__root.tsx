@@ -17,10 +17,11 @@ import { BOOT_SCRIPT } from "#/lib/appearance";
 import { useBottomSheetHeight } from "#/lib/bottom-sheets";
 import { watchClientErrors } from "#/lib/client-errors";
 import { watchForRedeploy } from "#/lib/deploy";
+import { tellApp } from "#/lib/embedded";
 import i18n, { createI18n, normalizeLanguage, wordsFor } from "#/lib/i18n";
 import { getRequestStart, type RequestStart } from "#/lib/request-start";
 import { useTranslation } from "#/lib/use-translation";
-import { startSession } from "#/stores/session";
+import { startSession, useSessionStatus } from "#/stores/session";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -163,6 +164,12 @@ function RootComponent() {
   const place = phone ? phonePlace : { position: "top-center" as const };
   const handedOff = (Route.useLoaderData() as RequestStart | undefined)?.handedOff ?? false;
   const router = useRouter();
+  // Inside the app's web screen (`#/lib/embedded`) the app shows its own loading state until the
+  // session is settled here: from then on a page, a gate before it or the sign-in draws.
+  const settled = useSessionStatus() !== "unknown";
+  useEffect(() => {
+    if (settled) tellApp({ type: "ready" });
+  }, [settled]);
   useEffect(() => {
     startSession({ handedOff });
     const stopReports = watchClientErrors(() => router.state.matches.at(-1)?.routeId ?? "");

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
+import { isEmbedded } from "#/lib/embedded";
 import { type ManualInstall, manualInstall } from "./platform";
 
 /**
@@ -75,9 +76,13 @@ export function closeInstallGuide(): void {
 const INSTALLED_QUERY =
   "(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)";
 
-/** Whether this page runs as the installed app (opened from the home screen or in a window of its own). */
+/**
+ * Whether this page runs as the installed app: opened from the home screen, in a window of its
+ * own, or shown inside the Tokuly app (`#/lib/embedded`), where offering the app makes no sense.
+ */
 export function isStandalone(): boolean {
   if (typeof window === "undefined") return false;
+  if (isEmbedded()) return true;
   // `navigator.standalone` is what older iOS versions say instead of the media query.
   return (
     window.matchMedia(INSTALLED_QUERY).matches ||

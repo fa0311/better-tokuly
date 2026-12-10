@@ -17,6 +17,7 @@ import { LogoMark } from "#/components/ui/logo";
 import { useDeckOffered } from "#/features/deck";
 import { openQuickSearch } from "#/features/search";
 import { cn } from "#/lib/cn";
+import { useEmbedded } from "#/lib/embedded";
 import { usePreloadWhenIdle } from "#/lib/preload-when-idle";
 import { useTranslation } from "#/lib/use-translation";
 import { type PrimaryNav, primaryNavOf } from "#/seams/nav";
@@ -66,8 +67,27 @@ const HEAVY_PATHS = ["/map"];
  *
  * A page that needs the phone's whole height (a conversation, a full-screen
  * player) calls `useHideTabBar()` from `#/stores/shell`.
+ *
+ * Inside the app's web screen there is no rail and no tab bar (`EmbeddedShell`).
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  return useEmbedded() ? <EmbeddedShell>{children}</EmbeddedShell> : <Shell>{children}</Shell>;
+}
+
+/**
+ * The frame inside the app's web screen (`#/lib/embedded`): the page alone. The app has the
+ * header and the tabs, and a tab of the web's would lead the web view away from the page the
+ * person opened.
+ */
+function EmbeddedShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex h-dvh w-full overflow-hidden bg-bg">
+      <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
+    </div>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
   const current = useRouterState({ select: (state) => primaryNavOf(state.location.pathname) });
   // The tabs are a tap away: their code is there before the first tap.
   usePreloadWhenIdle(PRIMARY_PATHS, HEAVY_PATHS);

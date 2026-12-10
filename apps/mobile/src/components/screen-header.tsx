@@ -23,11 +23,14 @@ export function goBack(fallback: Href = "/"): void {
  */
 export function BackButton({
   fallback,
+  onPress,
   onMedia = false,
   testID,
 }: {
   /** Where it goes when nothing is under the screen. */
   fallback?: Href;
+  /** A screen with steps of its own (a page of the web inside it) goes back itself. */
+  onPress?(): void;
   onMedia?: boolean;
   testID?: string;
 }) {
@@ -39,7 +42,7 @@ export function BackButton({
       testID={testID}
       look={onMedia ? "glass" : "bar"}
       label={t("actions.back")}
-      onPress={() => goBack(fallback)}
+      onPress={onPress ?? (() => goBack(fallback))}
       icon={
         <ChevronLeft
           size={26}

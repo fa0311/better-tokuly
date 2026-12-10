@@ -129,6 +129,8 @@ export default {
     loading: "Opening…",
     failed: "Couldn't open it…",
     retry: "Try again",
+    slow: "This is taking a while…",
+    failedHint: "The page didn't load. Check your connection and try again!",
   },
   chat: {
     newLead: "Pick who you want to talk to! Pick two or more for a group",

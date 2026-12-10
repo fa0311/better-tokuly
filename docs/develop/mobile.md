@@ -89,6 +89,14 @@ web-only paths open there too. A feature that becomes native leaves `features/we
   last one closes, and before every switch or sign-out (`modules/tokuly-web-data`); the app's own
   API calls send no cookies.
 - Links to anywhere else open in the system browser.
+- It is a screen of the app, not a browser tab. The web sees the web view's bridge
+  (`apps/web/src/lib/embedded.ts`) and draws the page alone: no page header, no way back, no
+  tab bar and no offer of the app. The header is the app's: its title is the page's name, which
+  the page sends (`features/web/messages.ts`: text from a page, read as data), and its back
+  goes back inside the page first. A page the app has a screen of its own for opens there.
+- The loading state stays until the page says its session is settled, and offers to try again
+  after twelve seconds. A page that does not load, or lands on the web's sign-in (the hand-off
+  was refused, the web session ended), says so with the same offer.
 
 ## Builds
 
