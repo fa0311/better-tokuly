@@ -55,7 +55,10 @@ export function SectionSwitcher({
   );
 }
 
-/** The row of pills itself, for a screen that switches in place (みる's tab). */
+/**
+ * The row of pills itself, for a tab screen that shows a section's sub-pages in place (みる's
+ * tab). Not for the views of one screen: those are `Tabs` (`components/tabs.tsx`).
+ */
 export function SectionPills({
   label,
   testID,
