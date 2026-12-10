@@ -2,7 +2,7 @@
 //!
 //! [`summaries`] is the function other domains call most: it turns user IDs
 //! into the `UserSummary` messages embedded all over the API.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use tokuly_core::prelude::*;
@@ -242,6 +242,42 @@ pub async fn summaries(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Use
             };
             (r.id, summary)
         })
+        .collect())
+}
+
+/// The banned accounts among `ids`: their profile says the user does not
+/// exist, so nothing else may show their name or picture.
+pub async fn banned_among(core: &Core, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let banned: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE id = ANY($1) AND banned_at IS NOT NULL")
+        .bind(ids)
+        .fetch_all(&core.db)
+        .await?;
+    Ok(banned.into_iter().collect())
+}
+
+/// The accounts among `ids` a stranger may find, by search's rule: active,
+/// and discoverable to everyone with the limits for minors applied, so never
+/// a minor ([`findable_by_anyone`](crate::settings::findable_by_anyone)).
+/// What is shown of a profile to someone without an account follows it.
+pub async fn findable_by_anyone_among(core: &Core, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let rows: Vec<(Uuid, serde_json::Value)> =
+        sqlx::query_as("SELECT id, privacy FROM users WHERE id = ANY($1) AND banned_at IS NULL AND deleted_at IS NULL")
+            .bind(ids)
+            .fetch_all(&core.db)
+            .await?;
+    let minors = crate::age::minors_among(core, ids).await?;
+    Ok(rows
+        .into_iter()
+        .filter(|(id, privacy)| {
+            crate::settings::findable_by_anyone(&crate::settings::privacy_as_applied(privacy, minors.contains(id)))
+        })
+        .map(|(id, _)| id)
         .collect())
 }
 
