@@ -308,7 +308,8 @@ test("a highlight keeps a story on the profile, for friends too", async ({
 
   await page.goto(`/u/${me.handle}`);
   const highlights = page.getByTestId("highlights");
-  await highlights.getByRole("button", { name: "新規" }).click();
+  // The first one is named after the row (ハイライト), later ones 新規.
+  await highlights.getByRole("button", { name: /^(新規|ハイライト)$/ }).click();
   const dialog = page.getByRole("dialog");
   const name = `なつ${tag().slice(0, 4)}`;
   await dialog.getByLabel("なまえ").fill(name);
