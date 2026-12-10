@@ -1,6 +1,6 @@
 import type { SectionParent } from "@tokuly/core/navigation";
 import { Feather, RefreshCw } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   HeaderButton,
   PageBody,
@@ -12,81 +12,10 @@ import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { SCREEN_KEYS, useHotkeys } from "#/lib/hotkeys";
+import { PULL_THRESHOLD, usePullToRefresh } from "#/lib/pull-to-refresh";
 import { useTranslation } from "#/lib/use-translation";
 import { useInDeckColumnDetail } from "#/seams/deck";
 import { type ComposeContext, openCompose } from "./compose-store";
-
-/** How far the page has to be dragged down before letting go refreshes it. */
-const PULL_THRESHOLD = 64;
-const PULL_MAX = 96;
-
-/**
- * Pull to refresh for a scrolling element: dragging down from the very top
- * moves an indicator along and, past the threshold, refreshes on release.
- */
-function usePullToRefresh(
-  scroller: HTMLElement | null,
-  refresh: (() => Promise<unknown>) | undefined,
-): { distance: number; refreshing: boolean } {
-  const [distance, setDistance] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
-  const latest = useRef(refresh);
-  useEffect(() => {
-    latest.current = refresh;
-  });
-  const enabled = Boolean(refresh);
-
-  useEffect(() => {
-    if (!scroller || !enabled) return;
-    let startY: number | null = null;
-    let pulled = 0;
-    const onStart = (event: TouchEvent) => {
-      startY =
-        scroller.scrollTop <= 0 && event.touches.length === 1 ? event.touches[0]!.clientY : null;
-      pulled = 0;
-    };
-    const onMove = (event: TouchEvent) => {
-      if (startY === null) return;
-      const delta = event.touches[0]!.clientY - startY;
-      if (delta <= 0 || scroller.scrollTop > 0) {
-        pulled = 0;
-        setDistance(0);
-        return;
-      }
-      // The page resists: the indicator travels half as far as the finger.
-      pulled = Math.min(PULL_MAX, delta / 2);
-      setDistance(pulled);
-      if (event.cancelable) event.preventDefault();
-    };
-    const onEnd = () => {
-      const reached = pulled >= PULL_THRESHOLD;
-      startY = null;
-      pulled = 0;
-      if (!reached || !latest.current) {
-        setDistance(0);
-        return;
-      }
-      setRefreshing(true);
-      setDistance(PULL_THRESHOLD);
-      void latest.current().finally(() => {
-        setRefreshing(false);
-        setDistance(0);
-      });
-    };
-    scroller.addEventListener("touchstart", onStart, { passive: true });
-    scroller.addEventListener("touchmove", onMove, { passive: false });
-    scroller.addEventListener("touchend", onEnd);
-    scroller.addEventListener("touchcancel", onEnd);
-    return () => {
-      scroller.removeEventListener("touchstart", onStart);
-      scroller.removeEventListener("touchmove", onMove);
-      scroller.removeEventListener("touchend", onEnd);
-      scroller.removeEventListener("touchcancel", onEnd);
-    };
-  }, [scroller, enabled]);
-
-  return { distance, refreshing };
-}
 
 export interface NotesPageProps {
   title: ReactNode;
@@ -156,7 +85,12 @@ export function NotesPage({
   };
 
   return (
-    <Scroller ref={setScroller} data-testid="notes-scroller" className="relative">
+    <Scroller
+      ref={setScroller}
+      data-testid="notes-scroller"
+      // The pull is the timeline's own: the browser's reload must not start beside it.
+      className={cn("relative", onRefresh && "overscroll-y-contain")}
+    >
       <PageHeader
         ref={setHeader}
         title={title}
