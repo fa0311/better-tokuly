@@ -1,5 +1,5 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { common, errorReason, type MessageInitShape, type notes } from "@tokuly/api";
+import { common, engagement, errorReason, type MessageInitShape, type notes } from "@tokuly/api";
 import {
   type Engagement,
   emojiReaction,
@@ -9,6 +9,7 @@ import {
   withReactionChange,
 } from "@tokuly/core/engagement";
 import {
+  type Audience,
   addPostedNote,
   clipKeys,
   countsBefore,
@@ -19,11 +20,20 @@ import {
   withToggle,
   withViewer,
 } from "@tokuly/core/notes";
+import { router } from "expo-router";
 import { toast } from "#/components/toast";
-import { reactionClient } from "#/features/engagement/data";
+import { engagementClient, reactionClient } from "#/features/engagement/data";
+import { copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
-import { clipClient, draftClient, markNoteDeleted, muteClient, noteClient } from "./data";
+import {
+  asAccount,
+  clipClient,
+  draftClient,
+  markNoteDeleted,
+  muteClient,
+  noteClient,
+} from "./data";
 
 /**
  * What the viewer does with a note. Each action takes its client before
@@ -122,6 +132,83 @@ export function usePin(): (note: notes.Note, pinned: boolean) => Promise<void> {
     patchNote(queryClient, note.id, (current) => ({ ...current, pinned }));
     if (note.author)
       void queryClient.invalidateQueries({ queryKey: notesKeys.userTimelines(note.author.id) });
+  };
+}
+
+/**
+ * Changes who may see one of the viewer's notes; the audience the server
+ * applied is what the card then shows. `false` when it was refused (it said
+ * why) or another account took over meanwhile.
+ */
+export function useSetVisibility(): (note: notes.Note, audience: Audience) => Promise<boolean> {
+  const queryClient = useQueryClient();
+  return async (note, audience) => {
+    try {
+      const response = await asAccount(() =>
+        noteClient().setNoteVisibility({
+          noteId: note.id,
+          visibility: audience.visibility,
+          circleId: audience.circleId ?? "",
+          directUserIds: audience.directUserIds ?? [],
+        }),
+      );
+      if (!response) return false;
+      const applied = response.note;
+      if (applied)
+        patchNote(queryClient, note.id, (current) => ({
+          ...current,
+          visibility: applied.visibility,
+          circleId: applied.circleId,
+          directRecipients: applied.directRecipients,
+          viewer: applied.viewer,
+        }));
+      toast.success(i18n.t("notes:toast.visibilityChanged"));
+      return true;
+    } catch (error) {
+      fail(error);
+      return false;
+    }
+  };
+}
+
+/** Deletes one of the viewer's notes and keeps what it said as a draft (削除して再編集). */
+export function useRedraft(): (note: notes.Note) => Promise<void> {
+  const queryClient = useQueryClient();
+  return async (note) => {
+    try {
+      const done = await asAccount(() => noteClient().redraftNote({ noteId: note.id }));
+      if (!done) return;
+      markNoteDeleted(queryClient, note.id);
+      void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
+      toast.success(i18n.t("notes:edit.redrafted"), {
+        action: {
+          label: i18n.t("notes:toast.toDrafts"),
+          onClick: () => router.push("/notes/drafts"),
+        },
+      });
+    } catch (error) {
+      fail(error);
+    }
+  };
+}
+
+/** Counts a share of the note as a copied link and puts the link on the clipboard. */
+export function useCopyNoteLink(): (note: notes.Note) => Promise<void> {
+  const queryClient = useQueryClient();
+  return async (note) => {
+    const subject = noteSubject(note.id);
+    try {
+      const answer = await asAccount(() =>
+        engagementClient().recordShare({ subject, target: engagement.ShareTarget.LINK_COPY }),
+      );
+      if (!answer) return;
+      void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
+      void queryClient.invalidateQueries({ queryKey: engagementKeys.shareStats(subject) });
+      await copyText(answer.url);
+      toast.success(i18n.t("engagement:share.copied"));
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "engagement" }));
+    }
   };
 }
 

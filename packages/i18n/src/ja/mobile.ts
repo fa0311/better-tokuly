@@ -252,7 +252,6 @@ export default {
     noSources: "リストもアンテナもまだないよ。リストはここからつくれるよ！",
     clips: "クリップ",
     react: "リアクション",
-    reportOnWeb: "通報する（Web）",
     defaultAudience: "いつもの公開範囲",
     leaveTitle: "書きかけのノート、どうする？",
     keepWriting: "書きつづける",
