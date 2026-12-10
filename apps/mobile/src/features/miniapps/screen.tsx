@@ -20,14 +20,16 @@ import {
 } from "@tokuly/miniapp/protocol";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { ChevronLeft, MoreHorizontal } from "lucide-react-native";
+import { MoreHorizontal } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, BackHandler, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, BackHandler, Platform, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { IconButton } from "#/components/icon-button";
+import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { titleOf } from "#/features/chat/text";
 import { useMe } from "#/features/session/store";
@@ -123,23 +125,31 @@ export function MiniAppScreen({
   const { colors } = useTheme();
   const query = useMiniApp(appId);
   const miniApp = query.data?.miniApp;
+  // The header keeps its place, with the way back, while the mini app is read and when it is not there.
   if (query.isPending)
     return (
-      <SafeAreaView className="flex-1 items-center justify-center bg-bg">
-        <ActivityIndicator color={colors.brand} />
+      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
+        <ScreenHeader backTestID="mini-app-back">{null}</ScreenHeader>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color={colors.brand} />
+        </View>
       </SafeAreaView>
     );
   if (!miniApp)
     return (
       <SafeAreaView
+        edges={["top", "bottom"]}
         testID="mini-app-unavailable"
-        className="flex-1 items-center justify-center gap-3 bg-bg px-6"
+        className="flex-1 bg-bg"
       >
-        <Text className="text-lg font-black text-ink">{t("miniApps.unavailable")}</Text>
-        <Text className="text-center text-sm text-ink-soft">{errorMessage(query.error)}</Text>
-        <Button variant="secondary" onPress={() => router.back()}>
-          {t("miniApps.back")}
-        </Button>
+        <ScreenHeader backTestID="mini-app-back">{null}</ScreenHeader>
+        <View className="flex-1 items-center justify-center gap-3 px-6">
+          <Text className="text-lg font-black text-ink">{t("miniApps.unavailable")}</Text>
+          <Text className="text-center text-sm text-ink-soft">{errorMessage(query.error)}</Text>
+          <Button variant="secondary" onPress={() => goBack()}>
+            {t("miniApps.back")}
+          </Button>
+        </View>
       </SafeAreaView>
     );
   return (
@@ -418,16 +428,18 @@ function Host({
 
   return (
     <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg" testID="mini-app-screen">
-      <View className="flex-row items-center gap-2 border-b border-line bg-surface px-2 py-2">
-        <Pressable
-          testID="mini-app-back"
-          accessibilityRole="button"
-          accessibilityLabel={t("miniApps.back")}
-          onPress={() => router.back()}
-          className="p-1"
-        >
-          <ChevronLeft size={26} color={colors.ink} />
-        </Pressable>
+      <ScreenHeader
+        backTestID="mini-app-back"
+        actions={
+          <IconButton
+            look="bar"
+            testID="mini-app-menu"
+            label={t("miniApps.menu.open")}
+            onPress={() => setMenu(true)}
+            icon={<MoreHorizontal size={22} color={colors.ink} />}
+          />
+        }
+      >
         <AppIcon icon={miniApp.icon} name={miniApp.name} size={32} />
         <View className="min-w-0 flex-1">
           <Text numberOfLines={1} className="font-black text-ink">
@@ -437,16 +449,7 @@ function Host({
             {t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })}
           </Text>
         </View>
-        <Pressable
-          testID="mini-app-menu"
-          accessibilityRole="button"
-          accessibilityLabel={t("miniApps.menu.open")}
-          onPress={() => setMenu(true)}
-          className="p-2"
-        >
-          <MoreHorizontal size={22} color={colors.ink} />
-        </Pressable>
-      </View>
+      </ScreenHeader>
 
       {geolocationE2E.mode && (
         <Text

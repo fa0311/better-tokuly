@@ -60,7 +60,8 @@ export function useScroller(): ScrollerState {
 
 /**
  * The one scrolling element of a page. Takes the props of a `div`; it fills
- * the height it is given (`h-full`) and scrolls vertically.
+ * the height it is given (`h-full`) and scrolls vertically, never sideways:
+ * what is wider than the page is cut, so a page cannot be pushed off its place.
  */
 export function Scroller({
   name,
@@ -103,7 +104,7 @@ export function Scroller({
       data-scroll-restoration-id={id}
       // The deck's keyboard scrolling finds the view of a column by this.
       data-deck-scroll=""
-      className={cn("h-full overflow-y-auto", className)}
+      className={cn("h-full overflow-x-hidden overflow-y-auto", className)}
     >
       <ScrollerContext.Provider value={{ element, id }}>{children}</ScrollerContext.Provider>
     </div>
@@ -135,4 +136,17 @@ export function revealTabbedView(list: HTMLElement): void {
   header.style.position = position;
   const top = Math.max(0, Math.round(natural));
   if (scroller.scrollTop > top) scroller.scrollTo({ top });
+}
+
+/**
+ * Brings `item` to the middle of the rail it sits in (a row of tabs or pills that scrolls
+ * sideways), moving the rail alone. `scrollIntoView` would move every scrolling element above
+ * the item too, and push the page itself sideways.
+ */
+export function centreInRail(item: Element | null | undefined): void {
+  const rail = item?.parentElement;
+  if (!item || !rail) return;
+  const box = item.getBoundingClientRect();
+  const frame = rail.getBoundingClientRect();
+  rail.scrollLeft += box.left - frame.left - (frame.width - box.width) / 2;
 }

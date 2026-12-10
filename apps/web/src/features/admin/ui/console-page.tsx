@@ -1,14 +1,9 @@
-import { Link } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
-import { BackButton, useDefaultBack } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { Page } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { useTranslation } from "#/lib/use-translation";
 
 /**
- * A page of the staff console: a compact sticky header and a full-width body.
- * Denser than the app's `Page`, and it never caps the width — tables and
+ * A page of the staff console: the app's `Page` at full width — tables and
  * split views use whatever the screen offers.
  */
 export function ConsolePage({
@@ -26,29 +21,15 @@ export function ConsolePage({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const { t } = useTranslation("common");
-  const defaultBack = useDefaultBack();
   return (
-    <Scroller>
-      <header className="glass sticky top-0 z-20 border-b-2 border-line">
-        <div className="flex h-14 items-center gap-2 px-4">
-          {back === undefined && defaultBack !== undefined && <BackButton to={defaultBack} />}
-          {back && (
-            <Link
-              to={back}
-              search={backSearch as never}
-              aria-label={t("actions.back")}
-              className="-ml-2 grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-            >
-              <ChevronLeft className="size-6" />
-            </Link>
-          )}
-          <h1 className="min-w-0 flex-1 truncate text-lg font-black">{title}</h1>
-          {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-        </div>
-      </header>
-      <div className="px-4 pt-4 pb-32 md:pb-10">{children}</div>
-    </Scroller>
+    <Page
+      title={title}
+      width="full"
+      back={back === undefined ? undefined : { to: back, search: backSearch }}
+      actions={actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    >
+      {children}
+    </Page>
   );
 }
 

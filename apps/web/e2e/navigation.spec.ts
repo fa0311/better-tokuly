@@ -170,6 +170,90 @@ test("every page below a top-level one leads back; the top-level ones do not", a
   await expect(back).toBeVisible();
 });
 
+test("the bar, the title and the way back are in the same place on every kind of page", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.slow(); // nine page loads
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: friend.userId },
+    me,
+  );
+  // Measured whenever it is there: while the page loads and after, it stands in the same place.
+  const box = async (selector: string) => {
+    let rect: number[] = [];
+    await expect(async () => {
+      const found = await page.locator(selector).locator("visible=true").first().boundingBox();
+      expect(found, `${selector} on ${page.url()}`).not.toBeNull();
+      if (found) rect = [found.x, found.y, found.width, found.height].map(Math.round);
+    }).toPass();
+    return rect;
+  };
+
+  // The bar: a page of the settings, the notes' frame, a sub-page of a hub entry, the chat list,
+  // the call history and a conversation (screens with a layout of their own).
+  await page.goto("/settings");
+  const bar = (await box("main [data-page-header] > div"))[3];
+  // Where the title stands and how tall it is; its width is what the page's controls leave it.
+  const placed = ([, y, , height]: number[]) => [y, height];
+  const title = placed(await box("main h1"));
+  const back = await box('main [aria-label="もどる"]');
+  // A finger's width in both directions.
+  expect(back[2]).toBeGreaterThanOrEqual(44);
+  expect(back[3]).toBeGreaterThanOrEqual(44);
+  for (const path of ["/notes/drafts", "/friends", "/chat", "/chat/calls", "/wallet/history"]) {
+    await page.goto(path);
+    expect((await box("main [data-page-header] > div"))[3], `bar of ${path}`).toBe(bar);
+    expect(placed(await box("main h1")), `title of ${path}`).toEqual(title);
+  }
+
+  // The way back: under a bar, over a profile's banner, and in a conversation.
+  const phone = isPhone(page);
+  for (const path of [
+    "/chat/calls",
+    "/wallet/history",
+    `/u/${friend.handle}`,
+    `/chat/${conversation.id}`,
+  ]) {
+    // Beside its list on a wide screen, a chat page has no way back.
+    if (!phone && path.startsWith("/chat/")) continue;
+    await page.goto(path);
+    const here = await box('main [aria-label="もどる"]');
+    // Where the page's column starts differs on a wide screen; the size and the height never do.
+    expect(here.slice(phone ? 0 : 1), `the way back of ${path}`).toEqual(back.slice(phone ? 0 : 1));
+  }
+
+  // A list is a list: the call history keeps the tab bar, as every page but a conversation does.
+  await page.goto("/chat/calls");
+  await expect(mainNav(page).locator("visible=true")).toHaveCount(1);
+});
+
+test("a page cannot be pushed sideways", async ({ page, me: _me }) => {
+  test.skip(!isPhone(page), "a phone's rails are the ones that scroll");
+  // みる's rail of sub-pages is wider than a small phone and brings its open pill into view.
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ["/news", "/live", "/notes/drafts"]) {
+    await page.goto(path);
+    const header = page.locator("main [data-page-header]");
+    await expect(header).toBeVisible();
+    await expect(page.locator('main [aria-current="page"]').first()).toBeInViewport();
+    expect((await header.boundingBox())?.x, `the bar of ${path}`).toBe(0);
+    const scrolled = await page
+      .locator("[data-scroll-restoration-id]")
+      .first()
+      .evaluate((scroller) => {
+        scroller.scrollLeft = 80;
+        return scroller.scrollLeft;
+      });
+    expect(scrolled, `the page of ${path}`).toBe(0);
+  }
+});
+
 test("on a phone a conversation takes the tab bar's place, and gives it back", async ({
   page,
   me,

@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { common, isNotFound, type video } from "@tokuly/api";
 import { Clapperboard, Pencil } from "lucide-react";
-import { useEffect, useRef } from "react";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import {
   ProfileActionLink,
@@ -43,14 +42,6 @@ export function ChannelLayout({ handle }: { handle: string }) {
   const page = useChannelPage(handle);
   const channel = page.data?.channel;
   const summary = channel?.summary;
-  // The tabs can outgrow a phone (more so once shorts and live join them): the open one is brought into view.
-  const tabBar = useRef<HTMLDivElement>(null);
-  // re-run whenever another tab opens.
-  useEffect(() => {
-    tabBar.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [pathname]);
 
   const isOwner = page.data?.channel?.viewer?.isOwner ?? false;
   const more = useSubjectMenu(
@@ -151,7 +142,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
         </>
       }
       tabs={
-        <div ref={tabBar}>
+        <div>
           <ProfileTabs
             value={active}
             onChange={(next) =>

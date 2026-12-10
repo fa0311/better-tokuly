@@ -2,19 +2,18 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { chat, toMillis } from "@tokuly/api";
 import { missedBy } from "@tokuly/core/chat";
-import { ChevronLeft, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
+import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { EmptyState, PageBody, PageHeader, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { useHideTabBar } from "#/stores/shell";
 import { callClient, chatKeys, useCapabilities } from "../api";
 import { readConversation } from "../conversations";
 import { titleOf } from "../people";
@@ -37,57 +36,45 @@ export function CallHistoryScreen() {
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
   const rows = calls.data?.pages.flatMap((page) => page.calls) ?? [];
-  // The whole height on a phone, like a conversation.
-  useHideTabBar();
 
   return (
-    <div className="flex h-full flex-col bg-bg">
-      <header className="glass flex h-16 shrink-0 items-center gap-2 border-b-2 border-line px-3">
-        <Link
-          to="/chat"
-          aria-label={t("actions.back")}
-          className="grid size-9 place-items-center rounded-full hover:bg-surface-2 md:hidden"
-        >
-          <ChevronLeft className="size-6" />
-        </Link>
-        <h1 className="min-w-0 flex-1 truncate px-1 text-xl font-black">{t("calls.history")}</h1>
-      </header>
-      <Scroller className="min-h-0 flex-1">
-        <div className="mx-auto max-w-2xl px-3 pt-4 pb-10">
-          <Tabs<Filter>
-            className="mb-3"
-            value={filter}
-            onChange={setFilter}
-            items={[
-              { value: "all", label: t("calls.all") },
-              { value: "missed", label: t("calls.missed") },
-            ]}
+    <Scroller view={filter}>
+      {/* On wide screens the list it leads back to is beside it. */}
+      <PageHeader title={t("calls.history")} beside />
+      <PageBody>
+        <Tabs<Filter>
+          className="mb-3"
+          value={filter}
+          onChange={setFilter}
+          items={[
+            { value: "all", label: t("calls.all") },
+            { value: "missed", label: t("calls.missed") },
+          ]}
+        />
+        {calls.isPending ? (
+          <div className="flex flex-col gap-2">
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} className="h-16" />
+            ))}
+          </div>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            emoji={missedOnly ? "🙌" : "📞"}
+            title={missedOnly ? t("calls.emptyMissed") : t("calls.empty")}
+            body={missedOnly ? undefined : t("calls.emptyBody")}
           />
-          {calls.isPending ? (
-            <div className="flex flex-col gap-2">
-              {[0, 1, 2].map((index) => (
-                <Skeleton key={index} className="h-16" />
-              ))}
-            </div>
-          ) : rows.length === 0 ? (
-            <EmptyState
-              emoji={missedOnly ? "🙌" : "📞"}
-              title={missedOnly ? t("calls.emptyMissed") : t("calls.empty")}
-              body={missedOnly ? undefined : t("calls.emptyBody")}
-            />
-          ) : (
-            <ul className="flex flex-col">
-              {rows.map((call) => (
-                <li key={call.id}>
-                  <CallRow call={call} myId={myId} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <LoadMore query={calls} />
-        </div>
-      </Scroller>
-    </div>
+        ) : (
+          <ul className="flex flex-col">
+            {rows.map((call) => (
+              <li key={call.id}>
+                <CallRow call={call} myId={myId} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <LoadMore query={calls} />
+      </PageBody>
+    </Scroller>
   );
 }
 

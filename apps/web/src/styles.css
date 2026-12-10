@@ -158,6 +158,13 @@
     min-height: 100dvh;
     overscroll-behavior-y: none;
   }
+  /*
+   * A fieldset is as wide as its content by default (`min-inline-size: min-content`), so a row of
+   * choices that scrolls sideways would widen the whole page instead of scrolling.
+   */
+  fieldset {
+    min-inline-size: 0;
+  }
   /* A visible, on-brand focus ring for keyboard users everywhere. */
   :focus-visible {
     outline: 3px solid var(--brand);

@@ -1,6 +1,6 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import { useRef } from "react";
-import { revealTabbedView } from "#/components/ui/scroller";
+import { useLayoutEffect, useRef } from "react";
+import { centreInRail, revealTabbedView } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 
 export interface TabItem<T extends string> {
@@ -14,7 +14,8 @@ export interface TabItem<T extends string> {
  * A pill-shaped segmented control for switching views within a page: Base UI
  * `Tabs` (WAI-ARIA tabs: the arrow keys move between them, Enter or Space
  * chooses). The view each tab shows is the page's own, not a tab panel; a
- * new view starts at its top (`revealTabbedView`).
+ * new view starts at its top (`revealTabbedView`), and the open tab is in
+ * view when the rail scrolls sideways.
  */
 export function Tabs<T extends string>({
   items,
@@ -28,6 +29,11 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  // More tabs than fit a phone scroll sideways: the open one is in view, however it was opened.
+  // re-run whenever another tab opens.
+  useLayoutEffect(() => {
+    centreInRail(list.current?.querySelector('[aria-selected="true"]'));
+  }, [value]);
   return (
     <BaseTabs.Root
       value={value}

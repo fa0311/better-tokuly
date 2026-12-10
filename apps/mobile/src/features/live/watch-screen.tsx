@@ -5,7 +5,7 @@ import { addChatMessages, refreshStream } from "@tokuly/core/live";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
-import { Bell, BellRing, ChevronLeft, Swords } from "lucide-react-native";
+import { Bell, BellRing, Swords } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -13,7 +13,6 @@ import {
   AppState,
   FlatList,
   KeyboardAvoidingView,
-  Pressable,
   Text,
   View,
 } from "react-native";
@@ -22,6 +21,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
+import { FloatingBack } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import {
   CommentAction,
@@ -66,26 +66,32 @@ function useInFront(): boolean {
 export function WatchLiveScreen({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const query = useStream(streamId);
+  // The way back is where the stream has it, while it is read and when it is not there.
   if (query.isPending)
     return (
-      <SafeAreaView className="flex-1 justify-center bg-bg">
-        <Spinner />
+      <SafeAreaView className="flex-1 bg-bg">
+        <View className="flex-1 justify-center">
+          <FloatingBack fallback="/live" />
+          <Spinner />
+        </View>
       </SafeAreaView>
     );
   if (!query.data)
     return (
-      <SafeAreaView testID="live-not-found" className="flex-1 justify-center gap-4 bg-bg px-6">
-        <EmptyState emoji="📡" title={t("notFound.title")} body={t("notFound.body")} />
-        <Button variant="secondary" onPress={() => router.replace("/live")}>
-          {t("notFound.action")}
-        </Button>
+      <SafeAreaView testID="live-not-found" className="flex-1 bg-bg">
+        <View className="flex-1 justify-center gap-4 px-6">
+          <FloatingBack fallback="/live" />
+          <EmptyState emoji="📡" title={t("notFound.title")} body={t("notFound.body")} />
+          <Button variant="secondary" onPress={() => router.replace("/live")}>
+            {t("notFound.action")}
+          </Button>
+        </View>
       </SafeAreaView>
     );
   return <StreamRoom key={query.data.summary?.id} stream={query.data} />;
 }
 
 function StreamRoom({ stream }: { stream: live.Stream }) {
-  const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const summary = stream.summary;
   const streamId = summary?.id ?? "";
@@ -131,15 +137,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
       >
         <View className="bg-black">
           {stage}
-          <Pressable
-            testID="live-back"
-            accessibilityRole="button"
-            accessibilityLabel={t("back")}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/live"))}
-            className="absolute top-2 left-2 rounded-full bg-black/55 p-1.5"
-          >
-            <ChevronLeft size={24} color="#ffffff" />
-          </Pressable>
+          <FloatingBack testID="live-back" fallback="/live" />
         </View>
         {(raid || stream.raidTargetStreamId) && (
           <RaidBanner

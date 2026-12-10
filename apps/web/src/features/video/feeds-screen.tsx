@@ -114,7 +114,7 @@ export function FeedsScreen({
           { value: "trending", label: t("feeds.trending") },
         ]}
       />
-      <fieldset className="scrollbar-none -mx-4 mt-3 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1">
+      <fieldset className="scrollbar-none -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
         <legend className="sr-only">{t("feeds.categories")}</legend>
         <CategoryChip
           active={category === VideoCategory.UNSPECIFIED}

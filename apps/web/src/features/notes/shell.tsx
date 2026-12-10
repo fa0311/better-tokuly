@@ -1,8 +1,13 @@
 import type { SectionParent } from "@tokuly/core/navigation";
 import { Feather, RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { SectionSwitcher } from "#/components/section-switcher";
-import { BackButton, useDefaultBack } from "#/components/ui/page";
+import {
+  HeaderButton,
+  PageBody,
+  PageHeader,
+  PageHeaderRow,
+  useDefaultBack,
+} from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
@@ -138,7 +143,7 @@ export function NotesPage({
     return () => observer.disconnect();
   }, [scroller, header]);
   const pull = usePullToRefresh(scroller, onRefresh);
-  const column = aside ? "max-w-5xl" : "max-w-2xl";
+  const width = aside ? "medium" : "narrow";
 
   const refresh = async () => {
     if (!onRefresh || busy) return;
@@ -152,29 +157,30 @@ export function NotesPage({
 
   return (
     <Scroller ref={setScroller} data-testid="notes-scroller" className="relative">
-      <header ref={setHeader} className="glass sticky top-0 z-20 border-b-2 border-line">
-        <div className={cn("mx-auto flex h-16 items-center gap-2 px-4", column)}>
-          {backTarget && !inColumn && <BackButton to={backTarget} />}
-          <h1 className="min-w-0 flex-1 truncate text-xl font-black">{title}</h1>
-          {actions}
-          {onRefresh && (
-            <button
-              type="button"
-              aria-label={t("shell.refresh")}
-              onClick={() => void refresh()}
-              className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-            >
-              <RefreshCw className={cn("size-5", (busy || pull.refreshing) && "animate-spin")} />
-            </button>
-          )}
-        </div>
-        {section && (
-          <div className={cn("mx-auto px-4 pb-2.5", column)}>
-            <SectionSwitcher parent={section} />
-          </div>
-        )}
-        {toolbar && <div className={cn("mx-auto px-4 pb-2.5", column)}>{toolbar}</div>}
-      </header>
+      <PageHeader
+        ref={setHeader}
+        title={title}
+        back={inColumn ? false : (backTarget ?? false)}
+        width={width}
+        section={section}
+        actions={
+          <>
+            {actions}
+            {onRefresh && (
+              <HeaderButton label={t("shell.refresh")} onClick={() => void refresh()}>
+                <RefreshCw
+                  className={cn(
+                    "size-5 text-ink-soft",
+                    (busy || pull.refreshing) && "animate-spin",
+                  )}
+                />
+              </HeaderButton>
+            )}
+          </>
+        }
+      >
+        {toolbar && <PageHeaderRow width={width}>{toolbar}</PageHeaderRow>}
+      </PageHeader>
 
       {pull.distance > 0 && (
         <div aria-hidden className="pointer-events-none sticky top-20 z-10 flex h-0 justify-center">
@@ -190,18 +196,15 @@ export function NotesPage({
         </div>
       )}
 
-      <div
-        className={cn(
-          "mx-auto px-3 pt-3 pb-32 sm:px-4 md:pb-10",
-          column,
-          aside && "lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-6",
-        )}
+      <PageBody
+        width={width}
+        className={aside ? "lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-6" : undefined}
       >
         <div className={cn("min-w-0", aside && "mx-auto w-full max-w-2xl lg:mx-0 lg:max-w-none")}>
           {children}
         </div>
         {aside && <aside className="hidden lg:block">{aside}</aside>}
-      </div>
+      </PageBody>
     </Scroller>
   );
 }

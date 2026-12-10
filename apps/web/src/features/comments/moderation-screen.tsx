@@ -16,7 +16,7 @@ import {
   UserSearch,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
@@ -62,18 +62,10 @@ export function CommentModerationScreen({
   const { t } = useTranslation("comments");
   const held = useHeldCount();
   useReviewQueueRealtime();
-  // Five tabs do not fit a phone: the open one is brought into view.
-  const tabs = useRef<HTMLDivElement>(null);
-  // re-run whenever another tab opens.
-  useEffect(() => {
-    tabs.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [tab]);
 
   return (
     <Page title={t("moderation.title")} back="/settings">
-      <div ref={tabs}>
+      <div>
         <Tabs<ModerationTab>
           className="mb-4"
           value={tab}
@@ -258,7 +250,7 @@ function Received({ queue }: { queue?: boolean }) {
               className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint"
             />
           </label>
-          <fieldset className="scrollbar-none -mx-4 flex min-w-0 gap-2 overflow-x-auto px-4">
+          <fieldset className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
             <legend className="sr-only">{t("moderation.filter.label")}</legend>
             {STATUS_FILTERS.map((option) => (
               <button

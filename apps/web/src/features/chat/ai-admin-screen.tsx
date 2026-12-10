@@ -3,8 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
-import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useStaffAccess } from "#/features/admin";
@@ -35,13 +34,8 @@ export function AiAdminScreen() {
   const data = instance.data;
 
   return (
-    <Scroller>
-      <header className="glass sticky top-0 z-20 border-b-2 border-line">
-        <div className="flex h-14 items-center px-4">
-          <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("aiAdmin.title")}</h1>
-        </div>
-      </header>
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 pt-4 pb-32 md:pb-10">
+    <Page title={t("aiAdmin.title")} width="full">
+      <div className="mx-auto flex max-w-3xl flex-col gap-4">
         {!access.admin ? (
           <EmptyState emoji="🔐" title={t("aiAdmin.gate")} />
         ) : !data ? (
@@ -87,7 +81,7 @@ export function AiAdminScreen() {
           </>
         )}
       </div>
-    </Scroller>
+    </Page>
   );
 }
 

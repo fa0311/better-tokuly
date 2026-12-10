@@ -98,9 +98,36 @@ channel and a community.
 - **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header.
 - Every page below a primary item has a way back in the same place; loading, empty and error states keep the
   page's header.
+- **One bar on every page**: the way back, the title and the page's controls have one height, one size and one
+  place, whatever the page is (a list, a conversation, a room, a studio, a staff page). A page without a bar (a
+  profile under its banner, a player) has the way back at the same spot, laid over it. Moving between pages
+  never moves them by a pixel.
+- **The primary items stay on screen** on every page a person scrolls or reads. Only a screen that needs the
+  bottom edge for itself takes their place on a phone: a conversation's composer, a call, a room, a camera, a
+  short opened from elsewhere. The shorts feed is a page of みる and keeps them.
+- A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
+  sub-pages) brings its open item into view by itself, without moving the page.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
   menus, settings groups), so both apps draw the same; the web draws a section with `SectionSwitcher` (through
   `<Page section>`), the bell with `NotificationsBell`. Signing out is in the settings only.
+
+On the web the bar is `PageHeader` of `components/ui/page.tsx`, which every frame draws: `Page` (a scrolling
+page; `NotesPage` and the staff console's `ConsolePage` are built on it), `FillPage` (a screen that takes the
+whole height and scrolls inside itself: the chat list, a conversation while it loads) and a screen's own layout
+around a `PageHeader` (a conversation, a room, the control room, a watch party, a mini app, the deck). The way
+back is `BackButton`: the route's own unless `to` says otherwise, `FloatingBack` over a banner or a player,
+`BackRow` above a player nothing may cover, `onBack` for a step back inside a sheet or a dialog. A round icon
+control of the bar is `HeaderButton` (44 px to the finger), a group of them `HeaderActions`. A header or a
+way back written in a screen fails the lint (`apps/web/lint/no-hand-rolled-header.grit`), and
+`e2e/navigation.spec.ts` measures the bar, the title and the way back on each kind of page. `Scroller` cuts
+what is wider than the page; `Tabs` and `SectionSwitcher` bring their open item into view with `centreInRail`.
+
+In the app the navigator draws the header of every screen. A screen that cannot use it, since the title's
+place holds more than a name (a conversation, a mini app), draws `ScreenHeader` of
+`components/screen-header.tsx`; a player has `FloatingBack` over its stage. Both hold `BackButton`, which goes
+to its `fallback` when nothing is under the screen (it was opened by a link or a notification), and their
+controls are `IconButton`s with `look="bar"`. `apps/mobile/lint/no-hand-rolled-back.grit` fails a way back
+written in a screen.
 
 ## Scroll
 

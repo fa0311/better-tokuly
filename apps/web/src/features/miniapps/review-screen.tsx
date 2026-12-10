@@ -8,8 +8,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { TextArea } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Skeleton } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
@@ -27,20 +26,15 @@ export function ReviewScreen() {
   const { t } = useTranslation(NS);
   const access = useStaffAccess();
   return (
-    <Scroller>
-      <header className="glass sticky top-0 z-20 border-b-2 border-line">
-        <div className="flex h-14 items-center gap-2 px-4">
-          <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("review.title")}</h1>
-        </div>
-      </header>
-      <div className="mx-auto max-w-3xl px-4 pt-4 pb-32 md:pb-10">
+    <Page title={t("review.title")} width="full">
+      <div className="mx-auto max-w-3xl">
         {access.moderator ? (
           <Queue />
         ) : (
           <EmptyState emoji="🔐" title={t("review.gateTitle")} body={t("review.gateBody")} />
         )}
       </div>
-    </Scroller>
+    </Page>
   );
 }
 

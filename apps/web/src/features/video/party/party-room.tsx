@@ -17,7 +17,7 @@ import { UserFace, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
-import { BackButton, Skeleton, useDefaultBack } from "#/components/ui/page";
+import { PageHeader, Skeleton, useDefaultBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
@@ -195,43 +195,53 @@ export function PartyRoomView({
   return (
     <div className="flex h-full flex-col lg:flex-row" data-testid="party-room">
       <Scroller className="flex h-auto min-w-0 flex-col overflow-visible lg:h-full lg:flex-1 lg:overflow-y-auto">
-        <header className="flex h-14 shrink-0 items-center gap-2 px-3">
-          {back && <BackButton to={back} />}
-          <span className="sticker-sm grid size-9 shrink-0 place-items-center rounded-xl bg-pink text-white">
-            <PartyPopper className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate leading-tight font-black">{t("party.title")}</h1>
-            <p className="truncate text-xs font-bold text-ink-soft" data-testid="party-count">
-              {t("party.watching", { count: party.memberCount })}
-            </p>
-          </div>
-          <Button
-            size="sm"
-            icon={<UserPlus className="size-4" />}
-            onClick={() => setInviting(true)}
-          >
-            {t("party.invite.action")}
-          </Button>
-          {canControl && (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t("party.change.title")}
-              onClick={() => setChanging(true)}
-            >
-              <ListVideo className="size-5" />
-            </Button>
-          )}
-          <Menu
-            trigger={
-              <Button size="icon-sm" variant="ghost" aria-label={t("party.menu")}>
-                <MoreVertical className="size-5" />
+        <PageHeader
+          sticky={false}
+          width="full"
+          back={back ?? false}
+          heading={
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="sticker-sm grid size-9 shrink-0 place-items-center rounded-xl bg-pink text-white">
+                <PartyPopper className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h1 className="truncate text-xl leading-tight font-black">{t("party.title")}</h1>
+                <p className="truncate text-xs font-bold text-ink-soft" data-testid="party-count">
+                  {t("party.watching", { count: party.memberCount })}
+                </p>
+              </div>
+            </div>
+          }
+          actions={
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                size="sm"
+                icon={<UserPlus className="size-4" />}
+                onClick={() => setInviting(true)}
+              >
+                {t("party.invite.action")}
               </Button>
-            }
-            actions={menu}
-          />
-        </header>
+              {canControl && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t("party.change.title")}
+                  onClick={() => setChanging(true)}
+                >
+                  <ListVideo className="size-5" />
+                </Button>
+              )}
+              <Menu
+                trigger={
+                  <Button size="icon-sm" variant="ghost" aria-label={t("party.menu")}>
+                    <MoreVertical className="size-5" />
+                  </Button>
+                }
+                actions={menu}
+              />
+            </div>
+          }
+        />
 
         <div className="relative lg:px-4">
           {playback ? (

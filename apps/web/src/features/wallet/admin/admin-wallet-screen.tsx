@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
 import { walletKeys } from "@tokuly/core/wallet";
-import { EmptyState } from "#/components/ui/page";
-import { Scroller } from "#/components/ui/scroller";
+import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { walletAdminClient } from "../api";
@@ -44,48 +43,41 @@ export function AdminWalletScreen({
   const tab = search.tab && tabs.includes(search.tab) ? search.tab : "payouts";
 
   return (
-    <Scroller>
-      <header className="glass sticky top-0 z-20 border-b-2 border-line">
-        <div className="flex h-14 items-center gap-2 px-4">
-          <h1 className="min-w-0 flex-1 truncate text-lg font-black">{t("staff.title")}</h1>
-        </div>
-      </header>
-      <div className="px-4 pt-4 pb-32 md:pb-10">
-        {!access.moderator ? (
-          <EmptyState emoji="🔐" title={t("staff.gate.title")} body={t("staff.gate.body")} />
-        ) : (
-          <>
-            <Tabs<StaffTab>
-              value={tab}
-              onChange={(next) => onSearch({ tab: next })}
-              items={tabs.map((value) => ({
-                value,
-                label: t(`staff.tabs.${value}`),
-                badge: value === "payouts" ? pending.data : undefined,
-              }))}
-            />
-            <div className="mt-4">
-              {tab === "payouts" && (
-                <PayoutQueue
-                  selectedId={search.payout}
-                  onSelect={(payout) => onSearch({ tab: "payouts", payout })}
-                  onOpenUser={(user) => onSearch({ tab: "users", user })}
-                />
-              )}
-              {tab === "users" && (
-                <UserWallets
-                  userId={search.user}
-                  onSelect={(user) => onSearch({ tab: "users", user })}
-                />
-              )}
-              {tab === "adjustments" && (
-                <AdjustmentsLog onOpenUser={(user) => onSearch({ tab: "users", user })} />
-              )}
-              {tab === "packages" && <PackageManager />}
-            </div>
-          </>
-        )}
-      </div>
-    </Scroller>
+    <Page title={t("staff.title")} width="full">
+      {!access.moderator ? (
+        <EmptyState emoji="🔐" title={t("staff.gate.title")} body={t("staff.gate.body")} />
+      ) : (
+        <>
+          <Tabs<StaffTab>
+            value={tab}
+            onChange={(next) => onSearch({ tab: next })}
+            items={tabs.map((value) => ({
+              value,
+              label: t(`staff.tabs.${value}`),
+              badge: value === "payouts" ? pending.data : undefined,
+            }))}
+          />
+          <div className="mt-4">
+            {tab === "payouts" && (
+              <PayoutQueue
+                selectedId={search.payout}
+                onSelect={(payout) => onSearch({ tab: "payouts", payout })}
+                onOpenUser={(user) => onSearch({ tab: "users", user })}
+              />
+            )}
+            {tab === "users" && (
+              <UserWallets
+                userId={search.user}
+                onSelect={(user) => onSearch({ tab: "users", user })}
+              />
+            )}
+            {tab === "adjustments" && (
+              <AdjustmentsLog onOpenUser={(user) => onSearch({ tab: "users", user })} />
+            )}
+            {tab === "packages" && <PackageManager />}
+          </div>
+        </>
+      )}
+    </Page>
   );
 }
