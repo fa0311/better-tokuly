@@ -11,7 +11,7 @@ export default [
   { name: "debug-ring", options: () => ({ title: "debug-ring" }) },
   {
     name: "new-chat",
-    options: () => ({ title: i18n.t("mobile:chat.newChat"), presentation: "modal" }),
+    options: () => ({ title: i18n.t("chat:new.title"), presentation: "modal" }),
   },
   {
     name: "share-chat",

@@ -10,7 +10,7 @@ export default [
   { name: "plans/[id]/index", options: () => ({ title: "" }) },
   { name: "plans/[id]/checklist", options: () => ({ title: i18n.t("plans:checklist.title") }) },
   { name: "plans/[id]/split", options: () => ({ title: i18n.t("plans:split.title") }) },
-  { name: "plans/[id]/comments", options: () => ({ title: i18n.t("mobile:plans.commentsTitle") }) },
+  { name: "plans/[id]/comments", options: () => ({ title: i18n.t("comments:title") }) },
   { name: "plans/polls/[id]", options: () => ({ title: i18n.t("plans:poll.title") }) },
   { name: "plans/countdowns/[id]", options: () => ({ title: i18n.t("plans:countdown.title") }) },
   { name: "plans/anniversaries/[id]", options: () => ({ title: i18n.t("plans:anniv.title") }) },
