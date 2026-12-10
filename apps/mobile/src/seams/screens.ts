@@ -12,7 +12,7 @@ import screens from "#/generated/seams/screens";
  *
  *   export default [
  *     { name: "chat/[id]/index", options: () => ({ headerShown: false }) },
- *     { name: "new-chat", options: () => ({ title: i18n.t("mobile:chat.newChat"), presentation: "modal" }) },
+ *     { name: "new-chat", options: () => ({ title: i18n.t("chat:new.title"), presentation: "modal" }) },
  *   ] satisfies ScreenEntry[];
  */
 export interface ScreenEntry {
