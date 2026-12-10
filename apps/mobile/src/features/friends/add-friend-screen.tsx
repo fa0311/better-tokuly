@@ -1,10 +1,12 @@
 import { router } from "expo-router";
+import { ScanLine } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { useTheme } from "#/lib/theme";
 import { ContactsCard } from "./contacts-card";
 import { useSendRequest } from "./data";
 import { FollowSuggestions } from "./follow-suggestions";
@@ -23,6 +25,7 @@ export function AddFriendScreen() {
   const [handle, setHandle] = useState("");
   const [invite, setInvite] = useState("");
   const send = useSendRequest();
+  const { colors } = useTheme();
   return (
     <Page testID="add-friend-screen">
       <Section title={t("friends.byHandle")}>
@@ -50,6 +53,15 @@ export function AddFriendScreen() {
 
       <Section title={t("friends.byInvite")}>
         <View className="gap-3 p-4">
+          <Button
+            testID="add-friend-scan"
+            variant="lime"
+            block
+            icon={<ScanLine size={16} color={colors.ink} />}
+            onPress={() => router.push("/scan-friend")}
+          >
+            {t("friends.scan")}
+          </Button>
           <TextField
             label={t("friends.inviteLink")}
             placeholder={t("friends.invitePlaceholder")}
