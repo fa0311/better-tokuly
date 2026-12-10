@@ -27,9 +27,11 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
   emulator and 1 builds Android with Gradle; the others edit, run type checks, lint and unit tests, or review.
 - Hand an agent the issues of one area in sequence (it keeps its build, its server and its warm caches) rather
   than starting an agent per issue: five agents on five slices of the web each build the web.
-- Writing and checking are separate jobs. An agent that changes screens runs the checks of its area and the
-  specs it touched. Walking the whole product in a browser or on the emulator is one agent at a time, after the
-  merges, on main with the shared servers, not a step at the end of every brief.
+- An agent that changes a screen watches that screen work, once, on the emulator or in a browser
+  ([`delegate-brief.md`](../delegate-brief.md)): the emulator's lock is held for the minute or two that takes,
+  before merging through `dev.sh metro-here` when the extra Metro is free, otherwise right after merging through
+  the shared Metro (`tools/agent/pull-main.sh` first). Walking the whole product is a separate job: one agent at
+  a time, on main with the shared servers, filing what it finds (label `ui-walk`) for the agents that write.
 - While memguard has killed builds in the last hour, or the container's `oom_kill` count
   (`/sys/fs/cgroup/memory.events`) rose, start no new heavy agent. Lower the count by not handing out the next
   item, never by cancelling work in flight.
