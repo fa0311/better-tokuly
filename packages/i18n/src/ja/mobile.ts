@@ -24,8 +24,6 @@ export default {
   },
   accounts: {
     continueTitle: "この端末のアカウント",
-    continue: "@{{handle}}で続ける",
-    signInAnother: "ほかのアカウントでログイン",
   },
   sharing: {
     explain: {
@@ -35,7 +33,6 @@ export default {
       always: "アプリを閉じている間も届けたいなら、そのあと「常に許可」に！",
     },
     turnOn: "オンにする",
-    notNow: "あとで",
     sharing: {
       title: "いまを共有中",
       foreground: "アプリを開いている間、ともだちにいまの場所が見えるよ。",
@@ -66,7 +63,6 @@ export default {
     sharingTitle: "位置情報の共有",
   },
   friends: {
-    add: "ともだちを追加",
     addTitle: "ともだちを追加",
     byHandle: "ハンドルで追加",
     handle: "ハンドル",
@@ -134,12 +130,7 @@ export default {
     failed: "ひらけなかった…",
     retry: "もう一度",
   },
-  profile: {
-    me: "じぶん",
-    viewOnWeb: "Webでひらく",
-  },
   chat: {
-    newChat: "新しいチャット",
     newLead: "話したいともだちをえらんでね！ふたり以上えらぶとグループになるよ",
     startDirect: "{{name}}と話す",
     startGroup: "{{count}}人でグループをつくる",
@@ -148,7 +139,6 @@ export default {
     sending: "送信中…",
     uploading: "アップロード中 {{percent}}%",
     photoFromLibrary: "写真はライブラリからえらんでね",
-    loadingOlder: "前のメッセージを読み込み中…",
     call: {
       choose: "どっちでかける？",
       flip: "カメラを切りかえる",
@@ -160,8 +150,6 @@ export default {
       body: "返信の提案や翻訳は、WebのTokulyでためしてね！",
     },
     openWeb: "Webでひらく",
-    react: "リアクション",
-    conversationMenu: "{{name}}のメニュー",
   },
   push: {
     title: "プッシュ通知",
@@ -253,7 +241,6 @@ export default {
     pickHint: "動画は{{limit}}までだよ。えらんだらタイトルをつけてアップロードしよう！",
     record: "撮る",
     remove: "えらびなおす",
-    tooLong: "この動画は長すぎるよ。{{limit}}までにしてね",
     detailsLead: "あとからいつでも直せるよ。公開範囲やサムネイルは、アップロードのあとで決めよう。",
     start: "アップロードする",
     startHint: "アップロードは裏でつづくよ。終わったらスタジオで公開しよう！",
@@ -279,7 +266,6 @@ export default {
       title: "Bluetoothのイヤホンをつなげてもいい？",
       body: "ルームやたまり場の音をワイヤレスイヤホンで聞けるようになるよ！ダメでもスマホのスピーカーで聞けるから大丈夫！",
     },
-    more: "もっと見る",
     mineOnWeb: "予約する（Web）",
     moreOnWeb: "予約やタグ、招待はWebで設定できるよ",
     settingsOnWeb: "ルームの設定・ピン留め・招待（Web）",
@@ -306,14 +292,11 @@ export default {
     checklistDone: "ぜんぶそろった！",
     checklistNone: "まだなにもないよ",
     expenseCount: "支払い{{count}}件",
-    commentsTitle: "コメント",
     commentCount: "{{count}}件",
     commentsNone: "まだないよ。ひとこと書いてみよう！",
     itemMenu: "この項目でできること",
     openInMaps: "地図アプリでひらく",
     choose: "えらぶ",
-    hour: "時",
-    minute: "分",
     inviteToPlan: "予定にさそう",
     noDeadline: "しめきりなし",
     clearDay: "日にちを消す",
@@ -322,7 +305,6 @@ export default {
   ask: {
     onWeb: "Webでひらくよ",
     settingsOnWeb: "ひとこと・NGワード・ブロックの設定（Web）",
-    more: "もっと見る",
     actions: "この質問でできること",
     keepsAttachment: "つけてある画像・スタンプはそのままだよ",
     report: {
@@ -414,7 +396,6 @@ export default {
     talkOnWeb: "リアクション・コメント（Web）",
   },
   footprints: {
-    mapOnWeb: "スクラッチマップを見る（Web）",
     recapSeen: "見たよ！",
   },
   quest: {

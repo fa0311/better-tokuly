@@ -25,8 +25,6 @@ export default {
   },
   accounts: {
     continueTitle: "Accounts on this device",
-    continue: "Continue as @{{handle}}",
-    signInAnother: "Sign in to another account",
   },
   sharing: {
     explain: {
@@ -36,7 +34,6 @@ export default {
       always: "Want your friends to see you while the app is closed? Then pick “Always”!",
     },
     turnOn: "Turn on",
-    notNow: "Not now",
     sharing: {
       title: "Sharing your now",
       foreground: "Friends see where you are while the app is open.",
@@ -67,7 +64,6 @@ export default {
     sharingTitle: "Location sharing",
   },
   friends: {
-    add: "Add friends",
     addTitle: "Add friends",
     byHandle: "Add by handle",
     handle: "Handle",
@@ -134,12 +130,7 @@ export default {
     failed: "Couldn't open it…",
     retry: "Try again",
   },
-  profile: {
-    me: "Me",
-    viewOnWeb: "Open on the web",
-  },
   chat: {
-    newChat: "New chat",
     newLead: "Pick who you want to talk to! Pick two or more for a group",
     startDirect: "Talk to {{name}}",
     startGroup: "Start a group of {{count}}",
@@ -148,7 +139,6 @@ export default {
     sending: "Sending…",
     uploading: "Uploading {{percent}}%",
     photoFromLibrary: "Pick photos from the library",
-    loadingOlder: "Loading earlier messages…",
     call: {
       choose: "How do you want to call?",
       flip: "Switch camera",
@@ -160,8 +150,6 @@ export default {
       body: "Try reply suggestions and translation in Tokuly on the web!",
     },
     openWeb: "Open on the web",
-    react: "React",
-    conversationMenu: "Menu for {{name}}",
   },
   push: {
     title: "Push notifications",
@@ -253,7 +241,6 @@ export default {
     pickHint: "Videos can be up to {{limit}} long. Pick one, give it a title and upload!",
     record: "Record",
     remove: "Pick another",
-    tooLong: "That video is too long. Up to {{limit}}, please",
     detailsLead:
       "You can change these any time. Pick who sees it and the thumbnail after the upload.",
     start: "Upload",
@@ -280,7 +267,6 @@ export default {
       title: "Connect your Bluetooth headphones?",
       body: "Lets you hear rooms and hangouts on wireless headphones. Without it, the sound plays on your phone!",
     },
-    more: "Show more",
     mineOnWeb: "Schedule (web)",
     moreOnWeb: "Scheduling, tags and invitations are on the web",
     settingsOnWeb: "Room settings, pin & invites (web)",
@@ -307,14 +293,11 @@ export default {
     checklistDone: "All set!",
     checklistNone: "Nothing yet",
     expenseCount: "Payments: {{count}}",
-    commentsTitle: "Comments",
     commentCount: "{{count}}",
     commentsNone: "Nothing yet. Say something!",
     itemMenu: "What you can do with this item",
     openInMaps: "Open in Maps",
     choose: "Choose",
-    hour: "Hour",
-    minute: "Minute",
     inviteToPlan: "Invite to a plan",
     noDeadline: "No deadline",
     clearDay: "Clear the day",
@@ -323,7 +306,6 @@ export default {
   ask: {
     onWeb: "Opens on the web",
     settingsOnWeb: "Intro line, muted words and blocks (web)",
-    more: "Show more",
     actions: "What you can do with this question",
     keepsAttachment: "The picture or stamp on it stays as it is",
     report: {
@@ -410,7 +392,6 @@ export default {
     talkOnWeb: "Reactions and comments (web)",
   },
   footprints: {
-    mapOnWeb: "See the scratch map (web)",
     recapSeen: "Got it!",
   },
   quest: {
