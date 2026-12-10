@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
-import { ErrorNote, Page, Spinner } from "#/components/page";
+import { ErrorNote, LoadFailed, Page, Spinner } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
@@ -38,7 +38,7 @@ export function CheckInScreen({ placeId }: { placeId?: string }) {
   if (!place) {
     return (
       <Page testID="check-in">
-        <ErrorNote>{errorMessage(query.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       </Page>
     );
   }
