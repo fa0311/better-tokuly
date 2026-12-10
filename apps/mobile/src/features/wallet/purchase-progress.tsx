@@ -2,11 +2,13 @@ import { toMillis, type wallet } from "@tokuly/api";
 import { type CheckoutStep, checkoutStep, countdown, safeCheckoutUrl } from "@tokuly/core/wallet";
 import * as WebBrowser from "expo-web-browser";
 import { CircleCheck, CircleX, Clock3, FlaskConical, Hourglass } from "lucide-react-native";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { toast } from "#/components/toast";
+import { useOnAppActive } from "#/lib/app-state";
+import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { usePurchaseActions } from "./actions";
 import { coinText } from "./parts";
@@ -109,14 +111,7 @@ export function PurchaseProgress({
     asking.current = true;
     ask("", { onSettled: () => (asking.current = false) });
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `askQuietly` only reads refs and `ask`
-  useEffect(() => {
-    if (!pending) return;
-    const listener = AppState.addEventListener("change", (state) => {
-      if (state === "active") askQuietly();
-    });
-    return () => listener.remove();
-  }, [pending]);
+  useOnAppActive(askQuietly, pending);
 
   const checkoutUrl = safeCheckoutUrl(purchase.checkoutUrl);
   const openCheckout = async () => {
@@ -227,20 +222,10 @@ export function PurchaseProgress({
   );
 }
 
-/** The clock, a tick every thirty seconds: enough for "あと12分". */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
 /** How long an unpaid purchase can still be paid. */
 function ExpiryNote({ purchase }: { purchase: wallet.Purchase }) {
   const { t } = useTranslation("wallet");
-  const now = useNow();
+  const now = useNow(30_000);
   const expiresAt = toMillis(purchase.expiresAt);
   if (!expiresAt || expiresAt <= now) return null;
   const left = countdown(expiresAt, now);

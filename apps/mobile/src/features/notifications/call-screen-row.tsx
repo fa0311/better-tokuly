@@ -1,8 +1,9 @@
 import { PhoneIncoming } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Platform } from "react-native";
+import { Platform } from "react-native";
 import { Row, Section } from "#/components/page";
+import { useOnAppActive } from "#/lib/app-state";
 import { DEBUG_PUSH } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { callScreenReady, enableCallScreen } from "#/platform/call-screen";
@@ -21,14 +22,8 @@ export function CallScreenSection() {
   const push = usePushStatus();
   const [ready, setReady] = useState<boolean | null>(null);
   const read = useCallback(() => void callScreenReady().then(setReady), []);
-  useEffect(() => {
-    read();
-    const subscription = AppState.addEventListener(
-      "change",
-      (state) => state === "active" && read(),
-    );
-    return () => subscription.remove();
-  }, [read]);
+  useEffect(read, [read]);
+  useOnAppActive(read);
   if (Platform.OS !== "android" || (push === "unavailable" && !DEBUG_PUSH)) return null;
   return (
     <Section title={t("callScreen.title")} lead={t("callScreen.lead")}>

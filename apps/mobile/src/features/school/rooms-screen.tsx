@@ -15,11 +15,11 @@ import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { timerAt } from "./clock";
 import { NS, useRooms } from "./data";
 import { Block } from "./parts";
-import { useTicker } from "./timer-card";
 
 type RoomTab = "friends" | "public";
 
@@ -89,7 +89,7 @@ export function RoomsScreen() {
 function RoomCard({ room }: { room: school.StudyRoom }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const view = timerAt(room.timer, useTicker(1000));
+  const view = timerAt(room.timer, useNow(1000));
   const audience = audienceKey(room.audience);
   const AudienceIcon = audience === "public" ? Globe : audience === "invited" ? Lock : Users;
   const running = view.state === school.TimerState.RUNNING;

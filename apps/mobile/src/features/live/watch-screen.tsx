@@ -8,14 +8,7 @@ import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
 import { Bell, BellRing, Swords } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ActivityIndicator,
-  AppState,
-  FlatList,
-  KeyboardAvoidingView,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
@@ -33,6 +26,7 @@ import {
 import { useEngagement, useLike } from "#/features/engagement/data";
 import { videoClient } from "#/features/video/data";
 import { webScreenHref } from "#/features/web/handoff";
+import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl, webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { screenFor } from "#/seams/links";
@@ -49,18 +43,6 @@ const openWeb = (path: string) => router.push(webScreenHref(path) as never);
 
 /** A path of the server, on the app's own screen when there is one (a video, a channel), else on the web. */
 const openPath = (path: string) => router.push((screenFor(path) ?? webScreenHref(path)) as never);
-
-/** Whether the app is in front: a stream in the background is not watched (nor reported as watched). */
-function useInFront(): boolean {
-  const [inFront, setInFront] = useState(AppState.currentState !== "background");
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) =>
-      setInFront(state !== "background"),
-    );
-    return () => subscription.remove();
-  }, []);
-  return inFront;
-}
 
 /** `/live/<id>`: a stream with its chat, whether it is scheduled, on air or over. */
 export function WatchLiveScreen({ streamId }: { streamId: string }) {
@@ -96,7 +78,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   const summary = stream.summary;
   const streamId = summary?.id ?? "";
   const status = summary?.status ?? StreamStatus.UNSPECIFIED;
-  const inFront = useInFront();
+  const inFront = useAppInFront();
   const raid = useLiveRoom(stream);
   useWatchingReport(stream, inFront);
   // One player for the archive and the chat replay that follows its position.

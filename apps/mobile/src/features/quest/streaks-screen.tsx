@@ -14,7 +14,7 @@ import {
 import { formatCoins } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { MessageCircle } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -28,6 +28,7 @@ import { toast } from "#/components/toast";
 import { conversationClient } from "#/features/chat/data";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -35,16 +36,6 @@ import { asAccount, useCoins } from "./data";
 import { ProgressBar, useRemainingText } from "./parts";
 
 const streakClient = () => api().service(quest.StreakService);
-
-/** The clock, a tick every half minute: enough for "あと5時間". */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /** Opens the direct conversation with a friend (not under an account that took over meanwhile). */
 async function chatWith(userId: string) {
@@ -66,7 +57,7 @@ export function StreaksScreen() {
   const { t, i18n } = useTranslation("quest");
   const queryClient = useQueryClient();
   const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
-  const now = useNow();
+  const now = useNow(30_000);
   const coins = useCoins();
   const [restoring, setRestoring] = useState<quest.Streak | null>(null);
   const query = useInfiniteQuery(questQueries.streaks(streakClient));

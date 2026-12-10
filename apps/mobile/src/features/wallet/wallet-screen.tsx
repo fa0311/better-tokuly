@@ -18,6 +18,7 @@ import { Card } from "#/components/card";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { webScreenHref } from "#/features/web/handoff";
+import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaimBonus } from "./actions";
 import { useBalance, useDailyBonus, useLedger } from "./data";
@@ -117,16 +118,6 @@ function BalanceCard() {
   );
 }
 
-/** The clock, a tick every twenty seconds: enough for "次は3時間2分後". */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
 /**
  * The daily login bonus: the reward ladder with the streak so far and the
  * claim. "ゲット！" is shown only for coins the server says it granted.
@@ -139,7 +130,7 @@ function BonusCard() {
   /** Coins of the claim made on this screen just now. */
   const [won, setWon] = useState<bigint | null>(null);
   const { claim, claiming } = useClaimBonus(setWon, (message) => toast(message));
-  const now = useNow();
+  const now = useNow(20_000);
   const unlocksAt = toMillis(bonus?.nextClaimAt);
   const unlocked = !!bonus && !bonus.claimable && unlocksAt > 0 && now >= unlocksAt;
 

@@ -59,6 +59,11 @@ the sub-pages of a section, which are screens of their own listed in `@tokuly/co
 it navigates, and back leaves the section. Its bare row, `SectionPills`, is only for a tab screen that shows
 those same sub-pages in place (みる); a feature that wants to switch its own views uses `Tabs`.
 
+A label that ages ("3分前", a countdown) reads the time from `useNow(everyMs)` (`lib/clock.ts`), and a screen
+that needs to know whether the app is in use reads it from `lib/app-state.ts` (`useAppActive`, `useAppInFront`,
+`useOnAppActive`): no screen sets its own interval for a clock or listens to `AppState` for that. Timers that
+drive something else (a player's position, a heartbeat, a recording) stay where they are.
+
 Logic comes from `packages/` ([`packages/README.md`](../../packages/README.md)): `@tokuly/core`,
 `@tokuly/i18n` (the phone's own screens are its `mobile` namespace), `@tokuly/api`,
 `@tokuly/realtime`. The UI is written for the phone: nothing is imported from `apps/web`, no

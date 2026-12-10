@@ -10,7 +10,6 @@ import { Ellipsis, Eye, Send, Volume2, VolumeX, X } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  AppState,
   KeyboardAvoidingView,
   Pressable,
   Text,
@@ -27,6 +26,7 @@ import { nameOf, UserFace, UserName } from "#/components/identity";
 import { Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
+import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -109,7 +109,7 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
   const [holding, setHolding] = useState(false);
   const [typing, setTyping] = useState(false);
   const [sheet, setSheet] = useState<"viewers" | "menu" | null>(null);
-  const [inFront, setInFront] = useState(AppState.currentState !== "background");
+  const inFront = useAppInFront();
   const [muted, setMuted] = useState(false);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   /** The viewer's reactions made here, by story; `""` = taken back. */
@@ -153,13 +153,6 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
   };
   // The latest of these for the timer, which outlives a render.
   const live = useRef({ next, paused, video: false });
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) =>
-      setInFront(state === "active"),
-    );
-    return () => subscription.remove();
-  }, []);
 
   // A reel that lost its last story (deleted from here) has nothing left to show.
   const empty = segments.length === 0;

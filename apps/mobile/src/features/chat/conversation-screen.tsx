@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { Images, Info, MoreVertical, Phone, Pin, Search, Sparkles } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
@@ -19,6 +19,7 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
+import { useAppActive } from "#/lib/app-state";
 import { canCopy, copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
@@ -50,18 +51,6 @@ const PRESENCE_EVERY_MS = 30_000;
 const QUICK_REACTIONS = ["❤️", "😂", "👍", "😮", "😢", "🎉"];
 /** How close to the newest message still counts as "at the bottom". */
 const AT_END_PX = 80;
-
-/** Whether the app is in the foreground (reading needs the screen to be seen). */
-function useActive(): boolean {
-  const [active, setActive] = useState(AppState.currentState === "active");
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) =>
-      setActive(state === "active"),
-    );
-    return () => subscription.remove();
-  }, []);
-  return active;
-}
 
 /** One conversation: its messages, paged both ways, live, and the composer. */
 export function ConversationScreen({ conversationId }: { conversationId: string }) {
@@ -273,7 +262,7 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
 function Open({ conversation, me }: { conversation: chat.Conversation; me: common.UserSummary }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const active = useActive();
+  const active = useAppActive();
   const { editWindowSeconds, callsEnabled } = useCapabilities();
   const window = useMessageWindow(conversation.id, conversation, me);
   const outgoing = useOutgoing(conversation.id);

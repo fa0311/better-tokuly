@@ -34,6 +34,7 @@ import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { useNow } from "#/lib/clock";
 import { errorMessage, notThere } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -43,7 +44,7 @@ import { Block, SubjectPill } from "./parts";
 import { InviteSheet, RoomSettingsSheet } from "./room-sheets";
 import { takeSession, useStudyTimer } from "./session";
 import { SubjectChoice } from "./subject-choice";
-import { TimerFace, useTicker } from "./timer-card";
+import { TimerFace } from "./timer-card";
 
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
@@ -175,7 +176,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const me = useMe();
-  const now = useTicker(250);
+  const now = useNow(250);
   const mySession = useStudyTimer((state) => state.session);
   const [joinSubject, setJoinSubject] = useState("");
   const [sheet, setSheet] = useState<"menu" | "settings" | "invite" | "report">();
