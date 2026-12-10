@@ -1,6 +1,7 @@
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
+import { HeaderHeightContext } from "expo-router/react-navigation";
 import { ChevronRight } from "lucide-react-native";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Animated, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -11,8 +12,10 @@ import { useTheme } from "#/lib/theme";
 
 /**
  * A scrolling screen on the app's paper background; pulled down, it reads again (`refresh`).
- * Under a native header the top inset is zero (the safe area view pads only what overlaps the
- * bars); a screen shown without one (the first launch's server screen) keeps clear of the status bar.
+ * Under a header the top edge is left alone: the header already keeps clear of the status bar,
+ * and on Android the safe area view pads by the whole inset wherever it sits, which left a blank
+ * band under every header. A screen shown without one (the first launch's server screen) keeps
+ * clear of the status bar itself.
  */
 export function Page({
   children,
@@ -23,8 +26,10 @@ export function Page({
   testID?: string;
   refresh?: () => Promise<unknown>;
 }) {
+  // The stack tells each screen its header's height: nothing outside one, 0 when it is hidden.
+  const underHeader = (useContext(HeaderHeightContext) ?? 0) > 0;
   return (
-    <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
+    <SafeAreaView edges={underHeader ? ["bottom"] : ["top", "bottom"]} className="flex-1 bg-bg">
       <ScrollView
         testID={testID}
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
