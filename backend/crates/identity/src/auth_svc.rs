@@ -623,6 +623,7 @@ impl AuthService for Identity {
         let capabilities = AuthCapabilities {
             passkeys_available: self.passkeys_available(),
             registration: self.registration().into(),
+            guest_viewing: self.cfg.guests_may_view(),
             ..Default::default()
         };
         handle(async { ok(GetAuthCapabilitiesResponse { capabilities: capabilities.into(), ..Default::default() }) })

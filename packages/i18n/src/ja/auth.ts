@@ -4,6 +4,16 @@ export default {
     label: "ひらこうとしたページ",
     lead: "アカウントがあると、つづきが見られるよ！",
   },
+  // Someone without an account on a public page: the ways in, and the prompt behind every action.
+  guest: {
+    signIn: "ログイン",
+    signUp: "はじめる",
+    prompt: {
+      title: "アカウントをつくってつづけよう！",
+      body: "いいね、コメント、フォローはアカウントがあるとできるよ！",
+      back: "登録やログインがおわったら、このページにもどってくるよ！",
+    },
+  },
   landing: {
     mapDemo: {
       now: "NOW",

@@ -540,3 +540,39 @@ async fn a_bot_goes_by_its_owner() {
     let minors = tokuly_identity::age::minors_among(&app.core, &[bots[0], bots[1], teen.id, adult.id]).await.unwrap();
     assert_eq!(minors, [bots[0], teen.id].into_iter().collect());
 }
+
+/// Someone without an account opens a profile only where a stranger's search
+/// would find the account: an adult's with the defaults, never a minor's.
+#[tokio::test]
+async fn a_guest_gets_no_profile_of_a_minor_or_of_an_account_strangers_cannot_find() {
+    let app = app().await;
+    let adult = sign_up(&app, born(25)).await;
+    let minor = sign_up(&app, born(15)).await;
+    let profile = |of: &TestUser, viewer: Option<&TestUser>| {
+        let request =
+            GetProfileRequest { by: Some(get_profile_request::By::UserId(of.id.to_string())), ..Default::default() };
+        let app = &app;
+        let viewer = viewer.cloned();
+        async move {
+            app.call::<_, GetProfileResponse>("tokuly.identity.v1.ProfileService/GetProfile", viewer.as_ref(), &request)
+                .await
+        }
+    };
+
+    assert!(profile(&adult, None).await.is_ok());
+    let refused: RpcError = profile(&minor, None).await.unwrap_err();
+    assert_eq!(refused.reason, "USER_NOT_FOUND");
+    // With an account the profile opens by its link, as before.
+    assert!(profile(&minor, Some(&adult)).await.is_ok());
+
+    // An adult who is found by friends of friends only is not a guest's to see either.
+    let found_by_everyone = privacy(&app, &adult).await;
+    update_privacy(
+        &app,
+        &adult,
+        PrivacySettings { discoverable_to: Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into(), ..found_by_everyone },
+    )
+    .await
+    .unwrap();
+    assert_eq!(profile(&adult, None).await.unwrap_err().reason, "USER_NOT_FOUND");
+}

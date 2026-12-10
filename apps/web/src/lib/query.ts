@@ -1,8 +1,11 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { retryDelay, shouldRetry } from "@tokuly/core/query";
+import { noticeRefusal } from "#/stores/guest-prompt";
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
+    // Someone without an account pressed something that takes one: the one sign-up prompt.
+    mutationCache: new MutationCache({ onError: noticeRefusal }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,

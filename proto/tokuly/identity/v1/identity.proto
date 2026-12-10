@@ -284,6 +284,11 @@ message AuthCapabilities {
   // Who may sign up, so the sign-up screen says so before the form is
   // filled in.
   Registration registration = 2;
+  // Someone without an account may open what everyone may see (a public
+  // video, note or profile, by its link): the RPCs that read such content
+  // answer them. False, those RPCs need an account and every page asks to
+  // sign in.
+  bool guest_viewing = 3;
 }
 
 // Who may create an account on this server.

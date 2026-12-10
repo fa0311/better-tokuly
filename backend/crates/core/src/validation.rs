@@ -37,7 +37,12 @@ const FALLBACK_REASON: &str = "INVALID_ARGUMENT";
 /// The interceptor; [`RequestChecks::from_descriptors`] reads the
 /// reasons once from the API's descriptor set.
 #[derive(Clone, Default)]
-pub struct RequestChecks(Arc<Reasons>);
+pub struct RequestChecks {
+    reasons: Arc<Reasons>,
+    /// Callers without an account are refused on the RPCs that show content
+    /// to guests ([`Caller::Guest`]).
+    no_guests: bool,
+}
 
 #[derive(Default)]
 struct Reasons {
@@ -80,7 +85,15 @@ impl RequestChecks {
                 reasons.add(package, message);
             }
         }
-        Self(Arc::new(reasons))
+        Self { reasons: Arc::new(reasons), no_guests: false }
+    }
+
+    /// Whether callers without an account may read what everyone may see
+    /// (the [`Caller::Guest`] RPCs); they may unless this says otherwise.
+    #[must_use]
+    pub fn guests(mut self, allowed: bool) -> Self {
+        self.no_guests = !allowed;
+        self
     }
 
     /// The reason for the first violation of a request to `procedure`.
@@ -89,7 +102,7 @@ impl RequestChecks {
         if is_reason(rule) {
             return rule.to_owned();
         }
-        self.0.field_reason(procedure, violation).unwrap_or_else(|| {
+        self.reasons.field_reason(procedure, violation).unwrap_or_else(|| {
             tracing::warn!(procedure, rule, "a request rule without a reason");
             FALLBACK_REASON.to_owned()
         })
@@ -167,19 +180,28 @@ fn path(violation: &Violation) -> String {
     if names.is_empty() { "request".to_owned() } else { names.join(".") }
 }
 
-/// The caller's refusal for an RPC only a signed-in caller may call.
-fn caller_first(procedure: Option<&str>, ctx: &connectrpc::RequestContext) -> Result<(), ConnectError> {
-    if procedure.and_then(caller_for) == Some(Caller::SignedIn) {
+/// The caller's refusal for an RPC only a signed-in caller may call: every
+/// `SignedIn` one, and the `Guest` ones where guests are not let in.
+fn caller_first(procedure: Option<&str>, ctx: &connectrpc::RequestContext, guests: bool) -> Result<(), ConnectError> {
+    if needs_an_account(procedure, guests) {
         ctx.auth()?;
     }
     Ok(())
+}
+
+fn needs_an_account(procedure: Option<&str>, guests: bool) -> bool {
+    match procedure.and_then(caller_for) {
+        Some(Caller::SignedIn) => true,
+        Some(Caller::Guest) => !guests,
+        Some(Caller::Anyone) | None => false,
+    }
 }
 
 #[connectrpc::async_trait]
 impl Interceptor for RequestChecks {
     async fn intercept_unary(&self, req: UnaryRequest, next: Next<'_>) -> Result<UnaryResponse, ConnectError> {
         let procedure = req.ctx.path().map(str::to_owned);
-        caller_first(procedure.as_deref(), &req.ctx)?;
+        caller_first(procedure.as_deref(), &req.ctx, !self.no_guests)?;
         next.run(req).await.map_err(|error| self.map(procedure.as_deref(), error))
     }
 
@@ -190,7 +212,7 @@ impl Interceptor for RequestChecks {
         next: NextStream<'_>,
     ) -> Result<StreamResponse, ConnectError> {
         let procedure = req.ctx.path().map(str::to_owned);
-        caller_first(procedure.as_deref(), &req.ctx)?;
+        caller_first(procedure.as_deref(), &req.ctx, !self.no_guests)?;
         next.run(req, inbound).await.map_err(|error| self.map(procedure.as_deref(), error))
     }
 }
@@ -205,6 +227,17 @@ mod tests {
         assert!(!is_reason("string.max_len"));
         assert!(!is_reason("required"));
         assert!(!is_reason(""));
+    }
+
+    #[test]
+    fn content_needs_an_account_where_guests_are_not_let_in() {
+        let profile = Some("/tokuly.identity.v1.ProfileService/GetProfile");
+        let sign_in = Some("/tokuly.identity.v1.AuthService/SignIn");
+        let me = Some("/tokuly.identity.v1.AccountService/GetMe");
+        assert!(!needs_an_account(profile, true));
+        assert!(needs_an_account(profile, false));
+        assert!(!needs_an_account(sign_in, true) && !needs_an_account(sign_in, false));
+        assert!(needs_an_account(me, true) && needs_an_account(me, false));
     }
 
     fn violation(fields: &[(i32, &'static str)], rule_id: &'static str) -> Violation {

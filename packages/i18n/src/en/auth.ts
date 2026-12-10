@@ -4,6 +4,16 @@ export default {
     label: "The page you opened",
     lead: "With an account you can see the rest!",
   },
+  // Someone without an account on a public page: the ways in, and the prompt behind every action.
+  guest: {
+    signIn: "Sign in",
+    signUp: "Join",
+    prompt: {
+      title: "Make an account to go on!",
+      body: "Likes, comments and follows take an account!",
+      back: "After signing up or signing in you come right back to this page!",
+    },
+  },
   landing: {
     mapDemo: {
       now: "NOW",
