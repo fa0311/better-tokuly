@@ -15,7 +15,6 @@ import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -115,7 +114,7 @@ function Header() {
         id: "announcements",
         label: t("header.announcements"),
         Icon: Megaphone,
-        href: webScreenHref("/announcements"),
+        href: "/announcements",
       },
       {
         id: "interests",

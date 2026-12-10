@@ -4,6 +4,7 @@
  */
 export const NAMESPACES = [
   "accounts",
+  "announcements",
   "ask",
   "auth",
   "channels",

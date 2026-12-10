@@ -1,6 +1,7 @@
 // One namespace per file, named after it. Listed by hand: React Native has no import.meta.glob.
 
 import accounts from "./accounts";
+import announcements from "./announcements";
 import ask from "./ask";
 import auth from "./auth";
 import channels from "./channels";
@@ -46,6 +47,7 @@ export default {
   errors,
   auth,
   accounts,
+  announcements,
   map,
   media,
   moments,
