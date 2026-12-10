@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { engagementKeys, readReaction, type Subject } from "@tokuly/core/engagement";
@@ -5,7 +6,7 @@ import { Image } from "expo-image";
 import { BookmarkX, FolderOpen, FolderPlus, MoreHorizontal, Undo2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
@@ -89,13 +90,14 @@ function Saved({ collection }: { collection: string }) {
   const bookmarks = gone ? [] : (query.data?.pages.flatMap((page) => page.bookmarks) ?? []);
   return (
     <>
-      <FlatList
+      <FlashList
         testID="bookmarks-saved"
         data={bookmarks}
         keyExtractor={(bookmark) =>
           `${bookmark.subject?.subject?.type}:${bookmark.subject?.subject?.id}`
         }
-        contentContainerClassName="gap-4 px-4 pb-12"
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
+        ItemSeparatorComponent={() => <View className="h-4" />}
         onEndReached={() => loadMore(query)}
         ListHeaderComponent={
           <View className="gap-4">
@@ -374,11 +376,12 @@ function Reacted() {
   const { t } = useTranslation("engagement");
   const query = useMyReactions();
   return (
-    <FlatList
+    <FlashList
       testID="bookmarks-reactions"
       data={query.data?.pages.flatMap((page) => page.subjects) ?? []}
       keyExtractor={(entry) => `${entry.subject?.subject?.type}:${entry.subject?.subject?.id}`}
-      contentContainerClassName="gap-4 px-4 pb-12"
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
+      ItemSeparatorComponent={() => <View className="h-4" />}
       onEndReached={() => loadMore(query)}
       ListEmptyComponent={
         query.isPending ? (

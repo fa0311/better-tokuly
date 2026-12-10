@@ -1,4 +1,5 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { FlashList } from "@shopify/flash-list";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, feed, toMillis } from "@tokuly/api";
 import {
@@ -12,7 +13,7 @@ import { Stack } from "expo-router";
 import { CalendarHeart, ChevronRight, MoreHorizontal, Sparkles, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
@@ -173,11 +174,12 @@ function MyLog() {
   };
 
   return (
-    <FlatList
+    <FlashList
       testID="activity-mine"
       data={activityRows(query.data?.pages.flatMap((page) => page.activities) ?? [])}
       keyExtractor={(row) => row.key}
-      contentContainerClassName="gap-1.5 px-4 pb-12"
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
+      ItemSeparatorComponent={() => <View className="h-1.5" />}
       onEndReached={() => loadMore(query)}
       ListHeaderComponent={
         <View className="gap-4 pb-1">
@@ -239,11 +241,12 @@ function FriendsLog() {
   const { t } = useTranslation("notes");
   const query = useFriendsActivity("");
   return (
-    <FlatList
+    <FlashList
       testID="activity-friends"
       data={query.data?.pages.flatMap((page) => page.cards) ?? []}
       keyExtractor={(card, index) => card.activity?.id ?? String(index)}
-      contentContainerClassName="gap-2.5 px-4 pb-12"
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
+      ItemSeparatorComponent={() => <View className="h-2.5" />}
       onEndReached={() => loadMore(query)}
       ListEmptyComponent={
         query.isPending ? (

@@ -1,8 +1,9 @@
+import { FlashList } from "@shopify/flash-list";
 import { toDate, wallet } from "@tokuly/api";
 import { formatMoney } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
@@ -38,11 +39,11 @@ export function PurchasesScreen() {
   const list = usePurchases();
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <FlatList
+      <FlashList
         testID="wallet-purchases-list"
         data={list.purchases}
         keyExtractor={(purchase) => purchase.id}
-        contentContainerClassName="px-4 pt-4 pb-12"
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 48 }}
         onEndReached={() => loadMore(list)}
         renderItem={({ item: purchase, index }) => {
           const pending = purchase.status === wallet.PurchaseStatus.PENDING;

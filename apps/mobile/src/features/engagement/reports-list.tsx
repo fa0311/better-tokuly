@@ -1,9 +1,10 @@
+import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { engagementKeys, subjectTypeKey } from "@tokuly/core/engagement";
 import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
@@ -48,11 +49,12 @@ export function ReportsList({ testID }: { testID?: string }) {
   const date = (value: Date) =>
     value.toLocaleDateString(i18n.language, { year: "numeric", month: "short", day: "numeric" });
   return (
-    <FlatList
+    <FlashList
       testID={testID}
       data={query.data.pages.flatMap((page) => page.reports)}
       keyExtractor={(report) => report.id}
-      contentContainerClassName="gap-3 px-4 pb-12"
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
+      ItemSeparatorComponent={() => <View className="h-3" />}
       onEndReached={() => loadMore(query)}
       ListEmptyComponent={
         <EmptyState emoji="🕊️" title={t("report.mine.empty")} body={t("report.mine.emptyBody")} />

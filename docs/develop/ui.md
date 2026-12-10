@@ -145,6 +145,10 @@ written in a screen.
   page also keeps the length it was scrolled to). A screen that needs the whole height puts one around the list that scrolls and names a
   second one beside it; a lint rule (`lint/no-page-scroller.grit`) fails on any other element that fills
   the screen and scrolls.
+- In the app, a list whose length the server decides (it pages: a feed, a timeline, members, a ledger) is a
+  `FlashList`, which draws only the rows near the screen; its gaps are an `ItemSeparatorComponent` and its
+  padding a `contentContainerStyle`. `FlatList` is for a list with a known small end: a rail, a picker's
+  grid, a pager that snaps (the shorts feed), a room's chat pinned to its end.
 - Focusing a field never moves the page unless the person tapped that field. On the web a field that takes
   the focus as it appears does so through `focusOnOpen` (`lib/focus.ts`; `TextField` and `TextArea` use it
   for `autoFocus`): without scrolling, and on a touch screen only right after a tap; focus moved by code

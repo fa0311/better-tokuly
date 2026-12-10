@@ -1,9 +1,10 @@
+import { FlashList } from "@shopify/flash-list";
 import { community, toMillis } from "@tokuly/api";
 import { isMember, isSiteModerator } from "@tokuly/core/community";
 import { Search } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { UserRow } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
@@ -57,7 +58,7 @@ export function MembersScreen({ handle }: { handle: string }) {
     );
   return (
     <View className="flex-1 bg-bg" testID="community-members-screen">
-      <FlatList
+      <FlashList
         data={members}
         keyExtractor={(member) => member.user?.id ?? ""}
         keyboardShouldPersistTaps="handled"

@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { common, engagement, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { COMMENT_INPUT_MAX, commentRefusal } from "@tokuly/core/engagement/rules";
@@ -5,7 +6,7 @@ import { compactAge } from "@tokuly/core/format";
 import { Heart, MessageCircle, MoreHorizontal, Send, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserByline } from "#/components/identity";
@@ -197,9 +198,9 @@ export function CommentThread({
     return (
       <View testID="comment-thread" className="h-[520px] flex-shrink gap-3">
         <View className="px-4">{header}</View>
-        <FlatList
-          className="flex-1"
-          contentContainerClassName="gap-1 px-2 pb-2"
+        <FlashList
+          contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
+          ItemSeparatorComponent={() => <View className="h-1" />}
           keyboardShouldPersistTaps="handled"
           data={comments}
           keyExtractor={(comment) => comment.id}

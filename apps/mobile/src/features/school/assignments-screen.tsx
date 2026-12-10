@@ -1,9 +1,10 @@
+import { FlashList } from "@shopify/flash-list";
 import { school } from "@tokuly/api";
 import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, View } from "react-native";
+import { View } from "react-native";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -68,14 +69,15 @@ function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
       <LoadFailed error={list.error} namespace={NS} retry={() => void list.refetch()} />
     </View>
   ) : (
-    <FlatList
+    <FlashList
       testID="assignments"
       data={assignments}
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => <AssignmentRow assignment={item} />}
       onEndReached={() => loadMore(list)}
       ListFooterComponent={list.isFetchingNextPage ? <Spinner /> : undefined}
-      contentContainerClassName="gap-1.5 px-4 pb-12"
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
+      ItemSeparatorComponent={() => <View className="h-1.5" />}
       refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}
       ListEmptyComponent={
         tab === "open" ? (
