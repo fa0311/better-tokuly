@@ -95,9 +95,15 @@ export function WebScreen({ path }: { path: string }) {
   /** The page of the web on show, as the web view last reported it. */
   const shown = useRef(path);
   const web = useRef<WebView<object>>(null);
+  /** Whether back has something to do in the page: as the web view says, and as the page says. */
   const canGoBack = useRef(false);
+  const pageCanGoBack = useRef(false);
+  /** A back press went into the page and nothing has come of it yet. */
+  const backPending = useRef(false);
   /** The page says it draws (`ready`): the loading state goes. */
   const [drawn, setDrawn] = useState(false);
+  const drawnNow = useRef(false);
+  drawnNow.current = drawn;
   const [slow, setSlow] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is the retry button: a new code each press.
@@ -110,6 +116,8 @@ export function WebScreen({ path }: { path: string }) {
     setDrawn(false);
     setSlow(false);
     canGoBack.current = false;
+    pageCanGoBack.current = false;
+    backPending.current = false;
     shown.current = path;
     // Nothing an earlier web view stored (another account's storage, cookies
     // a crash left on disk) is there when this one loads.
@@ -150,9 +158,14 @@ export function WebScreen({ path }: { path: string }) {
     return () => clearTimeout(timer);
   }, [loading]);
 
-  /** One step back inside the page; `false` when the page has none left. */
+  /**
+   * One step back inside the page; `false` when the page has none left. A press that went into
+   * the page and changed nothing there (the page said it had a step and had none) is not
+   * repeated: the next one leaves the screen, so back never does nothing twice.
+   */
   const backInPage = useCallback(() => {
-    if (!canGoBack.current) return false;
+    if (backPending.current || !(canGoBack.current || pageCanGoBack.current)) return false;
+    backPending.current = true;
     web.current?.goBack();
     return true;
   }, []);
@@ -180,6 +193,7 @@ export function WebScreen({ path }: { path: string }) {
 
   const onNavigation = (state: WebViewNavigation) => {
     canGoBack.current = state.canGoBack;
+    backPending.current = false;
     const page = pagePath(state.url, ORIGIN);
     // The hand-off itself, or another site's page on its way to the system browser.
     if (page === null || page.startsWith("/api/")) return;
@@ -193,8 +207,13 @@ export function WebScreen({ path }: { path: string }) {
     // web view stays on the page before it (or closes, when this was where it started).
     const native = screenFor(page);
     if (native && !native.startsWith("/web?")) {
-      if (backInPage()) router.push(native as never);
-      else router.replace(native as never);
+      // Reached from a page that was on show: that page is one step back. Reached while the
+      // screen was still opening (the web sent its first page on): nothing is under it.
+      if (drawnNow.current) {
+        backPending.current = true;
+        web.current?.goBack();
+        router.push(native as never);
+      } else router.replace(native as never);
       return;
     }
     // Another page of the web: its own name follows (`title`), and none stays from the last.
@@ -206,9 +225,12 @@ export function WebScreen({ path }: { path: string }) {
       <View testID="web-failed" className="flex-1 items-center justify-center gap-3 bg-bg px-6">
         <Text className="text-base font-black text-ink">{t("web.failed")}</Text>
         <Text className="text-center text-sm text-ink-soft">{opening.message}</Text>
-        <Button variant="secondary" onPress={() => setAttempt((n) => n + 1)}>
-          {t("web.retry")}
-        </Button>
+        {/* A button starts at the row's edge: in a row of its own it is as wide as its label, centred. */}
+        <View className="flex-row">
+          <Button variant="secondary" onPress={() => setAttempt((n) => n + 1)}>
+            {t("web.retry")}
+          </Button>
+        </View>
       </View>
     );
   // Only ever the active account's web view.
@@ -250,6 +272,10 @@ export function WebScreen({ path }: { path: string }) {
           const message = parseWebMessage(event.nativeEvent.data);
           if (message?.type === "ready") setDrawn(true);
           else if (message?.type === "title") navigation.setOptions({ title: message.title });
+          else if (message?.type === "back") {
+            pageCanGoBack.current = message.inPage;
+            backPending.current = false;
+          }
         }}
         // The page itself did not load: no network, the server down or answering with an error.
         onError={() => failed(t("web.failedHint"))}
@@ -269,9 +295,11 @@ export function WebScreen({ path }: { path: string }) {
           <ActivityIndicator color={colors.brand} />
           <Text className="text-sm text-ink-soft">{t(slow ? "web.slow" : "web.loading")}</Text>
           {slow && (
-            <Button variant="secondary" onPress={() => setAttempt((n) => n + 1)}>
-              {t("web.retry")}
-            </Button>
+            <View className="flex-row">
+              <Button variant="secondary" onPress={() => setAttempt((n) => n + 1)}>
+                {t("web.retry")}
+              </Button>
+            </View>
           )}
         </View>
       )}

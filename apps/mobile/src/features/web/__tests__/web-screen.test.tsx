@@ -366,23 +366,43 @@ describe("WebScreen as a screen of the app", () => {
     // Nothing to go back to in the page: the screen closes.
     await fireEvent.press(back.getByTestId("web-back"));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
-    // A page deeper: back stays in the web view.
-    await web.navigated(`${SERVER_URL}/settings/reactions`, true);
+    // A page deeper, as the page says (Android's web view says so late): back stays in the page.
+    await web.navigated(`${SERVER_URL}/settings/reactions`, false);
+    await web.told({ type: "back", inPage: true });
     await fireEvent.press(back.getByTestId("web-back"));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    // Nothing came of that press (the page had no step after all): the next one leaves.
+    await fireEvent.press(back.getByTestId("web-back"));
+    expect(mockRouter.back).toHaveBeenCalledTimes(2);
+    // The page moved and says where it stands: back is the page's again, then the screen's.
+    await web.told({ type: "back", inPage: true });
+    await fireEvent.press(back.getByTestId("web-back"));
+    await web.told({ type: "back", inPage: false });
+    expect(mockRouter.back).toHaveBeenCalledTimes(2);
+    await fireEvent.press(back.getByTestId("web-back"));
+    expect(mockRouter.back).toHaveBeenCalledTimes(3);
   });
 
   it("opens the app's own screen for a page the app has one for", async () => {
     await render(<WebScreen path="/settings/follows" />);
     await act(async () => asked[0]?.answer("code"));
     const web = page();
+    await web.told({ type: "ready" });
     // Another page of the web stays in the web view, under an empty title until it names itself.
-    await web.navigated(`${SERVER_URL}/settings/blocked`, true);
+    await web.navigated(`${SERVER_URL}/settings/blocked`);
     expect(mockRouter.push).not.toHaveBeenCalled();
     expect(titles()).toEqual([""]);
-    // A person's profile is a screen of the app.
-    await web.navigated(`${SERVER_URL}/u/bob`, true);
+    // A person's profile is a screen of the app: it opens over the web screen.
+    await web.navigated(`${SERVER_URL}/u/bob`);
     expect(mockRouter.push).toHaveBeenCalledWith("/u/bob");
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("opens the app's own screen in its place when the web sends its first page on", async () => {
+    await render(<WebScreen path="/settings" />);
+    await act(async () => asked[0]?.answer("code"));
+    await page().navigated(`${SERVER_URL}/u/bob`);
+    expect(mockRouter.replace).toHaveBeenCalledWith("/u/bob");
   });
 
   it("says so, with a way to try again, when the page does not load or the web signs out", async () => {

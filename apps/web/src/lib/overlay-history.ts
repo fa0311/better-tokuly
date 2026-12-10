@@ -40,6 +40,22 @@ interface Overlay {
 
 /** Open overlays, bottom first. */
 const stack: Overlay[] = [];
+const watchers = new Set<() => void>();
+
+/** How many overlays are open: each closes on a back press before the page is left. */
+export function openOverlays(): number {
+  return stack.length;
+}
+
+/** Calls `listener` whenever an overlay opened or closed; the function it returns stops that. */
+export function watchOverlays(listener: () => void): () => void {
+  watchers.add(listener);
+  return () => watchers.delete(listener);
+}
+
+function changed(): void {
+  for (const watcher of watchers) watcher();
+}
 let router: AnyRouter | undefined;
 /** The depth of the entry the browser is on, as last seen: tells a back pop from a forward one. */
 let here = 0;
@@ -129,6 +145,7 @@ function onPopState(event: PopStateEvent): void {
   }
   // Entries back for overlays that stay.
   schedule();
+  changed();
 }
 
 /**
@@ -217,10 +234,12 @@ export function useBackToClose(
     // Opening pushes at once, inside the tap that opened it (browsers may skip entries pushed
     // without one).
     sync();
+    changed();
     return () => {
       const index = stack.indexOf(overlay);
       if (index !== -1) stack.splice(index, 1);
       // Its entry stays as a spare.
+      changed();
     };
   }, [open]);
 }

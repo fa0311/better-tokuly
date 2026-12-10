@@ -17,8 +17,9 @@ import { BOOT_SCRIPT } from "#/lib/appearance";
 import { useBottomSheetHeight } from "#/lib/bottom-sheets";
 import { watchClientErrors } from "#/lib/client-errors";
 import { watchForRedeploy } from "#/lib/deploy";
-import { tellApp } from "#/lib/embedded";
+import { isEmbedded, tellApp } from "#/lib/embedded";
 import i18n, { createI18n, normalizeLanguage, wordsFor } from "#/lib/i18n";
+import { openOverlays, watchOverlays } from "#/lib/overlay-history";
 import { getRequestStart, type RequestStart } from "#/lib/request-start";
 import { useTranslation } from "#/lib/use-translation";
 import { startSession, useSessionStatus } from "#/stores/session";
@@ -170,6 +171,19 @@ function RootComponent() {
   useEffect(() => {
     if (settled) tellApp({ type: "ready" });
   }, [settled]);
+  // And where its back goes: into the page while an overlay is open or a page lies before this one.
+  useEffect(() => {
+    if (!isEmbedded()) return;
+    const tell = () =>
+      tellApp({ type: "back", inPage: router.history.canGoBack() || openOverlays() > 0 });
+    tell();
+    const stopHistory = router.history.subscribe(tell);
+    const stopOverlays = watchOverlays(tell);
+    return () => {
+      stopHistory();
+      stopOverlays();
+    };
+  }, [router]);
   useEffect(() => {
     startSession({ handedOff });
     const stopReports = watchClientErrors(() => router.state.matches.at(-1)?.routeId ?? "");
