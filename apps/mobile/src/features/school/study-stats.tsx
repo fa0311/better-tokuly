@@ -12,8 +12,9 @@ import {
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, type ScrollViewInstance, Text, View } from "react-native";
-import { Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, studyClient, useAccountNow } from "./data";
 import { SubjectPill } from "./parts";
@@ -139,9 +140,12 @@ const LEVELS = ["bg-surface-3", "bg-brand/25", "bg-brand/50", "bg-brand/75", "bg
  */
 export function Heatmap() {
   const { t, i18n } = useTranslation(NS);
-  const { data, isPending, isError } = useQuery(schoolQueries.heatmap(studyClient));
+  const { data, isPending, isError, error, refetch } = useQuery(schoolQueries.heatmap(studyClient));
   const scroller = useRef<ScrollViewInstance>(null);
   if (isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error))
+    return <LoadFailed compact error={error} namespace={NS} retry={() => void refetch()} />;
   if (isError || !data)
     return (
       <Text className="rounded-card bg-surface-2 px-4 py-5 text-center text-sm font-bold text-ink-soft">

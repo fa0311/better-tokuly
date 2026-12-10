@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
-import { ErrorNote, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -24,10 +24,11 @@ const isBreak = (phase: school.TimerPhase) =>
  */
 export function StudyingFriends() {
   const { t, i18n } = useTranslation(NS);
-  const { data, error, isPending, dataUpdatedAt } = useStudyingFriends();
+  const { data, error, isPending, dataUpdatedAt, refetch } = useStudyingFriends();
   const { ms: now } = useAccountNow(30_000);
   if (isPending) return <Spinner />;
-  if (error && !data) return <ErrorNote>{errorMessage(error, { namespace: NS })}</ErrorNote>;
+  if (error && !data)
+    return <LoadFailed compact error={error} namespace={NS} retry={() => void refetch()} />;
   const friends = data ?? [];
   if (friends.length === 0)
     return (

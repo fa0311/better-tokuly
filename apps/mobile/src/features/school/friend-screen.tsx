@@ -10,7 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -24,7 +24,7 @@ import {
   useFriendTimetable,
   useFriendTimetables,
 } from "./data";
-import { Block, DayClasses, LoadFailed } from "./parts";
+import { Block, DayClasses } from "./parts";
 import { WeekGrid } from "./week-grid";
 
 /**
@@ -93,9 +93,11 @@ export function FriendScreen() {
             />
           ) : (
             <LoadFailed
+              compact
+              namespace={NS}
               testID="school-friend-failed"
               error={timetable.error}
-              onRetry={() => void timetable.refetch()}
+              retry={() => void timetable.refetch()}
             />
           )
         ) : (
@@ -154,9 +156,11 @@ export function FriendScreen() {
                 <DayClasses day={day.data} nowMs={now} />
               ) : (
                 <LoadFailed
+                  compact
+                  namespace={NS}
                   testID="school-friend-day-failed"
                   error={day.error}
-                  onRetry={() => void day.refetch()}
+                  retry={() => void day.refetch()}
                 />
               )}
             </Block>

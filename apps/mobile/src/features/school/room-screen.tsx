@@ -30,11 +30,11 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { studiedSecondsAt, syncClock, timerAt } from "./clock";
@@ -83,6 +83,8 @@ export function RoomScreen() {
     data: room,
     isPending,
     isError,
+    error,
+    refetch,
   } = useQuery({
     // Timer changes pushed while the room is read are newer: the journal applies them to the answer.
     ...schoolQueries.room(roomClient, roomId, syncClock),
@@ -147,6 +149,8 @@ export function RoomScreen() {
   }, [roomId, queryClient]);
 
   if (isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !room || closed || room.closedAt) {
     return (
       <Page testID="room-gone">
