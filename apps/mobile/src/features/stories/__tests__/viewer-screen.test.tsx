@@ -7,7 +7,11 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import { StoryViewerScreen } from "../viewer-screen";
+import {
+  ArchivedStoryViewerScreen,
+  HighlightViewerScreen,
+  StoryViewerScreen,
+} from "../viewer-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
@@ -74,6 +78,8 @@ function setUp() {
 }
 
 describe("StoryViewerScreen", () => {
+  afterEach(() => jest.clearAllMocks());
+
   it("shows a friend's photo story and marks it watched once the picture is up", async () => {
     const queryClient = setUp();
     await render(
@@ -95,5 +101,76 @@ describe("StoryViewerScreen", () => {
     await waitFor(() => expect(markStoryViewed).toHaveBeenCalledWith({ storyId: "s1" }));
     expect(router.back).not.toHaveBeenCalled();
     expect(screen.getByTestId("story-viewer")).toBeOnTheScreen();
+  });
+
+  const frame = (ui: React.ReactElement, queryClient = testQueryClient()) => (
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 320, height: 640 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+    </SafeAreaProvider>
+  );
+  const kept = (id: string, owner = "me") => ({
+    id,
+    title: `記憶${id}`,
+    owner: { id: owner, displayName: "Aoi" },
+    items: [{ media: { image: { url: `https://media/${id}.webp` } } }],
+  });
+
+  it("offers to report someone else's story", async () => {
+    const queryClient = setUp();
+    await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
+    await fireEvent.press(screen.getByTestId("story-menu"));
+    expect(await screen.findByText("通報する")).toBeOnTheScreen();
+    expect(screen.queryByText("記憶を削除")).toBeNull();
+  });
+
+  it("opens one of the viewer's kept stories from the archive, on that story", async () => {
+    setUp();
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        markStoryViewed,
+        listArchivedStories: async () => ({
+          stories: [create(notes.StorySchema, kept("new")), create(notes.StorySchema, kept("old"))],
+          page: { nextCursor: "" },
+        }),
+      }),
+    } as never);
+    await render(frame(<ArchivedStoryViewerScreen storyId="old" date="" />));
+    expect(await screen.findByText("記憶old")).toBeOnTheScreen();
+    // Its own story: it can go into a highlight from the menu.
+    await fireEvent.press(screen.getByTestId("story-menu"));
+    expect(await screen.findByText("ハイライトに追加")).toBeOnTheScreen();
+  });
+
+  it("plays a highlight under its title, and lets its owner edit or delete it", async () => {
+    setUp();
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        markStoryViewed,
+        getHighlight: async () => ({
+          highlight: create(notes.HighlightSchema, { id: "h1", title: "夏休み" }),
+          stories: [create(notes.StorySchema, kept("a"))],
+        }),
+      }),
+    } as never);
+    await render(frame(<HighlightViewerScreen highlightId="h1" />));
+    expect(await screen.findByTestId("story-highlight-title")).toHaveTextContent("夏休み");
+    await fireEvent.press(screen.getByTestId("story-menu"));
+    expect(await screen.findByText("ハイライトを編集")).toBeOnTheScreen();
+    expect(screen.getByText("ハイライトを削除")).toBeOnTheScreen();
+    expect(screen.queryByText("ハイライトに追加")).toBeNull();
+  });
+
+  it("leaves a highlight that has nothing left to show", async () => {
+    setUp();
+    jest.mocked(api).mockReturnValue({
+      service: () => ({ getHighlight: async () => ({ stories: [] }) }),
+    } as never);
+    await render(frame(<HighlightViewerScreen highlightId="gone" />));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
   });
 });

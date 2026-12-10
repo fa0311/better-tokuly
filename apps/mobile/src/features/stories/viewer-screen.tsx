@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type common, media, type notes, toMillis } from "@tokuly/api";
+import { common, media, type notes, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { reelStart, removeStory, type StorySegment, storySegments } from "@tokuly/core/stories";
 import { useEvent, useEventListener } from "expo";
@@ -23,14 +23,22 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
-import { storyClient, useStoryTray, useUserStories } from "./data";
+import {
+  storyClient,
+  useArchivedStories,
+  useHighlight,
+  useStoryTray,
+  useUserStories,
+} from "./data";
+import { HighlightPickerSheet, useDeleteHighlight } from "./highlights";
 import { replyInChat } from "./reply";
 import { seenMarker } from "./seen";
 import { ViewersSheet } from "./viewers-sheet";
@@ -45,6 +53,8 @@ const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "👏", "🔥"];
 interface Reel {
   user?: common.UserSummary;
   stories: notes.Story[];
+  /** Set when the reel is a highlight: its title is shown, and its owner can edit it from here. */
+  highlight?: notes.Highlight;
 }
 
 const isVideo = (segment: StorySegment) => segment.item.media?.kind === media.AssetKind.VIDEO;
@@ -95,20 +105,97 @@ export function StoryViewerScreen({ userId }: { userId: string }) {
   return <Player reels={snapshot.current.reels} startReel={snapshot.current.start} />;
 }
 
-function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
+/**
+ * One of the viewer's own kept stories, opened from the archive: the stories of the list it was
+ * opened from (all of them, or one day's) play on from it, newest first as the list shows them.
+ */
+export function ArchivedStoryViewerScreen({ storyId, date }: { storyId: string; date: string }) {
+  const me = useMe();
+  const archive = useArchivedStories(date);
+  const snapshot = useRef<Reel[] | null>(null);
+  if (!snapshot.current && archive.data && me?.user) {
+    const stories = archive.data.pages
+      .flatMap((page) => page.stories)
+      .filter((story) => story.items.length);
+    if (stories.some((story) => story.id === storyId))
+      snapshot.current = [{ user: me.user, stories }];
+  }
+  const missing = !snapshot.current && !archive.isPending;
+  useEffect(() => {
+    if (missing) router.back();
+  }, [missing]);
+  if (!snapshot.current) return missing ? null : <Spinner />;
+  return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
+}
+
+/** A highlight of a profile, played from its first story. */
+export function HighlightViewerScreen({ highlightId }: { highlightId: string }) {
+  const { t } = useTranslation("stories");
+  const highlight = useHighlight(highlightId);
+  const snapshot = useRef<Reel[] | null>(null);
+  if (!snapshot.current && highlight.data) {
+    const stories = highlight.data.stories.filter((story) => story.items.length);
+    if (stories.length)
+      snapshot.current = [
+        { user: stories[0]?.owner, stories, highlight: highlight.data.highlight },
+      ];
+  }
+  const missing = !snapshot.current && !highlight.isPending;
+  const failed = highlight.isLoadingError && !notThere(highlight.error);
+  useEffect(() => {
+    // Nothing to play (deleted, or nothing of it is the viewer's to see): say so and leave.
+    if (missing && !failed) {
+      toast(t("page.gone"));
+      router.back();
+    }
+  }, [missing, failed, t]);
+  if (failed)
+    return (
+      <View className="flex-1 justify-center bg-bg px-4">
+        <LoadFailed
+          error={highlight.error}
+          namespace="stories"
+          retry={() => void highlight.refetch()}
+        />
+      </View>
+    );
+  if (!snapshot.current) return missing ? null : <Spinner />;
+  return (
+    <Player
+      reels={snapshot.current}
+      startReel={0}
+      startStory={snapshot.current[0]?.stories[0]?.id}
+    />
+  );
+}
+
+function Player({
+  reels,
+  startReel,
+  startStory,
+}: {
+  reels: Reel[];
+  startReel: number;
+  /** The story to open on, instead of the first one not yet seen (the archive, a highlight). */
+  startStory?: string;
+}) {
   const { t } = useTranslation("stories");
   const { t: tm } = useTranslation("mobile");
   const queryClient = useQueryClient();
   const me = useMe();
   const { width } = useWindowDimensions();
-  const [position, setPosition] = useState(() => ({
-    reel: startReel,
-    segment: reelStart(reels[startReel]?.stories ?? []),
-  }));
+  const [position, setPosition] = useState(() => {
+    const stories = reels[startReel]?.stories ?? [];
+    const at = startStory
+      ? storySegments(stories).findIndex((segment) => segment.story.id === startStory)
+      : -1;
+    return { reel: startReel, segment: at >= 0 ? at : reelStart(stories) };
+  });
   const [ready, setReady] = useState(false);
   const [holding, setHolding] = useState(false);
   const [typing, setTyping] = useState(false);
-  const [sheet, setSheet] = useState<"viewers" | "menu" | null>(null);
+  const [sheet, setSheet] = useState<"viewers" | "menu" | "highlight" | "report" | null>(null);
+  const deleteHighlight = useDeleteHighlight();
   const inFront = useAppInFront();
   const [muted, setMuted] = useState(false);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -243,6 +330,7 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
       await storyClient().deleteStory({ storyId: story.id });
       setRemoved(new Set(removed).add(story.id));
       removeStory(queryClient, story.id);
+      toast(t("viewer.deleted"));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "stories" }));
     }
@@ -268,6 +356,7 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
     });
 
   const posted = toMillis(story.createdAt);
+  const highlight = reel.highlight;
   return (
     <View className="flex-1 bg-black" testID="story-viewer">
       <GestureDetector gesture={Gesture.Race(swipe, hold, tap)}>
@@ -308,7 +397,18 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
           </View>
           <View className="flex-row items-center gap-2">
             <UserFace testID="story-author-face" user={reel.user} size="sm" />
-            {mine ? (
+            {reel.highlight ? (
+              <Text
+                testID="story-highlight-title"
+                className="shrink font-black text-white"
+                numberOfLines={1}
+              >
+                {reel.highlight.title}
+              </Text>
+            ) : null}
+            {reel.highlight ? (
+              <UserName user={reel.user} size="xs" className="text-white/75" />
+            ) : mine ? (
               <Text className="font-black text-white" numberOfLines={1}>
                 {t("tray.mine")}
               </Text>
@@ -334,7 +434,7 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
                   )}
                 </Pressable>
               )}
-              {mine && (
+              {(mine || reel.user) && (
                 <Pressable
                   testID="story-menu"
                   accessibilityRole="button"
@@ -445,25 +545,82 @@ function Player({ reels, startReel }: { reels: Reel[]; startReel: number }) {
           onClose={() => setSheet(null)}
         />
       )}
+      {mine && (
+        <HighlightPickerSheet
+          storyId={story.id}
+          visible={sheet === "highlight"}
+          onClose={() => setSheet(null)}
+        />
+      )}
       <ActionSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
-        actions={[
-          {
-            key: "delete",
-            label: t("viewer.delete"),
-            destructive: true,
-            onPress: () =>
-              void confirm({
-                title: t("viewer.deleteTitle"),
-                description: t("viewer.deleteBody"),
-                confirmLabel: t("viewer.delete"),
-                cancelLabel: t("create.cancel"),
-                danger: true,
-                onConfirm: () => void deleteStory(),
-              }),
-          },
-        ]}
+        actions={
+          mine
+            ? [
+                ...(highlight
+                  ? [
+                      {
+                        key: "edit-highlight",
+                        label: t("viewer.editHighlight"),
+                        onPress: () =>
+                          router.push({
+                            pathname: "/stories/highlights/edit",
+                            params: { highlightId: highlight.id },
+                          }),
+                      },
+                      {
+                        key: "delete-highlight",
+                        label: t("viewer.deleteHighlight"),
+                        destructive: true,
+                        onPress: () =>
+                          void confirm({
+                            title: t("highlights.deleteTitle", { title: highlight.title }),
+                            description: t("highlights.deleteBody"),
+                            confirmLabel: t("highlights.delete"),
+                            cancelLabel: t("highlights.cancel"),
+                            danger: true,
+                            onConfirm: async () => {
+                              if (await deleteHighlight(highlight)) close();
+                            },
+                          }),
+                      },
+                    ]
+                  : [
+                      {
+                        key: "add-to-highlight",
+                        label: t("viewer.addToHighlight"),
+                        onPress: () => setSheet("highlight"),
+                      },
+                    ]),
+                {
+                  key: "delete",
+                  label: t("viewer.delete"),
+                  destructive: true,
+                  onPress: () =>
+                    void confirm({
+                      title: t("viewer.deleteTitle"),
+                      description: t("viewer.deleteBody"),
+                      confirmLabel: t("viewer.delete"),
+                      cancelLabel: t("create.cancel"),
+                      danger: true,
+                      onConfirm: () => void deleteStory(),
+                    }),
+                },
+              ]
+            : [
+                {
+                  key: "report",
+                  label: t("viewer.report"),
+                  destructive: true,
+                  onPress: () => setSheet("report"),
+                },
+              ]
+        }
+      />
+      <ReportSheet
+        subject={sheet === "report" ? { type: common.SubjectType.STORY, id: story.id } : null}
+        onClose={() => setSheet(null)}
       />
     </View>
   );
