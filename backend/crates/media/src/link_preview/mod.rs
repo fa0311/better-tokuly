@@ -26,6 +26,7 @@ use tokuly_core::prelude::*;
 use tokuly_proto::media::LinkPreview;
 use url::Url;
 
+pub mod card_image;
 pub mod embed;
 pub mod fetch;
 pub mod html;

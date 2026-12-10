@@ -29,7 +29,9 @@ describe("pageCard", () => {
     expect(card).toMatchObject({
       title: "文化祭ダイジェスト · Tokuly",
       description: "動画 · @mio",
-      image: "https://tokuly.test/media/thumb/v1.jpg",
+      // The stored thumbnail, cropped to 1200 × 630 by the API (base64url of its address).
+      image:
+        "https://tokuly.test/api/media/card-image/aHR0cHM6Ly90b2t1bHkudGVzdC9tZWRpYS90aHVtYi92MS5qcGc",
       url: "https://tokuly.test/watch/v1",
       type: "video.other",
       large: true,
@@ -39,7 +41,7 @@ describe("pageCard", () => {
     expect(oembedOf(card, "Tokuly", "mio")).toMatchObject({
       type: "link",
       author_name: "@mio",
-      thumbnail_url: "https://tokuly.test/media/thumb/v1.jpg",
+      thumbnail_url: card.image,
     });
     expect(pageCardLinks(card)[0]?.href).toBe(
       "https://tokuly.test/oembed?url=https%3A%2F%2Ftokuly.test%2Fwatch%2Fv1",

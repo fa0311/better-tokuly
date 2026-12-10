@@ -29,7 +29,7 @@ export interface PageCard {
   /** Absolute: the page itself. */
   url: string;
   type: "website" | "article" | "profile" | "video.other";
-  /** A large picture when the card has one of the thing itself. */
+  /** A large picture when the card has one of the thing itself (then 1200 × 630, see `cardImage`). */
   large: boolean;
   /** Not for search results: the page shows nothing to a visitor without an account. */
   noindex: boolean;
@@ -72,6 +72,24 @@ const absolute = (url: string, origin: string): string => {
   }
 };
 
+/** The size of a thing's large picture: what the large crawlers ask for (Open Graph's 1.91:1). */
+export const CARD_IMAGE = { width: 1200, height: 630 };
+
+const base64Url = (text: string): string =>
+  btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+
+/**
+ * A thing's picture as the card shows it: the API crops the stored one (a
+ * small WebP thumbnail, a square cover) to fill 1200 × 630 and sends a JPEG,
+ * which every product reads (`/media/card-image` of the media domain; it
+ * serves this server's own public media only).
+ */
+export const cardImage = (imageUrl: string, origin: string): string =>
+  `${origin}/api/media/card-image/${base64Url(absolute(imageUrl, origin))}`;
+
 export interface Site {
   /** The public origin of this server (`https://tokuly.example`). */
   origin: string;
@@ -104,13 +122,17 @@ export function pageCard(
     };
   }
   const by = thing.handle ? `@${thing.handle}` : "";
+  // A person's picture stays the small square it is; everything else fills a large card.
+  const large = Boolean(thing.imageUrl) && thing.kind !== "user";
   return {
     title: `${thing.title || thing.kindLabel} · ${site.name}`,
     description: [thing.kindLabel, by].filter(Boolean).join(" · "),
-    image: absolute(thing.imageUrl || SITE_IMAGE, site.origin),
+    image: large
+      ? cardImage(thing.imageUrl, site.origin)
+      : absolute(thing.imageUrl || SITE_IMAGE, site.origin),
     url,
     type: TYPES[thing.kind] ?? "website",
-    large: Boolean(thing.imageUrl) && thing.kind !== "user",
+    large,
     noindex: false,
     own: true,
   };
@@ -172,6 +194,12 @@ export function pageCardMeta(card: PageCard, siteName: string) {
     { property: "og:title", content: card.title },
     { property: "og:description", content: card.description },
     { property: "og:image", content: card.image },
+    ...(card.own && card.large
+      ? [
+          { property: "og:image:width", content: String(CARD_IMAGE.width) },
+          { property: "og:image:height", content: String(CARD_IMAGE.height) },
+        ]
+      : []),
     { property: "og:url", content: card.url },
     { property: "og:type", content: card.type },
     { property: "og:site_name", content: siteName },

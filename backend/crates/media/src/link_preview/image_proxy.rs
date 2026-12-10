@@ -493,7 +493,7 @@ pub(crate) fn render(bytes: &[u8], kind: Kind) -> Option<Vec<u8>> {
     raster::encode_webp(&image, WEBP_QUALITY).ok()
 }
 
-fn decode(bytes: &[u8]) -> Option<DynamicImage> {
+pub(super) fn decode(bytes: &[u8]) -> Option<DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
     reader.format()?;
     let mut limits = Limits::default();
