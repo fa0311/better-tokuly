@@ -31,9 +31,10 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf } from "#/components/identity";
-import { Page, Row, Section, Spinner } from "#/components/page";
+import { LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { webScreenHref } from "#/features/web/handoff";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { usePlan, usePlanZone } from "./data";
@@ -48,9 +49,11 @@ import { RsvpCard } from "./rsvp-card";
  * to the checklist, the cost split and the comments.
  */
 export function PlanScreen({ planId }: { planId: string }) {
-  const { data: plan, isPending, isError } = usePlan(planId);
+  const { data: plan, isPending, isError, error, refetch } = usePlan(planId);
 
   if (isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !plan) return <PlanMissing />;
   return <LoadedPlan plan={plan} />;
 }

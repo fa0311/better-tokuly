@@ -12,12 +12,13 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useNow } from "#/features/map/clock";
 import { useMe } from "#/features/session/store";
 import { webLink } from "#/lib/config";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asPollViewer, showPlanError } from "../actions";
 import { usePlanZone, usePoll } from "../data";
@@ -34,9 +35,11 @@ import { ResultsGrid } from "./results-grid";
  */
 export function PollScreen({ pollId }: { pollId: string }) {
   const { t } = useTranslation("plans");
-  const { data: poll, isPending, isError } = usePoll(pollId);
+  const { data: poll, isPending, isError, error, refetch } = usePoll(pollId);
 
   if (isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !poll) {
     return (
       <Page testID="poll-missing">

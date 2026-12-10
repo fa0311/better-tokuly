@@ -10,8 +10,9 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
 import { useCountdown, usePlanZone } from "../data";
@@ -21,8 +22,10 @@ import { countdownLook } from "./tint";
 /** `/plans/countdowns/<id>`: one countdown, big; its owner pins, changes or deletes it. */
 export function CountdownScreen({ countdownId }: { countdownId: string }) {
   const { t } = useTranslation("plans");
-  const { data: countdown, isPending, isError } = useCountdown(countdownId);
+  const { data: countdown, isPending, isError, error, refetch } = useCountdown(countdownId);
   if (isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !countdown) {
     return (
       <Page testID="countdown-missing">

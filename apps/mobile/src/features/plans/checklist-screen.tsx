@@ -20,11 +20,12 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
-import { Page, Spinner } from "#/components/page";
+import { LoadFailed, Page, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { usePlan } from "./data";
@@ -38,8 +39,10 @@ const MAX_TEXT = 100;
  * once; whoever is going (or hosts) can add, tick and take items on.
  */
 export function PlanChecklistScreen({ planId }: { planId: string }) {
-  const { data: plan, isPending, isError } = usePlan(planId);
+  const { data: plan, isPending, isError, error, refetch } = usePlan(planId);
   if (isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !plan) return <PlanMissing />;
   return <Checklist plan={plan} />;
 }
