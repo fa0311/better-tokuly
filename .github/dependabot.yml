@@ -58,6 +58,10 @@ updates:
       - dependency-name: "@maplibre/maplibre-react-native"
       - dependency-name: react
       - dependency-name: react-dom
+      # Only 8.1 fixes css-what's advisories, and css-select 5 under react-native-svg takes 6:
+      # every security update ended "update not possible" (6.2.2 is the latest it can have).
+      # Why the advisories cannot be reached is with the audit's exception, pnpm-workspace.yaml.
+      - dependency-name: css-what
     cooldown: { default-days: 7 }
 
   - package-ecosystem: docker
