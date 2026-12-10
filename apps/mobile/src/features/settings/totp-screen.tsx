@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ErrorNote, Page, Spinner } from "#/components/page";
+import { ErrorNote, LoadFailed, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { type Account, currentAccount } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
@@ -118,7 +118,7 @@ export function TotpSetupScreen() {
       <Text className="text-sm text-ink-soft">{t("settings:security.totp.setupLead")}</Text>
       {setup.isError ? (
         <View className="gap-3">
-          <ErrorNote>{errorMessage(setup.error, { namespace: "settings" })}</ErrorNote>
+          <LoadFailed error={setup.error} namespace="settings" retry={() => void setup.refetch()} />
           <Button variant="secondary" size="sm" onPress={() => void setup.refetch()}>
             {t("common:actions.retry")}
           </Button>
