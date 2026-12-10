@@ -2,8 +2,9 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState } from "#/components/page";
+import { EmptyState, LoadFailed } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
+import { notThere } from "#/lib/errors";
 import { useAntenna } from "./data";
 import { Timeline } from "./timeline";
 
@@ -11,6 +12,9 @@ import { Timeline } from "./timeline";
 export function AntennaScreen({ antennaId }: { antennaId: string }) {
   const { t } = useTranslation("notelists");
   const antenna = useAntenna(antennaId);
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (antenna.isError && !notThere(antenna.error))
+    return <LoadFailed error={antenna.error} retry={() => void antenna.refetch()} />;
   if (antenna.isError || antenna.data === null)
     return <EmptyState emoji="📡" title={t("antennas.notFound")} />;
   return (
