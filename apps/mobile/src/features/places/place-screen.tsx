@@ -1,6 +1,6 @@
 import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, geo, isNotFound, toDate, toMillis } from "@tokuly/api";
+import { common, geo, toDate, toMillis } from "@tokuly/api";
 import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
 import { type LatLng, labelMeta, placeKeys, toLatLng, visibilityKey } from "@tokuly/core/places";
@@ -20,14 +20,14 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserName } from "#/components/identity";
-import { EmptyState, ErrorNote, Page, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, placeClient, usePlace, usePlaceVisits } from "./data";
@@ -114,10 +114,10 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
 
   if (query.isPending) return <Spinner />;
   // Not read (offline, the server down) is not "gone".
-  if (!place && query.isError && !isNotFound(query.error)) {
+  if (!place && query.isError && !notThere(query.error)) {
     return (
       <Page testID="place">
-        <ErrorNote>{errorMessage(query.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       </Page>
     );
   }

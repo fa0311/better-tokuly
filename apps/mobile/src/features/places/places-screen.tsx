@@ -18,7 +18,7 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -82,7 +82,8 @@ function MyPlaces() {
   const { colors } = useTheme();
   const query = useMyPlaces();
   if (query.isPending) return <Spinner />;
-  if (query.isError) return <ErrorNote>{errorMessage(query.error, { namespace: NS })}</ErrorNote>;
+  if (query.isError)
+    return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;
   const places = query.data.places;
   const custom = places.filter(
     (place) => place.label === geo.PlaceLabel.CUSTOM || place.label === geo.PlaceLabel.UNSPECIFIED,
@@ -251,7 +252,8 @@ function SavedPlaces() {
   const { t } = useTranslation(NS);
   const query = useSavedPlaces();
   if (query.isPending) return <Spinner />;
-  if (query.isError) return <ErrorNote>{errorMessage(query.error, { namespace: NS })}</ErrorNote>;
+  if (query.isError)
+    return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;
   const places = query.data.pages.flatMap((page) => page.places);
   if (places.length === 0)
     return <EmptyState emoji="🔖" title={t("saved.emptyTitle")} body={t("saved.emptyBody")} />;
@@ -293,7 +295,7 @@ function PlaceSearch() {
       ) : search.isPending ? (
         <Spinner />
       ) : search.isError ? (
-        <ErrorNote>{errorMessage(search.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={search.error} namespace={NS} retry={() => void search.refetch()} />
       ) : results.length === 0 ? (
         <EmptyState emoji="🔍" title={t("search.emptyTitle")} body={t("search.emptyBody")} />
       ) : (
