@@ -9,6 +9,10 @@ import type { LinkTarget } from "#/seams/links";
 export default [
   { path: /^\/notes$/, screen: () => "/notes" },
   { path: /^\/activity\/?$/, screen: () => "/activity" },
+  // The recap of this month, or of the period in its query (`?p=2026-10`)…
+  { path: /^\/recap\/?$/, screen: () => "/recap" },
+  // …and the address the "your recap is ready" notice carries (`/recap/2026-10`, `/recap/2026`).
+  { path: /^\/recap\/([^/]+)\/?$/, screen: (match) => `/recap?p=${match[1]}` },
   { path: /^\/notes\/drafts$/, screen: () => "/notes/drafts" },
   { path: /^\/notes\/clips$/, screen: () => "/notes/clips" },
   { path: /^\/notes\/clips\/([^/]+)$/, screen: (match) => `/notes/clips/${match[1]}` },

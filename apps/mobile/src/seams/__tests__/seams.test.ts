@@ -176,6 +176,7 @@ describe("the features on the seams", () => {
       "quest/index",
       "quest/ranking",
       "quest/streaks",
+      "recap/index",
       "scan-friend",
       "school/assignments",
       "school/friend",

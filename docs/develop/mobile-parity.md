@@ -94,7 +94,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/announcements`, `/announcements/$announcementId` | `announcements/index` (categories, pinned first, paging), `announcements/[announcementId]` (the Markdown body), from the news header | same |
 | `/fediverse/$address` | `fediverse/[address]` | same |
 | the federation settings | `settings/federation` | partial |
-| `/recap` | web screen | missing |
+| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up does not follow a ドパガキ度, which the app has no setting for) | same |
 
 ## Videos, studio, playlists, watch parties
 
@@ -176,8 +176,8 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | the story composer | `stories/new` | partial |
 | `/stories/archive` | `stories/archive` (calendar, one day or all, のこす), from ログ's shortcuts | same |
 | highlights (profile) | the profile's highlights row; `stories/highlights` (reorder, edit, delete), `stories/highlights/edit` (name, stories in order), ハイライトに追加 in the viewer | same |
-| `/recap` | web screen | missing |
-| `/recap/$period` | web screen | missing |
+| `/recap` | `recap/index` (the period in `p`; the cards, the calendar, share as text or as a picture; the count-up does not follow a ドパガキ度, which the app has no setting for) | same |
+| `/recap/$period` | `recap/index` with that period | same |
 
 ## Moments
 

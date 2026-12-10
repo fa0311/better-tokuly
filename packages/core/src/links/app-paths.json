@@ -1,5 +1,6 @@
 [
   "activity",
+  "announcements",
   "ask",
   "bookmarks",
   "c",
@@ -27,6 +28,7 @@
   "playlist",
   "q",
   "quest",
+  "recap",
   "school",
   "search",
   "settings",
