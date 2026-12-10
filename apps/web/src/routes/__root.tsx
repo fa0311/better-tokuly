@@ -16,7 +16,7 @@ import { PWA_LINKS, PWA_META } from "#/features/pwa/head";
 import { BOOT_SCRIPT } from "#/lib/appearance";
 import { useBottomSheetHeight } from "#/lib/bottom-sheets";
 import { watchForRedeploy } from "#/lib/deploy";
-import i18n, { createI18n, normalizeLanguage } from "#/lib/i18n";
+import i18n, { createI18n, normalizeLanguage, wordsFor } from "#/lib/i18n";
 import { getRequestStart, type RequestStart } from "#/lib/request-start";
 import { useTranslation } from "#/lib/use-translation";
 import { startSession } from "#/stores/session";
@@ -25,6 +25,10 @@ import appCss from "../styles.css?url";
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   // Decided once per page load on the server and handed to the client, so both render the
   // same language, and the session settles without the client reading a cookie.
+  // The words of the page being opened are there before it shows.
+  beforeLoad: async ({ location }) => {
+    await wordsFor(location.pathname);
+  },
   loader: () => getRequestStart(),
   staleTime: Number.POSITIVE_INFINITY,
   head: ({ loaderData }) => ({
