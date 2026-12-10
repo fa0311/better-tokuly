@@ -3,7 +3,7 @@ import distance from "@turf/distance";
 import type { i18n as I18n } from "i18next";
 
 export { durationClock, minuteClock } from "./clock";
-export { formatDay, parseDay, shiftDay } from "./days";
+export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
 
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
 

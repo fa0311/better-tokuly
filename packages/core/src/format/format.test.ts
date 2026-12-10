@@ -6,6 +6,7 @@ import {
   distanceMeters,
   durationClock,
   formatDistance,
+  groupByDay,
   kmh,
   minuteClock,
   pinAge,
@@ -104,5 +105,22 @@ describe("polylinePoints", () => {
     expect(polylinePoints("_p~iF~ps|U_ulL")).toEqual([[38.5, -120.2]]);
     expect(polylinePoints("_p~iF")).toEqual([]);
     expect(polylinePoints("")).toEqual([]);
+  });
+});
+
+describe("groupByDay", () => {
+  it("keeps the order and starts a group whenever the local day changes", () => {
+    const at = (day: number, hour: number) => new Date(2026, 10, day, hour);
+    const groups = groupByDay([at(22, 9), at(22, 1), at(21, 23), at(20, 12)], (date) => date);
+    expect(groups.map((group) => [group.day, group.items.length])).toEqual([
+      ["2026-11-22", 2],
+      ["2026-11-21", 1],
+      ["2026-11-20", 1],
+    ]);
+  });
+
+  it("keeps items without a date together, under an empty day", () => {
+    const groups = groupByDay([1, 2], () => undefined);
+    expect(groups).toEqual([{ day: "", date: undefined, items: [1, 2] }]);
   });
 });

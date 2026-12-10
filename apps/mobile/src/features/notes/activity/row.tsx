@@ -1,6 +1,6 @@
 import { feed, toMillis } from "@tokuly/api";
 import { dayLabel, kindEmoji } from "@tokuly/core/feed";
-import { groupByDay } from "@tokuly/core/wallet";
+import { groupByDay } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react-native";
 import type { ReactNode } from "react";

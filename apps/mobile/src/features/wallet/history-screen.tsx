@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { toDate, wallet } from "@tokuly/api";
-import { daysAgo, groupByDay } from "@tokuly/core/wallet";
+import { groupByDay } from "@tokuly/core/format";
+import { daysAgo } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

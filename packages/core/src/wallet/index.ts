@@ -32,7 +32,7 @@ export {
   resetDay,
   usedShare,
 } from "./limit";
-export { daysAgo, groupByDay, uniqueById } from "./lists";
+export { daysAgo, uniqueById } from "./lists";
 export {
   PAYOUT_TEXT_MAX,
   payoutAmountRule,
