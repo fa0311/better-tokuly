@@ -2,6 +2,7 @@
 //!
 //! This test runs a real outbox relay, which drains the outbox of the whole
 //! test database — that is why it lives alone in its own test binary.
+#[path = "wallet/common/mod.rs"]
 mod common;
 
 use std::time::Duration;

@@ -97,6 +97,7 @@ jobs:
               - 'tools/ci/backend-packages.sh'
               - 'tools/ci/test-archive.sh'
               - 'tools/ci/domain-boundaries.py'
+              - 'tools/ci/test-modules.sh'
               - '.github/workflows/ci.yml'
               - '.github/actions/setup-rust/**'
             migrations:
@@ -472,7 +473,7 @@ jobs:
         run: docker compose -f compose.dev.yaml logs --tail 80
 
   # No domain depends on, or runs SQL on the tables of, a domain backend/README.md does not
-  # list for it. Seconds, no build.
+  # list for it; and no test file is left out of its crate's test binary. Seconds, no build.
   backend-boundaries:
     name: "Backend: domain boundaries"
     needs: changes
@@ -484,6 +485,7 @@ jobs:
         with:
           persist-credentials: false
       - run: tools/ci/domain-boundaries.py
+      - run: tools/ci/test-modules.sh
 
   # The latest stable release's schema upgrades to this one and ends up as a fresh
   # install's (tools/ci/migrations-upgrade.sh; passes while there is no stable tag).

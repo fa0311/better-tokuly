@@ -1,6 +1,7 @@
 //! The background workers wired end to end: events arriving on the stream,
 //! the broadcast job and the maintenance timer. One test, one binary: the
 //! workers share durable consumers, so they get a NATS namespace of their own.
+#[path = "admin/common/mod.rs"]
 mod common;
 
 use std::{future::Future, time::Duration};

@@ -1,6 +1,7 @@
 //! Migration 0601: accounts that signed up before the birthdate question keep
 //! the minors' AI-consent default their sign-up gave them. A test binary of
 //! its own: the migration touches every account of the database.
+#[path = "chat/common/mod.rs"]
 mod common;
 
 use common::*;

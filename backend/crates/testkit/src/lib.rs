@@ -18,7 +18,7 @@
 //! What you get:
 //! - a real [`Core`] connected to the development infrastructure (see
 //!   `tools/dev/infra.sh`; settings come from the usual `TOKULY_*` variables);
-//! - a private PostgreSQL database per test binary with only the migrations
+//! - a private PostgreSQL database per test module with only the migrations
 //!   you list (so another domain's half-written migration cannot break you);
 //! - a private NATS namespace, so jobs and events never reach a dev server;
 //! - a Valkey database apart from a dev server's (shared by test runs);
@@ -56,13 +56,13 @@ use tokuly_proto::{RealtimeEvent, common::SubjectType};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
-/// A private prefix for resources owned by this test binary
+/// A private prefix for resources owned by the calling test's module
 /// (`tokuly_test_<started>_<id>`), suitable for keys in a shared service.
 pub fn test_run_prefix() -> String {
     env::run().name("tokuly_test_", '_')
 }
 
-/// The Meilisearch index prefix of this test binary
+/// The Meilisearch index prefix of the calling test's module
 /// (`tokuly_test_<started>_<id>`), for `SearchConfig::index_prefix`. Every
 /// index whose name starts with it is deleted when the binary exits.
 pub fn search_index_prefix() -> String {
@@ -182,7 +182,7 @@ impl TestApp {
     /// `"0001"`) and RPC services. Always include `"0001"`, `"0100"` and
     /// `"0400"` (core, identity, media) plus your own and your dependencies'.
     ///
-    /// All tests of one test binary share a database, so use distinct users
+    /// All tests of one module share a database, so use distinct users
     /// per test ([`Self::user`] makes handles unique for you).
     pub async fn start(
         migrations: &[&str],
@@ -198,6 +198,7 @@ impl TestApp {
         register: impl FnOnce(&Core, &Identity, connectrpc::Router) -> connectrpc::Router,
     ) -> Self {
         let mut cfg = env::get(migrations).cfg.clone();
+        cfg.database_url = postgres::of_this_test(&cfg.database_url);
         cfg.database_max_connections = 5;
         cfg.smtp_url = String::new();
         cfg.otlp_endpoint = String::new();
@@ -207,6 +208,7 @@ impl TestApp {
         let core = Core::connect(cfg).await.unwrap_or_else(|e| {
             panic!("testkit: cannot connect to the dev infrastructure ({e}). Run tools/dev/infra.sh up")
         });
+        postgres::close_finished(&core.db).await;
         let identity = Identity::new(core.clone(), IdentityConfig::default()).expect("identity");
         let connect = register(&core, &identity, connectrpc::Router::new());
         let router = axum::Router::new()

@@ -2,6 +2,7 @@
 //! and the workers started by `spawn_workers` pick it up. (The other test
 //! files run jobs in place so that they do not depend on worker timing;
 //! this file is on its own so its workers only ever see its own jobs.)
+#[path = "media/support/mod.rs"]
 mod support;
 
 use std::time::Duration;

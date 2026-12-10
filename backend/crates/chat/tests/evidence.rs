@@ -1,6 +1,7 @@
 //! A reported message keeps its uploads for the moderation queue: unsending
 //! it does not take the evidence along (`tokuly_chat::hold_message_media`,
 //! used by the server's `ReportEvidence` bridge for the admin domain).
+#[path = "chat/common/mod.rs"]
 mod common;
 
 use std::sync::Arc;

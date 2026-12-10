@@ -1,6 +1,7 @@
 //! An account that had a turn before is not starved by a stream of new
 //! accounts: among equal shares, whoever has waited longest goes first.
 //! (Its own binary: the transcoding queue is global.)
+#[path = "media/support/mod.rs"]
 mod support;
 
 use support::*;

@@ -5,6 +5,7 @@
 //! The one test walks through the life of a feed: scores, the cold feed,
 //! a personal feed, "not interested", seen-tracking, stable paging and
 //! what happens when everything has been seen.
+#[path = "shorts/common/mod.rs"]
 mod common;
 
 use common::*;
