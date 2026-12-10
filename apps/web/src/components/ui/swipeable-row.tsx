@@ -28,9 +28,9 @@ const FLICK = 0.5;
  * A row whose one frequent action is a swipe away (mark read, archive, delete), under the same
  * name as the phone app's: swiped far enough (or flicked) and let go, the action runs and the row
  * comes back (a removed row then leaves its list). `left` is revealed by a swipe to the right,
- * `right` by a swipe to the left. A finger, a pen and a mouse drag all swipe it; moving up or down
- * first is the page's scroll. Every screen keeps the same actions in the row's menu or buttons
- * too: a swipe is never the only way.
+ * `right` by a swipe to the left. A finger and a pen swipe it; a mouse drag selects the row's text
+ * as anywhere else, and moving up or down first is the page's scroll. Every screen keeps the same
+ * actions in the row's menu or buttons too: a swipe is never the only way.
  *
  * The gesture is `@use-gesture/react`'s drag (direction lock, taps told from drags, the click
  * after a drag swallowed).
@@ -53,7 +53,18 @@ export function SwipeableRow({
   const [dragging, setDragging] = useState(false);
 
   const bind = useDrag(
-    ({ movement: [x], velocity: [speed], direction: [way], last, tap, canceled }) => {
+    ({
+      movement: [x],
+      velocity: [speed],
+      direction: [way],
+      last,
+      tap,
+      canceled,
+      event,
+      cancel,
+    }) => {
+      // A mouse drags to select text; its way to the action is the row's menu.
+      if ((event as PointerEvent).pointerType === "mouse") return cancel();
       if (tap) return;
       if (!last) {
         setDragging(true);
