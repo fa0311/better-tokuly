@@ -239,13 +239,13 @@ pub enum IngestOutcome {
     Dropped,
 }
 
-/// The entry recorded for a new account ("Tokulyに参加しました！").
+/// The entry recorded for a new account ("Tokulyに参加したよ！").
 fn joined_entry(user_id: Uuid, handle: &str) -> ActivityEntry {
     let entry = ActivityEntry::new(
         user_id,
         kinds::ACCOUNT_JOINED,
         EntryAudience::Public,
-        Localized::new("Tokulyに参加しました！", "Joined Tokuly!"),
+        Localized::new("Tokulyに参加したよ！", "Joined Tokuly!"),
     );
     if handle.is_empty() { entry } else { entry.path(format!("/u/{handle}")) }
 }
@@ -633,7 +633,7 @@ mod tests {
         let entry = joined_entry(user, "sakura");
         assert_eq!(entry.kind, kinds::ACCOUNT_JOINED);
         assert_eq!(entry.audience, EntryAudience::Public);
-        assert_eq!(entry.summary.ja, "Tokulyに参加しました！");
+        assert_eq!(entry.summary.ja, "Tokulyに参加したよ！");
         assert_eq!(entry.path, "/u/sakura");
         assert_eq!(joined_entry(user, "").path, "");
     }

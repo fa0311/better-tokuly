@@ -56,7 +56,7 @@ export default {
     holiday: "お休み",
     dayOff: "授業のない日",
     outOfTerm: "学期の外だよ",
-    noClasses: "授業はありません。ゆっくりしよう！",
+    noClasses: "授業はないよ。ゆっくりしよう！",
     classesOf: "{{date}} の授業",
     changePeriod: "{{period}}限を変更する",
     movedTo: "→ {{date}} {{period}}限へ",

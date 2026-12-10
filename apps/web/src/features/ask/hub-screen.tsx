@@ -266,7 +266,7 @@ function HubTile({
         </span>
         <span className="min-w-0">
           <span className="block truncate font-black">{label}</span>
-          <span className="block truncate text-xs font-bold text-ink-soft">{lead}</span>
+          <span className="block text-xs font-bold text-ink-soft">{lead}</span>
         </span>
       </Link>
     </li>

@@ -80,7 +80,7 @@ async fn joining_tokuly_is_the_first_log_entry() {
     assert_eq!(log.len(), 1, "one entry however often the event arrives");
     let joined = &log[0];
     assert_eq!(joined.kind, "account.joined");
-    assert_eq!(joined.summary, "Tokulyに参加しました！");
+    assert_eq!(joined.summary, "Tokulyに参加したよ！");
     assert_eq!(joined.kind_label, "Tokulyに参加");
     assert_eq!(joined.audience, tokuly_proto::feed::ActivityAudience::ACTIVITY_AUDIENCE_PUBLIC);
     assert_eq!(joined.path, format!("/u/{}", alice.handle));

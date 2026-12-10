@@ -128,21 +128,19 @@ export function TodayScreen() {
             ) : day.data ? (
               <DayView day={day.data} editable nowMs={date === today ? now : undefined} />
             ) : null}
-            {day.data?.kind === school.DayKind.OUT_OF_TERM && (
-              <Link
-                to="/school/timetable"
-                className="mt-3 block text-center text-sm font-bold text-brand"
-              >
-                {t("today.setUpTimetable")}
-              </Link>
-            )}
             {day.data?.kind === school.DayKind.SCHOOL_DAY && (
               <p className="mt-2 px-1 text-xs text-ink-faint">{t("today.changeHint")}</p>
             )}
           </Block>
         </div>
         <div className="min-w-0">
-          <Block title={t("due.title")} className="lg:mt-0" action={<SeeAll to="/school/exams" />}>
+          {/* First in its column: beside the classes on a wide screen, under them (with the gap of
+              every section) on a phone. */}
+          <Block
+            title={t("due.title")}
+            className="first:mt-6 lg:first:mt-0"
+            action={<SeeAll to="/school/exams" />}
+          >
             <DueList limit={5} />
           </Block>
           <Block title={t("today.study")} action={<SeeAll to="/school/study" />}>

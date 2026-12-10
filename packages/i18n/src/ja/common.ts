@@ -104,7 +104,7 @@ export default {
   state: {
     loading: "読み込み中...",
     empty: "まだ何もありません",
-    endOfList: "最後まで読み切りました",
+    endOfList: "ここまでで全部だよ！",
     offline: "オフラインです",
     reconnecting: "再接続中...",
     notLoaded: "うまく読み込めなかった… つながったらもう一度ためしてね！",

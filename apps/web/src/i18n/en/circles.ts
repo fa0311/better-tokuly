@@ -1,7 +1,6 @@
 /** Circles: close friends and custom lists, drawn from friends and followers. */
 export default {
   tile: "Lists & close friends",
-  tileHint: "Group the people you share with!",
   title: "Lists",
   lead: "Put friends and followers into lists and choose who sees what you share. Members are never told!",
   closeFriends: "Close friends",

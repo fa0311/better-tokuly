@@ -1,7 +1,6 @@
 /** Circles: 親しいともだち and custom lists, drawn from friends and followers. */
 export default {
   tile: "リスト・親しいともだち",
-  tileHint: "シェアする相手をリストにまとめよう！",
   title: "リスト",
   lead: "ともだちやフォロワーをリストにまとめて、シェアする相手をえらべるよ。メンバーには通知されないよ！",
   closeFriends: "親しいともだち",

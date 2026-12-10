@@ -110,7 +110,7 @@ test("a slot holds one class for week A and another for week B, with a private m
   ).toBeVisible();
   await page.goto("/school");
   await expect(page.getByText("創立記念日")).toBeVisible();
-  await expect(page.getByText("授業はありません。ゆっくりしよう！")).toBeVisible();
+  await expect(page.getByText("授業はないよ。ゆっくりしよう！")).toBeVisible();
 });
 
 test("the host of a study room invites, renames, removes someone and closes the room", async ({
