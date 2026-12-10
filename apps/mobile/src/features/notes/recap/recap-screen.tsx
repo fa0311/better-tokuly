@@ -56,17 +56,17 @@ export function RecapScreen({ p }: { p?: string }) {
   return (
     <Page testID="recap" refresh={() => recap.refetch()}>
       <View className="flex-row items-center gap-2">
-        <View className="flex-1 items-start">
-          <Tabs<"month" | "year">
-            testID="recap-kind"
-            value={period.month ? "month" : "year"}
-            onChange={(kind) => go(toKind(period, kind))}
-            items={[
-              { value: "month", label: t("recap.month") },
-              { value: "year", label: t("recap.year") },
-            ]}
-          />
-        </View>
+        <Tabs<"month" | "year">
+          testID="recap-kind"
+          value={period.month ? "month" : "year"}
+          onChange={(kind) => go(toKind(period, kind))}
+          items={[
+            { value: "month", label: t("recap.month") },
+            { value: "year", label: t("recap.year") },
+          ]}
+        />
+        {/* The rail is as wide as its two words; the steps sit at the other end. */}
+        <View className="flex-1" />
         <IconButton
           testID="recap-previous"
           label={t("recap.previous")}
