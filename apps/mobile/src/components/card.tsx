@@ -1,7 +1,12 @@
 import { Text, View, type ViewProps } from "react-native";
 import { sticker, useTheme } from "#/lib/theme";
 
-const TONES = { surface: "bg-surface", sun: "bg-sun", brand: "bg-brand" } as const;
+const TONES = {
+  surface: "bg-surface",
+  sun: "bg-sun",
+  brand: "bg-brand",
+  brandSoft: "bg-brand-soft",
+} as const;
 
 /**
  * A sticker-outlined panel, as the web's `Card`: for standalone blocks, not for list rows. The

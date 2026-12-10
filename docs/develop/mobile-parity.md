@@ -91,7 +91,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/notes` (mutes) | web screen | missing |
 | `/settings/reactions` | — | missing |
 | `/bookmarks` | `bookmarks` (保存: collections with make, rename, delete and filing; リアクション: take back), from the notes menu | same |
-| `/announcements`, `/announcements/$announcementId` | web screen | missing |
+| `/announcements`, `/announcements/$announcementId` | `announcements/index` (categories, pinned first, paging), `announcements/[announcementId]` (the Markdown body), from the news header | same |
 | `/fediverse/$address` | `fediverse/[address]` | same |
 | the federation settings | `settings/federation` | partial |
 | `/recap` | web screen | missing |
