@@ -2,11 +2,10 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE, zonedTime } from "@tokuly/core/format";
 import { loadedAssignments, schoolQueries } from "@tokuly/core/school";
-import { useEffect, useState } from "react";
-import { AppState } from "react-native";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { useNow } from "#/lib/clock";
 import { syncClock } from "./clock";
 
 export { asAccount };
@@ -39,18 +38,7 @@ export function useAccountTimeZone(): string {
  */
 export function useAccountNow(everyMs = 30_000) {
   const zone = useAccountTimeZone();
-  const [ms, setMs] = useState(Date.now);
-  useEffect(() => {
-    const update = () => setMs(Date.now());
-    const timer = setInterval(update, everyMs);
-    const appState = AppState.addEventListener("change", (state) => {
-      if (state === "active") update();
-    });
-    return () => {
-      clearInterval(timer);
-      appState.remove();
-    };
-  }, [everyMs]);
+  const ms = useNow(everyMs);
   return { ms, zone, ...zonedTime(ms, zone) };
 }
 

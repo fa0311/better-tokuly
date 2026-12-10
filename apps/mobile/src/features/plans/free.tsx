@@ -13,7 +13,7 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { conversationClient } from "#/features/chat/data";
 import { FriendPicker } from "#/features/friends/friend-picker";
-import { useNow } from "#/features/map/clock";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useAnswerFree, useEndFree, useFreeBoard, usePlanZone, useSetFree } from "./data";

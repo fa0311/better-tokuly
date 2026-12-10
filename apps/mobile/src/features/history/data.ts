@@ -3,11 +3,10 @@ import { geo } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
 import { dayRange, historyQueries, type Month } from "@tokuly/core/history";
 import { placeQueries } from "@tokuly/core/places";
-import { useEffect, useState } from "react";
-import { AppState } from "react-native";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { useNow } from "#/lib/clock";
 
 export { asAccount };
 
@@ -33,18 +32,7 @@ export function useAccountTimeZone(): string {
 /** Today on the account's calendar, again every minute and whenever the app comes back to the front. */
 export function useAccountToday(): string {
   const zone = useAccountTimeZone();
-  const [ms, setMs] = useState(Date.now);
-  useEffect(() => {
-    const update = () => setMs(Date.now());
-    const timer = setInterval(update, 60_000);
-    const appState = AppState.addEventListener("change", (state) => {
-      if (state === "active") update();
-    });
-    return () => {
-      clearInterval(timer);
-      appState.remove();
-    };
-  }, []);
+  const ms = useNow(60_000);
   return zonedDate(ms, zone);
 }
 

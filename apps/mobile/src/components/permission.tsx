@@ -10,7 +10,8 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { useOnAppActive } from "#/lib/app-state";
 import i18n from "#/lib/i18n";
 import { sticker, useTheme } from "#/lib/theme";
 import {
@@ -107,19 +108,16 @@ export function usePermission(
 ): { state: PermissionState | "checking"; ask(): Promise<boolean>; refresh(): void } {
   const [state, setState] = useState<PermissionState | "checking">("checking");
   const [check, setCheck] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `check` reads it again on demand.
+  const [back, setBack] = useState(0);
+  useOnAppActive(() => setBack((n) => n + 1));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `check` and `back` read it again.
   useEffect(() => {
     let live = true;
-    const read = () => void permissionState(kind).then((now) => live && setState(now));
-    read();
-    const subscription = AppState.addEventListener("change", (app) => {
-      if (app === "active") read();
-    });
+    void permissionState(kind).then((now) => live && setState(now));
     return () => {
       live = false;
-      subscription.remove();
     };
-  }, [kind, check]);
+  }, [kind, check, back]);
   return {
     state,
     ask: async () => {

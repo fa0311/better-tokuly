@@ -12,7 +12,7 @@ import {
   seasonStanding,
 } from "@tokuly/core/quest";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -21,19 +21,10 @@ import { Card } from "#/components/card";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
+import { useNow } from "#/lib/clock";
 import { sticker, useTheme } from "#/lib/theme";
 import { leaderboardClient, useLocalized } from "./data";
 import { BadgeMedal, LevelPill, TitlePill, useBadgeName, useRemainingText } from "./parts";
-
-/** The clock, a tick every minute: enough for a season's "あと3日". */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /**
  * `/quest/ranking`: the running season (a calendar month of XP among
@@ -238,7 +229,7 @@ function SeasonCard() {
   const text = useLocalized();
   const badgeName = useBadgeName();
   const left = useRemainingText();
-  const now = useNow();
+  const now = useNow(60_000);
   const { data: season, isPending } = useQuery(rankingQueries.season(leaderboardClient));
   if (isPending) return <Spinner />;
   if (!season) return null;

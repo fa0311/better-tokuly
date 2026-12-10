@@ -4,7 +4,7 @@ import { minutesToTime, notifyKeys } from "@tokuly/core/notifications";
 import { getCalendars } from "expo-localization";
 import { router } from "expo-router";
 import { BellOff, Check } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -12,6 +12,7 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { useRequestRules } from "#/lib/request-rules";
 import { useTheme } from "#/lib/theme";
@@ -333,16 +334,6 @@ function CategoriesSection({ preferences }: { preferences: notify.Preferences })
       ))}
     </Section>
   );
-}
-
-/** The time now, read again every `everyMs`. */
-function useNow(everyMs: number): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(timer);
-  }, [everyMs]);
-  return now;
 }
 
 /** "15:30" today, "11月23日 15:30" otherwise. */

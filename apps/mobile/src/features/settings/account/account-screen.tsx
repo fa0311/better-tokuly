@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { AppState } from "react-native";
 import { Page } from "#/components/page";
 import { currentAccount } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
+import { useOnAppActive } from "#/lib/app-state";
 import { refreshMe } from "../data";
 import { EmailSection } from "./email-section";
 import { PasswordSection } from "./password-section";
@@ -16,17 +16,12 @@ import { RegionSection } from "./region-section";
  */
 export function AccountScreen() {
   const me = useMe();
-  useEffect(() => {
-    const refresh = () => {
-      const account = currentAccount();
-      if (account) void refreshMe(account);
-    };
-    refresh();
-    const listener = AppState.addEventListener("change", (state) => {
-      if (state === "active") refresh();
-    });
-    return () => listener.remove();
-  }, []);
+  const refresh = () => {
+    const account = currentAccount();
+    if (account) void refreshMe(account);
+  };
+  useEffect(refresh, []);
+  useOnAppActive(refresh);
   if (!me?.user) return null;
   return (
     <Page testID="account-screen">

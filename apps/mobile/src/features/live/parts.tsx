@@ -6,23 +6,13 @@ import { imageUrl } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Eye, Radio } from "lucide-react-native";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
+import { useNow } from "#/lib/clock";
 import { mediaUrl } from "#/lib/config";
 
 const { StreamStatus } = live;
-
-/** The clock, ticking every `intervalMs`. */
-export function useNow(intervalMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
-  }, [intervalMs]);
-  return now;
-}
 
 /** `m:ss`, or `h:mm:ss` past an hour. */
 export function clock(totalSeconds: number): string {
@@ -48,7 +38,7 @@ export function thumbnailOf(summary: live.StreamSummary, pixels = 320): string |
 /** "あと 3:20", counting down to `targetMs`. */
 export function Countdown({ targetMs, className }: { targetMs: number; className?: string }) {
   const { t } = useTranslation("live");
-  const left = countdownParts(targetMs, useNow());
+  const left = countdownParts(targetMs, useNow(1000));
   const text =
     left.total === 0
       ? t("countdown.soon")

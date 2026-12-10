@@ -7,9 +7,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { toast } from "#/components/toast";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { pollClient } from "./data";
-import { clock, useNow } from "./parts";
+import { clock } from "./parts";
 
 /**
  * A poll in a stream: tap an option to cast the one vote, then watch the
@@ -27,7 +28,7 @@ export function PollCard({
 }) {
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
-  const now = useNow();
+  const now = useNow(1000);
   const [busy, setBusy] = useState(false);
   const closed = poll.endedAt !== undefined;
   const left = poll.endsAt ? Math.max(0, Math.ceil((toMillis(poll.endsAt) - now) / 1000)) : 0;

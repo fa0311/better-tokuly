@@ -11,9 +11,9 @@ import {
 } from "@tokuly/core/school";
 import { router } from "expo-router";
 import { Pause, Play, SkipForward, Square } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
@@ -22,6 +22,7 @@ import { Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { studiedSecondsAt, timerAt } from "./clock";
@@ -38,23 +39,6 @@ const MODES: Record<Mode, school.StudyMode> = {
 };
 
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
-
-/** The phone's clock, again every `everyMs` while the app is on screen. */
-export function useTicker(everyMs: number): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    const timer = setInterval(tick, everyMs);
-    const appState = AppState.addEventListener("change", (state) => {
-      if (state === "active") tick();
-    });
-    return () => {
-      clearInterval(timer);
-      appState.remove();
-    };
-  }, [everyMs]);
-  return now;
-}
 
 /**
  * The study timer. Idle, it offers a stopwatch or a pomodoro for a subject;
@@ -179,7 +163,7 @@ function Running({ session }: { session: school.StudySession }) {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const now = useTicker(250);
+  const now = useNow(250);
   const view = timerAt(session.timer, now);
   const studied = studiedSecondsAt(session, now);
   const paused = session.state === school.SessionState.PAUSED;
@@ -440,7 +424,7 @@ export function TimerEntry() {
 
 function EntryClock({ session }: { session: school.StudySession }) {
   const { t } = useTranslation(NS);
-  const now = useTicker(1000);
+  const now = useNow(1000);
   const view = timerAt(session.timer, now);
   return (
     <Text className="text-sm font-bold text-on-brand" style={{ fontVariant: ["tabular-nums"] }}>

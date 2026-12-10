@@ -3,10 +3,11 @@ import { type FeedContext, type FeedEntry, playbackSource, slideLoad } from "@to
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, FlatList, View } from "react-native";
+import { FlatList, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, Spinner } from "#/components/page";
 import { useIsCurrentPage } from "#/components/tabs";
+import { useAppInFront } from "#/lib/app-state";
 import { useShortList } from "./data";
 import { ShortSlide } from "./slide";
 
@@ -84,17 +85,11 @@ function Pager({
 }) {
   const [height, setHeight] = useState(0);
   const [current, setCurrent] = useState(start);
-  const [inFront, setInFront] = useState(AppState.currentState !== "background");
+  const inFront = useAppInFront();
   const [focused, setFocused] = useState(true);
   const source = playbackSource(context);
 
   // Nothing plays while the app is in the background, or another screen is in front.
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) =>
-      setInFront(state === "active"),
-    );
-    return () => subscription.remove();
-  }, []);
   useFocusEffect(
     useCallback(() => {
       setFocused(true);

@@ -12,13 +12,13 @@ import {
   Sparkles,
   Trophy,
 } from "lucide-react-native";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
+import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaim, useReroll } from "./actions";
 import { useCoins, useLocalized, useMissions, useProgress } from "./data";
@@ -31,16 +31,6 @@ const WEB_PAGES = [
   { key: "showcase", label: "showcase.title", path: "/quest/showcase", Icon: Sparkles },
   { key: "settings", label: "settings.title", path: "/quest/settings", Icon: Settings2 },
 ] as const;
-
-/** The clock, a tick every half minute: enough for "あと5時間". */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /**
  * `/quest`: where the player stands (level, XP, title, coins), today's and
@@ -206,7 +196,7 @@ function Missions() {
   const { t } = useTranslation(["quest", "common"]);
   const { colors } = useTheme();
   const { data, isPending, isError, refetch } = useMissions();
-  const now = useNow();
+  const now = useNow(30_000);
   const left = useRemainingText();
   const { claim, claiming } = useClaim();
   const reroll = useReroll();

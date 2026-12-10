@@ -9,13 +9,13 @@ import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { MessageActions } from "./actions";
 import { ChatLine, GiftBubble } from "./chat-line";
 import { ChatComposer, type ComposerHandle } from "./composer";
 import { chatClient, useBlockedIds, useGiftTiers } from "./data";
 import { GiftSheet } from "./gift-sheet";
-import { useNow } from "./parts";
 import { PollCard } from "./poll-card";
 import { useChatMessages } from "./room";
 

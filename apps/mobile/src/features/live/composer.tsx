@@ -13,10 +13,10 @@ import {
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { toast } from "#/components/toast";
+import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { chatClient } from "./data";
-import { useNow } from "./parts";
 import { liveChats } from "./room";
 
 export interface ComposerHandle {
@@ -50,7 +50,7 @@ export function ChatComposer({
   const inFlight = useRef(false);
   /** When the last line went out, for slow mode. */
   const [sentAt, setSentAt] = useState<number | null>(null);
-  const now = useNow();
+  const now = useNow(1000);
   const streamId = stream.summary?.id ?? "";
   const viewer = stream.viewer;
   const exempt = Boolean(viewer?.isModerator);
