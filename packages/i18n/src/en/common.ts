@@ -105,6 +105,8 @@ export default {
     offline: "You're offline",
     reconnecting: "Reconnecting...",
     notLoaded: "Couldn't load this. Try again once you're connected.",
+    moreFailed: "Couldn't load the rest…",
+    rereadFailed: "Couldn't load the latest. Showing what was loaded before.",
   },
   reorder: {
     hint: "Drag, or use the arrow keys, to reorder",

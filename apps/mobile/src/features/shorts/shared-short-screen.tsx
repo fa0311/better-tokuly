@@ -25,7 +25,7 @@ export function SharedShortScreen({ id, via }: { id: string; via?: string }) {
             title={t("feed.gone")}
             body={t("feed.goneBody")}
             action={
-              query.isError ? (
+              query.isLoadingError ? (
                 <Button onPress={() => void query.refetch()}>{t("feed.retry")}</Button>
               ) : undefined
             }

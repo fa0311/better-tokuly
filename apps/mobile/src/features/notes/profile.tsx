@@ -46,7 +46,7 @@ function ProfileNotes({
   const deleted = useDeletedNotes();
   useProfileEnd(() => loadMore(timeline));
   if (timeline.isPending) return <Spinner />;
-  if (timeline.isError)
+  if (timeline.isLoadingError)
     return (
       <LoadFailed error={timeline.error} namespace="notes" retry={() => void timeline.refetch()} />
     );
@@ -74,7 +74,7 @@ function ProfileActivity({ user }: ProfileSectionProps) {
   const query = useUserActivity(user.id);
   useProfileEnd(() => loadMore(query));
   if (query.isPending) return <Spinner />;
-  if (query.isError)
+  if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />;
   const activities = query.data.pages.flatMap((page) => page.activities);
   if (activities.length === 0) return <EmptyState emoji="🐾" title={t("profile.empty.activity")} />;

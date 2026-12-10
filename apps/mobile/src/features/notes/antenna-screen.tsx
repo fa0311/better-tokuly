@@ -13,7 +13,7 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
   const { t } = useTranslation("notelists");
   const antenna = useAntenna(antennaId);
   // A read that failed is not "not found": it says so and can be tried again.
-  if (antenna.isError && !notThere(antenna.error))
+  if (antenna.isLoadingError && !notThere(antenna.error))
     return <LoadFailed error={antenna.error} retry={() => void antenna.refetch()} />;
   if (antenna.isError || antenna.data === null)
     return <EmptyState emoji="📡" title={t("antennas.notFound")} />;

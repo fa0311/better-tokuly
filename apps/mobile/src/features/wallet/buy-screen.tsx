@@ -56,7 +56,7 @@ export function BuyScreen() {
     <Page testID="wallet-buy-screen" refresh={() => packages.refetch()}>
       {packages.isPending ? (
         <Spinner />
-      ) : packages.isError ? (
+      ) : packages.isLoadingError ? (
         <>
           <LoadFailed
             error={packages.error}

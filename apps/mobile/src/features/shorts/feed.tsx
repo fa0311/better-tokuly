@@ -31,7 +31,7 @@ export function ShortsFeed({
     ? [{ short: pinned }, ...feedEntries.filter((entry) => entry.short.id !== pinned.id)]
     : feedEntries;
   if (!pinned && list.isPending) return <Spinner />;
-  if (!pinned && list.isError)
+  if (!pinned && list.isLoadingError)
     return (
       <View className="flex-1 justify-center">
         <EmptyState

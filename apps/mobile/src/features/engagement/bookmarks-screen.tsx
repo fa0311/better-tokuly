@@ -140,7 +140,7 @@ function Saved({ collection }: { collection: string }) {
             />
           ) : query.isPending ? (
             <ListSkeleton rows={4} />
-          ) : query.isError ? (
+          ) : query.isLoadingError ? (
             <View className="gap-3">
               <LoadFailed error={query.error} retry={() => void query.refetch()} />
               <Button variant="secondary" onPress={() => void query.refetch()}>
@@ -386,7 +386,7 @@ function Reacted() {
       ListEmptyComponent={
         query.isPending ? (
           <ListSkeleton rows={4} />
-        ) : query.isError ? (
+        ) : query.isLoadingError ? (
           <LoadFailed error={query.error} retry={() => void query.refetch()} />
         ) : (
           <EmptyState

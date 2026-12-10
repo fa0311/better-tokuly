@@ -114,7 +114,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
 
   if (query.isPending) return <Spinner />;
   // Not read (offline, the server down) is not "gone".
-  if (!place && query.isError && !notThere(query.error)) {
+  if (!place && query.isLoadingError && !notThere(query.error)) {
     return (
       <Page testID="place">
         <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />

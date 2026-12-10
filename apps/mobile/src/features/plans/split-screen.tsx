@@ -25,11 +25,12 @@ import { PlanMissing } from "./parts";
  * only they can take it back.
  */
 export function PlanSplitScreen({ planId }: { planId: string }) {
-  const { data: plan, isPending, isError, error, refetch } = usePlan(planId);
+  const { data: plan, isPending, isError, error, refetch, isLoadingError } = usePlan(planId);
   if (isPending) return <Spinner />;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
-  if (isError || !plan) return <PlanMissing />;
+  if (isLoadingError && !notThere(error))
+    return <LoadFailed error={error} retry={() => void refetch()} />;
+  if ((isError && notThere(error)) || !plan) return <PlanMissing />;
   return <CostSplit plan={plan} />;
 }
 

@@ -62,7 +62,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
   const notes = useClipNotes(clipId);
   const refresh = usePullRefresh(() => notes.refetch());
   // A read that failed is not "not found": it says so and can be tried again.
-  if (clip.isError && !notThere(clip.error))
+  if (clip.isLoadingError && !notThere(clip.error))
     return <LoadFailed error={clip.error} retry={() => void clip.refetch()} />;
   if (clip.isError || clip.data === null)
     return <EmptyState emoji="📎" title={t("notFound")} body={t("notFoundBody")} />;

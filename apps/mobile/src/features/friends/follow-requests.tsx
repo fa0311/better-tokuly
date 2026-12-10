@@ -15,7 +15,7 @@ import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { Page, Spinner } from "#/components/page";
+import { LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { webScreenHref } from "#/features/web/handoff";
@@ -108,10 +108,13 @@ export function FollowRequests() {
         <SectionTitle>{t("requests.incoming")}</SectionTitle>
         {incoming.isPending ? (
           <Spinner />
-        ) : incoming.isError ? (
-          <Text className="px-4 py-3 text-sm text-danger">
-            {errorMessage(incoming.error, { namespace: "follows" })}
-          </Text>
+        ) : incoming.isLoadingError ? (
+          <LoadFailed
+            compact
+            error={incoming.error}
+            namespace="follows"
+            retry={() => void incoming.refetch()}
+          />
         ) : incomingRows.length ? (
           incomingRows.map(
             (request) =>
@@ -159,10 +162,13 @@ export function FollowRequests() {
         <SectionTitle>{t("requests.outgoing")}</SectionTitle>
         {outgoing.isPending ? (
           <Spinner />
-        ) : outgoing.isError ? (
-          <Text className="px-4 py-3 text-sm text-danger">
-            {errorMessage(outgoing.error, { namespace: "follows" })}
-          </Text>
+        ) : outgoing.isLoadingError ? (
+          <LoadFailed
+            compact
+            error={outgoing.error}
+            namespace="follows"
+            retry={() => void outgoing.refetch()}
+          />
         ) : outgoingRows.length ? (
           outgoingRows.map(
             (request) =>

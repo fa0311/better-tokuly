@@ -545,7 +545,7 @@ function Members({
       </View>
       {members.isPending ? (
         <Spinner />
-      ) : members.isError ? (
+      ) : members.isLoadingError ? (
         <Text className="px-1 text-sm font-bold text-danger">
           {errorMessage(members.error, { namespace: "chat" })}
         </Text>

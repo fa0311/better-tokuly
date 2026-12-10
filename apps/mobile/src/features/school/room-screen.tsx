@@ -85,6 +85,7 @@ export function RoomScreen() {
     isError,
     error,
     refetch,
+    isLoadingError,
   } = useQuery({
     // Timer changes pushed while the room is read are newer: the journal applies them to the answer.
     ...schoolQueries.room(roomClient, roomId, syncClock),
@@ -150,8 +151,9 @@ export function RoomScreen() {
 
   if (isPending) return <Spinner />;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
-  if (isError || !room || closed || room.closedAt) {
+  if (isLoadingError && !notThere(error))
+    return <LoadFailed error={error} retry={() => void refetch()} />;
+  if ((isError && notThere(error)) || !room || closed || room.closedAt) {
     return (
       <Page testID="room-gone">
         <EmptyState

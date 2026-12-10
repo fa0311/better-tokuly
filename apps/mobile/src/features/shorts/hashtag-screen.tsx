@@ -18,7 +18,7 @@ export function HashtagScreen({ tag }: { tag: string }) {
   const list = useShortList(context);
   const items = list.data?.pages.flatMap((page) => page.entries.map((entry) => entry.short)) ?? [];
   if (list.isPending) return <Spinner />;
-  if (list.isError && items.length === 0)
+  if (list.isLoadingError && items.length === 0)
     return (
       <LoadFailed
         testID="hashtag-failed"
@@ -65,7 +65,7 @@ export function TrendingTagsScreen() {
     queryFn: async () => (await discoveryClient().listTrendingHashtags({ limit: 50 })).hashtags,
   });
   if (query.isPending) return <Spinner />;
-  if (query.isError)
+  if (query.isLoadingError)
     return (
       <LoadFailed
         testID="shorts-tags-failed"

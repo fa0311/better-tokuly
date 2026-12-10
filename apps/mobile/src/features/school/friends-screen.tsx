@@ -34,7 +34,7 @@ export function FriendsScreen() {
           <Text className="px-1 pb-2 text-sm text-ink-soft">{t("friends.lead")}</Text>
         }
         ListEmptyComponent={
-          timetables.isError ? (
+          timetables.isLoadingError ? (
             <LoadFailed
               compact
               namespace={NS}

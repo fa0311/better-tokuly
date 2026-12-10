@@ -25,7 +25,7 @@ export function SourcesScreen() {
       <Text className="mb-2 px-1 text-sm leading-5 text-ink-soft">{t("sources.lead")}</Text>
       {sources.isPending ? (
         <Spinner />
-      ) : sources.isError ? (
+      ) : sources.isLoadingError ? (
         <LoadFailed error={sources.error} namespace={NS} retry={() => void sources.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState emoji="📡" title={t("sources.empty")} body={t("sources.emptyBody")} />

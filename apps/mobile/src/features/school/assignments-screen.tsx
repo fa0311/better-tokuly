@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -75,7 +75,7 @@ function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => <AssignmentRow assignment={item} />}
       onEndReached={() => loadMore(list)}
-      ListFooterComponent={list.isFetchingNextPage ? <Spinner /> : undefined}
+      ListFooterComponent={<LoadMore query={list} />}
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
       ItemSeparatorComponent={() => <View className="h-1.5" />}
       refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}

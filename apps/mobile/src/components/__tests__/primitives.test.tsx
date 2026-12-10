@@ -238,6 +238,17 @@ describe("LoadMore", () => {
     expect(paged.fetchNextPage).toHaveBeenCalledTimes(1);
   });
 
+  it("offers a next page that failed again, and does not ask by itself meanwhile", async () => {
+    const paged = query({ isFetchNextPageError: true });
+    await render(<LoadMore testID="more" query={paged} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("つづきを読み込めなかった…");
+    // Scrolling at the end of the list (`onEndReached`) does not hammer the server.
+    loadMore(paged);
+    expect(paged.fetchNextPage).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId("load-more-retry"));
+    expect(paged.fetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
   it("says the list is finished only when asked to", async () => {
     await render(<LoadMore query={query({ hasNextPage: false })} />);
     expect(screen.queryByText("最後まで読み切りました")).toBeNull();

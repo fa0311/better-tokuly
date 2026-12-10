@@ -82,7 +82,7 @@ function MyPlaces() {
   const { colors } = useTheme();
   const query = useMyPlaces();
   if (query.isPending) return <Spinner />;
-  if (query.isError)
+  if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;
   const places = query.data.places;
   const custom = places.filter(
@@ -252,7 +252,7 @@ function SavedPlaces() {
   const { t } = useTranslation(NS);
   const query = useSavedPlaces();
   if (query.isPending) return <Spinner />;
-  if (query.isError)
+  if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;
   const places = query.data.pages.flatMap((page) => page.places);
   if (places.length === 0)
@@ -294,7 +294,7 @@ function PlaceSearch() {
         <EmptyState emoji="🗺️" title={t("search.hintTitle")} body={t("search.hintBody")} />
       ) : search.isPending ? (
         <Spinner />
-      ) : search.isError ? (
+      ) : search.isLoadingError ? (
         <LoadFailed error={search.error} namespace={NS} retry={() => void search.refetch()} />
       ) : results.length === 0 ? (
         <EmptyState emoji="🔍" title={t("search.emptyTitle")} body={t("search.emptyBody")} />

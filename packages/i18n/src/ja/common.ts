@@ -108,6 +108,8 @@ export default {
     offline: "オフラインです",
     reconnecting: "再接続中...",
     notLoaded: "うまく読み込めなかった… つながったらもう一度ためしてね！",
+    moreFailed: "つづきを読み込めなかった…",
+    rereadFailed: "最新の内容を読み込めなかった… いまは前の内容を表示しているよ",
   },
   reorder: {
     hint: "ドラッグか矢印キーで並べかえ",

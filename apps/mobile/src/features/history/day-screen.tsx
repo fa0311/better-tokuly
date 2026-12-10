@@ -78,7 +78,7 @@ export function DayScreen({ date }: { date: string }) {
       </Page>
     );
   }
-  if (day.isError) {
+  if (day.isLoadingError) {
     return (
       <Page testID="history-day">
         {header}

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useDebounce } from "use-debounce";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
@@ -70,7 +70,7 @@ export function MiniAppPicker({
         </View>
         {results.isPending ? (
           <Spinner />
-        ) : results.isError ? (
+        ) : results.isLoadingError ? (
           <Text className="py-8 text-center text-sm text-danger">{t("miniApps.store.failed")}</Text>
         ) : (
           <FlashList
@@ -83,7 +83,7 @@ export function MiniAppPicker({
                 {query ? t("miniApps.store.noMatch") : t("miniApps.store.empty")}
               </Text>
             }
-            ListFooterComponent={results.isFetchingNextPage ? <Spinner /> : undefined}
+            ListFooterComponent={<LoadMore query={results} />}
             renderItem={({ item: miniApp }) => (
               <Pressable
                 testID="mini-app-store-item"

@@ -140,13 +140,15 @@ const LEVELS = ["bg-surface-3", "bg-brand/25", "bg-brand/50", "bg-brand/75", "bg
  */
 export function Heatmap() {
   const { t, i18n } = useTranslation(NS);
-  const { data, isPending, isError, error, refetch } = useQuery(schoolQueries.heatmap(studyClient));
+  const { data, isPending, isError, error, refetch, isLoadingError } = useQuery(
+    schoolQueries.heatmap(studyClient),
+  );
   const scroller = useRef<ScrollViewInstance>(null);
   if (isPending) return <Spinner />;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (isError && !notThere(error))
+  if (isLoadingError && !notThere(error))
     return <LoadFailed compact error={error} namespace={NS} retry={() => void refetch()} />;
-  if (isError || !data)
+  if ((isError && notThere(error)) || !data)
     return (
       <Text className="rounded-card bg-surface-2 px-4 py-5 text-center text-sm font-bold text-ink-soft">
         {t("heatmap.notShared")}

@@ -118,7 +118,7 @@ export function StreaksScreen() {
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
         refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
       >
-        {query.isError ? (
+        {query.isLoadingError ? (
           <EmptyState
             emoji="🛰️"
             title={t("streaks.error")}

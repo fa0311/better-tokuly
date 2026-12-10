@@ -38,7 +38,7 @@ function SavedList({ kind }: { kind: SavedTab }) {
   const context: FeedContext = { kind };
   const list = useShortList(context);
   if (list.isPending) return <Spinner />;
-  if (list.isError)
+  if (list.isLoadingError)
     return (
       <EmptyState
         emoji="😵"

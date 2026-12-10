@@ -16,6 +16,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -92,7 +93,7 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
         data={videos}
         keyExtractor={(summary) => summary.id}
         refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
-        onEndReached={() => query.hasNextPage && void query.fetchNextPage()}
+        onEndReached={() => loadMore(query)}
         ListHeaderComponent={
           <View className="gap-3 pt-3 pb-4">
             <View className="flex-row px-4">
@@ -176,7 +177,7 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
             />
           )
         }
-        ListFooterComponent={query.isFetchingNextPage ? <Spinner /> : null}
+        ListFooterComponent={<LoadMore query={query} />}
       />
     </View>
   );

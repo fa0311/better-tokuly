@@ -215,7 +215,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
         ListEmptyComponent={
           active?.isPending ? (
             <Spinner />
-          ) : active?.isError ? (
+          ) : active?.isLoadingError ? (
             <LoadFailed
               testID="channel-tab-failed"
               error={active.error}

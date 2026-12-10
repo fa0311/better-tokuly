@@ -155,7 +155,9 @@ export function EmptyState({
 /**
  * A read that failed, in place of the content: what went wrong in the person's words
  * (`errorMessage`) and the way to try again; `compact` for a card among others on a page. Not
- * for a thing that is not there: that is an `EmptyState` of its own.
+ * for a thing that is not there: that is an `EmptyState` of its own. Shown on `isLoadingError`,
+ * never on `isError`: with rows on screen a failed next page is `LoadMore`'s to say, a failed
+ * re-read the query cache's (`lib/query.ts`), and the rows stay.
  */
 export function LoadFailed({
   error,

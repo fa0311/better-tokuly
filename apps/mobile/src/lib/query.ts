@@ -1,11 +1,23 @@
-import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryCache, QueryClient } from "@tanstack/react-query";
 import { retryDelay, shouldRetry } from "@tokuly/core/query";
 import { addNetworkStateListener } from "expo-network";
 import { AppState } from "react-native";
+import { toast } from "#/components/toast";
+import i18n from "#/lib/i18n";
 
 /** One per signed-in account: switching accounts starts with an empty cache. */
 export function createQueryClient(): QueryClient {
   return new QueryClient({
+    // A read that fails with nothing to show is the screen's to say (`LoadFailed`). One that
+    // fails over what is already on screen leaves it there, and says so here, quietly and once
+    // (one toast, however many lists were read again). A next page that failed is `LoadMore`'s.
+    queryCache: new QueryCache({
+      onError: (_error, query) => {
+        if (query.state.data === undefined || query.getObserversCount() === 0) return;
+        if (query.state.fetchMeta?.fetchMore) return;
+        toast(i18n.t("common:state.rereadFailed"), { id: "reread-failed" });
+      },
+    }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,

@@ -72,7 +72,7 @@ export function StatsPanel() {
       />
       {stats.isPending ? (
         <Spinner />
-      ) : stats.isError ? (
+      ) : stats.isLoadingError ? (
         <LoadFailed error={stats.error} namespace={NS} retry={() => void stats.refetch()} />
       ) : !data || nothing ? (
         <EmptyState emoji="📊" title={t("stats.emptyTitle")} body={t("stats.emptyBody")} />

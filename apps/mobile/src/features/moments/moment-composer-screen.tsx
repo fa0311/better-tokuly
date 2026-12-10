@@ -303,7 +303,7 @@ export function MomentComposerScreen() {
     );
   }
 
-  if (today.isError) {
+  if (today.isLoadingError) {
     return (
       <Page testID="moment-composer">
         <LoadFailed error={today.error} retry={() => void today.refetch()} />

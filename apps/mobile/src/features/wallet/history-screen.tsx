@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { loadMore } from "#/components/load-more";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useLedger } from "./data";
@@ -77,7 +77,7 @@ export function HistoryScreen() {
         ListEmptyComponent={
           ledger.isPending ? (
             <Spinner />
-          ) : ledger.isError ? (
+          ) : ledger.isLoadingError ? (
             <LoadFailed
               error={ledger.error}
               namespace="wallet"
@@ -102,7 +102,7 @@ export function HistoryScreen() {
             />
           )
         }
-        ListFooterComponent={ledger.isFetchingNextPage ? <Spinner /> : undefined}
+        ListFooterComponent={<LoadMore query={ledger} />}
       />
       <EntrySheet entry={open} onClose={() => setOpen(null)} />
     </SafeAreaView>

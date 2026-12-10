@@ -48,7 +48,7 @@ export function PromptScreen() {
   const prompt = query.data?.prompt;
   if (query.isPending) return <Spinner />;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (query.isError && !notThere(query.error))
+  if (query.isLoadingError && !notThere(query.error))
     return <LoadFailed error={query.error} retry={() => void query.refetch()} />;
   if (query.isError || !prompt?.owner)
     return (

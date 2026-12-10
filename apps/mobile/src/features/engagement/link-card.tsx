@@ -30,7 +30,7 @@ export function useLinkCard(url: string | undefined): Card | undefined {
     // A stream goes on air and ends; a minute is fresh enough for a card.
     staleTime: 60_000,
   });
-  if (query.isError) return { status: "plain" };
+  if (query.isLoadingError) return { status: "plain" };
   return query.isSuccess ? toLinkCard(query.data) : undefined;
 }
 

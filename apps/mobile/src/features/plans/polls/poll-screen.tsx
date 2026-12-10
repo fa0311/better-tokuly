@@ -35,12 +35,13 @@ import { ResultsGrid } from "./results-grid";
  */
 export function PollScreen({ pollId }: { pollId: string }) {
   const { t } = useTranslation("plans");
-  const { data: poll, isPending, isError, error, refetch } = usePoll(pollId);
+  const { data: poll, isPending, isError, error, refetch, isLoadingError } = usePoll(pollId);
 
   if (isPending) return <Spinner />;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
-  if (isError || !poll) {
+  if (isLoadingError && !notThere(error))
+    return <LoadFailed error={error} retry={() => void refetch()} />;
+  if ((isError && notThere(error)) || !poll) {
     return (
       <Page testID="poll-missing">
         <EmptyState

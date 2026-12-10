@@ -189,7 +189,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   if (channel.isPending) return <Spinner />;
   const data = channel.data;
   // A read that failed is not "not found": it says so and can be tried again.
-  if (channel.isError && !notThere(channel.error))
+  if (channel.isLoadingError && !notThere(channel.error))
     return <LoadFailed error={channel.error} retry={() => void channel.refetch()} />;
   if (channel.isError || !data)
     return <EmptyState emoji="📺" title={t("notFound")} body={t("notFoundBody")} />;
