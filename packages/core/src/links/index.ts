@@ -1,5 +1,4 @@
 import { find } from "linkifyjs";
-import appPaths from "./app-paths.json";
 
 /**
  * Web addresses in text, found by linkify (trailing punctuation, brackets
@@ -63,21 +62,4 @@ export function firstOwnLink(text: string, origin: string): string | undefined {
   return findLinks(text).find((link) => isOwnLink(link.url, origin))?.url;
 }
 
-/**
- * The first path segments the app has screens of its own for (`app-paths.json`): what a phone
- * with the app opens there instead of in the browser. One list for the app's build (Android's
- * intent filters), the web's association file for iOS, and the hand-over from a web page. The
- * app's link targets are where it comes from: a test of the app fails when the two differ.
- */
-export const APP_PATHS: readonly string[] = appPaths;
-
-/** Whether the app has a screen of its own for `path` (a pathname, or one with a query). */
-export function appHasScreen(path: string): boolean {
-  const segment = path.match(/^\/([^/?#]*)/)?.[1] ?? "";
-  return APP_PATHS.includes(segment);
-}
-
-/** The app's own address of a page of this instance (`tokuly://chat/abc`): the hand-over from the web. */
-export function appUrl(path: string): string {
-  return `tokuly://${path.replace(/^\/+/, "")}`;
-}
+export { APP_PATHS, appHasScreen, appUrl } from "./app";

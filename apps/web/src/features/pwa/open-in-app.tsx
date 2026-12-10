@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import { appHasScreen, appUrl } from "@tokuly/core/links";
+import { appHasScreen, appUrl } from "@tokuly/core/links/app";
 import { useSyncExternalStore } from "react";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";

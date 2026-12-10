@@ -1,4 +1,4 @@
-import { APP_PATHS } from "@tokuly/core/links";
+import { APP_PATHS } from "@tokuly/core/links/app";
 
 /**
  * Android App Links: a phone opens this instance's links (an invite) in the
