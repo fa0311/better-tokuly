@@ -465,7 +465,7 @@ services:
   # hook secret as the password of the address below.
   mediamtx:
     logging: *logging
-    image: bluenviron/mediamtx:1.21.4
+    image: bluenviron/mediamtx:1.22.1
     restart: unless-stopped
     # The backend's user, so the worker can delete what this writes.
     user: "10001:10001"
@@ -500,7 +500,7 @@ services:
   # shows it at http://localhost:8025. Unused once TOKULY_SMTP_URL is set.
   mailpit:
     logging: *logging
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     restart: unless-stopped
     environment:
       MP_MAX_MESSAGES: "5000"
