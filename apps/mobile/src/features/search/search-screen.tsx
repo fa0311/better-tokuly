@@ -14,9 +14,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { confirm } from "#/components/confirm";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import {
   type Asked,
@@ -348,7 +347,11 @@ function Results({
         <Spinner />
       ) : results.isError ? (
         <View className="px-4">
-          <ErrorNote>{errorMessage(results.error, { namespace: "search" })}</ErrorNote>
+          <LoadFailed
+            error={results.error}
+            namespace="search"
+            retry={() => void results.refetch()}
+          />
         </View>
       ) : (
         <FlashList
