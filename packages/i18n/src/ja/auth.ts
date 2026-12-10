@@ -1,4 +1,9 @@
 export default {
+  // Above the sign-in or sign-up form, for a visitor who opened a link to something public.
+  shared: {
+    label: "ひらこうとしたページ",
+    lead: "アカウントがあると、つづきが見られるよ！",
+  },
   landing: {
     mapDemo: {
       now: "NOW",

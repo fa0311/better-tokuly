@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  askedPage,
   isInvite,
   namesAThing,
   oembedOf,
@@ -121,5 +122,25 @@ describe("thingOf", () => {
     );
     expect(thingOf({ targets: [{}] })).toBe(undefined);
     expect(thingOf(null)).toBe(undefined);
+  });
+});
+
+describe("the page /oembed is asked about", () => {
+  const origin = "https://tokuly.example";
+  const asked = (query: string) => askedPage(new URLSearchParams(query), origin)?.href;
+
+  it("is a whole address, or a path of this server", () => {
+    expect(asked("url=https%3A%2F%2Ftokuly.example%2Fnotes%2Fn1")).toBe(
+      "https://tokuly.example/notes/n1",
+    );
+    expect(asked("path=%2Fnotes%2Fn1")).toBe("https://tokuly.example/notes/n1");
+  });
+
+  it("is nothing for a path that would leave this server, or for no address at all", () => {
+    expect(asked("path=%2F%2Fevil.example%2Fnotes%2Fn1")).toBeUndefined();
+    expect(asked("path=%2F%5Cevil.example")).toBeUndefined();
+    expect(asked("path=notes%2Fn1")).toBeUndefined();
+    expect(asked("url=notes")).toBeUndefined();
+    expect(asked("")).toBeUndefined();
   });
 });

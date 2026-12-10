@@ -7,6 +7,7 @@ import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
+import { SharedThing } from "#/features/guest/shared-thing";
 import { enterAccount, usePasskeysAvailable } from "#/features/settings";
 // Straight from its file: through the feature's index it would ride in the chunk the signed-in
 // layout loads for its gates, and bring the people rows (and the emoji picker) to every page.
@@ -104,6 +105,7 @@ function Login() {
         </>
       }
     >
+      {!addAccount && !needsTotp && <SharedThing path={redirect} />}
       {!addAccount && !needsTotp && <DeviceAccountsOnLogin />}
       <form.AppForm>
         <form.Form className="flex flex-col gap-4">

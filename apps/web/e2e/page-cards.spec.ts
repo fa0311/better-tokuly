@@ -149,3 +149,33 @@ test("robots.txt opens the pages a visitor without an account can read, and noth
   expect(body).toContain("Disallow: /");
   expect(body).not.toContain("Allow: /chat");
 });
+
+test("a visitor without an account sees what a public link is above the sign-in form, and nothing of a closed one (#1593)", async ({
+  browser,
+  request,
+}) => {
+  const author = await createAccount(request, "Author");
+  const text = `e2e ひらく前に見える ${tag()}`;
+  const open = await post(request, author, text, "VISIBILITY_PUBLIC");
+  const closed = await post(request, author, `e2e ひみつ ${tag()}`, "VISIBILITY_FRIENDS");
+
+  const context = await browser.newContext();
+  const visitor = await context.newPage();
+  await visitor.goto(`/notes/${open}`);
+  // A first page without a session restores nothing and then leaves for the sign-in page.
+  await expect(visitor).toHaveURL(/\/login\?redirect=/, { timeout: 30_000 });
+  const shared = visitor.getByTestId("shared-thing");
+  await expect(shared).toContainText(text.slice(0, 20));
+  await expect(shared).toContainText(`@${author.handle}`);
+  if (process.env.WALK_OUT)
+    await visitor.screenshot({ path: `${process.env.WALK_OUT}/g_login.png` });
+  // The way to an account keeps the card, and the way back to the note.
+  await visitor.getByRole("link", { name: "アカウントをつくる" }).click();
+  await expect(visitor.getByTestId("shared-thing")).toContainText(text.slice(0, 20));
+
+  await visitor.goto(`/notes/${closed}`);
+  await expect(visitor).toHaveURL(/\/login\?redirect=/);
+  await expect(visitor.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
+  await expect(visitor.getByTestId("shared-thing")).toHaveCount(0);
+  await context.close();
+});
