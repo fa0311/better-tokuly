@@ -50,7 +50,8 @@ function useClip(clipId: string) {
         throw error;
       }
     },
-    // A clip still being cut is asked for again until it is ready or failed.
+    // A clip still being cut is asked for again until it is ready or failed. Its creator is told
+    // by a push as well (`./background`); anyone else looking at it has only this.
     refetchInterval: (query) =>
       query.state.data?.status === ClipStatus.PROCESSING ? PROCESSING_POLL_MS : false,
   });
