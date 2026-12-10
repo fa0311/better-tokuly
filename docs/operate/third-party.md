@@ -13,6 +13,12 @@ The image also carries the VA-API drivers of Debian (`mesa-va-drivers`; on amd64
 `libmfx-gen1.2`), which video encoding on an Intel or AMD GPU uses; their licences are in `/usr/share/doc/` of the
 image.
 
+## Backups
+
+The published `postgres` image, which also runs the backups, carries [restic](https://github.com/restic/restic)
+(BSD-2-Clause) and [supercronic](https://github.com/aptible/supercronic) (MIT) as separate programs, unmodified; the
+versions are pinned in `infra/postgres/Dockerfile`.
+
 ## Rust crates
 
 `THIRD-PARTY-NOTICES.html` lists every crate in the server (`tokuly` binary and `backend` image) with name, version,

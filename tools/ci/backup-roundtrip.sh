@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks that tools/backup.sh and tools/restore.sh bring a deployment back: makes
 # an account, a note with an image, moves the media store to a directory of the host
-# (tools/data-dir.sh), backs up, deletes the data and .env (a new machine), restores,
-# and finds all of it again. Destroys the data of the
+# (tools/data-dir.sh), backs up while the stack runs, deletes the data and .env (a new
+# machine), restores, and finds all of it again. Destroys the data of the
 # stack it runs against, so it asks for that on the command line.
 #
 #   tools/ci/backup-roundtrip.sh --destroy-this-stack [<origin>]    default http://localhost
@@ -10,11 +10,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 [ "${1:-}" = --destroy-this-stack ] || { echo "usage: tools/ci/backup-roundtrip.sh --destroy-this-stack [<origin>]" >&2; exit 2; }
 ORIGIN="${2:-http://localhost}"
-# Kept when something fails: the backup is in it.
-WORK="$(mktemp -d)"; trap '[ $? -ne 0 ] || rm -rf "$WORK"' EXIT
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
 step() { printf '\n== %s\n' "$*"; }
-fail() { printf "FAILED: %s\n(the backup is kept in %s)\n" "$*" "$WORK" >&2; exit 1; }
+fail() { printf "FAILED: %s\n(the backup repository is ./backups)\n" "$*" >&2; exit 1; }
 
 # rpc <Service/Method> <json body> [<access token>] → response JSON on stdout
 rpc() {
@@ -66,9 +65,18 @@ curl -fsS -o "$WORK/moved" "$image_url" || fail "the note's image is gone after 
 cmp -s "$WORK/before" "$WORK/moved" || fail "the note's image changed in the move"
 docker compose exec -T storage test -e /data/.tokuly-data || fail "the storage does not run on the directory"
 
-step "Back up, then lose every data volume, the media directory's content and .env"
-tools/backup.sh --dir "$WORK/backups"
-backup="$(ls -1d "$WORK"/backups/*/)"
+step "Back up while the stack runs, then lose every data volume, the media directory's content and .env"
+tools/backup.sh
+curl -fsS -o /dev/null "$image_url" || fail "the stack stopped serving during the backup"
+tools/backup.sh snapshots
+# What a new machine is given by hand: the password, and the images' names (the repository
+# is where it was, ./backups).
+setting() { sed -n "s/^$1=//p" .env | tail -n 1; }
+TOKULY_BACKUP_PASSWORD="$(setting TOKULY_BACKUP_PASSWORD)"
+TOKULY_IMAGES="${TOKULY_IMAGES:-$(setting TOKULY_IMAGES)}" TOKULY_VERSION="${TOKULY_VERSION:-$(setting TOKULY_VERSION)}"
+export TOKULY_BACKUP_PASSWORD
+[ -z "$TOKULY_IMAGES" ] || export TOKULY_IMAGES
+[ -z "$TOKULY_VERSION" ] || export TOKULY_VERSION
 project="${COMPOSE_PROJECT_NAME:-$(docker compose config | sed -n 's/^name: //p')}"
 image="$(docker compose config --images | grep -m 1 '/postgres:')"
 docker compose down
@@ -79,7 +87,7 @@ docker run --rm -v "$media_dir:/volume" "$image" find /volume -mindepth 1 -delet
 rm .env
 
 step "Restore into the empty stack"
-tools/restore.sh "$backup"
+tools/restore.sh
 tools/ci/stack-up.sh
 
 step "Everything is back"
