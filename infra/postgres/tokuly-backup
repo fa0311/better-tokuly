@@ -89,7 +89,9 @@ backup() {
   if [ "${TOKULY_BACKUP_ANALYTICS:-true}" = true ]; then
     echo "Analytics"
     local table
-    for table in $(clickhouse "SELECT name FROM system.tables WHERE database = currentDatabase() AND engine LIKE '%MergeTree' ORDER BY name FORMAT TSV" </dev/null); do
+    # Tables with rows only: restic refuses a file with nothing in it ("no data read"), and an
+    # empty table has nothing to bring back.
+    for table in $(clickhouse "SELECT name FROM system.tables WHERE database = currentDatabase() AND engine LIKE '%MergeTree' AND total_rows > 0 ORDER BY name FORMAT TSV" </dev/null); do
       restic backup --quiet --host "$host" --tag tokuly,analytics --stdin-filename "analytics/$table.native" \
         --stdin-from-command -- curl -fsS --user "${CLICKHOUSE_USER:-tokuly}:${CLICKHOUSE_PASSWORD:-}" \
         --data-binary "SELECT * FROM \`$table\` FORMAT Native" "$clickhouse_url/?database=$clickhouse_database"
