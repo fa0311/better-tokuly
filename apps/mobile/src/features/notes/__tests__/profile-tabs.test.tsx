@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { common, create, feed, identity, notes, shorts } from "@tokuly/api";
 import { router } from "expo-router";
 import { Text } from "react-native";
@@ -94,6 +94,9 @@ describe("a profile's tabs", () => {
     for (const text of ["ピン留め", "ノート1", "ノート5"])
       expect(screen.getByText(text)).toBeOnTheScreen();
     expect(list).toBeOnTheScreen();
+    // The notes are rows of the page's own list (virtualised), not children of the tab.
+    expect(within(list).queryByText("ノート1")).toBeNull();
+    expect(within(screen.getByTestId("profile-page")).getByText("ノート1")).toBeOnTheScreen();
     expect(getUserTimeline.mock.calls[0]?.[0]).toMatchObject({
       userId: "u2",
       filter: notes.UserTimelineFilter.NOTES,

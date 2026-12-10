@@ -1,15 +1,23 @@
 import type { FeedContext } from "@tokuly/core/shorts";
 import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
-import { useProfileEnd } from "#/components/profile";
+import { ProfileRows, useProfileEnd } from "#/components/profile";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useShortList } from "./data";
-import { ShortTile, watch } from "./grid";
+import { COLUMNS, ShortTile, watch } from "./grid";
+
+/** A list as rows of `size`. */
+function chunk<T>(list: readonly T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(list.length / size) }, (_, row) =>
+    list.slice(row * size, (row + 1) * size),
+  );
+}
 
 /**
  * The shorts of a person on their profile, across their channels, as the
@@ -23,20 +31,32 @@ function ProfileShorts({ user }: ProfileSectionProps) {
   const context: FeedContext = { kind: "user", key: user.id };
   const query = useShortList(context);
   useProfileEnd(() => loadMore(query));
+  const pages = query.data?.pages;
+  const list = useMemo(
+    () => pages?.flatMap((page) => page.entries.map((entry) => entry.short)) ?? [],
+    [pages],
+  );
+  // Three tiles a row, as the grid: the page's list draws rows, not tiles.
+  const rows = useMemo(() => chunk(list, COLUMNS), [list]);
   if (query.isPending) return <Spinner />;
   if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace="shorts" retry={() => void query.refetch()} />;
-  const list = query.data.pages.flatMap((page) => page.entries.map((entry) => entry.short));
   if (list.length === 0) return <EmptyState emoji="🎬" title={t("profile.empty")} />;
   const handles = new Set(list.map((short) => short.channel?.handle ?? ""));
   const handle = handles.size === 1 ? ([...handles][0] ?? "") : "";
   return (
     <View testID="profile-shorts" className="-mx-4">
-      <View className="flex-row flex-wrap px-0.5">
-        {list.map((short) => (
-          <ShortTile key={short.id} short={short} onPress={() => watch(context, short)} />
-        ))}
-      </View>
+      <ProfileRows
+        data={rows}
+        keyExtractor={(row) => row[0]?.id ?? ""}
+        renderItem={(row) => (
+          <View className="flex-row px-0.5">
+            {row.map((short) => (
+              <ShortTile key={short.id} short={short} onPress={() => watch(context, short)} />
+            ))}
+          </View>
+        )}
+      />
       <LoadMore query={query} />
       {handle ? (
         <Pressable

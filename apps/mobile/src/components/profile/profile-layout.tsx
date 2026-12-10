@@ -1,11 +1,16 @@
+import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react-native";
 import {
   type ComponentType,
   createContext,
+  Fragment,
+  type ReactElement,
   type ReactNode,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -31,7 +36,8 @@ import { sticker, useTheme } from "#/lib/theme";
  *   `tabs` (`ProfileTabs`)
  *
  * A screen that scrolls a list (a channel's videos) puts it in the list's
- * header; `ProfileLayout` is it on a scrolling page with the tab's page below.
+ * header; `ProfileLayout` is it on a scrolling page with the tab's page below
+ * (the tab's rows through `ProfileRows`, so they are virtualised).
  */
 export function ProfileHeader({
   banner,
@@ -119,15 +125,25 @@ export interface ProfileHeaderProps {
 /** How close to the end of a profile's page its open tab reads on. */
 const END_PX = 600;
 
-/** The open tab's way to hear that the page is near its end (`useProfileEnd`). */
-const ProfileEnd = createContext<{ current: (() => void) | null } | null>(null);
+/** What the open tab hands the page: its rows, and what to do near the end. */
+interface ProfilePage {
+  end: { current: (() => void) | null };
+  setRows(rows: ProfileRowList | null): void;
+}
+interface ProfileRowList {
+  data: readonly unknown[];
+  render: { current: (row: never) => ReactElement | null };
+  keyOf: { current: (row: never) => string };
+  typeOf: { current: ((row: never) => string) | undefined };
+}
+const ProfilePageContext = createContext<ProfilePage | null>(null);
 
 /**
  * For a tab of `ProfileLayout`, whose page scrolls as a whole: `onEnd` runs as
  * the page nears its end (`loadMore(query)`), as a list's `onEndReached` would.
  */
 export function useProfileEnd(onEnd: () => void) {
-  const end = useContext(ProfileEnd);
+  const end = useContext(ProfilePageContext)?.end;
   const latest = useRef(onEnd);
   latest.current = onEnd;
   useEffect(() => {
@@ -140,18 +156,64 @@ export function useProfileEnd(onEnd: () => void) {
   }, [end]);
 }
 
-/** `ProfileHeader` on a page that scrolls, the open tab's page (`children`) under it. */
+/**
+ * The rows of a profile's tab (its notes, its log, its shorts): drawn by the page's own list,
+ * between the header and whatever else the tab renders (`LoadMore`, a link), so only the rows on
+ * screen exist however far the person has read. `data` must keep its identity while the rows are
+ * the same (`useMemo` over the query's data): a new array is a new list. Outside a profile's
+ * page (a test of the tab alone) the rows are drawn in place.
+ */
+export function ProfileRows<T>({
+  data,
+  renderItem,
+  keyExtractor,
+  getItemType,
+}: {
+  data: readonly T[];
+  renderItem(row: T): ReactElement | null;
+  keyExtractor(row: T): string;
+  /** Rows of different shapes (a day's label, an entry) are recycled apart. */
+  getItemType?(row: T): string;
+}) {
+  const page = useContext(ProfilePageContext);
+  const render = useRef(renderItem);
+  const keyOf = useRef(keyExtractor);
+  const typeOf = useRef(getItemType);
+  render.current = renderItem;
+  keyOf.current = keyExtractor;
+  typeOf.current = getItemType;
+  const setRows = page?.setRows;
+  useLayoutEffect(() => {
+    if (!setRows) return;
+    setRows({ data, render, keyOf, typeOf } as ProfileRowList);
+    return () => setRows(null);
+  }, [setRows, data]);
+  if (page) return null;
+  return data.map((row) => <Fragment key={keyExtractor(row)}>{renderItem(row)}</Fragment>);
+}
+
+/**
+ * `ProfileHeader` on a page that scrolls, the open tab's page (`children`) under it. The page is
+ * one list: the header on top, then the tab's rows if it has some (`ProfileRows`), then the rest
+ * of the tab. Changing tab keeps the place on the page.
+ */
 export function ProfileLayout({
   children,
   testID,
   ...header
 }: ProfileHeaderProps & { children?: ReactNode; testID?: string }) {
   const end = useRef<(() => void) | null>(null);
+  const [rows, setRows] = useState<ProfileRowList | null>(null);
+  const page = useMemo<ProfilePage>(() => ({ end, setRows }), []);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <ScrollView
+      <FlashList
         testID={testID}
-        contentContainerClassName="gap-4 pb-12"
+        data={(rows?.data ?? NO_ROWS) as unknown[]}
+        renderItem={({ item }) => rows?.render.current(item as never) ?? null}
+        keyExtractor={(item) => rows?.keyOf.current(item as never) ?? ""}
+        getItemType={(item) => rows?.typeOf.current?.(item as never) ?? "row"}
+        contentContainerStyle={{ paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={200}
         onScroll={(event) => {
@@ -159,17 +221,24 @@ export function ProfileLayout({
           if (contentOffset.y + layoutMeasurement.height >= contentSize.height - END_PX)
             end.current?.();
         }}
-      >
-        <ProfileHeader {...header} />
-        {children ? (
-          <ProfileEnd.Provider value={end}>
-            <View className="gap-4 px-4">{children}</View>
-          </ProfileEnd.Provider>
-        ) : null}
-      </ScrollView>
+        ListHeaderComponent={
+          <View className="pb-4">
+            <ProfileHeader {...header} />
+          </View>
+        }
+        ListFooterComponent={
+          children ? (
+            <ProfilePageContext.Provider value={page}>
+              <View className="gap-4 px-4">{children}</View>
+            </ProfilePageContext.Provider>
+          ) : null
+        }
+      />
     </SafeAreaView>
   );
 }
+
+const NO_ROWS: readonly unknown[] = [];
 
 /** The handle line: `@handle`, and what follows it (pronouns). */
 export function ProfileHandle({ text }: { text: string }) {

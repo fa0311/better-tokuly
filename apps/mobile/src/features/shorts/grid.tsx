@@ -8,7 +8,8 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { mediaUrl } from "#/lib/config";
 
-const COLUMNS = 3;
+/** Tiles in a row of every grid of shorts. */
+export const COLUMNS = 3;
 
 /** One tile: the cover, the views, and (for the creator's own list) the state. */
 export function ShortTile({

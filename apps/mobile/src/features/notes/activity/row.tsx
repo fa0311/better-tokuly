@@ -121,24 +121,3 @@ export function ActivityDayLabel({ day }: { day: Date | undefined }) {
     </Text>
   );
 }
-
-/** A log by day, newest first, inside a page that scrolls as a whole (a profile's tab). */
-export function ActivityDays({
-  activities,
-  row,
-}: {
-  activities: readonly feed.Activity[];
-  row(activity: feed.Activity): ReactNode;
-}) {
-  return (
-    <View className="gap-1.5">
-      {activityRows(activities).map((each) =>
-        "activity" in each ? (
-          <View key={each.key}>{row(each.activity)}</View>
-        ) : (
-          <ActivityDayLabel key={each.key} day={each.day} />
-        ),
-      )}
-    </View>
-  );
-}

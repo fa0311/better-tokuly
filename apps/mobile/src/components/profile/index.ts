@@ -10,6 +10,7 @@ export {
   ProfileLinks,
   ProfileMoreButton,
   ProfileOwnerOnly,
+  ProfileRows,
   type ProfileTab,
   ProfileTabs,
   useProfileEnd,
