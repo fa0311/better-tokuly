@@ -7,9 +7,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { momentKeys, useMomentReactions } from "./data";
 import { MomentReactionFace } from "./reactions";
@@ -45,7 +44,7 @@ export function MomentReactionsSheet({
     <Spinner />
   ) : reactions.isFetchNextPageError ? (
     <View className="gap-3 px-4 py-3">
-      <ErrorNote>{errorMessage(reactions.error)}</ErrorNote>
+      <LoadFailed error={reactions.error} retry={() => void reactions.refetch()} />
       <Button
         variant="secondary"
         onPress={() => void reactions.fetchNextPage()}
@@ -84,7 +83,7 @@ export function MomentReactionsSheet({
           </View>
         ) : hideCachedRows ? (
           <View className="gap-3 px-4 py-3">
-            <ErrorNote>{errorMessage(reactions.error)}</ErrorNote>
+            <LoadFailed error={reactions.error} retry={() => void reactions.refetch()} />
             <Button
               variant="secondary"
               onPress={() => void reactions.refetch()}
