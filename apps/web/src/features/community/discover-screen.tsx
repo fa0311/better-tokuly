@@ -87,7 +87,10 @@ export function DiscoverScreen({
       />
       <div className="mt-4">
         {tab === "my" ? (
-          <MyCommunities onDiscover={() => onSearchChange({ tab: "discover" })} />
+          <MyCommunities
+            onDiscover={() => onSearchChange({ tab: "discover" })}
+            onEnterCode={() => setEntering(true)}
+          />
         ) : (
           <Directory search={search} onSearchChange={onSearchChange} />
         )}
@@ -144,7 +147,7 @@ function InviteCodeDialog({
   );
 }
 
-function MyCommunities({ onDiscover }: { onDiscover(): void }) {
+function MyCommunities({ onDiscover, onEnterCode }: { onDiscover(): void; onEnterCode(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const mine = useMyCommunities();
@@ -167,7 +170,18 @@ function MyCommunities({ onDiscover }: { onDiscover(): void }) {
         emoji="🏕️"
         title={t("discover.myEmpty")}
         body={t("discover.myEmptyBody")}
-        action={<Button onClick={onDiscover}>{t("discover.find")}</Button>}
+        action={
+          <div className="flex flex-col items-center gap-2">
+            <Button onClick={onDiscover}>{t("discover.find")}</Button>
+            <Button
+              variant="secondary"
+              icon={<KeyRound className="size-4" />}
+              onClick={onEnterCode}
+            >
+              {t("discover.enterCode")}
+            </Button>
+          </div>
+        }
       />
     );
   const unread = followed.items?.filter((thread) => thread.viewer?.unread) ?? [];

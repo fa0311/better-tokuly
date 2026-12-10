@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { errorReason, identity, social } from "@tokuly/api";
 import { friendKeys, friendQueries, requestNote } from "@tokuly/core/friends";
-import { Check, ChevronRight, Radar, Star, X } from "lucide-react";
+import { Check, Radar, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
@@ -63,26 +62,6 @@ export function FriendsScreen() {
   );
 }
 
-/** The way to the viewer's circles (親しいともだち and custom lists) from the friends list. */
-function CirclesLink() {
-  const { t } = useTranslation("circles");
-  return (
-    <Link
-      to="/circles"
-      className="pressable sticker-sm flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5"
-    >
-      <span className="sticker-sm grid size-9 place-items-center rounded-full bg-mint text-[#17122b]">
-        <Star className="size-5 fill-current" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-black">{t("tile")}</span>
-        <span className="block truncate text-xs text-ink-soft">{t("tileHint")}</span>
-      </span>
-      <ChevronRight className="size-5 text-ink-faint" aria-hidden />
-    </Link>
-  );
-}
-
 function FriendList() {
   const { t } = useTranslation("friends");
   const [query, setQuery] = useState("");
@@ -92,7 +71,6 @@ function FriendList() {
   return (
     <div className="flex flex-col gap-2">
       <SearchInput value={query} onChange={setQuery} placeholder={t("search.placeholder")} />
-      <CirclesLink />
       {isPending ? (
         <RowsSkeleton />
       ) : data && data.friends.length > 0 ? (

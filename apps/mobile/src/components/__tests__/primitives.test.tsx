@@ -251,9 +251,9 @@ describe("LoadMore", () => {
 
   it("says the list is finished only when asked to", async () => {
     await render(<LoadMore query={query({ hasNextPage: false })} />);
-    expect(screen.queryByText("最後まで読み切りました")).toBeNull();
+    expect(screen.queryByText("ここまでで全部だよ！")).toBeNull();
     await render(<LoadMore showEnd query={query({ hasNextPage: false })} />);
-    expect(screen.getByText("最後まで読み切りました")).toBeTruthy();
+    expect(screen.getByText("ここまでで全部だよ！")).toBeTruthy();
   });
 });
 
