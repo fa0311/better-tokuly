@@ -38,28 +38,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
   const { filtered, narrowed, recommended } = listShape(params, list.data?.pages[0]);
 
   return (
-    <WatchPage
-      actions={
-        <>
-          <Link
-            to="/news/interests"
-            aria-label={t("header.interests")}
-            title={t("header.interests")}
-            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <SlidersHorizontal className="size-5" />
-          </Link>
-          <Link
-            to="/news/sources"
-            aria-label={t("header.sources")}
-            title={t("header.sources")}
-            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <Rss className="size-5" />
-          </Link>
-        </>
-      }
-    >
+    <WatchPage>
       <Filters params={params} recommended={recommended} filtered={filtered} />
       {list.isPending ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy>
@@ -184,6 +163,26 @@ function Filters({
             ))}
           </BaseTabs.List>
         </BaseTabs.Root>
+        {/* The news' own controls, beside its own tabs: the bar above is みる's, and on a phone two
+            more icons there left one character of its title. */}
+        <span className="ml-auto flex items-center">
+          <Link
+            to="/news/interests"
+            aria-label={t("header.interests")}
+            title={t("header.interests")}
+            className="grid size-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
+          >
+            <SlidersHorizontal className="size-5" />
+          </Link>
+          <Link
+            to="/news/sources"
+            aria-label={t("header.sources")}
+            title={t("header.sources")}
+            className="grid size-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
+          >
+            <Rss className="size-5" />
+          </Link>
+        </span>
         {source && (
           <span className={cn(chip, chipOn, "pr-1")}>
             <SourceIcon source={source} />
