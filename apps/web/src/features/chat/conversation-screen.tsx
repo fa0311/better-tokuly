@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, FillPage } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { ReportDialog } from "#/features/engagement";
@@ -425,13 +426,7 @@ function OpenConversation({
               <PaneSpinner />
             ) : timeline.isError ? (
               <div className="grid h-full place-items-center">
-                <EmptyState
-                  emoji="😵‍💫"
-                  title={errorMessage(timeline.error)}
-                  action={
-                    <Button onClick={() => void timeline.refetch()}>{t("actions.retry")}</Button>
-                  }
-                />
+                <LoadFailed error={timeline.error} retry={() => void timeline.refetch()} />
               </div>
             ) : empty ? (
               <div className="grid h-full place-items-center" data-testid="empty-conversation">

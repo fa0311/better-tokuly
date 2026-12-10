@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
@@ -67,15 +68,7 @@ export function BuyScreen() {
           ))}
         </div>
       ) : isError ? (
-        <EmptyState
-          emoji="😵‍💫"
-          title={errorMessage(error, { namespace: "wallet" })}
-          action={
-            <Button variant="secondary" onClick={() => void refetch()}>
-              {t("common:actions.retry")}
-            </Button>
-          }
-        />
+        <LoadFailed error={error} retry={() => void refetch()} namespace="wallet" />
       ) : providers.length === 0 ? (
         <EmptyState emoji="🏪" title={t("shop.closed")} body={t("shop.closedBody")} />
       ) : (

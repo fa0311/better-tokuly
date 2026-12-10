@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -295,11 +296,7 @@ function BookmarkList({ collectionId }: { collectionId: string }) {
   if (query.isPending) return <ListSkeleton />;
   if (query.isError)
     return (
-      <EmptyState
-        emoji="🌧️"
-        title={errorMessage(query.error, { namespace: "engagement" })}
-        action={<Button onClick={() => void query.refetch()}>{t("bookmarks.retry")}</Button>}
-      />
+      <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="engagement" />
     );
   if (bookmarks.length === 0) {
     return collectionId ? (

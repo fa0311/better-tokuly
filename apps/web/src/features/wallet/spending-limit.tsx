@@ -18,7 +18,8 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { LoadFailed } from "#/components/ui/load-failed";
+import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -87,15 +88,7 @@ export function SpendingLimitScreen() {
       {isPending ? (
         <Skeleton className="h-48 rounded-card" />
       ) : isError || !limit ? (
-        <EmptyState
-          emoji="😵‍💫"
-          title={errorMessage(error, { namespace: "wallet" })}
-          action={
-            <Button variant="secondary" onClick={() => void refetch()}>
-              {t("common:actions.retry")}
-            </Button>
-          }
-        />
+        <LoadFailed error={error} retry={() => void refetch()} namespace="wallet" />
       ) : (
         <div className="flex flex-col gap-5">
           <ThisMonth limit={limit} />

@@ -2,11 +2,10 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
 import { uniqueById, walletQueries } from "@tokuly/core/wallet";
 import { useState } from "react";
-import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { BalancePill } from "./balance-pill";
@@ -47,15 +46,7 @@ export function HistoryScreen() {
           ))}
         </div>
       ) : query.isError ? (
-        <EmptyState
-          emoji="😵‍💫"
-          title={errorMessage(query.error, { namespace: "wallet" })}
-          action={
-            <Button variant="secondary" onClick={() => void query.refetch()}>
-              {t("common:actions.retry")}
-            </Button>
-          }
-        />
+        <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
       ) : entries.length > 0 ? (
         <>
           <LedgerList entries={entries} grouped />

@@ -1,7 +1,6 @@
 import { create, notify } from "@tokuly/api";
-import { Button } from "#/components/ui/button";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
+import { LoadFailed } from "#/components/ui/load-failed";
+import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { usePreferences } from "./api";
 import { CategoriesCard } from "./settings/categories-card";
@@ -57,15 +56,7 @@ export function NotificationSettingsScreen() {
           ) : preferences.isPending ? (
             <Skeleton className="h-[40rem] rounded-card" />
           ) : (
-            <EmptyState
-              emoji="😵‍💫"
-              title={errorMessage(preferences.error)}
-              action={
-                <Button variant="secondary" onClick={() => preferences.refetch()}>
-                  {t("actions.retry")}
-                </Button>
-              }
-            />
+            <LoadFailed error={preferences.error} retry={() => void preferences.refetch()} />
           )}
           <MutedUsersCard />
         </div>

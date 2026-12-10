@@ -9,11 +9,11 @@ import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { earningsClient, PAGE_SIZE } from "./api";
 import { EarningsChart } from "./earnings-chart";
@@ -80,15 +80,7 @@ export function EarningsScreen() {
   if (summary.isError && !summary.data) {
     return (
       <Page title={t("earnings.title")} back="/wallet">
-        <EmptyState
-          emoji="😵‍💫"
-          title={errorMessage(summary.error, { namespace: "wallet" })}
-          action={
-            <Button variant="secondary" onClick={() => void summary.refetch()}>
-              {t("common:actions.retry")}
-            </Button>
-          }
-        />
+        <LoadFailed error={summary.error} retry={() => void summary.refetch()} namespace="wallet" />
       </Page>
     );
   }
