@@ -1,4 +1,9 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { applyStoryEvent, storyKeys, storyQueries } from "@tokuly/core/stories";
@@ -30,6 +35,39 @@ export function useUserStories(userId: string, enabled = true) {
 /** Who watched one of the viewer's stories, most recent first. */
 export function useStoryViewers(storyId: string, enabled: boolean) {
   return useInfiniteQuery({ ...storyQueries.viewers(storyClient, storyId), enabled });
+}
+
+/** The days of a month on which the viewer left stories. */
+export function useStoryCalendar(year: number, month: number) {
+  return useQuery(storyQueries.calendar(storyClient, year, month));
+}
+
+/** The viewer's own stories, live and archived, newest first; `date` (`YYYY-MM-DD`) narrows to one day. */
+export function useArchivedStories(date: string, enabled = true) {
+  return useInfiniteQuery({ ...storyQueries.archive(storyClient, date), enabled });
+}
+
+/** The highlights on a profile that hold something the viewer may see. */
+export function useHighlights(userId: string) {
+  return useQuery({ ...storyQueries.highlights(storyClient, userId), enabled: Boolean(userId) });
+}
+
+/** One highlight and its stories, in playing order. */
+export function useHighlight(highlightId: string | undefined) {
+  return useQuery({
+    queryKey: storyKeys.highlight(highlightId ?? ""),
+    queryFn: () => storyClient().getHighlight({ highlightId: highlightId ?? "" }),
+    enabled: Boolean(highlightId),
+  });
+}
+
+/** Highlights changed: the rows of every profile, each one's stories, and the archive (a story says whether it is in one). */
+export function refreshHighlights(queryClient: QueryClient): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["stories", "highlights"] }),
+    queryClient.invalidateQueries({ queryKey: ["stories", "highlight"] }),
+    queryClient.invalidateQueries({ queryKey: storyKeys.archives }),
+  ]);
 }
 
 /**

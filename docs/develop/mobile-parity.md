@@ -167,10 +167,10 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/shorts/tags/$tag` | `shorts/tag/[tag]` | partial |
 | `/sound/$soundId` | `shorts/sound/[id]` | partial |
 | a creator's shorts (profile, channel tab) | the profile's ショート tab (the whole list, ぜんぶ見る to the channel) and the channel's ショート tab (新着, 人気; 投稿する for the owner) | same |
-| `/stories/$storyId` | `stories/[userId]` | partial |
-| the story viewer | `stories/[userId]` | partial |
+| `/stories/$storyId` | `stories/[userId]` (a person's reel; one story by its id, where a notification or a report points, opens on the web) | partial |
+| the story viewer | `stories/[userId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions, reply, viewers, delete, report, highlights; the web's "other emoji" reaction is not there) | partial |
 | the story composer | `stories/new` | partial |
-| `/stories/archive` | — | missing |
-| highlights (profile) | — | missing |
+| `/stories/archive` | `stories/archive` (calendar, one day or all, のこす), from ログ's shortcuts | same |
+| highlights (profile) | the profile's highlights row; `stories/highlights` (reorder, edit, delete), `stories/highlights/edit` (name, stories in order), ハイライトに追加 in the viewer | same |
 | `/recap` | web screen | missing |
 | `/recap/$period` | web screen | missing |
