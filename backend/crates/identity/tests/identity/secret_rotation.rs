@@ -13,6 +13,10 @@ const MIGRATIONS: &[&str] = &["0001", "0100", "0400"];
 const OLD: &str = "rotation-old-secret-rotation-old-secret";
 const NEW: &str = "rotation-new-secret-rotation-new-secret";
 
+/// `rekey` goes over every row of the database the tests of this file share, so a test that
+/// counts on a row still being under the old secret must not run while another one rekeys.
+static REKEY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn app(secret: &str, previous: &str) -> TestApp {
     TestApp::start_with(
         MIGRATIONS,
@@ -55,6 +59,7 @@ async fn nobody_is_signed_out_while_the_previous_secret_is_set() {
 
 #[tokio::test]
 async fn rekey_carries_over_what_nobody_used_and_without_it_the_old_secret_opens_nothing() {
+    let _rekey = REKEY.lock().await;
     let before = app(OLD, "").await;
     let user = before.user("rekey").await;
     let (forgotten, kept) = (session(&before, &user).await, session(&before, &user).await);
@@ -142,6 +147,7 @@ const NEWER: &str = "rotation-newer-secret-rotation-newer-secret";
 // One test: `forget_recovery_codes` forgets the codes of every account there is.
 #[tokio::test]
 async fn recovery_codes_outlive_a_routine_change_of_the_secret_but_not_one_for_a_leak() {
+    let _rekey = REKEY.lock().await;
     let before = app(OLD, "").await;
     let user = before.user("recovery").await;
     let codes = two_step(&before, &user).await;
@@ -200,6 +206,7 @@ async fn left_under_the_old_secret(app: &TestApp) -> usize {
 
 #[tokio::test]
 async fn rekey_leaves_nothing_behind_in_rows_the_servers_write_meanwhile() {
+    let _rekey = REKEY.lock().await;
     const ROWS: i32 = 3000;
     let during = app(NEW, OLD).await;
     let db = during.core.db.clone();

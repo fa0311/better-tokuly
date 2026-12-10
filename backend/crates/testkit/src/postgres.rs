@@ -95,9 +95,12 @@ pub(crate) async fn remove(cfg: &Config, run: &Run) -> anyhow::Result<()> {
 /// The database connections of one test, told apart by their
 /// `application_name`.
 ///
-/// A domain that keeps its `Core` alive after the test (a hook registered in
-/// the core that holds the domain, say) keeps the pool's idle connections
-/// open until the process exits, a couple per test. A binary with a hundred
+/// The core of a test is never freed: domains register themselves in it
+/// (data exporters, subject resolvers, topic guards) and in each other
+/// (identity's profile extensions), and what they register holds the core.
+/// That is how a server is meant to be, one core for the life of the process;
+/// in a test binary it keeps every test's idle connections open until the
+/// process exits, one or two per test. A binary with a hundred
 /// tests would use up the server's connections that way, so the connections
 /// of a test whose thread ended are closed by the next app that starts
 /// ([`close_finished`]). The name is the thread's and not the app's: a test
