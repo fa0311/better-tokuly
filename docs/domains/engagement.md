@@ -84,6 +84,12 @@ deleted one, one that never existed and one across a block are one answer (`avai
 else filled in). The owner is named only where the thing carries a byline by its nature (a profile, a
 note, a story, a moment): a video may be a channel's and a thread may be anonymous. A URL that is not a
 page of one thing, or of a kind no domain serves, comes back without a subject and is shown as any link.
+Two rules about people sit on top of the resolvers, and give the same unavailable answer. A banned account's
+profile and whatever carries its byline are unavailable to everyone, as its profile page says the user does
+not exist. A caller without an account (a crawler, another product fetching a preview) gets a profile only
+where a stranger's search would find the account (`users::findable_by_anyone_among`: discoverable to
+everyone with the limits for minors applied, so never a minor); the web server's page card and `noindex`
+follow that answer. A caller with an account gets the card of any profile the app lets them open by its link.
 At most 20 links a call, 120 calls a minute per account or guest address.
 
 ## For other domains

@@ -163,6 +163,70 @@ async fn the_state_follows_the_thing_and_a_removed_one_is_gone() {
 }
 
 #[tokio::test]
+async fn a_banned_account_has_no_card_for_anyone() {
+    let ctx = start().await;
+    let (banned, bob) = (ctx.app.user("Banned").await, ctx.app.user("Bob").await);
+    let note = ctx.note(&banned, "のこっていたノート");
+    let urls = [ctx.url(&format!("/u/{}", banned.handle)), ctx.url(&format!("/notes/{}", note.id))];
+    assert!(ctx.resolve(Some(&bob), &urls).await.iter().all(|target| target.subject.available));
+
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+        .bind(banned.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    for viewer in [Some(&bob), None] {
+        let targets = ctx.resolve(viewer, &urls).await;
+        assert_hidden(&targets[0], SubjectType::SUBJECT_TYPE_USER, "the profile says the user does not exist");
+        assert_hidden(&targets[1], SubjectType::SUBJECT_TYPE_NOTE, "a note carries its author's name and picture");
+    }
+    // The answer is the one for a handle nobody has.
+    let nobody = ctx.resolve_one(None, &ctx.url("/u/nobody_has_this_handle")).await;
+    assert_hidden(&nobody, SubjectType::SUBJECT_TYPE_USER, "no such account");
+}
+
+#[tokio::test]
+async fn a_guest_gets_a_profile_only_where_a_strangers_search_would_find_it() {
+    let ctx = start().await;
+    let (open, minor, private, bob) = (
+        ctx.app.user("Open").await,
+        ctx.app.user("Minor").await,
+        ctx.app.user("Private").await,
+        ctx.app.user("Bob").await,
+    );
+    // A 15-year-old, whose settings say "everyone": the limits for minors still apply.
+    sqlx::query(
+        "UPDATE users SET birthdate = current_date - interval '15 years',
+                privacy = jsonb_build_object('discoverableTo', 'AUDIENCE_EVERYONE') WHERE id = $1",
+    )
+    .bind(minor.id)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    // An adult found by friends only.
+    sqlx::query("UPDATE users SET privacy = jsonb_build_object('discoverableTo', 'AUDIENCE_FRIENDS') WHERE id = $1")
+        .bind(private.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let url = |user: &TestUser| ctx.url(&format!("/u/{}", user.handle));
+    let urls = [url(&open), url(&minor), url(&private), ctx.url("/u/nobody_has_this_handle")];
+
+    let guest = ctx.resolve(None, &urls).await;
+    assert!(guest[0].subject.available, "an adult anyone may find");
+    assert_eq!(guest[0].owner.handle, open.handle);
+    assert_hidden(&guest[1], SubjectType::SUBJECT_TYPE_USER, "a minor is never shown to someone without an account");
+    assert_hidden(&guest[2], SubjectType::SUBJECT_TYPE_USER, "found by friends only");
+    // Nothing tells a hidden profile from a handle nobody has.
+    assert_eq!(guest[1].subject, guest[3].subject);
+    assert_eq!(guest[2].subject, guest[3].subject);
+
+    // Someone with an account opens the profile by its link, as the app lets them: the card follows.
+    let signed_in = ctx.resolve(Some(&bob), &urls).await;
+    assert!(signed_in[..3].iter().all(|target| target.subject.available));
+}
+
+#[tokio::test]
 async fn the_number_of_links_and_calls_is_bounded() {
     let ctx = start().await;
     let bob = ctx.app.user("Bob").await;

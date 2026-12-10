@@ -62,6 +62,22 @@ describe("pageCard", () => {
     expect(pageCardLinks(card)).toEqual([]);
   });
 
+  it("is the site's card, kept out of search, for a profile the API does not show a guest", () => {
+    // What the API answers for a minor, for an account strangers may not find, for a banned
+    // one and for a handle nobody has: the same unavailable target.
+    const hidden = thingOf({
+      targets: [{ subject: { subject: { type: "SUBJECT_TYPE_USER" }, available: false } }],
+    });
+    expect(hidden).toBeUndefined();
+    for (const path of ["/u/mio", "/@mio"]) {
+      const card = pageCard(path, site, hidden);
+      expect(card).toMatchObject({ title: site.title, description: site.description });
+      expect(card.noindex, path).toBe(true);
+      expect(card.own).toBe(false);
+      expect(`${card.title} ${card.description} ${card.image}`).not.toContain("mio");
+    }
+  });
+
   it("gives an invitation its own title", () => {
     expect(pageCard("/invite/abc", site, undefined, "招待がとどいたよ！").title).toBe(
       "招待がとどいたよ！",

@@ -10,6 +10,13 @@
 //! (`available = false`), so a link is never a way to ask whether something
 //! exists.
 //!
+//! Two rules about people sit on top of the resolvers. A banned account's
+//! name and picture are shown nowhere: its profile, and whatever carries
+//! its byline, is unavailable to everyone. And someone without an account
+//! (a crawler, another messenger fetching a preview) gets a profile's card
+//! only where a stranger's search inside Tokuly would find the account:
+//! discoverable to everyone, and never a minor.
+//!
 //! [`KINDS`] is the one table of pages that name a thing: a new kind of
 //! content gets its card by registering a subject resolver and adding its
 //! line here.
@@ -200,11 +207,13 @@ impl Engagement {
                 Ok((url, Some((kind, subject))))
             })
             .buffered(RESOLVE_CONCURRENCY);
-        let mut resolved: Vec<(String, Option<(SubjectType, Option<(Subject, State)>)>)> = Vec::new();
+        let mut resolved: Vec<Resolved> = Vec::new();
         while let Some(next) = resolving.next().await {
             resolved.push(next?);
         }
         drop(resolving);
+
+        let resolved = self.without_withheld_people(viewer, resolved).await?;
 
         let owners: Vec<Uuid> = resolved
             .iter()
@@ -232,6 +241,55 @@ impl Engagement {
                     state: state_of(state).into(),
                     ..Default::default()
                 },
+            })
+            .collect())
+    }
+}
+
+/// What a link named and, where the viewer may see it, the thing with its state.
+type Resolved = (String, Option<(SubjectType, Option<(Subject, State)>)>);
+
+impl Engagement {
+    /// Takes out what must not be shown of a person (see the module): the
+    /// bylined things of a banned account, and for a guest the profile of an
+    /// account strangers may not find.
+    async fn without_withheld_people(&self, viewer: Option<Uuid>, resolved: Vec<Resolved>) -> AppResult<Vec<Resolved>> {
+        let owners_of = |wanted: fn(SubjectType) -> bool| -> Vec<Uuid> {
+            resolved
+                .iter()
+                .filter_map(|(_, named)| match named {
+                    Some((kind, Some((subject, _)))) if wanted(*kind) => subject.owner(),
+                    _ => None,
+                })
+                .collect()
+        };
+        let bylined = owners_of(names_its_owner);
+        if bylined.is_empty() {
+            return Ok(resolved);
+        }
+        let banned = users::banned_among(&self.core, &bylined).await?;
+        // `None`: the viewer has an account and opens profiles as the app lets them.
+        let findable = match viewer {
+            Some(_) => None,
+            None => {
+                let profiles = owners_of(|kind| kind == SubjectType::SUBJECT_TYPE_USER);
+                Some(users::findable_by_anyone_among(&self.core, &profiles).await?)
+            }
+        };
+        let withheld = |kind: SubjectType, subject: &Subject| {
+            names_its_owner(kind)
+                && subject.owner().is_some_and(|owner| {
+                    banned.contains(&owner)
+                        || (kind == SubjectType::SUBJECT_TYPE_USER
+                            && findable.as_ref().is_some_and(|findable| !findable.contains(&owner)))
+                })
+        };
+        Ok(resolved
+            .into_iter()
+            .map(|(url, named)| {
+                let named =
+                    named.map(|(kind, subject)| (kind, subject.filter(|(subject, _)| !withheld(kind, subject))));
+                (url, named)
             })
             .collect())
     }
