@@ -14,12 +14,15 @@ inputs:
 runs:
   using: composite
   steps:
-    # sccache talks to the cache service itself and needs the two values only actions are given.
+    # sccache talks to the cache service itself and needs the two values only actions are given,
+    # and to be told which service that is: without ACTIONS_CACHE_SERVICE_V2 it speaks the one
+    # GitHub closed, finds nothing to write to (404) and goes on read-only, silently.
     - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       with:
         script: |
           core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
           core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+          core.exportVariable('ACTIONS_CACHE_SERVICE_V2', 'on');
     - name: Install sccache
       env:
         VERSION: v0.21.0
