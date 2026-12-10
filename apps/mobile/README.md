@@ -144,6 +144,14 @@ hashes them on the phone and asks the server who is there. Nothing is read or se
 account in use agreed; the choice is the account's own on this device and is taken back in the
 privacy settings. The matches are not kept on the device.
 
+## Friends by QR code
+
+Add a friend shows the own invite as a QR code and opens a scanner (`src/features/friends/scan-screen.tsx`).
+What a code may open is `scannedFriendPath` (`@tokuly/core/friends`): an invite or a profile of the server
+in use, or the app's own `tokuly://` address of one; any other code is refused with a sentence. The reader
+is `src/platform/code-scanner`: VisionCamera's barcode plugin (ML Kit) on Android, the camera's own object
+output on iOS, where the plugin is left out of the build (`expo.autolinking` in `package.json`).
+
 ## Checks
 
 ```sh

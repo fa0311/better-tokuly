@@ -78,6 +78,12 @@ export default {
     invitePlaceholder: "https://…/invite/xxxx",
     open: "Open",
     myInvite: "Your invite link",
+    scan: "Scan a QR code",
+    scanTitle: "Scan a QR code",
+    scanLead: "Fit your friend's QR code in the frame!",
+    scanRefused: "That is not a Tokuly QR code!",
+    scanReason: "The camera reads your friend's QR code.",
+    scanUnsupported: "This device cannot read QR codes. Ask for an invite link instead!",
     shareMessage: "Be my friend on Tokuly! {{url}}",
     contacts: {
       title: "Find from contacts",
