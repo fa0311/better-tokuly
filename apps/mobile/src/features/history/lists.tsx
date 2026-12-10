@@ -6,9 +6,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Section, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone, useAccountToday, useNights, useVisits } from "./data";
 import { Faces, GazetteerCredit, VisitCard } from "./parts";
@@ -45,7 +44,7 @@ export function VisitsList() {
       {query.isPending ? (
         <Spinner />
       ) : query.isError ? (
-        <ErrorNote>{errorMessage(query.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       ) : visits.length === 0 ? (
         period === "all" ? (
           <EmptyState emoji="👣" title={t("visits.emptyTitle")} body={t("visits.emptyBody")} />
@@ -119,7 +118,7 @@ export function NightsList() {
       {query.isPending ? (
         <Spinner />
       ) : query.isError ? (
-        <ErrorNote>{errorMessage(query.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       ) : nights.length === 0 ? (
         <EmptyState
           emoji="🌙"

@@ -7,8 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { ErrorNote, Spinner } from "#/components/page";
-import { errorMessage } from "#/lib/errors";
+import { LoadFailed, Spinner } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountToday, useMonth } from "./data";
 import { dayTitle } from "./parts";
@@ -112,7 +111,7 @@ export function HistoryCalendar() {
       {query.isPending ? (
         <Spinner />
       ) : query.isError ? (
-        <ErrorNote>{errorMessage(query.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       ) : active.length === 0 ? (
         <Text className="px-1 text-center text-sm text-ink-soft">{t("calendar.emptyMonth")}</Text>
       ) : (
