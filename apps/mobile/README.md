@@ -52,6 +52,13 @@ behaviour ([`docs/develop/ui.md`](../../docs/develop/ui.md#the-two-apps)): `Butt
 `askPermission`, `usePermission` and `PermissionNote` over `platform/permissions.ts`. A feature that needs
 something they cannot do extends them; it never writes its own.
 
+Two things switch between sibling pages, and they are not interchangeable. `Tabs` (a rail with a moving
+marker, with `TabPages` or `TabSwipe`) switches the views of one screen: the address stays, the pages sit side
+by side and swipe. `SectionSwitcher` (a row of pills, `features/navigation/section-switcher.tsx`) moves between
+the sub-pages of a section, which are screens of their own listed in `@tokuly/core/navigation` (`SUB_PAGES`):
+it navigates, and back leaves the section. Its bare row, `SectionPills`, is only for a tab screen that shows
+those same sub-pages in place (みる); a feature that wants to switch its own views uses `Tabs`.
+
 Logic comes from `packages/` ([`packages/README.md`](../../packages/README.md)): `@tokuly/core`,
 `@tokuly/i18n` (the phone's own screens are its `mobile` namespace), `@tokuly/api`,
 `@tokuly/realtime`. The UI is written for the phone: nothing is imported from `apps/web`, no
