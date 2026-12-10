@@ -11,10 +11,10 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName, UserRow } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
-import { errorMessage } from "#/lib/errors";
+import { notThere } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { useList } from "../data";
@@ -26,8 +26,6 @@ import { ListEditor } from "./list-editor";
 
 type ListTab = "timeline" | "members";
 
-const NS = { namespace: "notelists" };
-
 /** `/notes/lists/<id>`: a list's timeline and members; its owner manages it, others follow or leave it. */
 export function ListScreen({ listId }: { listId: string }) {
   const { t } = useTranslation("notelists");
@@ -35,13 +33,12 @@ export function ListScreen({ listId }: { listId: string }) {
   const [tab, setTab] = useState<ListTab>("timeline");
   const query = useList(listId);
   const list = query.data;
-  if (query.isError || list === null)
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (query.isError && !notThere(query.error))
     return (
-      <EmptyState
-        emoji="🫥"
-        title={query.isError ? errorMessage(query.error, NS) : t("list.notFound")}
-      />
+      <LoadFailed error={query.error} namespace="notelists" retry={() => void query.refetch()} />
     );
+  if (query.isError || list === null) return <EmptyState emoji="🫥" title={t("list.notFound")} />;
   if (!list) return <Spinner />;
   const own = Boolean(myId && list.owner?.id === myId);
   const header = <ListHeader list={list} own={own} tab={tab} onTab={setTab} />;
