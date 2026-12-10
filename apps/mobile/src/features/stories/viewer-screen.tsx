@@ -48,6 +48,12 @@ const PHOTO_MS = 5000;
 const TICK_MS = 50;
 const SWIPE_REEL = 56;
 const SWIPE_CLOSE = 90;
+/**
+ * A control over the picture. It carries a background on purpose: the gesture library hands a
+ * touch on a view without one to the gestures of the views beneath it, so a bare icon here
+ * would open its sheet and turn the page (or close the viewer) with the same tap.
+ */
+const CONTROL = "rounded-full bg-black/35 p-2";
 const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "👏", "🔥"];
 
 interface Reel {
@@ -425,7 +431,7 @@ function Player({
                   accessibilityRole="button"
                   accessibilityLabel={t(muted ? "viewer.unmute" : "viewer.mute")}
                   onPress={() => setMuted(!muted)}
-                  className="p-2"
+                  className={CONTROL}
                 >
                   {muted ? (
                     <VolumeX color="white" size={22} />
@@ -440,7 +446,7 @@ function Player({
                   accessibilityRole="button"
                   accessibilityLabel={t("viewer.menu")}
                   onPress={() => setSheet("menu")}
-                  className="p-2"
+                  className={CONTROL}
                 >
                   <Ellipsis color="white" size={22} />
                 </Pressable>
@@ -450,7 +456,7 @@ function Player({
                 accessibilityRole="button"
                 accessibilityLabel={t("viewer.close")}
                 onPress={close}
-                className="p-2"
+                className={CONTROL}
               >
                 <X color="white" size={24} />
               </Pressable>
@@ -493,7 +499,7 @@ function Player({
                       accessibilityLabel={`${t("viewer.react")} ${emoji}`}
                       accessibilityState={{ selected: myReaction === emoji }}
                       onPress={() => void react(emoji)}
-                      className={`rounded-full p-2 ${myReaction === emoji ? "bg-white/40" : ""}`}
+                      className={`rounded-full p-2 ${myReaction === emoji ? "bg-white/40" : "bg-black/35"}`}
                     >
                       <Text className="text-2xl">{emoji}</Text>
                     </Pressable>
@@ -523,7 +529,7 @@ function Player({
                     accessibilityLabel={tm("stories.replySend")}
                     disabled={!reply.trim()}
                     onPress={() => void sendReply()}
-                    className="p-2"
+                    className={CONTROL}
                   >
                     <Send color="white" size={24} />
                   </Pressable>
