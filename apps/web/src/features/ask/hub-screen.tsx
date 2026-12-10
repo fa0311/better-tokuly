@@ -53,7 +53,7 @@ export function HubScreen() {
   const prompts = friendPrompts.data?.pages.flatMap((page) => page.prompts).slice(0, 3) ?? [];
 
   return (
-    <Page title={t("title")} wide back="/me">
+    <Page title={t("tile")} wide back="/me">
       <div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <section className="sticker rounded-card bg-surface p-4" data-testid="my-box">
           <div className="flex items-center gap-2 px-1">
