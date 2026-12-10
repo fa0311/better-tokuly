@@ -3,8 +3,7 @@ import * as WebBrowser from "expo-web-browser";
 import { ChevronRight, ExternalLink } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
-import { errorMessage } from "#/lib/errors";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { NS, useNewsSources } from "./data";
@@ -27,7 +26,7 @@ export function SourcesScreen() {
       {sources.isPending ? (
         <Spinner />
       ) : sources.isError ? (
-        <ErrorNote>{errorMessage(sources.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={sources.error} namespace={NS} retry={() => void sources.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState emoji="📡" title={t("sources.empty")} body={t("sources.emptyBody")} />
       ) : (
