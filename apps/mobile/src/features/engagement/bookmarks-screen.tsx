@@ -12,7 +12,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, ListSkeleton } from "#/components/page";
+import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -140,7 +140,7 @@ function Saved({ collection }: { collection: string }) {
             <ListSkeleton rows={4} />
           ) : query.isError ? (
             <View className="gap-3">
-              <ErrorNote>{errorMessage(query.error)}</ErrorNote>
+              <LoadFailed error={query.error} retry={() => void query.refetch()} />
               <Button variant="secondary" onPress={() => void query.refetch()}>
                 {t("bookmarks.retry")}
               </Button>
@@ -384,7 +384,7 @@ function Reacted() {
         query.isPending ? (
           <ListSkeleton rows={4} />
         ) : query.isError ? (
-          <ErrorNote>{errorMessage(query.error)}</ErrorNote>
+          <LoadFailed error={query.error} retry={() => void query.refetch()} />
         ) : (
           <EmptyState
             emoji="💜"
