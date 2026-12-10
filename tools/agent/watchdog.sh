@@ -44,10 +44,8 @@ case "$(uname -s)" in
 esac
 echo "== services"; tools/dev/infra.sh status 2>&1 | grep -v ' up ' || true
 printf 'dev api %s\n' "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:58081/healthz)"
-# The Docker VM going down unnoticed would make every refresh of the dev API below fail silently.
 if [ "$(uname -s)" = Linux ]; then
   dev_home=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
-  timeout 20 "$dev_home/vm/ssh-vm.sh" true 2>/dev/null || echo "FAIL Docker VM unreachable: VM_CPUS=4 VM_MEM=8G $dev_home/vm/start-vm.sh"
   refresh_log=$dev_home/run/dev-api-refresh.log
   # Not while a refresh still runs (one started below, by the last look), nor once a newer API is in
   # place (a build of the lead's) than the refresh that failed.
@@ -58,13 +56,17 @@ if [ "$(uname -s)" = Linux ]; then
   fi
 fi
 # The shared API must not be older than main's last backend change (a stale one makes agents chase ghosts).
+# dev-api-build.sh sets the binary's mtime to the commit time of the last backend change it was built from.
 bin=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main/debug/tokuly
 changed=$(git log -1 --format=%ct origin/main -- backend proto ':!*.md' 2>/dev/null || echo 0)
-if [ -x "$bin" ] && [ "$(stat -c %Y "$bin")" -lt "$changed" ]; then
-  # Refreshed here rather than reported: CI's build of main replaces it (logs in the run dir).
-  nohup "$script_dir/machine/dev-api-from-ci.sh" >"${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/dev-api-refresh.log" 2>&1 &
-  echo $! >"${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/dev-api-refresh.pid"
-  echo "dev api older than main's backend: refreshing from CI in the background (run/dev-api-refresh.log)"
+refresh_pid=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/dev-api-refresh.pid
+if [ -x "$bin" ] && [ "$(stat -c %Y "$bin")" -lt "$changed" ] \
+  && ! kill -0 "$(cat "$refresh_pid" 2>/dev/null)" 2>/dev/null; then
+  # Refreshed here rather than reported: built from origin/main on this machine, one build at a time
+  # behind rustc-gate (no CI image per push any more; logs in the run dir).
+  nohup "$script_dir/machine/dev-api-build.sh" >"${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/dev-api-refresh.log" 2>&1 < /dev/null &
+  echo $! >"$refresh_pid"
+  echo "dev api older than main's backend: building it here in the background (run/dev-api-refresh.log)"
 fi
 
 # Overload: the machine can hang at a high load with swap full before anyone looks.
