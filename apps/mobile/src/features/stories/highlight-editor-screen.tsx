@@ -196,6 +196,7 @@ export function HighlightEditorScreen({
         <View className="flex-1">
           <Button
             testID="highlight-cancel"
+            block
             variant="ghost"
             disabled={save.isPending}
             onPress={() => router.back()}
@@ -206,6 +207,7 @@ export function HighlightEditorScreen({
         <View className="flex-1">
           <Button
             testID="highlight-save"
+            block
             disabled={!valid}
             loading={save.isPending}
             onPress={() => save.mutate()}
