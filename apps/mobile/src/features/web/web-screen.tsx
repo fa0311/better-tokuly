@@ -1,15 +1,18 @@
-import { useNavigation } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useNavigation } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, BackHandler, Linking, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewNavigation } from "react-native-webview";
 import { Button } from "#/components/button";
+import { BackButton, goBack } from "#/components/screen-header";
 import { AccountChanged, currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
+import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { clearWebData } from "#/platform/web-data";
+import { screenFor } from "#/seams/links";
 import {
   isSuperseded,
   opensOutside,
@@ -18,6 +21,7 @@ import {
   VERIFIER_HEADER,
   type WebSession,
 } from "./handoff";
+import { pagePath, parseWebMessage, samePage } from "./messages";
 import { webScreenOpened } from "./open-screens";
 
 /**
@@ -30,6 +34,12 @@ type Opening =
   | { status: "loading" }
   | { status: "ready"; session: WebSession }
   | { status: "failed"; message: string };
+
+const ORIGIN = new URL(SERVER_URL).origin;
+/** The web's sign-in: where a hand-off that did not work, or a web session that ended, leads. */
+const SIGN_IN = "/login";
+/** How long a page may take to draw before the loading state offers to try again. */
+const SLOW_MS = 12_000;
 
 /** The session of the account in use, or `null`. */
 function useActiveSessionId(): string | null {
@@ -59,6 +69,21 @@ function useActiveSessionId(): string | null {
  * Links to anywhere but this server open in the system browser (web, mail,
  * phone and message links; nothing else leaves the page: `opensOutside`);
  * embeds of other sites (frames) stay in the page.
+ *
+ * It is a screen of the app, not a browser tab. The web knows it is shown
+ * here (the web view's bridge is its marker: `apps/web/src/lib/embedded.ts`)
+ * and draws the page alone, without its header and its tab bar; the header
+ * is the app's:
+ * - its title is the page's name, which the page sends (`messages.ts`), never
+ *   the document's title, which is the site's;
+ * - its back, like the system's, goes back inside the page first (a sheet
+ *   closes, the page before comes back), then leaves the screen;
+ * - a page the app has a screen of its own for opens there, not in the web view.
+ *
+ * The loading state stays until the page says it draws, and offers to try
+ * again when that takes long. A page that does not load (no network, an
+ * error of the server, a web session that did not start or has ended) says
+ * so with the same offer: the screen is never left blank.
  */
 export function WebScreen({ path }: { path: string }) {
   const { t } = useTranslation("mobile");
@@ -67,8 +92,13 @@ export function WebScreen({ path }: { path: string }) {
   const activeSessionId = useActiveSessionId();
   const [opening, setOpening] = useState<Opening>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  /** The page of the web on show, as the web view last reported it. */
+  const shown = useRef(path);
   const web = useRef<WebView<object>>(null);
   const canGoBack = useRef(false);
+  /** The page says it draws (`ready`): the loading state goes. */
+  const [drawn, setDrawn] = useState(false);
+  const [slow, setSlow] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is the retry button: a new code each press.
   useEffect(() => {
@@ -77,6 +107,10 @@ export function WebScreen({ path }: { path: string }) {
     if (!account) return;
     let current = true;
     setOpening({ status: "loading" });
+    setDrawn(false);
+    setSlow(false);
+    canGoBack.current = false;
+    shown.current = path;
     // Nothing an earlier web view stored (another account's storage, cookies
     // a crash left on disk) is there when this one loads.
     clearWebData()
@@ -108,19 +142,63 @@ export function WebScreen({ path }: { path: string }) {
     });
   }, [navigation, opening]);
 
-  // Android's back button goes back in the web view first.
+  // A page that takes long to draw: the loading state offers to try again (and keeps loading).
+  const loading = opening.status === "ready" && !drawn;
   useEffect(() => {
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!canGoBack.current) return false;
-      web.current?.goBack();
-      return true;
-    });
-    return () => subscription.remove();
+    if (!loading) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  /** One step back inside the page; `false` when the page has none left. */
+  const backInPage = useCallback(() => {
+    if (!canGoBack.current) return false;
+    web.current?.goBack();
+    return true;
   }, []);
+
+  // Android's back button goes back in the web view first, and so does the header's.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", backInPage);
+    return () => subscription.remove();
+  }, [backInPage]);
+  useEffect(() => {
+    navigation.setOptions({
+      headerBackVisible: false,
+      headerLeft: () => (
+        <BackButton
+          testID="web-back"
+          onPress={() => {
+            if (!backInPage()) goBack();
+          }}
+        />
+      ),
+    });
+  }, [navigation, backInPage]);
+
+  const failed = (message: string) => setOpening({ status: "failed", message });
 
   const onNavigation = (state: WebViewNavigation) => {
     canGoBack.current = state.canGoBack;
-    if (state.title && !state.loading) navigation.setOptions({ title: state.title });
+    const page = pagePath(state.url, ORIGIN);
+    // The hand-off itself, or another site's page on its way to the system browser.
+    if (page === null || page.startsWith("/api/")) return;
+    // The web's sign-in: the hand-off was refused, or the web session ended (the server keeps one
+    // per app session). Nobody signs in by hand in here: trying again asks for a new hand-off.
+    if (samePage(page, SIGN_IN)) return failed(t("web.failedHint"));
+    if (samePage(page, shown.current)) return;
+    shown.current = page;
+    if (samePage(page, path)) return;
+    // The page went on to one the app has a screen of its own for: that screen opens, and the
+    // web view stays on the page before it (or closes, when this was where it started).
+    const native = screenFor(page);
+    if (native && !native.startsWith("/web?")) {
+      if (backInPage()) router.push(native as never);
+      else router.replace(native as never);
+      return;
+    }
+    // Another page of the web: its own name follows (`title`), and none stays from the last.
+    navigation.setOptions({ title: "" });
   };
 
   if (opening.status === "failed")
@@ -166,14 +244,37 @@ export function WebScreen({ path }: { path: string }) {
           return false;
         }}
         onNavigationStateChange={onNavigation}
-        startInLoadingState
-        renderLoading={() => (
-          <View className="absolute inset-0 items-center justify-center bg-bg">
-            <ActivityIndicator color={colors.brand} />
-          </View>
-        )}
+        // The bridge the page talks through, and the web's marker that it is shown in the app
+        // (`window.ReactNativeWebView`). Nothing is injected, and what comes is read as data.
+        onMessage={(event) => {
+          const message = parseWebMessage(event.nativeEvent.data);
+          if (message?.type === "ready") setDrawn(true);
+          else if (message?.type === "title") navigation.setOptions({ title: message.title });
+        }}
+        // The page itself did not load: no network, the server down or answering with an error.
+        onError={() => failed(t("web.failedHint"))}
+        onHttpError={(event) => {
+          if (event.nativeEvent.statusCode >= 400) failed(t("web.failedHint"));
+        }}
+        // The system took the web view's process (memory): the page is gone.
+        onRenderProcessGone={() => failed(t("web.failedHint"))}
+        onContentProcessDidTerminate={() => failed(t("web.failedHint"))}
         style={{ flex: 1, backgroundColor: colors.bg }}
       />
+      {!drawn && (
+        <View
+          testID="web-drawing"
+          className="absolute inset-0 items-center justify-center gap-3 bg-bg px-6"
+        >
+          <ActivityIndicator color={colors.brand} />
+          <Text className="text-sm text-ink-soft">{t(slow ? "web.slow" : "web.loading")}</Text>
+          {slow && (
+            <Button variant="secondary" onPress={() => setAttempt((n) => n + 1)}>
+              {t("web.retry")}
+            </Button>
+          )}
+        </View>
+      )}
     </SafeAreaView>
   );
 }

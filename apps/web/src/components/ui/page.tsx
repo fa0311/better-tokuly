@@ -1,11 +1,12 @@
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { PRIMARY_ITEMS, type SectionParent } from "@tokuly/core/navigation";
 import { ChevronLeft } from "lucide-react";
-import type { ComponentProps, ReactNode, Ref } from "react";
+import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Scroller } from "#/components/ui/scroller";
 import { backFallback } from "#/lib/back-path";
 import { cn } from "#/lib/cn";
+import { tellApp, useEmbedded } from "#/lib/embedded";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -108,6 +109,9 @@ export function PageBody({
  *
  * In a `Scroller` it sticks to the top; a screen that fills the height and
  * scrolls inside itself (`FillPage`) holds it in place instead.
+ *
+ * Inside the app's web screen (`#/lib/embedded`) the app's own header has the
+ * way back and the name, so neither is drawn here: the app is told the name.
  */
 export function PageHeader({
   title,
@@ -147,6 +151,59 @@ export function PageHeader({
   const backTarget =
     back === false ? undefined : (back ?? (section ? sectionBack(section) : defaultBack));
   const leading = start ?? (backTarget !== undefined && <BackButton to={backTarget} />);
+  const embedded = useEmbedded();
+  const name = useRef<HTMLHeadingElement>(null);
+  const told = useRef<string>(undefined);
+  // Inside the app the app's header names the page: it is told the name as it reads here,
+  // whatever the title is made of, each time it changes.
+  useEffect(() => {
+    if (!embedded) return;
+    const text = heading === undefined ? (name.current?.textContent ?? "").trim() : "";
+    if (text === told.current) return;
+    told.current = text;
+    tellApp({ type: "title", title: text });
+  });
+  if (embedded) {
+    // The app's header has the way back and the name; what is left of the bar is what only the
+    // page has: its actions, a heading that is more than a name, and the rows under it.
+    const bar = Boolean(start || heading || actions);
+    const rows = Boolean(section || children);
+    return (
+      <header
+        ref={ref}
+        data-page-header=""
+        className={cn(
+          "z-20 shrink-0",
+          (bar || rows) && "glass border-b-2 border-line",
+          sticky && "sticky top-0",
+          className,
+        )}
+      >
+        {heading === undefined && (
+          <h1 ref={name} className="sr-only">
+            {title}
+          </h1>
+        )}
+        {bar && (
+          <div className={cn("mx-auto flex min-h-14 items-center gap-3 px-4", WIDTH[width])}>
+            {start && <div className="-ms-2 flex shrink-0">{start}</div>}
+            {heading ?? <div className="min-w-0 flex-1" />}
+            {actions}
+          </div>
+        )}
+        {rows && (
+          <div className={cn(!bar && "pt-2.5")}>
+            {section && (
+              <PageHeaderRow width={width}>
+                <SectionSwitcher parent={section} />
+              </PageHeaderRow>
+            )}
+            {children}
+          </div>
+        )}
+      </header>
+    );
+  }
   return (
     <header
       ref={ref}
@@ -365,7 +422,9 @@ export function FloatingBack({
   className?: string;
 }) {
   const back = useDefaultBack();
-  if ((to ?? back) === undefined) return null;
+  // Inside the app the app's header has the way back.
+  const embedded = useEmbedded();
+  if (embedded || (to ?? back) === undefined) return null;
   return (
     <div className={cn("absolute top-2.5 start-2 z-10", className)}>
       <BackButton to={to ?? back} tone={tone} />
@@ -379,7 +438,8 @@ export function FloatingBack({
  */
 export function BackRow() {
   const back = useDefaultBack();
-  if (back === undefined) return null;
+  const embedded = useEmbedded();
+  if (embedded || back === undefined) return null;
   return (
     <div className="px-2 pt-2.5">
       <BackButton to={back} />

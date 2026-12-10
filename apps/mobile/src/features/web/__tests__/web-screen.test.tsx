@@ -1,6 +1,6 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, identity } from "@tokuly/api";
 import { Linking } from "react-native";
 import { currentAccount } from "#/features/session/account";
@@ -31,9 +31,15 @@ jest.mock("#/platform/web-data", () => ({
 }));
 /** The navigator, at the edge: what the screens on the stack asked to hear when they are back on show. */
 const mockFocusListeners = new Set<() => void>();
+/** What the screen asked of its header, call by call. */
+const mockSetOptions = jest.fn();
+const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true };
 jest.mock("expo-router", () => ({
+  get router() {
+    return mockRouter;
+  },
   useNavigation: () => ({
-    setOptions: jest.fn(),
+    setOptions: mockSetOptions,
     addListener: (event: string, listener: () => void) => {
       if (event === "focus") mockFocusListeners.add(listener);
       return () => mockFocusListeners.delete(listener);
@@ -282,6 +288,122 @@ describe("WebScreen", () => {
     // The last one to close leaves nothing behind.
     await second.unmount();
     expect(mockEvents).toEqual(["cleared"]);
+  });
+});
+
+/** The web view on show, as the test drives it: what the page does and tells. */
+function page() {
+  const props = webViews.at(-1) ?? {};
+  const goBack = jest.fn();
+  return {
+    props,
+    goBack,
+    navigated: (url: string, canGoBack = false) =>
+      act(async () =>
+        (props.onNavigationStateChange as (state: object) => void)({ url, canGoBack }),
+      ),
+    told: (message: unknown) =>
+      act(async () =>
+        (props.onMessage as (event: object) => void)({
+          nativeEvent: { data: typeof message === "string" ? message : JSON.stringify(message) },
+        }),
+      ),
+  };
+}
+const titles = () =>
+  mockSetOptions.mock.calls.flatMap(([options]) => ("title" in options ? [options.title] : []));
+
+describe("WebScreen as a screen of the app", () => {
+  it("keeps its loading state until the page says it draws", async () => {
+    await render(<WebScreen path="/settings/appearance" />);
+    await act(async () => asked[0]?.answer("code"));
+    expect(screen.getByTestId("web-drawing")).toBeOnTheScreen();
+    await page().told({ type: "ready" });
+    expect(screen.queryByTestId("web-drawing")).toBeNull();
+    expect(screen.getByTestId("web-view")).toBeOnTheScreen();
+  });
+
+  it("offers to try again when the page takes long, and loads a new hand-off then", async () => {
+    jest.useFakeTimers();
+    try {
+      await render(<WebScreen path="/recap" />);
+      await act(async () => asked[0]?.answer("code"));
+      expect(screen.queryByText("もう一度")).toBeNull();
+      await act(async () => jest.advanceTimersByTime(12_000));
+      await fireEvent.press(screen.getByText("もう一度"));
+      expect(asked).toHaveLength(2);
+      expect(asked[1]).toMatchObject({ path: "/recap" });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("titles the header with the name the page sends, never the document's title", async () => {
+    await render(<WebScreen path="/settings/appearance" />);
+    await act(async () => asked[0]?.answer("code"));
+    const web = page();
+    await web.navigated(`${SERVER_URL}/settings/appearance`);
+    expect(titles()).toEqual([]);
+    await web.told({ type: "title", title: "Appearance" });
+    expect(titles()).toEqual(["Appearance"]);
+    // Text from a page is data: one bounded line, and anything else is dropped.
+    await web.told({ type: "title", title: `A\nB${"x".repeat(200)}` });
+    expect(titles().at(-1)).toHaveLength(60);
+    expect(titles().at(-1)).toMatch(/^A Bx+$/);
+    for (const junk of ["not json", { type: "navigate", path: "/wallet" }, { type: "title" }, 7])
+      await web.told(junk);
+    expect(titles()).toHaveLength(2);
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("goes back inside the page first, from the header and the system's back", async () => {
+    await render(<WebScreen path="/settings/group/features" />);
+    await act(async () => asked[0]?.answer("code"));
+    const web = page();
+    const header = mockSetOptions.mock.calls.find(([options]) => options.headerLeft)?.[0];
+    expect(header.headerBackVisible).toBe(false);
+    const back = await render(header.headerLeft());
+    // Nothing to go back to in the page: the screen closes.
+    await fireEvent.press(back.getByTestId("web-back"));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    // A page deeper: back stays in the web view.
+    await web.navigated(`${SERVER_URL}/settings/reactions`, true);
+    await fireEvent.press(back.getByTestId("web-back"));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the app's own screen for a page the app has one for", async () => {
+    await render(<WebScreen path="/settings/follows" />);
+    await act(async () => asked[0]?.answer("code"));
+    const web = page();
+    // Another page of the web stays in the web view, under an empty title until it names itself.
+    await web.navigated(`${SERVER_URL}/settings/blocked`, true);
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(titles()).toEqual([""]);
+    // A person's profile is a screen of the app.
+    await web.navigated(`${SERVER_URL}/u/bob`, true);
+    expect(mockRouter.push).toHaveBeenCalledWith("/u/bob");
+  });
+
+  it("says so, with a way to try again, when the page does not load or the web signs out", async () => {
+    await render(<WebScreen path="/circles" />);
+    await act(async () => asked[0]?.answer("code"));
+    // The hand-off was refused: the server sent the web view to the web's sign-in.
+    await page().navigated(`${SERVER_URL}/login`);
+    expect(screen.getByTestId("web-failed")).toBeOnTheScreen();
+    expect(screen.queryByTestId("web-view")).toBeNull();
+    await fireEvent.press(screen.getByText("もう一度"));
+    await act(async () => asked[1]?.answer("code-2"));
+    expect(screen.getByTestId("web-view")).toBeOnTheScreen();
+    // The server answers with an error, or nothing answers.
+    await act(async () =>
+      (page().props.onHttpError as (event: object) => void)({ nativeEvent: { statusCode: 502 } }),
+    );
+    expect(screen.getByTestId("web-failed")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("もう一度"));
+    await act(async () => asked[2]?.answer("code-3"));
+    await act(async () => (page().props.onError as () => void)());
+    expect(screen.getByTestId("web-failed")).toBeOnTheScreen();
   });
 });
 
