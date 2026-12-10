@@ -6,8 +6,8 @@ import type { GestureResponderEvent, ViewProps } from "react-native";
  * it and keeps logcat). When a flow's tap seems lost, the log says how far it
  * got: `touch` (it reached the JS thread, `late` ms after the finger),
  * `end` or `cancel` (how the touch finished: a cancel is something native
- * taking it over), `tab` (the tab bar took it), `shown` (the tab is on
- * screen).
+ * taking it over), `held` (a tab was pressed past the long-press delay), `tab`
+ * (the tab bar took it), `shown` (the tab is on screen).
  */
 const ENABLED = process.env.EXPO_PUBLIC_TOUCH_LOG === "1";
 
@@ -48,6 +48,8 @@ export function tabLogListeners({
   if (!ENABLED) return {};
   return {
     tabPress: () => log(`tab ${route.name}`),
+    // The press lasted past the long-press delay (it still opens the tab).
+    tabLongPress: () => log(`held ${route.name}`),
     focus: () => log(`shown ${route.name}`),
   };
 }
