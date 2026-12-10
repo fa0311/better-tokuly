@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Keeps the shared dev services and the guards up, and writes down what happened when one went away:
-# the infrastructure (`tools/dev/infra.sh`), the dev API on :58081, the dev web server on :53000, Metro for the app's debug build on :58085,
+# the infrastructure (`tools/dev/infra.sh`, with the map's tile server on :58090), the dev API on :58081, the dev web server on :53000, Metro for the app's debug build on :58085,
 # memguard and diskguard. A service that stays down for two looks (about 30 s) is started again by
 # the same command as after a container restart; the log says when, what, and what the machine was
 # doing: the kernel's OOM killer (the cgroup's oom_kill count rose, and which large processes
@@ -32,7 +32,7 @@ flock -n 9 || { echo "keepalive is running already"; exit 0; }
 say() { echo "$(date '+%F %T') $*"; }
 
 # One infrastructure service per line: name, port its health is judged by.
-infra_ports="valkey:6379 nats:4222 rustfs:9000 clickhouse:8123 meili:7700 mailpit:8025 mediamtx:9997 livekit:7880"
+infra_ports="valkey:6379 nats:4222 rustfs:9000 clickhouse:8123 meili:7700 mailpit:8025 mediamtx:9997 livekit:7880 tiles:58090"
 port_open() { timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$1" 2>/dev/null; }
 postmaster_pid() { head -1 "$TOKULY_DEV_HOME/data/postgres/postmaster.pid" 2>/dev/null; }
 postgres_up() { local p; p=$(postmaster_pid); [ -n "$p" ] && kill -0 "$p" 2>/dev/null && [ "$(ps -o comm= -p "$p" 2>/dev/null)" = postgres ]; }
@@ -217,7 +217,7 @@ while :; do
   postgres_up || infra_down="postgres"
   for s in $infra_ports; do port_open "${s#*:}" || infra_down="$infra_down ${s%%:*}"; done
   # A looked-at service that is up resets its count; any one down counts the whole group.
-  if [ -n "$infra_down" ]; then check infra 0 env TOKULY_DEV_MEDIAMTX=1 "$INFRA" up; [ "${fails[infra]}" = 1 ] && say "infrastructure down: $infra_down"
+  if [ -n "$infra_down" ]; then check infra 0 env TOKULY_DEV_MEDIAMTX=1 TOKULY_DEV_TILES=1 P_TILES=58090 P_WEB=53000 "$INFRA" up; [ "${fails[infra]}" = 1 ] && say "infrastructure down: $infra_down"
   else check infra 1; fi
 
   # The servers need the infrastructure, and are left alone while someone starts them (an agent's

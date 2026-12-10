@@ -80,7 +80,8 @@ tools/agent/machine/env-check.sh               # every line must be ok, after a 
 ```
 
 `keepalive.sh` is run once, from the main checkout, and brings up everything the others use: the native
-services (`TOKULY_DEV_MEDIAMTX=1 tools/dev/infra.sh up`), memguard and diskguard, the shared dev API :58081 and the
+services (`TOKULY_DEV_MEDIAMTX=1 TOKULY_DEV_TILES=1 tools/dev/infra.sh up`; the map's tiles on :58090, two small archives of greater Tokyo
+and a low-zoom world made once under `data/tiles/` from the newest Protomaps build, reached through the web's `/tiles`), memguard and diskguard, the shared dev API :58081 and the
 shared web :53000 (`dev.sh api`, `dev.sh web`). It looks every fifteen seconds and starts a service that
 stayed down for two looks again, at most every two minutes, and writes down when and what in
 `logs/keepalive.log`, with the load, the memory left and whether the kernel's OOM killer ran (which large

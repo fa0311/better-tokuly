@@ -22,6 +22,14 @@
 # runs, `env` also prints the TOKULY_LIVE_* settings that point the API at it.
 # LiveKit (audio rooms and calls) starts unless TOKULY_DEV_LIVEKIT=0.
 #
+# The basemap's tiles (go-pmtiles) start on request only, on port $P_TILES:
+#   TOKULY_DEV_TILES=1 tools/dev/infra.sh up
+# The first start makes two small archives in $DATA/tiles from the newest Protomaps planet build
+# (about 400 MB, a minute): `world` to zoom 6 and `region` to zoom 15 for TOKULY_DEV_TILES_REGION
+# (min_lon,min_lat,max_lon,max_lat; default greater Tokyo); production's are made by
+# infra/tiles/entrypoint.sh. The TileJSON names its tiles under http://localhost:$P_WEB/tiles, where the
+# web app's server forwards /tiles to this port. The map's fonts and icons come from protomaps.github.io.
+#
 # The edge (Caddy with infra/caddy/Caddyfile, the one address the apps talk to:
 # /api, /rt/ws, /media, ...) also starts on request only, on port $P_EDGE:
 #   TOKULY_DEV_EDGE=1 tools/dev/infra.sh up
@@ -334,6 +342,27 @@ EOF
 EOF
 }
 
+# The development basemap: two small archives from the newest planet build, made once (see the header).
+make_tiles() {
+  local d="$DATA/tiles" region="${TOKULY_DEV_TILES_REGION:-138.9,35.3,140.3,36.2}" t src day
+  mkdir -p "$d"
+  [ -s "$d/world.pmtiles" ] && [ -s "$d/region.pmtiles" ] && return 0
+  # Builds are published daily and kept for about a week: walk back from today.
+  for day in 0 1 2 3 4 5 6 7 8 9; do
+    t=$(( $(date -u +%s) - day * 86400 ))
+    src="https://build.protomaps.com/$(date -u -d "@$t" +%Y%m%d 2>/dev/null || date -u -r "$t" +%Y%m%d).pmtiles"
+    curl -fsSI -m 20 -o /dev/null "$src" && break
+    src=""
+  done
+  [ -n "$src" ] || { echo "  WARNING: no Protomaps planet build reachable: the map stays blank"; return 0; }
+  echo "  making the development basemap from $src"
+  [ -s "$d/world.pmtiles" ] || { "$BIN/pmtiles" extract "$src" "$d/world.pmtiles.partial" --maxzoom=6 >>"$LOGS/tiles-extract.log" 2>&1 \
+    && mv "$d/world.pmtiles.partial" "$d/world.pmtiles" || echo "  WARNING: world.pmtiles could not be made (see $LOGS/tiles-extract.log)"; }
+  [ -s "$d/region.pmtiles" ] || { "$BIN/pmtiles" extract "$src" "$d/region.pmtiles.partial" --bbox="$region" --maxzoom=15 >>"$LOGS/tiles-extract.log" 2>&1 \
+    && mv "$d/region.pmtiles.partial" "$d/region.pmtiles" || echo "  WARNING: region.pmtiles could not be made (see $LOGS/tiles-extract.log)"; }
+  rm -f "$d"/*.partial
+}
+
 up() {
   install_bins
   echo "starting services (data: $DATA, logs: $LOGS)"
@@ -368,6 +397,10 @@ up() {
     start livekit "$BIN/livekit-server" --config-body "$(printf 'port: %s\nbind_addresses: ["127.0.0.1"]\nrtc:\n  tcp_port: %s\n  udp_port: %s\n  use_external_ip: false\nroom:\n  auto_create: false\nkeys:\n  %s: %s\nwebhook:\n  api_key: %s\n  urls:\n    - http://127.0.0.1:%s/spaces/livekit/webhook\nlogging:\n  level: info\n' \
       "$P_LIVEKIT" "$P_LIVEKIT_TCP" "$P_LIVEKIT_UDP" "$LIVEKIT_KEY" "$LIVEKIT_SECRET" "$LIVEKIT_KEY" "$P_API")"
   fi
+  if [ "${TOKULY_DEV_TILES:-0}" = "1" ]; then
+    make_tiles
+    start tiles "$BIN/pmtiles" serve "$DATA/tiles" --port "$P_TILES" --cors '*' --public-url "http://localhost:$P_WEB/tiles"
+  fi
   if [ "${TOKULY_DEV_EDGE:-0}" = "1" ]; then
     # The Compose stack's edge, its services moved onto this machine.
     mkdir -p "$DATA/edge"
@@ -387,7 +420,7 @@ up() {
 }
 
 down() {
-  for s in edge livekit mediamtx mailpit meili clickhouse rustfs nats valkey; do stop "$s"; done
+  for s in edge tiles livekit mediamtx mailpit meili clickhouse rustfs nats valkey; do stop "$s"; done
   if postgres_alive; then
     echo "$(date '+%F %T') infra.sh down: postgres, asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
     "$PG_BIN/pg_ctl" -D "$DATA/postgres" -m fast stop >/dev/null && echo "  stopped postgres"
@@ -400,7 +433,7 @@ status() {
   else
     echo "postgres    down"
   fi
-  for s in valkey nats rustfs clickhouse meili mailpit mediamtx livekit edge; do
+  for s in valkey nats rustfs clickhouse meili mailpit mediamtx livekit tiles edge; do
     if running "$s"; then printf "%-11s up   pid %s\n" "$s" "$(cat "$RUN/$s.pid")"; else printf "%-11s down\n" "$s"; fi
   done
 }
