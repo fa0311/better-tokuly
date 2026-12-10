@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
+import {
+  SUBTITLE_LANGUAGES as LANGUAGES,
+  SUBTITLE_SAMPLE as SAMPLE,
+  SUBTITLE_FILE_MAX_BYTES,
+} from "@tokuly/core/video";
 import { FileUp, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -16,24 +21,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
 import { scriptUrl } from "../player/media-url";
-
-/** Languages offered for a track, most likely first; the name is what the player's menu shows by default. */
-const LANGUAGES: { tag: string; name: string }[] = [
-  { tag: "ja", name: "日本語" },
-  { tag: "en", name: "English" },
-  { tag: "ko", name: "한국어" },
-  { tag: "zh-Hans", name: "简体中文" },
-  { tag: "zh-Hant", name: "繁體中文" },
-  { tag: "es", name: "Español" },
-  { tag: "pt-BR", name: "Português (Brasil)" },
-  { tag: "fr", name: "Français" },
-  { tag: "de", name: "Deutsch" },
-  { tag: "id", name: "Bahasa Indonesia" },
-  { tag: "th", name: "ไทย" },
-  { tag: "vi", name: "Tiếng Việt" },
-];
-
-const SAMPLE = "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n";
 
 /** The subtitles tab of the editor: the video's tracks, and adding, editing, defaulting and deleting them. */
 export function SubtitlesTab({ videoId }: { videoId: string }) {
@@ -214,7 +201,7 @@ function SubtitleForm({
     accept: ".vtt,.srt,text/vtt,application/x-subrip",
     onPick: async ([file]) => {
       if (!file) return;
-      if (file.size > 1024 * 1024) {
+      if (file.size > SUBTITLE_FILE_MAX_BYTES) {
         toast.error(t("errors:SUBTITLE_TOO_LARGE"));
         return;
       }

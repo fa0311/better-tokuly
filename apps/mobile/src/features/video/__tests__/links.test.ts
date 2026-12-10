@@ -20,8 +20,13 @@ describe("video links", () => {
   });
 
   it("leave the studio on the web", () => {
-    expect(screenFor("/studio/videos/abc123")).toBe(
-      `/web?path=${encodeURIComponent("/studio/videos/abc123")}`,
+    expect(screenFor("/studio/channels/new")).toBe(
+      `/web?path=${encodeURIComponent("/studio/channels/new")}`,
+    );
+    // One video's editor is native.
+    expect(screenFor("/studio/videos/abc123")).toBe("/studio/videos/abc123");
+    expect(screenFor("/studio/videos/abc123?tab=subtitles")).toBe(
+      "/studio/videos/abc123?tab=subtitles",
     );
   });
 });

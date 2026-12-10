@@ -10,6 +10,10 @@ export default [
   { name: "watch/channels" },
   { name: "studio/index" },
   { name: "studio/upload", options: () => ({ title: i18n.t("video:studio.upload.title") }) },
+  {
+    name: "studio/videos/[videoId]",
+    options: () => ({ title: i18n.t("video:studio.editor.pageTitle") }),
+  },
   // Channel and playlist screens set their name once it has loaded.
   { name: "c/[handle]", options: () => ({ title: "" }) },
   { name: "playlist/[id]", options: () => ({ title: "" }) },
