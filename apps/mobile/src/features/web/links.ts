@@ -11,16 +11,7 @@ import { webScreenHref } from "./handoff";
  * is listed here.) The first path segments are those the server's hand-off
  * accepts (identity's `handoff::WEB_ROUTES`).
  */
-const WEB_ONLY = [
-  "admin",
-  "announcements",
-  "circles",
-  "developers",
-  "party",
-  "recap",
-  "settings",
-  "studio",
-];
+const WEB_ONLY = ["admin", "announcements", "circles", "developers", "recap", "settings", "studio"];
 
 export default [
   {

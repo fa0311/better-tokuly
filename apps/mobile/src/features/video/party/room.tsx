@@ -1,0 +1,502 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { video } from "@tokuly/api";
+import {
+  differsFromShared,
+  imageUrl,
+  PARTY_END_REASON_KEYS,
+  PARTY_SYNC_INTERVAL_MS,
+  type PartyExit,
+  syncAction,
+  videoKeys,
+} from "@tokuly/core/video";
+import { useEventListener } from "expo";
+import { router, Stack } from "expo-router";
+import { useVideoPlayer, VideoView } from "expo-video";
+import {
+  DoorOpen,
+  ListVideo,
+  Lock,
+  Maximize,
+  MoreVertical,
+  PartyPopper,
+  Play,
+  Power,
+  UserPlus,
+  Users,
+} from "lucide-react-native";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { KeyboardAvoidingView, Text, useWindowDimensions, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
+import { IconButton } from "#/components/icon-button";
+import { EmptyState, Skeleton } from "#/components/page";
+import { Tabs } from "#/components/tabs";
+import { toast } from "#/components/toast";
+import { mediaUrl } from "#/lib/config";
+import { useTheme } from "#/lib/theme";
+import { alertError, useVideo } from "../data";
+import { ChangeVideoSheet } from "./change-video-sheet";
+import { PartyChat } from "./chat";
+import { type PartyRoom, usePartyRoom } from "./data";
+import { InviteSheet } from "./invite-sheet";
+import { PartyMembers } from "./members";
+
+const { PartyRole } = video;
+
+/** A step between two time updates longer than this is a seek, not playback moving on. */
+const SEEK_SECONDS = 2;
+
+/**
+ * A watch party's room, as on the web: the video, played in step with the
+ * host; the chat; the people in it. The host and co-hosts drive playback
+ * with the player's own controls — everyone else's player has none and
+ * follows, and says so.
+ */
+export function PartyRoomView({
+  session,
+  onRejoin,
+}: {
+  /** The seat this viewer got from creating or joining the party. */
+  session: video.PartySession;
+  /** Takes a seat again after being dropped for silence. */
+  onRejoin(): void;
+}) {
+  const { t } = useTranslation("video");
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const room = usePartyRoom(session);
+  const { state } = room;
+  const { party } = state;
+  const viewer = state.self;
+  const [panel, setPanel] = useState<"chat" | "members">("chat");
+  const [inviting, setInviting] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [menu, setMenu] = useState(false);
+  // Where this screen starts on the window (below the header): what the keyboard's padding counts from.
+  const keyboardArea = useRef<ComponentRef<typeof View>>(null);
+  const [top, setTop] = useState(0);
+
+  const isHost = viewer.role === PartyRole.HOST;
+  const canControl = isHost || viewer.role === PartyRole.COHOST;
+  const videoId = party.video?.id ?? "";
+  const details = useVideo(videoId);
+  const playable = details.data?.playback ? details.data : undefined;
+
+  const toVideo = () => {
+    queryClient.removeQueries({ queryKey: videoKeys.party(party.code) });
+    const shortId = party.video?.shortId;
+    router.replace(shortId ? `/watch/${shortId}` : "/watch");
+  };
+  const leave = async () => {
+    await room.leave();
+    toVideo();
+  };
+  const end = async () => {
+    try {
+      await room.client.endParty({ partyId: party.id });
+    } catch (error) {
+      alertError(error);
+    }
+  };
+  const setGuests = async (allowGuests: boolean) => {
+    try {
+      await room.client.updateParty({ partyId: party.id, allowGuests });
+      toast.success(allowGuests ? t("party.guestsOn") : t("party.guestsOff"));
+      void room.reload();
+    } catch (error) {
+      alertError(error);
+    }
+  };
+
+  if (state.exit && state.exit.kind !== "left")
+    return (
+      <Farewell exit={state.exit} onRejoin={onRejoin} onVideo={party.video ? toVideo : undefined} />
+    );
+
+  const actions: SheetAction[] = [
+    ...(isHost
+      ? [
+          {
+            key: "guests",
+            label: party.allowGuests ? t("party.disallowGuests") : t("party.allowGuestsAction"),
+            icon: <Users size={20} color={colors.ink} />,
+            onPress: () => void setGuests(!party.allowGuests),
+          },
+        ]
+      : []),
+    {
+      key: "leave",
+      label: t("party.leave"),
+      icon: <DoorOpen size={20} color={colors.ink} />,
+      onPress: () => void leave(),
+    },
+    ...(isHost
+      ? [
+          {
+            key: "end",
+            label: t("party.end"),
+            icon: <Power size={20} color={colors.danger} />,
+            destructive: true,
+            onPress: () =>
+              void confirm({
+                title: t("party.confirmEnd"),
+                description: t("party.confirmEndBody"),
+                confirmLabel: t("party.end"),
+                danger: true,
+                onConfirm: () => void end(),
+              }),
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="party-room">
+      <Stack.Screen
+        options={{
+          title: t("party.title"),
+          headerRight: () => (
+            <View className="flex-row items-center">
+              <IconButton
+                testID="party-invite"
+                look="bar"
+                icon={<UserPlus size={22} color={colors.ink} />}
+                label={t("party.invite.action")}
+                onPress={() => setInviting(true)}
+              />
+              {canControl && (
+                <IconButton
+                  testID="party-change-video"
+                  look="bar"
+                  icon={<ListVideo size={22} color={colors.ink} />}
+                  label={t("party.change.title")}
+                  onPress={() => setChanging(true)}
+                />
+              )}
+              <IconButton
+                testID="party-menu"
+                look="bar"
+                icon={<MoreVertical size={22} color={colors.ink} />}
+                label={t("party.menu")}
+                onPress={() => setMenu(true)}
+              />
+            </View>
+          ),
+        }}
+      />
+      <View
+        ref={keyboardArea}
+        onLayout={() => keyboardArea.current?.measureInWindow((_x, y) => setTop(y))}
+      />
+      <KeyboardAvoidingView className="flex-1" behavior="padding" keyboardVerticalOffset={top}>
+        <View className="aspect-video w-full bg-black">
+          {playable ? (
+            <PartyPlayer
+              key={videoId}
+              item={playable}
+              room={room}
+              canControl={canControl}
+              onPickNext={() => setChanging(true)}
+            />
+          ) : details.isError || !details.isPending ? (
+            <View className="flex-1 items-center justify-center p-4">
+              <Text testID="party-video-unavailable" className="text-center font-bold text-white">
+                {t("party.videoUnavailable")}
+              </Text>
+            </View>
+          ) : (
+            <Skeleton className="size-full rounded-none" />
+          )}
+        </View>
+        <View className="gap-0.5 px-4 py-2">
+          <Text numberOfLines={1} className="text-sm font-black text-ink">
+            {party.video?.title}
+          </Text>
+          <Text testID="party-count" className="text-xs font-bold text-ink-soft">
+            {t("party.watching", { count: party.memberCount })}
+          </Text>
+        </View>
+        <View className="px-3 pb-2">
+          <Tabs<"chat" | "members">
+            testID="party-panel"
+            value={panel}
+            onChange={setPanel}
+            items={[
+              { value: "chat", label: t("party.chat.title") },
+              {
+                value: "members",
+                label: t("party.members.title", { count: state.members.length }),
+              },
+            ]}
+          />
+        </View>
+        {panel === "chat" ? <PartyChat room={room} /> : <PartyMembers room={room} />}
+      </KeyboardAvoidingView>
+
+      <ActionSheet visible={menu} actions={actions} onClose={() => setMenu(false)} />
+      <InviteSheet
+        visible={inviting}
+        onClose={() => setInviting(false)}
+        room={room}
+        allowGuests={party.allowGuests}
+      />
+      {canControl && (
+        <ChangeVideoSheet
+          visible={changing}
+          onClose={() => setChanging(false)}
+          room={room}
+          onChanged={() => void room.reload()}
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+/**
+ * The party's video. Every change of the party's playback is applied at
+ * once, and a slow check catches drift and a player that loaded late
+ * (`syncAction`). A controlling member's own play, pause, seek or speed
+ * change is told to the party; what their player did to follow the party is
+ * not (`differsFromShared`), and neither is a player that waits for data: it
+ * is not paused by anyone.
+ */
+function PartyPlayer({
+  item,
+  room,
+  canControl,
+  onPickNext,
+}: {
+  item: video.Video;
+  room: PartyRoom;
+  canControl: boolean;
+  onPickNext(): void;
+}) {
+  const { t } = useTranslation("video");
+  const { width } = useWindowDimensions();
+  const summary = item.summary;
+  const duration = summary?.durationSeconds ?? 0;
+  const uri = mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
+  const poster = mediaUrl(imageUrl(item.playback?.poster ?? summary?.thumbnail, width));
+  const player = useVideoPlayer(
+    uri
+      ? {
+          uri,
+          ...(item.playback?.hlsUrl ? { contentType: "hls" as const } : {}),
+          metadata: { title: summary?.title, artist: summary?.channel?.name, artwork: poster },
+        }
+      : null,
+    (created) => {
+      created.timeUpdateEventInterval = 0.5;
+    },
+  );
+  const view = useRef<VideoView>(null);
+  /** Changes this member sent that the server has not answered yet: the player is left alone meanwhile. */
+  const pending = useRef(0);
+  const lastTime = useRef<number | null>(null);
+  const [ended, setEnded] = useState(false);
+
+  /** What the player is doing; nothing once it has been released. */
+  const local = () => {
+    try {
+      return {
+        positionSeconds: player.currentTime,
+        playing: player.playing,
+        rate: player.playbackRate,
+        waiting: player.status === "loading",
+      };
+    } catch {
+      return null;
+    }
+  };
+  const serverNow = () => Date.now() + room.latest.current.clockOffsetMs;
+
+  /** Brings this member's player in line with the party. */
+  const sync = () => {
+    const mine = local();
+    if (!mine || pending.current > 0 || room.latest.current.exit) return;
+    const action = syncAction(
+      room.latest.current.playback,
+      { positionSeconds: mine.positionSeconds, paused: !mine.playing, rate: mine.rate },
+      serverNow(),
+      duration,
+    );
+    if (action.rate !== undefined) player.playbackRate = action.rate;
+    if (action.seekTo !== undefined) {
+      player.currentTime = action.seekTo;
+      // The jump is the party's, not this member's.
+      lastTime.current = action.seekTo;
+    }
+    if (action.pause) player.pause();
+    if (action.play) player.play();
+  };
+  const syncRef = useRef(sync);
+  useEffect(() => {
+    syncRef.current = sync;
+  });
+  const sequence = room.state.playback.sequence;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs again for each new playback state of the party.
+  useEffect(() => {
+    syncRef.current();
+    const timer = setInterval(() => syncRef.current(), PARTY_SYNC_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [sequence]);
+
+  /**
+   * Something happened in a controlling member's player: if it is their doing, the party follows.
+   * `moved` says the position jumped (a seek); otherwise only playing, paused and the speed count,
+   * so a player that fell behind while it waited for data does not pull the party back.
+   */
+  const report = (moved: boolean) => {
+    const mine = local();
+    if (!canControl || !mine || room.latest.current.exit) return;
+    const shared = room.latest.current.playback;
+    const mineNow = {
+      positionSeconds: mine.positionSeconds,
+      paused: !mine.playing && !mine.waiting,
+      rate: mine.rate,
+    };
+    const differs = moved
+      ? differsFromShared(shared, mineNow, serverNow(), duration)
+      : shared.playing === mineNow.paused || Math.abs(mineNow.rate - (shared.rate || 1)) > 0.001;
+    if (!differs) return;
+    pending.current += 1;
+    room
+      .setPlayback({
+        playing: !mineNow.paused,
+        positionSeconds: Math.min(mineNow.positionSeconds, Math.max(0, duration - 0.1)),
+        rate: mineNow.rate,
+      })
+      .catch(alertError)
+      .finally(() => {
+        pending.current -= 1;
+      });
+  };
+  useEventListener(player, "playingChange", ({ isPlaying }) => {
+    if (isPlaying) setEnded(false);
+    report(false);
+  });
+  useEventListener(player, "playbackRateChange", () => report(false));
+  useEventListener(player, "playToEnd", () => setEnded(true));
+  useEventListener(player, "timeUpdate", ({ currentTime }) => {
+    const before = lastTime.current;
+    lastTime.current = currentTime;
+    if (before !== null && Math.abs(currentTime - before) > SEEK_SECONDS) report(true);
+  });
+
+  return (
+    <View className="flex-1">
+      <VideoView
+        ref={view}
+        testID="party-player"
+        player={player}
+        style={{ flex: 1 }}
+        contentFit="contain"
+        nativeControls={canControl}
+        fullscreenOptions={{ enable: true }}
+      />
+      {!canControl && (
+        <View className="absolute inset-x-2 bottom-2 flex-row items-center justify-between">
+          <View
+            testID="party-locked"
+            className="flex-row items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5"
+          >
+            <Lock size={12} color="#ffffff" />
+            <Text className="text-xs font-bold text-white">{t("party.locked")}</Text>
+          </View>
+          <IconButton
+            testID="party-fullscreen"
+            look="glass"
+            icon={<Maximize size={18} color="#ffffff" />}
+            label={t("player.fullscreenOn")}
+            onPress={() => void view.current?.enterFullscreen()}
+          />
+        </View>
+      )}
+      {ended && (
+        <View
+          testID="party-end-screen"
+          className="absolute inset-0 items-center justify-center bg-black/70 p-4"
+        >
+          {canControl ? (
+            <Button
+              testID="party-pick-next"
+              icon={<ListVideo size={18} color="#ffffff" />}
+              onPress={onPickNext}
+            >
+              {t("party.change.next")}
+            </Button>
+          ) : (
+            <Text className="max-w-xs text-center text-sm font-bold text-white">
+              {t("party.waitForHost")}
+            </Text>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** What is left of the room once the viewer is no longer in it. */
+function Farewell({
+  exit,
+  onRejoin,
+  onVideo,
+}: {
+  exit: PartyExit;
+  onRejoin(): void;
+  onVideo?(): void;
+}) {
+  const { t } = useTranslation("video");
+  const { colors } = useTheme();
+  const words =
+    exit.kind === "removed"
+      ? { emoji: "🚪", title: t("party.removed.title"), body: t("party.removed.body") }
+      : exit.kind === "timedOut"
+        ? { emoji: "😴", title: t("party.timedOut.title"), body: t("party.timedOut.body") }
+        : {
+            emoji: "👋",
+            title: t("party.ended.title"),
+            body:
+              exit.kind === "ended"
+                ? t(PARTY_END_REASON_KEYS[exit.reason] ?? "party.ended.generic")
+                : undefined,
+          };
+  return (
+    <SafeAreaView
+      edges={["bottom"]}
+      className="flex-1 justify-center bg-bg"
+      testID="party-farewell"
+    >
+      <Stack.Screen options={{ title: t("party.title"), headerRight: undefined }} />
+      <EmptyState
+        {...words}
+        action={
+          <View className="flex-row flex-wrap justify-center gap-2">
+            {exit.kind === "timedOut" && (
+              <Button
+                testID="party-rejoin"
+                icon={<PartyPopper size={16} color={colors["on-brand"]} />}
+                onPress={onRejoin}
+              >
+                {t("party.timedOut.rejoin")}
+              </Button>
+            )}
+            {onVideo && (
+              <Button
+                testID="party-keep-watching"
+                variant="secondary"
+                icon={<Play size={16} color={colors.ink} />}
+                onPress={onVideo}
+              >
+                {t("party.keepWatching")}
+              </Button>
+            )}
+          </View>
+        }
+      />
+    </SafeAreaView>
+  );
+}

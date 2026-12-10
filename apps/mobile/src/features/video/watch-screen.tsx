@@ -40,6 +40,7 @@ import { webScreenHref } from "#/features/web/handoff";
 import { mediaUrl, webLink } from "#/lib/config";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
 import { Chapters, Description, LinkedText } from "./description";
+import { StartPartySheet } from "./party/start-sheet";
 import { usePlaybackReport } from "./playback";
 import { openSaveSheet } from "./save-sheet";
 import { SubscribeButton } from "./subscribe-button";
@@ -103,6 +104,7 @@ function Watch({
   const [time, setTime] = useState(0);
   const [ended, setEnded] = useState(false);
   const [comments, setComments] = useState(false);
+  const [party, setParty] = useState(false);
   const [source] = useState(() => (params.list ? TrafficSource.PLAYLIST : sourceOf(params.via)));
 
   const uri = mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
@@ -228,7 +230,12 @@ function Watch({
           </View>
         ) : null}
 
-        <Actions item={item} videoId={videoId} onComments={() => setComments(true)} />
+        <Actions
+          item={item}
+          videoId={videoId}
+          onComments={() => setComments(true)}
+          onParty={() => setParty(true)}
+        />
 
         <Description item={item} onSeek={seek} />
         <Chapters chapters={item.chapters} time={time} onSeek={seek} />
@@ -272,6 +279,19 @@ function Watch({
             className="text-base text-ink"
           />
         )}
+      />
+      <StartPartySheet
+        visible={party}
+        onClose={() => setParty(false)}
+        video={summary}
+        playlistId={params.list}
+        position={() => {
+          try {
+            return player.currentTime;
+          } catch {
+            return 0;
+          }
+        }}
       />
     </SafeAreaView>
   );
@@ -353,10 +373,12 @@ function Actions({
   item,
   videoId,
   onComments,
+  onParty,
 }: {
   item: video.Video;
   videoId: string;
   onComments(): void;
+  onParty(): void;
 }) {
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
@@ -432,6 +454,9 @@ function Actions({
                   onPress: () => void rate(item, disliked ? Rating.NONE : Rating.DISLIKE),
                 },
               ]
+            : []),
+          ...(item.playback && published
+            ? [{ key: "party", label: t("party.start"), onPress: onParty }]
             : []),
           ...(item.viewer?.isOwner
             ? [

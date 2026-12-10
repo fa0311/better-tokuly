@@ -2,8 +2,10 @@ import type { LinkTarget } from "#/seams/links";
 
 /**
  * The server's video paths (a new upload of a subscribed channel, a reply
- * to a comment, a shared link) open the app's own screens. What the studio
- * and watch parties still lack stays on the web (`features/web/links.ts`).
+ * to a comment, a shared link, a watch party's invitation) open the app's
+ * own screens. A party's link is the web's page for anyone (`/join/party/…`)
+ * or the one for people signed in (`/party/…`): here both are the party
+ * screen. What the studio still lacks stays on the web (`features/web/links.ts`).
  */
 export default [
   { path: /^\/watch\/?$/, screen: () => "/watch" },
@@ -17,4 +19,5 @@ export default [
   { path: /^\/studio\/?$/, screen: () => "/studio" },
   { path: /^\/studio\/upload$/, screen: () => "/studio/upload" },
   { path: /^\/playlist\/([^/]+)$/, screen: (match) => `/playlist/${match[1]}` },
+  { path: /^\/(?:join\/)?party\/([^/]+)$/, screen: (match) => `/party/${match[1]}` },
 ] satisfies LinkTarget[];

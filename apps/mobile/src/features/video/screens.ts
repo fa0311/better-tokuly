@@ -13,4 +13,5 @@ export default [
   // Channel and playlist screens set their name once it has loaded.
   { name: "c/[handle]", options: () => ({ title: "" }) },
   { name: "playlist/[id]", options: () => ({ title: "" }) },
+  { name: "party/[code]", options: () => ({ title: i18n.t("video:party.title") }) },
 ] satisfies ScreenEntry[];

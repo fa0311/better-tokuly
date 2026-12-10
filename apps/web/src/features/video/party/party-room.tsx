@@ -2,6 +2,13 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { video } from "@tokuly/api";
 import {
+  differsFromShared,
+  PARTY_END_REASON_KEYS,
+  PARTY_SYNC_INTERVAL_MS,
+  type PartyExit,
+  syncAction,
+} from "@tokuly/core/video";
+import {
   DoorOpen,
   ListVideo,
   MoreVertical,
@@ -29,13 +36,9 @@ import { ChangeVideoDialog } from "./change-video";
 import { PartyChat } from "./chat";
 import { InviteDialog } from "./invite";
 import { PartyMembers } from "./members";
-import { differsFromShared, syncAction } from "./sync";
-import { type PartyExit, usePartyRoom } from "./use-party";
+import { usePartyRoom } from "./use-party";
 
-const { PartyRole, PartyEndReason } = video;
-
-/** How often every player is checked against the party's playback. */
-const SYNC_INTERVAL_MS = 2500;
+const { PartyRole } = video;
 
 export interface PartyRoomProps {
   /** The seat this viewer got from creating or joining the party. */
@@ -122,7 +125,7 @@ export function PartyRoomView({
   // re-run for each new playback state and each new video.
   useEffect(() => {
     syncRef.current();
-    const timer = setInterval(() => syncRef.current(), SYNC_INTERVAL_MS);
+    const timer = setInterval(() => syncRef.current(), PARTY_SYNC_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [sequence, videoId, playback?.hlsUrl]);
 
@@ -365,13 +368,6 @@ export function PartyRoomView({
   );
 }
 
-const END_REASON_KEYS: Partial<Record<video.PartyEndReason, string>> = {
-  [PartyEndReason.ENDED_BY_HOST]: "party.ended.byHost",
-  [PartyEndReason.EMPTY]: "party.ended.empty",
-  [PartyEndReason.EXPIRED]: "party.ended.expired",
-  [PartyEndReason.VIDEO_UNAVAILABLE]: "party.ended.videoUnavailable",
-};
-
 /** What is left of the room once the viewer is no longer in it. */
 function Farewell({
   exit,
@@ -388,7 +384,9 @@ function Farewell({
   let emoji = "👋";
   let title = t("party.ended.title");
   let body: string | undefined =
-    exit.kind === "ended" ? t(END_REASON_KEYS[exit.reason] ?? "party.ended.generic") : undefined;
+    exit.kind === "ended"
+      ? t(PARTY_END_REASON_KEYS[exit.reason] ?? "party.ended.generic")
+      : undefined;
   let action: ReactNode = null;
   if (exit.kind === "removed") {
     emoji = "🚪";
