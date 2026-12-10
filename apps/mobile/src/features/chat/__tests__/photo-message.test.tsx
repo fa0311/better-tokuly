@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { chat, create, media } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { testQueryClient } from "#/testing/query";
@@ -62,4 +62,13 @@ test("a photo is drawn in a box of its own size and opens full screen", async ()
   expect(screen.queryByTestId("photo-viewer")).toBeNull();
   await fireEvent.press(tile);
   expect(screen.getByTestId("photo-viewer")).toBeTruthy();
+  // Pulled down a little and let go: it stays. Pulled further: the viewer closes.
+  const pull = (translateY: number) =>
+    act(async () =>
+      screen.getByTestId("gallery").props.onVerticalPull({ released: true, translateY }),
+    );
+  await pull(20);
+  expect(screen.getByTestId("photo-viewer")).toBeTruthy();
+  await pull(200);
+  expect(screen.queryByTestId("photo-viewer")).toBeNull();
 });
