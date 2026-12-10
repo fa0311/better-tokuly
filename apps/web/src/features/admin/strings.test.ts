@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import enAnnouncements from "@tokuly/i18n/en/announcements";
+import jaAnnouncements from "@tokuly/i18n/ja/announcements";
 import { describe, expect, it } from "vitest";
 import enAdmin from "#/i18n/en/admin";
-import enAnnouncements from "#/i18n/en/announcements";
 import jaAdmin from "#/i18n/ja/admin";
-import jaAnnouncements from "#/i18n/ja/announcements";
 
 type Strings = { [key: string]: string | Strings };
 
