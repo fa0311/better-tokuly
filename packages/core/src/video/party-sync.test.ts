@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { differsFromShared, expectedPosition, type SharedPlayback, syncAction } from "./sync";
+import { differsFromShared, expectedPosition, type SharedPlayback, syncAction } from "./party-sync";
 
 const T0 = 1_800_000_000_000;
 const playing: SharedPlayback = { playing: true, positionSeconds: 10, rate: 1, updatedAtMs: T0 };

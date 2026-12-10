@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { errorReason, isNotFound, type video } from "@tokuly/api";
+import { partyRoomKey } from "@tokuly/core/video";
 import { PartyPopper, Play, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -129,6 +130,8 @@ export function PartyScreen({ code }: { code: string }) {
   const join = useMutation({
     mutationFn: () => partyClient().joinParty({ code }),
     onSuccess: ({ session: joined }) => {
+      // A seat taken again starts from what the server says now, not from the room that was left.
+      if (joined?.party) queryClient.removeQueries({ queryKey: partyRoomKey(joined.party.id) });
       setSession(joined);
       setSeat((count) => count + 1);
     },

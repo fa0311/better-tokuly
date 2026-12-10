@@ -12,10 +12,16 @@ describe("video links", () => {
     expect(screenFor("/playlist/WL")).toBe("/playlist/WL");
   });
 
-  it("leave the studio and watch parties on the web", () => {
+  it("open a watch party from either of its links", () => {
+    expect(screenFor("/party/CODE1")).toBe("/party/CODE1");
+    expect(screenFor("/join/party/CODE1")).toBe("/party/CODE1");
+    // A community's invite is another area's.
+    expect(screenFor("/join/abc")).toBe("/g/join/abc");
+  });
+
+  it("leave the studio on the web", () => {
     expect(screenFor("/studio/videos/abc123")).toBe(
       `/web?path=${encodeURIComponent("/studio/videos/abc123")}`,
     );
-    expect(screenFor("/party/p1")).toBe(`/web?path=${encodeURIComponent("/party/p1")}`);
   });
 });

@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
+import { partyMemberPowers } from "@tokuly/core/video";
 import { Crown, MoreVertical, ShieldMinus, ShieldPlus, UserX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -24,8 +25,6 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
     kind: "remove" | "handOver";
     member: video.PartyMember;
   } | null>(null);
-  const isHost = self.role === PartyRole.HOST;
-  const isCohost = self.role === PartyRole.COHOST;
   const onError = (error: unknown) => {
     setConfirming(null);
     toast.error(errorMessage(error, { namespace: "video" }));
@@ -52,9 +51,9 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
   });
 
   const actionsFor = (member: video.PartyMember): MenuAction[] => {
-    if (member.id === self.id) return [];
+    const powers = partyMemberPowers(self, member);
     const actions: MenuAction[] = [];
-    if (isHost && !member.isGuest) {
+    if (powers.toggleCohost)
       actions.push(
         member.role === PartyRole.COHOST
           ? {
@@ -67,14 +66,14 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
               icon: <ShieldPlus />,
               onSelect: () => setRole.mutate({ member, role: PartyRole.COHOST }),
             },
-        {
-          label: t("party.members.handOver"),
-          icon: <Crown />,
-          onSelect: () => setConfirming({ kind: "handOver", member }),
-        },
       );
-    }
-    if (isHost || (isCohost && member.role === PartyRole.MEMBER))
+    if (powers.handOver)
+      actions.push({
+        label: t("party.members.handOver"),
+        icon: <Crown />,
+        onSelect: () => setConfirming({ kind: "handOver", member }),
+      });
+    if (powers.remove)
       actions.push({
         label: t("party.members.remove"),
         icon: <UserX />,

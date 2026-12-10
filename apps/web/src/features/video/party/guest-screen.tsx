@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import { isNotFound, type video } from "@tokuly/api";
+import { partyRoomKey } from "@tokuly/core/video";
 import { PartyPopper } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -54,6 +55,8 @@ export function PartyGuestScreen({ code }: { code: string }) {
       } catch {
         // Private mode: the seat lasts until the tab is reloaded.
       }
+      // A seat taken again starts from what the server says now, not from the room that was left.
+      if (session.party) queryClient.removeQueries({ queryKey: partyRoomKey(session.party.id) });
       setLeft(false);
       setSeat({ session, token });
     },

@@ -1,4 +1,5 @@
-import { common, toMillis, video } from "@tokuly/api";
+import { common, video } from "@tokuly/api";
+import { PARTY_MESSAGE_MAX, partyChatEntries } from "@tokuly/core/video";
 import { Flag, SendHorizontal, Smile } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -10,10 +11,9 @@ import { StampImage, StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import type { PartyNotice, PartyRoom } from "./use-party";
+import type { PartyRoom } from "./use-party";
 
 const { PartyRole } = video;
-const MAX_LENGTH = 500;
 
 /** A member's face: their avatar, or — for a guest — their initial on a tint of their own. */
 export function MemberAvatar({
@@ -39,10 +39,6 @@ export function MemberAvatar({
   );
 }
 
-type Entry =
-  | { kind: "message"; atMs: number; message: video.PartyMessage }
-  | { kind: "notice"; atMs: number; notice: PartyNotice };
-
 /**
  * The party's chat: messages and stamps as they arrive, with a quiet line
  * when someone comes or goes. It keeps to the newest message unless the
@@ -56,19 +52,14 @@ export function PartyChat({
   canStamp: boolean;
 }) {
   const { t, i18n } = useTranslation("video");
-  const { messages, notices, self } = room.state;
+  const { self } = room.state;
   const list = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [reporting, setReporting] = useState<video.PartyMessage | null>(null);
 
-  const entries: Entry[] = [
-    ...messages.map(
-      (message): Entry => ({ kind: "message", atMs: toMillis(message.sentAt), message }),
-    ),
-    ...notices.map((notice): Entry => ({ kind: "notice", atMs: notice.atMs, notice })),
-  ].sort((a, b) => a.atMs - b.atMs);
+  const entries = partyChatEntries(room.state);
 
   const count = entries.length;
   // follow the newest entry whenever one is added.
@@ -190,7 +181,7 @@ export function PartyChat({
         )}
         <input
           value={text}
-          maxLength={MAX_LENGTH}
+          maxLength={PARTY_MESSAGE_MAX}
           placeholder={t("party.chat.placeholder")}
           aria-label={t("party.chat.placeholder")}
           className="h-10 min-w-0 flex-1 rounded-full border-2 border-line bg-surface px-4 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand"

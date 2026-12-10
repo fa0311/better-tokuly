@@ -5,6 +5,7 @@
  * times, who may see it, why it cannot play, the thumb's count and rating), playlists'
  * names and order, playback reporting, clocks, counts and ages, and the genres.
  * The studio's rules (chapters, tags, the details draft, the filters, the audiences) are here too;
+ * a watch party's room (its state under pushes, and keeping players in step) is here as well;
  * the player, its controls and the studio's screens stay in each app.
  */
 
@@ -46,6 +47,38 @@ export {
 } from "./format";
 export { VIDEO_REREAD_KEYS, videoKeys } from "./keys";
 export { CATEGORIES, categoryKey } from "./labels";
+export {
+  PARTY_CHAT_LIMIT,
+  PARTY_END_REASON_KEYS,
+  PARTY_HEARTBEAT_MS,
+  PARTY_MESSAGE_MAX,
+  PARTY_SYNC_INTERVAL_MS,
+  type PartyChatEntry,
+  type PartyExit,
+  type PartyMemberPowers,
+  type PartyNotice,
+  type PartyRoomState,
+  type PartyUpdate,
+  partyChatEntries,
+  partyEventUpdate,
+  partyExited,
+  partyExitFromReason,
+  partyExitFromRevocation,
+  partyMemberPowers,
+  partyRoomFromSession,
+  partyRoomKey,
+  withPartyMessage,
+  withPartyPlayback,
+} from "./party";
+export {
+  DRIFT_TOLERANCE_SECONDS,
+  differsFromShared,
+  expectedPosition,
+  type LocalPlayback,
+  type SharedPlayback,
+  type SyncAction,
+  syncAction,
+} from "./party-sync";
 export { PlaybackReporter, type PlaybackReporterDeps } from "./playback";
 export {
   FEEDS,
