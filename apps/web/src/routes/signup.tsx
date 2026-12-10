@@ -11,6 +11,7 @@ import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
+import { SharedThing } from "#/features/guest/shared-thing";
 import { enterAccount, startFirstRun } from "#/features/settings";
 import { api, authClient } from "#/lib/api";
 import { parseRedirect } from "#/lib/redirect";
@@ -99,6 +100,7 @@ function SignUp() {
         </>
       }
     >
+      <SharedThing path={redirect} />
       <form.AppForm>
         <form.Form className="flex flex-col gap-4">
           <form.AppField name="displayName" validators={{ onChange: displayNameRule }}>

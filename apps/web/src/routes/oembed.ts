@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
+  askedPage,
   loadPageThing,
   namesAThing,
   oembedOf,
@@ -12,7 +13,7 @@ const SITE_NAME = "Tokuly";
 
 /**
  * `/oembed?url=<a page of this server>`: the page's card as oEmbed JSON, for
- * products that ask for it. Only for a thing everyone may see; anything else
+ * products that ask for it (and `?path=<a path>` for the web's own sign-in page, `SharedThing`). Only for a thing everyone may see; anything else
  * (not public, gone, another site's address) is 404, with nothing to tell
  * them apart.
  */
@@ -21,12 +22,7 @@ export const Route = createFileRoute("/oembed")({
     handlers: {
       GET: async ({ request }) => {
         const origin = publicOrigin(process.env, request.url);
-        let page: URL | undefined;
-        try {
-          page = new URL(new URL(request.url).searchParams.get("url") ?? "");
-        } catch {
-          page = undefined;
-        }
+        const page = askedPage(new URL(request.url).searchParams, origin);
         const thing =
           page && page.origin === origin && namesAThing(page.pathname)
             ? await loadPageThing(serverApiUrl(process.env), new URL(page.pathname, origin).href)

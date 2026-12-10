@@ -148,6 +148,24 @@ export function oembedOf(card: PageCard, siteName: string, handle?: string) {
   };
 }
 
+/**
+ * The page `/oembed` is asked about: `url`, a whole address (what other products send), or
+ * `path`, a path of this server (what the web's own sign-in page sends: it need not know the
+ * address the server is public at). `undefined` for anything that is not an address.
+ */
+export function askedPage(asked: URLSearchParams, origin: string): URL | undefined {
+  const path = asked.get("path");
+  try {
+    if (path !== null)
+      return path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\")
+        ? new URL(path, origin)
+        : undefined;
+    return new URL(asked.get("url") ?? "");
+  } catch {
+    return undefined;
+  }
+}
+
 /** The `<meta>` tags of a card, for a route's `head`. */
 export function pageCardMeta(card: PageCard, siteName: string) {
   return [
