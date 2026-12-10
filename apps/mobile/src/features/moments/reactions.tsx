@@ -33,7 +33,8 @@ import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useMomentRealmojis } from "./data";
 
-const FACE_KEYS: Record<moments.RealmojiEmoji, string> = {
+/** The `realmoji.*` string of each face. */
+export const FACE_KEYS: Record<moments.RealmojiEmoji, string> = {
   [moments.RealmojiEmoji.UNSPECIFIED]: "",
   [moments.RealmojiEmoji.THUMBS_UP]: "thumbsUp",
   [moments.RealmojiEmoji.SMILE]: "smile",

@@ -174,3 +174,16 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | highlights (profile) | the profile's highlights row; `stories/highlights` (reorder, edit, delete), `stories/highlights/edit` (name, stories in order), ハイライトに追加 in the viewer | same |
 | `/recap` | web screen | missing |
 | `/recap/$period` | web screen | missing |
+
+## Moments
+
+| web route | app screen | status |
+|---|---|---|
+| `/moments` (today: the prompt, friends' moments, reactions and comments) | `moments/index`, `moments/friends` | unchecked |
+| `/moments` settings dialog (the daily prompt, the place by default, the usual audience) | `moments/settings` | same |
+| `/moments` selfie reaction library (a face for each of the five reactions: take, retake, delete) | `moments/library` (the camera or the photo library) | same |
+| `/moments/camera` | the composer of `moments/index` | unchecked |
+| `/moments/$momentId` | `moments/friends/[momentId]` | unchecked |
+| `/moments/calendar` | `moments/calendar` | unchecked |
+| `/moments/year` | `moments/recap` | unchecked |
+| the 2-second vlog (server only so far: no web screen either) | — | missing |
