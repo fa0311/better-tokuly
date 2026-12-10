@@ -1,5 +1,6 @@
 import type { shorts } from "@tokuly/api";
 import { slideLoad } from "@tokuly/core/shorts";
+import { useDrag } from "@use-gesture/react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "#/lib/cn";
@@ -11,6 +12,10 @@ import { setFeedMuted, useFeedSound } from "./use-short-video";
 
 /** How long the wheel is ignored after it turned a page: one flick of a trackpad is one short. */
 const WHEEL_LOCK_MS = 650;
+
+/** How far a mouse drags the feed (CSS pixels) before letting go turns the page, and the flick (px/ms) that does from less. */
+const DRAG_TURN = 80;
+const DRAG_FLICK = 0.5;
 
 /** Slides kept as boxes behind the one on screen; further back is one spacer. */
 const KEEP_BEHIND = 3;
@@ -25,8 +30,9 @@ const KEEP_BEHIND = 3;
  * loaded, starting at `offset`: pages the feed let go of lie in the spacer.
  * Scrolling back into it shows black until the feed has read them again.
  *
- * Touch scrolls natively. The wheel turns one page per flick; the arrow
- * keys, Page Up/Down and J/K turn pages, Space pauses, M mutes.
+ * Touch scrolls natively. The wheel turns one page per flick; a mouse drags
+ * the feed along and lets go of it on the next or the previous short; the
+ * arrow keys, Page Up/Down and J/K turn pages, Space pauses, M mutes.
  */
 export function ShortPager({
   entries,
@@ -86,10 +92,10 @@ export function ShortPager({
 
   useEffect(() => onIndexChange(current), [current, onIndexChange]);
 
-  const go = (delta: number) => {
+  const go = (delta: number, from = current) => {
     const element = scroller.current;
     if (!element) return;
-    const target = Math.min(Math.max(0, current + delta), count);
+    const target = Math.min(Math.max(0, from + delta), count);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     element.scrollTo({ top: target * element.clientHeight, behavior: calm ? "auto" : "smooth" });
   };
@@ -137,6 +143,36 @@ export function ShortPager({
     return () => element.removeEventListener("wheel", onWheel);
   }, []);
 
+  // A mouse has no swipe of the browser's own: the feed follows a drag that starts on the video
+  // (the gesture library's drag), free of its snapping, and lands on a short when let go.
+  const dragged = useRef({ on: false, top: 0, index: 0 });
+  const mouseDrag = useDrag(
+    ({ event, first, last, tap, canceled, movement: [, y], velocity: [, speed], cancel }) => {
+      const element = scroller.current;
+      const pointer = event as PointerEvent;
+      // A press let go where it began is the video's tap.
+      if (tap) return;
+      if (first) {
+        const onVideo =
+          pointer.target instanceof Element && pointer.target.closest("[data-surface]") !== null;
+        // A finger scrolls the feed itself; a drag from a button or the caption is not the feed's.
+        if (!element || pointer.pointerType !== "mouse" || !onVideo) return cancel();
+        dragged.current = { on: true, top: element.scrollTop + y, index: current };
+        element.style.scrollSnapType = "none";
+      }
+      if (!element || !dragged.current.on) return;
+      if (!last) {
+        element.scrollTop = dragged.current.top - y;
+        return;
+      }
+      dragged.current.on = false;
+      element.style.scrollSnapType = "";
+      const turned = !canceled && (Math.abs(y) > DRAG_TURN || speed > DRAG_FLICK);
+      go(turned ? -Math.sign(y) : 0, dragged.current.index);
+    },
+    { axis: "y", filterTaps: true, pointer: { buttons: 1, capture: false } },
+  );
+
   const seen = new Map<string, number>();
   // The first slide drawn as a box; the ones before it are the spacer.
   const firstDrawn = Math.max(offset, Math.min(current, count) - KEEP_BEHIND);
@@ -144,6 +180,7 @@ export function ShortPager({
     <>
       <div
         ref={scroller}
+        {...mouseDrag()}
         data-testid="short-pager"
         // Heights before the slide on screen are kept exact by hand: the browser must not move it.
         className="scrollbar-none absolute inset-0 snap-y snap-mandatory overflow-y-auto overscroll-y-contain bg-black [overflow-anchor:none] md:rounded-[2rem] md:border-[3px] md:border-ink"

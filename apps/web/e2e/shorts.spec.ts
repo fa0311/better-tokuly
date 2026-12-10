@@ -401,7 +401,7 @@ test("swiping goes to the next short; only the one on screen plays and at most t
   await expect(page.getByTestId("short-mute")).toHaveAttribute("aria-pressed", "true");
 });
 
-test("on a desktop the keyboard drives the feed", async ({ page, me, request }) => {
+test("on a desktop the keyboard and the mouse drive the feed", async ({ page, me, request }) => {
   test.skip(isPhone(page), "keys belong to a desktop");
   const { owner } = await makeCreator(request, me);
   const first = await makeShort(request, owner, `キー1 ${suffix()}`);
@@ -422,6 +422,28 @@ test("on a desktop the keyboard drives the feed", async ({ page, me, request }) 
   // The buttons next to the stage do the same for a mouse.
   await page.getByRole("button", { name: "次のショート" }).click();
   await expectPlaying(page, first);
+
+  // A mouse drags the feed along, and letting go lands on the short it was dragged towards.
+  const pager = page.getByTestId("short-pager");
+  const box = await pager.boundingBox();
+  if (!box) throw new Error("no feed");
+  const x = box.x + box.width / 2;
+  const drag = async (from: number, to: number) => {
+    await page.mouse.move(x, box.y + box.height * from);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step++) {
+      await page.mouse.move(x, box.y + box.height * (from + ((to - from) * step) / 8));
+      await page.waitForTimeout(16);
+    }
+    await page.mouse.up();
+  };
+  await drag(0.3, 0.7);
+  await expectPlaying(page, second);
+  // The drag was not a tap: the short it left was not paused on the way.
+  await expect(slideOf(page, second)).toHaveAttribute("data-state", "playing");
+  // A drag too short to turn the page lets the short come back.
+  await drag(0.5, 0.45);
+  await expectPlaying(page, second);
 });
 
 test("a viewer likes with a double tap, saves and comments while the short keeps playing", async ({
