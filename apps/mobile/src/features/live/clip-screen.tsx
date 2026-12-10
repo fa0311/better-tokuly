@@ -12,7 +12,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { UserRow } from "#/components/identity";
-import { EmptyState, ErrorNote, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
@@ -68,7 +68,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
       ) : query.isPending ? (
         <Spinner />
       ) : query.isError ? (
-        <ErrorNote>{errorMessage(query.error, { namespace: "live" })}</ErrorNote>
+        <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />
       ) : (
         <EmptyState emoji="✂️" title={t("clip.notFoundTitle")} body={t("clip.notFoundBody")} />
       )}
