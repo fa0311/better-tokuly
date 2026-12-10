@@ -43,7 +43,8 @@ service FriendService {
   // TOO_MANY_PENDING_REQUESTS, MESSAGE_TOO_LONG, RATE_LIMITED, REQUEST_CHANGED
   // (aborted: the other side withdrew their request at the same moment; retry).
   rpc SendFriendRequest(SendFriendRequestRequest) returns (SendFriendRequestResponse);
-  // Withdraws a request the caller sent.
+  // Withdraws a request the caller sent, named by its ID or by the person it
+  // was sent to. REQUEST_NOT_FOUND also when it was answered meanwhile.
   // Errors: REQUEST_NOT_FOUND.
   rpc CancelFriendRequest(CancelFriendRequestRequest) returns (CancelFriendRequestResponse);
   // Accepts or declines a request addressed to the caller. Declining is
@@ -161,7 +162,11 @@ message SendFriendRequestResponse {
 }
 
 message CancelFriendRequestRequest {
+  // The request to withdraw, by its ID, or (when empty) by `to_user_id`.
   string request_id = 1;
+  // The person the request was sent to: a profile knows that a request is on
+  // its way, not its ID. Used when `request_id` is empty.
+  string to_user_id = 2;
 }
 
 message CancelFriendRequestResponse {}

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, identity, social } from "@tokuly/api";
-import { friendKeys, friendQueries } from "@tokuly/core/friends";
+import { friendKeys } from "@tokuly/core/friends";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { Ban, MessageCircle, UserMinus } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -79,18 +79,24 @@ export function FriendButton({
     onError: (error) => toast.error(errorMessage(error)),
   });
   const withdraw = useMutation({
-    mutationFn: async () => {
-      // The profile knows a request is on its way, not its ID: the sent ones say.
-      const sent = await queryClient.fetchQuery(friendQueries.outgoing(friendClient));
-      const request = sent.requests.find((each) => each.to?.id === user.id);
-      if (request) await friendClient().cancelFriendRequest({ requestId: request.id });
-    },
+    // The profile knows a request is on its way, not its ID: the server finds it by the person,
+    // however old it is, and refuses when there is none (it was answered meanwhile).
+    mutationFn: () => friendClient().cancelFriendRequest({ toUserId: user.id }),
     onSuccess: () => {
       setWithdrawing(false);
       toast.success(t("toast.cancelled"));
       return settle(identity.Relationship.NONE);
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: (error) => {
+      setWithdrawing(false);
+      toast.error(errorMessage(error));
+      // Nothing was withdrawn: what the two are to each other now is read again.
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: friendKeys.requests }),
+        queryClient.invalidateQueries({ queryKey: friendKeys.lists }),
+        queryClient.invalidateQueries({ queryKey: profileKeys.profiles }),
+      ]);
+    },
   });
 
   const state = friendState(current);

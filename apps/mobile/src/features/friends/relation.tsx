@@ -1,12 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, identity, social } from "@tokuly/api";
-import {
-  followKeys,
-  friendKeys,
-  friendQueries,
-  refreshFollows,
-  summaryFromProfile,
-} from "@tokuly/core/friends";
+import { followKeys, friendKeys, refreshFollows, summaryFromProfile } from "@tokuly/core/friends";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -17,6 +11,7 @@ import { nameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
 import { conversationClient } from "#/features/chat/data";
+import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { forgetUser } from "#/seams/forget-user";
@@ -26,7 +21,7 @@ import { followClient, friendClient } from "./data";
  * One write as the account that tapped (`asAccount`): `undefined` when another
  * account took over meanwhile, and a refusal said in a toast.
  */
-async function write<T>(send: () => Promise<T>): Promise<T | undefined> {
+async function write<T>(send: (account: Account) => Promise<T>): Promise<T | undefined> {
   try {
     return await asAccount(send);
   } catch (error) {
@@ -74,12 +69,14 @@ export function FriendButton({
   const menu = useFriendMenu(user, current, {
     onChange: (to) => setOverride({ from: relationship, to }),
   });
-  const settle = (to: identity.Relationship) => {
-    setOverride({ from: relationship, to });
-    return Promise.all([
+  const reread = () =>
+    Promise.all([
       queryClient.invalidateQueries({ queryKey: friendKeys.all }),
       queryClient.invalidateQueries({ queryKey: profileKeys.profiles }),
     ]);
+  const settle = (to: identity.Relationship) => {
+    setOverride({ from: relationship, to });
+    return reread();
   };
 
   const ask = async () => {
@@ -102,15 +99,15 @@ export function FriendButton({
       confirmLabel: t("confirm.withdraw.action"),
       onConfirm: async () => {
         setBusy(true);
-        const done = await write(async () => {
-          // The profile knows a request is on its way, not its ID: the sent ones say.
-          const sent = await queryClient.fetchQuery(friendQueries.outgoing(friendClient));
-          const request = sent.requests.find((each) => each.to?.id === user.id);
-          if (request) await friendClient().cancelFriendRequest({ requestId: request.id });
-          return true;
-        });
+        // The profile knows a request is on its way, not its ID: the server finds it by the
+        // person, however old it is, and refuses when there is none (it was answered meanwhile).
+        const done = await write((account) =>
+          account.api.service(social.FriendService).cancelFriendRequest({ toUserId: user.id }),
+        );
         setBusy(false);
-        if (!done) return;
+        // Nothing was withdrawn: the refusal was said, and the profile is read again for what
+        // the two are to each other now.
+        if (!done) return void reread();
         toast(t("toast.cancelled"));
         await settle(identity.Relationship.NONE);
       },
