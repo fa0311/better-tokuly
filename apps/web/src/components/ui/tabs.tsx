@@ -1,6 +1,6 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useLayoutEffect, useRef } from "react";
-import { centreInRail, revealTabbedView } from "#/components/ui/scroller";
+import { centreInRail, keepPagePlace, revealTabbedView } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 
 export interface TabItem<T extends string> {
@@ -14,7 +14,8 @@ export interface TabItem<T extends string> {
  * A pill-shaped segmented control for switching views within a page: Base UI
  * `Tabs` (WAI-ARIA tabs: the arrow keys move between them, Enter or Space
  * chooses). The view each tab shows is the page's own, not a tab panel; a
- * new view starts at its top (`revealTabbedView`), and the open tab is in
+ * tab leaves the page where it is (`keepPagePlace`; under a stuck header the
+ * new view starts at its top, `revealTabbedView`), and the open tab is in
  * view when the rail scrolls sideways.
  */
 export function Tabs<T extends string>({
@@ -40,7 +41,10 @@ export function Tabs<T extends string>({
       // Only a person's choice: Base UI also reports the tab it falls back to by itself.
       onValueChange={(next, details) => {
         if (details.reason !== "none") return;
-        if (list.current) revealTabbedView(list.current);
+        if (list.current) {
+          revealTabbedView(list.current);
+          keepPagePlace(list.current);
+        }
         onChange(next as T);
       }}
       // No box of its own: the list lays out in the page as the tablist always has.

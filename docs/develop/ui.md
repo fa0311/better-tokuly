@@ -131,14 +131,18 @@ written in a screen.
 
 ## Scroll
 
-- A page opens at its top. Going back returns to where the person was. Changing a tab, a filter or the thing
-  shown (another profile, another channel) starts at the top.
-- A conversation opens at the first unread message, or at the newest one.
+- A page opens at its top. Going back returns to where the person was. Another thing shown (another profile,
+  another channel) or another filter starts at the top.
+- A tab changes only what is under it: what is above the tabs, and the tabs under the finger, stay where they
+  are, also when the new view is shorter than the page was scrolled. A tab list in a header stuck to the top
+  of the page brings the page back to the top of the new view.
+- A conversation opens at the first unread message, or at the newest one, and stays there while older
+  messages load above it.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route
-  params or search params included, and a tab list in the page's sticky header brings it back to the top of
-  the new view. A screen that needs the whole height puts one around the list that scrolls and names a
+  params or search params included, except the one a tab of the shared `Tabs` starts (`keepPagePlace`: the
+  page also keeps the length it was scrolled to). A screen that needs the whole height puts one around the list that scrolls and names a
   second one beside it; a lint rule (`lint/no-page-scroller.grit`) fails on any other element that fills
   the screen and scrolls.
 - Focusing a field never moves the page unless the person tapped that field. On the web a field that takes
