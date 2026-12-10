@@ -4,6 +4,8 @@ import type { geo } from "@tokuly/api";
 export const mapKeys = {
   friends: ["social", "friends"] as const,
   ghost: ["geo", "ghost"] as const,
+  /** Friends' pins as last seen: written by the map's sync, kept on the device, never fetched. */
+  lastPins: ["geo", "lastPins"] as const,
   gatherings: ["geo", "gatherings"] as const,
   trips: ["geo", "trips"] as const,
   sos: ["geo", "sos"] as const,

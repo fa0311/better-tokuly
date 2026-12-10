@@ -5,6 +5,7 @@ import {
   type LiveLocations,
   NO_LOCATIONS,
   type OwnPosition,
+  withKeptPins,
   withLocation,
   withoutFriend,
   withPresence,
@@ -18,6 +19,8 @@ interface LocationsStore extends LiveLocations {
   /** Notes that a snapshot is asked for; returns the ticket its answer is applied with. */
   askSnapshot(): number;
   setSnapshot(snapshot: geo.ListFriendLocationsResponse, ticket: number): void;
+  /** The pins the device kept from the last run, until this one hears of each friend. */
+  showKept(pins: geo.FriendLocation[]): void;
   /** `removalSequence`: set when the pin shows someone who just became visible. */
   upsert(location: geo.FriendLocation, removalSequence?: bigint): void;
   /** `removalSequence`: the number of the pushed removal, if it has one. */
@@ -37,6 +40,7 @@ export const useLocations = create<LocationsStore>((set, get) => ({
     return get().asked;
   },
   setSnapshot: (snapshot, ticket) => set((state) => withSnapshot(state, snapshot, ticket)),
+  showKept: (pins) => set((state) => withKeptPins(state, pins)),
   upsert: (location, removalSequence) =>
     set((state) => withLocation(state, location, removalSequence)),
   remove: (userId, removalSequence) =>

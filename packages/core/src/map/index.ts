@@ -12,6 +12,7 @@ export {
   cleared,
   type LiveLocations,
   NO_LOCATIONS,
+  withKeptPins,
   withLocation,
   withoutFriend,
   withPresence,

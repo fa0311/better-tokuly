@@ -58,6 +58,16 @@ export function useMapSync(): void {
     let cancelled = false;
     const locations = useLocations.getState();
 
+    // Where friends were last seen is on the device (`mapKeys.lastPins`, a kept query): shown
+    // until the first snapshot answers, and at all without the network. What the map holds is
+    // written back as it changes, so someone who left it is out of the next copy.
+    const keptPins = queryClient.getQueryData<geo.FriendLocation[]>(mapKeys.lastPins);
+    if (keptPins?.length) useLocations.getState().showKept(keptPins);
+    const offPins = useLocations.subscribe((state, before) => {
+      if (state.friends !== before.friends)
+        queryClient.setQueryData(mapKeys.lastPins, Object.values(state.friends));
+    });
+
     const loadSnapshot = async () => {
       const ticket = useLocations.getState().askSnapshot();
       try {
@@ -106,6 +116,8 @@ export function useMapSync(): void {
     void loadSnapshot();
     return () => {
       cancelled = true;
+      // First: emptying the map for the next account is not what the device keeps of this one.
+      offPins();
       offFrame();
       offWelcome();
       offForeground();
