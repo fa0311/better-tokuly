@@ -7,8 +7,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { ErrorNote, Section, Spinner } from "#/components/page";
-import { errorMessage } from "#/lib/errors";
+import { LoadFailed, Section, Spinner } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import {
@@ -43,7 +42,7 @@ export function InterestsScreen() {
       {tags.isPending ? (
         <Spinner />
       ) : tags.isError ? (
-        <ErrorNote>{errorMessage(tags.error, { namespace: NS })}</ErrorNote>
+        <LoadFailed error={tags.error} namespace={NS} retry={() => void tags.refetch()} />
       ) : (
         <>
           <Group
