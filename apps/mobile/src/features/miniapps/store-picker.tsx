@@ -1,9 +1,10 @@
+import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { miniAppQueries } from "@tokuly/core/miniapps";
 import { Search } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { loadMore } from "#/components/load-more";
 import { Spinner } from "#/components/page";
@@ -72,7 +73,7 @@ export function MiniAppPicker({
         ) : results.isError ? (
           <Text className="py-8 text-center text-sm text-danger">{t("miniApps.store.failed")}</Text>
         ) : (
-          <FlatList
+          <FlashList
             data={miniApps}
             keyExtractor={(miniApp) => miniApp.appId}
             keyboardShouldPersistTaps="handled"

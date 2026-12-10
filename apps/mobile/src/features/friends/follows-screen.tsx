@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import {
   type InfiniteData,
   useInfiniteQuery,
@@ -10,7 +11,7 @@ import { profileQuery } from "@tokuly/core/profile";
 import { useNavigation } from "expo-router";
 import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
@@ -180,7 +181,7 @@ function FollowList({
   const entries = list.data.pages.flatMap((page) => page.entries);
   const total = list.data.pages[0]?.total ?? 0;
   return (
-    <FlatList
+    <FlashList
       testID={`follow-list-${tab}`}
       data={entries}
       keyExtractor={(entry, index) => entry.user?.id ?? `${index}`}

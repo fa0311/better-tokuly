@@ -1,6 +1,7 @@
+import { FlashList } from "@shopify/flash-list";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text } from "react-native";
+import { Pressable, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -22,7 +23,7 @@ export function ShareToThreadScreen({ url }: { url: string }) {
     );
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="share-thread-screen">
-      <FlatList
+      <FlashList
         data={mine.communities ?? []}
         keyExtractor={(each) => each.id}
         renderItem={({ item }) => (

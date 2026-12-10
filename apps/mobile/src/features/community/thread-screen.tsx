@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, community, engagement } from "@tokuly/api";
 import {
@@ -15,7 +16,7 @@ import { router, Stack } from "expo-router";
 import { Bell, ImagePlus, SendHorizontal, Sticker, X } from "lucide-react-native";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { nameOf } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
@@ -150,7 +151,7 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
         behavior="padding"
         keyboardVerticalOffset={top}
       >
-        <FlatList
+        <FlashList
           data={itemsOf(replies.data)}
           keyExtractor={(reply) => reply.id}
           renderItem={({ item }) => <ReplyRow reply={item} onReply={() => setReplyTo(item)} />}

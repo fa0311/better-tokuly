@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { type community, errorReason, toMillis } from "@tokuly/api";
 import {
@@ -15,7 +16,7 @@ import { router, Stack } from "expo-router";
 import { CalendarDays, PenLine, Settings2, UsersRound } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Row, Section, Spinner } from "#/components/page";
@@ -196,7 +197,7 @@ function Inside({ community: c }: { community: community.Community }) {
 
   return (
     <View className="flex-1 bg-bg" testID="community-screen">
-      <FlatList
+      <FlashList
         data={rows}
         keyExtractor={(thread) => thread.id}
         renderItem={renderThread(c.handle)}

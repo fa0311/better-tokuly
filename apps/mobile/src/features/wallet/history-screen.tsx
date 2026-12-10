@@ -1,9 +1,10 @@
+import { FlashList } from "@shopify/flash-list";
 import { toDate, wallet } from "@tokuly/api";
 import { daysAgo, groupByDay } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
@@ -54,11 +55,12 @@ export function HistoryScreen() {
           }))}
         />
       </View>
-      <FlatList
+      <FlashList
         testID="wallet-history-list"
         data={days}
         keyExtractor={(day) => day.day}
-        contentContainerClassName="gap-4 px-4 pt-2 pb-12"
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 48 }}
+        ItemSeparatorComponent={() => <View className="h-4" />}
         onEndReached={() => loadMore(ledger)}
         renderItem={({ item: day }) => (
           <View className="gap-2">

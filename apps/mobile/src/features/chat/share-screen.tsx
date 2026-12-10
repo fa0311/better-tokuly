@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import { storeCreated } from "@tokuly/core/chat";
@@ -6,7 +7,7 @@ import { router } from "expo-router";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
@@ -79,7 +80,7 @@ export function ShareToChatScreen({ url, title }: { url: string; title?: string 
           {title}
         </Text>
       ) : null}
-      <FlatList
+      <FlashList
         data={conversations}
         keyExtractor={(conversation: chat.Conversation) => conversation.id}
         extraData={picked}
