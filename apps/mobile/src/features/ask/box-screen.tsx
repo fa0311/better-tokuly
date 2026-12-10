@@ -6,8 +6,9 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { AskForm } from "./ask-form";
 import { useAnswers, useBox } from "./data";
@@ -19,9 +20,11 @@ export function BoxScreen({ handle }: { handle: string }) {
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const me = useMe();
-  const { data: box, isPending, isError } = useBox(handle);
+  const { data: box, isPending, isError, error, refetch } = useBox(handle);
   const answers = useAnswers(box?.owner?.id ?? "");
   if (isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !box?.owner)
     return <EmptyState emoji="📪" title={t("box.notFound")} body={t("box.notFoundBody")} />;
 
