@@ -64,6 +64,20 @@ beside rotating refresh tokens.
   shows the pages of one public thing without a session. A guest gets a profile (`GetProfile`) only
   where a stranger's search would find the account (`users::findable_by_anyone_among`), never a
   minor's: the answer is `USER_NOT_FOUND`, as for nobody.
+- **A challenge** (`challenge`, off by default): `pow` puts a proof of work in
+  front of `SignUp`, `RequestPasswordReset` and a `SignIn` after three failures
+  from one address or for one account within fifteen minutes. Those answer
+  `CHALLENGE_REQUIRED` until `challenge_response` holds a good answer; the
+  client asks `GetChallenge`, computes and sends the request again
+  (`withChallenge` in `@tokuly/core/session/challenge`, the same solver on the
+  web and in the app). It is ALTCHA's proof of work (the `altcha` crate) with
+  iterated SHA-256: nobody is shown anything and no third party is asked. A
+  challenge is signed with a key derived from the server's secret, lasts five
+  minutes and is answered once. `challenge_work` is the most hashes a device
+  computes. It makes each request cost time; it does not tell a person from a
+  program. An app older than the setting cannot answer, which is why it is
+  off until the operator turns it on. Another provider (a hosted widget) is
+  an implementation of `challenge::ChallengeProvider`.
 - **A confirmed address first** (`require_verified_email`): where it holds, an
   account that has not opened the link of its verification mail signs in only
   to do that: the mail again, another address (`ChangeEmail`), its own account,
@@ -216,7 +230,7 @@ Consumed:
 
 `TOKULY_REGISTRATION_OPEN`, `TOKULY_REGISTRATION_INVITE_ONLY`, `TOKULY_GUEST_VIEWING` (`auto`, `on`, `off`),
 `TOKULY_REQUIRE_VERIFIED_EMAIL` (`auto`, `on`,
-`off`), `TOKULY_MIN_AGE`, `TOKULY_SESSION_DAYS` (also the
+`off`), `TOKULY_CHALLENGE` (`off`, `pow`), `TOKULY_CHALLENGE_WORK`, `TOKULY_MIN_AGE`, `TOKULY_SESSION_DAYS` (also the
 lifetime of the parked-accounts cookie), `TOKULY_DELETION_GRACE_DAYS`,
 `TOKULY_SPOTIFY_*` (now playing and pinned songs; off when empty),
 `TOKULY_DEVICE_ACCOUNT_LIMIT`, `TOKULY_ACCOUNT_SWITCH_MFA_HOURS`, `TOKULY_TERMS_VERSION` and

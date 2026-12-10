@@ -127,6 +127,8 @@ rand = "0.10"
 rand_xoshiro = "=0.8.2"
 base64 = "0.23"
 hex = "0.4"
+# The proof-of-work challenge in front of sign-up (crates/identity/src/challenge.rs).
+altcha = "1.1"
 subtle = "2.6"
 chacha20poly1305 = "0.11"
 # RSA keys and signatures for ActivityPub (federation): constant-time, already in the tree through jsonwebtoken.

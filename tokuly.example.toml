@@ -408,6 +408,18 @@
 # (TOKULY_REQUIRE_VERIFIED_EMAIL; console; restart: api, worker; one of: auto, on, off)
 # require_verified_email = "auto"
 
+# What a client must answer before a sign-up, a password reset mail and a sign-in after repeated
+# failures: `off`, or `pow`, a proof of work the device computes by itself (nobody is shown
+# anything, no third party is asked). Apps older than this setting cannot answer.
+# (TOKULY_CHALLENGE; console; restart: api, worker; one of: off, pow)
+# challenge = "off"
+
+# How much work the proof of work asks for: the number of hashes a device computes at most (three
+# quarters of it on average). 200000 is well under a second in a browser and a second or two on a
+# phone. Kept between 1000 and 20000000.
+# (TOKULY_CHALLENGE_WORK; console; restart: api, worker)
+# challenge_work = 200000
+
 # Minimum age in years to sign up.
 # (TOKULY_MIN_AGE; restart: api, worker)
 # min_age = 13

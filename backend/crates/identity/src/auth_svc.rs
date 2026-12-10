@@ -359,6 +359,7 @@ impl AuthService for Identity {
         let core = &self.core;
         ensure!(self.cfg.registration_open, denied, "REGISTRATION_CLOSED", "sign-ups are currently closed");
         core.cache.rate_limit(&format!("signup:{}", meta.ip), 10, Duration::from_secs(3600)).await?;
+        self.require_challenge(&req.challenge_response).await?;
         self.require_invitation(&req.invite_code).await?;
 
         let email = users::validate_email(&req.email)?;
@@ -457,6 +458,7 @@ impl AuthService for Identity {
             );
             core.cache.rate_limit(&format!("signin:ip:{}", meta.ip), 30, Duration::from_secs(300)).await?;
             core.cache.rate_limit(&format!("signin:id:{identifier}"), 10, Duration::from_secs(300)).await?;
+            self.require_challenge_after_failures(&req.challenge_response, &meta.ip, &identifier).await?;
 
             let user = users::find_by_identifier(core, &identifier).await?;
             if let Some(user) = &user {
@@ -469,8 +471,10 @@ impl AuthService for Identity {
                 if let Ok(Some(existing)) = users::find_by_identifier(core, &identifier).await {
                     self.log_security_event(existing.id, "SIGN_IN_FAILED", &meta, "", serde_json::json!({})).await;
                 }
+                self.count_failed_sign_in(&meta.ip, &identifier).await;
                 bail!(unauthenticated, "INVALID_CREDENTIALS", "wrong email, handle or password");
             };
+            self.forget_failed_sign_ins(&identifier).await;
             ensure!(user.banned_at.is_none(), denied, "ACCOUNT_BANNED", "this account has been suspended");
 
             let mfa = user.totp_enabled_at.is_some();
@@ -621,6 +625,27 @@ impl AuthService for Identity {
                 reason: if taken { "TAKEN".to_owned() } else { String::new() },
                 ..Default::default()
             })
+        })
+        .await
+    }
+
+    async fn get_challenge(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, GetChallengeRequest>,
+    ) -> ServiceResult<GetChallengeResponse> {
+        handle(async {
+            self.core
+                .cache
+                .rate_limit(&format!("challenge:ip:{}", ctx.client().ip), 60, Duration::from_secs(300))
+                .await?;
+            let Some(provider) = self.challenge_provider() else {
+                return ok(GetChallengeResponse {
+                    kind: ChallengeKind::CHALLENGE_KIND_NONE.into(),
+                    ..Default::default()
+                });
+            };
+            ok(GetChallengeResponse { kind: provider.kind().into(), pow: provider.issue()?, ..Default::default() })
         })
         .await
     }
@@ -848,6 +873,7 @@ impl AuthService for Identity {
         handle(async {
             let meta = ctx.client();
             self.core.cache.rate_limit(&format!("reset:ip:{}", meta.ip), 10, Duration::from_secs(3600)).await?;
+            self.require_challenge(request.challenge_response).await?;
             // Always succeed so the response does not reveal whether the address is registered.
             if let Ok(email) = users::validate_email(request.email)
                 && let Some(user) = users::find_by_identifier(&self.core, &email).await?

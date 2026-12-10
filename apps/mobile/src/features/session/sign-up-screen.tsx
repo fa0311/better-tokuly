@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
+import { withChallenge } from "@tokuly/core/session/challenge";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, View } from "react-native";
@@ -102,15 +103,21 @@ export function SignUpScreen({
     setBusy(true);
     setError(null);
     try {
-      const response = await authClient().signUp({
-        ...form,
-        email: form.email.trim(),
-        handle: form.handle.trim(),
-        acceptTerms,
-        inviteCode: typedInvite.trim() || inviteCode,
-        addAccount: add,
-        client: await clientInfo(),
-      });
+      const client = await clientInfo();
+      const response = await withChallenge(
+        (challengeResponse) =>
+          authClient().signUp({
+            ...form,
+            email: form.email.trim(),
+            handle: form.handle.trim(),
+            acceptTerms,
+            inviteCode: typedInvite.trim() || inviteCode,
+            addAccount: add,
+            challengeResponse,
+            client,
+          }),
+        () => authClient().getChallenge({}),
+      );
       // A new account sees the first run before the app.
       const userId = response.me?.user?.id;
       if (userId) startFirstRun(userId);

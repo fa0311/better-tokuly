@@ -1,6 +1,7 @@
 import { startAuthentication } from "@simplewebauthn/browser";
 import { useStore } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { withChallenge } from "@tokuly/core/session/challenge";
 import { totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
@@ -53,7 +54,11 @@ function Login() {
     onSubmit: async ({ value, formApi }) => {
       setError(undefined);
       try {
-        const response = await authClient().signIn({ ...value, addAccount });
+        // After repeated failures the server wants a challenge answered first.
+        const response = await withChallenge(
+          (challengeResponse) => authClient().signIn({ ...value, addAccount, challengeResponse }),
+          () => authClient().getChallenge({}),
+        );
         if (response.mfaRequired) return setNeedsTotp(true);
         await api().session.adopt(response);
         await finish();

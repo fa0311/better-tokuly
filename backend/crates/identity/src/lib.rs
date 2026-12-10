@@ -31,6 +31,7 @@ pub mod age;
 mod auth_svc;
 pub mod birthdays;
 pub mod bots;
+pub mod challenge;
 pub mod config;
 mod connections;
 pub mod device_accounts;

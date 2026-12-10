@@ -24,6 +24,7 @@ export default {
   INVALID_CREDENTIALS: "Wrong email, handle or password",
   INVALID_TOTP: "Wrong authentication code",
   ACCOUNT_BANNED: "This account has been suspended",
+  CHALLENGE_REQUIRED: "We could not check this request. Try again",
   REGISTRATION_CLOSED: "Sign-ups are closed right now",
   INVITE_REQUIRED: "That invite doesn't work. Ask a friend for their invite link",
   TERMS_REQUIRED: "You need to accept the terms",

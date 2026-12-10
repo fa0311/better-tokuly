@@ -1,3 +1,4 @@
+import { withChallenge } from "@tokuly/core/session/challenge";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
@@ -32,13 +33,20 @@ export function SignInScreen({ add = false }: { add?: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const response = await authClient().signIn({
-        identifier: identifier.trim(),
-        password,
-        totpCode: totpCode.trim(),
-        addAccount: add,
-        client: await clientInfo(),
-      });
+      const client = await clientInfo();
+      // After repeated failures the server wants a challenge answered first.
+      const response = await withChallenge(
+        (challengeResponse) =>
+          authClient().signIn({
+            identifier: identifier.trim(),
+            password,
+            totpCode: totpCode.trim(),
+            addAccount: add,
+            challengeResponse,
+            client,
+          }),
+        () => authClient().getChallenge({}),
+      );
       if (response.mfaRequired) {
         setNeedsTotp(true);
         return;

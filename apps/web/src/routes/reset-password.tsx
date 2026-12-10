@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { withChallenge } from "@tokuly/core/session/challenge";
 import { resetPasswordRule } from "@tokuly/core/session/rules";
 import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
@@ -98,7 +99,11 @@ function RequestForm({ onDone }: { onDone(): void }) {
     onSubmit: async ({ value }) => {
       setError(undefined);
       try {
-        await authClient().requestPasswordReset({ email: value.email });
+        await withChallenge(
+          (challengeResponse) =>
+            authClient().requestPasswordReset({ email: value.email, challengeResponse }),
+          () => authClient().getChallenge({}),
+        );
         onDone();
       } catch (refusal) {
         setError(errorMessage(refusal));
