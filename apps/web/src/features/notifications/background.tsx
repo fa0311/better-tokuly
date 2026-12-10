@@ -170,14 +170,26 @@ function openNotification(
 }
 
 /**
+ * Kinds an area celebrates by itself the moment they happen (`features/quest/frames.ts`: the
+ * badge's card, or its own toast). A second toast from here said the same thing
+ * at the same time and covered the page; the inbox still keeps the entry.
+ */
+const CELEBRATED_BY_ITS_AREA = new Set(["quest.badge"]);
+
+/**
  * Whether a new notification deserves a toast: not when its producer asked
  * for no push (`silent`), not while the inbox itself is on screen (the entry
- * appears there), not for something already read on another device, and not
- * while nobody is looking (push covers that).
+ * appears there), not for something already read on another device, not
+ * while nobody is looking (push covers that), and not when its area says it itself.
  */
-function shouldAnnounce(received: notify.NotificationReceived, pathname: string): boolean {
-  if (received.silent || received.notification?.read || document.visibilityState !== "visible")
-    return false;
+export function shouldAnnounce(
+  received: notify.NotificationReceived,
+  pathname: string,
+  visible: boolean = document.visibilityState === "visible",
+): boolean {
+  const entry = received.notification;
+  if (received.silent || !entry || entry.read || !visible) return false;
+  if (CELEBRATED_BY_ITS_AREA.has(entry.kind)) return false;
   return pathname.replace(/\/+$/, "") !== INBOX_PATH;
 }
 
