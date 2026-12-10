@@ -239,6 +239,16 @@
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
 }
 
+/*
+ * A rail or a carousel that scrolls sideways keeps its swipe to itself: at its end the page
+ * behind does not move with it and the browser does not take the swipe for "back". Up and down
+ * stay the page's (no `touch-action` here), so a page scrolls from a finger that lands on a rail.
+ */
+.overflow-x-auto,
+.overflow-x-scroll {
+  overscroll-behavior-x: contain;
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {

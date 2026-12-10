@@ -221,6 +221,11 @@ the same `SwipeableRow` (`components/ui/swipeable-row.tsx`, on `@use-gesture/rea
 swipe it, a mouse drag selects the row's text as anywhere else and takes the action from the row's menu.
 Top-level tabs do not swipe on the web: a sideways swipe from the edge is the browser's own back and forward.
 
+On the web a paged feed or a carousel is the browser's own scroll snapping (the shorts feed, a note's
+pictures, the recap, a shelf of stamp packs), so a finger gets the platform's swipe; every element that
+scrolls sideways contains its overscroll (`styles.css`), and none sets `touch-action`, so the page still
+scrolls up and down from a finger that lands on it.
+
 A list the person orders is a `Sortable` (react-native-sortables): an item rested on for a moment lifts with a
 haptic and follows the finger, so a tap still taps and a swipe still scrolls; items whose long press opens a
 menu, or that hold a text field, are moved by a `SortableGrip` instead (`grab="handle"`). Every item has the
