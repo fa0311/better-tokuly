@@ -5,12 +5,29 @@ import { cn } from "#/lib/cn";
 import { useBackToClose } from "#/lib/overlay-history";
 
 export interface MenuAction {
+  /** Names the action among its menu's when its label can change while the menu is open. */
+  id?: string;
   label: string;
   icon?: ReactNode;
   /** Destructive actions are shown in the danger colour. */
   danger?: boolean;
   disabled?: boolean;
   onSelect(): void;
+}
+
+/**
+ * A key for each action of a menu: its `id`, else its label with how many equal labels came
+ * before it. Labels alone collided: two actions are both empty while their strings load, and two
+ * may read the same.
+ */
+export function menuActionKeys(actions: readonly MenuAction[]): string[] {
+  const seen = new Map<string, number>();
+  return actions.map((action) => {
+    if (action.id !== undefined) return `id:${action.id}`;
+    const before = seen.get(action.label) ?? 0;
+    seen.set(action.label, before + 1);
+    return `${before}:${action.label}`;
+  });
 }
 
 /**
@@ -39,6 +56,7 @@ export function Menu({
     onOpenChange?.(next);
   };
   useBackToClose(open, () => setOpen(false));
+  const keys = menuActionKeys(actions);
   return (
     <BaseMenu.Root open={open} onOpenChange={(next) => setOpen(next)}>
       <BaseMenu.Trigger render={trigger} />
@@ -50,9 +68,9 @@ export function Menu({
               "transition-[transform,opacity] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
             )}
           >
-            {actions.map((action) => (
+            {actions.map((action, index) => (
               <BaseMenu.Item
-                key={action.label}
+                key={keys[index]}
                 disabled={action.disabled}
                 onClick={action.onSelect}
                 className={cn(
@@ -97,6 +115,7 @@ export function ContextActions({
   const [open, setOpen] = useState(false);
   useBackToClose(open, () => setOpen(false));
   if (actions.length === 0 && !quick) return children;
+  const keys = menuActionKeys(actions);
   return (
     <ContextMenu.Root open={open} onOpenChange={(next) => setOpen(next)}>
       <ContextMenu.Trigger render={children} />
@@ -120,9 +139,9 @@ export function ContextActions({
                 ))}
               </ContextMenu.Group>
             )}
-            {actions.map((action) => (
+            {actions.map((action, index) => (
               <ContextMenu.Item
-                key={action.label}
+                key={keys[index]}
                 disabled={action.disabled}
                 onClick={action.onSelect}
                 className={cn(
