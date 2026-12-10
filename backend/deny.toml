@@ -11,10 +11,6 @@ ignore = [
   # to jiff is a change of its own (#141). No vulnerability is known.
   { id = "RUSTSEC-2026-0543", reason = "chrono: unmaintained, no known vulnerability; replaced in #141" },
   { id = "RUSTSEC-2026-0555", reason = "chrono-tz: as chrono" },
-  # The Marvin attack recovers an RSA private key from decryption timings. webauthn-rs uses
-  # rsa only to verify the signatures of passkeys and attestations (public keys); no fixed
-  # version exists.
-  { id = "RUSTSEC-2023-0071", reason = "rsa: only signature verification with public keys (webauthn-rs), no fix released" },
   # Wrong results only from the AVX-512 backend, which needs a nightly compiler and an explicit
   # cfg; we build on stable (rust-toolchain.toml), so 4.x runs the AVX2 or serial backend. The
   # 5.x copy is updated; no fixed 4.x exists.
