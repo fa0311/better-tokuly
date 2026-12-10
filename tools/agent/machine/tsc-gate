@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Machine-wide limit on TypeScript type checks, installed as pnpm's script shell (`scriptShell` in
+# ~/.config/pnpm/config.yaml, set by setup-build.sh): pnpm runs every package script as
+# `tsc-gate -c "<script>"`, and a script that runs `tsc` waits here for its turn; every other script
+# runs at once, as under `sh`.
+#
+# One `tsc` over the web or the app takes about 2.6 GB. Beside the emulator (4.9 GB) a type check was
+# what the kernel's OOM killer took, and a dozen agents run `pnpm typecheck` at the same time. So:
+#   - at most SLOTS type checks at a time, machine-wide (a flock(2) lock held by this process's
+#     `flock` child, so a killed check frees its slot by itself);
+#   - one starts only when START_MB of memory are left under the container's limit, and the next
+#     waits until the one before it has had time to grow (it is not counted before then).
+# The type check runs with an OOM score of 900: before the shared services, as compilations do.
+#   TSC_GATE_SLOTS=2 TSC_GATE_START_MB=5500 TSC_GATE_SETTLE=20   the limits
+#   TSC_GATE_BYPASS=1                                             no waiting (the lead's integration)
+# Only `pnpm <script>` is gated: `pnpm exec tsc` and `npx tsc` call tsc directly and are not.
+set -u
+RUN="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/tsc-slots"
+SLOTS=${TSC_GATE_SLOTS:-2}
+START_MB=${TSC_GATE_START_MB:-5500}  # type check 2.6 GB at its peak, memguard's 2.5 GB floor, and a margin
+SETTLE=${TSC_GATE_SETTLE:-20}        # seconds one admitted type check is given to reach its memory before the next is judged
+BUSY=222                             # flock's exit code when a slot is taken; no script exits with it
+
+# Not a type check: what `sh -c` would do.
+[ "${1:-}" = -c ] || exec sh "$@"
+case " ${2:-} " in
+  *[!A-Za-z0-9_./-]tsc[!A-Za-z0-9_./-]*) ;;
+  *) exec sh "$@" ;;
+esac
+[ -n "${TSC_GATE_BYPASS:-}" ] && exec sh "$@"
+
+# Memory left, in MB, as memguard counts it (the same as rustc-gate's): the container's limit minus
+# anonymous and shared memory and the kernel's unreclaimable memory; the file cache is not used memory.
+mem_available_mb() {
+  local max
+  max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
+  if [ "$max" = max ]; then awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo; return; fi
+  awk -v max="$max" '
+    $1 == "anon" {a=$2} $1 == "shmem" {s=$2} $1 == "kernel" {k=$2} $1 == "slab_reclaimable" {r=$2}
+    END {printf "%d\n", (max - a - s - k + r) / 1048576}' /sys/fs/cgroup/memory.stat
+}
+
+# Inside the slot: wait for memory, then run the script.
+if [ -n "${TSC_GATE_ADMITTED:-}" ]; then
+  unset TSC_GATE_ADMITTED
+  exec {lock}>"$RUN/admit"
+  said=''
+  flock "$lock"
+  while avail=$(mem_available_mb); [ "$avail" -lt "$START_MB" ]; do
+    [ -n "$said" ] || echo "tsc-gate: waits for memory (${avail} MB free under the container's limit, ${START_MB} MB needed to start)" >&2
+    said=1; sleep 5
+  done
+  # The admission lock stays with a background `sleep` for SETTLE seconds, then goes; this process
+  # lets go of its own copy now (and the sleep must not hold the caller's output pipe open).
+  sleep "$SETTLE" >/dev/null 2>&1 &
+  exec {lock}>&-
+  echo 900 > /proc/$$/oom_score_adj 2>/dev/null || true
+  exec sh "$@"
+fi
+
+mkdir -p "$RUN"
+export TSC_GATE_ADMITTED=1
+# Take the first free slot...
+for slot in $(seq 1 "$SLOTS"); do
+  flock --nonblock --conflict-exit-code "$BUSY" --close "$RUN/$slot" "$0" "$@"
+  status=$?
+  [ "$status" -ne "$BUSY" ] && exit "$status"
+done
+# ...or queue for one picked at random, so waiters spread evenly.
+echo "tsc-gate: waits for a slot (at most $SLOTS type checks at once)" >&2
+exec flock --close "$RUN/$(( RANDOM % SLOTS + 1 ))" "$0" "$@"
