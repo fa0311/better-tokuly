@@ -153,6 +153,12 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     -webkit-tap-highlight-color: transparent;
+    /*
+     * Japanese breaks between phrases, never inside a word ("知らせ / る"), and the last line of a
+     * text is not a character or two on its own. A browser that knows neither breaks as before.
+     */
+    word-break: auto-phrase;
+    text-wrap: pretty;
   }
   body {
     min-height: 100dvh;
