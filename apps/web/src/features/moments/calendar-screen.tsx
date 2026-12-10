@@ -12,11 +12,17 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMomentCalendar } from "./api";
 
 /** The caller's own moments, a month at a time: only they ever see past days. */
-export function MomentCalendarScreen() {
+export function MomentCalendarScreen({ open }: { open?: string }) {
   const { t, i18n } = useTranslation("moments");
   const today = useAccountToday();
   const [year, monthNow] = today.split("-").map(Number) as [number, number];
-  const [month, setMonth] = useState({ year, month: monthNow });
+  // `open` (`YYYY-MM`): the month the year's page sent the person to; never a month to come.
+  const asked = open?.split("-").map(Number) as [number, number] | undefined;
+  const [month, setMonth] = useState(
+    asked && asked[0] * 12 + asked[1] <= year * 12 + monthNow
+      ? { year: asked[0], month: asked[1] }
+      : { year, month: monthNow },
+  );
   const calendar = useMomentCalendar(month.year, month.month);
   const days = new Map(calendar.data?.days.map((day) => [day.date, day]));
   const first = new Date(month.year, month.month - 1, 1);
@@ -132,6 +138,11 @@ export function MomentCalendarScreen() {
           <p className="mt-3 text-center text-sm font-bold text-ink-soft">{t("calendar.empty")}</p>
         )}
       </section>
+      <div className="mt-3 flex justify-center">
+        <Link to="/moments/year" data-testid="moment-year-link">
+          <Button variant="secondary">{t("calendar.recap")}</Button>
+        </Link>
+      </div>
     </Page>
   );
 }

@@ -28,7 +28,8 @@ nobody can prepare, and you see your friends only once you shared yours.
   holds the library picture it was made with, so changing the library changes
   nothing already sent.
 - Today's friends' moments sit on the map; past days stay in the owner's month
-  calendar, nobody else's.
+  calendar, nobody else's. The year's page (both apps) adds up the months the
+  calendar reads: days shared, days on time, months with a moment.
 
 ### Days and regions
 

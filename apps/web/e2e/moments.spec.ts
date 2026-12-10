@@ -289,3 +289,23 @@ test("an admin sends a region's moment now from the console, once a day", async 
     rpc(request, `${MOMENT_ADMIN}/SendPromptNow`, { region }, admin),
   ).rejects.toMatchObject({ reason: "PROMPT_ALREADY_SENT" });
 });
+
+test("the year's page counts my moments and opens a month in the calendar", async ({
+  page,
+  me,
+  request,
+}) => {
+  promptReached([me]);
+  await postMoment(request, me, { caption: "一年用" });
+
+  await page.goto("/moments/calendar");
+  await page.getByTestId("moment-year-link").click();
+  await expect(page).toHaveURL(/\/moments\/year$/);
+  await expect(page.getByTestId("moment-year-posted")).toHaveText("1");
+  await expect(page.getByTestId("moment-year-on-time")).toHaveText("1");
+  await expect(page.getByTestId("moment-year-months")).toHaveText("1");
+
+  await page.getByTestId("moment-year-month").last().click();
+  await expect(page).toHaveURL(/\/moments\/calendar\?month=\d{4}-\d{2}$/);
+  await expect(page.getByTestId("moment-calendar-summary")).toHaveText("1日シェア・時間内 1回");
+});
