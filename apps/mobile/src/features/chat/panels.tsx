@@ -11,7 +11,7 @@ import { useDebounce } from "use-debounce";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -112,7 +112,7 @@ export function ChatSearchScreen({ conversationId }: { conversationId: string })
         <Spinner />
       ) : results.isError ? (
         <View className="px-4">
-          <ErrorNote>{errorMessage(results.error, { namespace: "chat" })}</ErrorNote>
+          <LoadFailed error={results.error} namespace="chat" retry={() => void results.refetch()} />
         </View>
       ) : (
         <FlashList
@@ -160,7 +160,7 @@ export function ChatPinsScreen({ conversationId }: { conversationId: string }) {
   if (pinned.isError)
     return (
       <View className="flex-1 bg-bg px-4 pt-4">
-        <ErrorNote>{errorMessage(pinned.error, { namespace: "chat" })}</ErrorNote>
+        <LoadFailed error={pinned.error} namespace="chat" retry={() => void pinned.refetch()} />
       </View>
     );
   return (
@@ -252,7 +252,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   if (shared.isError)
     return (
       <View className="px-4">
-        <ErrorNote>{errorMessage(shared.error, { namespace: "chat" })}</ErrorNote>
+        <LoadFailed error={shared.error} namespace="chat" retry={() => void shared.refetch()} />
       </View>
     );
   if (items.length === 0)
