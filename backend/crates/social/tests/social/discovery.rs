@@ -234,6 +234,64 @@ async fn contacts_match_verified_discoverable_accounts_by_email_hash() {
     assert_eq!(match_contacts(vec![known_hash; 2001]).await.unwrap_err().reason, "TOO_MANY_CONTACTS");
 }
 
+/// Taking the agreement back: the caller's `CONTACT` suggestions go, and
+/// nothing else does. The export lists them until then.
+#[tokio::test]
+async fn forgetting_contact_matches_removes_the_callers_contact_suggestions_only() {
+    let ctx = start().await;
+    let (me, other) = (ctx.app.user("me").await, ctx.app.user("other").await);
+    let (known, near) = (ctx.app.user("known").await, ctx.app.user("near").await);
+    for user in [&me, &other] {
+        ctx.friends::<_, MatchContactsResponse>(
+            "MatchContacts",
+            user,
+            &MatchContactsRequest { contact_hashes: vec![contact_hash(&email_of(&known))], ..Default::default() },
+        )
+        .await
+        .unwrap();
+    }
+    suggestions::suggest(&ctx.app.core, me.id, near.id, SuggestionReason::NearbyOften).await.unwrap();
+    let exported_matches = || async {
+        let exporter = ctx.app.core.exporters.all().into_iter().find(|e| e.name() == "social").unwrap();
+        exporter.export(me.id).await.unwrap()["contact_matches"].clone()
+    };
+    let exported = exported_matches().await;
+    assert_eq!(exported.as_array().unwrap().len(), 1, "the match, not the hint of another domain");
+    assert_eq!(exported[0]["user_id"], serde_json::json!(known.id));
+
+    let forget = |user: &TestUser| {
+        let (ctx, user) = (&ctx, user.clone());
+        async move {
+            ctx.friends::<_, ForgetContactMatchesResponse>(
+                "ForgetContactMatches",
+                &user,
+                &ForgetContactMatchesRequest::default(),
+            )
+            .await
+        }
+    };
+    assert_eq!(forget(&me).await.unwrap().removed, 1);
+    assert_eq!(suggested(&suggestions_for(&ctx, &me, 0).await), vec![(near.id, "NEARBY_OFTEN")]);
+    assert_eq!(
+        suggested(&suggestions_for(&ctx, &other, 0).await),
+        vec![(known.id, "CONTACT")],
+        "someone else's matches are theirs"
+    );
+    assert!(exported_matches().await.as_array().unwrap().is_empty());
+    assert_eq!(forget(&me).await.unwrap().removed, 0, "repeating it is harmless");
+
+    let anonymous = ctx
+        .app
+        .call::<_, ForgetContactMatchesResponse>(
+            &format!("{FRIENDS}/ForgetContactMatches"),
+            None,
+            &ForgetContactMatchesRequest::default(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(anonymous.reason, "SIGN_IN_REQUIRED");
+}
+
 fn random_hashes(count: usize) -> Vec<String> {
     (0..count).map(|_| contact_hash(&format!("{}@example.com", Uuid::new_v4()))).collect()
 }

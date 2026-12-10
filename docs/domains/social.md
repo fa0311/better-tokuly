@@ -60,8 +60,11 @@ what stays is each match as a `CONTACT` suggestion (in `friend_suggestions`, unt
 related or it is dismissed) and, for a day, an estimate of how many different hashes the user
 looked up (a HyperLogLog in the cache, for the daily limit). The app asks the account to agree
 before the first search and keeps that choice on the device; taking it back in the privacy
-settings stops the uploads. There is no call yet that removes the `CONTACT` suggestions already
-made, and the export does not list suggestions that were not dismissed.
+settings stops the uploads and calls `ForgetContactMatches`, which removes every `CONTACT`
+suggestion made for the account (the day's estimate stays until it expires, so that forgetting
+does not refill the daily limit). The export lists the matches still stored (`contact_matches`)
+beside the dismissed suggestions; hints of other domains are not in it, because they are stored
+before the filters of the suggestions list are applied.
 
 **Claimed positions.** `DiscoverNearby` and `Bump` match on a position the
 client sends. The geo domain checks it first (`claims::PositionCheck`, plugged

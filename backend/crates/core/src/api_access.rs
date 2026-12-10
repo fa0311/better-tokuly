@@ -928,6 +928,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListSuggestions", Read, SignedIn),
         ("DismissSuggestion", Write, SignedIn),
         ("MatchContacts", Write, SignedIn),
+        ("ForgetContactMatches", Write, SignedIn),
         ("BlockUser", Write, SignedIn),
         ("UnblockUser", Write, SignedIn),
         ("ListBlockedUsers", Read, SignedIn),

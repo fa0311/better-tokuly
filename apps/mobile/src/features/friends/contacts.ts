@@ -1,6 +1,7 @@
 import { social } from "@tokuly/api";
 import { contactCalls, contactEmails, contactsKey } from "@tokuly/core/friends";
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
+import { useEffect } from "react";
 import { create } from "zustand";
 import { confirm } from "#/components/confirm";
 import { askPermission } from "#/components/permission";
@@ -18,8 +19,13 @@ import { readSecureNow, writeSecure } from "#/platform/secure-storage";
  * phone that already allows contacts is asked too. It is taken back in the privacy settings.
  *
  * What is sent is the SHA-256 of each email address; the server answers with the accounts that
- * may be found and keeps none of the hashes (`FriendService.MatchContacts`).
+ * may be found and keeps none of the hashes (`FriendService.MatchContacts`). What it does keep,
+ * the people found as suggestions, it forgets when the agreement is taken back
+ * (`FriendService.ForgetContactMatches`).
  */
+
+/** Kept in place of the agreement after it was taken back, until the server has forgotten. */
+const FORGET_OWED = "forget";
 
 /** What this run of the app knows of each account's choice; the rest is read from the device. */
 const useChoices = create<Record<string, boolean>>(() => ({}));
@@ -30,13 +36,44 @@ const stored = (userId: string) => readSecureNow(contactsKey(userId)) === "1";
 export function useContactsAgreed(): boolean {
   const userId = useMe()?.user?.id;
   const known = useChoices((choices) => (userId ? choices[userId] : undefined));
+  // A withdrawal made offline is still owed to the server.
+  useEffect(() => {
+    if (userId) void forgetContactsOwed(userId);
+  }, [userId]);
   return known ?? (userId ? stored(userId) : false);
 }
 
-/** The account's choice, kept on the device. Taking it back sends nothing again. */
+/** The account's agreement, kept on the device. */
 export function setContactsAgreed(userId: string, agreed: boolean): void {
   useChoices.setState({ [userId]: agreed });
   void writeSecure(contactsKey(userId), agreed ? "1" : null);
+}
+
+/**
+ * Takes the agreement back: nothing is sent again, and the server forgets the people it found.
+ * The device remembers that the server is owed this until it answered, so a withdrawal made
+ * without a connection reaches it later (`forgetContactsOwed`).
+ */
+export async function withdrawContacts(userId: string): Promise<void> {
+  useChoices.setState({ [userId]: false });
+  await writeSecure(contactsKey(userId), FORGET_OWED);
+  await forgetContactsOwed(userId);
+}
+
+/** Has the server forget, when a withdrawal of `userId` has not reached it yet. */
+export async function forgetContactsOwed(userId: string): Promise<void> {
+  const key = contactsKey(userId);
+  if (readSecureNow(key) !== FORGET_OWED) return;
+  try {
+    await asAccount(async (account) => {
+      if (account.userId !== userId) return;
+      await account.api.service(social.FriendService).forgetContactMatches({});
+      // Unless the account agreed again meanwhile.
+      if (readSecureNow(key) === FORGET_OWED) await writeSecure(key, null);
+    });
+  } catch {
+    // Still owed: asked again the next time the choice is looked at.
+  }
 }
 
 /**

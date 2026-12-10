@@ -97,7 +97,7 @@ export default {
       inviteAction: "Send the invite link",
       setting: "Find friends from contacts",
       settingHint:
-        "Off: your contacts are not sent again. People already found stay in your suggestions.",
+        "Off: your contacts are not sent again, and the people found through them leave your suggestions.",
     },
     invitedBy: "{{name}} invited you!",
     inviteLead: "As friends you see each other's now on the map.",

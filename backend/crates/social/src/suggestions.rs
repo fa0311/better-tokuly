@@ -380,6 +380,22 @@ impl Social {
             })
             .collect())
     }
+
+    /// Removes every `CONTACT` suggestion made for `user_id`: what contact
+    /// matching left of their address book. Suggestions for other reasons
+    /// stay, and so do dismissals (they name nobody's address book). The
+    /// day's estimate of how many hashes were looked up stays too, so that
+    /// forgetting does not refill the daily budget; it expires by itself.
+    pub(crate) async fn forget_contact_matches(&self, user_id: Uuid) -> AppResult<i32> {
+        self.core.cache.rate_limit(&format!("forget-contacts:{user_id}"), 20, Duration::from_secs(3600)).await?;
+        let removed = sqlx::query("DELETE FROM friend_suggestions WHERE user_id = $1 AND reason = $2")
+            .bind(user_id)
+            .bind(SuggestionReason::Contact.as_str())
+            .execute(&self.core.db)
+            .await?
+            .rows_affected();
+        Ok(i32::try_from(removed).unwrap_or(i32::MAX))
+    }
 }
 
 #[cfg(test)]
