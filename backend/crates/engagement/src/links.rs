@@ -84,7 +84,8 @@ const KINDS: &[Kind] = &[
     kind(SubjectType::SUBJECT_TYPE_SPACE, &["spaces"], &["hangouts"]),
     kind(SubjectType::SUBJECT_TYPE_SPACE, &["hangouts"], &[]),
     kind(SubjectType::SUBJECT_TYPE_STUDY_ROOM, &["school", "rooms"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_MOMENT, &["moments"], &["calendar", "camera"]),
+    kind(SubjectType::SUBJECT_TYPE_MOMENT, &["moments"], &["calendar", "camera", "year"]),
+    kind(SubjectType::SUBJECT_TYPE_VLOG, &["vlog"], &["new", "days"]),
 ];
 
 /// The kinds whose owner is public by the thing's nature: a profile is the
@@ -98,6 +99,7 @@ fn names_its_owner(kind: SubjectType) -> bool {
             | SubjectType::SUBJECT_TYPE_NOTE
             | SubjectType::SUBJECT_TYPE_STORY
             | SubjectType::SUBJECT_TYPE_MOMENT
+            | SubjectType::SUBJECT_TYPE_VLOG
     )
 }
 
@@ -334,6 +336,7 @@ mod tests {
             ("/hangouts/abc", SUBJECT_TYPE_SPACE, "abc"),
             ("/school/rooms/abc", SUBJECT_TYPE_STUDY_ROOM, "abc"),
             ("/moments/abc", SUBJECT_TYPE_MOMENT, "abc"),
+            ("/vlog/abc", SUBJECT_TYPE_VLOG, "abc"),
             ("/g/neko", SUBJECT_TYPE_COMMUNITY, "neko"),
             ("/g/neko/manage/roles", SUBJECT_TYPE_COMMUNITY, "neko"),
             ("/g/neko/t/bXou6FpLkfK", SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK"),

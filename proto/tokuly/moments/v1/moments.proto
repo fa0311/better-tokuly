@@ -39,6 +39,7 @@ package tokuly.moments.v1;
 
 import "google/protobuf/timestamp.proto";
 import "tokuly/common/v1/common.proto";
+import "tokuly/media/v1/media.proto";
 
 // The daily moment, friends' moments, the map and the calendar.
 //
@@ -132,6 +133,50 @@ service MomentAdminService {
   // was skipped (workers were down) may still go out this way.
   // Errors: REGION_NOT_FOUND, PROMPT_ALREADY_SENT.
   rpc SendPromptNow(SendPromptNowRequest) returns (SendPromptNowResponse);
+}
+
+// 2-second vlogs (2秒Vlog): a video of at most two seconds, taken whenever
+// the owner likes (the apps remind once an hour), with an optional one-line
+// comment. A vlog belongs to the hour it was posted in, by its owner's clock;
+// several in one hour stack. Nothing is locked: unlike a moment, a vlog is
+// seen without posting one.
+//
+// - The owner keeps every vlog, day by day (`ListMyVlogs`, `GetVlogCalendar`).
+// - Everyone else sees a vlog for 24 hours, and only when they are the
+//   owner's friend and in its audience (friends, close friends, or one of
+//   the owner's circles): never across a block either way, never of a
+//   suspended or deleted account. Otherwise it is VLOG_NOT_FOUND.
+// - The location follows the rule of a moment's: shown to a viewer only
+//   while they see the owner's precise live position.
+// - Replies are comments on the subject SUBJECT_TYPE_VLOG
+//   (tokuly.engagement.v1); a vlog is reported the same way.
+service VlogService {
+  // Posts a vlog: a ready upload of ASSET_PURPOSE_VLOG (a video; the media
+  // pipeline refuses one longer than two seconds), an optional comment and
+  // location, and who sees it.
+  // Errors: ASSET_NOT_FOUND / ASSET_WRONG_PURPOSE / ASSET_NOT_READY /
+  // ASSET_FAILED (the asset reasons of `tokuly.media.v1`), ASSET_NOT_VIDEO,
+  // ASSET_IN_USE (the upload is another vlog already), INVALID_CAPTION (more
+  // than 100 characters, or a line break), INVALID_LOCATION, INVALID_AUDIENCE
+  // (unknown, or VLOG_AUDIENCE_CIRCLE without a circle), CIRCLE_NOT_FOUND
+  // (not a circle of the caller), RATE_LIMITED.
+  rpc PostVlog(PostVlogRequest) returns (PostVlogResponse);
+  // Deletes one of the caller's vlogs.
+  // Errors: VLOG_NOT_FOUND (not the caller's).
+  rpc DeleteVlog(DeleteVlogRequest) returns (DeleteVlogResponse);
+  // One vlog, as the caller sees it.
+  // Errors: VLOG_NOT_FOUND.
+  rpc GetVlog(GetVlogRequest) returns (GetVlogResponse);
+  // Friends' vlogs of the last 24 hours that the caller may see, newest
+  // first; the caller's own are not among them.
+  rpc ListFriendVlogs(ListFriendVlogsRequest) returns (ListFriendVlogsResponse);
+  // The caller's own vlogs of one day (by their clock when each was
+  // posted), oldest first: the day's log. At most 500.
+  // Errors: INVALID_DATE.
+  rpc ListMyVlogs(ListMyVlogsRequest) returns (ListMyVlogsResponse);
+  // The days of one month on which the caller posted vlogs.
+  // Errors: INVALID_MONTH.
+  rpc GetVlogCalendar(GetVlogCalendarRequest) returns (GetVlogCalendarResponse);
 }
 
 // Who sees a moment besides its owner. Always among friends.
@@ -413,6 +458,10 @@ message MomentsEvent {
     MomentRef deleted = 3;
     // The reactions on one of the receiver's moments changed.
     ReactionsChanged reactions_changed = 4;
+    // A friend posted a vlog (to its audience); fetch it to see it.
+    VlogRef vlog_posted = 5;
+    // A vlog the receiver could see was deleted.
+    VlogRef vlog_deleted = 6;
   }
 }
 
@@ -424,4 +473,106 @@ message MomentRef {
 message ReactionsChanged {
   string moment_id = 1;
   int32 reaction_count = 2;
+}
+
+// Who sees a vlog besides its owner. Always among the owner's friends.
+enum VlogAudience {
+  VLOG_AUDIENCE_UNSPECIFIED = 0;
+  VLOG_AUDIENCE_FRIENDS = 1;
+  // The owner's close friends (tokuly.social.v1 circles).
+  VLOG_AUDIENCE_CLOSE_FRIENDS = 2;
+  // One of the owner's circles (`circle_id`); its members who are friends.
+  VLOG_AUDIENCE_CIRCLE = 3;
+}
+
+message Vlog {
+  string id = 1;
+  tokuly.common.v1.UserSummary author = 2;
+  // The video with its poster; `duration_seconds` is at most 2 (plus the
+  // media pipeline's tolerance).
+  tokuly.media.v1.VideoInfo video = 3;
+  // ≤ 100 characters, one line.
+  string caption = 4;
+  google.protobuf.Timestamp posted_at = 5;
+  // YYYY-MM-DD and the hour (0–23) the vlog belongs to, by the owner's
+  // clock when it was posted. Vlogs of one person, date and hour stack.
+  string date = 6;
+  int32 hour = 7;
+  // Where it was taken, if the viewer may see it (see the service).
+  tokuly.common.v1.LatLng location = 8;
+  bool mine = 9;
+  // Only on the caller's own.
+  VlogAudience audience = 10;
+  // With VLOG_AUDIENCE_CIRCLE, only on the caller's own.
+  string circle_id = 11;
+}
+
+message PostVlogRequest {
+  string asset_id = 1;
+  string caption = 2;
+  // Where it was taken; leave unset to post without.
+  tokuly.common.v1.LatLng location = 3;
+  // Unset: VLOG_AUDIENCE_FRIENDS.
+  VlogAudience audience = 4;
+  // With VLOG_AUDIENCE_CIRCLE: a circle of the caller.
+  string circle_id = 5;
+}
+
+message PostVlogResponse {
+  Vlog vlog = 1;
+}
+
+message DeleteVlogRequest {
+  string vlog_id = 1;
+}
+
+message DeleteVlogResponse {}
+
+message GetVlogRequest {
+  string vlog_id = 1;
+}
+
+message GetVlogResponse {
+  Vlog vlog = 1;
+}
+
+message ListFriendVlogsRequest {
+  tokuly.common.v1.PageRequest page = 1;
+}
+
+message ListFriendVlogsResponse {
+  repeated Vlog vlogs = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message ListMyVlogsRequest {
+  // YYYY-MM-DD.
+  string date = 1;
+}
+
+message ListMyVlogsResponse {
+  repeated Vlog vlogs = 1;
+}
+
+message GetVlogCalendarRequest {
+  int32 year = 1;
+  // 1–12.
+  int32 month = 2;
+}
+
+message VlogDay {
+  // YYYY-MM-DD.
+  string date = 1;
+  int32 count = 2;
+  // The poster of the day's first vlog, for the grid.
+  tokuly.common.v1.Image poster = 3;
+}
+
+message GetVlogCalendarResponse {
+  repeated VlogDay days = 1;
+}
+
+message VlogRef {
+  string vlog_id = 1;
+  string author_id = 2;
 }

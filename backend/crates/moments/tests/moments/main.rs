@@ -9,3 +9,4 @@ mod lifecycle;
 mod posting;
 mod reactions;
 mod viewing;
+mod vlogs;

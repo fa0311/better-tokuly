@@ -145,6 +145,8 @@ enum AssetPurpose {
   // `TOKULY_MEDIA_MAX_LOCATION_IMPORT_MB`. Private and stored untouched;
   // geo deletes it once it has been read.
   ASSET_PURPOSE_LOCATION_IMPORT = 27;
+  // A vlog (tokuly.moments.v1.VlogService): a video of at most 2 seconds.
+  ASSET_PURPOSE_VLOG = 28;
 }
 
 // What the uploaded bytes turned out to be (detected, never taken from the client).

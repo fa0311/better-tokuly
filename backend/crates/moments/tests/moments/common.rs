@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_core::events::Event;
-use tokuly_media::testing::ready_image;
+use tokuly_media::testing::{ready_image, ready_video};
 use tokuly_moments::{Moments, MomentsConfig, Sent};
 use tokuly_proto::{
     common::LatLng,
@@ -69,7 +69,9 @@ impl Ctx {
         user: &TestUser,
         request: &Req,
     ) -> Result<Resp, RpcError> {
-        let service = if matches!(
+        let service = if method.contains("Vlog") {
+            "VlogService"
+        } else if matches!(
             method,
             "React" | "RemoveReaction" | "ListReactions" | "ListRealmojis" | "SetRealmoji" | "DeleteRealmoji"
         ) {
@@ -144,6 +146,45 @@ impl Ctx {
 
     pub async fn picture(&self, user: &TestUser, purpose: AssetPurpose) -> String {
         ready_image(&self.app.core, user.id, purpose).await.expect("picture").id.to_string()
+    }
+
+    /// A ready 2-second video of `user`'s, uploaded for a vlog.
+    pub async fn clip(&self, user: &TestUser) -> String {
+        ready_video(&self.app.core, user.id, AssetPurpose::ASSET_PURPOSE_VLOG).await.expect("video").id.to_string()
+    }
+
+    pub async fn try_vlog(&self, user: &TestUser, request: PostVlogRequest) -> Result<Vlog, RpcError> {
+        let posted: PostVlogResponse = self.call("PostVlog", user, &request).await?;
+        Ok(posted.vlog.as_option().expect("a vlog").clone())
+    }
+
+    /// Posts a vlog of a new upload to `user`'s friends.
+    pub async fn vlog(&self, user: &TestUser, caption: &str) -> Vlog {
+        let request =
+            PostVlogRequest { asset_id: self.clip(user).await, caption: caption.into(), ..Default::default() };
+        self.try_vlog(user, request).await.expect("post vlog")
+    }
+
+    pub async fn friend_vlogs(&self, user: &TestUser) -> Vec<Vlog> {
+        let listed: ListFriendVlogsResponse =
+            self.call("ListFriendVlogs", user, &ListFriendVlogsRequest::default()).await.expect("friend vlogs");
+        listed.vlogs
+    }
+
+    pub async fn get_vlog(&self, user: &TestUser, vlog_id: &str) -> Result<Vlog, RpcError> {
+        let request = GetVlogRequest { vlog_id: vlog_id.to_owned(), ..Default::default() };
+        let got: GetVlogResponse = self.call("GetVlog", user, &request).await?;
+        Ok(got.vlog.as_option().expect("a vlog").clone())
+    }
+
+    /// Makes a vlog look as if it had been posted `hours` ago.
+    pub async fn age_vlog(&self, vlog_id: &str, hours: i32) {
+        sqlx::query("UPDATE moment_vlogs SET posted_at = now() - make_interval(hours => $2) WHERE id = $1")
+            .bind(id(vlog_id))
+            .bind(hours)
+            .execute(&self.app.core.db)
+            .await
+            .expect("age vlog");
     }
 
     pub async fn pair(&self, user: &TestUser) -> PostMomentRequest {

@@ -113,12 +113,12 @@ const DOMAINS: &[Domain] = &[
         // Photos of people and, for friends who may see it, where they were taken.
         sensitive: true,
         read: (
-            "あなたとともだちの「いまの瞬間」（写真・リアクション・カレンダー）を見る。ともだちの撮影場所を見るには位置情報の許可も必要です",
-            "See your and your friends' moments (photos, reactions, calendar). Seeing where friends took theirs also takes the location permission",
+            "あなたとともだちの「いまの瞬間」（写真・リアクション・カレンダー）と2秒Vlogを見る。ともだちの撮影場所を見るには位置情報の許可も必要です",
+            "See your and your friends' moments (photos, reactions, calendar) and 2-second vlogs. Seeing where friends took theirs also takes the location permission",
         ),
         write: Some((
-            "あなたとして「いまの瞬間」を投稿・削除する、リアクションする、RealMojiや設定を変更する",
-            "Post and delete moments as you, react to them, change your RealMoji and settings",
+            "あなたとして「いまの瞬間」や2秒Vlogを投稿・削除する、リアクションする、RealMojiや設定を変更する",
+            "Post and delete moments and 2-second vlogs as you, react to them, change your RealMoji and settings",
         )),
     },
     Domain {

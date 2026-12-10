@@ -14,9 +14,10 @@ use crate::{
     Moments,
     events::{
         ASSET_DELETED, AgeGroupKnown, AssetDeleted, BIRTHDATE_GIVEN, CONTENT_REMOVED, ContentRemoved, MOMENT_DELETED,
-        MomentDeleted, USER_CREATED, USER_DELETED, UserDeleted,
+        MomentDeleted, USER_CREATED, USER_DELETED, UserDeleted, VLOG_DELETED, VlogDeleted,
     },
     model::{moment_holder, reaction_holder, realmoji_holder, reason},
+    vlogs::vlog_holder,
 };
 
 /// Rows purged per transaction.
@@ -43,6 +44,8 @@ impl Moments {
             self.withdraw(removed.subject_id, reason::MODERATION, removed.moderator_id).await
         } else if removed.subject_type == SubjectType::SUBJECT_TYPE_MOMENT_REACTION as i32 {
             self.take_down_reactions("r.id = $1", removed.subject_id).await
+        } else if removed.subject_type == SubjectType::SUBJECT_TYPE_VLOG as i32 {
+            self.withdraw_vlog(removed.subject_id, reason::MODERATION, removed.moderator_id).await
         } else {
             Ok(())
         }
@@ -59,6 +62,14 @@ impl Moments {
         .await?;
         for moment_id in moment_ids {
             self.withdraw(moment_id, reason::MEDIA_DELETED, None).await?;
+        }
+        let vlog_ids: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM moment_vlogs WHERE asset_id = $1 AND deleted_at IS NULL")
+                .bind(asset_id)
+                .fetch_all(&self.core.db)
+                .await?;
+        for vlog_id in vlog_ids {
+            self.withdraw_vlog(vlog_id, reason::MEDIA_DELETED, None).await?;
         }
         self.take_down_reactions("r.asset_id = $1", asset_id).await?;
         sqlx::query("DELETE FROM moment_realmojis WHERE asset_id = $1").bind(asset_id).execute(&self.core.db).await?;
@@ -84,7 +95,8 @@ impl Moments {
 
     /// `identity.user.deleted`: everything of the account goes at once —
     /// its moments with the reactions on them, its reactions on others',
-    /// its library, settings and deliveries — with the uploads released.
+    /// its library, its vlogs, settings and deliveries — with the uploads
+    /// released.
     pub async fn erase_account(&self, user_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let moments: Vec<(Uuid, bool)> =
@@ -117,6 +129,22 @@ impl Moments {
         for emoji in emojis {
             assets::detach_holder(&mut *tx, &realmoji_holder(user_id, emoji)).await?;
         }
+        let vlogs: Vec<(Uuid, bool)> =
+            sqlx::query_as("DELETE FROM moment_vlogs WHERE user_id = $1 RETURNING id, deleted_at IS NULL")
+                .bind(user_id)
+                .fetch_all(&mut *tx)
+                .await?;
+        let vlog_ids: Vec<Uuid> = vlogs.iter().map(|(id, _)| *id).collect();
+        for (vlog_id, live) in &vlogs {
+            assets::detach_holder(&mut *tx, &vlog_holder(*vlog_id)).await?;
+            if *live {
+                let deleted =
+                    VlogDeleted { vlog_id: *vlog_id, owner_id: user_id, reason: reason::ACCOUNT_DELETED.into() };
+                tokuly_core::events::emit(&mut *tx, VLOG_DELETED, None, &deleted).await?;
+            }
+        }
+        sqlx::query("DELETE FROM moment_vlog_deliveries WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
+        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_VLOG, &vlog_ids).await?;
         sqlx::query("DELETE FROM moment_reactions WHERE id = ANY($1)").bind(&reactions).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM moments WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM moment_deliveries WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
@@ -181,6 +209,34 @@ impl Moments {
             tx.commit().await?;
             moments_gone += moments.len();
             reactions_gone += all_reactions.len();
+        }
+    }
+
+    /// Removes for good the deleted vlogs whose evidence period is over.
+    /// Returns how many went.
+    pub async fn purge_vlogs(&self) -> AppResult<usize> {
+        let mut gone = 0;
+        loop {
+            let mut tx = self.core.db.begin().await?;
+            let vlogs: Vec<Uuid> = sqlx::query_scalar(
+                "DELETE FROM moment_vlogs WHERE id IN (
+                     SELECT id FROM moment_vlogs WHERE deleted_at < now() - make_interval(days => $1::int)
+                     ORDER BY deleted_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+                 RETURNING id",
+            )
+            .bind(self.cfg.evidence_days as i32)
+            .bind(PURGE_BATCH)
+            .fetch_all(&mut *tx)
+            .await?;
+            if vlogs.is_empty() {
+                return Ok(gone);
+            }
+            for vlog_id in &vlogs {
+                assets::detach_holder(&mut *tx, &vlog_holder(*vlog_id)).await?;
+            }
+            outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_VLOG, &vlogs).await?;
+            tx.commit().await?;
+            gone += vlogs.len();
         }
     }
 }

@@ -49,6 +49,30 @@ pub struct MomentDeleted {
     pub reason: String,
 }
 
+pub const VLOG_POSTED: &str = "moments.vlog.posted";
+pub const VLOG_DELETED: &str = "moments.vlog.deleted";
+
+/// `moments.vlog.posted`: someone posted a 2-second vlog. Actor: the owner.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VlogPosted {
+    pub vlog_id: Uuid,
+    pub owner_id: Uuid,
+    /// The owner's date when it was posted.
+    pub date: NaiveDate,
+    /// `tokuly.moments.v1.VlogAudience` as its number.
+    pub audience: i32,
+}
+
+/// `moments.vlog.deleted`: a vlog was deleted (`reason` as for
+/// `moments.moment.deleted`). Actor: whoever did it (none for
+/// `media_deleted` and `account_deleted`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VlogDeleted {
+    pub vlog_id: Uuid,
+    pub owner_id: Uuid,
+    pub reason: String,
+}
+
 // ── consumed ──
 
 pub const USER_CREATED: &str = "identity.user.created";

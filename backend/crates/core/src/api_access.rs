@@ -1491,6 +1491,15 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetRealmoji", Write, SignedIn),
         ("DeleteRealmoji", Write, SignedIn),
     ]),
+    // A friend's vlog carries where it was taken, as a moment does.
+    ("tokuly.moments.v1.VlogService", &[
+        ("PostVlog", Write, SignedIn),
+        ("DeleteVlog", Write, SignedIn),
+        ("GetVlog", With(&["moments:read", "geo:read"]), SignedIn),
+        ("ListFriendVlogs", With(&["moments:read", "geo:read"]), SignedIn),
+        ("ListMyVlogs", Read, SignedIn),
+        ("GetVlogCalendar", Read, SignedIn),
+    ]),
     // Staff powers: wakes a whole region.
     ("tokuly.moments.v1.MomentAdminService", &[
         ("ListPromptRegions", Session, SignedIn),

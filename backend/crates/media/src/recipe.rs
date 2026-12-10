@@ -80,7 +80,9 @@ pub fn max_bytes(cfg: &MediaConfig, purpose: AssetPurpose, declared: ContentClas
                 cfg.max_clip_mb
             }
         }
-        ASSET_PURPOSE_AVATAR_VIDEO | ASSET_PURPOSE_CHAT_VIDEO | ASSET_PURPOSE_NOTE_VIDEO => cfg.max_clip_mb,
+        ASSET_PURPOSE_AVATAR_VIDEO | ASSET_PURPOSE_CHAT_VIDEO | ASSET_PURPOSE_NOTE_VIDEO | ASSET_PURPOSE_VLOG => {
+            cfg.max_clip_mb
+        }
         ASSET_PURPOSE_VIDEO => cfg.max_video_mb,
         ASSET_PURPOSE_SHORT => cfg.max_short_mb,
         ASSET_PURPOSE_CHAT_AUDIO => cfg.max_audio_mb,
@@ -128,6 +130,7 @@ pub fn resolve(purpose: AssetPurpose, class: ContentClass) -> Option<AssetKind> 
             | ASSET_PURPOSE_STORY
             | ASSET_PURPOSE_VIDEO
             | ASSET_PURPOSE_SHORT
+            | ASSET_PURPOSE_VLOG
             | ASSET_PURPOSE_LIVE_ARCHIVE,
             AvContainer,
         ) => Some(ASSET_KIND_VIDEO),
@@ -157,6 +160,7 @@ pub fn max_duration_seconds(cfg: &MediaConfig, purpose: AssetPurpose) -> Option<
         ASSET_PURPOSE_STORY => Some(60),
         ASSET_PURPOSE_SHORT => Some(3 * 60),
         ASSET_PURPOSE_AVATAR_VIDEO => Some(15),
+        ASSET_PURPOSE_VLOG => Some(2),
         ASSET_PURPOSE_VIDEO => Some(cfg.max_video_hours.max(1) * 3600),
         ASSET_PURPOSE_LIVE_ARCHIVE => None,
         ASSET_PURPOSE_AVATAR
@@ -273,7 +277,7 @@ pub fn max_rung(purpose: AssetPurpose) -> u32 {
     use AssetPurpose::*;
     match purpose {
         ASSET_PURPOSE_AVATAR_VIDEO => 480,
-        ASSET_PURPOSE_CHAT_VIDEO | ASSET_PURPOSE_NOTE_VIDEO | ASSET_PURPOSE_STORY => 720,
+        ASSET_PURPOSE_CHAT_VIDEO | ASSET_PURPOSE_NOTE_VIDEO | ASSET_PURPOSE_STORY | ASSET_PURPOSE_VLOG => 720,
         _ => 1080,
     }
 }
@@ -553,6 +557,7 @@ mod tests {
         assert_eq!(max(ASSET_PURPOSE_CHAT_VIDEO), Some(600), "chat videos: 10 minutes");
         assert_eq!(max(ASSET_PURPOSE_NOTE_VIDEO), Some(600));
         assert_eq!(max(ASSET_PURPOSE_STORY), Some(60));
+        assert_eq!(max(ASSET_PURPOSE_VLOG), Some(2));
         assert_eq!(max(ASSET_PURPOSE_SHORT), Some(180));
         assert_eq!(max(ASSET_PURPOSE_AVATAR_VIDEO), Some(15));
         assert_eq!(max(ASSET_PURPOSE_VIDEO), Some(3 * 3600), "long-form video: 3 hours by default");

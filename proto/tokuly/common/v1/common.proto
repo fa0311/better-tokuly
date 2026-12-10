@@ -191,6 +191,9 @@ enum SubjectType {
   // An account on another server (tokuly.federation.v1.RemoteAccount.id):
   // reportable; a moderator's removal suspends it here.
   SUBJECT_TYPE_REMOTE_ACCOUNT = 29;
+  // A 2-second vlog (tokuly.moments.v1.VlogService): takes comments (its
+  // replies) and reports.
+  SUBJECT_TYPE_VLOG = 30;
 }
 
 // Polymorphic reference to a subject.
