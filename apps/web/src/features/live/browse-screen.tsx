@@ -4,11 +4,11 @@ import { live, video } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { Search, Video, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { chipClass } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { WatchPage } from "#/features/watch/watch-page";
-import { cn } from "#/lib/cn";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { liveKeys, nextCursor, streamClient, useFriendStreams } from "./api";
@@ -56,12 +56,7 @@ function CategoryChips({
       type="button"
       aria-pressed={value === category}
       onClick={() => onChange(category)}
-      className={cn(
-        "flex h-9 shrink-0 items-center gap-1 rounded-full border-2 px-3.5 text-sm font-bold",
-        value === category
-          ? "border-ink bg-ink text-surface"
-          : "border-line bg-surface text-ink-soft hover:text-ink",
-      )}
+      className={chipClass(value === category)}
     >
       {label}
     </button>

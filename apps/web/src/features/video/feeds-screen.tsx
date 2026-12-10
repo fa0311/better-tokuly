@@ -16,13 +16,13 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { chipClass } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { WatchPage } from "#/features/watch/watch-page";
-import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
@@ -208,17 +208,7 @@ function CategoryChip({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "h-9 shrink-0 rounded-full border-2 px-3.5 text-sm font-bold transition-colors",
-        active
-          ? "border-ink bg-ink text-bg"
-          : "border-line bg-surface text-ink-soft hover:border-ink-faint hover:text-ink",
-      )}
-    >
+    <button type="button" aria-pressed={active} onClick={onClick} className={chipClass(active)}>
       {children}
     </button>
   );

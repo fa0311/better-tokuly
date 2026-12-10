@@ -7,6 +7,7 @@ import { CalendarHeart, Ellipsis, EyeOff, Sparkles, Trash2 } from "lucide-react"
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { chipClass } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -242,17 +243,7 @@ function KindChip({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border-2 px-3 text-sm font-black",
-        active
-          ? "border-ink bg-ink text-surface"
-          : "border-line bg-surface text-ink-soft hover:border-ink-faint",
-      )}
-    >
+    <button type="button" aria-pressed={active} onClick={onClick} className={chipClass(active)}>
       {children}
     </button>
   );

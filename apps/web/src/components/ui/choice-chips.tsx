@@ -2,6 +2,19 @@ import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
 
 /**
+ * How a chip of a filter looks, chosen or not: one look for `ChoiceChips` and for the rows that
+ * need markup of their own (a row that scrolls sideways, a chip that switches on and off). 44 px
+ * tall, as everything a finger taps.
+ */
+export const chipClass = (active: boolean): string =>
+  cn(
+    "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-4 text-sm font-bold whitespace-nowrap transition-colors",
+    active
+      ? "border-ink bg-brand text-on-brand"
+      : "border-line bg-surface text-ink-soft hover:border-ink-faint",
+  );
+
+/**
  * One choice among a few, as chips that wrap; the chosen one is inked. For a sort, a filter of one
  * list or a value in a form; a switch between views is `Tabs`. The app has the same component.
  */
@@ -31,12 +44,7 @@ export function ChoiceChips<T extends string | number>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(option.value)}
-            className={cn(
-              "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-4 text-sm font-bold transition-colors",
-              active
-                ? "border-ink bg-brand text-on-brand"
-                : "border-line bg-surface text-ink-soft hover:border-ink-faint",
-            )}
+            className={chipClass(active)}
           >
             {option.label}
           </button>

@@ -5,6 +5,7 @@ import type { SpacePage } from "@tokuly/core/spaces";
 import { CalendarPlus, Mic, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
+import { chipClass } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -104,13 +105,7 @@ function Discover({
     ...(tag && !tags.data?.some((entry) => entry.tag === tag) ? [tag] : []),
     ...(tags.data?.map((entry) => entry.tag) ?? []),
   ];
-  const chip = (active: boolean) =>
-    cn(
-      "inline-flex h-9 shrink-0 items-center rounded-full border-2 px-3.5 text-sm font-bold whitespace-nowrap transition-colors",
-      active
-        ? "border-ink bg-lime text-[#17122b]"
-        : "border-line bg-surface text-ink-soft hover:text-ink",
-    );
+  const chip = chipClass;
 
   return (
     <div className="flex flex-col gap-8">
