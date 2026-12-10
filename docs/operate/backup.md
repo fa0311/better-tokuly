@@ -10,7 +10,7 @@ tools/restore.sh backups/<timestamp>    # on a new machine: restore into a stack
 | What | How | If lost |
 |---|---|---|
 | PostgreSQL | `pg_dump --format=custom` (`postgres.dump`) | unrecoverable |
-| Files (`storage-data`) | the volume as is (`storage-data.tar`) | unrecoverable |
+| Files (`storage-data`, or the directory of `TOKULY_MEDIA_DIR`) | as is (`storage-data.tar`) | unrecoverable |
 | `.env`, `config/` | copied | unrecoverable; sealed data needs the same `TOKULY_SECRET` |
 | NATS (`nats-data`) | volume | queued events and jobs, and undeliverable messages |
 | Valkey (`valkey-data`) | volume | rate limits and the list of revoked sessions |
@@ -18,7 +18,8 @@ tools/restore.sh backups/<timestamp>    # on a new machine: restore into a stack
 | Caddy (`edge-data`) | volume | HTTPS certificates are issued again |
 | Meilisearch | not backed up | rebuilt from the database after a restore |
 
-Map tiles and assets download again at start, and live recordings (`recordings`) hold only work in progress.
+Map tiles and assets download again at start, and live recordings (`recordings`) hold only work in progress. A media
+store that [`.env` keeps in a directory](hardware.md#disks) is restored into that directory, which must exist.
 
 - The backend and everything it writes to stop during the copy so all parts agree; what ran before is started again at
   the end, also when the backup fails. The database is dumped before the files, so a file never lacks its row.

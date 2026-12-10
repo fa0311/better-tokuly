@@ -35,6 +35,7 @@ volumes=(storage-data nats-data valkey-data edge-data)
 [ "$analytics" = yes ] && volumes+=(clickhouse-data)
 
 project="${COMPOSE_PROJECT_NAME:-$(docker compose config | sed -n 's/^name: //p')}"
+media_dir="$(sed -n 's/^TOKULY_MEDIA_DIR=//p' .env | tail -n 1)"
 umask 077
 dir="$root/$(date +%Y-%m-%dT%H%M%S)"
 mkdir -p "$dir"
@@ -85,10 +86,15 @@ echo "  postgres.dump ($(du -h "$dir/postgres.dump" | cut -f1))"
 # A container of the database image (it has tar) reads each volume.
 image="$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q postgres)")"
 for volume in "${volumes[@]}"; do
-  if ! docker volume inspect "${project}_$volume" >/dev/null 2>&1; then
+  source="${project}_$volume"
+  if [ "$volume" = storage-data ] && [ -n "$media_dir" ]; then
+    # The media store is a directory of the host (TOKULY_MEDIA_DIR, tools/data-dir.sh).
+    docker run --rm -v "$media_dir:/volume:ro" "$image" test -e /volume/.tokuly-data || { echo "TOKULY_MEDIA_DIR=$media_dir has no .tokuly-data marker: is its disk mounted?" >&2; exit 1; }
+    source="$media_dir"
+  elif ! docker volume inspect "$source" >/dev/null 2>&1; then
     echo "  $volume: none yet, skipped"; continue
   fi
-  docker run --rm -v "${project}_$volume:/volume:ro" "$image" tar -C /volume -cf - . >"$dir/$volume.tar"
+  docker run --rm -v "$source:/volume:ro" "$image" tar -C /volume -cf - . >"$dir/$volume.tar"
   echo "  $volume.tar ($(du -h "$dir/$volume.tar" | cut -f1))"
 done
 

@@ -29,6 +29,16 @@ existing=()
 for volume in "${volumes[@]}"; do
   docker volume inspect "${project}_$volume" >/dev/null 2>&1 && existing+=("$volume")
 done
+# The media store is a directory of the host when the backup's settings say so
+# (TOKULY_MEDIA_DIR, tools/data-dir.sh): the files go back there, and its disk must be mounted.
+media_dir="$(sed -n 's/^TOKULY_MEDIA_DIR=//p' "$backup/env" | tail -n 1)"
+media_dir_has_data=no
+if [ -n "$media_dir" ]; then
+  [ -d "$media_dir" ] || { echo "TOKULY_MEDIA_DIR=$media_dir of the backup is not a directory here: mount its disk or create it first" >&2; exit 1; }
+  # Looked at from a container: the directory belongs to the storage's user.
+  image="$(docker compose --env-file "$backup/env" config --images | grep -m 1 '/postgres:')"
+  [ -z "$(docker run --rm -v "$media_dir:/volume:ro" "$image" find /volume -mindepth 1 -maxdepth 1 ! -name .tokuly-data | head -n 1)" ] || media_dir_has_data=yes
+fi
 
 # Settings first: the secrets in .env are the ones the data was written with.
 differs() { [ -e "$1" ] && ! diff -rq "$1" "$2" >/dev/null 2>&1; }
@@ -36,6 +46,7 @@ config_differs=no
 [ -d "$backup/config" ] && differs config "$backup/config" && config_differs=yes
 if [ "$replace" = no ]; then
   [ ${#existing[@]} -eq 0 ] || { echo "this stack already has data (${existing[*]}); add --replace to throw it away" >&2; exit 1; }
+  [ "$media_dir_has_data" = no ] || { echo "$media_dir already has data; add --replace to throw it away" >&2; exit 1; }
   differs .env "$backup/env" && { echo ".env differs from the backup's; add --replace to use the backup's" >&2; exit 1; }
   [ "$config_differs" = no ] || { echo "config/ differs from the backup's; add --replace to use the backup's" >&2; exit 1; }
 fi
@@ -57,9 +68,15 @@ fi
 # Creates the volumes (and the containers, not started).
 docker compose up --no-start
 image="$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -aq postgres)")"
+if [ "$media_dir_has_data" = yes ]; then
+  docker run --rm -v "$media_dir:/volume" "$image" find /volume -mindepth 1 -delete
+  echo "Emptied $media_dir"
+fi
 for volume in "${volumes[@]}"; do
   [ -f "$backup/$volume.tar" ] || continue
-  docker run --rm -i -v "${project}_$volume:/volume" "$image" tar -C /volume -xf - <"$backup/$volume.tar"
+  target="${project}_$volume"
+  [ "$volume" = storage-data ] && [ -n "$media_dir" ] && target="$media_dir"
+  docker run --rm -i -v "$target:/volume" "$image" tar -C /volume -xf - <"$backup/$volume.tar"
   echo "  $volume restored"
 done
 
