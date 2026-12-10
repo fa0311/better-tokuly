@@ -82,6 +82,10 @@ else bad "memguard does not write run/memory.prom: restart it (docs/agents/envir
 metros=$(pgrep -fc 'expo/bin/cli start' 2>/dev/null || true)
 [ "${metros:-0}" -le 2 ] && note "Metro servers running: ${metros:-0} (the shared one, and at most one extra)" || bad "${metros} Metro processes: more than one extra server (dev.sh metro-here)"
 
+# The map: the shared web's /tiles reaches the tile server infra.sh starts (TOKULY_DEV_TILES=1).
+curl -fsS -m 10 -o /dev/null http://127.0.0.1:53000/tiles/world.json 2>/dev/null && ok "the map's tiles answer through the shared web (/tiles/world.json on :53000)" \
+  || bad "no map tiles through the shared web: /tiles/world.json on :53000 (tiles service of tools/dev/infra.sh, started by keepalive.sh)"
+
 # The prepaid API key file: not used any more, but while it is on disk it stays
 # private and out of the repo.
 key="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/secrets/anthropic-api-key"
