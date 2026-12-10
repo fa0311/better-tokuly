@@ -69,6 +69,24 @@ x-browser-addresses: &browser-addresses
   TOKULY_LIVE_HLS_URL: ${TOKULY_LIVE_HLS_URL:-http://localhost:8888}
   TOKULY_LIVE_PLAYBACK_URL: ${TOKULY_LIVE_PLAYBACK_URL:-http://localhost:9996}
 
+# The directories `.env` moves off Docker's disk (TOKULY_MEDIA_DIR, TOKULY_RECORDINGS_DIR,
+# TOKULY_SCRATCH_DIR; docs/operate/hardware.md). A container that uses one starts only when
+# the directory holds the marker `.tokuly-data`, which tools/data-dir.sh writes: a disk
+# that is not mounted leaves an empty mount point without it, and the service stops with
+# this message instead of writing onto the disk below. Runs before the image's own start.
+x-data-dir-guard: &data-dir-guard |
+  check() {
+    [ -z "$$2" ] || [ -e "$$1/.tokuly-data" ] || {
+      echo "$$3=$$2 has no .tokuly-data marker: the disk is not mounted, or the directory was not set up with tools/data-dir.sh (docs/operate/hardware.md). Not starting." >&2
+      sleep 5; exit 78
+    }
+  }
+  check /data "$${TOKULY_GUARD_MEDIA_DIR:-}" TOKULY_MEDIA_DIR
+  check /recordings "$${TOKULY_GUARD_RECORDINGS_DIR:-}" TOKULY_RECORDINGS_DIR
+  check /scratch "$${TOKULY_GUARD_SCRATCH_DIR:-}" TOKULY_SCRATCH_DIR
+  if [ -x /entrypoint.sh ]; then exec /entrypoint.sh "$$@"; fi
+  exec "$$@"
+
 x-backend: &backend
   logging: *logging
   image: ${TOKULY_IMAGES:-ghcr.io/fa0311/better-tokuly}/backend:${TOKULY_VERSION:-edge}
@@ -89,7 +107,7 @@ x-backend: &backend
   volumes:
     - ./config:/etc/tokuly:ro
   # ... and what this file decides: where the other services are.
-  environment:
+  environment: &backend-environment
     <<: *browser-addresses
     TOKULY_CONFIG: /etc/tokuly/tokuly.toml
     TOKULY_ENV: production
@@ -234,11 +252,19 @@ services:
       start_period: 30s
     # FFmpeg runs in here: videos and live clips take the most.
     mem_limit: ${WORKER_MEM_LIMIT:-6g}
-    # What the media server records: the worker cuts clips and archives from
-    # it and deletes it afterwards.
+    entrypoint: ["/bin/sh", "-c", *data-dir-guard, "guard", "tini", "--", "tokuly"]
+    environment:
+      <<: *backend-environment
+      TOKULY_GUARD_RECORDINGS_DIR: ${TOKULY_RECORDINGS_DIR:-}
+      TOKULY_GUARD_SCRATCH_DIR: ${TOKULY_SCRATCH_DIR:-}
+      # Where transcodes keep their working files (originals, renditions being made).
+      TOKULY_MEDIA_WORK_DIR: /scratch
+    # What the media server records (the worker cuts clips and archives from it and
+    # deletes it afterwards) and the transcodes' scratch space.
     volumes:
       - ./config:/etc/tokuly:ro
-      - recordings:/recordings
+      - ${TOKULY_RECORDINGS_DIR:-recordings}:/recordings
+      - ${TOKULY_SCRATCH_DIR:-scratch}:/scratch
 
   # ── Data ───────────────────────────────────────────────────────────────────
   postgres:
@@ -313,7 +339,10 @@ services:
     logging: *logging
     image: rustfs/rustfs:1.0.7
     restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c", *data-dir-guard, "guard"]
+    command: ["rustfs"]
     environment:
+      TOKULY_GUARD_MEDIA_DIR: ${TOKULY_MEDIA_DIR:-}
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-tokuly}
@@ -327,7 +356,8 @@ services:
     ports:
       - "${TOKULY_STORAGE_PORT:-9000}:9000"
     volumes:
-      - storage-data:/data
+      # The media store: every uploaded file. TOKULY_MEDIA_DIR puts it elsewhere, such as a NAS.
+      - ${TOKULY_MEDIA_DIR:-storage-data}:/data
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/health || curl -fsS -o /dev/null http://127.0.0.1:9000/health"]
       interval: 5s
@@ -446,15 +476,16 @@ services:
       # 9997, the control API, stays inside the stack: only the worker uses it.
     volumes:
       - ./infra/mediamtx/mediamtx.yml:/mediamtx.yml:ro
-      - recordings:/recordings
+      - ${TOKULY_RECORDINGS_DIR:-recordings}:/recordings
     depends_on:
       # The hook must answer before anyone can publish or watch.
       api:
         condition: service_healthy
       # The worker's image owns /recordings; started first, it gives the new
-      # volume that owner, and this container (same user) can write to it.
+      # volume that owner, and this container (same user) can write to it. Healthy, it
+      # has also found the recordings directory of .env in place (x-data-dir-guard).
       worker:
-        condition: service_started
+        condition: service_healthy
 
   # ── Mail ───────────────────────────────────────────────────────────────────
   # Catches everything the backend sends (verification, password reset) and
@@ -692,6 +723,7 @@ volumes:
   search-data:
   tiles-data:
   recordings:
+  scratch:
   map-assets:
   stamp-models:
   edge-data:

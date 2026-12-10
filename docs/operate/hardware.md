@@ -7,6 +7,41 @@ threads, 60 GB RAM, an RTX-class NVIDIA GPU, and a large HDD NAS for bulk data (
 while the local SSD keeps databases and hot data. The GPU is the normal path for ML and encoding, the CPU the fallback.
 Smaller servers turn the knobs below down.
 
+## Disks
+
+The databases need a fast disk, and the bulk data needs a large one that may be slow. Everything is a Docker volume
+on Docker's own disk until `.env` names a directory for it:
+
+| Data | Belongs on | Setting |
+|---|---|---|
+| PostgreSQL, Valkey, NATS, ClickHouse, the search index | the SSD (their volumes) | none |
+| The media store: every uploaded file and its renditions | the bulk disk | `TOKULY_MEDIA_DIR` |
+| Live recordings in progress | the bulk disk | `TOKULY_RECORDINGS_DIR` |
+| Working files of transcodes: an original and its renditions while they are made | a local disk with room for the largest uploads; the bulk disk when the SSD is small | `TOKULY_SCRATCH_DIR` |
+| Map tiles | the bulk disk | `TOKULY_MAP_DIR` |
+| Backups | another disk or machine | [`backup.md`](backup.md) |
+
+[`tools/data-dir.sh`](../../tools/data-dir.sh) moves the first three: it stops the stack, copies the volume into the
+empty directory, compares the copy with the volume, writes the setting into `.env` and starts the stack again. The old
+volume stays until you remove it.
+
+```sh
+tools/data-dir.sh media /mnt/nas/tokuly/media
+tools/data-dir.sh recordings /mnt/nas/tokuly/recordings
+tools/data-dir.sh scratch /mnt/nas/tokuly/scratch
+```
+
+- Name a directory inside the mount, not the mount point, and one directory per kind.
+- The script leaves a marker file (`.tokuly-data`) in the directory. The storage and the worker look for it each time
+  they start and refuse to start without it, with the reason in their log (`docker compose logs storage worker`): a
+  NAS that is not mounted is an empty directory, and files written there would fill the system disk and vanish
+  from view when the NAS comes back. They start by themselves once the disk is there. A directory set in `.env` by
+  hand needs the marker and the owner `10001:10001`.
+- A slow NAS slows what reads from it and nothing else: uploads, transcodes and the first view of a file wait for
+  it, while pages, timelines and chat come from the databases. A NAS that goes away while the stack runs fails
+  uploads and media until it is back; the media server stops recording.
+- To move a directory again, stop the stack, move the directory and change the setting.
+
 ## Memory
 
 Every service in [`compose.yaml`](../../compose.yaml) has a memory limit (`mem_limit`); a service over its limit is

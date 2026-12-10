@@ -147,9 +147,10 @@ RUN apt-get update \
  # One path to the drivers on every architecture, for ffmpeg's own libva (LIBVA_DRIVERS_PATH below).
  && ln -s "/usr/lib/$(uname -m)-linux-gnu/dri" /usr/local/lib/dri \
  && useradd --system --uid 10001 --home-dir /var/lib/tokuly --create-home tokuly \
- # Where the media server's recordings (worker) and the cut-out's weights (api) are
- # mounted. Owned by our user so that a fresh volume mounted here is too.
- && install -d -o tokuly -g tokuly /recordings /var/lib/tokuly/models
+ # Where the media server's recordings and the transcodes' scratch space (worker) and the
+ # cut-out's weights (api) are mounted. Owned by our user so that a fresh volume mounted
+ # here is too.
+ && install -d -o tokuly -g tokuly /recordings /scratch /var/lib/tokuly/models
 COPY --from=ffmpeg /ffmpeg/bin/ffmpeg /ffmpeg/bin/ffprobe /usr/local/bin/
 COPY --from=ffmpeg /ffmpeg/LICENSE.txt /usr/share/doc/tokuly/FFMPEG-LICENSE.txt
 COPY --from=onnxruntime /onnxruntime /usr/local/lib/onnxruntime

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks that tools/backup.sh and tools/restore.sh bring a deployment back: makes
-# an account, a note with an image, backs up, deletes the data volumes and .env
-# (a new machine), restores, and finds all of it again. Destroys the data of the
+# an account, a note with an image, moves the media store to a directory of the host
+# (tools/data-dir.sh), backs up, deletes the data and .env (a new machine), restores,
+# and finds all of it again. Destroys the data of the
 # stack it runs against, so it asks for that on the command line.
 #
 #   tools/ci/backup-roundtrip.sh --destroy-this-stack [<origin>]    default http://localhost
@@ -56,14 +57,25 @@ image_url="$(rpc tokuly.notes.v1.NoteService/GetNote "{\"noteId\":\"$note_id\"}"
 curl -fsS -o "$WORK/before" "$image_url" || fail "the note's image could not be fetched: $image_url"
 echo "@$handle, note $note_id, image $image_url"
 
-step "Back up, then lose every data volume and .env"
+step "Move the media store to a directory of the host (tools/data-dir.sh)"
+# Outside $WORK: the stack goes on using it after this script.
+media_dir="$(mktemp -d)"
+tools/data-dir.sh media "$media_dir"
+tools/ci/stack-up.sh
+curl -fsS -o "$WORK/moved" "$image_url" || fail "the note's image is gone after the move: $image_url"
+cmp -s "$WORK/before" "$WORK/moved" || fail "the note's image changed in the move"
+docker compose exec -T storage test -e /data/.tokuly-data || fail "the storage does not run on the directory"
+
+step "Back up, then lose every data volume, the media directory's content and .env"
 tools/backup.sh --dir "$WORK/backups"
 backup="$(ls -1d "$WORK"/backups/*/)"
 project="${COMPOSE_PROJECT_NAME:-$(docker compose config | sed -n 's/^name: //p')}"
+image="$(docker compose config --images | grep -m 1 '/postgres:')"
 docker compose down
 for volume in postgres-data storage-data nats-data valkey-data edge-data clickhouse-data search-data; do
   docker volume rm "${project}_$volume" >/dev/null 2>&1 || true
 done
+docker run --rm -v "$media_dir:/volume" "$image" find /volume -mindepth 1 -delete
 rm .env
 
 step "Restore into the empty stack"
