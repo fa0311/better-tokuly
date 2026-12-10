@@ -1,7 +1,26 @@
 import type { common, notes } from "@tokuly/api";
 import type { Engagement } from "@tokuly/core/engagement";
 import { router } from "expo-router";
-import { MessageCircle, MoreHorizontal, Repeat2, SmilePlus } from "lucide-react-native";
+import {
+  BarChart3,
+  BellOff,
+  Flag,
+  Globe,
+  Heart,
+  History,
+  Link2,
+  type LucideIcon,
+  MessageCircle,
+  MoreHorizontal,
+  Paperclip,
+  Pencil,
+  Pin,
+  PinOff,
+  Repeat2,
+  RotateCcw,
+  SmilePlus,
+  Trash2,
+} from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -17,22 +36,27 @@ import {
   ShareAction,
 } from "#/features/engagement/content-actions";
 import { useEngagement } from "#/features/engagement/data";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
+import { canCopy } from "#/lib/clipboard";
 import { SERVER_URL } from "#/lib/config";
+import { useTheme } from "#/lib/theme";
 import {
   noteSubject,
+  useCopyNoteLink,
   useDeleteNote,
   useHideRenotes,
   useLike,
   useMuteThread,
   usePin,
   useReact,
+  useRedraft,
   useRenote,
 } from "./actions";
 import { ClipSheet } from "./clip-sheet";
 import { composeHref } from "./compose-href";
 import { EditNoteSheet, HistorySheet } from "./edit-sheet";
+import { PeopleSheet, StatsSheet, VisibilitySheet } from "./menu-sheets";
 
 /** The reactions offered in one tap; the web's picker has every emoji. */
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "😮", "🥺"];
@@ -46,7 +70,7 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
   const { t } = useTranslation("notes");
   const like = useLike();
   const renote = useRenote();
-  const [sheet, setSheet] = useState<"renote" | "react" | "more" | "clip" | "edit" | "history">();
+  const [sheet, setSheet] = useState<"renote" | "react" | "more" | MenuSheet>();
   const subject = noteSubject(note.id);
   const link = `${SERVER_URL}/notes/${note.id}`;
   const liked = note.viewer?.liked ?? false;
@@ -122,15 +146,24 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
         <MoreSheet
           note={note}
           renoter={renoter}
-          onClip={() => setSheet("clip")}
-          onEdit={() => setSheet("edit")}
-          onHistory={() => setSheet("history")}
+          onOpen={setSheet}
           onClose={() => setSheet(undefined)}
         />
       )}
       {sheet === "clip" && <ClipSheet noteId={note.id} onClose={() => setSheet(undefined)} />}
       {sheet === "edit" && <EditNoteSheet note={note} onClose={() => setSheet(undefined)} />}
       {sheet === "history" && <HistorySheet note={note} onClose={() => setSheet(undefined)} />}
+      {(sheet === "likers" || sheet === "renoters") && (
+        <PeopleSheet kind={sheet} noteId={note.id} onClose={() => setSheet(undefined)} />
+      )}
+      {sheet === "visibility" && (
+        <VisibilitySheet note={note} onClose={() => setSheet(undefined)} />
+      )}
+      {sheet === "stats" && <StatsSheet note={note} onClose={() => setSheet(undefined)} />}
+      <ReportSheet
+        subject={sheet === "report" ? subject : null}
+        onClose={() => setSheet(undefined)}
+      />
     </ContentActions>
   );
 }
@@ -174,81 +207,157 @@ function ReactionSheet({ noteId, onClose }: { noteId: string; onClose(): void })
   );
 }
 
+type MenuSheet =
+  | "clip"
+  | "edit"
+  | "history"
+  | "likers"
+  | "renoters"
+  | "visibility"
+  | "stats"
+  | "report";
+
 /**
- * The note's menu: clip, its earlier versions, mute the
- * conversation, hide someone's renotes and — on the viewer's own notes —
- * pin, edit and delete. Who may see it, the numbers and reporting are on
- * the web screen of the note.
+ * The note's menu, as the web's `NoteMenu`: copy its link, see who liked
+ * and renoted it (when someone did), its earlier versions, hide someone's
+ * renotes, mute the conversation, clip it and — on the viewer's own notes —
+ * edit, redraft, pin, change who sees it, look at its numbers or delete it;
+ * on other people's notes, report it.
  */
-function MoreSheet({
+export function MoreSheet({
   note,
   renoter,
-  onClip,
-  onEdit,
-  onHistory,
+  onOpen,
   onClose,
 }: {
   note: notes.Note;
   renoter?: common.UserSummary;
-  onClip(): void;
-  onEdit(): void;
-  onHistory(): void;
+  /** Opens one of the menu's sheets in place of the menu. */
+  onOpen(sheet: MenuSheet): void;
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
+  const { colors } = useTheme();
   const me = useMe();
   const pin = usePin();
   const hideRenotes = useHideRenotes();
   const remove = useDeleteNote();
   const muteThread = useMuteThread();
+  const redraft = useRedraft();
+  const copyLink = useCopyNoteLink();
   const mine = Boolean(me?.user && note.author?.id === me.user.id);
-  const onWeb = () => router.push(webScreenHref(`/notes/${note.id}`) as never);
+  const icon = (Icon: LucideIcon, danger = false) => (
+    <Icon size={20} color={danger ? colors.danger : colors.ink} />
+  );
 
-  const actions: SheetAction[] = [
-    { key: "clip", label: t("clips:menu"), onPress: onClip },
-    ...(note.editCount > 0
-      ? [{ key: "history", label: t("edit.history"), onPress: onHistory }]
-      : []),
-    {
-      key: "mute",
-      label: note.viewer?.threadMuted ? t("mutes.unmuteThread") : t("mutes.muteThread"),
-      onPress: () => void muteThread(note, !note.viewer?.threadMuted),
-    },
-  ];
+  const actions: SheetAction[] = [];
+  if (canCopy())
+    actions.push({
+      key: "copy-link",
+      label: t("menu.copyLink"),
+      icon: icon(Link2),
+      onPress: () => void copyLink(note),
+    });
+  if (Number(note.counters?.likeCount ?? 0n) > 0)
+    actions.push({
+      key: "likers",
+      label: t("menu.likers"),
+      icon: icon(Heart),
+      onPress: () => onOpen("likers"),
+    });
+  if (Number(note.counters?.renoteCount ?? 0n) > 0)
+    actions.push({
+      key: "renoters",
+      label: t("menu.renoters"),
+      icon: icon(Repeat2),
+      onPress: () => onOpen("renoters"),
+    });
+  if (note.editCount > 0)
+    actions.push({
+      key: "history",
+      label: t("edit.history"),
+      icon: icon(History),
+      onPress: () => onOpen("history"),
+    });
   if (renoter && renoter.id !== me?.user?.id)
     actions.push({
       key: "hide-renotes",
       label: t("mutes.hideRenotes", { name: nameOf({ user: renoter }) }),
+      icon: icon(Repeat2),
       onPress: () => void hideRenotes(renoter.id),
     });
+  actions.push(
+    {
+      key: "mute",
+      label: note.viewer?.threadMuted ? t("mutes.unmuteThread") : t("mutes.muteThread"),
+      icon: icon(BellOff),
+      onPress: () => void muteThread(note, !note.viewer?.threadMuted),
+    },
+    { key: "clip", label: t("clips:menu"), icon: icon(Paperclip), onPress: () => onOpen("clip") },
+  );
   if (mine) {
-    actions.push(
-      note.pinned
-        ? { key: "unpin", label: t("menu.unpin"), onPress: () => void pin(note, false) }
-        : { key: "pin", label: t("menu.pin"), onPress: () => void pin(note, true) },
-    );
     if (note.viewer?.canEdit)
-      actions.push({ key: "edit", label: t("edit.title"), onPress: onEdit });
-    actions.push({
-      key: "delete",
-      label: t("menu.delete"),
-      destructive: true,
-      onPress: () =>
-        void confirm({
-          title: t("delete.title"),
-          description: t("delete.body"),
-          confirmLabel: t("delete.confirm"),
-          cancelLabel: t("visibility.cancel"),
-          danger: true,
-          onConfirm: () => void remove(note),
-        }),
-    });
+      actions.push({
+        key: "edit",
+        label: t("edit.title"),
+        icon: icon(Pencil),
+        onPress: () => onOpen("edit"),
+      });
+    actions.push(
+      {
+        key: "redraft",
+        label: t("edit.redraft"),
+        icon: icon(RotateCcw),
+        onPress: () => void redraft(note),
+      },
+      note.pinned
+        ? {
+            key: "unpin",
+            label: t("menu.unpin"),
+            icon: icon(PinOff),
+            onPress: () => void pin(note, false),
+          }
+        : {
+            key: "pin",
+            label: t("menu.pin"),
+            icon: icon(Pin),
+            onPress: () => void pin(note, true),
+          },
+      {
+        key: "visibility",
+        label: t("menu.visibility"),
+        icon: icon(Globe),
+        onPress: () => onOpen("visibility"),
+      },
+      {
+        key: "stats",
+        label: t("menu.stats"),
+        icon: icon(BarChart3),
+        onPress: () => onOpen("stats"),
+      },
+      {
+        key: "delete",
+        label: t("menu.delete"),
+        icon: icon(Trash2, true),
+        destructive: true,
+        onPress: () =>
+          void confirm({
+            title: t("delete.title"),
+            description: t("delete.body"),
+            confirmLabel: t("delete.confirm"),
+            cancelLabel: t("visibility.cancel"),
+            danger: true,
+            onConfirm: () => void remove(note),
+          }),
+      },
+    );
   } else {
     actions.push({
       key: "report",
-      label: t("mobile:notes.reportOnWeb"),
+      label: t("menu.report"),
+      icon: icon(Flag, true),
       destructive: true,
-      onPress: onWeb,
+      onPress: () => onOpen("report"),
     });
   }
   return <ActionSheet visible title={t("menu.label")} actions={actions} onClose={onClose} />;

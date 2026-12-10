@@ -75,7 +75,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/notes` (home, following, global, mentions) | `(tabs)/notes` | partial |
 | `/notes/$noteId` | `notes/[id]` | partial |
-| note menu | note actions sheet; 通報する opens the web, and いいねした人, リノートした人, リンクをコピー, 公開範囲を変える and ノートの数字 are not there (#1757) | partial |
+| note menu | note actions sheet: every entry of the web's menu, each a sheet of the app (the link, who liked and renoted it, its history, muting, clips, edit, redraft, pin, who sees it, its numbers, delete, report) | same |
 | a note's reactions (the full picker, custom emoji, My deck) | six fixed emoji (#1782) | partial |
 | compose | `notes/compose`; no scheduled posting, place tag, alt text or per-photo sensitivity (#1765) | partial |
 | `/notes/drafts` | `notes/drafts` | partial |

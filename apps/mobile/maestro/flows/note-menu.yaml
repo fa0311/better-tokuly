@@ -1,0 +1,74 @@
+appId: app.tokuly.mobile
+name: A note's menu in the app - who liked it, its numbers, who sees it, and reporting someone else's
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/note-menu.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+- runFlow:
+    file: ../subflows/open-tab.yaml
+    env: { TAB: tab-notes }
+- extendedWaitUntil:
+    visible: ${output.mine}
+    timeout: 30000
+
+# My own note (on top): who liked it.
+- tapOn: { id: "note-more", index: 0 }
+- extendedWaitUntil:
+    visible: { id: "sheet-likers" }
+    timeout: 15000
+- assertVisible: { id: "sheet-visibility" }
+- assertNotVisible: { id: "sheet-report" }
+- takeScreenshot: 63-note-menu-own
+- tapOn: { id: "sheet-likers" }
+- extendedWaitUntil:
+    visible: { id: "person-${output.friendHandle}" }
+    timeout: 15000
+- takeScreenshot: 64-note-likers
+- back
+
+# Its numbers.
+- tapOn: { id: "note-more", index: 0 }
+- tapOn: { id: "sheet-stats" }
+- extendedWaitUntil:
+    visible: { id: "note-stat-likes" }
+    timeout: 15000
+- takeScreenshot: 65-note-stats
+- back
+
+# Who sees it: nothing changes until it is saved.
+- tapOn: { id: "note-more", index: 0 }
+- tapOn: { id: "sheet-visibility" }
+- extendedWaitUntil:
+    visible: { id: "note-visibility-save" }
+    timeout: 15000
+- tapOn: { id: "audience-friends" }
+- takeScreenshot: 66-note-visibility
+- tapOn: { id: "note-visibility-save" }
+- extendedWaitUntil:
+    notVisible: { id: "note-visibility-save" }
+    timeout: 15000
+- runScript: ../scripts/note-visibility.js
+
+# The friend's note: reported in the app.
+- tapOn: { id: "note-more", index: 1 }
+- extendedWaitUntil:
+    visible: { id: "sheet-report" }
+    timeout: 15000
+- assertNotVisible: { id: "sheet-visibility" }
+- takeScreenshot: 67-note-menu-theirs
+- tapOn: { id: "sheet-report" }
+- extendedWaitUntil:
+    visible: { id: "sheet-SPAM" }
+    timeout: 15000
+- takeScreenshot: 68-note-report
+- tapOn: { id: "sheet-SPAM" }
+- extendedWaitUntil:
+    notVisible: { id: "sheet-SPAM" }
+    timeout: 15000
+- runScript: ../scripts/my-reports.js

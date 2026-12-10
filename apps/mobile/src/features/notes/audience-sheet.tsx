@@ -6,6 +6,7 @@ import {
   audienceOption,
 } from "@tokuly/core/notes";
 import { Check } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -26,16 +27,25 @@ interface Choice {
  * Who a note is for, as a list of choices each saying who that is: the
  * fixed audiences, each of the viewer's custom circles, named friends
  * (picked below it) and only me. A reply cannot be wider than the note it
- * answers: wider choices are off (`minRank`).
+ * answers: wider choices are off (`minRank`). Choosing applies at once and
+ * the button closes; a sheet that asks before applying (changing a posted
+ * note's audience) gives its own `title`, `hint` and `footer`.
  */
 export function AudienceSheet({
   value,
   minRank = 0,
+  title,
+  hint,
+  footer,
   onChange,
   onClose,
 }: {
   value: Audience | undefined;
   minRank?: number;
+  title?: string;
+  hint?: string;
+  /** What stands under the choices instead of the button that closes. */
+  footer?: ReactNode;
   onChange(audience: Audience): void;
   onClose(): void;
 }) {
@@ -78,9 +88,13 @@ export function AudienceSheet({
   return (
     <Sheet visible onClose={onClose} testID="audience-sheet">
       <View className="flex-shrink gap-3 px-2 pt-1">
-        <Text className="text-center text-base font-black text-ink">{t("visibility.title")}</Text>
-        {minRank > 0 && (
-          <Text className="text-center text-xs text-ink-soft">{t("visibility.replyHint")}</Text>
+        <Text className="text-center text-base font-black text-ink">
+          {title ?? t("visibility.title")}
+        </Text>
+        {(hint || minRank > 0) && (
+          <Text className="text-center text-xs text-ink-soft">
+            {hint ?? t("visibility.replyHint")}
+          </Text>
         )}
         <ScrollView contentContainerClassName="gap-1.5" accessibilityRole="radiogroup">
           {choices.map((choice) => {
@@ -141,9 +155,11 @@ export function AudienceSheet({
             );
           })}
         </ScrollView>
-        <Button testID="audience-done" block onPress={onClose}>
-          {t("visibility.done")}
-        </Button>
+        {footer ?? (
+          <Button testID="audience-done" block onPress={onClose}>
+            {t("visibility.done")}
+          </Button>
+        )}
       </View>
     </Sheet>
   );
