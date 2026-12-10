@@ -24,9 +24,10 @@ import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
+import { notThere } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, boxClient, promptClient } from "./data";
@@ -46,6 +47,9 @@ export function PromptScreen() {
   const query = useQuery(promptQueries.prompt(promptClient, id));
   const prompt = query.data?.prompt;
   if (query.isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (query.isError && !notThere(query.error))
+    return <LoadFailed error={query.error} retry={() => void query.refetch()} />;
   if (query.isError || !prompt?.owner)
     return (
       <EmptyState

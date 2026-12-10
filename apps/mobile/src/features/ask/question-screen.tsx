@@ -8,9 +8,10 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { nameOf } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { CommentThread } from "#/features/comments";
 import { useMe } from "#/features/session/store";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useQuestion } from "./data";
 import { QaCard, ReportSheet } from "./parts";
@@ -19,8 +20,10 @@ import { useQuestionActions } from "./question-actions";
 /** `/ask/q/<id>`: one question with its answer, where notifications and links lead. */
 export function QuestionScreen({ questionId }: { questionId: string }) {
   const { t } = useTranslation("ask");
-  const { data: question, isPending, isError } = useQuestion(questionId);
+  const { data: question, isPending, isError, error, refetch } = useQuestion(questionId);
   if (isPending) return <Spinner />;
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !question)
     return (
       <EmptyState emoji="🫥" title={t("question.notFound")} body={t("question.notFoundBody")} />

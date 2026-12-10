@@ -6,10 +6,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
+import { notThere } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useQuestion } from "./data";
 import { Counter, Picture, Sender, showAskError } from "./parts";
@@ -24,9 +25,11 @@ const AUDIENCES = [
 export function AnswerScreen({ questionId }: { questionId: string }) {
   const { t } = useTranslation("ask");
   const me = useMe();
-  const { data: question, isPending, isError } = useQuestion(questionId);
+  const { data: question, isPending, isError, error, refetch } = useQuestion(questionId);
   if (isPending) return <Spinner />;
   // Only the owner of the box answers; anyone else is refused by the server, so there is nothing here for them.
+  // A read that failed is not "not found": it says so and can be tried again.
+  if (isError && !notThere(error)) return <LoadFailed error={error} retry={() => void refetch()} />;
   if (isError || !question || question.owner?.id !== me?.user?.id)
     return (
       <EmptyState emoji="🫥" title={t("question.notFound")} body={t("question.notFoundBody")} />
