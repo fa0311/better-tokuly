@@ -28,24 +28,29 @@ export type FriendUser = common.UserSummary;
 const t = (key: string, options?: Record<string, unknown>) =>
   i18n.t(key, { ns: "map", ...options });
 
-/** The caller's friends by user ID. */
+const friendsQuery = {
+  queryKey: mapKeys.friends,
+  queryFn: async () => {
+    const friends: social.Friend[] = [];
+    let cursor = "";
+    do {
+      const page = await api()
+        .service(social.FriendService)
+        .listFriends({ page: { limit: 100, cursor } });
+      friends.push(...page.friends);
+      cursor = page.page?.nextCursor ?? "";
+    } while (cursor);
+    return friends;
+  },
+  staleTime: 60_000,
+};
+
+/** Whether the friends have been read: before that, nobody is not the same as no friends. */
+export const useFriendsKnown = (): boolean => useQuery(friendsQuery).isSuccess;
+
+/** The caller's friends by user ID (empty until they are read: see `useFriendsKnown`). */
 export function useFriendsById(): Record<string, social.Friend> {
-  const { data } = useQuery({
-    queryKey: mapKeys.friends,
-    queryFn: async () => {
-      const friends: social.Friend[] = [];
-      let cursor = "";
-      do {
-        const page = await api()
-          .service(social.FriendService)
-          .listFriends({ page: { limit: 100, cursor } });
-        friends.push(...page.friends);
-        cursor = page.page?.nextCursor ?? "";
-      } while (cursor);
-      return friends;
-    },
-    staleTime: 60_000,
-  });
+  const { data } = useQuery(friendsQuery);
   const byId: Record<string, social.Friend> = {};
   for (const friend of data ?? []) {
     if (friend.user) byId[friend.user.id] = friend;

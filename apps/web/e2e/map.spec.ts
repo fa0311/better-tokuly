@@ -551,6 +551,17 @@ async function settledView(page: Page, at: { lat: number; lng: number }) {
   );
 }
 
+/** How much of the map the friends' strip covers, from the map's bottom edge to the strip's top. */
+async function underStrip(page: Page): Promise<number> {
+  return Math.round(
+    await page.evaluate(() => {
+      const frame = document.querySelector("[data-map-frame]") as Element;
+      const strip = document.querySelector('[data-testid="friend-carousel"]') as Element;
+      return frame.getBoundingClientRect().bottom - strip.getBoundingClientRect().top;
+    }),
+  );
+}
+
 test("a sheet opening and closing leaves the map where it is", async ({
   page,
   me,
@@ -566,6 +577,10 @@ test("a sheet opening and closing leaves the map where it is", async ({
   await page.reload();
   await shareHere(page);
   await expect(page.getByTestId("friend-carousel")).toBeVisible();
+  // The strip has just arrived: the map makes room for it first, and that is where it starts from.
+  await expect
+    .poll(async () => (await settledView(page, spot)).bottom)
+    .toBe(await underStrip(page));
   const start = await settledView(page, spot);
   const expectUnmoved = async () => {
     const now = await settledView(page, spot);
@@ -591,6 +606,32 @@ test("a sheet opening and closing leaves the map where it is", async ({
   await expect(page.getByTestId("friend-carousel")).toBeVisible();
   await expect.poll(async () => (await settledView(page, spot)).bottom).toBe(start.bottom);
   await expectUnmoved();
+});
+
+test("slow friends are not no friends, and the map makes room for their strip when it comes", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "the strip is the phone's");
+  await friendAt(request, me, "Aoi", 0.001, 0.001);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*.FriendService/ListFriends", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openMap(page);
+  // The map is there before the friends are: nothing invites someone with friends to find some.
+  await expect(page.getByTestId("map-empty")).toHaveCount(0);
+  release();
+  await expect(page.getByTestId("friend-carousel")).toBeVisible();
+  await expect(page.getByTestId("map-empty")).toHaveCount(0);
+  await expect
+    .poll(async () => (await settledView(page, HERE)).bottom)
+    .toBe(await underStrip(page));
 });
 
 test("a friend who comes online while the map is read again stays online", async ({

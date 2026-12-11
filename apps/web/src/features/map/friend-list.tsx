@@ -11,7 +11,7 @@ import { formatDistance } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
-import { friendName, useFriendsById, useGhostSettings, useNow } from "./data";
+import { friendName, useFriendsById, useFriendsKnown, useGhostSettings, useNow } from "./data";
 import { usePlaceText } from "./friend-sheet";
 import { BatteryBadge, usePinCaption } from "./pins";
 import { MapSheet } from "./sheet";
@@ -77,6 +77,7 @@ function FriendRow({
 export function FriendListPanel() {
   const { t } = useTranslation("map");
   const friends = useFriendsById();
+  const friendsKnown = useFriendsKnown();
   const locations = useLocations((state) => state.friends);
   const own = useLocations((state) => state.own);
   const { data: ghost } = useGhostSettings();
@@ -128,7 +129,7 @@ export function FriendListPanel() {
       onBack={stack.length > 1 ? back : undefined}
       onClose={stack.length > 0 ? close : undefined}
     >
-      {total === 0 ? (
+      {!friendsKnown ? null : total === 0 ? (
         <div className="flex flex-col items-center gap-2 py-8 text-center">
           <span className="animate-float text-5xl">🫡</span>
           <p className="font-black text-balance">{t("noFriendsTitle")}</p>

@@ -1,6 +1,14 @@
 import { X } from "lucide-react";
 import type { MapMouseEvent } from "maplibre-gl";
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { BackButton } from "#/components/ui/page";
 import { Sheet, SheetContent } from "#/components/ui/sheet";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
@@ -23,10 +31,11 @@ export function useCoveredInset<T extends HTMLElement>(
   side: "top" | "bottom" | "left",
   enabled = true,
 ) {
-  const ref = useRef<T>(null);
+  // The element itself, not a ref to it: what covers the map can arrive late or be replaced by
+  // another (the friends' strip takes the place of the "no friends yet" card), and is measured anew.
+  const [element, ref] = useState<T | null>(null);
   const id = useId();
   useEffect(() => {
-    const element = ref.current;
     const frame = element?.closest<HTMLElement>("[data-map-frame]");
     if (!element || !frame || !enabled) return;
     const measure = () => {
@@ -57,7 +66,7 @@ export function useCoveredInset<T extends HTMLElement>(
       observer.disconnect();
       useMapUi.getState().setInset(id, side, null);
     };
-  }, [id, side, enabled]);
+  }, [id, side, enabled, element]);
   return ref;
 }
 
@@ -237,8 +246,20 @@ function useCoveredHeight(popup: RefObject<HTMLElement | null>, frame: HTMLEleme
 }
 
 function MapPanel({ title, subtitle, leading, onBack, onClose, children, testId, dismiss }: Shown) {
-  const ref = useCoveredInset<HTMLElement>("left");
-  const sheet = useStandsOnBottom(ref);
+  const ref = useRef<HTMLElement>(null);
+  const covers = useCoveredInset<HTMLElement>("left");
+  const stands = useStandsOnBottom(ref);
+  const sheet = useCallback(
+    (panel: HTMLElement) => {
+      covers(panel);
+      const release = stands(panel);
+      return () => {
+        if (typeof release === "function") release();
+        covers(null);
+      };
+    },
+    [covers, stands],
+  );
   useTakesFocus(ref, Boolean(onClose));
   useBackToClose(Boolean(dismiss), () => dismiss?.());
   return (
