@@ -206,7 +206,13 @@ function CameraBody({
       ]);
     }
     const chunks: Blob[] = [];
-    const session = new MediaRecorder(recorded, type ? { mimeType: type } : undefined);
+    // A key frame every second, where the browser lets us say so: Chrome otherwise writes one at
+    // the start only, and a trim that starts later would have to encode the whole video again.
+    const options: MediaRecorderOptions & { videoKeyFrameIntervalDuration?: number } = {
+      videoKeyFrameIntervalDuration: 1000,
+    };
+    if (type) options.mimeType = type;
+    const session = new MediaRecorder(recorded, options);
     session.ondataavailable = (event) => event.data.size > 0 && chunks.push(event.data);
     session.onstop = () => {
       cancelAnimationFrame(drawing.current);

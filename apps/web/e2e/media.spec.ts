@@ -144,13 +144,14 @@ test("a chat video is recorded with the camera, trimmed and sent", async ({
 
   await page.getByRole("button", { name: "送信", exact: true }).click();
   await expect(async () => {
-    const { messages } = await rpc<{ messages: { attachments?: { kind: string }[] }[] }>(
-      request,
-      `${MESSAGES}/ListMessages`,
-      { conversationId },
-      me,
+    const { messages } = await rpc<{
+      messages?: { attachments?: { kind: string; status?: string }[] }[];
+    }>(request, `${MESSAGES}/ListMessages`, { conversationId }, me);
+    // A video the server made ready: a cut that lost its picture is sound alone in a video's
+    // file, which the server refuses.
+    expect(messages?.flatMap((message) => message.attachments ?? [])).toContainEqual(
+      expect.objectContaining({ kind: "ASSET_KIND_VIDEO", status: "ASSET_STATUS_READY" }),
     );
-    expect(messages.some((message) => message.attachments?.[0]?.kind)).toBe(true);
   }).toPass({ timeout: 60_000 });
 });
 
