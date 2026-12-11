@@ -28,7 +28,13 @@ test("the own profile: edit as the one action, the owner's numbers in their own 
   await expect(page.getByTestId("profile-owner-only")).toContainText("あなただけに見えています");
   await expect(page.getByTestId("profile-owner-only")).toContainText("閲覧");
   await expect(page.getByRole("button", { name: "ログアウト" })).toHaveCount(0);
-  expect(await moreMenu(page)).toEqual(["チャットで送る", "リンクをコピー"]);
+  // Sharing is the one sheet's entries (`shareSurfaces`: a profile goes everywhere).
+  expect(await moreMenu(page)).toEqual([
+    "チャットで送る",
+    "ノートに書く",
+    "コミュニティに投稿",
+    "リンクをコピー",
+  ]);
   await edit.click();
   await expect(page).toHaveURL(/\/settings\/profile$/);
 
@@ -54,6 +60,8 @@ test("a stranger: ともだちになる first, フォロー beside it, the rest 
   expect(await moreMenu(page)).toEqual([
     "リストに追加",
     "チャットで送る",
+    "ノートに書く",
+    "コミュニティに投稿",
     "リンクをコピー",
     "ブロック",
     "通報する",
@@ -105,7 +113,13 @@ test("a channel and a community use the same frame: 登録 and 参加 are the ma
   await expect(page.getByTestId("profile-header")).toContainText(`@${channel.summary.handle}`);
   await actions(page).getByRole("button", { name: "登録", exact: true }).click();
   await expect(page.getByTestId("subscribe-button")).toHaveText("登録済み");
-  expect(await moreMenu(page)).toEqual(["チャットで送る", "リンクをコピー", "通報する"]);
+  expect(await moreMenu(page)).toEqual([
+    "チャットで送る",
+    "ノートに書く",
+    "コミュニティに投稿",
+    "リンクをコピー",
+    "通報する",
+  ]);
 
   const { community } = await rpc<{ community: { handle: string } }>(
     request,
@@ -129,7 +143,13 @@ test("a channel and a community use the same frame: 登録 and 参加 are the ma
     .click();
   await expect(page.getByRole("menuitem", { name: "退出する" })).toBeVisible();
   await page.keyboard.press("Escape");
-  expect(await moreMenu(page)).toEqual(["チャットで送る", "リンクをコピー", "通報する"]);
+  expect(await moreMenu(page)).toEqual([
+    "チャットで送る",
+    "ノートに書く",
+    "コミュニティに投稿",
+    "リンクをコピー",
+    "通報する",
+  ]);
 });
 
 test("a person's lists are tabs of the one rail, and the open tab is in the address", async ({
