@@ -108,9 +108,12 @@ an unreadable payload is logged and acknowledged):
 - `search.changed` — the document is stored in or removed from the registry.
 - `identity.user.created` / `.updated` / `.privacy_changed` — the user's own
   document is rebuilt from identity: display name, handle, bio, avatar;
-  searchable only while the account is active and findable by anyone
-  (`tokuly_identity::settings::findable_by_anyone`: `discoverable_to` everyone,
-  never a minor). Its score is profile views, higher when verified.
+  indexed only while the account is active and findable by anyone
+  (`tokuly_identity::settings::findable_by_anyone`: `discoverable_to`
+  everyone). Who gets a user hit is decided per searcher by the reach policy
+  (`tokuly_social::reach`, `Action::Find`: a minor reaches minors, and adults
+  only as a friend of a friend; nobody signed out). Its score is profile
+  views, higher when verified.
 - `identity.user.banned` / `.unbanned` — the user's document and everything
   they own leave or return to the indexes (they stay in the registry).
 - `identity.user.deleted` — every document they own is removed for good; their

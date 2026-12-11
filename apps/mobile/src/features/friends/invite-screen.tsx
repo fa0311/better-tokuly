@@ -43,7 +43,11 @@ export function InviteScreen({ code }: { code: string }) {
           loading={send.isPending}
           disabled={send.isSuccess}
           onPress={() =>
-            send.mutate({ userId: inviter.id, source: social.FriendSource.INVITE_LINK })
+            send.mutate({
+              userId: inviter.id,
+              source: social.FriendSource.INVITE_LINK,
+              inviteCode: code,
+            })
           }
         >
           {t("friends.send")}

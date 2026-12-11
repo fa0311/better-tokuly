@@ -4,9 +4,9 @@ use std::collections::{HashMap, HashSet};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{events, outbound, prelude::*};
-use tokuly_identity::{settings, users};
+use tokuly_identity::users;
 use tokuly_media::assets;
-use tokuly_proto::{chat as pb, common::SubjectType, identity::Audience as PrivacyAudience, media::AssetPurpose};
+use tokuly_proto::{chat as pb, common::SubjectType, media::AssetPurpose};
 use tokuly_social::graph;
 
 use crate::{
@@ -142,15 +142,12 @@ impl Chat {
             return self.open_bot_conversation(me).await;
         }
         let user_not_found = || AppError::not_found("USER_NOT_FOUND", "user not found");
-        let target =
-            users::find_by_id(core, other).await?.filter(|user| user.is_active()).ok_or_else(user_not_found)?;
+        users::find_by_id(core, other).await?.filter(|user| user.is_active()).ok_or_else(user_not_found)?;
         if graph::is_blocked_either(core, me, other).await? {
             return Err(user_not_found());
         }
-        let privacy = settings::privacy_from_json(&target.privacy);
-        let audience = privacy.direct_messages_from.as_known().unwrap_or(PrivacyAudience::AUDIENCE_UNSPECIFIED);
         ensure!(
-            graph::allows(core, other, Some(me), audience).await?,
+            tokuly_social::reach::may(core, Some(me), other, tokuly_social::reach::Action::DirectMessage).await?,
             denied,
             "DM_NOT_ALLOWED",
             "this user does not accept messages from you"

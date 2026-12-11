@@ -351,8 +351,16 @@ impl Search {
         let known = tokuly_identity::summaries(&self.core, &owner_ids).await?;
         let active: HashSet<Uuid> =
             tokuly_identity::users::filter_active(&self.core, &owner_ids).await?.into_iter().collect();
+        // An account is found by whom the reach policy lets find it (a
+        // minor's by minors, and by adults only as a friend of a friend).
+        let people: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kinds::USER).map(|hit| hit.doc.id).collect();
+        let findable =
+            tokuly_social::reach::may_many(&self.core, caller, &people, tokuly_social::reach::Action::Find).await?;
         let mut presented = Vec::with_capacity(hits.len());
         for hit in hits {
+            if hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
+                continue;
+            }
             let Some(kind) = kinds::by_name(&hit.doc.kind) else { continue };
             let owner = match hit.doc.owner_id {
                 Some(owner_id) if hidden.contains(&owner_id) => continue,

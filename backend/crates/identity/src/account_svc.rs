@@ -252,9 +252,8 @@ impl AccountService for Identity {
     ) -> ServiceResult<GetSettingsResponse> {
         handle(async {
             let user = users::get(&self.core, ctx.user_id()?).await?;
-            let minor = crate::age::is_minor(&self.core, user.id).await?;
             ok(GetSettingsResponse {
-                settings: settings::settings_from_json(&user.privacy, &user.appearance, minor).into(),
+                settings: settings::settings_from_json(&user.privacy, &user.appearance).into(),
                 ..Default::default()
             })
         })
@@ -269,14 +268,13 @@ impl AccountService for Identity {
         handle(async {
         let user_id = ctx.user_id()?;
         let req = request.to_owned_message();
-        let minor = crate::age::is_minor(&self.core, user_id).await?;
         let encode = |v: &dyn Fn() -> Result<serde_json::Value, serde_json::Error>| v().map_err(|e| AppError::internal(anyhow::anyhow!("settings encode: {e}")));
         let privacy = match req.privacy.as_option() {
             Some(p) => {
                 let user = users::get(&self.core, user_id).await?;
                 let mut p = p.clone();
                 // A client that does not know a setting yet keeps what is stored.
-                let stored = settings::privacy_as_applied(&user.privacy, minor);
+                let stored = settings::privacy_from_json(&user.privacy);
                 if p.birthday_visible_to.as_known() == Some(Audience::AUDIENCE_UNSPECIFIED) {
                     p.birthday_visible_to = stored.birthday_visible_to;
                     p.birthday_show_year = stored.birthday_show_year;
@@ -284,7 +282,6 @@ impl AccountService for Identity {
                 if p.discoverable_to.as_known() == Some(Audience::AUDIENCE_UNSPECIFIED) {
                     p.discoverable_to = stored.discoverable_to;
                 }
-                settings::check_minor_limits(&p, minor)?;
                 crate::birthdays::check_year_rule(&p, user.birthdate, Utc::now().date_naive())?;
                 Some(encode(&|| serde_json::to_value(&p))?)
             }
@@ -309,7 +306,7 @@ impl AccountService for Identity {
             events::emit(&mut *tx, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
         }
         tx.commit().await.map_err(AppError::from)?;
-        ok(UpdateSettingsResponse { settings: settings::settings_from_json(&privacy, &appearance, minor).into(), ..Default::default() })
+        ok(UpdateSettingsResponse { settings: settings::settings_from_json(&privacy, &appearance).into(), ..Default::default() })
         })
         .await
     }
@@ -327,6 +324,7 @@ impl AccountService for Identity {
             // is then too young, and cannot answer again.
             let birthdate = users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
             let minor = crate::age::minor_on(Some(birthdate), Utc::now().date_naive());
+            let band = crate::age::AgeBand::on(Some(birthdate), Utc::now().date_naive());
             let mut tx = core.db.begin().await?;
             let stored: Option<(serde_json::Value, String)> =
                 sqlx::query_as("SELECT privacy, time_zone FROM users WHERE id = $1 AND birthdate IS NULL FOR UPDATE")
@@ -351,8 +349,13 @@ impl AccountService for Identity {
                 .bind(&privacy)
                 .execute(&mut *tx)
                 .await?;
-            events::emit(&mut *tx, "identity.user.birthdate_given", Some(user_id), &BirthdateGiven { user_id, minor })
-                .await?;
+            events::emit(
+                &mut *tx,
+                "identity.user.birthdate_given",
+                Some(user_id),
+                &BirthdateGiven { user_id, minor, band: Some(band) },
+            )
+            .await?;
             // What applies changed either way: a minor got the defaults, an
             // adult is out of the limits an account without a birthdate has.
             events::emit(&mut *tx, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
@@ -365,7 +368,7 @@ impl AccountService for Identity {
             let user = users::get(core, user_id).await?;
             let me = self.me(&user).await?;
             ok(SetBirthdateResponse {
-                settings: settings::settings_from_json(&user.privacy, &user.appearance, me.minor).into(),
+                settings: settings::settings_from_json(&user.privacy, &user.appearance).into(),
                 me: me.into(),
                 ..Default::default()
             })

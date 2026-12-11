@@ -120,6 +120,25 @@ impl Social {
             .await?)
     }
 
+    /// Whether `user_id` asking `target` comes from meeting in person: they
+    /// hold `target`'s current invite code (a QR code, an invite link), or
+    /// nearby discovery showed them `target` a moment ago.
+    pub(crate) async fn met_in_person(
+        &self,
+        user_id: Uuid,
+        target: Uuid,
+        source: FriendSource,
+        invite_code: &str,
+    ) -> AppResult<bool> {
+        if !invite_code.trim().is_empty() && self.inviter_of(invite_code).await? == Some(target) {
+            return Ok(true);
+        }
+        if source == FriendSource::FRIEND_SOURCE_NEARBY {
+            return self.was_shown_nearby(user_id, target).await;
+        }
+        Ok(false)
+    }
+
     /// Who an invite code belongs to, and what `viewer` (if signed in) is to them.
     pub(crate) async fn resolve_invite(
         &self,

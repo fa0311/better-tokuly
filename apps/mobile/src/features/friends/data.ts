@@ -84,14 +84,24 @@ export const useCancelRequest = () =>
 
 export const useSendRequest = () =>
   useSocialMutation(
-    (target: { handle: string } | { userId: string; source: social.FriendSource }) =>
+    (
+      target:
+        | { handle: string }
+        // `inviteCode`: the person's QR code or invite link, which lets the
+        // request through whatever their request settings (met in person).
+        | { userId: string; source: social.FriendSource; inviteCode?: string },
+    ) =>
       friendClient().sendFriendRequest(
         "handle" in target
           ? {
               target: { case: "handle", value: target.handle.replace(/^@/, "").trim() },
               source: social.FriendSource.HANDLE,
             }
-          : { target: { case: "userId", value: target.userId }, source: target.source },
+          : {
+              target: { case: "userId", value: target.userId },
+              source: target.source,
+              inviteCode: target.inviteCode ?? "",
+            },
       ),
     () => t("toast.sent"),
   );

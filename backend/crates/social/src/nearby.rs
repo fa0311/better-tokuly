@@ -28,7 +28,14 @@ use tokuly_core::{geoindex, prelude::*};
 use tokuly_identity::{age::AgeGroup, settings};
 use tokuly_proto::social::{DiscoverNearbyResponse, NearbyUser};
 
-use crate::{Social, claims::Claim, graph, livegeo::LiveGeoSet, people};
+use crate::{
+    Social,
+    claims::Claim,
+    graph,
+    livegeo::LiveGeoSet,
+    people,
+    reach::{self, Action},
+};
 
 /// How often a session re-announces itself and re-reads its surroundings.
 const HEARTBEAT: Duration = Duration::from_secs(4);
@@ -76,6 +83,16 @@ fn nearby_set(group: AgeGroup) -> &'static LiveGeoSet {
         AgeGroup::Minors => &NEARBY_MINORS,
         AgeGroup::Adults => &NEARBY_ADULTS,
     }
+}
+
+/// How long being shown someone by nearby discovery counts as having met
+/// them in person, for a friend request (`SendFriendRequest` with source
+/// NEARBY).
+const SIGHTING_TTL: Duration = Duration::from_secs(15 * 60);
+
+/// Marks that nearby discovery showed `target` to `viewer`.
+fn sighting_key(viewer: Uuid, target: Uuid) -> String {
+    format!("social:nearby:shown:{}:{}", viewer.simple(), target.simple())
 }
 
 /// Holds the ID of a user's current session; older sessions end when they
@@ -213,6 +230,11 @@ impl Social {
             if last_sent.as_ref() == Some(&seen_now) {
                 continue;
             }
+            for (id, _) in &seen_now {
+                if let Err(e) = cache.set_string(&sighting_key(spot.user_id, *id), "1", Some(SIGHTING_TTL)).await {
+                    tracing::warn!(error = %e, "nearby sighting not recorded");
+                }
+            }
             let response = DiscoverNearbyResponse {
                 users: users.into_iter().map(|(_, user)| user).collect(),
                 ..Default::default()
@@ -244,6 +266,12 @@ impl Social {
         Ok(())
     }
 
+    /// Whether nearby discovery showed `target` to `viewer` within
+    /// [`SIGHTING_TTL`]: the two met in person.
+    pub(crate) async fn was_shown_nearby(&self, viewer: Uuid, target: Uuid) -> AppResult<bool> {
+        self.core.cache.exists(&sighting_key(viewer, target)).await
+    }
+
     /// Wakes every session that could see a user at this position.
     async fn announce_nearby_change(&self, lat: f64, lng: f64) {
         for cell in cell_and_neighbours(cell_of(lat, lng)) {
@@ -271,9 +299,10 @@ impl Social {
             .filter(|(id, _)| *id != spot.user_id && !hidden.contains(id))
             .collect();
         // A set holds the group of when a session opened: someone who
-        // turned 18 since is in the other one now.
-        let groups = people::age_groups_among(core, &found.iter().map(|(id, _)| *id).collect::<Vec<_>>()).await?;
-        found.retain(|(id, _)| groups.get(id) == Some(&group));
+        // turned 18 since is in the other one now. The policy decides.
+        let candidates: Vec<Uuid> = found.iter().map(|(id, _)| *id).collect();
+        let allowed = reach::may_many(core, Some(spot.user_id), &candidates, Action::Nearby).await?;
+        found.retain(|(id, _)| allowed.contains(id));
         found.truncate(MAX_NEARBY);
         let ids: Vec<Uuid> = found.iter().map(|(id, _)| *id).collect();
         let summaries = tokuly_identity::summaries(core, &ids).await?;

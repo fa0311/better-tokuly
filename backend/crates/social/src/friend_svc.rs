@@ -35,18 +35,22 @@ impl FriendService for Social {
                 None => bail!(invalid, "MISSING_TARGET", "user_id or handle is required"),
             };
             let source = req.source.as_known().unwrap_or(FriendSource::FRIEND_SOURCE_UNSPECIFIED);
-            let response =
-                match self.request_friendship(user_id, target, source, &req.message, RequestVia::User).await? {
-                    RequestOutcome::Pending { request, .. } => SendFriendRequestResponse {
-                        relationship: Relationship::RELATIONSHIP_REQUEST_SENT.into(),
-                        request: request.into(),
-                        ..Default::default()
-                    },
-                    RequestOutcome::Friends => SendFriendRequestResponse {
-                        relationship: Relationship::RELATIONSHIP_FRIENDS.into(),
-                        ..Default::default()
-                    },
-                };
+            let via = if self.met_in_person(user_id, target, source, &req.invite_code).await? {
+                RequestVia::InPerson
+            } else {
+                RequestVia::User
+            };
+            let response = match self.request_friendship(user_id, target, source, &req.message, via).await? {
+                RequestOutcome::Pending { request, .. } => SendFriendRequestResponse {
+                    relationship: Relationship::RELATIONSHIP_REQUEST_SENT.into(),
+                    request: request.into(),
+                    ..Default::default()
+                },
+                RequestOutcome::Friends => SendFriendRequestResponse {
+                    relationship: Relationship::RELATIONSHIP_FRIENDS.into(),
+                    ..Default::default()
+                },
+            };
             ok(response)
         })
         .await

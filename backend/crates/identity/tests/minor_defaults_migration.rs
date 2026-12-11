@@ -77,7 +77,15 @@ async fn minors_from_before_the_defaults_get_them_once() {
         .await
         .unwrap();
 
-    assert_eq!(stored(&app, &untouched).await, minor_defaults(default_privacy()), "as a minor signing up today");
+    // What a minor signed up with then: today's defaults, discovery and
+    // requests narrowed to friends of friends (the reach policy has since
+    // taken that over; stored settings stay as they are).
+    let then = PrivacySettings {
+        discoverable_to: FOF.into(),
+        friend_requests_from: FOF.into(),
+        ..minor_defaults(default_privacy())
+    };
+    assert_eq!(stored(&app, &untouched).await, then, "as a minor signed up then");
     let p = stored(&app, &chose).await;
     assert_eq!((p.discoverable_to, p.friend_requests_from), (FOF.into(), Audience::AUDIENCE_NOBODY.into()));
     assert_eq!(p.default_note_visibility, Visibility::VISIBILITY_FRIENDS, "narrower stays");

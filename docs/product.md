@@ -34,11 +34,26 @@ Every feature, in every app and every domain, follows these.
   楽しもう！」). One word for friends, ともだち (never 友達), and the full-width ！ and ？ in Japanese sentences, so
   screens read as written by one hand (`packages/i18n/src/copy.test.ts` checks the catalogues). A short label in a
   narrow card is worded so that no single character is left alone on a line.
-- **Minors.** Accounts under 18 get privacy-protective defaults, decided from the age on the day the birthdate is
-  given and stored, never recomputed: found and asked to be friends by friends of friends only, notes for followers,
-  nearby discovery off. They may loosen them, but discovery and friend requests go no wider than friends of friends
-  until the 18th birthday. An answer under 13 makes the account "too young": it can only read why and delete itself,
-  and sign-up refuses it. Details: [`docs/domains/identity.md`](domains/identity.md).
+- **Minors.** What is protected is unknown adults reaching minors, not minors meeting each other or people they met
+  in person, so that junior-high and high-school students can find their classmates. Three bands by the age today:
+  13–15, 16–17 and 18 and over; an answer under 13 makes the account "too young": it can only read why and delete
+  itself, and sign-up refuses it. An account without a birthdate is protected like 13–15 and meets no stranger.
+
+  | | 13–15 | 16–17 |
+  |---|---|---|
+  | Added by QR code, invite link, bump, nearby (in person) | always (strangers nearby or bumping: minors meet minors only) | same |
+  | Found by search, suggestions, friend requests, messages | by any minor; by adults only as friends of friends | same |
+  | Address-book matching | by minors only | same |
+  | Locked account | by default (can turn off) | not by default |
+  | Notes | for followers by default | same |
+  | Location, footprints | friends only; location off by default | same |
+  | Monthly payment limit, federation | limit applies; no federation | same |
+
+  Defaults are decided from the age on the day the birthdate is given and stored, never recomputed: turning 16 or 18
+  unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. Every
+  person-to-person decision is the reach policy's, one table in code
+  ([`docs/develop/backend/cross-domain.md`](develop/backend/cross-domain.md#reach-policy)); details:
+  [`docs/domains/identity.md`](domains/identity.md).
 - **Third parties never get internal IDs.** Mini apps and bots get a per-app pseudonymous ID with at most a display
   name and avatar, no handle, and no minors' data beyond that. Federation publishes only the `@handle@host` address
   the person opted in to publish, with a random actor ID.

@@ -84,12 +84,12 @@ impl Social {
         match event.topic.as_str() {
             USER_CREATED => {
                 let created: UserCreated = event.data()?;
-                self.lock_if_minor(created.user_id, created.minor).await?;
+                self.lock_if_youngest(created.user_id, created.band, created.minor).await?;
                 self.record_intro(created.user_id, &created.invite_code).await
             }
             BIRTHDATE_GIVEN => {
                 let given: BirthdateGiven = event.data()?;
-                self.lock_if_minor(given.user_id, given.minor).await
+                self.lock_if_youngest(given.user_id, given.band, given.minor).await
             }
             USER_DELETED => self.forget_user(event.data::<UserRef>()?.user_id).await,
             PRIVACY_CHANGED => {

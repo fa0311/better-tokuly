@@ -10,10 +10,13 @@ use std::{
 };
 
 use tokuly_core::prelude::*;
-use tokuly_identity::{settings, users};
+use tokuly_identity::users;
 use tokuly_proto::social::{ContactMatch, Suggestion};
 
-use crate::{Social, graph, people};
+use crate::{
+    Social, graph, people,
+    reach::{self, Action},
+};
 
 const DEFAULT_SUGGESTIONS: usize = 20;
 const MAX_SUGGESTIONS: usize = 50;
@@ -118,14 +121,6 @@ fn normalize_contact_hash(hash: &str) -> String {
     hash.trim().to_ascii_lowercase()
 }
 
-/// How far a candidate lets themselves be found (privacy `discoverable_to`,
-/// within the limits for minors).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Reach {
-    Anyone,
-    FriendsOfFriends,
-}
-
 /// Orders candidates for display: by reason priority, then by how many
 /// friends they share with the user, then by ID for a stable result.
 fn rank_candidates(candidates: &mut [(Uuid, SuggestionReason)], mutual_counts: &HashMap<Uuid, usize>) {
@@ -185,18 +180,21 @@ impl Social {
         }
         reasons.remove(&user_id);
 
-        // 2. Drop everyone who should not be suggested. Someone found by
-        //    friends of friends only (every minor) is suggested as one, and
-        //    only as one: no other reason may give away an address book,
-        //    an invite or a school.
+        // 2. Drop everyone who should not be suggested (the reach policy).
+        //    Someone let in only as a friend of a friend (an adult shown a
+        //    minor, or anyone shown someone found by friends of friends only)
+        //    is suggested as one, and only as one: no other reason may give
+        //    away an address book, an invite or a school.
         let candidate_ids: Vec<Uuid> = reasons.keys().copied().collect();
-        let reach = self.suggestable_among(user_id, &candidate_ids).await?;
+        let grants = self.suggestable_among(user_id, &candidate_ids).await?;
         let friends_of_friends: HashSet<Uuid> = friends_of_friends.into_iter().collect();
         let mut candidates: Vec<(Uuid, SuggestionReason)> = reasons
             .into_iter()
-            .filter_map(|(id, reason)| match reach.get(&id)? {
-                Reach::Anyone => Some((id, reason)),
-                Reach::FriendsOfFriends => {
+            .filter_map(|(id, reason)| {
+                let grant = grants.get(&id)?;
+                if grant.as_stranger {
+                    Some((id, reason))
+                } else {
                     friends_of_friends.contains(&id).then_some((id, SuggestionReason::FriendOfFriend))
                 }
             })
@@ -238,11 +236,10 @@ impl Social {
     }
 
     /// The members of `candidates` that may be suggested to `user_id`, with
-    /// how far they let themselves be found: active and discoverable
-    /// accounts with which the user has no relationship yet (friend, request
-    /// in either direction, block in either direction) and which the user
-    /// has not dismissed.
-    async fn suggestable_among(&self, user_id: Uuid, candidates: &[Uuid]) -> AppResult<HashMap<Uuid, Reach>> {
+    /// how the policy let them in: accounts the reach policy lets the user
+    /// be shown, with which the user has no relationship yet (friend,
+    /// request in either direction) and which the user has not dismissed.
+    async fn suggestable_among(&self, user_id: Uuid, candidates: &[Uuid]) -> AppResult<HashMap<Uuid, reach::Grant>> {
         if candidates.is_empty() {
             return Ok(HashMap::new());
         }
@@ -260,19 +257,7 @@ impl Social {
         .bind(candidates)
         .fetch_all(&core.db)
         .await?;
-        let active = users::filter_active(core, &unrelated).await?;
-        let privacy = settings::privacy_of_many(core, &active).await?;
-        Ok(active
-            .into_iter()
-            .filter_map(|id| {
-                let privacy = privacy.get(&id)?;
-                if settings::findable_by_anyone(privacy) {
-                    Some((id, Reach::Anyone))
-                } else {
-                    settings::findable_by_friends_of_friends(privacy).then_some((id, Reach::FriendsOfFriends))
-                }
-            })
-            .collect())
+        reach::allowed_among(core, Some(user_id), &unrelated, Action::Suggest, false).await
     }
 
     /// The friends `user_id` shares with each of `others` (users without
@@ -350,12 +335,8 @@ impl Social {
         let found: Vec<(Uuid, String)> =
             users::find_by_contact_hashes(core, &wanted).await?.into_iter().filter(|(id, _)| *id != user_id).collect();
         let found_ids: Vec<Uuid> = found.iter().map(|(id, _)| *id).collect();
-        let privacy = settings::privacy_of_many(core, &found_ids).await?;
-        let hidden: HashSet<Uuid> = graph::blocked_ids_either(core, user_id).await?.into_iter().collect();
-        let matches: Vec<(Uuid, String)> = found
-            .into_iter()
-            .filter(|(id, _)| !hidden.contains(id) && privacy.get(id).is_some_and(settings::findable_by_anyone))
-            .collect();
+        let allowed = reach::may_many(core, Some(user_id), &found_ids, Action::MatchContacts).await?;
+        let matches: Vec<(Uuid, String)> = found.into_iter().filter(|(id, _)| allowed.contains(id)).collect();
 
         let matched_ids: Vec<Uuid> = matches.iter().map(|(id, _)| *id).collect();
         sqlx::query("INSERT INTO friend_suggestions (user_id, suggested_id, reason) SELECT $1, id, $3 FROM unnest($2::uuid[]) AS m(id) ON CONFLICT DO NOTHING")

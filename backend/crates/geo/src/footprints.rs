@@ -84,13 +84,6 @@ pub(crate) struct Uncovered {
     pub region: RegionRef,
 }
 
-pub(crate) fn audience_of(number: i32) -> Audience {
-    buffa::EnumValue::<Audience>::from(number)
-        .as_known()
-        .filter(|a| *a != Audience::AUDIENCE_UNSPECIFIED)
-        .unwrap_or(Audience::AUDIENCE_FRIENDS)
-}
-
 fn percent(explored_km2: f64, area_km2: f64) -> f64 {
     if area_km2 > 0.0 { (explored_km2 / area_km2 * 100.0).clamp(0.0, 100.0) } else { 0.0 }
 }
@@ -488,7 +481,8 @@ impl Geo {
     /// How `viewer` sees the footprints of `owner` (the two differ, and the
     /// owner's context is at hand).
     async fn footprint_sight(&self, viewer: Option<Uuid>, owner: Uuid, ctx: &OwnerCtx) -> AppResult<FootprintSight> {
-        let allowed = graph::allows(&self.core, owner, viewer, audience_of(ctx.privacy.footprints_audience)).await?;
+        let allowed =
+            tokuly_social::reach::may(&self.core, viewer, owner, tokuly_social::reach::Action::SeeFootprints).await?;
         let now = Utc::now();
         let friend = match viewer {
             Some(viewer) => graph::are_friends(&self.core, owner, viewer).await?,
@@ -657,6 +651,8 @@ fn ranking_query(
         Rivals::Everyone { hidden } => {
             query.push(" AND (s.user_id = ").push_bind(viewer);
             query.push(" OR (g.footprints_audience = ").push_bind(EVERYONE as i16);
+            // A minor's footprints reach friends only (the reach policy).
+            query.push(" AND u.birthdate <= ").push_bind(tokuly_social::reach::strangers_see_footprints_of_born_by());
             query.push(" AND NOT (s.user_id = ANY(").push_bind(hidden).push("))");
             query.push(
                 " AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = s.user_id AND r.mode <> 1
@@ -1056,14 +1052,6 @@ mod tests {
         assert_eq!(percent(1.0, 4.0), 25.0);
         assert_eq!(percent(10.0, 4.0), 100.0);
         assert_eq!(percent(1.0, 0.0), 0.0);
-    }
-
-    #[test]
-    fn unknown_audiences_fall_back_to_friends() {
-        assert_eq!(audience_of(1), Audience::AUDIENCE_EVERYONE);
-        assert_eq!(audience_of(4), Audience::AUDIENCE_NOBODY);
-        assert_eq!(audience_of(0), Audience::AUDIENCE_FRIENDS);
-        assert_eq!(audience_of(99), Audience::AUDIENCE_FRIENDS);
     }
 
     #[test]

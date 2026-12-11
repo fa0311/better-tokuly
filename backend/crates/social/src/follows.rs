@@ -6,9 +6,9 @@
 //! - A follow is one way and independent of friendship: becoming friends
 //!   follows nobody, unfollowing unfriends nobody. Both count as a tie for
 //!   circles and as an audience (see [`crate::audience`]).
-//! - A **locked** account approves its followers. Accounts of minors are
-//!   stored as locked when they are created (never derived from the date, so
-//!   an 18th birthday changes nothing visible). Declining a request
+//! - A **locked** account approves its followers. Accounts of
+//!   13–15-year-olds are stored as locked when they are created (never
+//!   derived from the date, so a birthday changes nothing visible). Declining a request
 //!   is silent: the requester keeps seeing it as pending. Unlocking approves
 //!   every request that is still waiting and drops the declined ones.
 //! - Blocks: a block ends follows and requests in both directions and keeps
@@ -231,13 +231,24 @@ fn mute_until(seconds: i64, now: DateTime<Utc>) -> AppResult<Option<DateTime<Utc
 }
 
 impl Social {
-    /// Stores a locked setting for the account of a minor, unless the account
-    /// already has a setting of its own. `minor` is the age group on the day
-    /// the birthdate was given (`identity.user.created`,
-    /// `identity.user.birthdate_given`): the lock then stays until its owner
-    /// lifts it, whatever the date.
-    pub(crate) async fn lock_if_minor(&self, user_id: Uuid, minor: bool) -> AppResult<()> {
-        if minor {
+    /// Stores a locked setting for the account of someone 13–15, unless the
+    /// account already has a setting of its own. `band` is the age band on
+    /// the day the birthdate was given (`identity.user.created`,
+    /// `identity.user.birthdate_given`; an event from before the field goes
+    /// by `minor`, as the youngest band): the lock then stays until its owner
+    /// lifts it, whatever the date. 16–17 start unlocked.
+    pub(crate) async fn lock_if_youngest(
+        &self,
+        user_id: Uuid,
+        band: Option<tokuly_identity::age::AgeBand>,
+        minor: bool,
+    ) -> AppResult<()> {
+        use tokuly_identity::age::AgeBand;
+        let youngest = match band {
+            Some(band) => matches!(band, AgeBand::Child13To15 | AgeBand::Unknown),
+            None => minor,
+        };
+        if youngest {
             sqlx::query(
                 "INSERT INTO follow_settings (user_id, locked) VALUES ($1, true) ON CONFLICT (user_id) DO NOTHING",
             )

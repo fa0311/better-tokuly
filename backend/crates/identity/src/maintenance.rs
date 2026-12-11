@@ -32,6 +32,11 @@ pub struct UserCreated {
     /// for minors (`crate::age`). Absent in events from before the field.
     #[serde(default)]
     pub minor: bool,
+    /// The age band on the day of sign-up, for defaults that differ between
+    /// the bands (a locked account for 13–15). Absent in events from before
+    /// the field: go by `minor`, as the youngest band.
+    #[serde(default)]
+    pub band: Option<crate::age::AgeBand>,
 }
 
 /// An account made before sign-up asked for a birthdate has given one, or
@@ -43,6 +48,10 @@ pub struct UserCreated {
 pub struct BirthdateGiven {
     pub user_id: Uuid,
     pub minor: bool,
+    /// The age band on that day; absent in events from before the field (go
+    /// by `minor`, as the youngest band).
+    #[serde(default)]
+    pub band: Option<crate::age::AgeBand>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -284,7 +293,7 @@ impl Identity {
             let user = crate::users::get(core, job.user_id).await?;
             let me = self.me(&user).await?;
             let sessions = self.list_sessions(job.user_id, Uuid::nil()).await?;
-            let settings = crate::settings::settings_from_json(&user.privacy, &user.appearance, me.minor);
+            let settings = crate::settings::settings_from_json(&user.privacy, &user.appearance);
             let mut sections = serde_json::Map::new();
             let to_json =
                 |v: &dyn Fn() -> Result<serde_json::Value, serde_json::Error>| v().unwrap_or(serde_json::Value::Null);

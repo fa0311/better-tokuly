@@ -1390,8 +1390,10 @@ service ProfileService {
   rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
   // The summaries of the users with these IDs.
   rpc BatchGetUsers(BatchGetUsersRequest) returns (BatchGetUsersResponse);
-  // Finds users by handle or display name, within what each person's
-  // `PrivacySettings.discoverable_to` allows. Works anonymously.
+  // Finds users by handle or display name, as the reach policy lets the
+  // caller find each (`PrivacySettings.discoverable_to`; a minor is found by
+  // minors, and by adults only as a friend of a friend; never signed out).
+  // Works anonymously.
   // Errors: QUERY_TOO_LONG.
   rpc SearchUsers(SearchUsersRequest) returns (SearchUsersResponse);
   // Records that the caller viewed a profile (deduplicated per day). Does

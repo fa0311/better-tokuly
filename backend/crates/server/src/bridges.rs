@@ -440,6 +440,15 @@ impl tokuly_identity::ProfileExtension for AudienceForProfiles {
     async fn locked_among(&self, owners: &[Uuid]) -> AppResult<std::collections::HashSet<Uuid>> {
         tokuly_social::graph::locked_among(&self.core, owners).await
     }
+
+    async fn findable_among(
+        &self,
+        viewer: Option<Uuid>,
+        user_ids: &[Uuid],
+    ) -> AppResult<Option<std::collections::HashSet<Uuid>>> {
+        use tokuly_social::reach::{self, Action};
+        Ok(Some(reach::may_many(&self.core, viewer, user_ids, Action::Find).await?))
+    }
 }
 
 /// A person's plans for Tokuly Bot, once they let it look (`BOT_TOOL_PLANS`):

@@ -39,7 +39,8 @@ service FriendService {
   // the same request again returns the pending one.
   // Errors: MISSING_TARGET, USER_NOT_FOUND, CANNOT_FRIEND_SELF, USER_BLOCKED
   // (the caller blocked the target), ALREADY_FRIENDS,
-  // FRIEND_REQUESTS_RESTRICTED (the target's privacy), FRIEND_LIMIT_REACHED,
+  // FRIEND_REQUESTS_RESTRICTED (the target's privacy, or an adult asking a
+  // minor who is no friend of a friend), FRIEND_LIMIT_REACHED,
   // TOO_MANY_PENDING_REQUESTS, MESSAGE_TOO_LONG, RATE_LIMITED, REQUEST_CHANGED
   // (aborted: the other side withdrew their request at the same moment; retry).
   rpc SendFriendRequest(SendFriendRequestRequest) returns (SendFriendRequestResponse);
@@ -157,6 +158,13 @@ message SendFriendRequestRequest {
   FriendSource source = 3;
   // Optional short greeting shown with the request.
   string message = 4;
+  // The target's invite code or link, when the request comes from their QR
+  // code or invite link: proof of meeting in person, so the target's
+  // `friend_requests_from` does not apply (the rate limits do). A code that
+  // is not the target's current one is ignored. A request with source
+  // NEARBY counts as in person when nearby discovery showed the target to
+  // the sender in the last 15 minutes.
+  string invite_code = 5;
 }
 
 message SendFriendRequestResponse {

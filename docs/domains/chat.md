@@ -9,8 +9,8 @@ writing assistant and Tokuly Bot.
 
 ## Behaviour
 
-- A direct conversation is unique per pair; who may start one is decided by the recipient's privacy audience and
-  blocks. A non-friend's first messages are a message request the recipient accepts or declines; friends need none.
+- A direct conversation is unique per pair; who may start one, and who may call, is decided by the reach policy
+  (`tokuly_social::reach`: the recipient's privacy audience, blocks, and no adult stranger reaching a minor). A non-friend's first messages are a message request the recipient accepts or declines; friends need none.
   A declined request stays declined.
 - A group has a name, icon, an owner and admins, and a member cap. A group manager can remove only members below
   their role. When the owner's account goes, ownership passes to the longest-standing admin, else member.

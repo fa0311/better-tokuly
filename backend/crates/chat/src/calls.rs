@@ -19,8 +19,8 @@ use std::{collections::HashSet, time::Duration};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{analytics::AnalyticsEvent, events, livekit::LiveKit, outbound, prelude::*};
-use tokuly_identity::{settings, users};
-use tokuly_proto::{chat as pb, common::PageInfo, identity::Audience as PrivacyAudience};
+use tokuly_identity::users;
+use tokuly_proto::{chat as pb, common::PageInfo};
 use tokuly_social::{InteractionKind, graph};
 
 use crate::{
@@ -341,10 +341,8 @@ impl Chat {
         // a read-only conversation and an unanswered request both stop a call.
         self.ensure_can_send(&access, Content::Rich).await?;
         if let Some(callee) = access.other_user() {
-            let privacy = settings::privacy_of(core, callee).await?;
-            let audience = privacy.calls_from.as_known().unwrap_or(PrivacyAudience::AUDIENCE_UNSPECIFIED);
             ensure!(
-                graph::allows(core, callee, Some(user_id), audience).await?,
+                tokuly_social::reach::may(core, Some(user_id), callee, tokuly_social::reach::Action::Call).await?,
                 denied,
                 "CALL_NOT_ALLOWED",
                 "this user does not accept calls from you"

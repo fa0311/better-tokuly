@@ -44,18 +44,13 @@ pub(crate) async fn visible_by_handle(core: &Core, viewer: Uuid, handle: &str) -
 /// birthdate today; an account without a birthdate is in neither).
 ///
 /// Strangers only meet within their own age group where the server puts
-/// them in touch by position or school (nearby discovery, bumps,
-/// schoolmates, follow suggestions): an adult is never shown a minor they do
-/// not know, nor the other way round, and an account without a birthdate
-/// meets no stranger this way until it gives one.
+/// them in touch by position or school: the nearby sets and the school query
+/// are kept per group so that the other group does not take the places of
+/// the people one may meet. Who may meet whom is the reach policy's
+/// ([`crate::reach`]); an account without a birthdate meets no stranger
+/// this way until it gives one.
 pub(crate) async fn age_groups_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, AgeGroup>> {
     age::age_groups_among(core, user_ids).await
-}
-
-/// `a` and `b` are in the same age group of `groups`; never when either has
-/// no birthdate.
-pub(crate) fn same_age_group(groups: &HashMap<Uuid, AgeGroup>, a: Uuid, b: Uuid) -> bool {
-    groups.get(&a).is_some_and(|group| groups.get(&b) == Some(group))
 }
 
 /// Up to `limit` people who name the same school as `user_id` and are in

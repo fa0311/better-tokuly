@@ -275,9 +275,10 @@ pub async fn verified_among<'e>(db: impl sqlx::PgExecutor<'e>, ids: &[Uuid]) -> 
     Ok(verified.into_iter().collect())
 }
 
-/// The accounts among `ids` a stranger may find, by search's rule: active,
-/// and discoverable to everyone with the limits for minors applied, so never
-/// a minor ([`findable_by_anyone`](crate::settings::findable_by_anyone)).
+/// The accounts among `ids` someone without an account may find: active,
+/// discoverable to everyone, and never a minor (nor an account without a
+/// birthdate): a guest is no minor others may meet as one. People with an
+/// account ask the reach policy (`tokuly_social::reach`) instead.
 /// What is shown of a profile to someone without an account follows it.
 pub async fn findable_by_anyone_among(core: &Core, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
     if ids.is_empty() {
@@ -292,7 +293,7 @@ pub async fn findable_by_anyone_among(core: &Core, ids: &[Uuid]) -> AppResult<Ha
     Ok(rows
         .into_iter()
         .filter(|(id, privacy)| {
-            crate::settings::findable_by_anyone(&crate::settings::privacy_as_applied(privacy, minors.contains(id)))
+            !minors.contains(id) && crate::settings::findable_by_anyone(&crate::settings::privacy_from_json(privacy))
         })
         .map(|(id, _)| id)
         .collect())

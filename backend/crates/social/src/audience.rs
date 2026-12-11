@@ -93,8 +93,8 @@ impl ContentAudience {
 }
 
 /// SQL: whether the account `{user}` (an expression) is locked: its stored
-/// setting, unlocked without one. Accounts of minors get a stored `true` when
-/// they are created (see `Social::lock_if_minor`), never a value computed from
+/// setting, unlocked without one. Accounts of 13–15-year-olds get a stored `true` when
+/// they are created (see `Social::lock_if_youngest`), never a value computed from
 /// today's date: that would unlock them on their 18th birthday and tell
 /// everyone watching when it is.
 macro_rules! locked_sql {

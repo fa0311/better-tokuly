@@ -43,6 +43,22 @@ impl Identity {
         Ok(hidden)
     }
 
+    /// Which of `user_ids` `viewer` may find by search: the reach policy's
+    /// answer (through a [`ProfileExtension`]); without one, only what
+    /// someone signed out may find (never a minor).
+    async fn findable_among(
+        &self,
+        viewer: Option<Uuid>,
+        user_ids: &[Uuid],
+    ) -> AppResult<std::collections::HashSet<Uuid>> {
+        for extension in self.profile_extensions() {
+            if let Some(findable) = extension.findable_among(viewer, user_ids).await? {
+                return Ok(findable);
+            }
+        }
+        users::findable_by_anyone_among(&self.core, user_ids).await
+    }
+
     /// The profile of `user` as `viewer` sees it.
     pub async fn profile_of(&self, user: &UserRow, viewer: Option<Uuid>) -> AppResult<Profile> {
         let days = (Utc::now() - user.created_at).num_days().max(0) as i32;
@@ -291,8 +307,9 @@ impl ProfileService for Identity {
                 Some(viewer) => self.hidden_among(viewer, &ids).await?,
                 None => Default::default(),
             };
+            let findable = self.findable_among(viewer, &ids).await?;
             let mut results = Vec::with_capacity(rows.len());
-            for row in rows {
+            for row in rows.into_iter().filter(|row| findable.contains(&row.id)) {
                 let (relationship, mutual) =
                     relationships.get(&row.id).copied().unwrap_or((Relationship::RELATIONSHIP_NONE, 0));
                 // People who blocked the searcher (or were blocked) do not show up.

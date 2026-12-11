@@ -80,14 +80,18 @@ async fn an_account_signed_up_under_18_starts_with_the_defaults_for_minors() {
     for years in [13, 15, 17] {
         let teen = sign_up(&app, born(years)).await;
         let p = privacy(&app, &teen).await;
-        assert_eq!(p.discoverable_to, FOF, "{years}: found by friends of friends only, no address books");
-        assert_eq!(p.friend_requests_from, FOF, "{years}");
+        // Who reaches them is the reach policy's (social): other minors, and
+        // adults as friends of friends.
+        assert_eq!(p.discoverable_to, Audience::AUDIENCE_EVERYONE, "{years}");
+        assert_eq!(p.friend_requests_from, Audience::AUDIENCE_EVERYONE, "{years}");
         assert_eq!(p.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS, "{years}");
         assert!(!p.nearby_discoverable, "{years}: off until they turn it on");
         assert!(p.share_battery && p.record_history, "{years}: the other defaults stay");
         assert!(me(&app, &teen).await.minor);
         let created = app.events_by("identity.user.created", teen.id).await;
         assert_eq!(created[0].data["minor"], true);
+        let band = if years < 16 { "child13_to15" } else { "teen16_to17" };
+        assert_eq!(created[0].data["band"], band, "{years}");
     }
     for years in [18, 30] {
         let adult = sign_up(&app, born(years)).await;
@@ -113,62 +117,34 @@ async fn the_defaults_stay_when_a_minor_comes_of_age() {
         .unwrap();
     let p = privacy(&app, &teen).await;
     assert!(!me(&app, &teen).await.minor);
-    assert_eq!((p.discoverable_to, p.default_note_visibility), (FOF.into(), Visibility::VISIBILITY_FOLLOWERS.into()));
-    // ...and now they may open them up.
-    let opened =
-        update_privacy(&app, &teen, PrivacySettings { discoverable_to: Audience::AUDIENCE_EVERYONE.into(), ..p })
-            .await
-            .unwrap();
-    assert_eq!(opened.discoverable_to, Audience::AUDIENCE_EVERYONE);
+    assert_eq!(p.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
+    assert!(!p.nearby_discoverable);
 }
 
 #[tokio::test]
-async fn a_minor_changes_the_defaults_but_reaches_friends_of_friends_at_most() {
+async fn a_minor_may_choose_any_audience_and_keeps_what_was_stored() {
     let app = app().await;
     let teen = sign_up(&app, born(15)).await;
     let p = privacy(&app, &teen).await;
-
     let narrower = PrivacySettings {
         discoverable_to: Audience::AUDIENCE_NOBODY.into(),
-        friend_requests_from: Audience::AUDIENCE_FRIENDS.into(),
-        default_note_visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        friend_requests_from: FOF.into(),
         nearby_discoverable: true,
         ..p.clone()
     };
     let saved = update_privacy(&app, &teen, narrower).await.unwrap();
-    assert_eq!(saved.discoverable_to, Audience::AUDIENCE_NOBODY);
-    assert_eq!(saved.default_note_visibility, Visibility::VISIBILITY_PUBLIC, "the note default is theirs to change");
+    assert_eq!((saved.discoverable_to, saved.friend_requests_from), (Audience::AUDIENCE_NOBODY.into(), FOF.into()));
     assert!(saved.nearby_discoverable);
-
-    for wider in [
-        PrivacySettings { discoverable_to: Audience::AUDIENCE_EVERYONE.into(), ..p.clone() },
-        PrivacySettings { friend_requests_from: Audience::AUDIENCE_EVERYONE.into(), ..p.clone() },
-    ] {
-        let err = update_privacy(&app, &teen, wider).await.unwrap_err();
-        assert_eq!((err.code.as_str(), err.reason.as_str()), ("invalid_argument", "SETTING_RESTRICTED"));
-    }
-    assert_eq!(privacy(&app, &teen).await.discoverable_to, Audience::AUDIENCE_NOBODY, "nothing changed");
-}
-
-#[tokio::test]
-async fn what_a_minor_stored_before_the_limits_reads_within_them() {
-    let app = app().await;
-    let teen = app.user("teen").await;
-    // Signed up before the defaults for minors: the defaults for everyone.
-    store_privacy_from_before(&app, &teen, |_| {}).await;
-    sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
-        .bind(teen.id)
-        .bind(born(16))
-        .execute(&app.core.db)
-        .await
-        .unwrap();
-    let p = privacy(&app, &teen).await;
-    assert_eq!((p.discoverable_to, p.friend_requests_from), (FOF.into(), FOF.into()));
+    let wider = PrivacySettings { discoverable_to: Audience::AUDIENCE_EVERYONE.into(), ..saved };
+    let saved = update_privacy(&app, &teen, wider).await.unwrap();
+    assert_eq!(
+        saved.discoverable_to,
+        Audience::AUDIENCE_EVERYONE,
+        "adults still reach them as friends of friends only"
+    );
+    // Stored as chosen, for every domain: the reach policy applies the age.
     let read = tokuly_identity::settings::privacy_of(&app.core, teen.id).await.unwrap();
-    assert_eq!((read.discoverable_to, read.friend_requests_from), (FOF.into(), FOF.into()), "for every domain");
-    assert!(!tokuly_identity::settings::findable_by_anyone(&read));
-    // The screen sends back what it was shown; that is within the limits.
-    assert!(update_privacy(&app, &teen, p).await.is_ok());
+    assert_eq!((read.discoverable_to, read.friend_requests_from), (Audience::AUDIENCE_EVERYONE.into(), FOF.into()));
 }
 
 /// Stores settings as they were saved before `discoverable_to` (with the
@@ -228,8 +204,10 @@ async fn an_account_without_a_birthdate_counts_as_a_minor_until_it_gives_one() {
     let old = without_birthdate(&app).await;
     let before = me(&app, &old).await;
     assert!(before.birthdate.is_empty() && before.minor, "the client asks, and the limits apply meanwhile");
+    // The settings show what is stored; the reach policy protects the
+    // account like the youngest band meanwhile.
     let p = privacy(&app, &old).await;
-    assert_eq!((p.discoverable_to, p.friend_requests_from), (FOF.into(), FOF.into()));
+    assert_eq!(p.discoverable_to, Audience::AUDIENCE_EVERYONE);
     assert_eq!(
         p.default_note_visibility,
         Visibility::VISIBILITY_PUBLIC,
@@ -256,7 +234,7 @@ async fn a_minor_giving_the_birthdate_gets_the_defaults_for_minors_then() {
     assert_eq!(me.birthdate, birthdate.to_string());
     assert!(me.minor);
     let p = response.settings.as_option().unwrap().privacy.as_option().unwrap().clone();
-    assert_eq!((p.discoverable_to, p.friend_requests_from), (FOF.into(), FOF.into()));
+    assert_eq!(p.discoverable_to, FOF, "what they chose stays");
     assert_eq!(p.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
     assert!(!p.nearby_discoverable);
     assert!(!p.birthday_show_year, "the year of a minor is not shown to everyone");
@@ -267,6 +245,7 @@ async fn a_minor_giving_the_birthdate_gets_the_defaults_for_minors_then() {
     assert_eq!(given.len(), 1);
     let given: BirthdateGiven = given[0].data().unwrap();
     assert!(given.minor && given.user_id == old.id);
+    assert_eq!(given.band, Some(tokuly_identity::age::AgeBand::Child13To15));
     assert_eq!(
         app.events_by("identity.user.privacy_changed", old.id).await.len(),
         2,
@@ -314,7 +293,7 @@ async fn an_adult_giving_the_birthdate_keeps_the_settings() {
     assert_eq!(
         (p.discoverable_to, p.friend_requests_from),
         (Audience::AUDIENCE_EVERYONE.into(), Audience::AUDIENCE_EVERYONE.into()),
-        "the limits are lifted"
+        "as stored"
     );
     assert!(!p.share_battery);
     let given: BirthdateGiven = app.events_by("identity.user.birthdate_given", old.id).await[0].data().unwrap();
@@ -430,7 +409,7 @@ async fn a_too_young_account_is_let_in_on_its_birthday() {
     let teen = app.sign_in(child.id).await;
     let let_in = me(&app, &teen).await;
     assert!(!let_in.too_young && let_in.too_young_until.as_option().is_none());
-    assert_eq!(privacy(&app, &teen).await.discoverable_to, FOF);
+    assert_eq!(privacy(&app, &teen).await.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
 }
 
 /// The birthday begins at midnight where the account is, not in UTC.
