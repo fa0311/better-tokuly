@@ -315,12 +315,12 @@ test("a creator posts a vertical video with a caption; a subscribed friend finds
 
   // The caption: text, a hashtag, and a track by name.
   await page.getByLabel("キャプション").fill(`${caption} #${tag}`);
-  await page.getByRole("button", { name: "曲名を書く" }).click();
+  await page.getByRole("radio", { name: "曲名を書く" }).click();
   await page.getByLabel("曲名").fill("青春アンセム");
   await page.getByLabel("アーティスト").fill("Tokuly Band");
 
   // The cover is picked on the filmstrip.
-  await page.getByRole("button", { name: "動画からえらぶ" }).click();
+  await page.getByRole("radio", { name: "動画からえらぶ" }).click();
   await expect(page.getByTestId("cover-filmstrip")).toBeVisible({ timeout: 20_000 });
   await page.getByTestId("cover-filmstrip").getByRole("button").nth(3).click();
 
