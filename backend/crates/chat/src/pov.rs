@@ -112,6 +112,7 @@ impl Chat {
     ) -> AppResult<(Access, PovRow, MessageRow)> {
         let core = &self.core;
         let access = self.access(user_id, conversation_id).await?;
+        access::ensure_not_secret(&access.conv)?;
         ensure!(
             access.conv.is_direct(),
             precondition,

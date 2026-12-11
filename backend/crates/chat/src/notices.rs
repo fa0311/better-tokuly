@@ -9,6 +9,7 @@
 //! | `chat.group` | the recipient was added to a group | inbox + push |
 //! | `chat.call` | an incoming call (urgent), a missed call, a call answered or declined on another device | push only while ringing and when answered elsewhere; inbox + push when missed |
 //! | `chat.pov` | a POV request, its answer, the answer being saved | inbox + push |
+//! | `chat.secret` | a friend invited the recipient to a secret talk | inbox + push |
 //!
 //! Messages are not kept in the notification inbox: the conversation list
 //! is their inbox. A ringing call, a missed one and one answered elsewhere
@@ -35,6 +36,7 @@ pub(crate) const KIND_REACTION: &str = "chat.reaction";
 pub(crate) const KIND_GROUP: &str = "chat.group";
 pub(crate) const KIND_CALL: &str = "chat.call";
 pub(crate) const KIND_POV: &str = "chat.pov";
+pub(crate) const KIND_SECRET: &str = "chat.secret";
 
 /// The name a user goes by in notifications.
 pub(crate) fn name_of(user: &UserSummary) -> String {
@@ -63,6 +65,8 @@ pub(crate) fn teaser(row: &MessageRow) -> Localized {
         msg::STAMP => Localized::new("スタンプを送信しました", "Sent a stamp"),
         msg::LOCATION => Localized::new("📍 位置情報を送信しました", "📍 Shared a location"),
         msg::HELLO => Localized::new("👋 やっほー！", "👋 Hello!"),
+        // Nobody but the members' devices can read it: a locked placeholder.
+        msg::ENCRYPTED => Localized::new("🔒 シークレットメッセージが届きました！", "🔒 Sent a secret message"),
         msg::MEDIA => {
             let attachments = row.attachments();
             let count = attachments.len();
@@ -91,6 +95,24 @@ pub(crate) fn teaser(row: &MessageRow) -> Localized {
         }
         _ => Localized::same(caption),
     }
+}
+
+/// A friend invited `recipient` to a secret talk.
+pub(crate) fn secret_invitation(
+    recipient: Uuid,
+    sender: &UserSummary,
+    sender_id: Uuid,
+    conversation_id: Uuid,
+) -> NotificationRequest {
+    NotificationRequest::new(
+        recipient,
+        KIND_SECRET,
+        Localized::same(name_of(sender)),
+        Localized::new("🔒 シークレットトークに招待されました！", "🔒 Invited you to a secret talk"),
+        conversation_path(conversation_id),
+    )
+    .actor(sender_id)
+    .data(serde_json::json!({ "conversation_id": conversation_id }))
 }
 
 fn prefixed(prefix: &str, text: &Localized) -> Localized {
@@ -384,6 +406,10 @@ mod tests {
             edited_at: None,
             deleted_at: None,
             created_at: now(),
+            mls_epoch: None,
+            mls_device_id: None,
+            mls_ciphertext: None,
+            mls_control: false,
         }
     }
 

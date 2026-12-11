@@ -380,8 +380,9 @@ impl Chat {
     /// not allow AI use. Sends the text of the other messages to the AI
     /// service.
     pub(crate) async fn suggest_replies(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<(Vec<String>, i32)> {
-        let assistant = self.assistant_for(user_id).await?;
         let access = self.access(user_id, conversation_id).await?;
+        crate::access::ensure_not_secret(&access.conv)?;
+        let assistant = self.assistant_for(user_id).await?;
         let mut recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {MSG} FROM chat_messages x
              WHERE x.conversation_id = $1 AND x.seq > $2 AND x.deleted_at IS NULL AND x.sender_id IS NOT NULL
@@ -439,8 +440,9 @@ impl Chat {
         message_id: Uuid,
         target_language: &str,
     ) -> AppResult<(String, String, String)> {
+        let (access, row) = self.message_access(user_id, message_id).await?;
+        crate::access::ensure_not_secret(&access.conv)?;
         let assistant = self.assistant_for(user_id).await?;
-        let (_, row) = self.message_access(user_id, message_id).await?;
         ensure!(
             !row.is_deleted() && !row.text.trim().is_empty(),
             precondition,

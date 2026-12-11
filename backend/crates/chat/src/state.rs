@@ -183,6 +183,10 @@ impl Chat {
             if let Some(other) = access.other_user() {
                 self.push_conversation_to(conversation_id, other).await;
             }
+            // A secret talk opens: the devices of both build its group.
+            if access.conv.is_secret() {
+                self.push_secret_changed(conversation_id).await;
+            }
             return Ok(Some(self.access(user_id, conversation_id).await?));
         }
         // Declining is silent: nothing reaches the sender, now or later.

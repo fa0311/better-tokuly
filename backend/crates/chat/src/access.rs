@@ -27,6 +27,19 @@ pub(crate) fn read_only() -> AppError {
     AppError::precondition("CONVERSATION_READ_ONLY", "nobody can send in this conversation any more")
 }
 
+/// What a secret talk does not do: the server cannot read it (plain
+/// messages, search, AI) or it would leak what the members keep to their
+/// devices (forwards, pins, server reactions), or it waits for a later phase
+/// (calls, POV requests).
+pub(crate) fn not_in_secret_talk() -> AppError {
+    AppError::precondition("NOT_IN_SECRET_TALK", "this is not available in a secret talk")
+}
+
+/// Fails with `NOT_IN_SECRET_TALK` for a secret talk.
+pub(crate) fn ensure_not_secret(conv: &ConversationRow) -> AppResult<()> {
+    if conv.is_secret() { Err(not_in_secret_talk()) } else { Ok(()) }
+}
+
 pub(crate) fn request_pending() -> AppError {
     AppError::precondition("REQUEST_PENDING", "the message request has not been accepted yet")
 }
@@ -187,11 +200,11 @@ impl Chat {
     }
 
     /// Fails with `CONVERSATION_READ_ONLY` when nobody can send in the
-    /// conversation: a direct conversation whose other side is gone or in a
-    /// block with the caller. Blocks are checked live, so a block takes
-    /// effect before its event has been processed.
+    /// conversation: a direct conversation or secret talk whose other side
+    /// is gone or in a block with the caller. Blocks are checked live, so a
+    /// block takes effect before its event has been processed.
     pub(crate) async fn ensure_writable(&self, access: &Access) -> AppResult<()> {
-        if !access.conv.is_direct() {
+        if !access.conv.is_pair() {
             return Ok(());
         }
         if access.conv.read_only {
@@ -213,6 +226,16 @@ impl Chat {
     /// not be able to tell apart).
     pub(crate) async fn ensure_can_send(&self, access: &Access, content: Content) -> AppResult<SendPermit> {
         self.ensure_writable(access).await?;
+        if access.conv.is_secret() {
+            // A secret talk opens once both accepted; nothing goes before.
+            let other = access.other_user().ok_or_else(read_only)?;
+            let other_state = self.request_state_of(access.conv.id, other).await?;
+            return match other_state {
+                Some(request::ACCEPTED) if access.me.is_accepted() => Ok(SendPermit::default()),
+                Some(_) => Err(request_pending()),
+                None => Err(read_only()),
+            };
+        }
         if !access.conv.is_direct() {
             return Ok(SendPermit::default());
         }

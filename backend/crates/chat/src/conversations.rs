@@ -573,15 +573,17 @@ impl Chat {
             Some(ListCursor(pinned, activity, id)) => (Some(pinned), Some(activity), Some(id)),
             None => (None, None, None),
         };
-        // Direct conversations nobody wrote in yet are not listed.
+        // Direct conversations nobody wrote in yet are not listed; a secret
+        // talk is, from the invitation on.
         let mut rows: Vec<ListedConversation> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {CONV}, {MEMBER}
              FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
-             WHERE m.user_id = $1 AND {scope} AND m.hidden_at IS NULL AND (c.kind = {group} OR c.last_seq > 0)
+             WHERE m.user_id = $1 AND {scope} AND m.hidden_at IS NULL AND (c.kind IN ({group}, {secret}) OR c.last_seq > 0)
                AND ($2::int IS NULL OR ((m.pinned_at IS NOT NULL)::int, c.last_activity_at, c.id) < ($2, $3, $4))
              ORDER BY (m.pinned_at IS NOT NULL)::int DESC, c.last_activity_at DESC, c.id DESC
              LIMIT $5",
-            group = kind::GROUP
+            group = kind::GROUP,
+            secret = kind::SECRET
         )))
         .bind(user_id)
         .bind(pinned)

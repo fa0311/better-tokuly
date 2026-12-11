@@ -309,6 +309,27 @@ pub struct ChatConfig {
         default_value_t = 86400
     )]
     pub pov_reply_seconds: i64,
+
+    // ── secret talk ──
+    /// Secret talks: end-to-end encrypted conversations of two friends on MLS. Off until the
+    /// remaining product decisions (minors, reports, key backup) are made.
+    #[arg(
+        id = "chat_e2ee_enabled",
+        long = "chat-e2ee-enabled",
+        env = "TOKULY_CHAT_E2EE_ENABLED",
+        default_value_t = false,
+        action = clap::ArgAction::Set
+    )]
+    pub e2ee_enabled: bool,
+
+    /// Devices one account may have in secret talks at once (each signed-in session is one).
+    #[arg(
+        id = "chat_e2ee_max_devices",
+        long = "chat-e2ee-max-devices",
+        env = "TOKULY_CHAT_E2EE_MAX_DEVICES",
+        default_value_t = 10
+    )]
+    pub e2ee_max_devices: i64,
 }
 
 impl Default for ChatConfig {
@@ -346,6 +367,8 @@ impl Default for ChatConfig {
             messages_per_minute: 120,
             pov_answer_seconds: 7200,
             pov_reply_seconds: 86400,
+            e2ee_enabled: false,
+            e2ee_max_devices: 10,
         }
     }
 }
@@ -397,6 +420,10 @@ impl ChatConfig {
         anyhow::ensure!(self.edit_window_seconds >= 0, "TOKULY_CHAT_EDIT_WINDOW_SECONDS must not be negative");
         anyhow::ensure!(self.request_message_limit >= 1, "TOKULY_CHAT_REQUEST_MESSAGE_LIMIT must be at least 1");
         anyhow::ensure!(self.messages_per_minute >= 1, "TOKULY_CHAT_MESSAGES_PER_MINUTE must be at least 1");
+        anyhow::ensure!(
+            (1..=100).contains(&self.e2ee_max_devices),
+            "TOKULY_CHAT_E2EE_MAX_DEVICES must be between 1 and 100"
+        );
         anyhow::ensure!(
             self.pov_answer_seconds > 0 && self.pov_reply_seconds > 0,
             "the POV answer and reply lifetimes must be positive"

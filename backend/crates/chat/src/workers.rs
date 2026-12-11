@@ -156,6 +156,11 @@ impl Chat {
         self.spawn_periodic("removed text purge", REMOVED_TEXT_PURGE_INTERVAL, |chat| async move {
             chat.purge_removed_texts().await.map(|_| ())
         });
+        // Devices of ended sessions are out of every listing already; this
+        // only deletes the rows (and their KeyPackages and welcomes).
+        self.spawn_periodic("secret device sweep", REMOVED_TEXT_PURGE_INTERVAL, |chat| async move {
+            chat.sweep_secret_devices().await.map(|_| ())
+        });
     }
 
     /// Runs `job` every `every` until shutdown, logging failures.

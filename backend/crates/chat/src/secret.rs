@@ -1,0 +1,688 @@
+//! Secret talks (シークレットトーク): end-to-end encrypted conversations of two
+//! friends on MLS (RFC 9420).
+//!
+//! This server is MLS's delivery and authentication service and nothing
+//! more. It never sees a key that decrypts anything:
+//!
+//! - **Devices.** Each signed-in session may register one device with its
+//!   MLS signature public key ([`Chat::register_device`]). A device lives as
+//!   long as its session: signing out, a revocation or the expiry takes it
+//!   out of every listing at once, and [`Chat::sweep_secret_devices`] deletes
+//!   the rows. An account has at most `e2ee_max_devices` live devices.
+//! - **KeyPackages.** A device publishes up to [`MAX_KEY_PACKAGES`]
+//!   KeyPackages. Only a member device of an open secret talk the two share
+//!   can take one, a limited number of times per hour, and a device's last
+//!   KeyPackage is handed out without being used up: nobody can drain a
+//!   device.
+//! - **Ordering.** A group's commits are accepted one epoch at a time
+//!   ([`Chat::secret_commit`]): a commit made in an epoch that has moved on is
+//!   refused (`STALE_EPOCH`), so every member device sees the same sequence.
+//!   Messages are accepted only in the current epoch, so a message log reads
+//!   in epoch order.
+//! - **Delivery.** Commits are kept for devices that were offline, welcomes
+//!   wait for the device they add, messages are ordinary rows of the
+//!   conversation whose content is ciphertext (`MESSAGE_KIND_ENCRYPTED`).
+//!
+//! Which devices belong in a group is the server's answer
+//! ([`Chat::secret_group`]); the members' clients add the missing ones and
+//! remove those that are gone, and accept a leaf only with the signature key
+//! the server lists for it.
+use std::time::Duration;
+
+use sqlx::{Postgres, Transaction};
+use tokuly_core::{auth::AuthContext, events, outbound, prelude::*};
+use tokuly_identity::users;
+use tokuly_proto::chat as pb;
+use tokuly_social::graph;
+
+use crate::{
+    Chat,
+    access::{self, Access, conversation_not_found},
+    events::{CONVERSATION_CREATED, ConversationCreated},
+    model::{CONV, ConversationRow, MessageRow, kind, msg, request},
+    notices,
+    send::{Draft, MlsContent, Notify},
+};
+
+/// KeyPackages one device may have on the server.
+pub const MAX_KEY_PACKAGES: i64 = 20;
+/// KeyPackage claims one account may make per secret talk and hour.
+pub const CLAIMS_PER_HOUR: u32 = 30;
+/// Commits returned per `ListCommits` page.
+const COMMIT_PAGE: i64 = 100;
+
+pub(crate) fn disabled() -> AppError {
+    AppError::precondition("SECRET_TALK_DISABLED", "secret talks are switched off on this server")
+}
+
+pub(crate) fn device_not_found() -> AppError {
+    AppError::not_found("DEVICE_NOT_FOUND", "device not found")
+}
+
+pub(crate) fn not_a_secret_talk() -> AppError {
+    AppError::precondition("NOT_A_SECRET_TALK", "this is not a secret talk")
+}
+
+pub(crate) fn stale_epoch() -> AppError {
+    AppError::new(
+        connectrpc::ErrorCode::Aborted,
+        "STALE_EPOCH",
+        "the group has moved on to a later epoch: catch up and try again",
+    )
+}
+
+/// A device row as the API shows it to its owner.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct DeviceRow {
+    pub id: Uuid,
+    pub session_id: Uuid,
+    pub created_at: Time,
+}
+
+impl DeviceRow {
+    pub fn to_proto(&self, current_session: Uuid) -> pb::SecretDevice {
+        pb::SecretDevice {
+            id: self.id.to_string(),
+            created_at: ts(self.created_at),
+            current: self.session_id == current_session,
+            ..Default::default()
+        }
+    }
+}
+
+/// A device that belongs in a group.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct GroupDeviceRow {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub signature_key: Vec<u8>,
+}
+
+/// The SQL condition for a device whose session is still signed in (`d`
+/// for `chat_mls_devices`).
+const LIVE: &str =
+    "EXISTS (SELECT 1 FROM sessions s WHERE s.id = d.session_id AND s.revoked_at IS NULL AND s.expires_at > now())";
+
+/// The group of a secret talk as the server knows it.
+#[derive(Debug, Clone)]
+pub(crate) struct GroupView {
+    pub epoch: i64,
+    pub devices: Vec<GroupDeviceRow>,
+    pub open: bool,
+}
+
+/// A claimed KeyPackage.
+#[derive(Debug, Clone)]
+pub(crate) struct Claimed {
+    pub device_id: Uuid,
+    pub key_package_id: Uuid,
+    pub data: Vec<u8>,
+}
+
+/// A welcome handed in with a commit.
+#[derive(Debug, Clone)]
+pub(crate) struct WelcomeIn {
+    pub device_id: Uuid,
+    pub key_package_id: Uuid,
+    pub data: Vec<u8>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct WelcomeRow {
+    pub conversation_id: Uuid,
+    pub epoch: i64,
+    pub key_package_id: Uuid,
+    pub data: Vec<u8>,
+}
+
+impl Chat {
+    pub(crate) fn ensure_secret_enabled(&self) -> AppResult<()> {
+        if self.cfg.e2ee_enabled { Ok(()) } else { Err(disabled()) }
+    }
+
+    // ───────────────────────────── secret talks ─────────────────────────────
+
+    pub(crate) async fn find_secret(&self, a: Uuid, b: Uuid) -> AppResult<Option<ConversationRow>> {
+        let (lo, hi) = crate::conversations::pair_of(a, b);
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {CONV} FROM chat_conversations c WHERE c.kind = {} AND c.user_lo = $1 AND c.user_hi = $2",
+            kind::SECRET
+        )))
+        .bind(lo)
+        .bind(hi)
+        .fetch_optional(&self.core.db)
+        .await?)
+    }
+
+    /// The secret talk of two users, if they have one.
+    pub(crate) async fn secret_talk_id(&self, a: Uuid, b: Uuid) -> AppResult<Option<Uuid>> {
+        Ok(self.find_secret(a, b).await?.map(|conv| conv.id))
+    }
+
+    /// Invites a friend to a secret talk, or returns the one the two have.
+    pub(crate) async fn start_secret_talk(&self, me: Uuid, other: Uuid) -> AppResult<Access> {
+        self.ensure_secret_enabled()?;
+        let core = &self.core;
+        ensure!(me != other, invalid, "CANNOT_MESSAGE_SELF", "you cannot start a secret talk with yourself");
+        let user_not_found = || AppError::not_found("USER_NOT_FOUND", "user not found");
+        users::find_by_id(core, other).await?.filter(|user| user.is_active()).ok_or_else(user_not_found)?;
+        if graph::is_blocked_either(core, me, other).await? {
+            return Err(user_not_found());
+        }
+        if let Some(existing) = self.find_secret(me, other).await? {
+            // Starting the one the caller declined (or left waiting) accepts it.
+            if self.accept_request_of(existing.id, me).await? {
+                self.push_conversation_to(existing.id, me).await;
+                self.push_secret_changed(existing.id).await;
+            }
+            return self.access(me, existing.id).await;
+        }
+        ensure!(graph::are_friends(core, me, other).await?, denied, "NOT_FRIENDS", "secret talks are between friends");
+        core.cache.rate_limit(&format!("chat-secret-start:{me}"), 20, Duration::from_secs(3600)).await?;
+
+        let (lo, hi) = crate::conversations::pair_of(me, other);
+        let mut tx = core.db.begin().await?;
+        let created: Option<Uuid> = sqlx::query_scalar(
+            "INSERT INTO chat_conversations (kind, user_lo, user_hi, created_by, member_count) VALUES ($1, $2, $3, $4, 2)
+             ON CONFLICT (user_lo, user_hi) WHERE kind = 3 DO NOTHING
+             RETURNING id",
+        )
+        .bind(kind::SECRET)
+        .bind(lo)
+        .bind(hi)
+        .bind(me)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(conversation_id) = created else {
+            // The other side started it at the same moment.
+            drop(tx);
+            let existing = self.find_secret(me, other).await?.ok_or_else(conversation_not_found)?;
+            return self.access(me, existing.id).await;
+        };
+        sqlx::query(
+            "INSERT INTO chat_members (conversation_id, user_id, request_state) VALUES ($1, $2, $3), ($1, $4, $5)",
+        )
+        .bind(conversation_id)
+        .bind(me)
+        .bind(request::ACCEPTED)
+        .bind(other)
+        .bind(request::PENDING)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("INSERT INTO chat_mls_groups (conversation_id) VALUES ($1)")
+            .bind(conversation_id)
+            .execute(&mut *tx)
+            .await?;
+        let created =
+            ConversationCreated { conversation_id, kind: i32::from(kind::SECRET), member_ids: vec![me, other] };
+        events::emit(&mut *tx, CONVERSATION_CREATED, Some(me), &created).await?;
+        let sender = access::summary_in_tx(&mut tx, me).await?;
+        outbound::notify(&mut *tx, &notices::secret_invitation(other, &sender, me, conversation_id)).await?;
+        tx.commit().await?;
+        self.push_conversation_to(conversation_id, other).await;
+        self.access(me, conversation_id).await
+    }
+
+    /// The caller's membership in a secret talk.
+    async fn secret_access(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<Access> {
+        self.ensure_secret_enabled()?;
+        let access = self.access(user_id, conversation_id).await?;
+        if !access.conv.is_secret() {
+            return Err(not_a_secret_talk());
+        }
+        Ok(access)
+    }
+
+    /// Both members accepted: devices may be added and messages sent.
+    async fn secret_open(&self, access: &Access) -> AppResult<bool> {
+        let Some(other) = access.other_user() else { return Ok(false) };
+        Ok(access.me.is_accepted() && self.request_state_of(access.conv.id, other).await? == Some(request::ACCEPTED))
+    }
+
+    /// Tells every device of both members that the group changed.
+    pub(crate) async fn push_secret_changed(&self, conversation_id: Uuid) {
+        let epoch: AppResult<Option<i64>> =
+            sqlx::query_scalar("SELECT epoch FROM chat_mls_groups WHERE conversation_id = $1")
+                .bind(conversation_id)
+                .fetch_optional(&self.core.db)
+                .await
+                .map_err(Into::into);
+        match epoch {
+            Ok(Some(epoch)) => {
+                let event =
+                    pb::SecretTalkChanged { conversation_id: conversation_id.to_string(), epoch, ..Default::default() };
+                self.push_members(conversation_id, access::Audience::Reachable, event).await;
+            }
+            Ok(None) => {}
+            Err(e) => tracing::warn!(%conversation_id, error = %e, "secret talk push skipped"),
+        }
+    }
+
+    /// Tells the secret talks of a user that their devices changed.
+    async fn push_secret_talks_of(&self, user_id: Uuid) {
+        let talks: AppResult<Vec<Uuid>> = sqlx::query_scalar(
+            "SELECT m.conversation_id FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
+             WHERE m.user_id = $1 AND c.kind = $2",
+        )
+        .bind(user_id)
+        .bind(kind::SECRET)
+        .fetch_all(&self.core.db)
+        .await
+        .map_err(Into::into);
+        match talks {
+            Ok(talks) => {
+                for conversation_id in talks {
+                    self.push_secret_changed(conversation_id).await;
+                }
+            }
+            Err(e) => tracing::warn!(%user_id, error = %e, "secret talk pushes skipped"),
+        }
+    }
+
+    // ───────────────────────────── devices ─────────────────────────────
+
+    /// The device of the caller's session, which must be `device_id`.
+    pub(crate) async fn own_device(&self, auth: &AuthContext, device_id: Uuid) -> AppResult<()> {
+        let found: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT d.id FROM chat_mls_devices d WHERE d.id = $1 AND d.user_id = $2 AND d.session_id = $3 AND {LIVE}"
+        )))
+        .bind(device_id)
+        .bind(auth.user_id)
+        .bind(auth.session_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        found.map(drop).ok_or_else(device_not_found)
+    }
+
+    /// Registers the caller's session as a device, replacing the one it had.
+    pub(crate) async fn register_device(&self, auth: &AuthContext, signature_key: &[u8]) -> AppResult<DeviceRow> {
+        self.ensure_secret_enabled()?;
+        let core = &self.core;
+        let user_id = auth.user_id;
+        core.cache.rate_limit(&format!("chat-secret-device:{user_id}"), 10, Duration::from_secs(3600)).await?;
+        let mut tx = core.db.begin().await?;
+        // One registration of an account at a time: the cap holds under races.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('chat-mls-devices:' || $1::text, 0))")
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM chat_mls_devices WHERE session_id = $1")
+            .bind(auth.session_id)
+            .execute(&mut *tx)
+            .await?;
+        let live: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT count(*) FROM chat_mls_devices d WHERE d.user_id = $1 AND {LIVE}"
+        )))
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        ensure!(
+            live < self.cfg.e2ee_max_devices,
+            precondition,
+            "TOO_MANY_DEVICES",
+            "this account has as many devices as it may: sign out somewhere first"
+        );
+        let device: DeviceRow = sqlx::query_as(
+            "INSERT INTO chat_mls_devices (user_id, session_id, signature_key) VALUES ($1, $2, $3)
+             RETURNING id, session_id, created_at",
+        )
+        .bind(user_id)
+        .bind(auth.session_id)
+        .bind(signature_key)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        self.push_secret_talks_of(user_id).await;
+        Ok(device)
+    }
+
+    /// Removes one of the caller's devices. Succeeds when it is gone already.
+    pub(crate) async fn remove_device(&self, user_id: Uuid, device_id: Uuid) -> AppResult<()> {
+        self.ensure_secret_enabled()?;
+        let removed = sqlx::query("DELETE FROM chat_mls_devices WHERE id = $1 AND user_id = $2")
+            .bind(device_id)
+            .bind(user_id)
+            .execute(&self.core.db)
+            .await?;
+        if removed.rows_affected() > 0 {
+            self.push_secret_talks_of(user_id).await;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn list_devices(&self, user_id: Uuid) -> AppResult<Vec<DeviceRow>> {
+        self.ensure_secret_enabled()?;
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT d.id, d.session_id, d.created_at FROM chat_mls_devices d
+             WHERE d.user_id = $1 AND {LIVE} ORDER BY d.created_at, d.id"
+        )))
+        .bind(user_id)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
+    /// Deletes devices whose session ended (sign-out, revocation, expiry);
+    /// listings left them out already. Returns how many went.
+    pub async fn sweep_secret_devices(&self) -> AppResult<u64> {
+        Ok(sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM chat_mls_devices d WHERE NOT {LIVE}")))
+            .execute(&self.core.db)
+            .await?
+            .rows_affected())
+    }
+
+    // ───────────────────────────── KeyPackages ─────────────────────────────
+
+    /// Stores KeyPackages of the caller's device and lists those it has.
+    pub(crate) async fn upload_key_packages(
+        &self,
+        auth: &AuthContext,
+        device_id: Uuid,
+        packages: &[Vec<u8>],
+    ) -> AppResult<Vec<Uuid>> {
+        self.ensure_secret_enabled()?;
+        self.own_device(auth, device_id).await?;
+        let core = &self.core;
+        if !packages.is_empty() {
+            core.cache.rate_limit(&format!("chat-secret-kp:{device_id}"), 60, Duration::from_secs(3600)).await?;
+        }
+        let mut tx = core.db.begin().await?;
+        // The device row orders its uploads, so the cap holds under races.
+        sqlx::query("SELECT 1 FROM chat_mls_devices WHERE id = $1 FOR UPDATE")
+            .bind(device_id)
+            .execute(&mut *tx)
+            .await?;
+        let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM chat_mls_key_packages WHERE device_id = $1")
+            .bind(device_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        ensure!(
+            stored + packages.len() as i64 <= MAX_KEY_PACKAGES,
+            precondition,
+            "TOO_MANY_KEY_PACKAGES",
+            "this device has as many KeyPackages on the server as it may"
+        );
+        for data in packages {
+            sqlx::query("INSERT INTO chat_mls_key_packages (device_id, data) VALUES ($1, $2)")
+                .bind(device_id)
+                .bind(data)
+                .execute(&mut *tx)
+                .await?;
+        }
+        let ids: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM chat_mls_key_packages WHERE device_id = $1 ORDER BY id")
+                .bind(device_id)
+                .fetch_all(&mut *tx)
+                .await?;
+        tx.commit().await?;
+        Ok(ids)
+    }
+
+    // ───────────────────────────── the group ─────────────────────────────
+
+    async fn group_devices(&self, conv: &ConversationRow) -> AppResult<Vec<GroupDeviceRow>> {
+        let Some((lo, hi)) = conv.pair() else { return Ok(Vec::new()) };
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT d.id, d.user_id, d.signature_key FROM chat_mls_devices d
+             WHERE d.user_id = ANY($1) AND {LIVE}
+               AND EXISTS (SELECT 1 FROM chat_members m WHERE m.conversation_id = $2 AND m.user_id = d.user_id)
+             ORDER BY d.created_at, d.id"
+        )))
+        .bind([lo, hi])
+        .bind(conv.id)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
+    pub(crate) async fn secret_group(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<GroupView> {
+        let access = self.secret_access(user_id, conversation_id).await?;
+        let epoch: i64 = sqlx::query_scalar("SELECT epoch FROM chat_mls_groups WHERE conversation_id = $1")
+            .bind(conversation_id)
+            .fetch_one(&self.core.db)
+            .await?;
+        let devices = self.group_devices(&access.conv).await?;
+        let open = self.secret_open(&access).await?;
+        Ok(GroupView { epoch, devices, open })
+    }
+
+    /// What every handshake of a device in a group needs: the caller's
+    /// session's device, an open secret talk anybody can still write in.
+    async fn group_member_device(
+        &self,
+        auth: &AuthContext,
+        conversation_id: Uuid,
+        device_id: Uuid,
+    ) -> AppResult<Access> {
+        let access = self.secret_access(auth.user_id, conversation_id).await?;
+        self.own_device(auth, device_id).await?;
+        self.ensure_writable(&access).await?;
+        if !self.secret_open(&access).await? {
+            return Err(access::request_pending());
+        }
+        Ok(access)
+    }
+
+    /// Takes one KeyPackage of each named device of the secret talk's
+    /// members. A device's last KeyPackage stays on the server.
+    pub(crate) async fn claim_key_packages(
+        &self,
+        auth: &AuthContext,
+        conversation_id: Uuid,
+        device_id: Uuid,
+        targets: &[Uuid],
+    ) -> AppResult<Vec<Claimed>> {
+        let access = self.group_member_device(auth, conversation_id, device_id).await?;
+        let core = &self.core;
+        core.cache
+            .rate_limit(
+                &format!("chat-secret-claim:{}:{conversation_id}", auth.user_id),
+                CLAIMS_PER_HOUR,
+                Duration::from_secs(3600),
+            )
+            .await?;
+        let allowed: Vec<Uuid> = self.group_devices(&access.conv).await?.into_iter().map(|device| device.id).collect();
+        ensure!(
+            targets.iter().all(|target| allowed.contains(target) && *target != device_id),
+            not_found,
+            "DEVICE_NOT_FOUND",
+            "device not found"
+        );
+        let mut claimed = Vec::with_capacity(targets.len());
+        for &target in targets {
+            let mut tx = core.db.begin().await?;
+            // Oldest first; claims of one device take turns on its row.
+            sqlx::query("SELECT 1 FROM chat_mls_devices WHERE id = $1 FOR UPDATE")
+                .bind(target)
+                .execute(&mut *tx)
+                .await?;
+            let packages: Vec<(Uuid, Vec<u8>)> =
+                sqlx::query_as("SELECT id, data FROM chat_mls_key_packages WHERE device_id = $1 ORDER BY id LIMIT 2")
+                    .bind(target)
+                    .fetch_all(&mut *tx)
+                    .await?;
+            let Some((key_package_id, data)) = packages.first().cloned() else { continue };
+            // The last one is a last-resort package: handed out, never used up.
+            if packages.len() > 1 {
+                sqlx::query("DELETE FROM chat_mls_key_packages WHERE id = $1")
+                    .bind(key_package_id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            tx.commit().await?;
+            claimed.push(Claimed { device_id: target, key_package_id, data });
+        }
+        Ok(claimed)
+    }
+
+    /// Accepts a commit made in `epoch` when that is still the group's
+    /// epoch, stores it with its welcomes and tells both members.
+    pub(crate) async fn secret_commit(
+        &self,
+        auth: &AuthContext,
+        conversation_id: Uuid,
+        device_id: Uuid,
+        epoch: i64,
+        commit: &[u8],
+        welcomes: &[WelcomeIn],
+    ) -> AppResult<i64> {
+        let access = self.group_member_device(auth, conversation_id, device_id).await?;
+        let core = &self.core;
+        core.cache
+            .rate_limit(
+                &format!("chat-secret-commit:{}:{conversation_id}", auth.user_id),
+                120,
+                Duration::from_secs(3600),
+            )
+            .await?;
+        let allowed: Vec<Uuid> = self.group_devices(&access.conv).await?.into_iter().map(|device| device.id).collect();
+        ensure!(
+            welcomes.iter().all(|welcome| allowed.contains(&welcome.device_id)),
+            not_found,
+            "DEVICE_NOT_FOUND",
+            "device not found"
+        );
+        let mut tx = core.db.begin().await?;
+        let moved = sqlx::query(
+            "UPDATE chat_mls_groups SET epoch = epoch + 1, updated_at = now() WHERE conversation_id = $1 AND epoch = $2",
+        )
+        .bind(conversation_id)
+        .bind(epoch)
+        .execute(&mut *tx)
+        .await?;
+        if moved.rows_affected() == 0 {
+            return Err(stale_epoch());
+        }
+        sqlx::query("INSERT INTO chat_mls_commits (conversation_id, epoch, device_id, data) VALUES ($1, $2, $3, $4)")
+            .bind(conversation_id)
+            .bind(epoch)
+            .bind(device_id)
+            .bind(commit)
+            .execute(&mut *tx)
+            .await?;
+        for welcome in welcomes {
+            store_welcome(&mut tx, conversation_id, epoch + 1, welcome).await?;
+        }
+        tx.commit().await?;
+        self.push_secret_changed(conversation_id).await;
+        Ok(epoch + 1)
+    }
+
+    pub(crate) async fn list_commits(
+        &self,
+        user_id: Uuid,
+        conversation_id: Uuid,
+        from_epoch: i64,
+    ) -> AppResult<Vec<(i64, Vec<u8>)>> {
+        self.secret_access(user_id, conversation_id).await?;
+        Ok(sqlx::query_as(
+            "SELECT epoch, data FROM chat_mls_commits WHERE conversation_id = $1 AND epoch >= $2 ORDER BY epoch LIMIT $3",
+        )
+        .bind(conversation_id)
+        .bind(from_epoch)
+        .bind(COMMIT_PAGE)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
+    pub(crate) async fn list_welcomes(&self, auth: &AuthContext, device_id: Uuid) -> AppResult<Vec<WelcomeRow>> {
+        self.ensure_secret_enabled()?;
+        self.own_device(auth, device_id).await?;
+        // Only of secret talks the caller is still in.
+        Ok(sqlx::query_as(
+            "SELECT w.conversation_id, w.epoch, w.key_package_id, w.data FROM chat_mls_welcomes w
+             WHERE w.device_id = $1
+               AND EXISTS (SELECT 1 FROM chat_members m WHERE m.conversation_id = w.conversation_id AND m.user_id = $2)
+             ORDER BY w.created_at",
+        )
+        .bind(device_id)
+        .bind(auth.user_id)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
+    pub(crate) async fn delete_welcome(
+        &self,
+        auth: &AuthContext,
+        device_id: Uuid,
+        conversation_id: Uuid,
+    ) -> AppResult<()> {
+        self.ensure_secret_enabled()?;
+        self.own_device(auth, device_id).await?;
+        sqlx::query("DELETE FROM chat_mls_welcomes WHERE device_id = $1 AND conversation_id = $2")
+            .bind(device_id)
+            .bind(conversation_id)
+            .execute(&self.core.db)
+            .await?;
+        Ok(())
+    }
+
+    // ───────────────────────────── messages ─────────────────────────────
+
+    /// Stores an encrypted message made in the group's current epoch.
+    pub(crate) async fn send_encrypted(
+        &self,
+        auth: &AuthContext,
+        req: &pb::SendEncryptedRequest,
+    ) -> AppResult<(Access, MessageRow, bool)> {
+        let conversation_id = parse_id(&req.conversation_id)?;
+        let device_id = parse_id(&req.device_id)?;
+        let user_id = auth.user_id;
+        let access = self.secret_access(user_id, conversation_id).await?;
+        self.own_device(auth, device_id).await?;
+        if let Some(existing) = self.find_by_client_id(conversation_id, user_id, &req.client_id).await? {
+            return Ok((access, existing, true));
+        }
+        self.ensure_can_send(&access, access::Content::Plain).await?;
+        self.limit_sending(user_id).await?;
+        let mut draft = Draft {
+            client_id: Some(req.client_id.clone()),
+            mls: Some(MlsContent {
+                epoch: req.epoch,
+                device_id,
+                ciphertext: req.ciphertext.clone(),
+                control: req.control,
+            }),
+            ..Draft::from_user(msg::ENCRYPTED, user_id)
+        };
+        if !req.control {
+            draft = self.with_notifications(&access.conv, draft).await?;
+        } else {
+            draft.notify = Notify::Silent;
+        }
+        let mut tx = self.core.db.begin().await?;
+        let mut conv = access::lock_conversation(&mut tx, conversation_id).await?;
+        // The conversation lock orders this against commits' sends; the
+        // epoch row against the commits themselves.
+        let epoch: i64 = sqlx::query_scalar("SELECT epoch FROM chat_mls_groups WHERE conversation_id = $1 FOR SHARE")
+            .bind(conversation_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        if epoch != req.epoch {
+            return Err(stale_epoch());
+        }
+        let posted = self.post(&mut tx, &mut conv, draft).await?;
+        tx.commit().await?;
+        self.announce(&posted).await;
+        Ok((access, posted.row, posted.duplicate))
+    }
+}
+
+async fn store_welcome(
+    tx: &mut Transaction<'_, Postgres>,
+    conversation_id: Uuid,
+    epoch: i64,
+    welcome: &WelcomeIn,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO chat_mls_welcomes (device_id, conversation_id, epoch, key_package_id, data) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (device_id, conversation_id)
+         DO UPDATE SET epoch = EXCLUDED.epoch, key_package_id = EXCLUDED.key_package_id, data = EXCLUDED.data, created_at = now()",
+    )
+    .bind(welcome.device_id)
+    .bind(conversation_id)
+    .bind(epoch)
+    .bind(welcome.key_package_id)
+    .bind(&welcome.data)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}

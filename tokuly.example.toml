@@ -1162,6 +1162,15 @@
 # (TOKULY_CHAT_POV_REPLY_SECONDS; console; restart: api, worker)
 # pov_reply_seconds = 86400
 
+# Secret talks: end-to-end encrypted conversations of two friends on MLS. Off until the remaining
+# product decisions (minors, reports, key backup) are made.
+# (TOKULY_CHAT_E2EE_ENABLED; restart: api, worker)
+# e2ee_enabled = false
+
+# Devices one account may have in secret talks at once (each signed-in session is one).
+# (TOKULY_CHAT_E2EE_MAX_DEVICES; restart: api, worker)
+# e2ee_max_devices = 10
+
 [notes]
 
 # Hours a story stays visible to friends before it moves to the archive.

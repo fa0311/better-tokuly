@@ -278,6 +278,22 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetBotEnabled", Session, SignedIn),
         ("SetBotToolAllowed", Session, SignedIn),
     ]),
+    // A device and its keys belong to a session: a token has none, and one
+    // that could register devices would read every later secret message.
+    ("tokuly.chat.v1.SecretTalkService", &[
+        ("StartSecretTalk", Session, SignedIn),
+        ("RegisterDevice", Session, SignedIn),
+        ("RemoveDevice", Session, SignedIn),
+        ("ListDevices", Session, SignedIn),
+        ("UploadKeyPackages", Session, SignedIn),
+        ("GetGroup", Session, SignedIn),
+        ("ClaimKeyPackages", Session, SignedIn),
+        ("Commit", Session, SignedIn),
+        ("ListCommits", Session, SignedIn),
+        ("ListWelcomes", Session, SignedIn),
+        ("DeleteWelcome", Session, SignedIn),
+        ("SendEncrypted", Session, SignedIn),
+    ]),
     ("tokuly.chat.v1.AssistAdminService", &[
         ("GetAssistInstance", Session, SignedIn),
         ("UpdateAssistProvider", Session, SignedIn),

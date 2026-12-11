@@ -497,6 +497,10 @@ mod tests {
             edited_at: None,
             deleted_at: None,
             created_at: now(),
+            mls_epoch: None,
+            mls_device_id: None,
+            mls_ciphertext: None,
+            mls_control: false,
         }
     }
 

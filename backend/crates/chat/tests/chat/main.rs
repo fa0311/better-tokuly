@@ -9,4 +9,5 @@ mod common;
 mod conversations;
 mod messages;
 mod notices;
+mod secret;
 mod signals_pov;
