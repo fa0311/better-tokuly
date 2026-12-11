@@ -11,7 +11,7 @@ jest.mock("#/platform/secure-storage", () => ({
 }));
 
 function serve(body: Record<string, string | null>) {
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => body })) as never;
+  globalThis.fetch = jest.fn(async () => ({ ok: true, json: async () => body })) as never;
 }
 
 async function show() {
