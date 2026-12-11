@@ -1422,7 +1422,7 @@ test("signing out completes even when telling the server hangs", async ({ page, 
   await expect(page).toHaveURL(/\/login/);
 });
 
-test("signing out in one tab stops sharing from the other", async ({
+test("signing out in one tab signs the other out at once and stops its sharing", async ({
   page,
   context,
   me,
@@ -1438,6 +1438,39 @@ test("signing out in one tab stops sharing from the other", async ({
       timeout: 20_000,
     })
     .toBe(true);
+
+  await page.getByRole("link", { name: "じぶん" }).first().click();
+  await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
+  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/$/);
+
+  // The other tab was never touched: it asks the server at once instead of showing the account
+  // until the realtime connection's next check (seconds later), and leaves for the sign-in page.
+  await second.bringToFront();
+  await expect(second).toHaveURL(/\/login/, { timeout: 4000 });
+  await expect(second.getByTestId("own-pin")).toHaveCount(0);
+  await expect.poll(async () => (await seenLocation(request, aoi, me))?.sharingPaused).toBe(true);
+  await second.close();
+});
+
+test("signing out in one tab stops sharing from another that cannot reach the server", async ({
+  page,
+  context,
+  me,
+  request,
+}) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  await openMap(page);
+  const second = await context.newPage();
+  await second.goto("/map");
+  await expect(second.getByTestId("own-pin")).toBeVisible({ timeout: 30_000 });
+  await expect
+    .poll(async () => Boolean((await seenLocation(request, aoi, me))?.position), {
+      timeout: 20_000,
+    })
+    .toBe(true);
+  // The other tab cannot learn from the server that its session ended: it stays on the map.
+  await second.route("**/tokuly.identity.v1.AuthService/RefreshToken", (route) => route.abort());
 
   await page.getByRole("link", { name: "じぶん" }).first().click();
   await page.getByRole("main").getByRole("link", { name: "設定", exact: true }).first().click();
