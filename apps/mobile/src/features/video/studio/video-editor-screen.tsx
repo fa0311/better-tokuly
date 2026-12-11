@@ -16,7 +16,7 @@ import {
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -165,9 +165,18 @@ function Editor({
     setSaved((current) => ({ ...current, visibility, circleId }));
   };
 
+  // Android draws edge to edge: the window is not resized for the keyboard, so the save bar is
+  // lifted above it. The view starts below the header, which the keyboard's position counts.
+  const screen = useRef<ComponentRef<typeof View>>(null);
+  const [top, setTop] = useState(0);
   return (
-    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <KeyboardAvoidingView behavior="padding" className="flex-1">
+    <SafeAreaView
+      ref={screen}
+      edges={["bottom"]}
+      className="flex-1 bg-bg"
+      onLayout={() => screen.current?.measureInWindow((_x, y) => setTop(y))}
+    >
+      <KeyboardAvoidingView behavior="padding" className="flex-1" keyboardVerticalOffset={top}>
         <ScrollView
           testID="video-editor"
           keyboardShouldPersistTaps="handled"

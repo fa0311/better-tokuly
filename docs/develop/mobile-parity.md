@@ -109,8 +109,9 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/playlist/$playlistId` | `playlist/[id]` (with the comments of a shared custom playlist) | unchecked |
 | `/studio` | `studio/index` | partial |
 | `/studio/upload` | `studio/upload` | same |
-| `/studio/videos/$videoId` | web screen | missing |
-| `/studio/videos/$videoId?tab=subtitles` | — | missing |
+| `/studio/videos/$videoId` | `studio/videos/[videoId]` (status and publishing, details, chapters, thumbnail, subtitles; Backspace in the empty tags field removing the last tag is the web's keyboard shortcut, each chip has its ✕) | same |
+| `/studio/videos/$videoId?tab=subtitles` | `studio/videos/[videoId]?tab=subtitles` | same |
+| `/studio/videos/$videoId?tab=analytics` | — (opens the details) | missing |
 | `/studio/analytics` | — | missing |
 | `/studio/channels/new`, `/studio/channels/$channelId` | web screen | missing |
 | `/party/$partyId`, `/join/party/$code` | `party/[code]` (the preview and joining, the room in step with the host, chat with stamps and reports, members and their roles, inviting by link, QR code and to friends, changing the video, ending; started from a video's menu). Joining as a guest without an account stays on the web: the app has no signed-out screens | same |
