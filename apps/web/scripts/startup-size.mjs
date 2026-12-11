@@ -55,6 +55,12 @@
  * The budgets sat 0.1 kB above the sizes, so every intended addition failed the check and the
  * root's budget rose three times in a day; they have a margin since: 260, 202 and 1050 kB over
  * 256.4, 196.5 and 1038.0 kB.
+ * The client error reports (#1751) put the staff API's description (`admin_pb`, every staff call:
+ * 9 kB) in the root, since the service that takes a report is defined there: 271.5 kB, and the map
+ * at 1057.1 kB. The code that sends loads with the first error now (`lib/client-errors-send.ts`).
+ * What stays was meant: the words of a page loading before it shows, the guest prompt, the share
+ * target's and the documents' routes, a tab keeping the page's place took the root to 260.2 kB;
+ * its budget is 264 kB. The map is at 1045.8 kB and a signed-in page at 198.8 kB, within theirs.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

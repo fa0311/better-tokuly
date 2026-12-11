@@ -1,24 +1,19 @@
-import { admin } from "@tokuly/api";
 import {
   CLIENT_ERRORS_KEY,
   type ClientErrorKind,
   createClientErrorReporter,
 } from "@tokuly/core/errors";
-import { api } from "#/lib/api";
+import { loadNow } from "#/lib/load-module";
 
 /**
  * This browser's own errors, for whoever runs the server (`ClientReportService`): what nothing
  * caught, promises nobody handled, and pages that failed to render. What a report carries, and
  * what it never does, is `@tokuly/core/errors`. A person turns it off in the privacy settings,
  * for this browser.
+ *
+ * Every page watches; the code that sends (`client-errors-send.ts`, with the staff API's
+ * description) loads with the first error.
  */
-
-const KIND: Record<ClientErrorKind, admin.ClientErrorKind> = {
-  uncaught: admin.ClientErrorKind.UNCAUGHT,
-  unhandledRejection: admin.ClientErrorKind.UNHANDLED_REJECTION,
-  render: admin.ClientErrorKind.RENDER,
-  nativeCrash: admin.ClientErrorKind.NATIVE_CRASH,
-};
 
 /** A build that is gone after a deploy, or a browser without WebGL: not errors of the program. */
 const EXPECTED = /dynamically imported module|Importing a module script failed|WebGL/iu;
@@ -75,14 +70,7 @@ const reporter = createClientErrorReporter({
   // A development server's errors are on the developer's screen already.
   enabled: () => !import.meta.env.DEV && clientErrorsEnabled(),
   send: (report) =>
-    api()
-      .service(admin.ClientReportService)
-      .reportClientError({
-        ...report,
-        kind: KIND[report.kind],
-        platform:
-          "__TAURI_INTERNALS__" in window ? admin.ClientPlatform.DESKTOP : admin.ClientPlatform.WEB,
-      }),
+    loadNow(() => import("./client-errors-send")).then((m) => m.sendClientError(report)),
 });
 
 /** Reports one error of this browser, unless it is one the page already explains. */
