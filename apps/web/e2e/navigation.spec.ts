@@ -419,6 +419,40 @@ test("someone who signs up from a public page comes back to it", async ({ page, 
   await expect(mainNav(page)).toBeVisible();
 });
 
+test("what is typed while the sign-up page is still the server's HTML stays once its code arrives", async ({
+  page,
+}) => {
+  const handle = `early_${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 5)}`;
+  // The page's code is held back: the form on screen is what the server sent.
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route("**/assets/*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/signup", { waitUntil: "commit" });
+  await page.getByLabel("なまえ").fill("せっかちな人");
+  await page.getByLabel("ハンドル").fill(handle.toUpperCase());
+  await page.getByLabel("メールアドレス").fill(`${handle}@e2e.tokuly.test`);
+  await page.getByRole("checkbox").check();
+
+  arrive();
+  // The form is alive (it asked whether the handle is free) and holds what was typed, the
+  // handle lower-cased as when typed into the running page.
+  await expect(page.getByText("このハンドルは使えます！")).toBeVisible();
+  await expect(page.getByLabel("なまえ")).toHaveValue("せっかちな人");
+  await expect(page.getByLabel("ハンドル")).toHaveValue(handle);
+  await expect(page.getByLabel("メールアドレス")).toHaveValue(`${handle}@e2e.tokuly.test`);
+  await expect(page.getByRole("checkbox")).toBeChecked();
+  // And the form knows it: only what was never typed is called missing.
+  await page.locator('form button[type="submit"]').click();
+  await expect(page.getByText("パスワードは8文字以上にしてね")).toBeVisible();
+  await expect(page.getByText("なまえは1〜40文字で入力してね")).toHaveCount(0);
+  await expect(page.getByText("利用規約への同意が必要です")).toHaveCount(0);
+});
+
 test("sign-up says what is wrong under each field, and puts the server's refusal under its field", async ({
   page,
   request,
