@@ -144,7 +144,11 @@ test("the rules are agreed to before the first note, which then lands in the tim
   await expect(composer(page)).toBeVisible();
 });
 
-test("a friend's notes arrive in an open home timeline", async ({ page, me, request }) => {
+test("a friend's notes arrive in an open home timeline", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
   const friend = await friendOf(request, me);
   const first = `e2e さいしょ ${tag()}`;
   await post(request, friend, { text: first });
@@ -168,6 +172,14 @@ test("a friend's notes arrive in an open home timeline", async ({ page, me, requ
   await expect(card(page, quiet)).toBeVisible();
   // Newest first.
   await expect(page.getByTestId("note").first()).toContainText(quiet);
+
+  // On a phone, a finger pulling the timeline down from its top refreshes it too.
+  if (testInfo.project.name === "phone") {
+    const pulled = `e2e ひっぱる ${tag()}`;
+    await post(request, friend, { text: pulled });
+    await dragDown(page, page.getByTestId("note").first(), 220);
+    await expect(card(page, pulled)).toBeVisible();
+  }
 });
 
 test("new notes wait behind a pill while the reader is further down", async ({
