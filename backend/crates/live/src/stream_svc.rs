@@ -3,7 +3,7 @@ use std::{collections::HashMap, time::Duration};
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
-use tokuly_core::{analytics::AnalyticsEvent, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*};
 use tokuly_proto::{
     common::Visibility,
     live::{live_event::Event, *},
@@ -15,6 +15,7 @@ use crate::{
     access::{self, Viewer, in_feed, listed, public_stream},
     audience::{self, ViewerKey},
     chat::{self, NewMessage},
+    events::{STREAM_VIEWED, StreamViewed},
     gifts, polls, raids,
     streams::{self, StreamEdit, StreamRow, stream_columns},
 };
@@ -715,6 +716,19 @@ impl LiveStreamService for Live {
                                     .props(props),
                             )
                             .await;
+                        if since_last.is_none()
+                            && let Some(viewer_id) = user_id
+                        {
+                            let mut tx = core.db.begin().await?;
+                            events::emit(
+                                &mut *tx,
+                                STREAM_VIEWED,
+                                Some(viewer_id),
+                                &StreamViewed { stream_id: stream.id, owner_id: stream.owner_id, viewer_id },
+                            )
+                            .await?;
+                            tx.commit().await?;
+                        }
                     }
                 }
             }

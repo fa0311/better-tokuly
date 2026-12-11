@@ -25,7 +25,7 @@ use crate::{
 pub struct Balance {
     /// Spendable coins.
     pub coins: i64,
-    /// Coins earned from others (gifts, sales).
+    /// Coins earned as a creator (gifts, sales, impression rewards).
     pub earnings: i64,
 }
 
@@ -105,6 +105,27 @@ pub async fn grant(
     // (`ledger_tx::grant`); this is that operation as a transaction of its own.
     let mut tx = core.db.begin().await?;
     let granted = ledger_tx::grant(&mut tx, user_id, amount, reason, idempotency_key, &memo).await?;
+    if granted.applied {
+        tx.commit().await?;
+    }
+    Ok((granted.entry_id, granted.applied))
+}
+
+/// Issues new coins straight to a user's earnings (impression rewards and
+/// other creator income nobody paid directly). Returns the entry ID and
+/// whether this call applied it.
+pub async fn grant_earnings(
+    core: &Core,
+    user_id: Uuid,
+    amount: i64,
+    reason: &str,
+    idempotency_key: &str,
+    memo: serde_json::Value,
+) -> AppResult<(Uuid, bool)> {
+    check_amount(amount)?;
+    check_key(idempotency_key)?;
+    let mut tx = core.db.begin().await?;
+    let granted = ledger_tx::grant_earnings(&mut tx, user_id, amount, reason, idempotency_key, &memo).await?;
     if granted.applied {
         tx.commit().await?;
     }

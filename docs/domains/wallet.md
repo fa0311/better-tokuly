@@ -15,7 +15,7 @@ bundled: purchases go through a pluggable provider interface with a built-in
   postings in `wallet_postings` that sum to zero; balances never go negative;
   every movement is idempotent on a caller-supplied key.
 - Each user has spendable coins and creator earnings (received gifts, stamp
-  sales), kept apart. Earnings can be paid out: a payout request holds the
+  sales, impression rewards), kept apart. Earnings can be paid out: a payout request holds the
   coins, staff approve, reject or mark it paid, and a rejection or
   cancellation refunds them.
 - Entry kinds: `grant` (purchases, daily bonus, other domains), `spend`,
@@ -67,7 +67,8 @@ approved or paid (`ACCOUNT_SUSPENDED`).
 
 `tokuly_wallet::ledger` (each call is its own transaction): `spend`,
 `transfer` (payer to recipient earnings, with the platform fee), `refund`,
-`grant`, `balance`, and `transfer_to_hidden_recipient`. `Wallet` adds
+`grant`, `grant_earnings` (creator income issued directly to earnings, e.g.
+impression rewards), `balance`, and `transfer_to_hidden_recipient`. `Wallet` adds
 `transfer_with_fee`, `transfer_with_fee_hiding_recipient` and
 `platform_fee_percent`: take the fee from these rather than hard-coding it.
 The wallet's own operations use `ledger_tx` on the caller's transaction, so a

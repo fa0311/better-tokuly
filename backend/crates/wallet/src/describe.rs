@@ -29,12 +29,16 @@ enum Topic {
     DailyBonus,
     LiveGift,
     StampPack,
+    Impressions,
     PayoutRejected,
     PayoutCancelled,
     Other,
 }
 
 fn topic(reason: &str) -> Topic {
+    if reason.starts_with("impressions:") {
+        return Topic::Impressions;
+    }
     // Domains name reasons `<domain>.<thing>[.<detail>]`; the first segment
     // is enough to pick the wording.
     match reason.split('.').next().unwrap_or_default() {
@@ -56,6 +60,7 @@ pub fn describe(kind: &str, reason: &str, coins_delta: i64, earnings_delta: i64)
     let (ja, en) = match (kind, topic) {
         ("grant", Topic::Purchase) => ("コインを購入しました", "Bought coins"),
         ("grant", Topic::DailyBonus) => ("ログインボーナス", "Daily login bonus"),
+        ("grant", Topic::Impressions) => ("インプレッション収益を受け取りました", "Impression earnings received"),
         ("grant", _) => ("コインをもらいました", "Coins received"),
 
         ("spend", Topic::StampPack) => ("スタンプパックを購入しました", "Bought a stamp pack"),
@@ -88,6 +93,7 @@ pub fn earnings_label(reason: &str) -> Localized {
     match topic(reason) {
         Topic::LiveGift => Localized::new("ライブギフト", "Live gifts"),
         Topic::StampPack => Localized::new("スタンプパックの売上", "Stamp pack sales"),
+        Topic::Impressions => Localized::new("インプレッション収益", "Impression earnings"),
         _ => Localized::new(format!("その他（{reason}）"), format!("Other ({reason})")),
     }
 }
@@ -137,5 +143,6 @@ mod tests {
         assert_eq!(earnings_label("live.gift").ja, "ライブギフト");
         assert_eq!(earnings_label("stamp.pack").en, "Stamp pack sales");
         assert_eq!(earnings_label("tip").en, "Other (tip)");
+        assert_eq!(earnings_label("impressions:video").en, "Impression earnings");
     }
 }

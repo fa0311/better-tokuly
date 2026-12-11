@@ -9,6 +9,7 @@
 //! | `shorts.short.published` | [`ShortEvent`] | a short went live, or reached an audience for the first time |
 //! | `shorts.short.deleted` | [`ShortEvent`] | a short is gone (owner, channel or account deletion, takedown, deleted upload) |
 //! | `shorts.short.visibility_changed` | [`ShortVisibilityChanged`] | a published short got another audience, or its owner locked or unlocked their account |
+//! | `shorts.short.viewed` | [`ShortViewed`] | a signed-in non-owner viewer's view counted |
 use serde::{Deserialize, Serialize};
 use tokuly_core::prelude::*;
 
@@ -16,6 +17,7 @@ pub const SHORT_CREATED: &str = "shorts.short.created";
 pub const SHORT_PUBLISHED: &str = "shorts.short.published";
 pub const SHORT_DELETED: &str = "shorts.short.deleted";
 pub const SHORT_VISIBILITY_CHANGED: &str = "shorts.short.visibility_changed";
+pub const SHORT_VIEWED: &str = "shorts.short.viewed";
 
 // Topics of other domains this one consumes.
 pub const USER_DELETED: &str = "identity.user.deleted";
@@ -53,6 +55,15 @@ pub struct ShortEvent {
     /// `account_deleted`, `moderation` or `asset_deleted`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
+}
+
+/// Payload of `shorts.short.viewed`: a signed-in non-owner viewer claimed the
+/// view marker. Emitted for monetization; anonymous and owner views have no event.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShortViewed {
+    pub short_id: Uuid,
+    pub owner_id: Uuid,
+    pub viewer_id: Uuid,
 }
 
 /// Payload of `shorts.short.visibility_changed`: the short, with

@@ -50,6 +50,7 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | dev | 2400 | identity |
 | moments | 2500 | social, media, stamp |
 | federation | 2600 | media |
+| monetization | 2700 | wallet |
 | realtime | — | — |
 
 A crate may only depend on crates listed for it (plus `core`, `proto`, `identity`). Everything else goes

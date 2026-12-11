@@ -1,0 +1,231 @@
+//! Settlement of admitted impressions.
+//!
+//! Settlement is deliberately two-phase. A claim transaction selects a batch,
+//! writes a settlement intent and moves the carry in one atomic step. Only
+//! then is the wallet asked for the grant, with the intent's deterministic
+//! key. A crash anywhere after the claim is recovered from the intent row:
+//! the same grant key is retried (the ledger replays it) and the same batch is
+//! finalized. The reverse order would make a crash able to lose money.
+use tokuly_core::prelude::*;
+use tokuly_wallet::ledger;
+use uuid::Uuid;
+
+use crate::Monetization;
+
+/// Impressions per settlement batch. Even at the maximum accepted RPM this
+/// stays far below the wallet's maximum movement amount.
+const BATCH_SIZE: i64 = 1000;
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct Settlement {
+    id: Uuid,
+    creator_id: Uuid,
+    content_type: String,
+    impressions: i64,
+    rpm_coins: i64,
+    carry_before: i64,
+    coins: i64,
+    carry_after: i64,
+    idempotency_key: String,
+}
+
+const SETTLEMENT_COLUMNS: &str =
+    "id, creator_id, content_type, impressions, rpm_coins, carry_before, coins, carry_after, idempotency_key";
+
+impl Monetization {
+    /// Settles every complete or incomplete batch currently pending. Returns
+    /// how many settlement intents this call finalized. Safe to call again:
+    /// completed rows are never selected and wallet grants are keyed.
+    pub async fn settle_pending(&self) -> AppResult<u64> {
+        let mut finalized = 0;
+        loop {
+            let next = match self.oldest_incomplete().await? {
+                Some(settlement) => Some(settlement),
+                None => self.claim_next().await?,
+            };
+            let Some(settlement) = next else { break };
+            self.finish(settlement).await?;
+            finalized += 1;
+        }
+        Ok(finalized)
+    }
+
+    async fn oldest_incomplete(&self) -> AppResult<Option<Settlement>> {
+        let sql = format!(
+            "SELECT {SETTLEMENT_COLUMNS} FROM monetization_settlements WHERE completed_at IS NULL ORDER BY id LIMIT 1"
+        );
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_optional(&self.core.db).await?)
+    }
+
+    /// Claims at most [`BATCH_SIZE`] unlinked impressions of the oldest
+    /// creator/type pair. The carry row is locked before impression rows in
+    /// every worker, so concurrent workers cannot reorder carry arithmetic.
+    async fn claim_next(&self) -> AppResult<Option<Settlement>> {
+        let mut tx = self.core.db.begin().await?;
+        let candidate: Option<(Uuid, String)> = sqlx::query_as(
+            "SELECT creator_id, content_type
+             FROM monetization_impressions
+             WHERE settled_at IS NULL AND settlement_id IS NULL
+             GROUP BY creator_id, content_type
+             ORDER BY min(id::text)
+             LIMIT 1",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((creator_id, content_type)) = candidate else { return Ok(None) };
+
+        sqlx::query("INSERT INTO monetization_carry (creator_id, content_type) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+            .bind(creator_id)
+            .bind(&content_type)
+            .execute(&mut *tx)
+            .await?;
+        let carry_before: i64 = sqlx::query_scalar(
+            "SELECT remainder FROM monetization_carry WHERE creator_id = $1 AND content_type = $2 FOR UPDATE",
+        )
+        .bind(creator_id)
+        .bind(&content_type)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM monetization_impressions
+             WHERE creator_id = $1 AND content_type = $2 AND settled_at IS NULL AND settlement_id IS NULL
+             ORDER BY id
+             LIMIT $3
+             FOR UPDATE SKIP LOCKED",
+        )
+        .bind(creator_id)
+        .bind(&content_type)
+        .bind(BATCH_SIZE)
+        .fetch_all(&mut *tx)
+        .await?;
+        if ids.is_empty() {
+            return Ok(None);
+        }
+
+        // Verification is deliberately read at settlement time: becoming
+        // verified later does not monetize impressions that were already
+        // settled, and losing verification stops later payouts.
+        let verified: bool = sqlx::query_scalar("SELECT COALESCE((SELECT verified FROM users WHERE id = $1), false)")
+            .bind(creator_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        let rpm = self.rpm(&content_type);
+        let impressions = ids.len() as i64;
+        let (coins, carry_after) = if verified {
+            let scaled = impressions * rpm + carry_before;
+            (scaled / 1000, scaled % 1000)
+        } else {
+            // These impressions never become payable later. Carry already
+            // earned by earlier verified batches is not erased by a later
+            // unverified one; it sleeps until the creator is verified again.
+            (0, carry_before)
+        };
+
+        // The batch's bucket is its first impression: stable before the claim
+        // is written, unlike a random settlement ID, and unique even when one
+        // settlement round takes several batches of one creator/type pair.
+        let bucket = ids.first().copied().expect("a claimed batch is never empty");
+        let settlement_id = Uuid::now_v7();
+        let key = format!("impressions:{content_type}:{creator_id}:{}", bucket.simple());
+        let insert = format!(
+            "INSERT INTO monetization_settlements
+                 (id, creator_id, content_type, impressions, rpm_coins, carry_before, coins, carry_after, idempotency_key)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING {SETTLEMENT_COLUMNS}"
+        );
+        let settlement: Settlement = sqlx::query_as(sqlx::AssertSqlSafe(insert))
+            .bind(settlement_id)
+            .bind(creator_id)
+            .bind(&content_type)
+            .bind(impressions)
+            .bind(rpm)
+            .bind(carry_before)
+            .bind(coins)
+            .bind(carry_after)
+            .bind(&key)
+            .fetch_one(&mut *tx)
+            .await?;
+
+        sqlx::query("UPDATE monetization_impressions SET settlement_id = $2 WHERE id = ANY($1)")
+            .bind(&ids)
+            .bind(settlement_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE monetization_carry SET remainder = $3 WHERE creator_id = $1 AND content_type = $2")
+            .bind(creator_id)
+            .bind(&content_type)
+            .bind(carry_after)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(Some(settlement))
+    }
+
+    /// Grants and finalizes one claimed settlement. A deleted creator is a
+    /// permanent no-payout case; database or wallet failures are retried by
+    /// the next settlement round.
+    async fn finish(&self, settlement: Settlement) -> AppResult<()> {
+        let mut granted_entry = None;
+        if settlement.coins > 0 {
+            let memo = serde_json::json!({
+                "settlement_id": settlement.id,
+                "content_type": settlement.content_type,
+                "impressions": settlement.impressions,
+                "rpm_coins": settlement.rpm_coins,
+                "carry_before": settlement.carry_before,
+                "carry_after": settlement.carry_after,
+            });
+            match ledger::grant_earnings(
+                &self.core,
+                settlement.creator_id,
+                settlement.coins,
+                &format!("impressions:{}", settlement.content_type),
+                &settlement.idempotency_key,
+                memo,
+            )
+            .await
+            {
+                Ok((entry_id, _)) => granted_entry = Some(entry_id),
+                Err(e) if e.reason == "ACCOUNT_CLOSED" => {}
+                Err(e) => return Err(e),
+            }
+        }
+
+        let mut tx = self.core.db.begin().await?;
+        sqlx::query(
+            "UPDATE monetization_settlements
+             SET completed_at = now(), granted_entry_id = COALESCE($2, granted_entry_id)
+             WHERE id = $1",
+        )
+        .bind(settlement.id)
+        .bind(granted_entry)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE monetization_impressions SET settled_at = COALESCE(settled_at, now()) WHERE settlement_id = $1",
+        )
+        .bind(settlement.id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn rpm_carry_arithmetic_is_exact() {
+        // 1 impression at 10 coins/1000 is 10 milli-coins. After 99 more,
+        // the accumulated 1000 milli-coins become exactly one coin.
+        let mut carry = 0;
+        let mut coins = 0;
+        for _ in 0..100 {
+            let scaled = 10 + carry;
+            coins += scaled / 1000;
+            carry = scaled % 1000;
+        }
+        assert_eq!((coins, carry), (1, 0));
+    }
+}

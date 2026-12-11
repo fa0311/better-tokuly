@@ -40,12 +40,13 @@
 use std::{collections::HashSet, time::Duration};
 
 use sqlx::PgExecutor;
-use tokuly_core::{analytics::AnalyticsEvent, outbound, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, events, outbound, prelude::*};
 use tokuly_proto::{common::SubjectType, shorts::PlaybackSource};
 
 use crate::{
     Shorts,
     access::{self, Viewer},
+    events::{SHORT_VIEWED, ShortViewed},
     shorts::{self, ShortRow},
     text,
 };
@@ -489,6 +490,26 @@ impl Shorts {
         // pipeline is an error to the client library.
         if !writes.is_empty() {
             writes.query_async::<()>(&mut conn).await?;
+        }
+
+        if let Some(viewer_id) = viewer.user_id {
+            let impressions: Vec<ShortViewed> = stays
+                .iter()
+                .zip(&counted)
+                .filter(|(_, (_, view))| *view)
+                .map(|((report, _), _)| ShortViewed {
+                    short_id: report.short.id,
+                    owner_id: report.short.owner_id,
+                    viewer_id,
+                })
+                .collect();
+            if !impressions.is_empty() {
+                let mut tx = self.core.db.begin().await?;
+                for impression in impressions {
+                    events::emit(&mut *tx, SHORT_VIEWED, Some(viewer_id), &impression).await?;
+                }
+                tx.commit().await?;
+            }
         }
 
         for ((report, stay), (sample, view)) in stays.iter().zip(&counted) {

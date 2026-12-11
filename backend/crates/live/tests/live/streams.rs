@@ -662,6 +662,17 @@ async fn heartbeats_make_the_audience_the_viewer_count_and_the_viewer_list() {
         .unwrap();
     assert_eq!(analytics.analytics.as_option().unwrap().unique_viewers, 4);
 
+    // Monetization is told only about a signed-in non-streamer viewer's first
+    // heartbeat; later heartbeats, guests and the dashboard have no event.
+    for viewer in [&bob, &carol] {
+        let events = ctx.app.events_by("live.stream.viewed", viewer.id).await;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].data["stream_id"], serde_json::json!(sid(&stream)));
+        assert_eq!(events[0].data["owner_id"], serde_json::json!(alice.id));
+        assert_eq!(events[0].data["viewer_id"], serde_json::json!(viewer.id));
+    }
+    assert!(ctx.app.events_by("live.stream.viewed", alice.id).await.is_empty());
+
     // After the end nobody is watching.
     ctx.end(&alice, &stream).await;
     assert_eq!(audience::heartbeat_count(&ctx.app.core, sid(&stream), 15).await.unwrap(), 0);

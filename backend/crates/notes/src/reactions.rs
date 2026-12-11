@@ -2,7 +2,7 @@
 //! counted as having viewed it.
 use std::time::Duration;
 
-use tokuly_core::{analytics::AnalyticsEvent, outbound, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, events, outbound, prelude::*};
 use tokuly_proto::{
     common::{PageInfo, UserSummary},
     notes::NoteCounters,
@@ -11,6 +11,7 @@ use tokuly_social::InteractionKind;
 
 use crate::{
     Notes, copy,
+    events::{NOTE_VIEWED, NoteViewed},
     hydrate::may_renote,
     model::{NOTE_COLUMNS, NoteRow},
     visibility::{Viewer, not_hidden, sees_note},
@@ -233,7 +234,20 @@ impl Notes {
              RETURNING n.id, n.author_id",
             sees_note("n")
         );
-        let viewed: Vec<(Uuid, Uuid)> = viewer.query_as(sql).bind(&counted).fetch_all(&self.core.db).await?;
+        let mut tx = self.core.db.begin().await?;
+        let viewed: Vec<(Uuid, Uuid)> = viewer.query_as(sql).bind(&counted).fetch_all(&mut *tx).await?;
+        if let Some(viewer_id) = viewer.id {
+            for (note_id, author_id) in &viewed {
+                events::emit(
+                    &mut *tx,
+                    NOTE_VIEWED,
+                    Some(viewer_id),
+                    &NoteViewed { note_id: *note_id, author_id: *author_id, viewer_id },
+                )
+                .await?;
+            }
+        }
+        tx.commit().await?;
         // Impressions by hour, for the author's analytics.
         for (note_id, author_id) in viewed {
             self.core

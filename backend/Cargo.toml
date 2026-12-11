@@ -37,6 +37,7 @@ tokuly-social = { path = "crates/social" }
 tokuly-geo = { path = "crates/geo" }
 tokuly-realtime = { path = "crates/realtime" }
 tokuly-media = { path = "crates/media" }
+tokuly-monetization = { path = "crates/monetization" }
 tokuly-chat = { path = "crates/chat" }
 tokuly-stamp = { path = "crates/stamp" }
 tokuly-notes = { path = "crates/notes" }

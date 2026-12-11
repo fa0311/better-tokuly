@@ -5,6 +5,7 @@
 //! | `live.stream.started` | [`StreamEvent`] | a stream went on air |
 //! | `live.stream.ended` | [`StreamEvent`] | a stream is over (`end_reason` says why) |
 //! | `live.stream.deleted` | [`StreamEvent`] | a stream is gone |
+//! | `live.stream.viewed` | [`StreamViewed`] | a signed-in non-streamer viewer joined the audience |
 //! | `live.stream.archived` | [`StreamArchived`] | the recording became a video |
 //! | `live.gift.sent` | [`GiftSent`] | coins moved from a viewer to a streamer |
 //! | `live.clip.ready` | [`ClipEvent`] | a clip finished processing |
@@ -16,6 +17,7 @@ use uuid::Uuid;
 pub const STREAM_STARTED: &str = "live.stream.started";
 pub const STREAM_ENDED: &str = "live.stream.ended";
 pub const STREAM_DELETED: &str = "live.stream.deleted";
+pub const STREAM_VIEWED: &str = "live.stream.viewed";
 pub const STREAM_ARCHIVED: &str = "live.stream.archived";
 pub const GIFT_SENT: &str = "live.gift.sent";
 pub const CLIP_READY: &str = "live.clip.ready";
@@ -42,6 +44,16 @@ pub const VIDEO_PUBLISHED: &str = tokuly_video::events::VIDEO_PUBLISHED;
 pub const VIDEO_UNPUBLISHED: &str = tokuly_video::events::VIDEO_UNPUBLISHED;
 pub const VIDEO_VISIBILITY_CHANGED: &str = tokuly_video::events::VIDEO_VISIBILITY_CHANGED;
 pub const VIDEO_DELETED: &str = tokuly_video::events::VIDEO_DELETED;
+
+/// Payload of `live.stream.viewed`: a signed-in non-streamer viewer's first
+/// heartbeat joined the audience. Emitted for monetization; guest and streamer
+/// heartbeats have no event.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamViewed {
+    pub stream_id: Uuid,
+    pub owner_id: Uuid,
+    pub viewer_id: Uuid,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StreamEvent {

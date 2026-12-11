@@ -117,6 +117,8 @@ Emitted:
   list.**
 - `video.video.deleted` — a video is gone (owner, channel or account,
   takedown, or its upload was deleted); consumers drop what they keep.
+- `video.video.viewed` — a signed-in non-owner viewer's view counted. For
+  monetization; anonymous and owner views have no event.
 - `video.playlist.deleted` — a custom playlist is gone.
 - `subject.deleted` — for a channel, video or playlist
   ([`subject.deleted`](../develop/backend/cross-domain.md)); not for

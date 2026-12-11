@@ -1,8 +1,9 @@
 //! Creator earnings: what a user received from others, by reason and over time.
 //!
 //! Earnings come from transfers (`kind = 'transfer'`, the user on the
-//! receiving side). A transfer that was refunded later is left out of every
-//! number here, so the sums are what the creator actually kept.
+//! receiving side) and grants posted to their earnings account (impression
+//! rewards). A transfer that was refunded later is left out of every number
+//! here, so the sums are what the creator actually kept.
 use chrono::Duration;
 use chrono_tz::Tz;
 use tokuly_core::prelude::*;
@@ -108,7 +109,9 @@ impl Wallet {
 
     /// Net earnings `user_id` ever received (refunded transfers excluded).
     pub(crate) async fn lifetime_earned(&self, user_id: Uuid) -> AppResult<i64> {
-        Ok(sqlx::query_scalar("SELECT COALESCE(sum(amount - fee), 0)::bigint FROM wallet_entries WHERE to_user_id = $1 AND kind = 'transfer' AND refunded_at IS NULL")
+        Ok(sqlx::query_scalar("SELECT COALESCE(sum(e.amount - e.fee), 0)::bigint FROM wallet_entries e
+         WHERE e.to_user_id = $1 AND e.kind IN ('transfer', 'grant') AND e.refunded_at IS NULL
+           AND EXISTS (SELECT 1 FROM wallet_postings p WHERE p.entry_id = e.id AND p.account = 'user:' || $1::text || ':earnings' AND p.delta > 0)")
             .bind(user_id)
             .fetch_one(&self.core.db)
             .await?)
@@ -150,11 +153,12 @@ impl Wallet {
         locale: &str,
     ) -> AppResult<Vec<EarningsByReason>> {
         let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(
-            "SELECT reason, sum(amount)::bigint, sum(fee)::bigint, count(*)
-             FROM wallet_entries
-             WHERE to_user_id = $1 AND kind = 'transfer' AND refunded_at IS NULL AND created_at >= $2 AND created_at < $3
-             GROUP BY reason
-             ORDER BY sum(amount - fee) DESC, reason",
+            "SELECT e.reason, sum(e.amount)::bigint, sum(e.fee)::bigint, count(*)
+             FROM wallet_entries e
+             WHERE e.to_user_id = $1 AND e.kind IN ('transfer', 'grant') AND e.refunded_at IS NULL AND e.created_at >= $2 AND e.created_at < $3
+               AND EXISTS (SELECT 1 FROM wallet_postings p WHERE p.entry_id = e.id AND p.account = 'user:' || $1::text || ':earnings' AND p.delta > 0)
+             GROUP BY e.reason
+             ORDER BY sum(e.amount - e.fee) DESC, e.reason",
         )
         .bind(user_id)
         .bind(period.from)
@@ -180,9 +184,10 @@ impl Wallet {
         // buckets: joining raw entries to buckets would sort every entry.
         let rows: Vec<(Time, i64, i64, i64)> = sqlx::query_as(
             "WITH earned AS (
-                 SELECT date_trunc($4::text, created_at, $5::text) AS start_at, sum(amount) AS gross, sum(fee) AS fee, count(*) AS transfers
-                 FROM wallet_entries
-                 WHERE to_user_id = $1 AND kind = 'transfer' AND refunded_at IS NULL AND created_at >= $2 AND created_at < $3
+                 SELECT date_trunc($4::text, e.created_at, $5::text) AS start_at, sum(e.amount) AS gross, sum(e.fee) AS fee, count(*) AS transfers
+                 FROM wallet_entries e
+                 WHERE e.to_user_id = $1 AND e.kind IN ('transfer', 'grant') AND e.refunded_at IS NULL AND e.created_at >= $2 AND e.created_at < $3
+                   AND EXISTS (SELECT 1 FROM wallet_postings p WHERE p.entry_id = e.id AND p.account = 'user:' || $1::text || ':earnings' AND p.delta > 0)
                  GROUP BY 1
              )
              SELECT b.start_at, COALESCE(earned.gross, 0)::bigint, COALESCE(earned.fee, 0)::bigint, COALESCE(earned.transfers, 0)

@@ -242,6 +242,17 @@ async fn views_count_once_per_viewer_and_never_for_the_author() {
         .unwrap();
     assert_eq!(view_count(&ctx, &other).await, 2);
 
+    // Monetization is told only about signed-in non-author views that counted.
+    let bob_views = ctx.app.events_by("notes.note.viewed", bob.id).await;
+    assert_eq!(bob_views.len(), 2);
+    assert!(bob_views.iter().any(|event| event.data["note_id"] == serde_json::json!(id(&note.id))));
+    assert!(bob_views.iter().any(|event| event.data["note_id"] == serde_json::json!(id(&other.id))));
+    assert!(bob_views.iter().all(|event| event.data["author_id"] == serde_json::json!(alice.id)));
+    assert!(bob_views.iter().all(|event| event.data["viewer_id"] == serde_json::json!(bob.id)));
+    assert_eq!(ctx.app.events_by("notes.note.viewed", carol.id).await.len(), 1);
+    assert_eq!(ctx.app.events_by("notes.note.viewed", dave.id).await.len(), 1);
+    assert!(ctx.app.events_by("notes.note.viewed", alice.id).await.is_empty());
+
     let too_many = RecordNoteViewsRequest { note_ids: vec![note.id.clone(); 101], ..Default::default() };
     assert_eq!(ctx.note_reason("RecordNoteViews", Some(&bob), &too_many).await, "TOO_MANY_NOTES");
     let malformed = RecordNoteViewsRequest { note_ids: vec!["nope".into()], ..Default::default() };

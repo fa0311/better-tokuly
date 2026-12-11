@@ -99,6 +99,42 @@ async fn a_grant_lives_and_dies_with_the_callers_transaction() {
 }
 
 #[tokio::test]
+async fn an_earnings_grant_posts_to_earnings_once() {
+    let (app, _) = app().await;
+    let user = app.user("creator").await;
+    let grant_key = key("earnings");
+
+    let granted =
+        ledger::grant_earnings(&app.core, user.id, 7, "impressions:video", &grant_key, no_memo()).await.unwrap();
+    assert!(granted.1);
+    assert_eq!(ledger_balance(&app, &user).await, Balance { coins: 0, earnings: 7 });
+    assert_eq!(posted(&app, granted.0, "system:issued").await, -7);
+    assert_eq!(posted(&app, granted.0, &Account::Earnings.of(user.id)).await, 7);
+    assert_eq!(posted(&app, granted.0, &Account::Coins.of(user.id)).await, 0);
+    assert_eq!(postings_sum(&app).await, 0);
+    assert_eq!(balance_events(&app, &user).await.len(), 1);
+
+    // The same key returns the original entry and never grants twice, through
+    // either ledger API.
+    let mut tx = app.core.db.begin().await.unwrap();
+    let repeated =
+        ledger_tx::grant_earnings(&mut tx, user.id, 7, "impressions:video", &grant_key, &no_memo()).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!((repeated.entry_id, repeated.applied), (granted.0, false));
+    assert_eq!(
+        ledger::grant_earnings(&app.core, user.id, 7, "impressions:video", &grant_key, no_memo()).await.unwrap(),
+        (granted.0, false)
+    );
+    assert_eq!(ledger_balance(&app, &user).await, Balance { coins: 0, earnings: 7 });
+    assert_eq!(balance_events(&app, &user).await.len(), 1);
+
+    // A spendable-coin grant is another movement even when everything else
+    // matches; it may not masquerade as this earnings grant.
+    let err = ledger::grant(&app.core, user.id, 7, "impressions:video", &grant_key, no_memo()).await.unwrap_err();
+    assert_eq!(err.reason, "IDEMPOTENCY_KEY_REUSED");
+}
+
+#[tokio::test]
 async fn a_payout_hold_locks_earnings_until_released() {
     let (app, _) = app().await;
     let creator = creator_with_earnings(&app, 2100).await;

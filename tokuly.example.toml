@@ -781,6 +781,36 @@
 # (TOKULY_WALLET_MINOR_MONTHLY_LIMIT_YEN; applies at once)
 # minor_monthly_limit_yen = 5000
 
+[monetization]
+
+# Coins earned per 1000 note impressions.
+# (TOKULY_MONETIZATION_RPM_NOTE; restart: worker)
+# rpm_note = 10
+
+# Coins earned per 1000 short impressions.
+# (TOKULY_MONETIZATION_RPM_SHORT; restart: worker)
+# rpm_short = 20
+
+# Coins earned per 1000 video impressions.
+# (TOKULY_MONETIZATION_RPM_VIDEO; restart: worker)
+# rpm_video = 50
+
+# Coins earned per 1000 live impressions.
+# (TOKULY_MONETIZATION_RPM_LIVE; restart: worker)
+# rpm_live = 30
+
+# Minimum age of a viewer's account for their impressions to earn money.
+# (TOKULY_MONETIZATION_MIN_VIEWER_ACCOUNT_AGE_HOURS; restart: worker)
+# min_viewer_account_age_hours = 24
+
+# Monetizable impressions one viewer may cause in a rolling 24 hours.
+# (TOKULY_MONETIZATION_MAX_VIEWER_IMPRESSIONS_PER_DAY; restart: worker)
+# max_viewer_impressions_per_day = 500
+
+# Seconds between settlement rounds.
+# (TOKULY_MONETIZATION_SETTLE_INTERVAL_SECONDS; restart: worker)
+# settle_interval_seconds = 3600
+
 [notify]
 
 # VAPID private key (raw 32-byte P-256 scalar, base64url) for Web Push. Empty derives one from
