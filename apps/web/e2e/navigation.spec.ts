@@ -515,6 +515,36 @@ test("signing in with a field left empty says which, before asking the server", 
   ).toBeVisible();
 });
 
+test("signing in before the page's code arrives waits for it: checked, and nothing in the address", async ({
+  page,
+}) => {
+  // The page's code is held back: the form on screen is what the server sent.
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route("**/assets/*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/login", { waitUntil: "commit" });
+  // The browser sending the form itself would load the page again, the password in its address.
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      sent.push(request.url());
+  });
+  await page.getByLabel("パスワード").fill("not a password");
+  await page.locator('form button[type="submit"]').click();
+
+  arrive();
+  // Once the code runs, the press is the form's: checked, and the missing field named.
+  await expect(page.getByText("メールアドレスかハンドルを入れてね")).toBeVisible();
+  await expect(page.getByText("パスワードを入れてね")).toHaveCount(0);
+  await expect(page.getByLabel("パスワード")).toHaveValue("not a password");
+  expect(sent).toEqual([]);
+});
+
 test("a redirect that would leave the app is ignored", async ({ page }) => {
   await page.goto("/signup?redirect=//example.com/");
   await expect(page).toHaveURL(/\/signup$/);

@@ -17,6 +17,7 @@ import { BOOT_SCRIPT } from "#/lib/appearance";
 import { useBottomSheetHeight } from "#/lib/bottom-sheets";
 import { watchClientErrors } from "#/lib/client-errors";
 import { watchForRedeploy } from "#/lib/deploy";
+import { EARLY_SUBMIT_SCRIPT } from "#/lib/early-submit";
 import { isEmbedded, tellApp } from "#/lib/embedded";
 import i18n, { createI18n, normalizeLanguage, wordsFor } from "#/lib/i18n";
 import { openOverlays, watchOverlays } from "#/lib/overlay-history";
@@ -93,8 +94,11 @@ function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang={language} dir={languageDirection(language)} suppressHydrationWarning>
       <head>
-        {/* static boot script, no user input */}
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
+        {/* static boot scripts, no user input */}
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT + EARLY_SUBMIT_SCRIPT }}
+        />
         <HeadContent />
       </head>
       <body>
