@@ -176,14 +176,17 @@ empty() { find "$1" -mindepth 1 -delete; }
 
 restore_settings() {
   need_password; point "$1"
-  local state out="$2"
+  local state out="$2" owner mode
   state="$(after state)"
   [ -n "$state" ] || die "the point $1 has no settings: its run did not finish"
   mkdir -p "$out"
+  # Whoever runs the restore owns them, as they own the directory they asked for. Read
+  # before the copy, which gives that directory the owner and mode of the one copied.
+  owner="$(stat -c %u:%g "$out")" mode="$(stat -c %a "$out")"
   put "$state" "$source_dir/settings"
   cp -Rp "$source_dir/settings/." "$out/"
-  # Whoever runs the restore owns them, as they own the directory they asked for.
-  chown -R "$(stat -c %u:%g "$out")" "$out"
+  chown -R "$owner" "$out"
+  chmod "$mode" "$out"
   echo "$point_id"
 }
 
