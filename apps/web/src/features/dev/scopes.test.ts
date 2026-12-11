@@ -17,8 +17,22 @@ const entry = (scope: string, sensitive = false): ScopeEntry => {
 const CATALOGUE = [
   entry("geo:read", true),
   entry("geo:write", true),
+  entry("identity:read"),
+  entry("identity:write"),
+  entry("media:read"),
+  entry("media:write"),
+  entry("notify:read"),
+  entry("notify:write"),
+  entry("search:read"),
+  entry("search:write"),
+  entry("feed:read"),
+  entry("feed:write"),
   entry("notes:read"),
   entry("notes:write"),
+  entry("chat:read"),
+  entry("chat:write"),
+  entry("social:read"),
+  entry("social:write"),
   entry("realtime:read"),
   entry("wallet:read", true),
   entry("wallet:write", true),
@@ -27,10 +41,22 @@ const CATALOGUE = [
 describe("groupScopes", () => {
   it("makes one group per domain, in catalogue order, with the levels the domain offers", () => {
     const groups = groupScopes(CATALOGUE);
-    expect(groups.map((group) => group.domain)).toEqual(["geo", "notes", "realtime", "wallet"]);
+    expect(groups.map((group) => group.domain)).toEqual([
+      "geo",
+      "identity",
+      "media",
+      "notify",
+      "search",
+      "feed",
+      "notes",
+      "chat",
+      "social",
+      "realtime",
+      "wallet",
+    ]);
     expect(groups[0]).toMatchObject({ sensitive: true });
-    expect(groups[1]?.write?.scope).toBe("notes:write");
-    expect(groups[2]?.write).toBeUndefined();
+    expect(groups[6]?.write?.scope).toBe("notes:write");
+    expect(groups[9]?.write).toBeUndefined();
   });
 });
 
@@ -60,9 +86,44 @@ describe("writesWithoutSpending", () => {
 });
 
 describe("allowedForBots", () => {
-  it("offers bots reading only, and nothing of the wallet", () => {
+  it("offers bots every read but the wallet's, and writing only in the domains the backend allows", () => {
     const offered = CATALOGUE.filter(allowedForBots).map((scope) => scope.scope);
-    expect(offered).toEqual(["geo:read", "notes:read", "realtime:read"]);
+    expect(offered).toEqual([
+      "geo:read",
+      "identity:read",
+      "identity:write",
+      "media:read",
+      "media:write",
+      "notify:read",
+      "notify:write",
+      "search:read",
+      "search:write",
+      "feed:read",
+      "feed:write",
+      "notes:read",
+      "chat:read",
+      "social:read",
+      "realtime:read",
+    ]);
+  });
+
+  it("allows writing identity, media, notify, search and feed", () => {
+    for (const domain of ["identity", "media", "notify", "search", "feed"]) {
+      expect(allowedForBots(entry(`${domain}:write`))).toBe(true);
+    }
+  });
+
+  it("refuses writing to people-facing domains and anything of the wallet", () => {
+    for (const scope of [
+      "notes:write",
+      "chat:write",
+      "social:write",
+      "geo:write",
+      "wallet:read",
+      "wallet:write",
+    ]) {
+      expect(allowedForBots(entry(scope))).toBe(false);
+    }
   });
 });
 

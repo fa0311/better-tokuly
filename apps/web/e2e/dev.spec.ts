@@ -445,7 +445,7 @@ test("the device flow: the code is typed, checked against the device, and approv
   await expect(page.getByText("このコードは無効か、期限が切れています")).toBeVisible();
 });
 
-test("a bot gets an account and a read-only token of its own, and can be switched off", async ({
+test("a bot gets an account and a token of its own, and can be switched off", async ({
   page,
   request,
   me,
@@ -460,12 +460,31 @@ test("a bot gets an account and a read-only token of its own, and can be switche
   await expect(page).toHaveURL(/\/developers\/bots\/[0-9a-f-]+$/);
   await expect(page.getByRole("link", { name: `@${handle}` })).toBeVisible();
 
-  // A bot's token can read, never write, and never sees the wallet.
+  // A bot's token writes only what is the bot's own (identity, media, notify,
+  // search, feed), never writes to people-facing domains, and never sees the wallet.
   await page.getByRole("button", { name: "トークンをつくる" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("なまえ").fill("本番");
-  await expect(form.getByRole("radiogroup", { name: "notes", exact: true })).toBeVisible();
-  await expect(form.getByRole("radio", { name: "読む+書く" })).toHaveCount(0);
+  await expect(
+    form
+      .getByRole("radiogroup", { name: "identity", exact: true })
+      .getByRole("radio", { name: "読む+書く", exact: true }),
+  ).toBeVisible();
+  await expect(
+    form
+      .getByRole("radiogroup", { name: "media", exact: true })
+      .getByRole("radio", { name: "読む+書く", exact: true }),
+  ).toBeVisible();
+  await expect(
+    form
+      .getByRole("radiogroup", { name: "notes", exact: true })
+      .getByRole("radio", { name: "読む+書く", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    form
+      .getByRole("radiogroup", { name: "chat", exact: true })
+      .getByRole("radio", { name: "読む+書く", exact: true }),
+  ).toHaveCount(0);
   await expect(form.getByRole("radiogroup", { name: "wallet", exact: true })).toHaveCount(0);
   await chooseScope(page, "notes", "読む");
   await form.getByRole("button", { name: "トークンをつくる" }).click();

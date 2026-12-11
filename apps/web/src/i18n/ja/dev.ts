@@ -205,7 +205,8 @@ export default {
     noTokens: "トークンをつくると、Botとして APIを呼べるようになるよ。",
     newToken: "トークンをつくる",
     newTokenTitle: "Botのトークン",
-    newTokenLead: "いまのところ、Botができるのは読み取りだけです。ウォレットにはさわれません。",
+    newTokenLead:
+      "Botはなんでも読めて、自分自身のもの（プロフィール・メディア・通知・検索・フィード）なら書き込めます。人に向けた書き込みとウォレットにはさわれません。",
     tokenCreatedTitle: "Botのトークンができたよ！",
     webhooksLead: "このBotに起きたことを、あなたのサーバーで受け取る",
     profile: "プロフィール",
