@@ -1,4 +1,4 @@
-import { olderThan } from "@tokuly/core/server";
+import { olderThan, updateFor } from "@tokuly/core/server";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
@@ -14,8 +14,10 @@ import { readSecure, writeSecure } from "#/platform/secure-storage";
 
 /**
  * Keeping the app current. The server says which app versions are current (`/app-stores.json`:
- * `latest`, `minimum`, and where this phone's platform gets the app; set by its operator, see
- * docs/operate/configuration.md, "The app"). Older than `latest`, a card says a new version is out,
+ * `latest`, the newest release, and `prerelease`, the newest pre-release, from the official
+ * releases unless its operator set one; `minimum`; and where this phone's platform gets each, see
+ * docs/operate/configuration.md, "The app"). An app on a pre-release is offered the newer of the
+ * two, an app on a release only a newer release (`updateFor`): a card says a new version is out,
  * with a button to where it is to be had; "later" keeps it away until the next version. Older than
  * `minimum`, a screen over everything says the app has to be updated to go on. Nothing set, nothing
  * shows. Read when the app starts and each time it comes back to the front.
@@ -25,6 +27,9 @@ const AppReleaseSchema = v.object({
   android: v.fallback(v.nullable(v.string()), null),
   ios: v.fallback(v.nullable(v.string()), null),
   latest: v.fallback(v.nullable(v.string()), null),
+  // Servers before pre-release channels send neither: then only `latest` is offered.
+  prerelease: v.fallback(v.nullable(v.string()), null),
+  androidPrerelease: v.fallback(v.nullable(v.string()), null),
   minimum: v.fallback(v.nullable(v.string()), null),
 });
 type AppRelease = v.InferOutput<typeof AppReleaseSchema>;
@@ -62,9 +67,14 @@ async function look(force = false): Promise<void> {
   }
 }
 
-/** Where this phone gets the app, only an `https` address. */
-function updateUrl(release: AppRelease): string | null {
-  const url = osKind === "ios" ? release.ios : release.android;
+/** Where this phone gets `version` of the app (`latest` when not given), only an `https` address. */
+function updateUrl(release: AppRelease, version?: string | null): string | null {
+  const url =
+    osKind === "ios"
+      ? release.ios
+      : version && version !== release.latest && version === release.prerelease
+        ? release.androidPrerelease
+        : release.android;
   return url && /^https:\/\/\S+$/.test(url) ? url : null;
 }
 
@@ -84,15 +94,10 @@ export function AppUpdate() {
   useOnAppActive(() => void look());
 
   if (!release || !ready) return null;
-  const url = updateUrl(release);
+  const next = updateFor(appVersion, release);
+  const url = updateUrl(release, next);
   if (olderThan(appVersion, release.minimum)) return <TooOld url={url} />;
-  if (
-    url &&
-    release.latest &&
-    olderThan(appVersion, release.latest) &&
-    dismissed !== release.latest
-  )
-    return <NewVersion latest={release.latest} url={url} />;
+  if (url && next && dismissed !== next) return <NewVersion latest={next} url={url} />;
   return null;
 }
 

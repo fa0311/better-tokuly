@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppUpdate, appUpdateStore } from "../app-update";
 
@@ -58,4 +59,37 @@ it("says nothing when the server names no version", async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.queryByTestId("app-update-card")).toBeNull();
   expect(screen.queryByTestId("app-update-required")).toBeNull();
+});
+
+it("offers an app on a pre-release the newest pre-release, with its own release page", async () => {
+  const pre = "https://github.com/fa0311/better-tokuly/releases/tag/v0.4.0-rc.1";
+  serve({
+    android: "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0",
+    ios: null,
+    latest: "0.3.0",
+    prerelease: "0.4.0-rc.1",
+    androidPrerelease: pre,
+    minimum: null,
+  });
+  await show();
+  expect(await screen.findByTestId("app-update-card")).toBeTruthy();
+  const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  await fireEvent.press(screen.getByTestId("app-update-open"));
+  expect(opened).toHaveBeenCalledWith(pre);
+  await fireEvent.press(screen.getByTestId("app-update-later"));
+  expect(mockStored.get("tokuly.update.dismissed")).toBe("0.4.0-rc.1");
+});
+
+it("offers nothing newer than the app's own pre-release when only older releases are out", async () => {
+  serve({
+    android: "https://github.com/fa0311/better-tokuly/releases/tag/v0.2.0",
+    ios: null,
+    latest: "0.2.0",
+    prerelease: "0.3.0-rc.5",
+    androidPrerelease: "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.5",
+    minimum: null,
+  });
+  await show();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(screen.queryByTestId("app-update-card")).toBeNull();
 });
