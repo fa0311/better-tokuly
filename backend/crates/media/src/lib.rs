@@ -159,7 +159,9 @@ impl Media {
     /// (`link_preview::image_proxy`). Mount them inside the auth layer, which
     /// tells them the client's address.
     pub fn http_routes(&self) -> axum::Router {
-        link_preview::image_proxy::routes(self.clone()).merge(remote_av::routes(self.clone()))
+        link_preview::image_proxy::routes(self.clone())
+            .merge(link_preview::card_image::routes(self.clone()))
+            .merge(remote_av::routes(self.clone()))
     }
 
     /// Starts the processing workers, the janitor and the account-deletion

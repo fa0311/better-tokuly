@@ -112,6 +112,15 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   `tokuly_core::egress`, serves only raster images (never SVG) re-encoded as
   small WebP, caches the result and bounds misses per client, per site and per
   process (`503` with `Retry-After` beyond that).
+- The card a page of this instance shows in other products (`og:image`,
+  `apps/web/src/lib/page-card.ts`) takes its picture from
+  `{TOKULY_PUBLIC_URL}{TOKULY_API_PATH_PREFIX}/media/card-image/{target}`,
+  where `target` is the base64url address of a picture in this instance's
+  public media: the stored one cropped to fill 1200 × 630, as a JPEG (white
+  where it was transparent), the size and format the large crawlers read.
+  Any other address answers 404. Nothing is kept (a picture taken down is
+  gone with the next request; caches may reuse it for an hour); the decode
+  takes the link previews' slots and pixel limit, 60 a minute per address.
 - A picture on this instance's media origin is not proxied; any other URL of
   this instance is dropped. Clients show a preview picture only when it is a
   proxy URL or one of this instance's `/media/` files.
