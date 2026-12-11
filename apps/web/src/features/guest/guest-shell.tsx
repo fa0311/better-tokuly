@@ -51,7 +51,7 @@ export default function GuestShell({ children }: { children: ReactNode }) {
       </header>
       {/* A phone with the app opens the same page there, as from every other page without a session. */}
       <OpenInApp className="block shrink-0 bg-surface-2 py-1.5 text-center" />
-      <div className="relative min-h-0 flex-1">{children}</div>
+      <main className="relative min-h-0 flex-1">{children}</main>
       <Dialog
         open={open}
         onOpenChange={(next) => {
