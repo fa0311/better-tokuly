@@ -102,9 +102,9 @@ test("after a deploy, a badge whose code is gone reloads the page once, into the
 
   await letThrough();
   await backOnline(page);
-  await expect(page.getByTestId("me-hub").getByRole("link", { name: /ともだち/ })).toHaveAccessibleName(
-    "1 ともだち",
-  );
+  await expect(
+    page.getByTestId("me-hub").getByRole("link", { name: /ともだち/ }),
+  ).toHaveAccessibleName("1 ともだち");
 });
 
 test("a build that stays gone after the reload is not reloaded again", async ({
