@@ -135,7 +135,9 @@ export function LocationShareDialog({
                 setChosen(null);
                 if (!device.position) device.locate();
               }}
-              className="sticker-sm absolute right-3 bottom-3 grid size-11 place-items-center rounded-full bg-surface"
+              // At the top: the map's attribution lies along the bottom, as wide as its sources
+              // make it, until the map is first moved.
+              className="pressable sticker-sm absolute top-3 right-3 grid size-11 place-items-center rounded-full bg-surface"
             >
               <LocateFixed className="size-5" />
             </button>
