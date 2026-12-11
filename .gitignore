@@ -11,6 +11,8 @@ dist/
 .vite/
 *.tsbuildinfo
 backend/target/
+# models the backend fetches on first use, when run from the checkout
+backend/models/
 sdk/rust/target/
 apps/studio/src-tauri/target/
 apps/studio/src-tauri/gen/
