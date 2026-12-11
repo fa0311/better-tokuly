@@ -136,13 +136,18 @@ then 7, 14 and 30; never in the installed web app or inside the app): `TOKULY_AN
 `TOKULY_IOS_STORE_URL`, each the `https` address of the app's store page. Unset for a platform, the web offers adding
 itself to the home screen there instead.
 
-The app learns from the server which versions are current (`/app-stores.json`):
+The app learns from the server which versions are current (`/app-stores.json`). By default these are the newest
+official release and the newest pre-release on GitHub (drafts never, and only releases that carry the APK): the web
+server asks GitHub at most once an hour, and when that fails it offers no update until the next try. An app on a
+pre-release (`0.3.0-rc.8`) is offered a newer pre-release or a newer release, an app on a release only a newer
+release; it says a new version is out, with a button to the store page, until it is updated or told "later" (it asks
+again for the next version). Without an Android store page, Android is pointed at the official release of that version
+on GitHub, which carries the APK; the web then offers on Android phones the newest release's APK, or the newest
+pre-release's while there is no release.
 
-- `TOKULY_APP_LATEST_VERSION` (`0.3.0`, `0.3.0-rc.8`): an app older than this says a new version is out, with a
-  button to the store page, until it is updated or told "later" (it asks again for the next version). Without an
-  Android store page, Android is pointed at the official release of that version on GitHub, which carries the APK;
-  the web then offers that APK on Android phones too. Set it to the version of the release you run.
+- `TOKULY_APP_LATEST_VERSION` (`0.3.0`, `0.3.0-rc.8`): the newest version instead of GitHub's, offered to every app
+  older than it (an app on a release is never offered a pre-release). Set it only to hold updates back, for example
+  while a store review lags behind the release.
 - `TOKULY_APP_MINIMUM_VERSION`: an app older than this shows only a screen asking to update, because this server no
-  longer works with it. Raise it only when a release says the server dropped what older apps need.
-
-Unset, the app offers no update and never blocks.
+  longer works with it. Raise it only when a release says the server dropped what older apps need. Unset, the app
+  never blocks.

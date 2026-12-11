@@ -57,3 +57,28 @@ export function olderThan(installed: string, target: string | null | undefined):
   const order = compareVersions(installed, target);
   return order !== null && order < 0;
 }
+
+/** Whether `version` is a pre-release (`0.3.0-rc.8`); `false` for a release or anything that is not a version. */
+export function isPrerelease(version: string): boolean {
+  const parsed = parse(version);
+  return parsed !== null && parsed.pre.length > 0;
+}
+
+/**
+ * The version to offer `installed`, of what the server publishes (`latest`, the newest release;
+ * `prerelease`, the newest pre-release): an app on a pre-release takes the newer of the two, an
+ * app on a release only a newer release. `null` when nothing newer is out.
+ */
+export function updateFor(
+  installed: string,
+  published: { latest?: string | null; prerelease?: string | null },
+): string | null {
+  const channel = isPrerelease(installed);
+  let best: string | null = null;
+  for (const candidate of [published.latest, published.prerelease]) {
+    if (!candidate || (!channel && isPrerelease(candidate))) continue;
+    if (!olderThan(installed, candidate)) continue;
+    if (best === null || (compareVersions(candidate, best) ?? 0) > 0) best = candidate;
+  }
+  return best;
+}

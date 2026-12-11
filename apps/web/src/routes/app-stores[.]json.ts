@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { appStores } from "#/lib/app-links";
+import { currentAppStores } from "#/lib/app-links";
 
-/** `/app-stores.json`: where the app is in the stores (`#/lib/app-links`), for the web's offer of it. */
+/** `/app-stores.json`: where the app is to be had and which versions are current (`#/lib/app-links`), for the web's offer of it and the app's update. */
 export const Route = createFileRoute("/app-stores.json")({
   server: {
     handlers: {
-      GET: () =>
-        Response.json(appStores(process.env), {
+      GET: async () =>
+        Response.json(await currentAppStores(process.env), {
           headers: { "cache-control": "public, max-age=3600" },
         }),
     },
