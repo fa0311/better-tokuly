@@ -92,7 +92,7 @@ export function ProfileLayout({
         <div className={cn(aside && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]")}>
           <div className="min-w-0">
             <header data-testid="profile-header">
-              <div className="-mt-12 md:-mt-14">{face}</div>
+              <div className="relative -mt-12 md:-mt-14">{face}</div>
               <h1 className="mt-3 flex min-w-0 text-2xl font-black leading-tight">{name}</h1>
               <div className="flex flex-wrap items-center gap-x-2 font-bold text-ink-soft">
                 {handle}
@@ -140,7 +140,7 @@ export function ProfileSkeleton({ wide }: { wide?: boolean }) {
         <Skeleton className="h-32 w-full rounded-none md:h-48" />
       </div>
       <div className={cn("mx-auto px-4", wide ? "max-w-6xl" : "max-w-2xl")}>
-        <div className="-mt-12 md:-mt-14">
+        <div className="relative -mt-12 md:-mt-14">
           <Skeleton className="size-24 rounded-[1.6rem] ring-4 ring-surface" />
         </div>
         <Skeleton className="mt-3 w-40 text-2xl leading-tight font-black">&nbsp;</Skeleton>
