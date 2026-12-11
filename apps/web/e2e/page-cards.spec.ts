@@ -161,21 +161,35 @@ test("a visitor without an account sees what a public link is above the sign-in 
 
   const context = await browser.newContext();
   const visitor = await context.newPage();
-  await visitor.goto(`/notes/${open}`);
-  // A first page without a session restores nothing and then leaves for the sign-in page.
-  await expect(visitor).toHaveURL(/\/login\?redirect=/, { timeout: 30_000 });
+  // Where the server shows public pages to guests (an open server does, #1798) the visitor reads
+  // the note itself and takes the way in from there; elsewhere the page leaves for the sign-in
+  // form by itself. Either way the form says what they came for.
+  const signIn = visitor.getByRole("button", { name: "ログイン", exact: true });
+  const toSignIn = async (noteId: string) => {
+    await visitor.goto(`/notes/${noteId}`);
+    const wayIn = visitor.getByTestId("guest-sign-in");
+    await expect(wayIn.or(signIn)).toBeVisible({ timeout: 30_000 });
+    if (await wayIn.isVisible()) await wayIn.click();
+    await expect(visitor).toHaveURL(/\/login\?redirect=/);
+    await expect(signIn).toBeVisible();
+  };
+
+  await toSignIn(open);
   const shared = visitor.getByTestId("shared-thing");
   await expect(shared).toContainText(text.slice(0, 20));
   await expect(shared).toContainText(`@${author.handle}`);
   if (process.env.WALK_OUT)
     await visitor.screenshot({ path: `${process.env.WALK_OUT}/g_login.png` });
   // The way to an account keeps the card, and the way back to the note.
-  await visitor.getByRole("link", { name: "アカウントをつくる" }).click();
+  await visitor.getByRole("link", { name: "新しくはじめる" }).click();
+  await expect(visitor).toHaveURL(/\/signup\?redirect=/);
   await expect(visitor.getByTestId("shared-thing")).toContainText(text.slice(0, 20));
 
-  await visitor.goto(`/notes/${closed}`);
-  await expect(visitor).toHaveURL(/\/login\?redirect=/);
-  await expect(visitor.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
+  // The closed one: its card was asked for and refused before the form is judged empty.
+  const card = visitor.waitForResponse((response) => response.url().includes("/oembed?"));
+  await toSignIn(closed);
+  expect((await card).status()).toBe(404);
   await expect(visitor.getByTestId("shared-thing")).toHaveCount(0);
+  await expect(visitor.getByText("e2e ひみつ")).toHaveCount(0);
   await context.close();
 });
