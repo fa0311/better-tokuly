@@ -60,7 +60,9 @@ export function usePullToRefresh(
       target: scroller ?? undefined,
       enabled: Boolean(scroller && refresh),
       axis: "y",
-      filterTaps: true,
+      // No `filterTaps`: the library then swallows every click that no drag of its own came before,
+      // and with touch events that is each click of a mouse or a pen on a device that also has a
+      // touch screen. A tap never reaches the handler anyway: it starts at the first pixel travelled.
       // Touch events, which can still refuse the browser's scroll once the pull has begun.
       pointer: { touch: true },
       eventOptions: { passive: false },
