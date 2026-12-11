@@ -54,6 +54,7 @@ pub mod telemetry;
 pub mod text;
 pub mod time;
 pub mod validation;
+pub mod view_events;
 
 pub use crate::core::{Core, CoreInner, SESSIONS_CUT_OFF_MARGIN};
 pub use crate::error::{AppError, AppResult};

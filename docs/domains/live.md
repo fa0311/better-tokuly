@@ -181,6 +181,9 @@ Emitted:
   `null` everyone; capped by `tokuly_core::events::MAX_VISIBLE_TO`, a longer list is narrowed to nobody, which
   withdraws too much, never too little) and `changed_at`. Never forward to outside parties.
 - `live.stream.archived` — the recording became a video.
+- `live.stream.viewed` — a signed-in non-streamer viewer joined a verified streamer's stream, once per viewer and
+  stream (a Valkey marker). Only while impression earnings are on (`core.view_events`); guest and streamer
+  heartbeats have no event, and a failed emit never fails the heartbeat.
 - `live.gift.sent` — a gift settled (once per gift). Actor: the sender.
 - `live.clip.ready` / `live.clip.deleted`.
 - `subject.deleted` — shared event ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md)):

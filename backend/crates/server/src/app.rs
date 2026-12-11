@@ -24,6 +24,7 @@ use tokuly_identity::{Identity, IdentityConfig};
 use tokuly_live::{Live, LiveConfig};
 use tokuly_media::{Media, MediaConfig};
 use tokuly_moments::{Moments, MomentsConfig};
+use tokuly_monetization::{Monetization, MonetizationConfig};
 use tokuly_notes::{Notes, NotesConfig};
 use tokuly_notify::{Notify, NotifyConfig};
 use tokuly_plans::{Plans, PlansConfig};
@@ -59,6 +60,8 @@ pub struct DomainConfigs {
     pub stamp: StampConfig,
     #[command(flatten)]
     pub wallet: WalletConfig,
+    #[command(flatten)]
+    pub monetization: MonetizationConfig,
     #[command(flatten)]
     pub notify: NotifyConfig,
     #[command(flatten)]
@@ -112,6 +115,7 @@ pub struct Domains {
     pub geo: Geo,
     pub stamp: Stamp,
     pub wallet: Wallet,
+    pub monetization: Monetization,
     pub notify: Notify,
     pub admin: Admin,
     pub feed: Feed,
@@ -144,6 +148,7 @@ impl Domains {
         let social = Social::new(core.clone(), identity.clone(), cfg.social)?;
         let geo = Geo::new(core.clone(), identity.clone(), cfg.geo, &social)?;
         let wallet = Wallet::new(core.clone(), identity.clone(), cfg.wallet)?;
+        let monetization = Monetization::new(core.clone(), identity.clone(), cfg.monetization)?;
         let stamp = Stamp::new(core.clone(), identity.clone(), cfg.stamp)?;
         stamp.serve_cutout_with(media.clone());
         let notify = Notify::new(core.clone(), identity.clone(), cfg.notify)?;
@@ -177,6 +182,7 @@ impl Domains {
             geo,
             stamp,
             wallet,
+            monetization,
             notify,
             admin,
             feed,
@@ -294,6 +300,7 @@ pub fn spawn_workers(core: &Core, domains: &Domains) {
     domains.geo.spawn_workers();
     domains.stamp.spawn_workers();
     domains.wallet.spawn_workers();
+    domains.monetization.spawn_workers();
     domains.notify.spawn_workers();
     domains.admin.spawn_workers();
     domains.feed.spawn_workers();

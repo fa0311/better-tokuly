@@ -27,6 +27,13 @@ async fn a_view_counts_after_the_minimum_watch_time_and_once_per_viewer() {
     let alice = ctx.app.user("alice").await;
     let bob = ctx.app.user("bob").await;
     let carol = ctx.app.user("carol").await;
+    // Impression earnings are on and Alice is a verified creator.
+    ctx.app.core.view_events.set_wanted(true);
+    sqlx::query("UPDATE users SET verified = true WHERE id = $1")
+        .bind(alice.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     let channel = ctx.channel(&alice, "ch").await;
     let video = ctx.public_video(&alice, &channel, "見てね").await;
     let video_id = card(&video).id.clone();
@@ -53,6 +60,15 @@ async fn a_view_counts_after_the_minimum_watch_time_and_once_per_viewer() {
 
     assert_eq!(card(&ctx.get_video(None, &video_id).await.unwrap()).view_count, 3);
     assert_eq!(ctx.get_channel(None, &channel.summary.id).await.unwrap().view_count, 3);
+    // Monetization is told only about signed-in non-owner views that counted.
+    for viewer in [&bob, &carol] {
+        let events = ctx.app.events_by("video.video.viewed", viewer.id).await;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].data["video_id"], serde_json::json!(id(&video_id)));
+        assert_eq!(events[0].data["owner_id"], serde_json::json!(alice.id));
+        assert_eq!(events[0].data["viewer_id"], serde_json::json!(viewer.id));
+    }
+    assert!(ctx.app.events_by("video.video.viewed", alice.id).await.is_empty());
     // Views feed the trending score.
     tokuly_video::feeds::refresh_trending(&ctx.app.core, 24.0).await.unwrap();
     let score: f64 = sqlx::query_scalar("SELECT trending_score FROM videos WHERE id = $1")

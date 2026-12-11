@@ -23,6 +23,7 @@ tokuly-social.workspace = true
 tokuly-geo.workspace = true
 tokuly-stamp.workspace = true
 tokuly-wallet.workspace = true
+tokuly-monetization.workspace = true
 tokuly-notify.workspace = true
 tokuly-admin.workspace = true
 tokuly-feed.workspace = true

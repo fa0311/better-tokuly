@@ -13,6 +13,7 @@ pub const NOTE_CREATED: &str = "notes.note.created";
 pub const NOTE_DELETED: &str = "notes.note.deleted";
 pub const NOTE_VISIBILITY_CHANGED: &str = "notes.note.visibility_changed";
 pub const NOTE_EDITED: &str = "notes.note.edited";
+pub const NOTE_VIEWED: &str = "notes.note.viewed";
 pub const STORY_CREATED: &str = "notes.story.created";
 pub const STORY_DELETED: &str = "notes.story.deleted";
 pub const STORY_EXPIRED: &str = "notes.story.expired";
@@ -41,6 +42,15 @@ pub enum RemovalReason {
     AccountDeleted,
     /// Its only content was an upload that was deleted by force.
     MediaDeleted,
+}
+
+/// `notes.note.viewed`: a signed-in non-author viewer's view counted. Emitted
+/// for monetization; anonymous views and the author's own views have no event.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NoteViewed {
+    pub note_id: Uuid,
+    pub author_id: Uuid,
+    pub viewer_id: Uuid,
 }
 
 /// `notes.note.deleted`: a note is gone for good.

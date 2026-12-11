@@ -33,7 +33,9 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
 
 pub use crate::postings::Account;
-use crate::postings::{NewEntry, announce, apply, check_amount, check_key, existing_entry, lock_account, post, system};
+use crate::postings::{
+    NewEntry, announce, apply, check_amount, check_key, existing_entry, key_reused, lock_account, post, system,
+};
 
 /// Outcome of a posting attempt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +63,34 @@ async fn replay_of(
     }
 }
 
-/// Issues new coins to a user as part of the caller's transaction.
+/// What to answer when `key` was used before for a grant into `account`:
+/// the original entry, not applied again — or `IDEMPOTENCY_KEY_REUSED` when
+/// that entry was another movement. The two grants share kind, payer,
+/// recipient and amount shape, so the posting account is what tells them apart.
+async fn replay_grant(
+    tx: &mut Transaction<'_, Postgres>,
+    key: &str,
+    user_id: Uuid,
+    amount: i64,
+    account: Account,
+) -> AppResult<Option<Posted>> {
+    let Some(existing) = existing_entry(tx, key).await? else { return Ok(None) };
+    let existing = existing.retry_of("grant", None, Some(user_id), amount)?;
+    let same_account: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM wallet_postings WHERE entry_id = $1 AND account = $2 AND delta = $3)",
+    )
+    .bind(existing.entry_id)
+    .bind(account.of(user_id))
+    .bind(amount)
+    .fetch_one(&mut **tx)
+    .await?;
+    if !same_account {
+        return Err(key_reused());
+    }
+    Ok(Some(Posted { entry_id: existing.entry_id, applied: false }))
+}
+
+/// Issues new spendable coins to a user as part of the caller's transaction.
 /// [`crate::ledger::grant`] is this same operation committed on its own.
 pub async fn grant(
     tx: &mut Transaction<'_, Postgres>,
@@ -74,7 +103,7 @@ pub async fn grant(
     check_amount(amount)?;
     check_key(key)?;
     lock_account(tx, user_id).await?;
-    if let Some(replay) = replay_of(tx, key, "grant", None, Some(user_id), amount).await? {
+    if let Some(replay) = replay_grant(tx, key, user_id, amount, Account::Coins).await? {
         return Ok(replay);
     }
     let postings = [(system::ISSUED.to_owned(), -amount), (Account::Coins.of(user_id), amount)];
@@ -82,6 +111,32 @@ pub async fn grant(
         NewEntry { kind: "grant", reason, key, from: None, to: Some(user_id), amount, fee: 0, refund_of: None, memo };
     let entry_id = post(tx, entry, &postings).await?;
     let after = apply(tx, user_id, amount, 0).await?;
+    announce(tx, user_id, after, entry_id, reason).await?;
+    Ok(Posted { entry_id, applied: true })
+}
+
+/// Issues new coins straight to a user's earnings as part of the caller's
+/// transaction. [`crate::ledger::grant_earnings`] is this same operation
+/// committed on its own.
+pub async fn grant_earnings(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+    amount: i64,
+    reason: &str,
+    key: &str,
+    memo: &serde_json::Value,
+) -> AppResult<Posted> {
+    check_amount(amount)?;
+    check_key(key)?;
+    lock_account(tx, user_id).await?;
+    if let Some(replay) = replay_grant(tx, key, user_id, amount, Account::Earnings).await? {
+        return Ok(replay);
+    }
+    let postings = [(system::ISSUED.to_owned(), -amount), (Account::Earnings.of(user_id), amount)];
+    let entry =
+        NewEntry { kind: "grant", reason, key, from: None, to: Some(user_id), amount, fee: 0, refund_of: None, memo };
+    let entry_id = post(tx, entry, &postings).await?;
+    let after = apply(tx, user_id, 0, amount).await?;
     announce(tx, user_id, after, entry_id, reason).await?;
     Ok(Posted { entry_id, applied: true })
 }

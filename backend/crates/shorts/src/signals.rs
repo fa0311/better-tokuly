@@ -40,12 +40,13 @@
 use std::{collections::HashSet, time::Duration};
 
 use sqlx::PgExecutor;
-use tokuly_core::{analytics::AnalyticsEvent, outbound, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, events, outbound, prelude::*};
 use tokuly_proto::{common::SubjectType, shorts::PlaybackSource};
 
 use crate::{
     Shorts,
     access::{self, Viewer},
+    events::{SHORT_VIEWED, ShortViewed},
     shorts::{self, ShortRow},
     text,
 };
@@ -489,6 +490,30 @@ impl Shorts {
         // pipeline is an error to the client library.
         if !writes.is_empty() {
             writes.query_async::<()>(&mut conn).await?;
+        }
+
+        // A view event exists only for what someone consumes: a signed-in
+        // viewer, a verified owner, and impression earnings switched on.
+        if let Some(viewer_id) = viewer.user_id.filter(|_| self.core.view_events.wanted()) {
+            let impressions: Vec<ShortViewed> = stays
+                .iter()
+                .zip(&counted)
+                .filter(|(_, (_, view))| *view)
+                .map(|((report, _), _)| ShortViewed {
+                    short_id: report.short.id,
+                    owner_id: report.short.owner_id,
+                    viewer_id,
+                })
+                .collect();
+            if !impressions.is_empty() {
+                let mut tx = self.core.db.begin().await?;
+                let owners: Vec<Uuid> = impressions.iter().map(|impression| impression.owner_id).collect();
+                let verified = tokuly_identity::users::verified_among(&mut *tx, &owners).await?;
+                for impression in impressions.into_iter().filter(|impression| verified.contains(&impression.owner_id)) {
+                    events::emit(&mut *tx, SHORT_VIEWED, Some(viewer_id), &impression).await?;
+                }
+                tx.commit().await?;
+            }
         }
 
         for ((report, stay), (sample, view)) in stays.iter().zip(&counted) {

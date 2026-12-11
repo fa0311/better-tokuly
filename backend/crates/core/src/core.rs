@@ -27,6 +27,7 @@ use crate::{
     settings::{self, Settings},
     storage::Storage,
     subject::Subjects,
+    view_events::ViewEvents,
 };
 
 const SESSION_REVOKED_SUBJECT: &str = "sys.session.revoked";
@@ -64,6 +65,8 @@ pub struct CoreInner {
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
     pub flags: Flags,
+    /// Whether a domain asked for per-view events (see [`crate::view_events`]).
+    pub view_events: ViewEvents,
     /// Every setting with where its value comes from; the live ones are read through it.
     pub settings: Settings,
     /// Cancelled when the process is asked to stop; background loops watch it.
@@ -125,6 +128,7 @@ impl Core {
             rt: Realtime::new(bus.clone()),
             jobs: Jobs::new(bus.clone()),
             flags: Flags::new(db.clone()),
+            view_events: ViewEvents::default(),
             exporters: Exporters::default(),
             topic_guards: TopicGuards::default(),
             cfg,

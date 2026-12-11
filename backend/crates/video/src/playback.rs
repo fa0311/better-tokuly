@@ -21,9 +21,12 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokuly_core::{analytics::AnalyticsEvent, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*};
 
-use crate::videos::VideoRow;
+use crate::{
+    events::{VIDEO_VIEWED, VideoViewed},
+    videos::VideoRow,
+};
 
 /// How long a session survives without a report.
 pub const SESSION_TTL: Duration = Duration::from_secs(2 * 3600);
@@ -227,6 +230,19 @@ pub async fn count_view(
         .bind(session.video_id)
         .execute(&mut *tx)
         .await?;
+        // A view event exists only for what someone consumes: a signed-in
+        // viewer, a verified owner, and impression earnings switched on.
+        if let Some(viewer_id) = session.user_id.filter(|_| core.view_events.wanted())
+            && tokuly_identity::users::verified_among(&mut *tx, &[session.owner_id]).await?.contains(&session.owner_id)
+        {
+            events::emit(
+                &mut *tx,
+                VIDEO_VIEWED,
+                Some(viewer_id),
+                &VideoViewed { video_id: session.video_id, owner_id: session.owner_id, viewer_id },
+            )
+            .await?;
+        }
     }
     tx.commit().await?;
     core.analytics.track(event("video.view", session, session_id).value(1.0)).await;

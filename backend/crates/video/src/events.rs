@@ -11,6 +11,7 @@
 //! | `video.video.unpublished` | [`VideoEvent`] | a published video went back to draft |
 //! | `video.video.visibility_changed` | [`VideoVisibilityChanged`] | a published video got another audience (it stays published), or its owner locked or unlocked their account |
 //! | `video.video.deleted` | [`VideoEvent`] | a video is gone (owner, channel deletion, takedown, account deletion) |
+//! | `video.video.viewed` | [`VideoViewed`] | a signed-in non-owner viewer's view counted |
 //! | `video.playlist.deleted` | [`PlaylistEvent`] | a playlist is gone |
 use serde::{Deserialize, Serialize};
 use tokuly_core::prelude::*;
@@ -25,6 +26,7 @@ pub const VIDEO_PUBLISHED: &str = "video.video.published";
 pub const VIDEO_UNPUBLISHED: &str = "video.video.unpublished";
 pub const VIDEO_VISIBILITY_CHANGED: &str = "video.video.visibility_changed";
 pub const VIDEO_DELETED: &str = "video.video.deleted";
+pub const VIDEO_VIEWED: &str = "video.video.viewed";
 pub const PLAYLIST_DELETED: &str = "video.playlist.deleted";
 /// Internal: the search pictures of some public playlists may show a video
 /// that changed (see [`PlaylistsStale`]). Consumed by this domain only.
@@ -81,6 +83,15 @@ pub struct VideoEvent {
     /// audience (subscribers are told once).
     #[serde(default)]
     pub first_publication: bool,
+}
+
+/// Payload of `video.video.viewed`: a signed-in non-owner viewer's view
+/// counted. Emitted for monetization; anonymous and owner views have no event.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VideoViewed {
+    pub video_id: Uuid,
+    pub owner_id: Uuid,
+    pub viewer_id: Uuid,
 }
 
 /// Payload of `video.video.visibility_changed`: the video, with `visibility`

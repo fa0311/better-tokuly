@@ -22,6 +22,7 @@ use tokuly_identity::IdentityConfig;
 use tokuly_live::LiveConfig;
 use tokuly_media::MediaConfig;
 use tokuly_moments::MomentsConfig;
+use tokuly_monetization::MonetizationConfig;
 use tokuly_notes::NotesConfig;
 use tokuly_notify::NotifyConfig;
 use tokuly_plans::PlansConfig;
@@ -172,6 +173,9 @@ pub fn sections() -> Vec<SectionSpec> {
             .live(&["minor_monthly_limit_yen"])
             .empty_is_value(WalletConfig::EMPTY_IS_A_VALUE)
             .check(check!(WalletConfig)),
+        SectionSpec::new("monetization", MonetizationConfig::augment_args)
+            .editable(MonetizationConfig::CONSOLE_EDITABLE)
+            .check(check!(MonetizationConfig)),
         SectionSpec::new("notify", NotifyConfig::augment_args)
             .editable(NotifyConfig::CONSOLE_EDITABLE)
             .empty_is_value(NotifyConfig::EMPTY_IS_A_VALUE)

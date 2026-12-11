@@ -66,6 +66,13 @@ fn reaction(user: &TestUser, short_id: &str, liked: bool) -> serde_json::Value {
 async fn one_viewer_counts_one_view_and_one_sample_however_much_they_report() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;
+    // Impression earnings are on and Alice is a verified creator.
+    ctx.app.core.view_events.set_wanted(true);
+    sqlx::query("UPDATE users SET verified = true WHERE id = $1")
+        .bind(alice.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     let bob = ctx.app.user("bob").await;
     let carol = ctx.app.user("carol").await;
     let dave = ctx.app.user("dave").await;
@@ -119,6 +126,17 @@ async fn one_viewer_counts_one_view_and_one_sample_however_much_they_report() {
     assert_eq!(ctx.get(Some(&bob), &short.id).await.unwrap().view_count, 4);
     // Every stay marked the short as seen, though.
     assert!(viewer_state(&ctx.get(Some(&dave), &short.id).await.unwrap()).seen);
+
+    // Monetization is told once per signed-in non-owner view; the anonymous
+    // view, the owner's plays and Bob's repeats have no event.
+    for viewer in [&bob, &carol, &dave] {
+        let events = ctx.app.events_by("shorts.short.viewed", viewer.id).await;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].data["short_id"], serde_json::json!(id(&short.id)));
+        assert_eq!(events[0].data["owner_id"], serde_json::json!(alice.id));
+        assert_eq!(events[0].data["viewer_id"], serde_json::json!(viewer.id));
+    }
+    assert!(ctx.app.events_by("shorts.short.viewed", alice.id).await.is_empty());
 }
 
 #[tokio::test]

@@ -207,9 +207,38 @@ async fn likers_and_renoters_are_listed_newest_first_without_blocked_people() {
 }
 
 #[tokio::test]
+async fn views_write_no_event_unless_impression_earnings_want_one_for_a_verified_author() {
+    let ctx = start().await;
+    let (alice, bob, carol) = (ctx.member("alice").await, ctx.member("bob").await, ctx.member("carol").await);
+    sqlx::query("UPDATE users SET verified = true WHERE id = $1")
+        .bind(alice.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let verified = ctx.post(&alice, "verified").await;
+    let unverified = ctx.post(&carol, "not verified").await;
+
+    // Off (the default): the views count, and nothing is written for them.
+    record_views(&ctx, Some(&bob), &[&verified]).await;
+    assert_eq!(view_count(&ctx, &verified).await, 1);
+    // On: only the verified author's view has an event.
+    ctx.app.core.view_events.set_wanted(true);
+    record_views(&ctx, Some(&bob), &[&unverified]).await;
+    assert_eq!(view_count(&ctx, &unverified).await, 1);
+    assert!(ctx.app.events_by("notes.note.viewed", bob.id).await.is_empty());
+}
+
+#[tokio::test]
 async fn views_count_once_per_viewer_and_never_for_the_author() {
     let ctx = start().await;
     let (alice, bob, carol) = (ctx.member("alice").await, ctx.member("bob").await, ctx.member("carol").await);
+    // Impression earnings are on and Alice is a verified creator.
+    ctx.app.core.view_events.set_wanted(true);
+    sqlx::query("UPDATE users SET verified = true WHERE id = $1")
+        .bind(alice.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     let note = ctx.post(&alice, "look").await;
     let other = ctx.post(&alice, "and here").await;
     let private = ctx.post_visible_to(&alice, "mine", Visibility::VISIBILITY_PRIVATE).await;
@@ -241,6 +270,17 @@ async fn views_count_once_per_viewer_and_never_for_the_author() {
         .await
         .unwrap();
     assert_eq!(view_count(&ctx, &other).await, 2);
+
+    // Monetization is told only about signed-in non-author views that counted.
+    let bob_views = ctx.app.events_by("notes.note.viewed", bob.id).await;
+    assert_eq!(bob_views.len(), 2);
+    assert!(bob_views.iter().any(|event| event.data["note_id"] == serde_json::json!(id(&note.id))));
+    assert!(bob_views.iter().any(|event| event.data["note_id"] == serde_json::json!(id(&other.id))));
+    assert!(bob_views.iter().all(|event| event.data["author_id"] == serde_json::json!(alice.id)));
+    assert!(bob_views.iter().all(|event| event.data["viewer_id"] == serde_json::json!(bob.id)));
+    assert_eq!(ctx.app.events_by("notes.note.viewed", carol.id).await.len(), 1);
+    assert_eq!(ctx.app.events_by("notes.note.viewed", dave.id).await.len(), 1);
+    assert!(ctx.app.events_by("notes.note.viewed", alice.id).await.is_empty());
 
     let too_many = RecordNoteViewsRequest { note_ids: vec![note.id.clone(); 101], ..Default::default() };
     assert_eq!(ctx.note_reason("RecordNoteViews", Some(&bob), &too_many).await, "TOO_MANY_NOTES");

@@ -180,6 +180,37 @@ async fn earnings_summary_breaks_income_down_by_reason_and_day() {
 }
 
 #[tokio::test]
+async fn earnings_summary_counts_earnings_grants_not_coin_grants() {
+    let (app, _) = app().await;
+    let creator = app.user("creator").await;
+
+    ledger::grant_earnings(
+        &app.core,
+        creator.id,
+        42,
+        "monetization.impressions.video",
+        &key("imp"),
+        serde_json::json!({}),
+    )
+    .await
+    .unwrap();
+    ledger::grant(&app.core, creator.id, 100, "purchase", &key("purchase"), serde_json::json!({})).await.unwrap();
+
+    let report = summary(&app, &creator, &GetEarningsSummaryRequest::default()).await.unwrap();
+    assert_eq!((report.available, report.lifetime_earned), (42, 42));
+    assert_eq!(report.period.as_option().unwrap().net, 42);
+    assert_eq!(report.by_reason.len(), 1, "spendable purchase grants are not creator earnings");
+    let impressions = &report.by_reason[0];
+    assert_eq!(
+        (impressions.reason.as_str(), impressions.label.as_str()),
+        ("monetization.impressions.video", "インプレッション収益")
+    );
+    let totals = impressions.totals.as_option().unwrap();
+    assert_eq!((totals.gross, totals.fee, totals.net, totals.count), (42, 0, 42, 1));
+    assert_eq!(report.series.iter().map(|point| point.totals.as_option().unwrap().net).sum::<i64>(), 42);
+}
+
+#[tokio::test]
 async fn earnings_summary_validates_the_period_and_the_caller() {
     let (app, _) = app().await;
     let creator = app.user("creator").await;
