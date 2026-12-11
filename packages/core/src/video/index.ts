@@ -104,6 +104,12 @@ export {
   VIDEO_VISIBILITIES,
 } from "./studio";
 export {
+  SUBTITLE_FILE_MAX_BYTES,
+  SUBTITLE_LANGUAGES,
+  SUBTITLE_SAMPLE,
+  subtitleLanguageName,
+} from "./subtitles";
+export {
   audienceKey,
   type BlockKind,
   blockKind,

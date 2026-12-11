@@ -18,6 +18,8 @@ export default [
   },
   { path: /^\/studio\/?$/, screen: () => "/studio" },
   { path: /^\/studio\/upload$/, screen: () => "/studio/upload" },
+  // The editor of one video; `?tab=subtitles` opens on that tab.
+  { path: /^\/studio\/videos\/([A-Za-z0-9_-]+)$/, screen: (match) => `/studio/videos/${match[1]}` },
   { path: /^\/playlist\/([^/]+)$/, screen: (match) => `/playlist/${match[1]}` },
   { path: /^\/(?:join\/)?party\/([^/]+)$/, screen: (match) => `/party/${match[1]}` },
 ] satisfies LinkTarget[];

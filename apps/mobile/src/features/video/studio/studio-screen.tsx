@@ -194,7 +194,8 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
     {
       key: "edit",
       label: t("actions.edit"),
-      onPress: () => router.push(webScreenHref(`/studio/videos/${summary.shortId}`) as never),
+      onPress: () =>
+        router.push({ pathname: "/studio/videos/[videoId]", params: { videoId: summary.shortId } }),
     },
     {
       key: "watch",
@@ -269,7 +270,12 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={item.title}
-              onPress={() => router.push(webScreenHref(`/studio/videos/${item.shortId}`) as never)}
+              onPress={() =>
+                router.push({
+                  pathname: "/studio/videos/[videoId]",
+                  params: { videoId: item.shortId },
+                })
+              }
               className="flex-1 flex-row gap-3"
             >
               <Thumbnail summary={item} width={128} />

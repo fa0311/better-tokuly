@@ -229,6 +229,7 @@ describe("the features on the seams", () => {
       "stories/new",
       "studio/index",
       "studio/upload",
+      "studio/videos/[videoId]",
       "u/[handle]/follows",
       "u/[handle]/index",
       "vlog/[id]",
