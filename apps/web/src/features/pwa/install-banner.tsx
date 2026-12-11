@@ -2,43 +2,29 @@ import { useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
+import {
+  calmPage,
+  nudgeDismissed,
+  useFloating,
+  useFloatingNudge,
+  useNudgeResting,
+} from "#/lib/nudge";
 import { useTranslation } from "#/lib/use-translation";
 import { useAppStoreUrl } from "./app-store";
-import {
-  hasGuide,
-  installOfferSnoozed,
-  openInstallGuide,
-  promptInstall,
-  snoozeInstallOffer,
-  useInstallWay,
-} from "./install";
+import { hasGuide, openInstallGuide, promptInstall, useInstallWay } from "./install";
 import { useOnline } from "./online";
 import { OpenInApp } from "./open-in-app";
 
-/**
- * Pages where the offer may appear: the calm top-level ones. Never the map
- * (its own cards live where the banner would go), a composer, a player or a
- * page in the middle of a task, and not the settings page that already
- * offers installing.
- */
-const CALM_PAGES = new Set([
-  "/me",
-  "/friends",
-  "/notifications",
-  "/settings",
-  "/stamps",
-  "/wallet",
-  "/announcements",
-]);
 /** The app gets this long to settle after it starts before the offer may slide in. */
 const SETTLE_MS = 2500;
 
 /**
  * The floating offer of the app on a phone: the store's page where the
  * deployment names one (`useAppStoreUrl`), otherwise putting Tokuly on the
- * home screen. Never in the installed app. It is an overlay above
- * the tab bar, so nothing on the page moves when it comes or goes; "later"
- * keeps it away for a month.
+ * home screen. Never in the installed app (nor in the app's web views). It is an overlay above
+ * the tab bar, so nothing on the page moves when it comes or goes; it waits while the ask to turn
+ * push on floats there, and "later" rests it for 3 days, then 7, 14 and 30 (`@tokuly/core/nudge`);
+ * the settings' 「アプリとして使う」 offers it all along.
  */
 export function InstallBanner() {
   const { t } = useTranslation("pwa");
@@ -46,7 +32,8 @@ export function InstallBanner() {
   const store = useAppStoreUrl();
   const online = useOnline();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const [snoozed, setSnoozed] = useState(installOfferSnoozed);
+  const resting = useNudgeResting("install");
+  const floating = useFloatingNudge();
   const [settled, setSettled] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -56,13 +43,17 @@ export function InstallBanner() {
   }, []);
 
   const offered = way !== "installed" && (Boolean(store) || way === "prompt" || hasGuide(way));
-  if (!offered || snoozed || !settled || !online || !CALM_PAGES.has(pathname.replace(/\/+$/, "")))
-    return null;
+  const shown =
+    offered &&
+    !resting &&
+    settled &&
+    online &&
+    calmPage(pathname) &&
+    (floating === null || floating === "install");
+  useFloating("install", shown);
+  if (!shown) return null;
 
-  const dismiss = () => {
-    snoozeInstallOffer();
-    setSnoozed(true);
-  };
+  const dismiss = () => nudgeDismissed("install");
   const install = async () => {
     if (way !== "prompt") {
       openInstallGuide();

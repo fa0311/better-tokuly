@@ -37,8 +37,24 @@ describe("appStores", () => {
     ).toEqual({
       android: "https://play.google.com/store/apps/details?id=app.tokuly.mobile",
       ios: null,
+      latest: null,
+      minimum: null,
     });
-    expect(appStores({})).toEqual({ android: null, ios: null });
+    expect(appStores({})).toEqual({ android: null, ios: null, latest: null, minimum: null });
+  });
+
+  it("names the current app versions, and without a store page points Android at the release", () => {
+    expect(
+      appStores({
+        TOKULY_APP_LATEST_VERSION: " v0.3.0-rc.8 ",
+        TOKULY_APP_MINIMUM_VERSION: "0.2",
+      }),
+    ).toEqual({
+      android: "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8",
+      ios: null,
+      latest: "0.3.0-rc.8",
+      minimum: null,
+    });
   });
 });
 

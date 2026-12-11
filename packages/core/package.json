@@ -63,7 +63,8 @@
     "./*/rules": "./src/*/rules.ts",
     "./proto-rules": "./src/proto-rules.ts",
     "./*/forget": "./src/*/forget.ts",
-    "./server": "./src/server/index.ts"
+    "./server": "./src/server/index.ts",
+    "./nudge": "./src/nudge/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

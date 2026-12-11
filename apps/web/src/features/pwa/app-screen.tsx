@@ -19,6 +19,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useAppStoreUrl } from "./app-store";
 import {
   hasGuide,
   type InstallWay,
@@ -28,6 +29,7 @@ import {
   useInstallWay,
   useIsStandalone,
 } from "./install";
+import { OpenInApp } from "./open-in-app";
 import { isIos } from "./platform";
 import {
   applyUpdate,
@@ -58,6 +60,7 @@ export function AppScreen() {
       {/* One column on phones; wide screens put the state next to installing and storage. */}
       <div className="grid gap-x-8 gap-y-7 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-7">
+          <AppCard />
           <InstallCard />
           <StorageGroup />
         </div>
@@ -73,6 +76,37 @@ export function AppScreen() {
 }
 
 // ── Installing ──────────────────────────────────────────────────────
+
+/** The phone app, where the deployment says where to get it for this phone (`useAppStoreUrl`). */
+function AppCard() {
+  const { t } = useTranslation("pwa");
+  const store = useAppStoreUrl();
+  const installed = useIsStandalone();
+  if (!store || installed) return null;
+  return (
+    <section className="sticker rounded-card bg-sun p-5 text-[#17122b]">
+      <div className="flex items-center gap-4">
+        <img src="/icon.svg" alt="" className="sticker-sm size-16 shrink-0 rounded-[22%]" />
+        <div className="min-w-0 flex-1 [word-break:auto-phrase]">
+          <h2 className="text-balance text-xl font-black leading-snug">{t("banner.appTitle")}</h2>
+          <p className="mt-0.5 text-sm font-normal leading-snug">{t("banner.appBody")}</p>
+        </div>
+      </div>
+      <Button
+        size="lg"
+        block
+        className="mt-5"
+        icon={<Download className="size-5" />}
+        onClick={() => window.open(store, "_blank", "noopener")}
+      >
+        {t("app.get")}
+      </Button>
+      <div className="mt-3 text-center">
+        <OpenInApp className="text-[#17122b]" />
+      </div>
+    </section>
+  );
+}
 
 function InstallCard() {
   const { t } = useTranslation("pwa");

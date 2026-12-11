@@ -1,20 +1,31 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { type AnyRouter, useRouter } from "@tanstack/react-router";
+import { type AnyRouter, useRouter, useRouterState } from "@tanstack/react-router";
 import type { notify } from "@tokuly/api";
 import { withRead, withReceived, withRemoved } from "@tokuly/core/notifications";
 import { reread } from "@tokuly/core/query";
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { create } from "zustand";
+import { onDemand } from "#/components/on-demand";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
+import { calmPage, takeNudgeMoment, useFloatingNudge, useNudgeResting } from "#/lib/nudge";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { setBadge } from "#/stores/badges";
 import { useSessionStore } from "#/stores/session";
 import { applyInboxChange, applyUnread, notifyKeys, rereadInbox, useUnread } from "./api";
 import { NotificationFace } from "./notification-face";
-import { closeShownNotifications, refreshPushRegistration, serviceWorker } from "./push";
+import {
+  closeShownNotifications,
+  pushSupported,
+  refreshPushRegistration,
+  serviceWorker,
+} from "./push";
+import type { PushMoment } from "./push-nudge";
+
+const PushNudge = onDemand(() => import("./push-nudge").then((module) => module.PushNudge));
 
 const INBOX_PATH = "/notifications";
 
@@ -62,6 +73,14 @@ export default function NotificationsBackground() {
     };
 
     const offFrame = client.onFrame((frame) => {
+      if (frame.body.case === "chat") {
+        const event = frame.body.value.event;
+        const sender = event?.case === "messageCreated" ? event.value.message?.sender?.id : "";
+        const me = useSessionStore.getState().state;
+        if (sender && me.status === "signedIn" && sender !== me.me.user?.id)
+          pushMomentArrived("message");
+        return;
+      }
       if (frame.body.case === "welcome") {
         // Whatever was sent while the connection was down (or not up yet) is caught up here.
         void reread(queryClient, [notifyKeys.unread]);
@@ -75,6 +94,7 @@ export default function NotificationsBackground() {
           const entry = event.value.notification;
           if (!entry) break;
           applyInboxChange(queryClient, (pages, filter) => withReceived(pages, entry, filter));
+          if (entry.kind === "friend.added") pushMomentArrived("friend");
           if (shouldAnnounce(event.value, router.state.location.pathname)) announce(entry);
           break;
         }
@@ -144,7 +164,63 @@ export default function NotificationsBackground() {
     if (userId) void refreshPushRegistration({ userId, sessionId });
   }, [userId, sessionId]);
 
-  return null;
+  return <PushNudgeSlot />;
+}
+
+/** A moment that makes asking for push fit, waiting for a calm page. */
+const usePushMoment = create<{ moment: PushMoment | null }>(() => ({ moment: null }));
+
+function pushMomentArrived(moment: PushMoment): void {
+  if (!pushSupported() || Notification.permission !== "default") return;
+  if (usePushMoment.getState().moment) return;
+  if (takeNudgeMoment("push", moment)) usePushMoment.setState({ moment });
+}
+
+/** The app gets this long to settle after it starts before the ask may slide in. */
+const SETTLE_MS = 2500;
+
+/**
+ * Where the floating ask to turn push on appears (`PushNudge`, loaded the first time): on a calm
+ * page, after the app settled, when a moment brought it or its rest after the last "later" is
+ * over, and only once per visit unless a moment brings it back. Its code and its queries load
+ * only then; it hides itself while push is on or cannot be turned on with one tap.
+ */
+function PushNudgeSlot() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const moment = usePushMoment((state) => state.moment);
+  const resting = useNudgeResting("push");
+  const floating = useFloatingNudge();
+  const [settled, setSettled] = useState(false);
+  const [answered, setAnswered] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const asking = moment ?? (!resting && !answered ? "welcome" : null);
+  if (
+    !asking ||
+    !settled ||
+    !calmPage(pathname) ||
+    // The inbox has its own card.
+    pathname.replace(/\/+$/, "") === INBOX_PATH ||
+    (floating && floating !== "push") ||
+    !pushSupported() ||
+    Notification.permission !== "default"
+  )
+    return null;
+  return (
+    <Suspense fallback={null}>
+      <PushNudge
+        moment={asking}
+        onGone={() => {
+          usePushMoment.setState({ moment: null });
+          setAnswered(true);
+        }}
+      />
+    </Suspense>
+  );
 }
 
 /**

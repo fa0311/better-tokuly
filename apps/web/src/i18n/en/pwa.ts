@@ -6,7 +6,7 @@ export default {
   banner: {
     appTitle: "Get the app!",
     appBody: "The map and notifications run smoother in the app",
-    toStore: "Store",
+    toStore: "Get it",
     label: "Add to Home Screen",
     title: "Add to your Home Screen!",
     body: "Opens in a tap, with notifications",
@@ -15,6 +15,9 @@ export default {
     howTo: "How",
     dismiss: "Later",
   },
+
+  // The phone app on the "use as an app" page.
+  app: { get: "Get the app" },
 
   install: {
     installedTitle: "You're using the app!",
