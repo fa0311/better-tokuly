@@ -86,6 +86,18 @@ async function searchFor(page: Page, query: string): Promise<void> {
   await expect(page).toHaveURL((url) => url.searchParams.get("q") === query);
 }
 
+/**
+ * Searches and stays until the server has answered, as someone who looks at the results does: a
+ * search is remembered when it was asked, and a page left right after Enter may not have asked yet.
+ */
+async function searchAndSee(page: Page, query: string): Promise<void> {
+  const answered = page.waitForResponse(
+    (response) => response.url().endsWith(".SearchService/Search") && response.ok(),
+  );
+  await searchFor(page, query);
+  await answered;
+}
+
 /** Walks the suggestion list with the arrow keys until `option` is the selected one. */
 async function arrowTo(page: Page, option: ReturnType<Page["getByRole"]>): Promise<void> {
   await expect(option).toBeVisible();
@@ -332,8 +344,8 @@ test.describe("recent searches", () => {
     const first = unique("alfa");
     const second = unique("beta");
     await page.goto("/search");
-    await searchFor(page, first);
-    await searchFor(page, second);
+    await searchAndSee(page, first);
+    await searchAndSee(page, second);
 
     await page.goto("/search");
     const recent = page.getByRole("region", { name: "最近の検索" });
@@ -399,7 +411,7 @@ test.describe("recent searches", () => {
     await expect(
       page.getByRole("region", { name: "最近の検索" }).getByText("一時停止中", { exact: true }),
     ).toHaveCount(0);
-    await searchFor(page, query);
+    await searchAndSee(page, query);
     await page.goto("/search");
     await expect(
       page.getByRole("region", { name: "最近の検索" }).getByRole("link", { name: query }),
