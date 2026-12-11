@@ -487,3 +487,23 @@ async fn posts_racing_a_lock_end_up_unlisted_and_the_pool_is_not_exhausted() {
         .unwrap();
     assert_eq!(listed, 0, "nothing of a locked account is listed");
 }
+
+/// Under 16 a note reaches followers at most: a public one is posted for
+/// followers (never listed). From 16 a note may be public.
+#[tokio::test]
+async fn under_sixteen_a_public_note_is_posted_for_followers() {
+    let ctx = start().await;
+    let (young, teen) = (ctx.member("young").await, ctx.member("teen").await);
+    for (user, years) in [(&young, 14), (&teen, 16)] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(user.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    let note = ctx.post_visible_to(&young, "はじめまして！", Visibility::VISIBILITY_PUBLIC).await;
+    assert_eq!(note.visibility, Visibility::VISIBILITY_FOLLOWERS);
+    let note = ctx.post_visible_to(&teen, "はじめまして！", Visibility::VISIBILITY_PUBLIC).await;
+    assert_eq!(note.visibility, Visibility::VISIBILITY_PUBLIC);
+}

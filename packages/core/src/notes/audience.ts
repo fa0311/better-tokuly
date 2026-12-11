@@ -37,6 +37,16 @@ export const AUDIENCE_OPTIONS: readonly AudienceOption[] = [
   { key: "private", value: common.Visibility.PRIVATE, rank: 4 },
 ];
 
+/**
+ * The audiences someone may choose: under 16 (`Me.publicPostingLimited`) a
+ * note reaches followers at most, so "public" is not offered.
+ */
+export function audienceOptionsFor(publicPostingLimited: boolean): readonly AudienceOption[] {
+  return publicPostingLimited
+    ? AUDIENCE_OPTIONS.filter((candidate) => candidate.key !== "public")
+    : AUDIENCE_OPTIONS;
+}
+
 function option(key: AudienceKey): AudienceOption {
   return AUDIENCE_OPTIONS.find((candidate) => candidate.key === key)!;
 }
