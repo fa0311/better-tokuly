@@ -509,7 +509,8 @@ test.describe("on a wide screen", () => {
     // A note of this app: inside the column, the deck stays.
     await noteLink.click();
     await expect(chat.getByRole("heading", { level: 1, name: "ノート" })).toBeVisible();
-    await expect(chat.getByText("メッセージから開くノート")).toBeVisible();
+    // (The card under the message says the same words: the page of the note itself is meant.)
+    await expect(chat.getByTestId("note").getByText("メッセージから開くノート")).toBeVisible();
     await expect(page).toHaveURL(/\/deck$/);
   });
 });
