@@ -16,6 +16,7 @@ import {
   locationClient,
   mapKeys,
   useFriendsById,
+  useFriendsKnown,
   useGhostSettings,
   useNow,
 } from "./data";
@@ -78,6 +79,7 @@ export function GhostPanel() {
   const { stack, back, close } = useMapUi();
   const { data: settings, isPending } = useGhostSettings();
   const friends = useFriendsById();
+  const friendsKnown = useFriendsKnown();
   const now = useNow(30_000);
   const [timer, setTimer] = useState(0);
   const [search, setSearch] = useState("");
@@ -175,7 +177,7 @@ export function GhostPanel() {
                 trailing={<Search className="mr-3 size-4 text-ink-faint" />}
               />
             )}
-            {rows.length === 0 ? (
+            {!friendsKnown ? null : rows.length === 0 ? (
               <p className="py-4 text-center text-sm text-ink-soft">{t("ghost.noFriends")}</p>
             ) : (
               <ul className="space-y-1">

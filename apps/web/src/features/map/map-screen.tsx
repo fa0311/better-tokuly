@@ -49,6 +49,7 @@ import {
   placeClient,
   useActiveSos,
   useFriendsById,
+  useFriendsKnown,
   useGatherings,
   useGhostExpiryRefetch,
   useGhostSettings,
@@ -834,6 +835,7 @@ function BottomChrome() {
   const wide = useIsWide();
   const sheetOpen = useMapUi((state) => state.stack.length > 0);
   const friends = useFriendsById();
+  const friendsKnown = useFriendsKnown();
   const locations = useLocations((state) => state.friends);
   const online = useLocations((state) => state.online);
   const own = useLocations((state) => state.own);
@@ -862,6 +864,8 @@ function BottomChrome() {
     );
 
   if (Object.keys(friends).length === 0) {
+    // Friends that are still being read are not "no friends": the invitation waits for the answer.
+    if (!friendsKnown) return null;
     return (
       <div className="absolute inset-x-0 bottom-[5.5rem] z-20 flex justify-center px-4">
         <div
