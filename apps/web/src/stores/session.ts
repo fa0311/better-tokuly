@@ -96,6 +96,14 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
   // A refresh that came back as another account: another tab switched.
   session.onAccountChange(() => reloadAsActiveAccount());
   listenForAccountChanges();
+  // Another tab signed out (its hint went, or storage was cleared): this tab holds the same
+  // session, so it asks the server now. Otherwise it would go on showing the account (friends
+  // on the map, chats) until its next request or the realtime connection's next check.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== SESSION_HINT_KEY && event.key !== null) return;
+    if (window.localStorage.getItem(SESSION_HINT_KEY)) return;
+    if (useSessionStore.getState().state.status === "signedIn") void session.refresh();
+  });
   session.subscribe((state) => {
     const previous = useSessionStore.getState().state;
     useSessionStore.setState({ state });
