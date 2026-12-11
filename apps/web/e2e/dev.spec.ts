@@ -809,7 +809,7 @@ test("no page of the app can be framed by another site", async ({ page, request,
   await page.waitForTimeout(1500);
   const victim = page.frame({ name: "victim" });
   const framedText = victim
-    ? await victim.evaluate(() => document.body?.innerText ?? "").catch(() => "")
+    ? await victim.evaluate(() => document.body?.textContent ?? "").catch(() => "")
     : "";
   expect(framedText).not.toContain("ログイン");
 });

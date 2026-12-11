@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { type chat, social } from "@tokuly/api";
 import { isGroup, peerOf } from "@tokuly/core/chat";
-
-export { matchesQuery } from "@tokuly/core/chat";
 import { friendQueries } from "@tokuly/core/friends";
 import { nameOf } from "#/components/identity";
 import { api, profileClient } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { useLive } from "./live";
+
+export { matchesQuery } from "@tokuly/core/chat";
 
 const friendClient = () => api().service(social.FriendService);
 
