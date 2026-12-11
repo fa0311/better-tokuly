@@ -67,7 +67,7 @@ test("a badge whose count cannot load leaves the hub alone, and counts once the 
   const letThrough = await failToLoad(page, "badges.ts");
 
   await page.goto("/me");
-  const friends = page.getByRole("main").getByRole("link", { name: /ともだち/ });
+  const friends = page.getByTestId("me-hub").getByRole("link", { name: /ともだち/ });
   await expect(friends).toHaveAccessibleName("ともだち");
   await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
 
@@ -102,7 +102,7 @@ test("after a deploy, a badge whose code is gone reloads the page once, into the
 
   await letThrough();
   await backOnline(page);
-  await expect(page.getByRole("main").getByRole("link", { name: /ともだち/ })).toHaveAccessibleName(
+  await expect(page.getByTestId("me-hub").getByRole("link", { name: /ともだち/ })).toHaveAccessibleName(
     "1 ともだち",
   );
 });
@@ -137,7 +137,7 @@ test("a hub card whose code cannot load says so in its place, and shows once tri
   await expect(
     main.getByText("うまく読み込めなかった… つながったらもう一度ためしてね！"),
   ).toBeVisible();
-  await expect(main.getByRole("link", { name: "ともだち" })).toBeVisible();
+  await expect(main.getByTestId("me-hub").getByRole("link", { name: "ともだち" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
 
   await letThrough();
