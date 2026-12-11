@@ -215,7 +215,8 @@ export default {
     byReason: "内訳",
     byReasonEmpty:
       "この期間の収益はまだないよ。ライブでギフトをもらったり、スタンプが売れたりすると、ここに内訳が出るよ！",
-    reasonCount: "{{count}}件",
+    reasonCount_one: "{{count}}件",
+    reasonCount_other: "{{count}}件",
     chart: {
       title: "収益の推移",
       empty: "この期間の収益はまだないよ",
