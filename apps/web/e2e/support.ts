@@ -581,13 +581,32 @@ export const test = base.extend<{ me: Account; policies: undefined }>({
 /**
  * A finger dragging the element down from its top edge, slowly, by more than half its height
  * (or by `distance` pixels): what dismisses a sheet without relying on the speed of a flick.
+ * The finger goes down only once that point is the element's: a touch belongs to whatever is
+ * under it when it starts, and something passing over the spot (a badge's card and its button)
+ * would take the whole drag. Playwright checks the same before a click.
  */
 export async function dragDown(page: Page, target: Locator, distance?: number): Promise<void> {
+  const start = (box: { x: number; y: number; width: number }) => ({
+    x: box.x + box.width / 2,
+    y: box.y + 12,
+  });
+  await expect
+    .poll(
+      async () => {
+        const box = await target.boundingBox();
+        if (!box) return "nothing to drag";
+        return target.evaluate((element, { x, y }) => {
+          const hit = document.elementFromPoint(x, y);
+          return hit && element.contains(hit) ? "free" : `under ${hit?.outerHTML.slice(0, 120)}`;
+        }, start(box));
+      },
+      { message: "the point the drag starts from is the element's own" },
+    )
+    .toBe("free");
   const box = await target.boundingBox();
   if (!box) throw new Error("nothing to drag");
   distance ??= Math.min(box.height * 0.6 + 20, (page.viewportSize()?.height ?? 800) - box.y - 20);
-  const x = box.x + box.width / 2;
-  const startY = box.y + 12;
+  const { x, y: startY } = start(box);
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
     cdp.send("Input.dispatchTouchEvent", {
