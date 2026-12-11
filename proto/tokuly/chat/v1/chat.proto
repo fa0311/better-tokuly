@@ -1019,32 +1019,44 @@ message ListSharedMediaResponse {
 // conversation at a time. The answer is a media message that disappears
 // after 24 hours unless the requester saves it; the person who answered is
 // told when it is saved.
+//
+// In a group the request asks every other member, and each may answer once
+// while it is open. The group's request stays OPEN until it is cancelled or
+// runs out (then EXPIRED, whatever was answered); `answered_by` lists who
+// answered. Each answer is a request of its own (`parent_id` names the
+// group's request, `target_id` the member who answered, state ANSWERED):
+// its media message's `pov_reply.request_id` is what SavePov takes.
 service PovService {
-  // Asks the other member of a direct conversation for a POV. Appears in the
-  // conversation as a POV_REQUEST message.
-  // Errors: CONVERSATION_NOT_FOUND, NOT_A_DIRECT_CONVERSATION, NOT_FRIENDS,
+  // Asks the other member of a direct conversation (a friend), or every
+  // other member of a group, for a POV. Appears in the conversation as a
+  // POV_REQUEST message.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_FRIENDS (direct only),
   // CONVERSATION_READ_ONLY, POV_ALREADY_OPEN, NOTE_TOO_LONG, RATE_LIMITED.
   rpc RequestPov(RequestPovRequest) returns (RequestPovResponse);
   // Answers a request with one to four photos/videos uploaded after the
   // request was made (the server cannot verify more than that they are new).
-  // Only the person asked may answer. Idempotent on `client_id`.
+  // Only the person asked may answer; in a group every member but the
+  // requester, once each. Idempotent on `client_id`. In a group the response
+  // carries the group's request, with the caller in `answered_by`.
   // Errors: POV_NOT_FOUND (also for people outside the conversation),
-  // NOT_ALLOWED (the caller is the requester), POV_NOT_OPEN (answered,
-  // declined, cancelled or expired), NO_ATTACHMENTS, TOO_MANY_ATTACHMENTS,
+  // NOT_ALLOWED (the caller is the requester), POV_NOT_OPEN (answered (in a
+  // group: by the caller), declined, cancelled or expired), NO_ATTACHMENTS, TOO_MANY_ATTACHMENTS,
   // ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE (not CHAT_IMAGE / CHAT_VIDEO),
   // ASSET_NOT_READY (only videos may still be processing), ASSET_FAILED,
   // POV_NOT_LIVE (an upload older than the request), CONVERSATION_READ_ONLY.
   rpc AnswerPov(AnswerPovRequest) returns (AnswerPovResponse);
-  // The person asked says no.
-  // Errors: POV_NOT_FOUND, NOT_ALLOWED (the caller is the requester),
-  // POV_NOT_OPEN.
+  // The person asked says no. A group's request is not declined: a member
+  // who does not want to answer leaves it.
+  // Errors: POV_NOT_FOUND, NOT_ALLOWED (the caller is the requester, or the
+  // request is a group's), POV_NOT_OPEN.
   rpc DeclinePov(DeclinePovRequest) returns (DeclinePovResponse);
   // The requester withdraws an open request.
   // Errors: POV_NOT_FOUND, NOT_ALLOWED (the caller is the person asked),
   // POV_NOT_OPEN.
   rpc CancelPov(CancelPovRequest) returns (CancelPovResponse);
   // The requester keeps the answer: it no longer expires, and the person who
-  // answered is notified. Saving twice succeeds.
+  // answered is notified. Saving twice succeeds. In a group, `request_id` is
+  // the answer's own request (`pov_reply.request_id`).
   // Errors: POV_NOT_FOUND, NOT_ALLOWED (the caller is the person asked),
   // POV_NOT_ANSWERED, POV_REPLY_EXPIRED (not saved in time, or the answer
   // was deleted).
@@ -1067,7 +1079,7 @@ message PovRequest {
   string id = 1;
   string conversation_id = 2;
   string requester_id = 3;
-  // The person asked.
+  // The person asked; empty for a group's request.
   string target_id = 4;
   // Optional short note shown with the request.
   string note = 5;
@@ -1086,6 +1098,10 @@ message PovRequest {
   google.protobuf.Timestamp reply_expires_at = 13;
   // The answer was not saved in time and is gone.
   bool reply_expired = 14;
+  // A group's request: the members who answered, in the order they did.
+  repeated string answered_by = 15;
+  // An answer in a group: the group's request it answers.
+  string parent_id = 16;
 }
 
 // Marks a media message as the answer to a POV request.
@@ -1096,6 +1112,8 @@ message PovReply {
   bool saved = 3;
   // The content is gone (`attachments` is empty).
   bool expired = 4;
+  // Who asked: the one person who may save it.
+  string requester_id = 5;
 }
 
 message RequestPovRequest {

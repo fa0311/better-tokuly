@@ -228,7 +228,7 @@ function PovBanner({ onOpen }: { onOpen(messageId: string): void }) {
   const { conversation, me } = useConversationContext();
   const request = useLive((state) => state.openPov[conversation.id]);
   const left = useCountdown(request ? toMillis(request.expiresAt) : 0);
-  if (!request || left <= 0) return null;
+  if (!request || left <= 0 || request.answeredBy.includes(me.id)) return null;
   const mine = request.requesterId === me.id;
   return (
     <button
@@ -241,7 +241,9 @@ function PovBanner({ onOpen }: { onOpen(messageId: string): void }) {
         <Camera className="size-4" />
       </span>
       <span className="min-w-0 flex-1 truncate text-sm font-black">
-        {mine ? t("pov.banner.waiting") : t("pov.banner.asked")}
+        {mine
+          ? t(request.targetId ? "pov.banner.waiting" : "pov.banner.waitingGroup")
+          : t("pov.banner.asked")}
       </span>
       <span className="shrink-0 text-xs font-bold text-ink-soft tabular-nums">
         {t("pov.timeLeft", { time: playTime(left / 1000) })}

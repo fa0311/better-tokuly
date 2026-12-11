@@ -1,6 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
-import { peerOf } from "@tokuly/core/chat";
+import { isGroup, peerOf } from "@tokuly/core/chat";
 import { BookmarkCheck, Camera, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -70,10 +70,14 @@ export function PovRequestDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t("pov.requestTitle")}
-      description={t("pov.requestLead", {
-        name: nameOf({ user: peer }),
-        hours: Math.round(capabilities.povAnswerSeconds / 3600),
-      })}
+      description={
+        isGroup(conversation)
+          ? t("pov.requestLeadGroup", { hours: Math.round(capabilities.povAnswerSeconds / 3600) })
+          : t("pov.requestLead", {
+              name: nameOf({ user: peer }),
+              hours: Math.round(capabilities.povAnswerSeconds / 3600),
+            })
+      }
       footer={
         <Button onClick={request} loading={sending} icon={<Camera className="size-4" />}>
           {t("pov.request")}
@@ -107,10 +111,13 @@ export function PovRequestDialog({
 
 /** What happened to a POV request is shown at once, without waiting for the event that follows. */
 function storeRequest(queryClient: QueryClient, request: chat.PovRequest): void {
-  useLive.getState().setOpenPov(request.conversationId, request);
   const messages = readTimeline(queryClient, request.conversationId)?.messages ?? [];
-  const asked = messages.find((message) => message.id === request.requestMessageId);
-  if (asked) storeUpdated(queryClient, { ...asked, povRequest: request }, false);
+  // An answer in a group is a request of its own: only the answer shows it.
+  if (!request.parentId) {
+    useLive.getState().setOpenPov(request.conversationId, request);
+    const asked = messages.find((message) => message.id === request.requestMessageId);
+    if (asked) storeUpdated(queryClient, { ...asked, povRequest: request }, false);
+  }
   const answer = messages.find((message) => message.id === request.replyMessageId);
   if (answer?.povReply && request.saved)
     storeUpdated(
@@ -120,7 +127,10 @@ function storeRequest(queryClient: QueryClient, request: chat.PovRequest): void 
     );
 }
 
-/** The actions on a POV request: decline (the person asked), cancel or save the answer (the requester). */
+/**
+ * The actions on a POV request: decline (the person asked), cancel or save the answer (the requester).
+ * In a group an answer is saved by its own request, `povReply.requestId`.
+ */
 export function usePovActions(requestId: string | undefined) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -157,8 +167,10 @@ export function PovRequestCard({ message }: { message: chat.Message }) {
   );
   if (!request) return null;
   const mine = request.requesterId === me.id;
-  const peer = peerOf(conversation, me.id);
+  const group = isGroup(conversation);
+  const peer = group ? message.sender : peerOf(conversation, me.id);
   const open = request.state === chat.PovState.OPEN && left > 0;
+  const answered = request.answeredBy.includes(me.id);
 
   const status = (() => {
     switch (request.state) {
@@ -189,7 +201,9 @@ export function PovRequestCard({ message }: { message: chat.Message }) {
       </span>
       <p className="font-black">
         {mine
-          ? t("pov.askedByMe", { name: nameOf({ user: peer }) })
+          ? group
+            ? t("pov.askedEveryone")
+            : t("pov.askedByMe", { name: nameOf({ user: peer }) })
           : t("pov.askedByThem", { name: nameOf({ user: peer }) })}
       </p>
       {request.note && <p className="text-sm text-ink-soft">「{request.note}」</p>}
@@ -199,7 +213,14 @@ export function PovRequestCard({ message }: { message: chat.Message }) {
         {open && <Clock className="size-3.5" />}
         {status}
       </p>
-      {open && writable && !mine && (
+      {group && request.answeredBy.length > 0 && (
+        <p className="text-xs font-bold text-ink-soft">
+          {answered
+            ? t("pov.youAnswered")
+            : t("pov.answeredCount", { count: request.answeredBy.length })}
+        </p>
+      )}
+      {open && writable && !mine && !answered && (
         <div className="mt-1 flex flex-wrap justify-center gap-2">
           <Button
             size="sm"
@@ -209,9 +230,11 @@ export function PovRequestCard({ message }: { message: chat.Message }) {
           >
             {t("pov.answer")}
           </Button>
-          <Button size="sm" variant="ghost" loading={actions.busy} onClick={actions.decline}>
-            {t("pov.decline")}
-          </Button>
+          {!group && (
+            <Button size="sm" variant="ghost" loading={actions.busy} onClick={actions.decline}>
+              {t("pov.decline")}
+            </Button>
+          )}
         </div>
       )}
       {open && mine && (
@@ -244,7 +267,7 @@ export function PovReplyFooter({
     reply && !reply.saved && !reply.expired ? toMillis(reply.expiresAt) : 0,
   );
   if (!reply) return null;
-  const asker = message.sender?.id !== me.id;
+  const asker = reply?.requesterId === me.id;
   const soft = tone === "own" ? "text-on-brand/80" : "text-ink-soft";
 
   return (

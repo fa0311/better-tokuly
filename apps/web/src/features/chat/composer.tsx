@@ -86,7 +86,7 @@ export function Composer({
   onCancelEdit(): void;
   /** Called after something was sent, so the screen can scroll to it. */
   onSent(): void;
-  /** Opens "ask for a POV" (direct conversations between friends). */
+  /** Opens "ask for a POV" (a friend in a direct conversation, or everyone in a group). */
   onRequestPov?(): void;
   /** Files dropped onto the conversation, to be attached. */
   dropped: File[];

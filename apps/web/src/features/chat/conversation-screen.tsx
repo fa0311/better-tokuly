@@ -419,8 +419,9 @@ function OpenConversation({
     myId: me.id,
   });
   const empty = loaded !== undefined && rows.length === 0;
-  // A POV can be asked for between friends in a direct conversation; the server has the last word.
-  const canAskPov = !group && !secret && writable && accepted;
+  // A POV is asked of a friend in a direct conversation or of everyone in a group, never in a secret talk;
+  // the server has the last word.
+  const canAskPov = !secret && writable && accepted;
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
 
   const onDrop = (event: DragEvent) => {

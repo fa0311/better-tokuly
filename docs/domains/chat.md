@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0607`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0609`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`; realtime `ChatEvent`).
 Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -26,6 +26,15 @@ writing assistant and Tokuly Bot.
   only members who share their online status are shown as present.
 - POV request (from Bump): ask a friend for a live photo or video of where they are. One open request per
   conversation; it expires unanswered, and an unsaved answer loses its content after a day.
+  - In a group, any member asks everyone else, and each other member may answer once while it is open; the
+    answers are media messages in the group like any other, and only the requester saves one. The request stays
+    open for its whole window (answers do not close it) unless the requester cancels it or leaves the group, by
+    leaving, removal or account deletion. A member who leaves can no longer answer.
+  - It is not declined in a group: a member who does not want to answer leaves it.
+  - People in a block with each other get no POV notifications about each other in a group; the request and the
+    answers stay visible, as the group's messages do.
+  - Asking a group is rate-limited per person on top of the limit for all POV requests, since it reaches every
+    member.
 - Calls: direct and group voice/video on LiveKit. The domain owns call state (ring, answer, decline, join, leave,
   missed); LiveKit only carries media. A direct call that rings out ends as missed; in a group the members who did
   not answer are marked missed while the call stays open. Tokens cannot be revoked, so anyone who leaves a call that
@@ -201,7 +210,7 @@ Through `tokuly_core::outbound::notify`; path `/chat/<conversation>`; the notify
 | `chat.reaction` | author | push | Collapsed per message; not when muted, present or blocked; deduplicated per reacting person. |
 | `chat.group` | users added to a group | inbox + push | Also for the initial members. |
 | `chat.call` | callees | push, urgent while ringing | Direct calls and groups up to `MAX_RINGING_GROUP_MEMBERS` ring; larger groups get a normal push. A missed call replaces the ring with an inbox + push notice. Answering or declining on one device, or leaving the conversation, sends a silent `Stop` so other devices stop ringing. |
-| `chat.pov` | other side of a POV request | inbox + push | `data.event` is `requested`, `answered` or `saved`. |
+| `chat.pov` | other side of a POV request; in a group, every other member is asked | inbox + push | `data.event` is `requested`, `answered` or `saved`. Not for members who muted the conversation, have it open, have not accepted it, or (groups) are in a block with the actor. |
 | `chat.secret` | the friend invited to a secret talk | inbox + push | Secret messages notify as `chat.message` with a locked placeholder. |
 
 Analytics events `chat.message.send` and `chat.call.end`. Messages and call minutes feed the best-friend ranking
