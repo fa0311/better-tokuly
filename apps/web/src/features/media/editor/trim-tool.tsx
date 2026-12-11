@@ -84,7 +84,9 @@ export function TrimTool({
     setProgress(0);
     try {
       onApply(await trimVideo(file, range[0], range[1], { onProgress: setProgress }));
-    } catch {
+    } catch (error) {
+      // Why, for whoever looks into it: the browser's console and a test's trace keep it.
+      console.error("trim: the video could not be cut", error);
       toast.error(t("editor.trim.failed"));
     } finally {
       setProgress(null);
