@@ -62,11 +62,21 @@ export function writesWithoutSpending(selected: readonly string[]): boolean {
 }
 
 /**
- * Whether a bot token may hold a scope. Bots are read-only for now, and never
- * see the wallet: a bot is an account anyone can make more of.
+ * The domains a bot token may write, as the backend allows them
+ * (`BOT_WRITE_DOMAINS` in `backend/crates/dev/src/scopes.rs`). People-facing
+ * write domains stay closed to bots until blocking propagates to a bot's owner.
+ */
+const BOT_WRITE_DOMAINS = ["identity", "media", "notify", "search", "feed"];
+
+/**
+ * Whether a bot token may hold a scope. Bots read everything but the wallet,
+ * and write only in the domains the backend allows them; a bot is an account
+ * anyone can make more of, so it never sees the wallet.
  */
 export function allowedForBots(entry: ScopeEntry): boolean {
-  return !entry.write && entry.domain !== "wallet";
+  if (entry.domain === "wallet") return false;
+  if (!entry.write) return true;
+  return BOT_WRITE_DOMAINS.includes(entry.domain);
 }
 
 /** The scopes named in a space-separated list (`ApiMethod.scope`, `WebhookEventType.scope`). */

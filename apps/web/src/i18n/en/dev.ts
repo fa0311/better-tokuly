@@ -207,7 +207,8 @@ export default {
     noTokens: "Create a token to call the API as the bot.",
     newToken: "Create token",
     newTokenTitle: "Bot token",
-    newTokenLead: "For now, bots can only read. They cannot touch the wallet.",
+    newTokenLead:
+      "Bots read everything, and write what is their own: their profile, media, notifications, search and feed. Writing to people and the wallet stays closed to them.",
     tokenCreatedTitle: "The bot's token is ready!",
     webhooksLead: "Receive what happens to this bot on your server",
     profile: "Profile",
