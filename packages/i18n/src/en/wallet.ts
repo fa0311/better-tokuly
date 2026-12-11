@@ -214,12 +214,13 @@ export default {
       gross: "Gross",
       fee: "Fees",
       feePercent: "Fees ({{percent}}%)",
-      count: "Transfers",
+      count: "Items",
     },
     byReason: "Breakdown",
     byReasonEmpty:
       "No earnings in this period yet. Gifts on your lives and stamp sales will be broken down here!",
-    reasonCount: "{{count}} transfers",
+    reasonCount_one: "{{count}} item",
+    reasonCount_other: "{{count}} items",
     chart: {
       title: "Earnings over time",
       empty: "No earnings in this period yet",

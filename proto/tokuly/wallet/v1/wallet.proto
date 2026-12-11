@@ -444,7 +444,8 @@ message EarningsTotals {
   int64 fee = 2;
   // What reached the earnings balance (`gross - fee`).
   int64 net = 3;
-  // Number of transfers.
+  // Number of earnings entries: transfers received and grants posted to the
+  // earnings account (impression earnings), each one.
   int32 count = 4;
 }
 
