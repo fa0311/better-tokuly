@@ -59,9 +59,12 @@ export function ReferenceLayout() {
         <aside className="hidden w-80 shrink-0 flex-col border-r-2 border-line lg:flex">
           <ServiceBrowser className="min-h-0 flex-1 overflow-y-auto p-3" />
         </aside>
-        <Scroller className="min-w-0 flex-1">
-          <Outlet />
-        </Scroller>
+        {/* The page itself: the landmark a screen reader jumps to, past the list of services. */}
+        <main className="min-w-0 flex-1 overflow-hidden">
+          <Scroller>
+            <Outlet />
+          </Scroller>
+        </main>
       </div>
     </div>
   );
