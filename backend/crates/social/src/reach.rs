@@ -364,6 +364,20 @@ pub async fn allowed_among(
         .collect())
 }
 
+/// Whether someone of `band` today may post content for everyone (public,
+/// listed in timelines, search, trends and recommendations). 13–15, and an
+/// account without a birthdate, post for their followers at most; 16 and
+/// over may post publicly (a public note shows no location and opens no
+/// direct message: those follow the table).
+pub const fn may_post_publicly_as(band: AgeBand) -> bool {
+    band.may_post_publicly()
+}
+
+/// [`may_post_publicly_as`] for `author` today.
+pub async fn may_post_publicly(core: &Core, author: Uuid) -> AppResult<bool> {
+    Ok(may_post_publicly_as(age::band(core, author).await?))
+}
+
 /// For SQL that lists people to strangers in bulk (a ranking of everyone's
 /// footprints), where asking per pair is not possible: only accounts born on
 /// this day or before are listed, the adults of the [`Action::SeeFootprints`]
@@ -554,6 +568,13 @@ mod tests {
             }
             assert!(allowed(Action::SeeFootprints, Relationship::Friend, AgeBand::Adult, target));
         }
+    }
+
+    #[test]
+    fn from_sixteen_a_minor_may_post_publicly() {
+        assert!(!may_post_publicly_as(AgeBand::Child13To15));
+        assert!(!may_post_publicly_as(AgeBand::Unknown));
+        assert!(may_post_publicly_as(AgeBand::Teen16To17) && may_post_publicly_as(AgeBand::Adult));
     }
 
     #[test]

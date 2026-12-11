@@ -45,7 +45,7 @@ Every feature, in every app and every domain, follows these.
   | Found by search, suggestions, friend requests, messages | by any minor; by adults only as friends of friends | same |
   | Address-book matching | by minors only | same |
   | Locked account | by default (can turn off) | not by default |
-  | Notes | for followers by default | same |
+  | Notes | for followers at most (a public note is posted for followers, so never listed in timelines, search, trends or recommendations) | for followers by default; may post publicly and be listed (no location, no direct messages from strangers) |
   | Location, footprints | friends only; location off by default | same |
   | Monthly payment limit, federation | limit applies; no federation | same |
 

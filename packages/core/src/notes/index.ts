@@ -14,6 +14,7 @@ export {
   type AudienceOption,
   audienceFields,
   audienceOption,
+  audienceOptionsFor,
   noteAudience,
   replyAudience,
   sameAudience,

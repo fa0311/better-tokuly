@@ -80,6 +80,14 @@ impl AgeBand {
         matches!(self, Self::Child13To15 | Self::Teen16To17)
     }
 
+    /// May post content for everyone (`tokuly_social::reach::may_post_publicly`
+    /// decides with it; here so that `Me` can tell the composers): 16 and
+    /// over. 13–15, and an account without a birthdate, post for followers
+    /// at most.
+    pub const fn may_post_publicly(self) -> bool {
+        matches!(self, Self::Teen16To17 | Self::Adult)
+    }
+
     /// The name used in docs and the console.
     pub fn label(self) -> &'static str {
         match self {

@@ -1,9 +1,9 @@
 import { common } from "@tokuly/api";
 import {
-  AUDIENCE_OPTIONS,
   type Audience,
   type AudienceOption,
   audienceOption,
+  audienceOptionsFor,
 } from "@tokuly/core/notes";
 import { Check } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -12,6 +12,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
+import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useCustomCircles, useDirectCandidates } from "./data";
 
@@ -57,7 +58,8 @@ export function AudienceSheet({
   const friends = useDirectCandidates(direct);
   const people = new Set(value?.directUserIds ?? []);
 
-  const choices: Choice[] = AUDIENCE_OPTIONS.flatMap((option): Choice[] => {
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const choices: Choice[] = audienceOptionsFor(limited).flatMap((option): Choice[] => {
     if (option.key === "circle")
       return (circles.data ?? []).map((circle) => ({
         id: `circle:${circle.id}`,

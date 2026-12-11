@@ -22,6 +22,9 @@ Posts and stories:
   `results_visibility` and never move when a voter's account is deleted.
 - Stories: a title and items, visible to friends (or a chosen subset, close friends) while live, then the owner's
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
+- Under 16 (and without a birthdate) a note reaches followers at most: a public one is posted for followers
+  (`tokuly_social::reach::may_post_publicly`, by the age today; `Me.public_posting_limited` tells the composers,
+  which offer no public audience). Notes posted publicly before keep their audience.
 - Timelines: friends, following, global, per user, per hashtag, mentions, lists, antennas, channels, clips. Trends
   (hashtags and notes, per language) count each person once, by their latest use, halved over time; accounts too young
   count for nothing, same-day new accounts count as one person, suspended accounts and the author's own reactions do

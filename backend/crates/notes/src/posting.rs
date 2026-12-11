@@ -454,6 +454,11 @@ impl Notes {
             Some(parent) => narrow_reply(wanted, parent, author),
             None => wanted,
         };
+        // Under 16 a note reaches followers at most (the reach policy): a
+        // public one is posted for followers, so it is never listed.
+        if applied.visibility == visibility::PUBLIC && !reach::may_post_publicly(&self.core, author).await? {
+            applied = Audience::of(visibility::FOLLOWERS);
+        }
         if applied.visibility == visibility::PRIVATE {
             let inherited: Vec<Uuid> = applied.direct.iter().copied().filter(|id| !named.contains(id)).collect();
             applied.direct = self.resolve_recipients(viewer, &named, &inherited).await?;

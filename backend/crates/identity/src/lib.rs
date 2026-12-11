@@ -241,6 +241,7 @@ impl Identity {
         let features = self.core.flags.for_user(user.id).await;
         let mut me = user.to_me(passkeys as i32, features);
         me.minor = age::is_minor(&self.core, user.id).await?;
+        me.public_posting_limited = !age::band(&self.core, user.id).await?.may_post_publicly();
         me.too_young = self.too_young(user.birthdate, &user.time_zone);
         me.too_young_until = opt_ts(self.too_young_until(user.birthdate, &user.time_zone));
         me.email_verification_required = self.held_unverified(user);

@@ -662,6 +662,10 @@ message Me {
   // account has given none yet (an empty `birthdate`; a bot goes by its
   // owner).
   bool minor = 21;
+  // Under 16 by the birthdate (or no birthdate yet): notes and other posts
+  // reach followers at most, so the composers offer no public audience (a
+  // public one is posted for followers). Lifted on the 16th birthday.
+  bool public_posting_limited = 25;
   // Under the minimum age (13 by default) by the birthdate given: the
   // account cannot use the app until that birthday. Its sessions reach the
   // AuthService, GetMe, RequestAccountDeletion and CancelAccountDeletion
