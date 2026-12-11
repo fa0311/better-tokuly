@@ -129,6 +129,20 @@ on a server only reachable in your network. A phone asks when the app is install
 changing a setting reinstall the app to try it. The app only opens links of the server it is signed in to: built for
 one server and pointed at another, a link of the build's server opens the app's start.
 
-Where the app is in the stores, the web offers it to visitors on a phone (once, on a calm page, dismissible; never in
-the installed web app): `TOKULY_ANDROID_STORE_URL` and `TOKULY_IOS_STORE_URL`, each the `https` address of the app's
-store page. Unset for a platform, the web offers adding itself to the home screen there instead.
+## The app
+
+Where the app is to be had, the web offers it to visitors on a phone (on a calm page, dismissible, back after 3 days,
+then 7, 14 and 30; never in the installed web app or inside the app): `TOKULY_ANDROID_STORE_URL` and
+`TOKULY_IOS_STORE_URL`, each the `https` address of the app's store page. Unset for a platform, the web offers adding
+itself to the home screen there instead.
+
+The app learns from the server which versions are current (`/app-stores.json`):
+
+- `TOKULY_APP_LATEST_VERSION` (`0.3.0`, `0.3.0-rc.8`): an app older than this says a new version is out, with a
+  button to the store page, until it is updated or told "later" (it asks again for the next version). Without an
+  Android store page, Android is pointed at the official release of that version on GitHub, which carries the APK;
+  the web then offers that APK on Android phones too. Set it to the version of the release you run.
+- `TOKULY_APP_MINIMUM_VERSION`: an app older than this shows only a screen asking to update, because this server no
+  longer works with it. Raise it only when a release says the server dropped what older apps need.
+
+Unset, the app offers no update and never blocks.

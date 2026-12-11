@@ -65,6 +65,26 @@ export default {
       body: "Tokulyを閉じていても、ともだちからのお知らせをすぐ受け取れるよ",
       enable: "オンにする",
       dismiss: "あとで",
+      // The floating card, by the moment that brought it (`push-nudge`).
+      moment: {
+        welcome: {
+          title: "通知をオンにしよう！",
+          body: "ともだちからのメッセージや呼び出しを、Tokulyを閉じていてもすぐ受け取れるよ",
+        },
+        friend: {
+          title: "ともだちができたね！🎉",
+          body: "通知をオンにして、メッセージやお誘いを見逃さないようにしよう！",
+        },
+        message: {
+          title: "メッセージが届いたよ！",
+          body: "通知をオンにすると、次からはTokulyを閉じていてもすぐわかるよ",
+        },
+      },
+      blocked: {
+        title: "通知がブロックされてるよ",
+        body: "ブラウザの設定でTokulyの通知を許可すると、お知らせが届くようになるよ",
+        how: "オンにするやり方",
+      },
     },
     toast: {
       enabled: "プッシュ通知をオンにしたよ！",

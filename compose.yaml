@@ -192,6 +192,12 @@ services:
       TOKULY_ANDROID_PACKAGE: ${TOKULY_ANDROID_PACKAGE:-}
       # Your own iOS build's app ID (<team>.<bundle>): links then open that app too.
       TOKULY_IOS_APP_ID: ${TOKULY_IOS_APP_ID:-}
+      # Where the app is to be had, and its newest and oldest working versions: the web offers the
+      # app on phones, the app offers updating (docs/operate/configuration.md, "The app").
+      TOKULY_ANDROID_STORE_URL: ${TOKULY_ANDROID_STORE_URL:-}
+      TOKULY_IOS_STORE_URL: ${TOKULY_IOS_STORE_URL:-}
+      TOKULY_APP_LATEST_VERSION: ${TOKULY_APP_LATEST_VERSION:-}
+      TOKULY_APP_MINIMUM_VERSION: ${TOKULY_APP_MINIMUM_VERSION:-}
       # Your terms, privacy policy and community rules, when they are pages of your own elsewhere
       # (otherwise Markdown files in config/legal/; docs/operate/configuration.md).
       TOKULY_TERMS_URL: ${TOKULY_TERMS_URL:-}

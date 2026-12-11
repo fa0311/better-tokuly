@@ -65,6 +65,26 @@ export default {
       body: "Hear from your friends right away, even when Tokuly is closed",
       enable: "Turn on",
       dismiss: "Later",
+      // The floating card, by the moment that brought it (`push-nudge`).
+      moment: {
+        welcome: {
+          title: "Turn on notifications!",
+          body: "Get messages and calls from your friends right away, even when Tokuly is closed",
+        },
+        friend: {
+          title: "You made a friend! 🎉",
+          body: "Turn on notifications so you never miss a message or an invite!",
+        },
+        message: {
+          title: "You got a message!",
+          body: "Turn on notifications and you'll know right away next time, even with Tokuly closed",
+        },
+      },
+      blocked: {
+        title: "Notifications are blocked",
+        body: "Allow notifications for Tokuly in your browser's settings and they'll start arriving",
+        how: "How to turn them on",
+      },
     },
     toast: {
       enabled: "Push notifications are on!",

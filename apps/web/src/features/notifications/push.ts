@@ -17,13 +17,9 @@ const SERVICE_WORKER_TIMEOUT_MS = 8000;
 
 /** Who turned push on in this browser, and what was last registered for them. */
 const REGISTRATION_KEY = "tokuly.push.registration";
-/** When the "turn on push" prompt in the inbox was last dismissed. */
-const PROMPT_DISMISSED_KEY = "tokuly.push.promptDismissedAt";
 
 /** A registration is refreshed on app start when it is older than this. */
 const REFRESH_AFTER_MS = 24 * 60 * 60_000;
-/** A dismissed prompt stays away this long. */
-const PROMPT_SNOOZE_MS = 30 * 24 * 60 * 60_000;
 
 /** Why push could not be turned on. */
 export type PushFailure =
@@ -278,14 +274,4 @@ export function setAppBadge(count: number): void {
     clearAppBadge?(): Promise<void>;
   };
   void (count > 0 ? badging.setAppBadge?.(count) : badging.clearAppBadge?.())?.catch(() => {});
-}
-
-/** Whether the inbox may suggest turning push on (not for a while after it was waved away). */
-export function promptSnoozed(): boolean {
-  const at = Number(window.localStorage.getItem(PROMPT_DISMISSED_KEY) ?? 0);
-  return Number.isFinite(at) && Date.now() - at < PROMPT_SNOOZE_MS;
-}
-
-export function snoozePrompt(): void {
-  window.localStorage.setItem(PROMPT_DISMISSED_KEY, String(Date.now()));
 }

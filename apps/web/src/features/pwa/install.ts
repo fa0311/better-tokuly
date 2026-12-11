@@ -125,27 +125,3 @@ export function useInstallWay(): InstallWay {
 export function hasGuide(way: InstallWay): way is "ios-share" | "ios-browser" | "ios-in-app" {
   return way === "ios-share" || way === "ios-browser" || way === "ios-in-app";
 }
-
-// ── The offer, and being told "later" ───────────────────────────────
-
-/** When the install banner was last waved away. */
-const DISMISSED_KEY = "tokuly.pwa.installDismissedAt";
-/** A dismissed banner stays away this long; the settings page offers installing all along. */
-export const SNOOZE_MS = 30 * 24 * 60 * 60_000;
-
-export function installOfferSnoozed(now: number = Date.now()): boolean {
-  try {
-    const at = Number(window.localStorage.getItem(DISMISSED_KEY) ?? 0);
-    return Number.isFinite(at) && at > 0 && now - at < SNOOZE_MS;
-  } catch {
-    return false;
-  }
-}
-
-export function snoozeInstallOffer(now: number = Date.now()): void {
-  try {
-    window.localStorage.setItem(DISMISSED_KEY, String(now));
-  } catch {
-    // Private browsing without storage: the banner comes back next time, which is all that is lost.
-  }
-}

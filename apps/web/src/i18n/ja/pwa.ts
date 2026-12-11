@@ -6,7 +6,7 @@ export default {
   banner: {
     appTitle: "アプリで使おう！",
     appBody: "マップも通知も、アプリならもっとスムーズだよ",
-    toStore: "ストアへ",
+    toStore: "入手する",
     label: "ホーム画面に追加",
     title: "ホーム画面に追加しよう！",
     body: "すぐ開けて、通知も届くよ",
@@ -15,6 +15,9 @@ export default {
     howTo: "やり方",
     dismiss: "あとで",
   },
+
+  // The phone app on the "use as an app" page.
+  app: { get: "アプリをダウンロード" },
 
   install: {
     installedTitle: "アプリとして使ってるよ！",
