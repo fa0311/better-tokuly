@@ -108,3 +108,51 @@ web-only paths open there too. A feature that becomes native leaves `features/we
 - Invite links open the app on Android only for a build whose server names its signing key
   ([`operate/configuration.md`](../operate/configuration.md)); the web page's button opens
   `tokuly://invite/<code>` otherwise.
+
+## Updates
+
+The app asks the server it belongs to which versions are current: `GET /app-stores.json`, answered by
+the web server (`apps/web/src/lib/app-links.ts`; how an operator sets it:
+[`operate/configuration.md`](../operate/configuration.md#the-app)). Every field may be `null`:
+
+```json
+{
+  "android": "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8",
+  "ios": null,
+  "latest": null,
+  "prerelease": "0.3.0-rc.8",
+  "androidPrerelease": "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8",
+  "minimum": null,
+  "releases": {
+    "stable": null,
+    "prerelease": {
+      "version": "0.3.0-rc.8",
+      "url": "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8",
+      "publishedAt": "2026-12-11T16:49:46Z",
+      "apk": {
+        "url": "https://github.com/fa0311/better-tokuly/releases/download/v0.3.0-rc.8/tokuly-0.3.0-rc.8-android.apk",
+        "sha256": "7b98d93dd8d6f1eb7e41abc835e2d6bcd1f685fb2661a64d32becd7738f0d2ed",
+        "size": 275244036
+      }
+    }
+  }
+}
+```
+
+- `latest` is the newest release, or the version the operator set (which may be a pre-release);
+  `prerelease` the newest pre-release; `minimum` the oldest version that still works with the
+  server. Which one an app is offered: `updateFor` in `@tokuly/core/server` (an app on a pre-release
+  the newer of the two, an app on a release only a newer release); older than `minimum`, the app
+  blocks until updated.
+- `android` and `ios` are where the phone gets the app: the store page, else (Android) the release
+  page of `latest`, or of `prerelease` while there is no release; `androidPrerelease` the same for
+  `prerelease`. Apps before `prerelease` read only `android`, `ios`, `latest` and `minimum`, which
+  keep their meaning.
+- `releases` are the official releases on GitHub on offer, for an app installed from GitHub's APK
+  to update itself: `stable` the newest release, `prerelease` the newest pre-release; with a version
+  set by the operator, only that one, in its channel (`null` when it is not an official release).
+  `url` is the release page, `publishedAt` an ISO 8601 time. `apk` is `tokuly-<version>-android.apk`
+  of that release with its size in bytes and its SHA-256 from the release's `SHA256SUMS` (lower-case
+  hex); `null` when the release has no APK or no checksum line for it. Its `url` is always under
+  `https://github.com/fa0311/better-tokuly/releases/download/`; an app that downloads it checks
+  that, and the size and checksum, before installing.

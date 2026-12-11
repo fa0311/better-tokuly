@@ -143,10 +143,13 @@ pre-release (`0.3.0-rc.8`) is offered a newer pre-release or a newer release, an
 release; it says a new version is out, with a button to the store page, until it is updated or told "later" (it asks
 again for the next version). Without an Android store page, Android is pointed at the official release of that version
 on GitHub, which carries the APK; the web then offers on Android phones the newest release's APK, or the newest
-pre-release's while there is no release.
+pre-release's while there is no release. An app installed from GitHub's APK updates itself from the same releases:
+the server names each one's APK, its size and its SHA-256 from the release's `SHA256SUMS`. The answer's fields are in
+[`develop/mobile.md`](../develop/mobile.md#updates).
 
 - `TOKULY_APP_LATEST_VERSION` (`0.3.0`, `0.3.0-rc.8`): the newest version instead of GitHub's, offered to every app
-  older than it (an app on a release is never offered a pre-release). Set it only to hold updates back, for example
+  older than it (an app on a release is never offered a pre-release); an app updating from GitHub is offered that
+  release's APK, when it is an official release. Set it only to hold updates back, for example
   while a store review lags behind the release.
 - `TOKULY_APP_MINIMUM_VERSION`: an app older than this shows only a screen asking to update, because this server no
   longer works with it. Raise it only when a release says the server dropped what older apps need. Unset, the app

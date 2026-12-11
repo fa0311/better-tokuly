@@ -3,9 +3,10 @@ import {
   appleAppSiteAssociation,
   appStores,
   assetLinks,
-  forgetPublishedVersions,
+  checksumOf,
+  forgetReleases,
+  lookUpReleases,
   newestPublished,
-  publishedVersions,
 } from "./app-links";
 
 describe("assetlinks.json", () => {
@@ -33,8 +34,19 @@ describe("assetlinks.json", () => {
   });
 });
 
-const NONE = { latest: null, prerelease: null, androidPrerelease: null, minimum: null };
+const NONE = {
+  latest: null,
+  prerelease: null,
+  androidPrerelease: null,
+  minimum: null,
+  releases: { stable: null, prerelease: null },
+};
 const TAG = "https://github.com/fa0311/better-tokuly/releases/tag/v";
+const DOWNLOAD = "https://github.com/fa0311/better-tokuly/releases/download/v";
+const found = (latest: string | null, prerelease: string | null) => ({
+  published: { latest, prerelease },
+  releases: { stable: null, prerelease: null },
+});
 
 describe("appStores", () => {
   it("names only https store pages, by platform", () => {
@@ -53,16 +65,16 @@ describe("appStores", () => {
   });
 
   it("publishes GitHub's newest release and pre-release, each with its release page", () => {
-    expect(appStores({}, { latest: "0.3.0", prerelease: "0.4.0-rc.1" })).toEqual({
+    expect(appStores({}, found("0.3.0", "0.4.0-rc.1"))).toEqual({
+      ...NONE,
       android: `${TAG}0.3.0`,
       ios: null,
       latest: "0.3.0",
       prerelease: "0.4.0-rc.1",
       androidPrerelease: `${TAG}0.4.0-rc.1`,
-      minimum: null,
     });
     // No release yet: the web offers the newest pre-release's APK.
-    expect(appStores({}, { latest: null, prerelease: "0.3.0-rc.8" })).toMatchObject({
+    expect(appStores({}, found(null, "0.3.0-rc.8"))).toMatchObject({
       android: `${TAG}0.3.0-rc.8`,
       latest: null,
       prerelease: "0.3.0-rc.8",
@@ -73,34 +85,53 @@ describe("appStores", () => {
     expect(
       appStores(
         { TOKULY_APP_LATEST_VERSION: " v0.3.0-rc.8 ", TOKULY_APP_MINIMUM_VERSION: "0.2" },
-        { latest: "0.4.0", prerelease: "0.5.0-rc.1" },
+        found("0.4.0", "0.5.0-rc.1"),
       ),
     ).toEqual({ ...NONE, android: `${TAG}0.3.0-rc.8`, ios: null, latest: "0.3.0-rc.8" });
     expect(appStores({ TOKULY_APP_MINIMUM_VERSION: "v0.2.0" }).minimum).toBe("0.2.0");
   });
 });
 
-const release = (tag: string, prerelease: boolean, draft = false, apk = true) => ({
-  tag_name: tag,
+/** A release as GitHub's API lists it. */
+const release = (
+  version: string,
+  prerelease: boolean,
+  {
+    draft = false,
+    apk = true,
+    apkUrl = `${DOWNLOAD}${version}/tokuly-${version}-android.apk`,
+  } = {},
+) => ({
+  tag_name: `v${version}`,
   prerelease,
   draft,
-  assets: [{ name: "SHA256SUMS" }, ...(apk ? [{ name: `tokuly-${tag}-android.apk` }] : [])],
+  published_at: draft ? null : "2026-12-11T16:49:46Z",
+  assets: [
+    { name: "SHA256SUMS", size: 900, browser_download_url: `${DOWNLOAD}${version}/SHA256SUMS` },
+    ...(apk
+      ? [{ name: `tokuly-${version}-android.apk`, size: 275244036, browser_download_url: apkUrl }]
+      : []),
+  ],
 });
+
+const SHA = "79b946441a78d979e2b1893a02cc4daa1cf85dd5e7d2311df8ac485eb51efc9d";
+const sumsOf = (version: string) =>
+  `${"0".repeat(64)}  ./THIRD-PARTY-NOTICES.html\n${SHA.toUpperCase()}  ./tokuly-${version}-android.apk\n`;
 
 describe("newestPublished", () => {
   it("picks the newest release and pre-release with the app, never a draft", () => {
     expect(
       newestPublished([
-        release("v0.5.0", false, true),
-        release("v0.4.1", false, false, false),
-        release("v0.4.0-rc.10", true),
-        release("v0.4.0-rc.9", true),
-        release("v0.3.0", false),
-        release("v0.2.0", false),
-        release("nightly", true),
+        release("0.5.0", false, { draft: true }),
+        release("0.4.1", false, { apk: false }),
+        release("0.4.0-rc.10", true),
+        release("0.4.0-rc.9", true),
+        release("0.3.0", false),
+        release("0.2.0", false),
+        { ...release("0.9.0", true), tag_name: "nightly" },
       ]),
     ).toEqual({ latest: "0.3.0", prerelease: "0.4.0-rc.10" });
-    expect(newestPublished([release("v0.3.0-rc.8", true)])).toEqual({
+    expect(newestPublished([release("0.3.0-rc.8", true)])).toEqual({
       latest: null,
       prerelease: "0.3.0-rc.8",
     });
@@ -109,50 +140,136 @@ describe("newestPublished", () => {
       prerelease: null,
     });
   });
+
+  it("reads a sha256sum listing, with or without ./", () => {
+    expect(checksumOf(sumsOf("0.3.0"), "tokuly-0.3.0-android.apk")).toBe(SHA);
+    expect(checksumOf(`${SHA} *tokuly-0.3.0-android.apk`, "tokuly-0.3.0-android.apk")).toBe(SHA);
+    expect(checksumOf(sumsOf("0.3.0"), "tokuly-0.3.1-android.apk")).toBeNull();
+  });
 });
 
-describe("publishedVersions", () => {
-  beforeEach(() => forgetPublishedVersions());
+/** GitHub, offline: the list, and each release's SHA256SUMS. */
+function gitHub(list: unknown, sums: Record<string, string | number> = {}, status = 200) {
+  return vi.fn(async (url: string | URL | Request) => {
+    const address = String(url);
+    if (address.startsWith("https://api.github.com/"))
+      return new Response(JSON.stringify(list), { status });
+    const version = /\/download\/v([^/]+)\/SHA256SUMS$/.exec(address)?.[1] ?? "";
+    const answer = sums[version] ?? sumsOf(version);
+    return typeof answer === "number"
+      ? new Response("", { status: answer })
+      : new Response(answer, { status: 200 });
+  });
+}
 
-  const answering = (body: unknown, status = 200) =>
-    vi.fn(async () => new Response(JSON.stringify(body), { status }));
-
-  it("asks GitHub once an hour, shared by every request", async () => {
-    const look = answering([release("v0.3.0", false)]);
-    let now = 0;
-    const clock = () => now;
-    const [first, second] = await Promise.all([
-      publishedVersions(look as typeof fetch, clock),
-      publishedVersions(look as typeof fetch, clock),
-    ]);
-    expect(first).toEqual({ latest: "0.3.0", prerelease: null });
-    expect(second).toEqual(first);
-    now = 59 * 60_000;
-    await publishedVersions(look as typeof fetch, clock);
-    expect(look).toHaveBeenCalledTimes(1);
-    now = 61 * 60_000;
-    await publishedVersions(look as typeof fetch, clock);
-    expect(look).toHaveBeenCalledTimes(2);
+describe("lookUpReleases", () => {
+  beforeEach(() => forgetReleases());
+  let now = 0;
+  const clock = () => now;
+  beforeEach(() => {
+    now = 0;
   });
 
-  it("publishes nothing when GitHub fails, and looks again sooner", async () => {
-    let now = 0;
-    const clock = () => now;
-    const refused = answering({ message: "rate limited" }, 403);
-    expect(await publishedVersions(refused as typeof fetch, clock)).toEqual({
-      latest: null,
-      prerelease: null,
+  it("offers the newest release and pre-release with their APK and its checksum", async () => {
+    const look = gitHub([release("0.4.0-rc.1", true), release("0.3.0", false)]);
+    expect(await lookUpReleases(null, look as typeof fetch, clock)).toEqual({
+      published: { latest: "0.3.0", prerelease: "0.4.0-rc.1" },
+      releases: {
+        stable: {
+          version: "0.3.0",
+          url: `${TAG}0.3.0`,
+          publishedAt: "2026-12-11T16:49:46Z",
+          apk: {
+            url: `${DOWNLOAD}0.3.0/tokuly-0.3.0-android.apk`,
+            sha256: SHA,
+            size: 275244036,
+          },
+        },
+        prerelease: expect.objectContaining({
+          version: "0.4.0-rc.1",
+          apk: expect.objectContaining({ sha256: SHA }),
+        }),
+      },
+    });
+    // The list and the two checksum files: three requests.
+    expect(look).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives no APK without its checksum line, or from anywhere but the release downloads", async () => {
+    const look = gitHub(
+      [
+        release("0.4.0-rc.1", true, {
+          apkUrl: "https://example.com/tokuly-0.4.0-rc.1-android.apk",
+        }),
+        release("0.3.0-rc.9", true),
+        release("0.3.0", false),
+      ],
+      { "0.3.0": `${SHA}  ./something-else.apk\n` },
+    );
+    const { releases, published } = await lookUpReleases(null, look as typeof fetch, clock);
+    // A release whose APK is not at GitHub's own address is no app release at all.
+    expect(published.prerelease).toBe("0.3.0-rc.9");
+    expect(releases.prerelease?.apk?.url).toBe(
+      `${DOWNLOAD}0.3.0-rc.9/tokuly-0.3.0-rc.9-android.apk`,
+    );
+    expect(releases.stable).toMatchObject({ version: "0.3.0", apk: null });
+  });
+
+  it("offers only the version set by hand, in its channel", async () => {
+    const look = gitHub([release("0.4.0-rc.1", true), release("0.3.0-rc.8", true)]);
+    const { releases } = await lookUpReleases("0.3.0-rc.8", look as typeof fetch, clock);
+    expect(releases.stable).toBeNull();
+    expect(releases.prerelease).toMatchObject({ version: "0.3.0-rc.8", apk: { sha256: SHA } });
+    forgetReleases();
+    const missing = await lookUpReleases("0.9.0", look as typeof fetch, clock);
+    expect(missing.releases).toEqual({ stable: null, prerelease: null });
+  });
+
+  it("asks GitHub once an hour, shared by every request", async () => {
+    const look = gitHub([release("0.3.0", false)]);
+    const [first, second] = await Promise.all([
+      lookUpReleases(null, look as typeof fetch, clock),
+      lookUpReleases(null, look as typeof fetch, clock),
+    ]);
+    expect(first.published).toEqual({ latest: "0.3.0", prerelease: null });
+    expect(second).toEqual(first);
+    expect(look).toHaveBeenCalledTimes(2);
+    now = 59 * 60_000;
+    await lookUpReleases(null, look as typeof fetch, clock);
+    expect(look).toHaveBeenCalledTimes(2);
+    now = 61 * 60_000;
+    await lookUpReleases(null, look as typeof fetch, clock);
+    expect(look).toHaveBeenCalledTimes(4);
+  });
+
+  it("offers nothing when GitHub fails, and looks again sooner", async () => {
+    const refused = gitHub({ message: "rate limited" }, {}, 403);
+    expect(await lookUpReleases(null, refused as typeof fetch, clock)).toEqual({
+      published: { latest: null, prerelease: null },
+      releases: { stable: null, prerelease: null },
     });
     const offline = vi.fn(async () => {
       throw new TypeError("fetch failed");
     });
+    now = 9 * 60_000;
+    await lookUpReleases(null, offline as typeof fetch, clock);
+    expect(offline).not.toHaveBeenCalled();
     now = 11 * 60_000;
-    expect(await publishedVersions(offline as typeof fetch, clock)).toEqual({
-      latest: null,
+    expect((await lookUpReleases(null, offline as typeof fetch, clock)).releases).toEqual({
+      stable: null,
       prerelease: null,
     });
     expect(refused).toHaveBeenCalledTimes(1);
     expect(offline).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the release but not its APK when its checksums cannot be read, and looks again sooner", async () => {
+    const look = gitHub([release("0.3.0", false)], { "0.3.0": 502 });
+    const { releases } = await lookUpReleases(null, look as typeof fetch, clock);
+    expect(releases.stable).toMatchObject({ version: "0.3.0", apk: null });
+    now = 11 * 60_000;
+    await lookUpReleases(null, look as typeof fetch, clock);
+    expect(look).toHaveBeenCalledTimes(4);
   });
 });
 
