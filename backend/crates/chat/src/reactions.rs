@@ -80,6 +80,8 @@ impl Chat {
         let core = &self.core;
         check_emoji(emoji)?;
         let (access, row) = self.message_access(user_id, message_id).await?;
+        // A secret talk's reactions are encrypted messages of their own.
+        access::ensure_not_secret(&access.conv)?;
         ensure!(
             !row.is_deleted() && row.kind != msg::SYSTEM,
             precondition,
@@ -228,6 +230,7 @@ impl Chat {
 
     pub(crate) async fn pin_message(&self, user_id: Uuid, message_id: Uuid) -> AppResult<(Access, MessageRow)> {
         let (access, row) = self.message_access(user_id, message_id).await?;
+        access::ensure_not_secret(&access.conv)?;
         let pinnable = !row.is_deleted()
             && matches!(row.kind, msg::TEXT | msg::STAMP | msg::MEDIA | msg::LOCATION | msg::HELLO)
             && !row.is_pov_reply();

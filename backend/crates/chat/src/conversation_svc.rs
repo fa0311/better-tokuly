@@ -31,6 +31,7 @@ impl Chat {
             calls_enabled: self.livekit.is_some(),
             ring_seconds: seconds(self.cfg.ring_seconds),
             assist_enabled: self.assist_enabled_for(user_id).await?,
+            secret_talk_enabled: self.cfg.e2ee_enabled,
             ..Default::default()
         })
     }

@@ -239,6 +239,16 @@ impl Chat {
                 continue;
             }
             message.client_id = row.client_id.clone().unwrap_or_default();
+            if let (Some(ciphertext), Some(epoch)) = (&row.mls_ciphertext, row.mls_epoch) {
+                message.encrypted = pb::EncryptedContent {
+                    ciphertext: ciphertext.clone(),
+                    epoch,
+                    device_id: row.mls_device_id.map(|id| id.to_string()).unwrap_or_default(),
+                    control: row.mls_control,
+                    ..Default::default()
+                }
+                .into();
+            }
             message.text = row.text.clone();
             message.mentions = row
                 .mentions()

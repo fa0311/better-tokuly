@@ -188,7 +188,7 @@ impl Chat {
         Ok(draft)
     }
 
-    async fn find_by_client_id(
+    pub(crate) async fn find_by_client_id(
         &self,
         conversation_id: Uuid,
         sender_id: Uuid,
@@ -204,7 +204,7 @@ impl Chat {
         .await?)
     }
 
-    async fn limit_sending(&self, user_id: Uuid) -> AppResult<()> {
+    pub(crate) async fn limit_sending(&self, user_id: Uuid) -> AppResult<()> {
         self.core
             .cache
             .rate_limit(&format!("chat-send:{user_id}"), self.cfg.messages_per_minute, Duration::from_secs(60))
@@ -222,6 +222,7 @@ impl Chat {
     ) -> AppResult<(Access, MessageRow, bool)> {
         let conversation_id = parse_id(&req.conversation_id)?;
         let access = self.access(user_id, conversation_id).await?;
+        access::ensure_not_secret(&access.conv)?;
         // A retry gets the stored message back without being judged again.
         if let Some(existing) = self.find_by_client_id(conversation_id, user_id, &req.client_id).await? {
             return Ok((access, existing, true));
@@ -284,6 +285,8 @@ impl Chat {
         text: &str,
     ) -> AppResult<(Access, MessageRow)> {
         let (access, row) = self.message_access(user_id, message_id).await?;
+        // A secret talk's edits are encrypted messages of their own.
+        access::ensure_not_secret(&access.conv)?;
         ensure!(row.sender_id == Some(user_id), denied, "NOT_ALLOWED", "you can only edit your own messages");
         let editable =
             !row.is_deleted() && !row.forwarded && matches!(row.kind, msg::TEXT | msg::MEDIA) && !row.is_pov_reply();
@@ -420,7 +423,9 @@ impl Chat {
             tx.commit().await?;
             return Ok(None);
         };
-        if !takedown && row.sender_id.is_some() {
+        // Ciphertext is nothing a moderator can read: reports of a secret
+        // talk carry what the reporter's device decrypted.
+        if !takedown && row.sender_id.is_some() && row.kind != msg::ENCRYPTED {
             sqlx::query("INSERT INTO chat_removed_texts (message_id, text, reason) VALUES ($1, $2, $3)")
                 .bind(message_id)
                 .bind(subjects::reported_text(&row))
@@ -447,7 +452,8 @@ impl Chat {
         let tombstone: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE chat_messages x SET
                  deleted_at = now(), deleted_by = $2, text = '', mentions = '[]', mention_all = false, stamp_id = NULL,
-                 attachments = '[]', location = NULL, link_url = NULL, link_preview = NULL, link_checked_at = NULL, reply_to_id = NULL
+                 attachments = '[]', location = NULL, link_url = NULL, link_preview = NULL, link_checked_at = NULL, reply_to_id = NULL,
+                 mls_ciphertext = NULL
              WHERE x.id = $1
              RETURNING {MSG}"
         )))
@@ -597,6 +603,7 @@ impl Chat {
         query: &str,
         page: &Page,
     ) -> AppResult<(Vec<MessageRow>, PageInfo)> {
+        access::ensure_not_secret(&access.conv)?;
         let pattern = content::search_pattern(query)?;
         self.core.cache.rate_limit(&format!("chat-search:{}", access.me.user_id), 60, Duration::from_secs(60)).await?;
         let before: Option<i64> = page.decode()?;
@@ -703,7 +710,9 @@ impl Chat {
         // The copies, in the order the originals were sent.
         let mut originals: Vec<MessageRow> = Vec::with_capacity(sources.len());
         for message_id in &sources {
-            originals.push(self.message_access(user_id, *message_id).await?.1);
+            let (access, original) = self.message_access(user_id, *message_id).await?;
+            access::ensure_not_secret(&access.conv)?;
+            originals.push(original);
         }
         originals.sort_by_key(|row| (row.created_at, row.seq));
         let mut drafts: Vec<Draft> = Vec::with_capacity(originals.len());

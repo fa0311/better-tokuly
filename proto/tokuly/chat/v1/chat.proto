@@ -7,9 +7,10 @@ syntax = "proto3";
 // Conventions of this package:
 // - Every RPC needs a signed-in caller (AssistAdminService also the `admin`
 //   role).
-// - A conversation is either DIRECT (exactly two people, unique per pair) or a
+// - A conversation is either DIRECT (exactly two people, unique per pair), a
 //   GROUP (up to `Capabilities.max_group_members` members with
-//   owner/admin/member roles).
+//   owner/admin/member roles), or a SECRET talk (two friends, end-to-end
+//   encrypted; see SecretTalkService).
 // - Every message has a per-conversation sequence number (`seq`). Read
 //   cursors, unread counts and pagination are all expressed in `seq`.
 // - Everything that changes is pushed as a `ChatEvent` to every device of
@@ -136,6 +137,9 @@ enum ConversationKind {
   // Exactly two people; unique per pair.
   CONVERSATION_KIND_DIRECT = 1;
   CONVERSATION_KIND_GROUP = 2;
+  // A secret talk (シークレットトーク): two friends, end-to-end encrypted on
+  // MLS, unique per pair. Its messages are ENCRYPTED; see SecretTalkService.
+  CONVERSATION_KIND_SECRET = 3;
 }
 
 enum MemberRole {
@@ -265,6 +269,8 @@ message Capabilities {
   // The AI assistant works for the caller: the operator enabled a provider
   // they can use and they did not switch it off.
   bool assist_enabled = 11;
+  // Secret talks (SecretTalkService) are switched on on this server.
+  bool secret_talk_enabled = 12;
 }
 
 message GetCapabilitiesRequest {}
@@ -571,6 +577,9 @@ enum MessageKind {
   MESSAGE_KIND_CALL = 7;
   // `pov_request`: someone asked for a live photo/video.
   MESSAGE_KIND_POV_REQUEST = 8;
+  // `encrypted`: a message of a secret talk, which only the members'
+  // devices can read.
+  MESSAGE_KIND_ENCRYPTED = 9;
 }
 
 message Message {
@@ -625,6 +634,23 @@ message Message {
   google.protobuf.Timestamp edited_at = 25;
   // Deleted for everyone: a tombstone without content.
   bool deleted = 26;
+  // ENCRYPTED messages: the ciphertext and how to read it.
+  EncryptedContent encrypted = 27;
+}
+
+// An MLS (RFC 9420) PrivateMessage of a secret talk's group. What it holds
+// (text, a stamp, a reply, an edit or a reaction) is known only to the
+// members' devices.
+message EncryptedContent {
+  // The MLSMessage, as sent by the device.
+  bytes ciphertext = 1;
+  // The group epoch it was encrypted in.
+  int64 epoch = 2;
+  // The device that sent it (SecretTalkService.RegisterDevice).
+  string device_id = 3;
+  // Changes another message (an edit, a reaction) instead of being one: it
+  // is not counted as unread and notifies nobody.
+  bool control = 4;
 }
 
 message Mention {
@@ -1719,6 +1745,376 @@ message TranslateMessageResponse {
   string target_language = 3;
 }
 
+// ───────────────────────────── Secret talk ─────────────────────────────
+
+// Secret talks (シークレットトーク): end-to-end encrypted conversations of two
+// friends on MLS (RFC 9420). The server is MLS's delivery and authentication
+// service only: it keeps each device's public signature key and KeyPackages,
+// orders each group's commits, hands welcomes to the devices they add, and
+// stores messages as ciphertext it cannot read. Rules:
+// docs/domains/chat.md#secret-talk.
+//
+// - Every RPC needs a signed-in session (no API token) and fails with
+//   SECRET_TALK_DISABLED when the server has secret talks switched off
+//   (`Capabilities.secret_talk_enabled`).
+// - A device is one signed-in install of an account (one per session); it
+//   goes with its session (sign-out, revocation, expiry). RPCs that act as a
+//   device take its `device_id` and fail with DEVICE_NOT_FOUND unless it is
+//   the caller's session's device.
+// - The group of a secret talk holds every device of its two members. Any
+//   member device adds the devices the group lacks and removes those that
+//   are gone (GetGroup lists who belongs), so a member who signs in again
+//   reads new messages; what was said before stays unreadable there.
+// - Unsending is MessageService.DeleteMessage. Edits and reactions are
+//   encrypted messages of their own (`control`). Plain messages, forwards,
+//   reactions, pins, search, calls, POV requests, the AI assistant and
+//   Tokuly Bot are refused in a secret talk (NOT_IN_SECRET_TALK).
+service SecretTalkService {
+  // Invites a friend to a secret talk, or returns the one the two have. The
+  // friend gets it as a request (RequestState PENDING), answered with
+  // ConversationService.RespondToRequest; nothing can be sent until it is
+  // accepted. Calling it on a secret talk the caller declined accepts it.
+  // Errors: USER_NOT_FOUND (unknown, deleted, or a block in either
+  // direction), CANNOT_MESSAGE_SELF, NOT_FRIENDS, RATE_LIMITED.
+  rpc StartSecretTalk(StartSecretTalkRequest) returns (StartSecretTalkResponse);
+
+  // Registers the caller's session as a device with its MLS signature key.
+  // A session has one device: registering again replaces it (the old one is
+  // removed from every group).
+  // Errors: TOO_MANY_DEVICES (`max_devices` live devices already),
+  // RATE_LIMITED.
+  rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse);
+  // Removes one of the caller's devices (signing out removes the session's
+  // own). Removing it twice succeeds.
+  rpc RemoveDevice(RemoveDeviceRequest) returns (RemoveDeviceResponse);
+  // The caller's devices, oldest first.
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  // Publishes KeyPackages of a device, for being added to groups, and lists
+  // those it has on the server (an empty request only lists them).
+  // Errors: DEVICE_NOT_FOUND, TOO_MANY_KEY_PACKAGES (more than
+  // `max_key_packages` stored), RATE_LIMITED.
+  rpc UploadKeyPackages(UploadKeyPackagesRequest) returns (UploadKeyPackagesResponse);
+
+  // The group of a secret talk as the server knows it: the current epoch and
+  // every device that belongs in it.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK.
+  rpc GetGroup(GetGroupRequest) returns (GetGroupResponse);
+  // Takes one KeyPackage of each named device, for adding it to the group.
+  // Only devices of the secret talk's members, once both accepted. A
+  // device's last KeyPackage is handed out without being used up.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK, DEVICE_NOT_FOUND,
+  // REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED.
+  rpc ClaimKeyPackages(ClaimKeyPackagesRequest) returns (ClaimKeyPackagesResponse);
+  // Hands in a commit made in `epoch` with the welcomes for the devices it
+  // adds. It is accepted only while `epoch` is the group's current epoch,
+  // which then moves on by one; everyone is told (`secret_talk` event).
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK, DEVICE_NOT_FOUND,
+  // STALE_EPOCH (another commit came first: catch up and try again),
+  // REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED.
+  rpc Commit(CommitRequest) returns (CommitResponse);
+  // Accepted commits from `from_epoch` on, oldest first.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK.
+  rpc ListCommits(ListCommitsRequest) returns (ListCommitsResponse);
+  // Welcomes waiting for a device of the caller.
+  // Errors: DEVICE_NOT_FOUND.
+  rpc ListWelcomes(ListWelcomesRequest) returns (ListWelcomesResponse);
+  // Drops a welcome the device has used (or cannot use).
+  // Errors: DEVICE_NOT_FOUND.
+  rpc DeleteWelcome(DeleteWelcomeRequest) returns (DeleteWelcomeResponse);
+  // Sends an encrypted message, made in the group's current epoch.
+  // `client_id` makes retries safe as in MessageService.SendMessage.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK, DEVICE_NOT_FOUND,
+  // STALE_EPOCH, REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED.
+  rpc SendEncrypted(SendEncryptedRequest) returns (SendEncryptedResponse);
+}
+
+message StartSecretTalkRequest {
+  string user_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message StartSecretTalkResponse {
+  Conversation conversation = 1;
+}
+
+// A device of the caller.
+message SecretDevice {
+  string id = 1;
+  google.protobuf.Timestamp created_at = 2;
+  // The device of the session making the request.
+  bool current = 3;
+}
+
+message RegisterDeviceRequest {
+  // The device's MLS signature public key (Ed25519: 32 bytes).
+  bytes signature_key = 1 [
+    (buf.validate.field).bytes = {
+      min_len: 1
+      max_len: 4096
+    },
+    (tokuly.common.v1.reason) = "SIGNATURE_KEY_INVALID"
+  ];
+}
+
+message RegisterDeviceResponse {
+  SecretDevice device = 1;
+}
+
+message RemoveDeviceRequest {
+  string device_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message RemoveDeviceResponse {}
+
+message ListDevicesRequest {}
+
+message ListDevicesResponse {
+  repeated SecretDevice devices = 1;
+}
+
+message UploadKeyPackagesRequest {
+  string device_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // MLSMessages holding one KeyPackage each.
+  repeated bytes key_packages = 2 [
+    (buf.validate.field).repeated = {
+      max_items: 20
+      items: {
+        bytes: {
+          min_len: 1
+          max_len: 16384
+        }
+      }
+    },
+    (tokuly.common.v1.reason) = "KEY_PACKAGE_INVALID",
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "repeated.max_items"
+      reason: "TOO_MANY_KEY_PACKAGES"
+    }
+  ];
+}
+
+message UploadKeyPackagesResponse {
+  // The device's KeyPackages on the server after the upload, oldest first;
+  // the new ones last, in the order sent.
+  repeated string key_package_ids = 1;
+}
+
+message GetGroupRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+// A device that belongs in a secret talk's group.
+message GroupDevice {
+  string device_id = 1;
+  string user_id = 2;
+  // What its MLS leaf must carry.
+  bytes signature_key = 3;
+}
+
+message GetGroupResponse {
+  // The epoch the next commit is made in. 0 until the group's first commit.
+  int64 epoch = 1;
+  // Every live device of the members, oldest first.
+  repeated GroupDevice devices = 2;
+  // Both members accepted: devices may be added and messages sent.
+  bool open = 3;
+}
+
+message ClaimKeyPackagesRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // The caller's device that will add them.
+  string device_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  repeated string device_ids = 3 [
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 20
+      unique: true
+      items: {
+        string: {uuid: true}
+      }
+    },
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message ClaimedKeyPackage {
+  string device_id = 1;
+  string key_package_id = 2;
+  bytes key_package = 3;
+}
+
+message ClaimKeyPackagesResponse {
+  // One per named device that has a KeyPackage; a device without one is
+  // left out.
+  repeated ClaimedKeyPackage key_packages = 1;
+}
+
+// A welcome for one device added by a commit.
+message WelcomeFor {
+  string device_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // The KeyPackage it was made for (ClaimedKeyPackage.key_package_id).
+  string key_package_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // The MLSMessage holding the Welcome (with the ratchet tree extension).
+  bytes welcome = 3 [
+    (buf.validate.field).bytes = {
+      min_len: 1
+      max_len: 262144
+    },
+    (tokuly.common.v1.reason) = "WELCOME_INVALID"
+  ];
+}
+
+message CommitRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string device_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // The epoch the commit was made in.
+  int64 epoch = 3 [
+    (buf.validate.field).int64.gte = 0,
+    (tokuly.common.v1.reason) = "EPOCH_INVALID"
+  ];
+  // The MLSMessage holding the commit.
+  bytes commit = 4 [
+    (buf.validate.field).bytes = {
+      min_len: 1
+      max_len: 262144
+    },
+    (tokuly.common.v1.reason) = "COMMIT_INVALID"
+  ];
+  repeated WelcomeFor welcomes = 5 [
+    (buf.validate.field).repeated.max_items = 20,
+    (tokuly.common.v1.reason) = "WELCOME_INVALID"
+  ];
+}
+
+message CommitResponse {
+  // The group's epoch now.
+  int64 epoch = 1;
+}
+
+message ListCommitsRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  int64 from_epoch = 2 [
+    (buf.validate.field).int64.gte = 0,
+    (tokuly.common.v1.reason) = "EPOCH_INVALID"
+  ];
+}
+
+message GroupCommit {
+  // The epoch it was made in; applying it moves the group to `epoch + 1`.
+  int64 epoch = 1;
+  bytes commit = 2;
+}
+
+message ListCommitsResponse {
+  // At most 100; ask again from the epoch after the last one for more.
+  repeated GroupCommit commits = 1;
+}
+
+message ListWelcomesRequest {
+  string device_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message GroupWelcome {
+  string conversation_id = 1;
+  // The epoch it joins the group at.
+  int64 epoch = 2;
+  string key_package_id = 3;
+  bytes welcome = 4;
+}
+
+message ListWelcomesResponse {
+  repeated GroupWelcome welcomes = 1;
+}
+
+message DeleteWelcomeRequest {
+  string device_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string conversation_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message DeleteWelcomeResponse {}
+
+message SendEncryptedRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // Idempotency key, as in SendMessageRequest.
+  string client_id = 2 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_bytes: 64
+      pattern: "^\\P{Cc}*$"
+    },
+    (tokuly.common.v1.reason) = "CLIENT_ID_INVALID"
+  ];
+  string device_id = 3 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // The group epoch it was encrypted in: the current one.
+  int64 epoch = 4 [
+    (buf.validate.field).int64.gte = 0,
+    (tokuly.common.v1.reason) = "EPOCH_INVALID"
+  ];
+  // The MLSMessage holding the PrivateMessage.
+  bytes ciphertext = 5 [
+    (buf.validate.field).bytes = {
+      min_len: 1
+      max_len: 65536
+    },
+    (tokuly.common.v1.reason) = "CIPHERTEXT_INVALID"
+  ];
+  // An edit or a reaction (see EncryptedContent.control).
+  bool control = 6;
+}
+
+message SendEncryptedResponse {
+  Message message = 1;
+  // The message had already been sent with this `client_id`.
+  bool duplicate = 2;
+}
+
 // ───────────────────────────── Realtime ─────────────────────────────
 
 // Pushed over the realtime gateway (as a tokuly.realtime.v1.Event) to
@@ -1740,6 +2136,7 @@ message ChatEvent {
     ConversationUpdated conversation_updated = 7;
     ConversationRemoved conversation_removed = 8;
     CallChanged call = 9;
+    SecretTalkChanged secret_talk = 10;
   }
 }
 
@@ -1840,4 +2237,14 @@ message ConversationRemoved {
 // answered on another device, declined, or the call ended).
 message CallChanged {
   Call call = 1;
+}
+
+// The MLS group of a secret talk moved on (a commit was accepted), or the
+// devices that belong in it changed (a member's device was registered or
+// removed). Clients bring their copy of the group up to date
+// (SecretTalkService.GetGroup, ListCommits, ListWelcomes).
+message SecretTalkChanged {
+  string conversation_id = 1;
+  // The group's current epoch.
+  int64 epoch = 2;
 }

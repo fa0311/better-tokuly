@@ -96,13 +96,16 @@ impl Chat {
     }
 
     /// `social.user.blocked` / `social.user.unblocked`: the direct
-    /// conversation of the two becomes read-only for both, or writable again.
+    /// conversation and the secret talk of the two become read-only for both,
+    /// or writable again.
     pub(crate) async fn on_block_changed(&self, a: Uuid, b: Uuid) -> AppResult<()> {
-        let conversation: Option<Uuid> = self.direct_conversation_id(a, b).await?;
-        match conversation {
-            Some(conversation_id) => self.refresh_direct_state(conversation_id).await,
-            None => Ok(()),
+        if let Some(conversation_id) = self.direct_conversation_id(a, b).await? {
+            self.refresh_direct_state(conversation_id).await?;
         }
+        if let Some(conversation_id) = self.secret_talk_id(a, b).await? {
+            self.refresh_direct_state(conversation_id).await?;
+        }
+        Ok(())
     }
 
     async fn direct_conversation_id(&self, a: Uuid, b: Uuid) -> AppResult<Option<Uuid>> {
@@ -207,10 +210,10 @@ impl Chat {
             let batch: Vec<Uuid> = sqlx::query_scalar(
                 "SELECT c.id FROM chat_conversations c
                  JOIN users lo ON lo.id = c.user_lo JOIN users hi ON hi.id = c.user_hi
-                 WHERE c.kind = $1 AND c.id > $2 AND lo.deleted_at IS NOT NULL AND hi.deleted_at IS NOT NULL
+                 WHERE c.kind = ANY($1) AND c.id > $2 AND lo.deleted_at IS NOT NULL AND hi.deleted_at IS NOT NULL
                  ORDER BY c.id LIMIT 100",
             )
-            .bind(kind::DIRECT)
+            .bind([kind::DIRECT, kind::SECRET])
             .bind(after)
             .fetch_all(&core.db)
             .await?;

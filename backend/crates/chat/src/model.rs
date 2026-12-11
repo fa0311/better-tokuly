@@ -11,6 +11,7 @@ use tokuly_proto::chat as pb;
 pub(crate) mod kind {
     pub const DIRECT: i16 = 1;
     pub const GROUP: i16 = 2;
+    pub const SECRET: i16 = 3;
 }
 
 /// `tokuly.chat.v1.MemberRole` as stored.
@@ -37,6 +38,7 @@ pub(crate) mod msg {
     pub const SYSTEM: i16 = 6;
     pub const CALL: i16 = 7;
     pub const POV_REQUEST: i16 = 8;
+    pub const ENCRYPTED: i16 = 9;
 }
 
 /// `tokuly.chat.v1.PovState` as stored.
@@ -108,6 +110,17 @@ impl ConversationRow {
         self.kind == kind::DIRECT
     }
 
+    /// A secret talk: end-to-end encrypted, its messages are ciphertext.
+    pub fn is_secret(&self) -> bool {
+        self.kind == kind::SECRET
+    }
+
+    /// A conversation of exactly two people (direct or secret): blocks make
+    /// it read-only, and it goes when both accounts are erased.
+    pub fn is_pair(&self) -> bool {
+        self.is_direct() || self.is_secret()
+    }
+
     /// Direct conversations: the two users, whether or not both are still members.
     pub fn pair(&self) -> Option<(Uuid, Uuid)> {
         Some((self.user_lo?, self.user_hi?))
@@ -173,7 +186,8 @@ pub(crate) fn muted_now(muted: bool, muted_until: Option<Time>) -> bool {
 
 pub(crate) const MSG: &str = "x.id, x.conversation_id, x.seq, x.sender_id, x.kind, x.client_id, x.text, x.mentions, \
      x.mention_all, x.stamp_id, x.attachments, x.location, x.link_url, x.link_preview, x.link_checked_at, x.reply_to_id, \
-     x.forwarded, x.forwarded_sender_id, x.system, x.call_id, x.pov_request_id, x.edited_at, x.deleted_at, x.created_at";
+     x.forwarded, x.forwarded_sender_id, x.system, x.call_id, x.pov_request_id, x.edited_at, x.deleted_at, x.created_at, \
+     x.mls_epoch, x.mls_device_id, x.mls_ciphertext, x.mls_control";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct MessageRow {
@@ -202,6 +216,12 @@ pub(crate) struct MessageRow {
     pub edited_at: Option<Time>,
     pub deleted_at: Option<Time>,
     pub created_at: Time,
+    /// ENCRYPTED messages: the MLS epoch, the sending device and the ciphertext.
+    pub mls_epoch: Option<i64>,
+    pub mls_device_id: Option<Uuid>,
+    pub mls_ciphertext: Option<Vec<u8>>,
+    /// ENCRYPTED messages that change another message (an edit, a reaction).
+    pub mls_control: bool,
 }
 
 impl MessageRow {
@@ -211,7 +231,7 @@ impl MessageRow {
 
     /// Whether the message counts towards other members' unread totals.
     pub fn counts_as_unread(&self) -> bool {
-        self.sender_id.is_some() && self.kind != msg::SYSTEM && !self.is_deleted()
+        self.sender_id.is_some() && self.kind != msg::SYSTEM && !self.is_deleted() && !self.mls_control
     }
 
     /// The media message that answers a POV request.

@@ -335,6 +335,7 @@ impl Chat {
         let core = &self.core;
         let livekit = self.require_livekit()?;
         let access = self.access(user_id, conversation_id).await?;
+        access::ensure_not_secret(&access.conv)?;
         self.ensure_accepted(&access)?;
         // The same rules as for sending something that is not plain text:
         // a read-only conversation and an unanswered request both stop a call.

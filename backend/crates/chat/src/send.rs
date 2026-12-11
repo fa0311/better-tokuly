@@ -102,6 +102,18 @@ pub(crate) struct Draft {
     pub notify: Notify,
     /// The message goes to someone who has not accepted the conversation yet.
     pub is_request: bool,
+    /// ENCRYPTED messages of a secret talk.
+    pub mls: Option<MlsContent>,
+}
+
+/// What the server knows of an encrypted message.
+#[derive(Debug, Clone)]
+pub(crate) struct MlsContent {
+    pub epoch: i64,
+    pub device_id: Uuid,
+    pub ciphertext: Vec<u8>,
+    /// An edit or a reaction: no unread count, no notification.
+    pub control: bool,
 }
 
 impl Draft {
@@ -128,6 +140,7 @@ impl Draft {
             pov_request_id: None,
             notify: Notify::Silent,
             is_request: false,
+            mls: None,
         }
     }
 
@@ -247,9 +260,10 @@ impl Chat {
         let row: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO chat_messages AS x
                  (id, conversation_id, seq, sender_id, kind, client_id, text, mentions, mention_all, stamp_id, attachments,
-                  location, link_url, link_preview, link_checked_at, reply_to_id, forwarded, forwarded_sender_id, system, call_id, pov_request_id)
+                  location, link_url, link_preview, link_checked_at, reply_to_id, forwarded, forwarded_sender_id, system, call_id, pov_request_id,
+                  mls_epoch, mls_device_id, mls_ciphertext, mls_control)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CASE WHEN $14::jsonb IS NULL THEN NULL ELSE now() END,
-                     $15, $16, $17, $18, $19, $20)
+                     $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
              RETURNING {MSG}"
         )))
         .bind(message_id)
@@ -272,6 +286,10 @@ impl Chat {
         .bind(system)
         .bind(draft.call_id)
         .bind(draft.pov_request_id)
+        .bind(draft.mls.as_ref().map(|mls| mls.epoch))
+        .bind(draft.mls.as_ref().map(|mls| mls.device_id))
+        .bind(draft.mls.as_ref().map(|mls| mls.ciphertext.as_slice()))
+        .bind(draft.mls.as_ref().is_some_and(|mls| mls.control))
         .fetch_one(&mut **tx)
         .await?;
 

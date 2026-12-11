@@ -26,6 +26,7 @@
 //! | [`messages`], [`reactions`], [`links`] | editing, deleting, paging, search, forwards; reactions and pins; link previews |
 //! | [`signals`] | typing and co-presence from the realtime gateway |
 //! | [`pov`] | POV requests |
+//! | [`secret`] | secret talks: MLS devices, KeyPackages, commits, welcomes, encrypted messages |
 //! | [`calls`], [`livekit`] | calls and the LiveKit access tokens / API |
 //! | [`assist`] | the AI assistant: providers (Anthropic, OpenAI, OpenAI-compatible), operator and user settings, consent; Tokuly Bot |
 //! | [`push`], [`notices`] | realtime pushes; notification requests and their wording |
@@ -59,6 +60,8 @@ mod pov;
 mod push;
 mod reactions;
 mod render;
+mod secret;
+mod secret_svc;
 mod send;
 mod server_notices;
 mod signals;
@@ -131,7 +134,7 @@ impl Chat {
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::chat::{
             AssistAdminServiceExt, AssistServiceExt, CallServiceExt, ConversationServiceExt, MessageServiceExt,
-            PovServiceExt,
+            PovServiceExt, SecretTalkServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = ConversationServiceExt::register(me.clone(), router);
@@ -139,6 +142,7 @@ impl Chat {
         let router = PovServiceExt::register(me.clone(), router);
         let router = CallServiceExt::register(me.clone(), router);
         let router = AssistServiceExt::register(me.clone(), router);
+        let router = SecretTalkServiceExt::register(me.clone(), router);
         AssistAdminServiceExt::register(me, router)
     }
 

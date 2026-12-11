@@ -1,10 +1,11 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0605`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
-`PovService`, `CallService`, `AssistService`, `AssistAdminService`; realtime `ChatEvent`). Depends on `identity`,
-`social`, `stamp` and `media`.
+Crate `tokuly-chat`, migrations `0600`–`0607`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+`PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`; realtime `ChatEvent`).
+Depends on `identity`, `social`, `stamp` and `media`.
 
-Conversations between people: direct and group chat, calls, POV requests, an AI writing assistant and Tokuly Bot.
+Conversations between people: direct and group chat, end-to-end encrypted secret talks, calls, POV requests, an AI
+writing assistant and Tokuly Bot.
 
 ## Behaviour
 
@@ -51,6 +52,43 @@ Conversations between people: direct and group chat, calls, POV requests, an AI 
   minors). In its direct conversation, with the person's leave tool by tool, it reads their own plans through the
   plans domain's read API for assistants (never in a group). It stays silent for bots, an asker who switched it
   off, blocks, suspended bots and read-only conversations, and answers each message once.
+
+## Secret talk
+
+A secret talk (シークレットトーク) is a conversation of its own kind between two friends, end-to-end encrypted on
+MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), so the product decisions still open
+(minors, reports, key backup) can be made before anyone uses it.
+
+- **Shape.** One per pair, beside the direct conversation, never a switch on it: history is either all plaintext
+  or all ciphertext. One friend starts it (`StartSecretTalk`, friends only, blocks as for direct conversations);
+  the other gets it as a request (`chat.secret`) and accepts with `RespondToRequest`. Nothing is sent before.
+  A block makes it read-only like a direct conversation, and it goes when both accounts are erased.
+- **The server is MLS's delivery and authentication service only.** It stores each device's public signature
+  key, KeyPackages, the group's commits and welcomes, and messages as ciphertext (`MESSAGE_KIND_ENCRYPTED`); it
+  never holds a key that decrypts. What it vouches for is which devices belong to whom: a client accepts a leaf
+  only with the signature key `GetGroup` lists for that device. Verifying that list out of band (safety numbers)
+  is not built yet.
+- **Devices.** A device is one signed-in session of one account (an install's keys live in that account's
+  storage, never shared between accounts of one browser). It goes with the session: sign-out, revocation and
+  expiry take it out of every listing at once, and a sweep deletes the row. Accounts have a cap of live devices
+  (`e2ee_max_devices`). Signing in again is a new device that the other devices add, so new messages decrypt;
+  history from before stays unreadable there, as there is no key backup.
+- **KeyPackages cannot be drained.** A device keeps at most 20 on the server. Only a member device of an open
+  secret talk the two share claims one, a limited number of times per hour, and a device's last KeyPackage is
+  handed out without being used up (a last-resort package).
+- **Ordering.** The server accepts a commit only in the group's current epoch (`STALE_EPOCH` otherwise; the
+  device catches up and tries again) and a message only in the current epoch, so every device sees one sequence
+  of commits and reads messages in epoch order. Any member device adds the devices the group lacks and removes
+  the ones that are gone; when two race, the server's order picks one.
+- **Content.** Text, stamps, replies, edits, reactions and unsending. Replies, stamps and edits travel inside the
+  ciphertext; edits and reactions are messages of their own marked `control` (no unread count, no notification);
+  unsending is `DeleteMessage`, which drops the ciphertext. Plain messages, server reactions, pins, forwards,
+  search, link previews, calls, POV requests, the AI assistant and Tokuly Bot are refused (`NOT_IN_SECRET_TALK`).
+- **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
+  co-presence work as in a direct conversation.
+- **Reports.** A report of a secret message carries what the reporter's device decrypted (the message and the
+  ones before it); the server cannot check it against the ciphertext.
+- **Later phases.** Groups, media and mini-app cards; MLS groups take more members without a new design.
 
 ## For other domains
 
@@ -135,6 +173,8 @@ who declined a conversation receive nothing from it. Contract and ordering:
   preferences changed on another device).
 - `conversation_removed` — the member left, was removed, hid the conversation or declined the request.
 - `call` — a call started ringing, was answered, gained or lost a participant, or ended.
+- `secret_talk` — a secret talk's group moved to a new epoch or the devices that belong in it changed, to every
+  device of both members.
 
 Bus subjects other crates depend on: typing arrives on `sys.typing` and co-presence on `sys.conversation_presence`,
 both forwarded by the realtime gateway (`tokuly_core::presence`); signals from non-members and unwritable
@@ -153,6 +193,7 @@ Through `tokuly_core::outbound::notify`; path `/chat/<conversation>`; the notify
 | `chat.group` | users added to a group | inbox + push | Also for the initial members. |
 | `chat.call` | callees | push, urgent while ringing | Direct calls and groups up to `MAX_RINGING_GROUP_MEMBERS` ring; larger groups get a normal push. A missed call replaces the ring with an inbox + push notice. Answering or declining on one device, or leaving the conversation, sends a silent `Stop` so other devices stop ringing. |
 | `chat.pov` | other side of a POV request | inbox + push | `data.event` is `requested`, `answered` or `saved`. |
+| `chat.secret` | the friend invited to a secret talk | inbox + push | Secret messages notify as `chat.message` with a locked placeholder. |
 
 Analytics events `chat.message.send` and `chat.call.end`. Messages and call minutes feed the best-friend ranking
 (`tokuly_social::graph::record_interaction`).
@@ -166,7 +207,8 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 - Job `chat.notices` — posts `Chat::queue_notices` batches; conversations that are gone are skipped.
 - Sweeps: co-presence (announces members who left silently), ringing time-out, call reconciliation against LiveKit
   (a joined participant who never connected, or has stopped being a member, is put out; skipped while LiveKit is
-  unreachable; LiveKit webhooks are not used), POV expiry, removed-text purge, erased-direct sweep.
+  unreachable; LiveKit webhooks are not used), POV expiry, removed-text purge, erased-direct sweep, devices of
+  ended sessions.
 
 ## Registrations
 
@@ -183,7 +225,8 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 ## Settings
 
 Groups: LiveKit (`TOKULY_LIVEKIT_*`: all four or none, a partial set is a startup error), call ringing time,
-AI providers and limits, group size, edit window, message-request allowance, POV windows and message rate. Values
+AI providers and limits, group size, edit window, message-request allowance, POV windows, message rate, and secret
+talks (on/off, devices per account). Values
 and defaults are in `tokuly.example.toml`. AI provider settings are initial values: once a provider is saved in the
 staff console (`AssistAdminService`) the saved values win; operator keys are sealed and shown only as set plus last
 four characters.

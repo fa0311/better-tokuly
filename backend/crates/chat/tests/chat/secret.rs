@@ -1,0 +1,454 @@
+//! Secret talks: the MLS delivery and authentication service. The tests use
+//! opaque bytes where a client sends MLS messages: the server never reads
+//! them, and the protocol itself is tested where it runs (the web client).
+use tokuly_chat::ChatConfig;
+use tokuly_proto::chat::{chat_event::Event as Push, *};
+use tokuly_testkit::TestUser;
+
+use crate::common::*;
+
+fn enabled() -> ChatConfig {
+    ChatConfig { e2ee_enabled: true, e2ee_max_devices: 3, ..test_config() }
+}
+
+impl Ctx {
+    async fn secret(&self, me: &TestUser, other: &TestUser) -> Conversation {
+        let response: StartSecretTalkResponse = self
+            .call(
+                "SecretTalk",
+                "StartSecretTalk",
+                me,
+                &StartSecretTalkRequest { user_id: other.id.to_string(), ..Default::default() },
+            )
+            .await
+            .expect("start secret talk");
+        response.conversation.as_option().expect("conversation").clone()
+    }
+
+    async fn accept(&self, user: &TestUser, conversation_id: &str) {
+        let _: RespondToRequestResponse = self
+            .call(
+                "Conversation",
+                "RespondToRequest",
+                user,
+                &RespondToRequestRequest {
+                    conversation_id: conversation_id.to_owned(),
+                    accept: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("accept");
+    }
+
+    /// An open secret talk of two friends.
+    async fn open_secret(&self) -> (TestUser, TestUser, String) {
+        let (a, b) = self.friends("hana", "sora").await;
+        let conversation = self.secret(&a, &b).await;
+        self.accept(&b, &conversation.id).await;
+        (a, b, conversation.id)
+    }
+
+    async fn device(&self, user: &TestUser) -> String {
+        let response: RegisterDeviceResponse = self
+            .call(
+                "SecretTalk",
+                "RegisterDevice",
+                user,
+                &RegisterDeviceRequest { signature_key: vec![7; 32], ..Default::default() },
+            )
+            .await
+            .expect("register device");
+        response.device.as_option().expect("device").id.clone()
+    }
+
+    async fn upload_packages(&self, user: &TestUser, device_id: &str, count: usize) -> Result<Vec<String>, String> {
+        self.call::<_, UploadKeyPackagesResponse>(
+            "SecretTalk",
+            "UploadKeyPackages",
+            user,
+            &UploadKeyPackagesRequest {
+                device_id: device_id.to_owned(),
+                key_packages: (0..count).map(|index| vec![index as u8 + 1; 64]).collect(),
+                ..Default::default()
+            },
+        )
+        .await
+        .map(|response| response.key_package_ids)
+        .map_err(|error| error.reason)
+    }
+
+    async fn mls_group(&self, user: &TestUser, conversation_id: &str) -> GetGroupResponse {
+        self.call(
+            "SecretTalk",
+            "GetGroup",
+            user,
+            &GetGroupRequest { conversation_id: conversation_id.to_owned(), ..Default::default() },
+        )
+        .await
+        .expect("get group")
+    }
+
+    async fn claim(
+        &self,
+        user: &TestUser,
+        conversation_id: &str,
+        device_id: &str,
+        target: &str,
+    ) -> Result<Vec<ClaimedKeyPackage>, String> {
+        self.call::<_, ClaimKeyPackagesResponse>(
+            "SecretTalk",
+            "ClaimKeyPackages",
+            user,
+            &ClaimKeyPackagesRequest {
+                conversation_id: conversation_id.to_owned(),
+                device_id: device_id.to_owned(),
+                device_ids: vec![target.to_owned()],
+                ..Default::default()
+            },
+        )
+        .await
+        .map(|response| response.key_packages)
+        .map_err(|error| error.reason)
+    }
+
+    async fn mls_commit(
+        &self,
+        user: &TestUser,
+        conversation_id: &str,
+        device_id: &str,
+        epoch: i64,
+        welcomes: Vec<WelcomeFor>,
+    ) -> Result<i64, String> {
+        self.call::<_, CommitResponse>(
+            "SecretTalk",
+            "Commit",
+            user,
+            &CommitRequest {
+                conversation_id: conversation_id.to_owned(),
+                device_id: device_id.to_owned(),
+                epoch,
+                commit: format!("commit {epoch} from {device_id}").into_bytes(),
+                welcomes,
+                ..Default::default()
+            },
+        )
+        .await
+        .map(|response| response.epoch)
+        .map_err(|error| error.reason)
+    }
+
+    async fn send_encrypted(
+        &self,
+        user: &TestUser,
+        conversation_id: &str,
+        device_id: &str,
+        epoch: i64,
+        control: bool,
+    ) -> Result<Message, String> {
+        self.call::<_, SendEncryptedResponse>(
+            "SecretTalk",
+            "SendEncrypted",
+            user,
+            &SendEncryptedRequest {
+                conversation_id: conversation_id.to_owned(),
+                client_id: client_id(),
+                device_id: device_id.to_owned(),
+                epoch,
+                ciphertext: b"opaque ciphertext".to_vec(),
+                control,
+                ..Default::default()
+            },
+        )
+        .await
+        .map(|response| response.message.as_option().expect("message").clone())
+        .map_err(|error| error.reason)
+    }
+}
+
+#[tokio::test]
+async fn secret_talks_are_off_unless_the_operator_switches_them_on() {
+    let ctx = start().await;
+    let (a, b) = ctx.friends("hana", "sora").await;
+    let request = StartSecretTalkRequest { user_id: b.id.to_string(), ..Default::default() };
+    assert_eq!(ctx.reason("SecretTalk", "StartSecretTalk", &a, &request).await, "SECRET_TALK_DISABLED");
+    let request = RegisterDeviceRequest { signature_key: vec![1; 32], ..Default::default() };
+    assert_eq!(ctx.reason("SecretTalk", "RegisterDevice", &a, &request).await, "SECRET_TALK_DISABLED");
+    let capabilities: GetCapabilitiesResponse =
+        ctx.call("Conversation", "GetCapabilities", &a, &GetCapabilitiesRequest::default()).await.unwrap();
+    assert!(!capabilities.capabilities.as_option().unwrap().secret_talk_enabled);
+    let request = StartSecretTalkRequest { user_id: b.id.to_string(), ..Default::default() };
+    assert_eq!(ctx.anonymous_reason("SecretTalk", "StartSecretTalk", &request).await, "SIGN_IN_REQUIRED");
+}
+
+#[tokio::test]
+async fn a_secret_talk_is_between_friends_and_opens_when_the_other_accepts() {
+    let ctx = start_with(enabled()).await;
+    let (a, b) = ctx.friends("hana", "sora").await;
+    let stranger = ctx.app.user("stranger").await;
+    let request = StartSecretTalkRequest { user_id: stranger.id.to_string(), ..Default::default() };
+    assert_eq!(ctx.reason("SecretTalk", "StartSecretTalk", &a, &request).await, "NOT_FRIENDS");
+    let request = StartSecretTalkRequest { user_id: a.id.to_string(), ..Default::default() };
+    assert_eq!(ctx.reason("SecretTalk", "StartSecretTalk", &a, &request).await, "CANNOT_MESSAGE_SELF");
+
+    let conversation = ctx.secret(&a, &b).await;
+    assert_eq!(conversation.kind.as_known(), Some(ConversationKind::CONVERSATION_KIND_SECRET));
+    assert_eq!(ctx.secret(&a, &b).await.id, conversation.id, "one secret talk per pair");
+    assert_ne!(ctx.direct(&a, &b).await.id, conversation.id, "the direct conversation is another one");
+    // The friend has an invitation, listed even without a message, and told.
+    let requests = ctx.list(&b, ConversationFilter::CONVERSATION_FILTER_REQUESTS).await;
+    assert!(requests.conversations.iter().any(|listed| listed.id == conversation.id));
+    assert!(ctx.notification_kinds(&b).await.contains(&"chat.secret".to_owned()));
+
+    let a_device = ctx.device(&a).await;
+    assert!(!ctx.mls_group(&a, &conversation.id).await.open);
+    assert_eq!(ctx.mls_commit(&a, &conversation.id, &a_device, 0, vec![]).await, Err("REQUEST_PENDING".into()));
+    assert_eq!(ctx.send_encrypted(&a, &conversation.id, &a_device, 0, false).await, Err("REQUEST_PENDING".into()));
+
+    let mut a_events = ctx.listen(&a).await;
+    ctx.accept(&b, &conversation.id).await;
+    let events = ctx.events(&mut a_events).await;
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Push::SecretTalk(changed) if changed.conversation_id == conversation.id))
+    );
+    assert!(ctx.mls_group(&a, &conversation.id).await.open);
+    assert_eq!(ctx.mls_commit(&a, &conversation.id, &a_device, 0, vec![]).await, Ok(1));
+}
+
+#[tokio::test]
+async fn a_device_belongs_to_one_session_and_goes_with_it() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let first = ctx.device(&a).await;
+    // Registering again from the same session replaces the device.
+    let replaced = ctx.device(&a).await;
+    assert_ne!(first, replaced);
+    let laptop = ctx.app.sign_in(a.id).await;
+    let laptop_device = ctx.device(&laptop).await;
+    let b_device = ctx.device(&b).await;
+    let group = ctx.mls_group(&b, &conversation_id).await;
+    let mut ids: Vec<&str> = group.devices.iter().map(|device| device.device_id.as_str()).collect();
+    ids.sort_unstable();
+    let mut expected = vec![replaced.as_str(), laptop_device.as_str(), b_device.as_str()];
+    expected.sort_unstable();
+    assert_eq!(ids, expected, "the old device left with its replacement");
+
+    // One session cannot act as another session's device, even of the same account.
+    assert_eq!(ctx.upload_packages(&laptop, &replaced, 1).await, Err("DEVICE_NOT_FOUND".into()));
+    assert_eq!(ctx.upload_packages(&b, &replaced, 1).await, Err("DEVICE_NOT_FOUND".into()));
+
+    // A cap of devices per account.
+    let third = ctx.app.sign_in(a.id).await;
+    ctx.device(&third).await;
+    let fourth = ctx.app.sign_in(a.id).await;
+    let request = RegisterDeviceRequest { signature_key: vec![7; 32], ..Default::default() };
+    assert_eq!(ctx.reason("SecretTalk", "RegisterDevice", &fourth, &request).await, "TOO_MANY_DEVICES");
+
+    // Signing out (the session ends) takes the device out at once; the sweep deletes the row.
+    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = $1")
+        .bind(laptop.session_id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let group = ctx.mls_group(&b, &conversation_id).await;
+    assert!(group.devices.iter().all(|device| device.device_id != laptop_device));
+    ctx.chat.sweep_secret_devices().await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM chat_mls_devices WHERE id = $1::uuid")
+        .bind(&laptop_device)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    // Signing in again is a new device, which the other side sees to add.
+    let again = ctx.app.sign_in(a.id).await;
+    let new_device = ctx.device(&again).await;
+    assert!(ctx.mls_group(&b, &conversation_id).await.devices.iter().any(|device| device.device_id == new_device));
+
+    // Removing a device explicitly.
+    let request = RemoveDeviceRequest { device_id: new_device.clone(), ..Default::default() };
+    let _: RemoveDeviceResponse = ctx.call("SecretTalk", "RemoveDevice", &again, &request).await.unwrap();
+    assert!(ctx.mls_group(&b, &conversation_id).await.devices.iter().all(|device| device.device_id != new_device));
+}
+
+#[tokio::test]
+async fn key_packages_cannot_be_drained() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    let b_device = ctx.device(&b).await;
+    let ids = ctx.upload_packages(&b, &b_device, 3).await.unwrap();
+    assert_eq!(ids.len(), 3);
+    assert_eq!(ctx.upload_packages(&b, &b_device, 18).await, Err("TOO_MANY_KEY_PACKAGES".into()));
+
+    // Somebody outside the talk gets nothing.
+    let outsider = ctx.app.user("outsider").await;
+    let outsider_device = ctx.device(&outsider).await;
+    assert_eq!(
+        ctx.claim(&outsider, &conversation_id, &outsider_device, &b_device).await,
+        Err("CONVERSATION_NOT_FOUND".into())
+    );
+
+    // Claims use packages up, oldest first, but never the last one.
+    let mut claimed = Vec::new();
+    for _ in 0..5 {
+        let packages = ctx.claim(&a, &conversation_id, &a_device, &b_device).await.unwrap();
+        assert_eq!(packages.len(), 1);
+        claimed.push(packages[0].key_package_id.clone());
+    }
+    assert_eq!(claimed, vec![ids[0].clone(), ids[1].clone(), ids[2].clone(), ids[2].clone(), ids[2].clone()]);
+    assert_eq!(ctx.upload_packages(&b, &b_device, 0).await.unwrap(), vec![ids[2].clone()]);
+    // A device cannot claim its own, nor one outside the group.
+    assert_eq!(ctx.claim(&a, &conversation_id, &a_device, &a_device).await, Err("DEVICE_NOT_FOUND".into()));
+    assert_eq!(ctx.claim(&a, &conversation_id, &a_device, &outsider_device).await, Err("DEVICE_NOT_FOUND".into()));
+    // And claims are limited per hour.
+    let mut refused = None;
+    for _ in 0..40 {
+        if let Err(reason) = ctx.claim(&a, &conversation_id, &a_device, &b_device).await {
+            refused = Some(reason);
+            break;
+        }
+    }
+    assert_eq!(refused.as_deref(), Some("RATE_LIMITED"));
+}
+
+#[tokio::test]
+async fn commits_are_accepted_one_epoch_at_a_time() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    let b_device = ctx.device(&b).await;
+    let key_package_id = ctx.upload_packages(&b, &b_device, 1).await.unwrap()[0].clone();
+
+    // Two devices commit in the same epoch at the same moment: one wins.
+    let laptop = ctx.app.sign_in(a.id).await;
+    let laptop_device = ctx.device(&laptop).await;
+    let (first, second) = tokio::join!(
+        ctx.mls_commit(
+            &a,
+            &conversation_id,
+            &a_device,
+            0,
+            vec![WelcomeFor {
+                device_id: b_device.clone(),
+                key_package_id: key_package_id.clone(),
+                welcome: b"welcome".to_vec(),
+                ..Default::default()
+            }]
+        ),
+        ctx.mls_commit(&laptop, &conversation_id, &laptop_device, 0, vec![]),
+    );
+    let mut outcomes = [first.clone(), second.clone()];
+    outcomes.sort();
+    assert_eq!(outcomes, [Ok(1), Err("STALE_EPOCH".into())]);
+    // A stale commit is refused afterwards too.
+    assert_eq!(ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![]).await, Err("STALE_EPOCH".into()));
+    assert_eq!(ctx.mls_group(&b, &conversation_id).await.epoch, 1);
+
+    let commits: ListCommitsResponse = ctx
+        .call(
+            "SecretTalk",
+            "ListCommits",
+            &b,
+            &ListCommitsRequest { conversation_id: conversation_id.clone(), from_epoch: 0, ..Default::default() },
+        )
+        .await
+        .unwrap();
+    assert_eq!(commits.commits.len(), 1);
+    assert_eq!(commits.commits[0].epoch, 0);
+
+    // The welcome waits for its device, and only that session sees it.
+    let request = ListWelcomesRequest { device_id: b_device.clone(), ..Default::default() };
+    let welcomes: ListWelcomesResponse = ctx.call("SecretTalk", "ListWelcomes", &b, &request).await.unwrap();
+    if first.is_ok() {
+        assert_eq!(welcomes.welcomes.len(), 1);
+        assert_eq!(welcomes.welcomes[0].epoch, 1);
+        assert_eq!(welcomes.welcomes[0].key_package_id, key_package_id);
+    } else {
+        assert!(welcomes.welcomes.is_empty(), "the losing commit's welcome was not stored");
+    }
+    assert_eq!(ctx.reason("SecretTalk", "ListWelcomes", &a, &request).await, "DEVICE_NOT_FOUND");
+    let request = DeleteWelcomeRequest {
+        device_id: b_device.clone(),
+        conversation_id: conversation_id.clone(),
+        ..Default::default()
+    };
+    let _: DeleteWelcomeResponse = ctx.call("SecretTalk", "DeleteWelcome", &b, &request).await.unwrap();
+    let request = ListWelcomesRequest { device_id: b_device.clone(), ..Default::default() };
+    let welcomes: ListWelcomesResponse = ctx.call("SecretTalk", "ListWelcomes", &b, &request).await.unwrap();
+    assert!(welcomes.welcomes.is_empty());
+}
+
+#[tokio::test]
+async fn encrypted_messages_are_ciphertext_in_the_current_epoch_only() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![]).await.unwrap();
+
+    assert_eq!(ctx.send_encrypted(&a, &conversation_id, &a_device, 0, false).await, Err("STALE_EPOCH".into()));
+    let mut b_events = ctx.listen(&b).await;
+    let message = ctx.send_encrypted(&a, &conversation_id, &a_device, 1, false).await.unwrap();
+    assert_eq!(message.kind.as_known(), Some(MessageKind::MESSAGE_KIND_ENCRYPTED));
+    let encrypted = message.encrypted.as_option().expect("encrypted");
+    assert_eq!(encrypted.ciphertext, b"opaque ciphertext");
+    assert_eq!(encrypted.epoch, 1);
+    assert_eq!(encrypted.device_id, a_device);
+    assert!(message.text.is_empty());
+    let events = ctx.events(&mut b_events).await;
+    assert_eq!(created_messages(&events).len(), 1);
+    // The notification says nothing of what it holds.
+    let notifications = ctx.notifications(&b).await;
+    let notified = notifications.iter().find(|notification| notification.kind == "chat.message").expect("notified");
+    assert!(notified.body.ja.contains("🔒"), "{:?}", notified.body);
+    assert_eq!(ctx.unread(&b).await.badge, 1);
+
+    // An edit or a reaction is no new message to anyone.
+    ctx.send_encrypted(&a, &conversation_id, &a_device, 1, true).await.unwrap();
+    assert_eq!(ctx.unread(&b).await.badge, 1);
+
+    // Nothing in plain text, and none of what needs the server to read along.
+    let plain = SendMessageRequest {
+        conversation_id: conversation_id.clone(),
+        client_id: client_id(),
+        text: "hello".into(),
+        ..Default::default()
+    };
+    assert_eq!(ctx.send(&a, &plain).await.unwrap_err().reason, "NOT_IN_SECRET_TALK");
+    let reaction = AddReactionRequest { message_id: message.id.clone(), emoji: "👍".into(), ..Default::default() };
+    assert_eq!(ctx.reason("Message", "AddReaction", &b, &reaction).await, "NOT_IN_SECRET_TALK");
+    let search =
+        SearchMessagesRequest { conversation_id: conversation_id.clone(), query: "hello".into(), ..Default::default() };
+    assert_eq!(ctx.reason("Message", "SearchMessages", &b, &search).await, "NOT_IN_SECRET_TALK");
+    let forward = ForwardMessagesRequest {
+        message_ids: vec![message.id.clone()],
+        conversation_ids: vec![ctx.direct(&b, &a).await.id],
+        client_id: client_id(),
+        ..Default::default()
+    };
+    assert_eq!(ctx.reason("Message", "ForwardMessages", &b, &forward).await, "NOT_IN_SECRET_TALK");
+
+    // Unsending drops the ciphertext.
+    let request = DeleteMessageRequest { message_id: message.id.clone(), ..Default::default() };
+    let deleted: DeleteMessageResponse = ctx.call("Message", "DeleteMessage", &a, &request).await.unwrap();
+    let tombstone = deleted.message.as_option().unwrap();
+    assert!(tombstone.deleted);
+    assert!(tombstone.encrypted.as_option().is_none());
+}
+
+#[tokio::test]
+async fn a_block_makes_the_secret_talk_read_only() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    ctx.block(&b, &a).await;
+    assert_eq!(ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![]).await, Err("CONVERSATION_READ_ONLY".into()));
+    assert_eq!(
+        ctx.send_encrypted(&a, &conversation_id, &a_device, 0, false).await,
+        Err("CONVERSATION_READ_ONLY".into())
+    );
+    // A new one cannot be started either.
+    let request = StartSecretTalkRequest { user_id: b.id.to_string(), ..Default::default() };
+    assert_eq!(ctx.reason("SecretTalk", "StartSecretTalk", &a, &request).await, "USER_NOT_FOUND");
+}
