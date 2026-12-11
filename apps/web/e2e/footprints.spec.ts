@@ -80,7 +80,7 @@ test("a walk lifts the fog: cells on the map, a percentage and a level", async (
   );
   const hero = page.getByRole("region", { name: "開拓のきろく" });
   await expect(hero.getByText("おさんぽビギナー")).toBeVisible();
-  await expect(hero.getByText(/あと \d+ マスで Lv\.\d+!/)).toBeVisible();
+  await expect(hero.getByText(/あと \d+ マスで Lv\.\d+！/)).toBeVisible();
 
   // The prefecture and the country each have their bar.
   const regions = page.getByRole("region", { name: "エリアごとの開拓率" });
