@@ -8299,6 +8299,7 @@ dependencies = [
  "chrono",
  "clap",
  "connectrpc",
+ "ed25519-dalek 3.0.0",
  "futures",
  "hex",
  "http",

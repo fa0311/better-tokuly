@@ -154,6 +154,15 @@ impl Chat {
     /// Validates the content of a `SendMessage` request and turns it into a draft.
     async fn compose(&self, access: &Access, req: &pb::SendMessageRequest) -> AppResult<Draft> {
         let user_id = access.me.user_id;
+        if access.conv.e2ee_enabled {
+            return self.compose_e2ee(access, req).await;
+        }
+        ensure!(
+            !req.e2ee.is_set(),
+            invalid,
+            "E2EE_NOT_ENABLED",
+            "this conversation is not end-to-end encrypted"
+        );
         let text = content::normalize_text(&req.text)?;
         let has_stamp = !req.stamp_id.is_empty();
         let has_media = !req.attachment_asset_ids.is_empty();
@@ -181,6 +190,35 @@ impl Chat {
             let (mentions, mention_all) = self.resolve_mentions(&access.conv, &text).await?;
             let link_url = content::first_url(&text);
             Draft { text, mentions, mention_all, link_url, attachments, ..Draft::from_user(message_kind, user_id) }
+        };
+        if !req.reply_to_message_id.is_empty() {
+            draft.reply_to = Some(self.resolve_reply(access, &req.reply_to_message_id).await?);
+        }
+        Ok(draft)
+    }
+
+    /// The draft of a message in an end-to-end encrypted conversation: only
+    /// the opaque envelope goes through; the plaintext never reaches the
+    /// server, so nothing here may parse it (mentions, links, media).
+    async fn compose_e2ee(&self, access: &Access, req: &pb::SendMessageRequest) -> AppResult<Draft> {
+        let user_id = access.me.user_id;
+        let envelope = req
+            .e2ee
+            .as_option()
+            .ok_or_else(|| AppError::precondition("E2EE_REQUIRED", "this conversation is end-to-end encrypted: send the message as an envelope"))?;
+        crate::e2ee::check_envelope(envelope)?;
+        ensure!(
+            content::normalize_text(&req.text)?.is_empty()
+                && req.stamp_id.is_empty()
+                && req.attachment_asset_ids.is_empty()
+                && req.location.as_option().is_none(),
+            invalid,
+            "E2EE_CONTENT_UNSUPPORTED",
+            "an encrypted message carries only its envelope"
+        );
+        let mut draft = Draft {
+            e2ee: Some(envelope.clone()),
+            ..Draft::from_user(msg::TEXT, user_id)
         };
         if !req.reply_to_message_id.is_empty() {
             draft.reply_to = Some(self.resolve_reply(access, &req.reply_to_message_id).await?);
@@ -285,8 +323,11 @@ impl Chat {
     ) -> AppResult<(Access, MessageRow)> {
         let (access, row) = self.message_access(user_id, message_id).await?;
         ensure!(row.sender_id == Some(user_id), denied, "NOT_ALLOWED", "you can only edit your own messages");
-        let editable =
-            !row.is_deleted() && !row.forwarded && matches!(row.kind, msg::TEXT | msg::MEDIA) && !row.is_pov_reply();
+        let editable = !row.is_deleted()
+            && !row.forwarded
+            && row.e2ee.is_none()
+            && matches!(row.kind, msg::TEXT | msg::MEDIA)
+            && !row.is_pov_reply();
         ensure!(editable, precondition, "MESSAGE_NOT_EDITABLE", "this message cannot be edited");
         let age = (now() - row.created_at).num_seconds();
         ensure!(
@@ -444,10 +485,12 @@ impl Chat {
             .execute(&mut *tx)
             .await?;
         }
+        // An encrypted message's tombstone must not keep the ciphertext.
         let tombstone: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE chat_messages x SET
                  deleted_at = now(), deleted_by = $2, text = '', mentions = '[]', mention_all = false, stamp_id = NULL,
-                 attachments = '[]', location = NULL, link_url = NULL, link_preview = NULL, link_checked_at = NULL, reply_to_id = NULL
+                 attachments = '[]', location = NULL, link_url = NULL, link_preview = NULL, link_checked_at = NULL, reply_to_id = NULL,
+                 e2ee = NULL
              WHERE x.id = $1
              RETURNING {MSG}"
         )))
@@ -710,6 +753,7 @@ impl Chat {
         let mut rich = false;
         for (index, original) in originals.iter().enumerate() {
             let forwardable = !original.is_deleted()
+                && original.e2ee.is_none()
                 && !original.is_pov_reply()
                 && matches!(original.kind, msg::TEXT | msg::STAMP | msg::MEDIA | msg::LOCATION);
             ensure!(forwardable, precondition, "MESSAGE_NOT_FORWARDABLE", "this message cannot be forwarded");

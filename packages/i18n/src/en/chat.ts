@@ -94,6 +94,7 @@ export default {
     unarchive: "Unarchive",
     hide: "Hide",
     leave: "Leave group",
+    turnOnE2ee: "Turn on end-to-end encryption",
   },
   mute: {
     title: "Mute notifications",
@@ -169,6 +170,7 @@ export default {
     povReply: "📸 Sent a POV",
     miniApp: "✨ Mini app: {{name}}",
     miniAppLoading: "✨ Mini app",
+    encrypted: "Encrypted message",
   },
   system: {
     groupCreated: "{{actor}} created the group “{{name}}”",
@@ -218,6 +220,9 @@ export default {
     notAvailable: "This message can't be shown",
   },
   reply: { unavailable: "Message deleted", unavailableTitle: "Original message" },
+  e2ee: {
+    on: "End-to-end encryption is on: only the people in this chat can read messages",
+  },
   composer: {
     placeholder: "Message",
     editPlaceholder: "Edit message",
@@ -244,6 +249,7 @@ export default {
     requestWaiting: "Waiting for them to accept. You can keep going once they do!",
     requestTextOnly: "Only text and stamps until they accept",
     dropHere: "Drop here to send!",
+    e2eeTextOnly: "Encrypted chats take text only",
   },
   voice: {
     why: "To record voice messages, only while you record!",
@@ -586,6 +592,7 @@ export default {
     memberRemoved: "Removed from the group",
     roleChanged: "Role changed",
     handedOver: "Ownership handed over",
+    e2eeEnabled: "End-to-end encryption is on",
   },
   errors: {
     MESSAGE_NOT_FOUND: "This message couldn't be found",

@@ -48,6 +48,8 @@ mod calls;
 mod cleanup;
 mod conversation_svc;
 mod conversations;
+mod e2ee;
+mod e2ee_svc;
 mod extra_svc;
 mod links;
 mod members;
@@ -130,14 +132,15 @@ impl Chat {
     /// Registers the chat services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::chat::{
-            AssistAdminServiceExt, AssistServiceExt, CallServiceExt, ConversationServiceExt, MessageServiceExt,
-            PovServiceExt,
+            AssistAdminServiceExt, AssistServiceExt, CallServiceExt, ConversationServiceExt, E2eeServiceExt,
+            MessageServiceExt, PovServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = ConversationServiceExt::register(me.clone(), router);
         let router = MessageServiceExt::register(me.clone(), router);
         let router = PovServiceExt::register(me.clone(), router);
         let router = CallServiceExt::register(me.clone(), router);
+        let router = E2eeServiceExt::register(me.clone(), router);
         let router = AssistServiceExt::register(me.clone(), router);
         AssistAdminServiceExt::register(me, router)
     }

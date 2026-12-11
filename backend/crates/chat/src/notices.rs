@@ -58,6 +58,10 @@ pub(crate) fn conversation_collapse_key(conversation_id: Uuid) -> String {
 
 /// What a message says, in one line, for people who are not looking at it.
 pub(crate) fn teaser(row: &MessageRow) -> Localized {
+    // An encrypted message's text is ciphertext: say what it is, never quote it.
+    if row.e2ee.is_some() {
+        return Localized::new("🔒 暗号化されたメッセージ", "🔒 Encrypted message");
+    }
     let caption = content::snippet(&row.text, content::NOTIFICATION_SNIPPET_CHARS);
     match row.kind {
         msg::STAMP => Localized::new("スタンプを送信しました", "Sent a stamp"),
@@ -381,6 +385,7 @@ mod tests {
             system: None,
             call_id: None,
             pov_request_id: None,
+            e2ee: None,
             edited_at: None,
             deleted_at: None,
             created_at: now(),
@@ -401,6 +406,7 @@ mod tests {
             last_message_id: None,
             last_activity_at: now(),
             read_only: false,
+            e2ee_enabled: false,
             created_at: now(),
         }
     }

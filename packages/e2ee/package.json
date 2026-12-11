@@ -1,0 +1,26 @@
+{
+  "name": "@tokuly/e2ee",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Signal-protocol end-to-end encryption for Tokuly chat: X3DH key agreement, the double ratchet, pluggable key storage. Pure TypeScript, no platform APIs.",
+  "license": "MIT",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

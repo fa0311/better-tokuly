@@ -494,6 +494,7 @@ mod tests {
             system: None,
             call_id: None,
             pov_request_id: None,
+            e2ee: None,
             edited_at: None,
             deleted_at: None,
             created_at: now(),

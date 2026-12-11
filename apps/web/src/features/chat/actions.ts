@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useTranslation } from "#/lib/use-translation";
 import { conversationClient } from "./api";
 import { dropConversation, putAnswer, refreshUnread } from "./conversations";
+import { enableRoomE2ee } from "./e2ee";
 import { errorMessage } from "./errors";
 import { markRead } from "./messages";
 
@@ -65,6 +66,11 @@ export function useConversationActions() {
       update(conversation, { archived }, archived ? t("toast.archived") : t("toast.unarchived")),
     markRead: (conversation: chat.Conversation) =>
       attempt(() => markRead(queryClient, conversation.id)),
+    /** Turns on end-to-end encryption; the server answers with the updated conversation. */
+    enableE2ee: (conversation: chat.Conversation) =>
+      attempt(async () => {
+        await putAnswer(queryClient, conversation.id, () => enableRoomE2ee(conversation.id));
+      }, t("toast.e2eeEnabled")),
     hide: (conversation: chat.Conversation, clearHistory: boolean) =>
       attempt(
         async () => {

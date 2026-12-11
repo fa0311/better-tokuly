@@ -125,7 +125,15 @@ export function chatSentences(i18n: I18n) {
   function contentText(
     message: Pick<
       chat.Message,
-      "kind" | "text" | "deleted" | "attachments" | "system" | "call" | "povReply" | "stamp"
+      | "kind"
+      | "text"
+      | "deleted"
+      | "attachments"
+      | "system"
+      | "call"
+      | "povReply"
+      | "stamp"
+      | "e2ee"
     >,
     myId: string,
     miniApp?: LinkedMiniApp,
@@ -133,6 +141,8 @@ export function chatSentences(i18n: I18n) {
     if (message.deleted) return t("preview.deleted");
     switch (message.kind) {
       case chat.MessageKind.TEXT:
+        // Still sealed on this device: say what it is, never an empty line.
+        if (message.e2ee && !message.text.trim()) return t("preview.encrypted");
         if (miniApp)
           return miniApp.name
             ? t("preview.miniApp", { name: miniApp.name })
@@ -187,6 +197,7 @@ export function chatSentences(i18n: I18n) {
   /** The line quoted above a reply. */
   function replyText(reply: chat.ReplyReference, myId: string): string {
     if (reply.unavailable) return t("reply.unavailable");
+    if (reply.e2ee) return t("preview.encrypted");
     if (reply.text) return reply.text;
     switch (reply.kind) {
       case chat.MessageKind.STAMP:

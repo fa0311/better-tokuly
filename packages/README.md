@@ -10,6 +10,7 @@ the pnpm workspace (`"@tokuly/core": "workspace:*"`).
 | `@tokuly/webrtc` | WebRTC against the media server (WHIP, WHEP) and the capture a broadcast starts from; apps that run in a browser engine (web, studio) |
 | `@tokuly/i18n` | the strings of the areas every app has (ja first, en), the language rules |
 | `@tokuly/core` | app logic without UI or platform: one entry point per area |
+| `@tokuly/e2ee` | Signal-protocol end-to-end encryption (X3DH + double ratchet) with a pluggable key store |
 | `@tokuly/miniapp` | the mini-app bridge: its messages (`/protocol`) and the SDK mini apps run ([`docs/develop/miniapps.md`](../docs/develop/miniapps.md)) |
 
 `@tokuly/core` has one entry point per area (`@tokuly/core/chat` is `core/src/chat/index.ts`),

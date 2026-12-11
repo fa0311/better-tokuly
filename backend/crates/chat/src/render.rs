@@ -300,6 +300,11 @@ impl Chat {
                 })
                 .unwrap_or(0);
             message.edited_at = opt_ts(row.edited_at);
+            message.e2ee = row
+                .e2ee
+                .clone()
+                .and_then(|value| serde_json::from_value::<pb::E2eeEnvelope>(value).ok())
+                .into();
             messages.push(message);
         }
         Ok(messages)
@@ -328,6 +333,7 @@ fn reply_reference(
         kind: i32::from(answered.kind).into(),
         text: content::snippet(&answered.text, content::REPLY_SNIPPET_CHARS),
         thumbnail_url: thumbnail_of(answered, stamps).unwrap_or_default(),
+        e2ee: answered.e2ee.is_some(),
         ..Default::default()
     }
 }

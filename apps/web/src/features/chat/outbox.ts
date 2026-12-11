@@ -11,9 +11,11 @@ import {
 import { create as createStore } from "zustand";
 import { realtime } from "#/lib/realtime";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
+import { useSessionStore } from "#/stores/session";
 import { messageClient, povClient } from "./api";
 import { localAttachment, type OutgoingFile, PURPOSE, releaseFiles } from "./attachments";
 import { fetchConversation, readConversation } from "./conversations";
+import { encryptForPeer, patchMessageText } from "./e2ee";
 import { errorMessage } from "./errors";
 import { storeCreated, storeUpdated } from "./messages";
 
@@ -146,6 +148,16 @@ function deliver(
       const assetIds = await upload(item);
       // Discarded while its files were uploading.
       if (!find(conversationId, clientId)) return;
+      // An end-to-end encrypted conversation takes only the opaque envelope:
+      // the plaintext is sealed for every device of the DM's members here.
+      const conversation = readConversation(queryClient, conversationId);
+      const session = useSessionStore.getState().state;
+      const myId = session.status === "signedIn" ? session.me.user?.id : undefined;
+      const peer =
+        conversation?.e2eeEnabled && myId
+          ? conversation.members.find((member) => member.id !== myId)
+          : undefined;
+      const e2ee = peer && item.text.trim() ? await encryptForPeer(peer.id, item.text) : undefined;
       const message = item.povRequestId
         ? (
             await povClient().answerPov({
@@ -159,7 +171,8 @@ function deliver(
             await messageClient().sendMessage({
               conversationId,
               clientId,
-              text: item.text,
+              text: e2ee ? "" : item.text,
+              e2ee,
               stampId: item.stamp?.id ?? "",
               attachmentAssetIds: assetIds,
               location: item.location ? placeOf(item.location) : undefined,
@@ -170,6 +183,9 @@ function deliver(
       const before = readConversation(queryClient, conversationId);
       storeCreated(queryClient, message);
       storeUpdated(queryClient, message, false);
+      // This device has no ciphertext copy of its own message; the plaintext
+      // it just sent fills the stored row instead.
+      if (message.e2ee) patchMessageText(queryClient, conversationId, message.id, item.text);
       settle(conversationId, clientId);
       if (sendChangesViewer(before?.viewer))
         void fetchConversation(queryClient, conversationId).catch(() => {});

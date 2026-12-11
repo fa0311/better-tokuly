@@ -111,6 +111,9 @@ export function Composer({
   const [saving, setSaving] = useState(false);
 
   const group = isGroup(conversation);
+  // End-to-end encrypted chats carry text only: no stamps, files, places,
+  // mini apps, POVs or AI help (all of them would reach the server in clear).
+  const encrypted = Boolean(conversation.e2eeEnabled);
   const viewer = conversation.viewer;
   // The viewer's own message request, not accepted yet: text and stamps only, and only a few.
   const requestLeft = viewer?.requestMessagesLeft ?? -1;
@@ -215,6 +218,10 @@ export function Composer({
   // ── Attachments ──
   const attach = async (picked: File[]) => {
     if (picked.length === 0) return;
+    if (encrypted) {
+      toast.error(t("composer.e2eeTextOnly"));
+      return;
+    }
     if (limited) {
       toast.error(t("composer.requestTextOnly"));
       return;
@@ -362,29 +369,38 @@ export function Composer({
     );
   }
 
-  const more: MenuAction[] = [
-    {
-      label: t("composer.photo"),
-      icon: <ImagePlus />,
-      disabled: limited,
-      onSelect: adding.open,
-    },
-    {
-      label: t("composer.place"),
-      icon: <MapPin />,
-      disabled: limited,
-      onSelect: () => setSharingPlace(true),
-    },
-    {
-      label: t("composer.miniApp"),
-      icon: <Sparkles />,
-      disabled: limited,
-      onSelect: () => setPickingMiniApp(true),
-    },
-    ...(onRequestPov
-      ? [{ label: t("composer.pov"), icon: <Camera />, disabled: limited, onSelect: onRequestPov }]
-      : []),
-  ];
+  const more: MenuAction[] = encrypted
+    ? []
+    : [
+        {
+          label: t("composer.photo"),
+          icon: <ImagePlus />,
+          disabled: limited,
+          onSelect: adding.open,
+        },
+        {
+          label: t("composer.place"),
+          icon: <MapPin />,
+          disabled: limited,
+          onSelect: () => setSharingPlace(true),
+        },
+        {
+          label: t("composer.miniApp"),
+          icon: <Sparkles />,
+          disabled: limited,
+          onSelect: () => setPickingMiniApp(true),
+        },
+        ...(onRequestPov
+          ? [
+              {
+                label: t("composer.pov"),
+                icon: <Camera />,
+                disabled: limited,
+                onSelect: onRequestPov,
+              },
+            ]
+          : []),
+      ];
   const round =
     "grid size-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink";
 
@@ -472,7 +488,7 @@ export function Composer({
         </div>
       )}
 
-      {!editing && (
+      {!editing && !encrypted && (
         <SuggestedReplies
           conversationId={conversation.id}
           onPick={(reply) => change(reply, reply.length)}
@@ -512,24 +528,28 @@ export function Composer({
       <div className="flex items-end gap-1 px-2 pt-2 pb-safe">
         {recording ? null : editing ? null : (
           <>
-            <Menu
-              align="start"
-              actions={more}
-              trigger={
-                <button type="button" aria-label={t("composer.more")} className={round}>
-                  <Plus className="size-6" />
-                </button>
-              }
-            />
-            <StampPicker
-              onPick={(stamp) => deliver({ text: "", stamp })}
-              trigger={
-                <button type="button" aria-label={t("composer.stamp")} className={round}>
-                  <Sticker className="size-[22px]" />
-                </button>
-              }
-            />
-            {capabilities.assistEnabled && (
+            {more.length > 0 && (
+              <Menu
+                align="start"
+                actions={more}
+                trigger={
+                  <button type="button" aria-label={t("composer.more")} className={round}>
+                    <Plus className="size-6" />
+                  </button>
+                }
+              />
+            )}
+            {!encrypted && (
+              <StampPicker
+                onPick={(stamp) => deliver({ text: "", stamp })}
+                trigger={
+                  <button type="button" aria-label={t("composer.stamp")} className={round}>
+                    <Sticker className="size-[22px]" />
+                  </button>
+                }
+              />
+            )}
+            {capabilities.assistEnabled && !encrypted && (
               <AssistButton
                 conversationId={conversation.id}
                 draft={text}
@@ -582,7 +602,7 @@ export function Composer({
             )}
           </div>
         )}
-        {canSend || editing || !canRecord() || limited ? (
+        {canSend || editing || !canRecord() || limited || encrypted ? (
           recording ? null : (
             <button
               type="button"

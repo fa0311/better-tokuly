@@ -136,12 +136,16 @@ export function abilitiesOf(
   const content = isUserContent(message) && !message.deleted;
   const active = context.writable && context.accepted;
   const isPovReply = Boolean(message.povReply);
+  // An encrypted message's text is plaintext only on this device: edits,
+  // forwards and AI help would carry it to the server, so they stay off.
+  const encrypted = message.e2ee !== undefined;
   const editable =
     mine &&
     active &&
     content &&
     !message.forwarded &&
     !isPovReply &&
+    !encrypted &&
     (message.kind === chat.MessageKind.TEXT || message.kind === chat.MessageKind.MEDIA) &&
     (context.nowMs ?? Date.now()) - toMillis(message.createdAt) < context.editWindowSeconds * 1000;
   return {
@@ -149,10 +153,10 @@ export function abilitiesOf(
     react: content && active,
     copy: content && message.text.length > 0,
     edit: editable,
-    forward: content && message.kind !== chat.MessageKind.HELLO && !isPovReply,
+    forward: content && message.kind !== chat.MessageKind.HELLO && !isPovReply && !encrypted,
     pin: content && active,
     delete: content && (mine || manages(context.role)),
-    translate: content && message.text.trim().length > 0,
+    translate: content && !encrypted && message.text.trim().length > 0,
   };
 }
 

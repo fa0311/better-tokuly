@@ -99,6 +99,9 @@ pub(crate) struct Draft {
     pub system: Option<SystemPayload>,
     pub call_id: Option<Uuid>,
     pub pov_request_id: Option<Uuid>,
+    /// The opaque envelope of an end-to-end encrypted message; set only in
+    /// conversations with `e2ee_enabled`, where `text` stays empty.
+    pub e2ee: Option<pb::E2eeEnvelope>,
     pub notify: Notify,
     /// The message goes to someone who has not accepted the conversation yet.
     pub is_request: bool,
@@ -126,6 +129,7 @@ impl Draft {
             system: None,
             call_id: None,
             pov_request_id: None,
+            e2ee: None,
             notify: Notify::Silent,
             is_request: false,
         }
@@ -234,6 +238,26 @@ impl Chat {
             }
         }
 
+        // The invariant of an encrypted conversation: a member's message
+        // carries its envelope (HELLO and CALL entries have no user content
+        // and stay as they are); an envelope is only stored where encryption
+        // was turned on.
+        if draft.sender_id.is_some() {
+            let content_free = matches!(draft.kind, msg::HELLO | msg::CALL);
+            if conv.e2ee_enabled && draft.e2ee.is_none() && !content_free {
+                return Err(AppError::precondition(
+                    "E2EE_REQUIRED",
+                    "this conversation is end-to-end encrypted: send the message as an envelope",
+                ));
+            }
+            if !conv.e2ee_enabled && draft.e2ee.is_some() {
+                return Err(AppError::invalid(
+                    "E2EE_NOT_ENABLED",
+                    "this conversation is not end-to-end encrypted",
+                ));
+            }
+        }
+
         let message_id = new_id();
         let seq = conv.last_seq + 1;
         let json = |value: Result<serde_json::Value, serde_json::Error>| {
@@ -244,12 +268,13 @@ impl Chat {
         let mentions = json(serde_json::to_value(&draft.mentions))?;
         let location = draft.location.as_ref().map(|location| json(serde_json::to_value(location))).transpose()?;
         let system = draft.system.as_ref().map(|system| json(serde_json::to_value(system))).transpose()?;
+        let e2ee = draft.e2ee.as_ref().map(|envelope| json(serde_json::to_value(envelope))).transpose()?;
         let row: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO chat_messages AS x
                  (id, conversation_id, seq, sender_id, kind, client_id, text, mentions, mention_all, stamp_id, attachments,
-                  location, link_url, link_preview, link_checked_at, reply_to_id, forwarded, forwarded_sender_id, system, call_id, pov_request_id)
+                  location, link_url, link_preview, link_checked_at, reply_to_id, forwarded, forwarded_sender_id, system, call_id, pov_request_id, e2ee)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CASE WHEN $14::jsonb IS NULL THEN NULL ELSE now() END,
-                     $15, $16, $17, $18, $19, $20)
+                     $15, $16, $17, $18, $19, $20, $21)
              RETURNING {MSG}"
         )))
         .bind(message_id)
@@ -272,6 +297,7 @@ impl Chat {
         .bind(system)
         .bind(draft.call_id)
         .bind(draft.pov_request_id)
+        .bind(e2ee)
         .fetch_one(&mut **tx)
         .await?;
 

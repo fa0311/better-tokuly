@@ -7,6 +7,7 @@ mod calls;
 mod cleanup;
 mod common;
 mod conversations;
+mod e2ee;
 mod messages;
 mod notices;
 mod signals_pov;

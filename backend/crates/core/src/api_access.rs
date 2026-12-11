@@ -248,6 +248,12 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListReadReceipts", Read, SignedIn),
         ("ListSharedMedia", Read, SignedIn),
     ]),
+    ("tokuly.chat.v1.E2eeService", &[
+        ("UploadKeyBundle", Write, SignedIn),
+        ("GetKeyBundle", Read, SignedIn),
+        ("GetPreKeyCount", Read, SignedIn),
+        ("EnableRoomE2ee", Write, SignedIn),
+    ]),
     ("tokuly.chat.v1.PovService", &[
         ("RequestPov", Write, SignedIn),
         ("AnswerPov", Write, SignedIn),

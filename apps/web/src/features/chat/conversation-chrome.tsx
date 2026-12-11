@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Eye,
   Images,
+  Lock,
   MoreVertical,
   Phone,
   Pin,
@@ -97,7 +98,7 @@ export function ConversationHeader({
     { label: t("info.search"), icon: <Search />, onSelect: () => onPanel("search") },
     { label: t("info.pins"), icon: <Pin />, onSelect: () => onPanel("pinned") },
     { label: t("info.media"), icon: <Images />, onSelect: () => onPanel("media") },
-    ...(onRequestPov
+    ...(onRequestPov && !conversation.e2eeEnabled
       ? [{ label: t("composer.pov"), icon: <Camera />, onSelect: onRequestPov }]
       : []),
     ...conversationMenu,
@@ -127,6 +128,13 @@ export function ConversationHeader({
                 <span className="flex min-w-0 font-black" data-testid="conversation-title">
                   <UserName user={peer} link={false} />
                 </span>
+              )}
+              {conversation.e2eeEnabled && (
+                <Lock
+                  className="size-4 shrink-0 text-ink-soft"
+                  aria-label={t("e2ee.on")}
+                  data-testid="e2ee-lock"
+                />
               )}
             </span>
             <span

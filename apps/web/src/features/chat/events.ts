@@ -3,6 +3,7 @@ import { chat } from "@tokuly/api";
 import * as sync from "@tokuly/core/chat";
 import { callEnded } from "./calls/session";
 import { fetchConversation, unreadTotals } from "./conversations";
+import { decryptAndStore } from "./e2ee";
 import { useLive } from "./live";
 import { pager } from "./messages";
 import { settle } from "./outbox";
@@ -56,6 +57,11 @@ export function applyChatEvent(
 ): void {
   noteLive(event, context);
   sync.applyChatEvent(queryClient, event, context, chatSync);
+  // An encrypted message opens on this device; the caches get its plaintext.
+  if (event.case === "messageCreated" || event.case === "messageUpdated") {
+    const message = event.value.message;
+    if (message) decryptAndStore(queryClient, message);
+  }
   if (event.case === "call" && event.value.call?.state === chat.CallState.ENDED)
     callEnded(event.value.call.id);
 }

@@ -37,6 +37,7 @@
     "@tanstack/react-virtual": "catalog:",
     "@tokuly/api": "workspace:*",
     "@tokuly/core": "workspace:*",
+    "@tokuly/e2ee": "workspace:*",
     "@tokuly/i18n": "workspace:*",
     "@tokuly/miniapp": "workspace:*",
     "@tokuly/realtime": "workspace:*",

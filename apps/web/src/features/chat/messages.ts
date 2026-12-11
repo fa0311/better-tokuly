@@ -11,6 +11,7 @@ import {
 import { journal } from "@tokuly/core/query";
 import { chatKeys, conversationClient, messageClient } from "./api";
 import { applyUnread, unreadTotals, unreadVersion } from "./conversations";
+import { decryptPage } from "./e2ee";
 import { useLive } from "./live";
 
 /**
@@ -32,6 +33,8 @@ async function fetchPage(
     { conversationId, limit: PAGE, position },
     { signal },
   );
+  // Encrypted messages open before they are cached, so every view reads the plaintext.
+  await decryptPage(response.messages);
   useLive.getState().setCursors(conversationId, response.readCursors);
   return response;
 }

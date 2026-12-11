@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted } from "@tokuly/core/chat";
+import { canWrite, isGroup, isMuted } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -8,6 +8,7 @@ import {
   Check,
   CheckCheck,
   EyeOff,
+  Lock,
   LogOut,
   Pin,
   PinOff,
@@ -49,6 +50,13 @@ export function useConversationMenu(
       label: t("menu.markRead"),
       icon: <CheckCheck />,
       onSelect: () => void actions.markRead(conversation),
+    });
+  // Encryption is a property of a direct chat; it cannot be turned off again.
+  if (!isGroup(conversation) && !conversation.e2eeEnabled && canWrite(conversation))
+    entries.push({
+      label: t("menu.turnOnE2ee"),
+      icon: <Lock />,
+      onSelect: () => void actions.enableE2ee(conversation),
     });
   entries.push(
     viewer.pinned

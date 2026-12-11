@@ -2,6 +2,7 @@ import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { cn } from "#/lib/cn";
 import { ConversationList } from "./conversation-list";
+import { ensureE2eeReady } from "./e2ee";
 import { useOpenDirect } from "./open-direct";
 
 /**
@@ -20,6 +21,12 @@ export function ChatLayout({ openUser }: { openUser?: string }) {
 
   const open = (conversationId: string) =>
     void navigate({ to: "/chat/$conversationId", params: { conversationId }, search: {} });
+
+  // This device's key bundle goes up once per sign-in (and whenever the
+  // one-time prekeys run low); a failure only delays the first encrypted chat.
+  useEffect(() => {
+    void ensureE2eeReady().catch((error) => console.warn("e2ee: setup failed", error));
+  }, []);
 
   useEffect(() => {
     if (!openUser) return;

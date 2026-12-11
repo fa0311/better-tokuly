@@ -527,6 +527,7 @@ impl Chat {
                 last_activity_at: ts(conv.last_activity_at),
                 created_at: ts(conv.created_at),
                 read_only: conv.read_only,
+                e2ee_enabled: conv.e2ee_enabled,
                 active_call_id: live_calls.get(&conv.id).map(|id| id.to_string()).unwrap_or_default(),
                 viewer: viewer_state.into(),
                 ..Default::default()

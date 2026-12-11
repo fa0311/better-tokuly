@@ -75,7 +75,9 @@ const TITLE_CHARS: usize = 80;
 /// notifications describe it with.
 pub(crate) fn reported_text(row: &MessageRow) -> String {
     match row.kind {
-        msg::TEXT => row.text.clone(),
+        // An encrypted message's text column is empty; its reportable
+        // "text" is what it is, not what it says.
+        msg::TEXT if row.e2ee.is_none() => row.text.clone(),
         _ => notices::teaser(row).ja,
     }
 }

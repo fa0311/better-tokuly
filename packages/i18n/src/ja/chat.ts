@@ -94,6 +94,7 @@ export default {
     unarchive: "アーカイブから戻す",
     hide: "非表示にする",
     leave: "グループを退出",
+    turnOnE2ee: "エンドツーエンド暗号化を有効にする",
   },
   mute: {
     title: "通知をオフ",
@@ -165,6 +166,7 @@ export default {
     povReply: "📸 POVが届きました",
     miniApp: "✨ ミニアプリ: {{name}}",
     miniAppLoading: "✨ ミニアプリ",
+    encrypted: "暗号化されたメッセージ",
   },
   system: {
     groupCreated: "{{actor}}がグループ「{{name}}」をつくりました",
@@ -214,6 +216,9 @@ export default {
     notAvailable: "このメッセージは見られません",
   },
   reply: { unavailable: "メッセージは削除されました", unavailableTitle: "返信元" },
+  e2ee: {
+    on: "エンドツーエンド暗号化が有効です。このトークのメンバーだけがメッセージを読めます",
+  },
   composer: {
     placeholder: "メッセージを入力",
     editPlaceholder: "メッセージを編集",
@@ -239,6 +244,7 @@ export default {
     requestWaiting: "相手の承認待ちです。承認されるとつづきを送れるよ！",
     requestTextOnly: "承認されるまではテキストとスタンプだけ送れるよ",
     dropHere: "ここにドロップして送ろう！",
+    e2eeTextOnly: "暗号化されたトークではテキストのみ送信できます",
   },
   voice: {
     why: "ボイスメッセージを録音するのに使うよ。録音中だけ使うよ！",
@@ -582,6 +588,7 @@ export default {
     memberRemoved: "グループから外しました",
     roleChanged: "役割を変更しました",
     handedOver: "オーナーをゆずりました",
+    e2eeEnabled: "エンドツーエンド暗号化を有効にしました",
   },
   errors: {
     MESSAGE_NOT_FOUND: "このメッセージは見つかりませんでした",

@@ -187,6 +187,11 @@ message Conversation {
   // The viewer's private state. Set in RPC responses and in events built for
   // one user (see `ConversationUpdated`).
   ViewerState viewer = 15;
+  // Direct conversations only: messages are end-to-end encrypted and the
+  // server only stores and forwards opaque ciphertext (`Message.e2ee`).
+  // Turned on once with `E2eeService.EnableRoomE2ee`; it cannot be turned
+  // off, and earlier messages stay readable as they were sent.
+  bool e2ee_enabled = 16;
 }
 
 // What only the viewing member knows about a conversation.
@@ -625,6 +630,12 @@ message Message {
   google.protobuf.Timestamp edited_at = 25;
   // Deleted for everyone: a tombstone without content.
   bool deleted = 26;
+  // End-to-end encrypted content of the message. Set only in conversations
+  // with `Conversation.e2ee_enabled`, where `text` stays empty and the
+  // server never sees the plaintext: it stores the envelope and forwards it
+  // to the members' devices, which pick the ciphertext addressed to them.
+  // Events and RPC responses carry the same envelope to every member.
+  E2eeEnvelope e2ee = 27;
 }
 
 message Mention {
@@ -654,6 +665,9 @@ message ReplyReference {
   string thumbnail_url = 6;
   // The answered message was deleted or is not visible to the viewer.
   bool unavailable = 7;
+  // The answered message is end-to-end encrypted: `text` stays empty and
+  // clients show a lock instead of a quote.
+  bool e2ee = 8;
 }
 
 enum SystemEventType {
@@ -732,6 +746,10 @@ message SendMessageRequest {
   LocationShare location = 6;
   // Makes the message a reply to another message of the same conversation.
   string reply_to_message_id = 7;
+  // Required when the conversation has `e2ee_enabled` (and rejected
+  // otherwise): the message is then only this opaque envelope, and `text`,
+  // `stamp_id`, `attachment_asset_ids` and `location` must all be empty.
+  E2eeEnvelope e2ee = 8;
 }
 
 message SendMessageResponse {
@@ -1840,4 +1858,170 @@ message ConversationRemoved {
 // answered on another device, declined, or the call ended).
 message CallChanged {
   Call call = 1;
+}
+
+// ─────────────────── End-to-end encryption (direct chats) ───────────────────
+//
+// The Signal protocol (X3DH key agreement + Double Ratchet) for direct
+// conversations a member turned on with `EnableRoomE2ee`. The server keeps
+// only public keys here: identity keys, a signed prekey and one-time
+// prekeys per device, uploaded by the device itself. It never sees private
+// keys, session state or message plaintext. Encrypted messages travel as
+// `Message.e2ee` envelopes (`SendMessageRequest.e2ee`).
+//
+// A user may have several devices (browsers, the app); each has its own
+// `device_id`, its own key bundle and its own ratchet sessions with every
+// device it talks to. `GetKeyBundle` answers with the bundles of all of a
+// user's devices, so a sender encrypts one copy per device.
+service E2eeService {
+  // Publishes (or replaces) the caller's device key bundle: the long-term
+  // identity keys, the signed prekey and a batch of fresh one-time prekeys.
+  // Call again to rotate the signed prekey or to top up one-time prekeys
+  // (`GetPreKeyCount` shows how many remain); a new identity key starts a
+  // new key epoch and strands sessions opened with the old one.
+  // Errors: DEVICE_ID_INVALID, KEY_MATERIAL_INVALID (a key of the wrong
+  // length, a signature that does not verify, or too many one-time
+  // prekeys), RATE_LIMITED.
+  rpc UploadKeyBundle(UploadKeyBundleRequest) returns (UploadKeyBundleResponse);
+  // The public key bundles of every device of a user, for opening
+  // ratchet sessions with them. Each call consumes one one-time prekey per
+  // device when the device has one left (`one_time_prekey` set); fetch only
+  // when a session is actually needed. Any signed-in user may read the
+  // bundles: they are public keys.
+  // Errors: USER_NOT_FOUND.
+  rpc GetKeyBundle(GetKeyBundleRequest) returns (GetKeyBundleResponse);
+  // How many unconsumed one-time prekeys each of the caller's devices has
+  // left on the server, to decide when to upload a fresh batch.
+  rpc GetPreKeyCount(GetPreKeyCountRequest) returns (GetPreKeyCountResponse);
+  // Turns on end-to-end encryption for a direct conversation the caller is
+  // a member of. Both sides must have published at least one device key
+  // bundle first (`UploadKeyBundle`), so that every later message can be
+  // encrypted for everyone. Once on it stays on; messages sent before stay
+  // readable as they were sent. Every member is told with a
+  // `ConversationUpdated` event.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_DIRECT_CONVERSATION,
+  // CONVERSATION_READ_ONLY, E2EE_KEYS_MISSING (either side has no device
+  // bundle yet).
+  rpc EnableRoomE2ee(EnableRoomE2eeRequest) returns (EnableRoomE2eeResponse);
+}
+
+// The Signal public keys one device publishes.
+message E2eeDeviceBundle {
+  // The device's own id, chosen by the client (a UUID works well); it also
+  // names the ciphertext copies addressed to this device.
+  string device_id = 1;
+  // 32-byte X25519 public key for key agreement (the identity key).
+  bytes identity_key = 2;
+  // 32-byte Ed25519 public key that signs the signed prekey.
+  bytes identity_sign_key = 3;
+  uint32 registration_id = 4;
+  uint32 signed_prekey_id = 5;
+  // 32-byte X25519 public key of the signed prekey.
+  bytes signed_prekey_key = 6;
+  // 64-byte Ed25519 signature of `signed_prekey_key` by `identity_sign_key`.
+  bytes signed_prekey_signature = 7;
+  // A one-time prekey this fetch consumed, when the device had one left.
+  E2eeOneTimePrekey one_time_prekey = 8;
+}
+
+// One one-time prekey: an X25519 key pair used for exactly one session.
+message E2eeOneTimePrekey {
+  uint32 id = 1;
+  // 32-byte X25519 public key.
+  bytes key = 2;
+}
+
+message UploadKeyBundleRequest {
+  string device_id = 1 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+      pattern: "^\\P{Cc}*$"
+    },
+    (tokuly.common.v1.reason) = "DEVICE_ID_INVALID"
+  ];
+  // 32-byte X25519 public key of the device's identity key pair.
+  bytes identity_key = 2;
+  // 32-byte Ed25519 public key of the device's signing key pair.
+  bytes identity_sign_key = 3;
+  uint32 registration_id = 4;
+  uint32 signed_prekey_id = 5;
+  // 32-byte X25519 public key of the signed prekey.
+  bytes signed_prekey_key = 6;
+  // 64-byte Ed25519 signature of `signed_prekey_key`.
+  bytes signed_prekey_signature = 7;
+  // Fresh one-time prekeys to add to the device's stock (at most 200 per
+  // call); consumed ones are dropped, unconsumed ones stay valid.
+  repeated E2eeOneTimePrekey one_time_prekeys = 8;
+}
+
+message UploadKeyBundleResponse {
+  // How many one-time prekeys the device has stored and not yet consumed.
+  uint32 one_time_prekeys_stored = 1;
+}
+
+message GetKeyBundleRequest {
+  // The user whose devices' bundles are wanted.
+  string user_id = 1;
+}
+
+message GetKeyBundleResponse {
+  // One bundle per published device; empty when the user has none.
+  repeated E2eeDeviceBundle devices = 1;
+}
+
+message GetPreKeyCountRequest {}
+
+message GetPreKeyCountResponse {
+  message DevicePreKeyCount {
+    string device_id = 1;
+    // One-time prekeys stored and not yet consumed.
+    uint32 remaining = 2;
+  }
+  // One entry per device of the caller that published a bundle.
+  repeated DevicePreKeyCount devices = 1;
+}
+
+message EnableRoomE2eeRequest {
+  string conversation_id = 1;
+}
+
+message EnableRoomE2eeResponse {
+  // The conversation with `e2ee_enabled` now set.
+  Conversation conversation = 1;
+}
+
+// The kind of an encrypted payload, part of the Signal wire format: the
+// first message of a session carries the X3DH handshake, later ones are
+// plain Double Ratchet messages.
+enum E2eeMessageType {
+  E2EE_MESSAGE_TYPE_UNSPECIFIED = 0;
+  E2EE_MESSAGE_TYPE_PREKEY = 1;
+  E2EE_MESSAGE_TYPE_WHISPER = 2;
+}
+
+// One recipient device's copy of an encrypted message.
+message E2eeCiphertext {
+  // The device this copy is addressed to (the `device_id` of its bundle).
+  string device_id = 1;
+  E2eeMessageType message_type = 2;
+  // Opaque Signal-protocol ciphertext; only that device can open it.
+  bytes ciphertext = 3;
+}
+
+// The encrypted content of a message in an `e2ee_enabled` conversation.
+// The server stores and forwards it opaquely.
+message E2eeEnvelope {
+  // Envelope format version; clients refuse versions they do not know.
+  int32 version = 1;
+  // The `device_id` of the sending device (one of the sender's bundles).
+  string sender_device_id = 2;
+  // One copy per device that should read the message: every device of the
+  // other member, plus the sender's own other devices. The reader picks the
+  // copy whose `device_id` is theirs.
+  repeated E2eeCiphertext ciphertexts = 3;
+  // The user id of the sending account. A reader needs it to find the
+  // session that matches `sender_device_id` — the sending device can be one
+  // of the reader's own other devices, not only the peer's.
+  string sender_user_id = 4;
 }

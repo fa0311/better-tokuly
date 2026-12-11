@@ -16,6 +16,7 @@ import {
 } from "@tokuly/core/chat";
 import { journal } from "@tokuly/core/query";
 import { chatKeys, conversationClient, LIST_FILTERS, type ListFilter } from "./api";
+import { decryptPage } from "./e2ee";
 import { useLive } from "./live";
 
 /**
@@ -80,6 +81,13 @@ export function conversationListQuery(queryClient: QueryClient, filter: ListFilt
         { signal },
       );
       applyUnread(queryClient, response.unread, askedAt);
+      // The preview under a conversation's name is its last message's text:
+      // open encrypted ones before the page is cached.
+      await decryptPage(
+        response.conversations.flatMap((conversation) =>
+          conversation.lastMessage ? [conversation.lastMessage] : [],
+        ),
+      );
       return { conversations: response.conversations, nextCursor: response.page?.nextCursor ?? "" };
     },
     initialPageParam: "",

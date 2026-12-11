@@ -80,7 +80,7 @@ pub(crate) mod removed {
 }
 
 pub(crate) const CONV: &str = "c.id, c.kind, c.user_lo, c.user_hi, c.name, c.icon, c.icon_asset_id, \
-     c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.created_at";
+     c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.e2ee_enabled, c.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ConversationRow {
@@ -96,6 +96,8 @@ pub(crate) struct ConversationRow {
     pub last_message_id: Option<Uuid>,
     pub last_activity_at: Time,
     pub read_only: bool,
+    /// Direct conversations whose members chose end-to-end encryption.
+    pub e2ee_enabled: bool,
     pub created_at: Time,
 }
 
@@ -173,7 +175,7 @@ pub(crate) fn muted_now(muted: bool, muted_until: Option<Time>) -> bool {
 
 pub(crate) const MSG: &str = "x.id, x.conversation_id, x.seq, x.sender_id, x.kind, x.client_id, x.text, x.mentions, \
      x.mention_all, x.stamp_id, x.attachments, x.location, x.link_url, x.link_preview, x.link_checked_at, x.reply_to_id, \
-     x.forwarded, x.forwarded_sender_id, x.system, x.call_id, x.pov_request_id, x.edited_at, x.deleted_at, x.created_at";
+     x.forwarded, x.forwarded_sender_id, x.system, x.call_id, x.pov_request_id, x.e2ee, x.edited_at, x.deleted_at, x.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct MessageRow {
@@ -199,6 +201,8 @@ pub(crate) struct MessageRow {
     pub system: Option<serde_json::Value>,
     pub call_id: Option<Uuid>,
     pub pov_request_id: Option<Uuid>,
+    /// The opaque envelope of an end-to-end encrypted message (proto JSON).
+    pub e2ee: Option<serde_json::Value>,
     pub edited_at: Option<Time>,
     pub deleted_at: Option<Time>,
     pub created_at: Time,
