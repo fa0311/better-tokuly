@@ -26,6 +26,11 @@ export interface PageCard {
   description: string;
   /** Absolute. */
   image: string;
+  /**
+   * Absolute: the stored picture as it is, for oEmbed's thumbnail (the web's own sign-in
+   * page shows it in a small square, where the large card picture would be wasted).
+   */
+  thumbnail: string;
   /** Absolute: the page itself. */
   url: string;
   type: "website" | "article" | "profile" | "video.other";
@@ -113,6 +118,7 @@ export function pageCard(
       title: inviteTitle ?? site.title,
       description: site.description,
       image: absolute(SITE_IMAGE, site.origin),
+      thumbnail: absolute(SITE_IMAGE, site.origin),
       url,
       type: "website",
       large: true,
@@ -124,12 +130,12 @@ export function pageCard(
   const by = thing.handle ? `@${thing.handle}` : "";
   // A person's picture stays the small square it is; everything else fills a large card.
   const large = Boolean(thing.imageUrl) && thing.kind !== "user";
+  const thumbnail = absolute(thing.imageUrl || SITE_IMAGE, site.origin);
   return {
     title: `${thing.title || thing.kindLabel} · ${site.name}`,
     description: [thing.kindLabel, by].filter(Boolean).join(" · "),
-    image: large
-      ? cardImage(thing.imageUrl, site.origin)
-      : absolute(thing.imageUrl || SITE_IMAGE, site.origin),
+    image: large ? cardImage(thing.imageUrl, site.origin) : thumbnail,
+    thumbnail,
     url,
     type: TYPES[thing.kind] ?? "website",
     large,
@@ -166,7 +172,7 @@ export function oembedOf(card: PageCard, siteName: string, handle?: string) {
     ...(handle ? { author_name: `@${handle}`, author_url: `${origin}/u/${handle}` } : {}),
     provider_name: siteName,
     provider_url: origin,
-    thumbnail_url: card.image,
+    thumbnail_url: card.thumbnail,
   };
 }
 

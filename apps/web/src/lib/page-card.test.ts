@@ -41,7 +41,7 @@ describe("pageCard", () => {
     expect(oembedOf(card, "Tokuly", "mio")).toMatchObject({
       type: "link",
       author_name: "@mio",
-      thumbnail_url: card.image,
+      thumbnail_url: "https://tokuly.test/media/thumb/v1.jpg",
     });
     expect(pageCardLinks(card)[0]?.href).toBe(
       "https://tokuly.test/oembed?url=https%3A%2F%2Ftokuly.test%2Fwatch%2Fv1",

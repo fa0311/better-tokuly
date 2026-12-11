@@ -52,18 +52,6 @@ pub fn routes(media: Media) -> Router {
     Router::new().route(&format!("{ROUTE}/{{target}}"), get(serve)).with_state(media)
 }
 
-/// The URL of the card picture made from `image_url`, a picture of this
-/// instance's public media; `None` for any other URL.
-pub fn card_image_url(core: &Core, image_url: &str) -> Option<String> {
-    object_key(core, image_url)?;
-    Some(format!(
-        "{}{}{ROUTE}/{}",
-        core.cfg.public_url(),
-        core.cfg.api_path_prefix(),
-        keys::b64url(image_url.as_bytes())
-    ))
-}
-
 /// The key, in the public media bucket, of the object at `url`; `None`
 /// unless the URL is one of this instance's public media.
 fn object_key(core: &Core, url: &str) -> Option<String> {

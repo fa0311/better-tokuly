@@ -1,4 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
+import { discPicture, uploadPicture } from "./pictures";
 import { type Account, createAccount, expect, rpc, test } from "./support";
 
 // A link to a page of this server, pasted into another product, shows a card: the thing's own
@@ -26,7 +27,12 @@ async function post(
   return note.id;
 }
 
-async function community(request: APIRequestContext, as: Account, visibility: string) {
+async function community(
+  request: APIRequestContext,
+  as: Account,
+  visibility: string,
+  iconAssetId = "",
+) {
   const handle = `e2e_${tag()}`;
   const name = `カード部 ${tag()}`;
   await rpc(
@@ -39,6 +45,7 @@ async function community(request: APIRequestContext, as: Account, visibility: st
       category: "COMMUNITY_CATEGORY_CLUB",
       visibility: `COMMUNITY_VISIBILITY_${visibility}`,
       joinQuestions: [],
+      iconAssetId,
     },
     as,
   );
@@ -120,9 +127,29 @@ test("a public note, profile and community show their own card; what is not publ
   expect(profile["og:type"]).toBe("profile");
   expect(profile["og:description"]).toContain(`@${author.handle}`);
 
-  const club = await community(request, author, "PUBLIC");
+  // A thing with a picture: the card's picture is it, filling 1200 × 630 as a JPEG.
+  const icon = await uploadPicture(
+    request,
+    author,
+    discPicture("icon.png"),
+    "ASSET_PURPOSE_COMMUNITY_ICON",
+  );
+  const club = await community(request, author, "PUBLIC", icon);
   const front = await tagsOf(crawler, `/g/${club.handle}`);
   expect(front["og:title"]).toContain(club.name);
+  expect(front["twitter:card"]).toBe("summary_large_image");
+  expect(front["og:image:width"]).toBe("1200");
+  expect(front["og:image:height"]).toBe("630");
+  const picture = await crawler.get(front["og:image"] ?? "");
+  expect(picture.status()).toBe(200);
+  expect(picture.headers()["content-type"]).toBe("image/jpeg");
+  // A JPEG's first frame header (SOF0) holds its height and width.
+  const jpeg = await picture.body();
+  const frame = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
+  expect([jpeg.readUInt16BE(frame + 7), jpeg.readUInt16BE(frame + 5)]).toEqual([1200, 630]);
+  // Only this server's public media: any other address is not a picture.
+  const elsewhere = Buffer.from("https://example.com/a.png").toString("base64url");
+  expect((await crawler.get(`/api/media/card-image/${elsewhere}`)).status()).toBe(404);
   const secret = await community(request, author, "HIDDEN");
   expectSiteCard(await tagsOf(crawler, `/g/${secret.handle}`));
 
