@@ -10,6 +10,7 @@ import {
 import { errorReason } from "@tokuly/api";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef } from "react";
 import * as v from "valibot";
+import { formIsLive } from "#/lib/early-submit";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { Button, type ButtonProps } from "./button";
 import { TextArea, type TextAreaProps, TextField, type TextFieldProps } from "./field";
@@ -241,7 +242,8 @@ function settled(store: {
  * The `<form>` element: submitting runs the rules and then `onSubmit`. The
  * browser's own checks are off (`noValidate`): the rules say what is wrong,
  * in the app's words. `id` lets a submit button outside it (a dialog's
- * footer, `form={id}`) send it.
+ * footer, `form={id}`) send it. A submit made before this code ran waits for
+ * it (`lib/early-submit.ts`) and is sent from here, checks and all.
  */
 function Form({
   id,
@@ -268,8 +270,19 @@ function Form({
     // Blocked by nothing that is still wrong (a check that has since answered): send it now.
     if (form.state.isValid) await form.handleSubmit();
   };
+  const element = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (element.current) formIsLive(element.current);
+  }, []);
   return (
-    <form id={id} onSubmit={(event) => void submit(event)} noValidate className={className}>
+    <form
+      ref={element}
+      id={id}
+      onSubmit={(event) => void submit(event)}
+      noValidate
+      className={className}
+      data-form=""
+    >
       {children}
     </form>
   );
