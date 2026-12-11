@@ -36,8 +36,6 @@ const EVERY_AUDIENCE: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS", "FRIEN
 const REQUEST_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS", "NOBODY"];
 /** Being found has no "friends only": friends have found you already. */
 const DISCOVERY_AUDIENCES = REQUEST_AUDIENCES;
-/** Under 18, discovery and friend requests reach friends of friends at most. */
-const forMinors = (audiences: AudienceName[]) => audiences.filter((name) => name !== "EVERYONE");
 
 type VisibilityName = "PUBLIC" | "FOLLOWERS" | "FRIENDS" | "PRIVATE";
 const NOTE_VISIBILITIES: VisibilityName[] = ["PUBLIC", "FOLLOWERS", "FRIENDS", "PRIVATE"];
@@ -123,8 +121,8 @@ export function PrivacySection() {
         {minor && (
           <p className="px-3 pt-3 text-sm font-bold text-ink-soft">{t("privacy.minorLimit")}</p>
         )}
-        {audience("friendRequestsFrom", minor ? forMinors(REQUEST_AUDIENCES) : REQUEST_AUDIENCES)}
-        {audience("discoverableTo", minor ? forMinors(DISCOVERY_AUDIENCES) : DISCOVERY_AUDIENCES)}
+        {audience("friendRequestsFrom", REQUEST_AUDIENCES)}
+        {audience("discoverableTo", DISCOVERY_AUDIENCES)}
         {toggle("nearbyDiscoverable")}
         {audience("friendListVisibleTo")}
       </Group>

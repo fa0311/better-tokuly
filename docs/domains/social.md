@@ -18,8 +18,9 @@ Three relationships, none of which implies another:
 - **Follow** is one way, for public content (notes, shorts, videos, lives,
   communities); it gives no access to location. A **locked** account
   approves its followers (declining is silent; unlocking approves every
-  request still waiting). Accounts of minors are created locked, by their
-  age on the day the birthdate was given; turning 18 changes nothing. Further:
+  request still waiting). Accounts of 13–15-year-olds are created locked, by
+  their age on the day the birthdate was given; 16–17 start unlocked, and a
+  birthday changes nothing. Further:
   removable followers, a per-followee mute (optionally timed) and post
   notifications.
 - **Circles** are the built-in close-friends list and custom lists. Members
@@ -39,6 +40,14 @@ Best friends are ranked automatically from interactions (messages, stamps,
 bumps, calls, time together, map views) with a weekly streak, plus manual
 favourites. Interactions between non-friends are ignored.
 
+Who may find, suggest, match, ask, message, call, meet nearby or see the
+footprints of whom is decided by the reach policy, `reach`: one table and
+`reach::may` / `may_many` ([cross-domain](../develop/backend/cross-domain.md#reach-policy)).
+Meeting in person always lets a friend request through, whatever the target's
+request audience: `SendFriendRequest` with the target's current invite code
+(QR code, invite link), or with source NEARBY when nearby discovery showed the
+target to the sender in the last 15 minutes (a Valkey mark per pair).
+
 Nearby discovery pairs users with the add-friend screen open within a short
 radius. Minors meet only minors and adults only adults; an account without a
 birthdate meets no stranger this way, nor in bumps or school suggestions.
@@ -50,12 +59,13 @@ until the recipient opens the app. Invite links and QR codes count "intros".
 
 Mutual friends (profiles, search, requests, suggestions) follow the other
 user's friend-list audience, except on a received request: whoever asks shows
-whom both know. Someone found by friends of friends only (every minor) is
-suggested to them as a friend of a friend and to nobody else.
+whom both know. Someone the policy lets in only as a friend of a friend (a
+minor shown to an adult, or anyone found by friends of friends only) is
+suggested as a friend of a friend and to nobody else.
 
 **Contacts.** `MatchContacts` takes the SHA-256 of the address book's email addresses and
-answers with the accounts that have that verified email and let anyone find them (so never a
-minor, who is found by friends of friends at most), outside a block. The hashes are not stored:
+answers with the accounts that have that verified email, let anyone find them and that the reach
+policy lets the user match (a minor matches minors only), outside a block. The hashes are not stored:
 what stays is each match as a `CONTACT` suggestion (in `friend_suggestions`, until the two are
 related or it is dismissed) and, for a day, an estimate of how many different hashes the user
 looked up (a HyperLogLog in the cache, for the daily limit). The app asks the account to agree
@@ -191,13 +201,13 @@ Emitted:
 
 Consumed (durable consumer `social`, every handler idempotent):
 
-- `identity.user.created` — stores locked follow settings for a minor (unless
-  settings exist). With an `invite_code` of someone: records the intro,
+- `identity.user.created` — stores locked follow settings for someone 13–15
+  by `band` (or `minor` in an older event; unless settings exist). With an `invite_code` of someone: records the intro,
   suggests the two to each other and sends a friend request from the
   newcomer to the inviter (source `INVITE_LINK`; the inviter's request
   audience does not apply, since they handed out the link).
-- `identity.user.birthdate_given` — locked follow settings when `minor`
-  (unless settings exist).
+- `identity.user.birthdate_given` — locked follow settings for 13–15, as
+  above (unless settings exist).
 - `identity.user.deleted` — deletes every row about the user (friendships,
   requests, blocks, intros, bumps, map reactions and views, follows and
   requests, settings, their circles and memberships in others'), drops cached

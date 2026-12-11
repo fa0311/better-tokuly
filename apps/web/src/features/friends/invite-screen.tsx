@@ -38,6 +38,9 @@ export function InviteScreen({ code }: { code: string }) {
       friendClient().sendFriendRequest({
         target: { case: "userId", value: userId },
         source: social.FriendSource.INVITE_LINK,
+        // Holding the link is meeting in person: the request gets through
+        // whatever the inviter's request settings.
+        inviteCode: code,
       }),
     onSuccess: (response) => {
       toast.success(

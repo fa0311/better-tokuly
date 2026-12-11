@@ -110,6 +110,17 @@ pub trait ProfileExtension: Send + Sync + 'static {
         Ok(None)
     }
 
+    /// Which of `user_ids` `viewer` (`None`: signed out) may find by search,
+    /// or `None` when this domain does not decide it (the social domain's
+    /// reach policy answers it, wired by the server).
+    async fn findable_among(
+        &self,
+        _viewer: Option<Uuid>,
+        _user_ids: &[Uuid],
+    ) -> AppResult<Option<std::collections::HashSet<Uuid>>> {
+        Ok(None)
+    }
+
     /// Which of `owners` have locked accounts (their public parts reach only
     /// their followers and friends).
     async fn locked_among(&self, _owners: &[Uuid]) -> AppResult<std::collections::HashSet<Uuid>> {

@@ -30,7 +30,7 @@ impl Chat {
             USER_CREATED => self.store_age_defaults(&[event.data::<UserRef>()?.user_id]).await.map(drop),
             // ...or when a minor gives the birthdate later.
             BIRTHDATE_GIVEN => match event.data::<BirthdateGiven>()? {
-                BirthdateGiven { user_id, minor: true } => self.apply_minor_defaults(user_id).await,
+                BirthdateGiven { user_id, minor: true, .. } => self.apply_minor_defaults(user_id).await,
                 BirthdateGiven { minor: false, .. } => Ok(()),
             },
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,

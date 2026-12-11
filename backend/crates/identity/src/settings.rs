@@ -5,10 +5,9 @@
 //! [`default_appearance`], so adding a setting never needs a data migration.
 //!
 //! Accounts under 18 start with [`minor_defaults`] (stored, see
-//! [`crate::age`]) and while they are minors their discovery and friend
-//! requests reach no further than friends of friends: [`within_minor_limits`]
-//! on every read through [`privacy_of`] / [`privacy_of_many`], and
-//! [`check_minor_limits`] on every change.
+//! [`crate::age`]). The settings are what the person chose; how far they
+//! reach toward whom, age included, is decided by the reach policy
+//! (`tokuly_social::reach`), never by reading an audience here alone.
 use tokuly_core::prelude::*;
 use tokuly_proto::{
     common::Visibility,
@@ -39,11 +38,12 @@ pub fn default_privacy() -> PrivacySettings {
     }
 }
 
-/// `privacy` with the defaults of an account under 18 in place: found and
-/// asked to be friends by friends of friends at most (no search, no address
-/// books), notes for followers at most, not discoverable by strangers nearby
-/// until they turn it on; the year of the birthday not shown to everyone.
-/// The defaults only narrow: what `privacy` already keeps tighter stays.
+/// `privacy` with the defaults of an account under 18 in place: notes for
+/// followers at most, not discoverable by strangers nearby until they turn
+/// it on; the year of the birthday not shown to everyone. Discovery and
+/// friend requests stay as they are: the reach policy lets other minors in
+/// and keeps adults to friends of friends. The defaults only narrow: what
+/// `privacy` already keeps tighter stays.
 pub fn minor_defaults(privacy: PrivacySettings) -> PrivacySettings {
     let birthday_show_year =
         privacy.birthday_show_year && crate::birthdays::audience_of(&privacy) != Audience::AUDIENCE_EVERYONE;
@@ -51,12 +51,7 @@ pub fn minor_defaults(privacy: PrivacySettings) -> PrivacySettings {
         Some(Visibility::VISIBILITY_FRIENDS | Visibility::VISIBILITY_PRIVATE) => privacy.default_note_visibility,
         _ => Visibility::VISIBILITY_FOLLOWERS.into(),
     };
-    within_minor_limits(PrivacySettings {
-        birthday_show_year,
-        default_note_visibility,
-        nearby_discoverable: false,
-        ..privacy
-    })
+    PrivacySettings { birthday_show_year, default_note_visibility, nearby_discoverable: false, ..privacy }
 }
 
 /// The privacy settings an account signs up with: the defaults, or for a
@@ -70,38 +65,8 @@ pub fn sign_up_privacy(minor: bool) -> serde_json::Value {
     serde_json::to_value(minor_defaults(default_privacy())).unwrap_or_else(|_| serde_json::json!({}))
 }
 
-/// The audiences a minor may not choose for discovery and friend requests.
-fn too_wide_for_minors(audience: &buffa::EnumValue<Audience>) -> bool {
-    audience.as_known() == Some(Audience::AUDIENCE_EVERYONE)
-}
-
-/// `privacy` as it applies to an account under 18: whatever was stored
-/// before the limits (or before the account gave its birthdate) reaches no
-/// further than friends of friends.
-pub fn within_minor_limits(mut privacy: PrivacySettings) -> PrivacySettings {
-    for audience in [&mut privacy.discoverable_to, &mut privacy.friend_requests_from] {
-        if too_wide_for_minors(audience) {
-            *audience = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into();
-        }
-    }
-    privacy
-}
-
-/// A minor's change may not widen discovery or friend requests past friends
-/// of friends.
-pub fn check_minor_limits(privacy: &PrivacySettings, minor: bool) -> AppResult<()> {
-    ensure!(
-        !(minor
-            && (too_wide_for_minors(&privacy.discoverable_to) || too_wide_for_minors(&privacy.friend_requests_from))),
-        invalid,
-        "SETTING_RESTRICTED",
-        "under 18, discovery and friend requests reach friends of friends at most"
-    );
-    Ok(())
-}
-
-/// Strangers may find the account: user search, address-book matching and
-/// every kind of "people you may know".
+/// The account lets anyone find it (`discoverable_to` everyone). Whether a
+/// given person does is the reach policy's question.
 pub fn findable_by_anyone(privacy: &PrivacySettings) -> bool {
     privacy.discoverable_to.as_known() == Some(Audience::AUDIENCE_EVERYONE)
 }
@@ -161,25 +126,17 @@ pub fn appearance_from_json(value: &serde_json::Value) -> AppearanceSettings {
     serde_json::from_value(value.clone()).unwrap_or_else(|_| default_appearance())
 }
 
-/// The stored privacy settings as they apply to an account that is (`minor`)
-/// or is not under 18.
-pub fn privacy_as_applied(value: &serde_json::Value, minor: bool) -> PrivacySettings {
-    let privacy = privacy_from_json(value);
-    if minor { within_minor_limits(privacy) } else { privacy }
-}
-
-/// What the settings screens show: the privacy settings as they apply.
-pub fn settings_from_json(privacy: &serde_json::Value, appearance: &serde_json::Value, minor: bool) -> Settings {
+/// What the settings screens show: the privacy settings as stored.
+pub fn settings_from_json(privacy: &serde_json::Value, appearance: &serde_json::Value) -> Settings {
     Settings {
-        privacy: privacy_as_applied(privacy, minor).into(),
+        privacy: privacy_from_json(privacy).into(),
         appearance: appearance_from_json(appearance).into(),
         ..Default::default()
     }
 }
 
-/// A user's privacy settings as they apply today: the stored ones (or the
-/// defaults), within the limits for minors for an account under 18.
-/// Defaults for an unknown user.
+/// A user's privacy settings: the stored ones, or the defaults. Defaults for
+/// an unknown user.
 pub async fn privacy_of(core: &Core, user_id: Uuid) -> AppResult<PrivacySettings> {
     Ok(privacy_of_many(core, &[user_id]).await?.remove(&user_id).unwrap_or_else(default_privacy))
 }
@@ -191,9 +148,7 @@ pub async fn privacy_of_many(
 ) -> AppResult<std::collections::HashMap<Uuid, PrivacySettings>> {
     let rows: Vec<(Uuid, serde_json::Value)> =
         sqlx::query_as("SELECT id, privacy FROM users WHERE id = ANY($1)").bind(user_ids).fetch_all(&core.db).await?;
-    let ids: Vec<Uuid> = rows.iter().map(|(id, _)| *id).collect();
-    let minors = crate::age::minors_among(core, &ids).await?;
-    Ok(rows.into_iter().map(|(id, value)| (id, privacy_as_applied(&value, minors.contains(&id)))).collect())
+    Ok(rows.into_iter().map(|(id, value)| (id, privacy_from_json(&value))).collect())
 }
 
 #[cfg(test)]
@@ -242,33 +197,21 @@ mod tests {
         assert!(off.record_history, "the rest of the stored settings stays");
         let stored = serde_json::to_value(minor_defaults(default_privacy())).unwrap();
         assert!(stored.get("discoverableTo").is_some(), "the JSON name the shim looks for: {stored}");
-        assert_eq!(privacy_from_json(&stored).discoverable_to, Audience::AUDIENCE_FRIENDS_OF_FRIENDS);
+        assert_eq!(privacy_from_json(&stored).discoverable_to, Audience::AUDIENCE_EVERYONE);
     }
 
     #[test]
-    fn minors_reach_friends_of_friends_at_most() {
-        let fof = Audience::AUDIENCE_FRIENDS_OF_FRIENDS;
-        let limited = within_minor_limits(default_privacy());
-        assert_eq!((limited.discoverable_to, limited.friend_requests_from), (fof.into(), fof.into()));
-        assert_eq!(
-            limited.default_note_visibility,
-            Visibility::VISIBILITY_PUBLIC,
-            "only the two audiences are limited"
-        );
+    fn minor_defaults_leave_discovery_to_the_reach_policy() {
+        let defaults = minor_defaults(default_privacy());
+        assert_eq!(defaults.discoverable_to, Audience::AUDIENCE_EVERYONE);
+        assert_eq!(defaults.friend_requests_from, Audience::AUDIENCE_EVERYONE);
+        assert_eq!(defaults.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
+        assert!(!defaults.nearby_discoverable);
         let mut narrow = default_privacy();
-        narrow.friend_requests_from = Audience::AUDIENCE_NOBODY.into();
         narrow.discoverable_to = Audience::AUDIENCE_NOBODY.into();
-        assert_eq!(
-            within_minor_limits(narrow.clone()).friend_requests_from,
-            Audience::AUDIENCE_NOBODY,
-            "narrower stays"
-        );
-        assert!(check_minor_limits(&narrow, true).is_ok());
-        assert_eq!(check_minor_limits(&default_privacy(), true).unwrap_err().reason, "SETTING_RESTRICTED");
-        assert!(check_minor_limits(&default_privacy(), false).is_ok());
-        assert!(
-            check_minor_limits(&minor_defaults(default_privacy()), true).is_ok(),
-            "the defaults are within the limits"
-        );
+        narrow.default_note_visibility = Visibility::VISIBILITY_PRIVATE.into();
+        let kept = minor_defaults(narrow);
+        assert_eq!(kept.discoverable_to, Audience::AUDIENCE_NOBODY, "narrower stays");
+        assert_eq!(kept.default_note_visibility, Visibility::VISIBILITY_PRIVATE);
     }
 }

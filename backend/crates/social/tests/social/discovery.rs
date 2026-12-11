@@ -131,7 +131,7 @@ async fn hints_from_other_domains_rank_above_friends_of_friends() {
     );
 }
 
-/// Someone found by friends of friends only (every minor, at most) is
+/// Someone found by friends of friends only (and a minor, for adults) is
 /// suggested to friends of their friends, as one, and to nobody else: no
 /// address book, invite or school finds them.
 #[tokio::test]
@@ -141,10 +141,10 @@ async fn someone_found_by_friends_of_friends_only_is_suggested_only_as_one() {
         (ctx.app.user("me").await, ctx.app.user("friend").await, ctx.app.user("stranger").await);
     let (shy, kid) = (ctx.app.user("shy").await, ctx.app.user("kid").await);
     ctx.set_privacy(&shy, |p| p.discoverable_to = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into()).await;
-    ctx.make_minor(&kid).await; // stored "everyone", read within the limits for minors
+    ctx.make_minor(&kid).await; // stored "everyone": adults reach them as friends of friends only
     ctx.befriend(&me, &friend).await;
     for hidden in [&shy, &kid] {
-        ctx.befriend(hidden, &friend).await; // a minor takes requests from friends of friends only
+        ctx.befriend(hidden, &friend).await;
         for user in [&me, &stranger] {
             suggestions::suggest(&ctx.app.core, user.id, hidden.id, SuggestionReason::Contact).await.unwrap();
         }
@@ -884,8 +884,8 @@ async fn nearby_sessions_open_only_where_the_user_really_is() {
 }
 
 /// A school is self-declared: on its own it introduces people of one age
-/// group only, so naming a school does not show an adult who goes there.
-/// A minor is found by friends of friends only, so not by schoolmates either.
+/// group only, so naming a school does not show an adult who goes there,
+/// and classmates find each other.
 #[tokio::test]
 async fn a_shared_school_suggests_only_within_an_age_group() {
     let ctx = start().await;
@@ -917,12 +917,12 @@ async fn a_shared_school_suggests_only_within_an_age_group() {
     ctx.befriend(&pupil, &friend).await;
     ctx.befriend(&friend, &known_adult).await;
 
-    let for_pupil = suggestions_for(&ctx, &pupil, 0).await;
-    assert_eq!(
-        suggested(&for_pupil),
-        vec![(known_adult.id, "FRIEND_OF_FRIEND")],
-        "neither the unknown adult nor the classmate"
-    );
+    let pupil_suggestions = suggestions_for(&ctx, &pupil, 0).await;
+    let mut for_pupil = suggested(&pupil_suggestions);
+    for_pupil.sort();
+    let mut expected = vec![(known_adult.id, "FRIEND_OF_FRIEND"), (classmate.id, "SAME_SCHOOL")];
+    expected.sort();
+    assert_eq!(for_pupil, expected, "the classmate, not the unknown adult");
 
     let for_adult = suggestions_for(&ctx, &adult, 0).await;
     assert_eq!(

@@ -23,11 +23,10 @@ use tokuly_identity::settings;
 use tokuly_media::assets;
 use tokuly_proto::{
     common::{SubjectType, UserSummary, Visibility},
-    identity::Audience as PrivacyAudience,
     media::{AssetKind, AssetPurpose, Attachment},
     notes::{AttachmentDetailsInput, Mention, NoteCounters, PlaceTag, PollInput, notes_event::Event as Push},
 };
-use tokuly_social::{InteractionKind, graph};
+use tokuly_social::{InteractionKind, graph, reach};
 use tokuly_stamp::SendContext;
 
 use crate::{
@@ -417,10 +416,8 @@ impl Notes {
         // the author's own conversation and stay.
         if let Some(author) = viewer.id {
             for person in named.iter().filter(|id| !viewer.is(**id)) {
-                let privacy = settings::privacy_of(&self.core, *person).await?;
-                let audience = privacy.direct_messages_from.as_known().unwrap_or(PrivacyAudience::AUDIENCE_UNSPECIFIED);
                 ensure!(
-                    graph::allows(&self.core, *person, Some(author), audience).await?,
+                    reach::may(&self.core, Some(author), *person, reach::Action::DirectMessage).await?,
                     denied,
                     "DIRECT_NOT_ALLOWED",
                     "someone you named does not accept messages from you"

@@ -30,6 +30,7 @@ use crate::{
     Social, copy,
     events::{FRIEND_ACCEPTED, FRIEND_REQUESTED, FriendAccepted, FriendRequested},
     graph, idcache, people,
+    reach::{self, Action},
     suggestions::MUTUAL_PREVIEW,
 };
 
@@ -44,6 +45,11 @@ pub(crate) enum RequestVia {
     /// The user, through `SendFriendRequest`: the target's privacy and the
     /// rate limits apply.
     User,
+    /// The user, after meeting the target in person: they hold the target's
+    /// invite code (QR code, invite link) or were shown the target by
+    /// nearby discovery a moment ago. The rate limits apply; the target's
+    /// "who may send me requests" audience does not (`reach`).
+    InPerson,
     /// The server, because both users just did something that shows they
     /// want to connect (bumped phones, joined through the other's invite).
     /// The target's "who may send me requests" audience does not apply.
@@ -275,16 +281,12 @@ impl Social {
     /// privacy, both sides' room for another friend, and the sender's limits.
     async fn ensure_may_send_request(&self, from: Uuid, to: Uuid, via: RequestVia) -> AppResult<()> {
         let core = &self.core;
-        if via == RequestVia::User {
-            let privacy = settings::privacy_of(core, to).await?;
-            let allowed = graph::allows(core, to, Some(from), people::audience(&privacy.friend_requests_from)).await?;
-            ensure!(
-                allowed,
-                denied,
-                "FRIEND_REQUESTS_RESTRICTED",
-                "this user does not accept friend requests from you"
-            );
-        }
+        let allowed = match via {
+            RequestVia::User => reach::may(core, Some(from), to, Action::FriendRequest).await?,
+            RequestVia::InPerson => reach::may_in_person(core, from, to, Action::FriendRequest).await?,
+            RequestVia::Encounter => true,
+        };
+        ensure!(allowed, denied, "FRIEND_REQUESTS_RESTRICTED", "this user does not accept friend requests from you");
         ensure!(
             graph::friend_count(core, from).await? < self.cfg.max_friends,
             precondition,
@@ -301,7 +303,7 @@ impl Social {
             "TOO_MANY_PENDING_REQUESTS",
             "too many friend requests are waiting for an answer"
         );
-        if via == RequestVia::User {
+        if via != RequestVia::Encounter {
             let hour = Duration::from_secs(3600);
             core.cache.rate_limit(&format!("friend-request:{from}"), 60, hour).await?;
             core.cache.rate_limit(&format!("friend-request-day:{from}"), 200, 24 * hour).await?;

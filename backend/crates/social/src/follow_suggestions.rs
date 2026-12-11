@@ -27,10 +27,14 @@ use std::{
 
 use async_trait::async_trait;
 use tokuly_core::prelude::*;
-use tokuly_identity::{settings, users};
+use tokuly_identity::users;
 use tokuly_proto::social::FollowSuggestion;
 
-use crate::{Social, audience::locked_sql, people};
+use crate::{
+    Social,
+    audience::locked_sql,
+    reach::{self, Action},
+};
 
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 50;
@@ -307,18 +311,8 @@ impl Social {
         .bind(candidates)
         .fetch_all(&core.db)
         .await?;
-        let active = users::filter_active(core, &unrelated).await?;
-        let privacy = settings::privacy_of_many(core, &active).await?;
-        let mut everyone = active.clone();
-        everyone.push(user_id);
-        let groups = people::age_groups_among(core, &everyone).await?;
-        Ok(active
-            .into_iter()
-            .filter(|id| {
-                privacy.get(id).is_some_and(settings::findable_by_anyone)
-                    && people::same_age_group(&groups, *id, user_id)
-            })
-            .collect())
+        let allowed = reach::may_many(core, Some(user_id), &unrelated, Action::SuggestToFollow).await?;
+        Ok(unrelated.into_iter().filter(|id| allowed.contains(id)).collect())
     }
 
     /// Stops suggesting `dismissed` to `user_id` as someone to follow.

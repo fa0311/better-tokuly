@@ -34,8 +34,6 @@ const EVERY_AUDIENCE: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS", "FRIEN
 const REQUEST_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS", "NOBODY"];
 /** Being found has no "friends only": friends have found you already. */
 const DISCOVERY_AUDIENCES = REQUEST_AUDIENCES;
-/** Under 18, discovery and friend requests reach friends of friends at most. */
-const forMinors = (audiences: AudienceName[]) => audiences.filter((name) => name !== "EVERYONE");
 /** Who may see the birthday: friends of friends is not offered for it. */
 const BIRTHDAY_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS", "NOBODY"];
 
@@ -108,8 +106,8 @@ export function PrivacyScreen() {
         title={t("privacy.groups.connect.title")}
         lead={minor ? t("privacy.minorLimit") : t("privacy.groups.connect.lead")}
       >
-        {audience("friendRequestsFrom", minor ? forMinors(REQUEST_AUDIENCES) : REQUEST_AUDIENCES)}
-        {audience("discoverableTo", minor ? forMinors(DISCOVERY_AUDIENCES) : DISCOVERY_AUDIENCES)}
+        {audience("friendRequestsFrom", REQUEST_AUDIENCES)}
+        {audience("discoverableTo", DISCOVERY_AUDIENCES)}
         {toggle("nearbyDiscoverable")}
         {audience("friendListVisibleTo")}
         {/* The account's own choice on this device: off, its contacts are not sent again and

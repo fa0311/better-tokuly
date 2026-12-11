@@ -391,7 +391,7 @@ export default {
       },
     },
     minorLimit:
-      "Until you turn 18, finding you and friend requests reach friends of friends at most",
+      "Until you turn 18, adults find you and send requests only as friends of friends, even on Everyone. Classmates your age can always find you!",
     nearbyDiscoverable: {
       label: "Let people nearby find you",
       hint: "While the add-friend screen is open, people within 50 m see you",

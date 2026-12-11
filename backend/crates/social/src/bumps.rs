@@ -36,6 +36,7 @@ use crate::{
     graph::{self, InteractionKind, Pair},
     livegeo::LiveGeoSet,
     people,
+    reach::{self, Action},
     requests::{RequestOutcome, RequestVia},
 };
 
@@ -335,8 +336,9 @@ impl Social {
     }
 
     /// Who among `candidates` `user_id` may bump: friends always; strangers
-    /// only when both of them have nearby discovery on and both are minors
-    /// or both adults (an account without a birthdate is neither). A bump
+    /// only when both of them have nearby discovery on and the reach policy
+    /// lets them meet (both minors or both adults; an account without a
+    /// birthdate is neither). A bump
     /// with a stranger tells each who the other is and sends a friend
     /// request, so it is a way of being found nearby.
     /// Returns `(friends, strangers)` among the candidates who may.
@@ -358,13 +360,10 @@ impl Social {
         if strangers.is_empty() {
             return Ok((friends, HashSet::new()));
         }
-        let involved = [strangers.as_slice(), &[user_id]].concat();
-        let privacy = settings::privacy_of_many(core, &involved).await?;
-        let groups = people::age_groups_among(core, &involved).await?;
-        let discoverable = |id: &Uuid| privacy.get(id).is_some_and(|p| p.nearby_discoverable);
-        let same_age_group = |id: &Uuid| people::same_age_group(&groups, *id, user_id);
-        let allowed = if discoverable(&user_id) {
-            strangers.into_iter().filter(|id| discoverable(id) && same_age_group(id)).collect()
+        // The bumper's own switch, then the policy (the other's switch, both
+        // age bands, blocks).
+        let allowed = if settings::privacy_of(core, user_id).await?.nearby_discoverable {
+            reach::may_many(core, Some(user_id), &strangers, Action::Nearby).await?
         } else {
             HashSet::new()
         };

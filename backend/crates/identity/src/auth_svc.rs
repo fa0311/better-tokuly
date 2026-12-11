@@ -379,6 +379,7 @@ impl AuthService for Identity {
         let today = crate::age::date_in(&time_zone, Utc::now());
         let birthdate = users::validate_birthdate(&req.birthdate, self.cfg.min_age, today)?;
         let minor = crate::age::minor_on(Some(birthdate), Utc::now().date_naive());
+        let band = crate::age::AgeBand::on(Some(birthdate), Utc::now().date_naive());
 
         let handle_taken: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE handle = $1::citext)")
             .bind(&handle)
@@ -417,7 +418,13 @@ impl AuthService for Identity {
             &mut *tx,
             "identity.user.created",
             Some(user.id),
-            &crate::maintenance::UserCreated { user_id: user.id, handle: handle.clone(), invite_code, minor },
+            &crate::maintenance::UserCreated {
+                user_id: user.id,
+                handle: handle.clone(),
+                invite_code,
+                minor,
+                band: Some(band),
+            },
         )
         .await?;
         tx.commit().await?;

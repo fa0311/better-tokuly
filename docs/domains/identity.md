@@ -27,12 +27,15 @@ beside rotating refresh tokens.
   flag and their owner. Bots never count as people: places where only people
   count (friend suggestions, leaderboards, rankings, nearby discovery, intro
   counts, anonymity group sizes) use `humans_only`.
-- **Minors** (under 18) start with defaults of their own, decided by the age on
-  the day the birthdate is given and stored, never recomputed: found and asked
-  to be friends by friends of friends only (no search, no address books), notes
-  for followers, nearby discovery off. They may change them, but discovery and
-  friend requests go no wider than friends of friends until they turn 18.
-  *Limits* follow the age today. An account without a birthdate is asked on its
+- **Minors** (under 18, in two bands: 13–15 and 16–17) start with defaults of
+  their own, decided by the age on the day the birthdate is given and stored,
+  never recomputed: notes for followers, nearby discovery off, the birthday's
+  year not shown to everyone, and for 13–15 a locked account (social). Their
+  settings are what they chose; who reaches them is the reach policy's
+  (`tokuly_social::reach`): other minors find and ask them within their
+  settings, adults only as friends of friends. Accounts that had the earlier
+  defaults keep the friends-of-friends audiences they have stored until they
+  change them. *Limits* follow the age today. An account without a birthdate is asked on its
   next sign-in and counts as a minor until it answers. A birthdate under the
   minimum age (`TOKULY_MIN_AGE`, 13) makes the account **too young**: it signs
   in only to read why and to delete itself until its 13th birthday (midnight in
@@ -96,12 +99,16 @@ beside rotating refresh tokens.
 ## For other domains
 
 - `users::{summaries, summaries_ordered, summary, pick, filter_active}`,
-  `settings::{privacy_of, privacy_of_many}` (settings as they apply: a minor's
-  within the limits), `settings::{findable_by_anyone, findable_by_friends_of_friends}`.
+  `settings::{privacy_of, privacy_of_many}` (the stored settings; how far they
+  reach toward whom is `tokuly_social::reach`'s),
+  `settings::{findable_by_anyone, findable_by_friends_of_friends}`.
 - **Minors** (`age`): defaults by the age on the day of the birthdate (the two
   events below say which group), limits by the age today: `is_minor(core, id)`,
-  `minors_among(core, ids)`, `minor_on(birthdate, today)`. No birthdate counts
-  as a minor, a bot goes by its owner, `ADULT_AGE` is 18. Strangers put in
+  `minors_among(core, ids)`, `minor_on(birthdate, today)`; the band today:
+  `AgeBand` (`Child13To15`, `Teen16To17`, `Adult`, `Unknown`), `bands_among`,
+  `band`, `AgeBand::on`. No birthdate counts as a minor, a bot goes by its
+  owner, `ADULT_AGE` is 18, `TEEN_AGE` 16. Person-to-person decisions do not
+  read these: they ask `tokuly_social::reach`. Strangers put in
   touch by position or school meet within their `AgeGroup` only:
   `age_group`, `age_groups_among` (accounts without a birthdate left out),
   `adult_if_born_by(today)` for a query. Too young: `too_young_on`,
@@ -145,10 +152,11 @@ Emitted:
 
 - `identity.user.created` — a person signed up (never a bot); `minor` is
   whether they were under 18 that day: start the account with your defaults for
-  minors. Carries `handle` and `invite_code`.
+  minors; `band` the age band that day (absent in older events: go by `minor`
+  as 13–15). Carries `handle` and `invite_code`.
 - `identity.user.birthdate_given` — an account without a birthdate gave one
   (`SetBirthdate`), or, once, an account under 18 gave it before the minors'
-  defaults existed. Apply what you would have at sign-up, by `minor`, unless the
+  defaults existed. Apply what you would have at sign-up, by `minor` and `band`, unless the
   person chose otherwise. Emitted with `identity.user.privacy_changed`.
 - `identity.user.updated` — the account's public face changed (profile fields,
   verified badge, プロフ帳); search rebuilds its document.
