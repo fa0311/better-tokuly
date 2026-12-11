@@ -11,6 +11,7 @@ import { ConfirmHost } from "#/components/confirm";
 import { RootError, ScreenError } from "#/components/screen-error";
 import { SheetHost } from "#/components/sheet";
 import { Toaster } from "#/components/toast";
+import { AppUpdate } from "#/features/app-update/app-update";
 import { AccountScope } from "#/features/session/account-scope";
 import { startSession } from "#/features/session/session";
 import { useSessionStore } from "#/features/session/store";
@@ -73,6 +74,8 @@ export default function RootLayout() {
                 <SheetHost />
                 <ConfirmHost />
                 <Toaster />
+                {/* Over everything: a version too old for the server blocks the screens below. */}
+                <AppUpdate />
               </AccountScope>
             </I18nextProvider>
           </SafeAreaProvider>

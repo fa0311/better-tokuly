@@ -114,6 +114,18 @@ export default {
     version: "バージョン {{version}}",
     server: "サーバー {{url}}",
   },
+  update: {
+    title: "新しいバージョンが出たよ！",
+    body: "Tokuly {{version}} にアップデートしよう！（いまは {{installed}}）",
+    open: "アップデート",
+    later: "あとで",
+    requiredTitle: "アップデートしてね！",
+    requiredBody:
+      "このバージョンのTokulyは、もうサーバーとやりとりできないんだ。新しいバージョンにすると、また使えるよ！",
+    requiredBodyNoLink:
+      "このバージョンのTokulyは、もうサーバーとやりとりできないんだ。アプリを入手したところから、新しいバージョンにしてね！",
+    installed: "いまのバージョン: {{version}}",
+  },
   totp: {
     step1: "1. 認証アプリにキーを追加する",
     openApp: "認証アプリでひらく",

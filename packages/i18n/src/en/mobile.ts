@@ -114,6 +114,18 @@ export default {
     version: "Version {{version}}",
     server: "Server {{url}}",
   },
+  update: {
+    title: "A new version is out!",
+    body: "Update to Tokuly {{version}}! (You have {{installed}})",
+    open: "Update",
+    later: "Later",
+    requiredTitle: "Time to update!",
+    requiredBody:
+      "This version of Tokuly can't talk to the server anymore. Update to the new version and you're good to go!",
+    requiredBodyNoLink:
+      "This version of Tokuly can't talk to the server anymore. Update it from wherever you got the app!",
+    installed: "Your version: {{version}}",
+  },
   totp: {
     step1: "1. Add the key to your authenticator app",
     openApp: "Open in authenticator app",
