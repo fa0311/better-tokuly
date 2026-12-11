@@ -67,7 +67,7 @@ const asked = (fields: Record<string, unknown> = {}) =>
 const answer = jest.fn();
 const jumpTo = jest.fn();
 
-function show(children: ReactNode, writable = true) {
+function show(children: ReactNode, writable = true, group = false) {
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -76,7 +76,9 @@ function show(children: ReactNode, writable = true) {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <PovProvider value={{ peer, writable, answer, jumpTo }}>{children}</PovProvider>
+        <PovProvider value={{ peer: group ? undefined : peer, group, writable, answer, jumpTo }}>
+          {children}
+        </PovProvider>
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -205,6 +207,44 @@ describe("a POV request in the conversation", () => {
   });
 });
 
+describe("a POV request in a group", () => {
+  const groupAsk = (fields: Record<string, unknown> = {}) =>
+    create(chat.MessageSchema, {
+      ...asked({ targetId: "", ...fields }),
+      sender: { id: "u2", handle: "mio", displayName: "みお" },
+    } as never);
+
+  it("is answered once by each member, and never declined", async () => {
+    const view = await show(<PovRequestCard message={groupAsk()} myId="me" />, true, true);
+    expect(screen.getByText("みおがPOVをリクエスト！")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("pov-answer"));
+    expect(answer).toHaveBeenCalledWith("r1");
+    expect(screen.queryByTestId("pov-decline")).toBeNull();
+    await view.unmount();
+    await show(
+      <PovRequestCard message={groupAsk({ answeredBy: ["u3", "me"] })} myId="me" />,
+      true,
+      true,
+    );
+    expect(screen.queryByTestId("pov-answer")).toBeNull();
+    expect(screen.getByTestId("pov-answered").props.children).toBe("POVを送ったよ！");
+  });
+
+  it("asks everyone, and counts the answers for the one who asked", async () => {
+    await show(
+      <PovRequestCard
+        message={groupAsk({ requesterId: "me", answeredBy: ["u2", "u3"] })}
+        myId="me"
+      />,
+      true,
+      true,
+    );
+    expect(screen.getByText("みんなにPOVをリクエスト中！")).toBeTruthy();
+    expect(screen.getByTestId("pov-answered").props.children).toBe("2人がPOVを送ったよ！");
+    expect(screen.getByTestId("pov-cancel")).toBeTruthy();
+  });
+});
+
 describe("a POV answer", () => {
   const reply = (fields: Record<string, unknown> = {}, senderId = "u2") =>
     create(chat.MessageSchema, {
@@ -212,7 +252,7 @@ describe("a POV answer", () => {
       conversationId: "c1",
       kind: chat.MessageKind.MEDIA,
       sender: { id: senderId },
-      povReply: { requestId: "r1", expiresAt: soon(), ...fields },
+      povReply: { requestId: "r1", requesterId: "me", expiresAt: soon(), ...fields },
     } as never);
 
   it("is saved by the one who asked, before it disappears", async () => {
@@ -224,9 +264,17 @@ describe("a POV answer", () => {
   });
 
   it("has nothing to save for the one who sent it, or once it is saved", async () => {
-    const view = await show(<PovReplyFooter message={reply({}, "me")} myId="me" onBrand />);
+    const view = await show(
+      <PovReplyFooter message={reply({ requesterId: "u2" }, "me")} myId="me" onBrand />,
+    );
     expect(screen.queryByTestId("pov-save")).toBeNull();
     await view.unmount();
+    // In a group, someone else's answer to someone else's request.
+    const other = await show(
+      <PovReplyFooter message={reply({ requesterId: "u3" })} myId="me" onBrand={false} />,
+    );
+    expect(screen.queryByTestId("pov-save")).toBeNull();
+    await other.unmount();
     await show(<PovReplyFooter message={reply({ saved: true })} myId="me" onBrand={false} />);
     expect(screen.getByText("保存済み")).toBeTruthy();
     expect(screen.queryByTestId("pov-save")).toBeNull();

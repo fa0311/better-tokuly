@@ -87,7 +87,7 @@ export function Composer({
   onDone(): void;
   /** A message request still waiting: text and stamps only. */
   textOnly: boolean;
-  /** Opens "ask for a POV" (direct conversations between friends). */
+  /** Opens "ask for a POV" (a friend in a direct conversation, or everyone in a group). */
   onRequestPov?(): void;
   /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
   group: boolean;
