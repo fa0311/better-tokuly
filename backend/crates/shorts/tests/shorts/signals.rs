@@ -66,6 +66,13 @@ fn reaction(user: &TestUser, short_id: &str, liked: bool) -> serde_json::Value {
 async fn one_viewer_counts_one_view_and_one_sample_however_much_they_report() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;
+    // Impression earnings are on and Alice is a verified creator.
+    ctx.app.core.view_events.set_wanted(true);
+    sqlx::query("UPDATE users SET verified = true WHERE id = $1")
+        .bind(alice.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     let bob = ctx.app.user("bob").await;
     let carol = ctx.app.user("carol").await;
     let dave = ctx.app.user("dave").await;

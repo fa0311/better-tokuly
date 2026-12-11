@@ -105,7 +105,9 @@ async fn an_earnings_grant_posts_to_earnings_once() {
     let grant_key = key("earnings");
 
     let granted =
-        ledger::grant_earnings(&app.core, user.id, 7, "impressions:video", &grant_key, no_memo()).await.unwrap();
+        ledger::grant_earnings(&app.core, user.id, 7, "monetization.impressions.video", &grant_key, no_memo())
+            .await
+            .unwrap();
     assert!(granted.1);
     assert_eq!(ledger_balance(&app, &user).await, Balance { coins: 0, earnings: 7 });
     assert_eq!(posted(&app, granted.0, "system:issued").await, -7);
@@ -118,11 +120,15 @@ async fn an_earnings_grant_posts_to_earnings_once() {
     // either ledger API.
     let mut tx = app.core.db.begin().await.unwrap();
     let repeated =
-        ledger_tx::grant_earnings(&mut tx, user.id, 7, "impressions:video", &grant_key, &no_memo()).await.unwrap();
+        ledger_tx::grant_earnings(&mut tx, user.id, 7, "monetization.impressions.video", &grant_key, &no_memo())
+            .await
+            .unwrap();
     tx.commit().await.unwrap();
     assert_eq!((repeated.entry_id, repeated.applied), (granted.0, false));
     assert_eq!(
-        ledger::grant_earnings(&app.core, user.id, 7, "impressions:video", &grant_key, no_memo()).await.unwrap(),
+        ledger::grant_earnings(&app.core, user.id, 7, "monetization.impressions.video", &grant_key, no_memo())
+            .await
+            .unwrap(),
         (granted.0, false)
     );
     assert_eq!(ledger_balance(&app, &user).await, Balance { coins: 0, earnings: 7 });
@@ -130,7 +136,9 @@ async fn an_earnings_grant_posts_to_earnings_once() {
 
     // A spendable-coin grant is another movement even when everything else
     // matches; it may not masquerade as this earnings grant.
-    let err = ledger::grant(&app.core, user.id, 7, "impressions:video", &grant_key, no_memo()).await.unwrap_err();
+    let err = ledger::grant(&app.core, user.id, 7, "monetization.impressions.video", &grant_key, no_memo())
+        .await
+        .unwrap_err();
     assert_eq!(err.reason, "IDEMPOTENCY_KEY_REUSED");
 }
 

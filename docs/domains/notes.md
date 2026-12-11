@@ -110,8 +110,8 @@ Emitted:
 - `notes.note.edited` — the author changed a note's words within the edit window. Audience and media do not change.
 - `notes.note.visibility_changed` — the author changed who may see a note, or locked or unlocked their account
   (once per public note whose reach changed). The withdrawal event, below.
-- `notes.note.viewed` — a signed-in non-author viewer's view counted. For monetization; anonymous views and the
-  author's own views have no event.
+- `notes.note.viewed` — a signed-in non-author viewer's view counted. For monetization, only while it is on
+  (`core.view_events`) and for a verified author; anonymous views and the author's own views have no event.
 - `notes.story.created`, `notes.story.deleted` (same reasons; not for an expiry), `notes.story.expired` (exactly once,
   shortly after the story's day ends: it left the tray and is archive-only).
 - `subject.deleted` — shared event ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md)) for a

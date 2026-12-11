@@ -234,20 +234,28 @@ impl Notes {
              RETURNING n.id, n.author_id",
             sees_note("n")
         );
-        let mut tx = self.core.db.begin().await?;
-        let viewed: Vec<(Uuid, Uuid)> = viewer.query_as(sql).bind(&counted).fetch_all(&mut *tx).await?;
-        if let Some(viewer_id) = viewer.id {
-            for (note_id, author_id) in &viewed {
-                events::emit(
-                    &mut *tx,
-                    NOTE_VIEWED,
-                    Some(viewer_id),
-                    &NoteViewed { note_id: *note_id, author_id: *author_id, viewer_id },
-                )
-                .await?;
+        // A view event exists only for what someone consumes: a signed-in
+        // viewer, a verified author, and impression earnings switched on.
+        let viewed: Vec<(Uuid, Uuid)> = match viewer.id.filter(|_| self.core.view_events.wanted()) {
+            None => viewer.query_as(sql).bind(&counted).fetch_all(&self.core.db).await?,
+            Some(viewer_id) => {
+                let mut tx = self.core.db.begin().await?;
+                let viewed: Vec<(Uuid, Uuid)> = viewer.query_as(sql).bind(&counted).fetch_all(&mut *tx).await?;
+                let authors: Vec<Uuid> = viewed.iter().map(|(_, author_id)| *author_id).collect();
+                let verified = tokuly_identity::users::verified_among(&mut *tx, &authors).await?;
+                for (note_id, author_id) in viewed.iter().filter(|(_, author_id)| verified.contains(author_id)) {
+                    events::emit(
+                        &mut *tx,
+                        NOTE_VIEWED,
+                        Some(viewer_id),
+                        &NoteViewed { note_id: *note_id, author_id: *author_id, viewer_id },
+                    )
+                    .await?;
+                }
+                tx.commit().await?;
+                viewed
             }
-        }
-        tx.commit().await?;
+        };
         // Impressions by hour, for the author's analytics.
         for (note_id, author_id) in viewed {
             self.core

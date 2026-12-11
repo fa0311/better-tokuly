@@ -36,9 +36,6 @@ enum Topic {
 }
 
 fn topic(reason: &str) -> Topic {
-    if reason.starts_with("impressions:") {
-        return Topic::Impressions;
-    }
     // Domains name reasons `<domain>.<thing>[.<detail>]`; the first segment
     // is enough to pick the wording.
     match reason.split('.').next().unwrap_or_default() {
@@ -46,6 +43,7 @@ fn topic(reason: &str) -> Topic {
         "daily_bonus" => Topic::DailyBonus,
         "live" => Topic::LiveGift,
         "stamp" => Topic::StampPack,
+        "monetization" => Topic::Impressions,
         "payout" if reason == "payout.rejected" => Topic::PayoutRejected,
         "payout" if reason == "payout.cancelled" => Topic::PayoutCancelled,
         _ => Topic::Other,
@@ -143,6 +141,6 @@ mod tests {
         assert_eq!(earnings_label("live.gift").ja, "ライブギフト");
         assert_eq!(earnings_label("stamp.pack").en, "Stamp pack sales");
         assert_eq!(earnings_label("tip").en, "Other (tip)");
-        assert_eq!(earnings_label("impressions:video").en, "Impression earnings");
+        assert_eq!(earnings_label("monetization.impressions.video").en, "Impression earnings");
     }
 }

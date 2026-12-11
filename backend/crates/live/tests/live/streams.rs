@@ -578,6 +578,13 @@ async fn reminders_are_set_before_a_stream_starts() {
 async fn heartbeats_make_the_audience_the_viewer_count_and_the_viewer_list() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;
+    // Impression earnings are on and Alice is a verified streamer.
+    ctx.app.core.view_events.set_wanted(true);
+    sqlx::query("UPDATE users SET verified = true WHERE id = $1")
+        .bind(alice.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     let bob = ctx.app.user("bob").await;
     let carol = ctx.app.user("carol").await;
     let dave = ctx.app.user("dave").await;
@@ -672,6 +679,17 @@ async fn heartbeats_make_the_audience_the_viewer_count_and_the_viewer_list() {
         assert_eq!(events[0].data["viewer_id"], serde_json::json!(viewer.id));
     }
     assert!(ctx.app.events_by("live.stream.viewed", alice.id).await.is_empty());
+    // Bob drops out of the audience (a gap longer than the heartbeat timeout)
+    // and comes back: a new membership, not a new impression.
+    let _: i64 = redis::cmd("ZADD")
+        .arg(format!("live:watching:{}", sid(&stream)))
+        .arg(0)
+        .arg(format!("u:{}", bob.id))
+        .query_async(&mut ctx.app.core.cache.conn())
+        .await
+        .unwrap();
+    let _: ReportWatchingResponse = ctx.call(STREAMS, "ReportWatching", Some(&bob), &watch("")).await.unwrap();
+    assert_eq!(ctx.app.events_by("live.stream.viewed", bob.id).await.len(), 1, "one impression per viewer and stream");
 
     // After the end nobody is watching.
     ctx.end(&alice, &stream).await;

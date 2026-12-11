@@ -783,32 +783,41 @@
 
 [monetization]
 
+# Pay verified creators for impressions. Off: no view event is written, nothing is admitted and
+# settlement does nothing; rows admitted while it was on wait, unpaid, until it is on again.
+# (TOKULY_MONETIZATION_ENABLED; restart: api, worker)
+# enabled = false
+
 # Coins earned per 1000 note impressions.
-# (TOKULY_MONETIZATION_RPM_NOTE; restart: worker)
+# (TOKULY_MONETIZATION_RPM_NOTE; restart: api, worker)
 # rpm_note = 10
 
 # Coins earned per 1000 short impressions.
-# (TOKULY_MONETIZATION_RPM_SHORT; restart: worker)
+# (TOKULY_MONETIZATION_RPM_SHORT; restart: api, worker)
 # rpm_short = 20
 
 # Coins earned per 1000 video impressions.
-# (TOKULY_MONETIZATION_RPM_VIDEO; restart: worker)
+# (TOKULY_MONETIZATION_RPM_VIDEO; restart: api, worker)
 # rpm_video = 50
 
 # Coins earned per 1000 live impressions.
-# (TOKULY_MONETIZATION_RPM_LIVE; restart: worker)
+# (TOKULY_MONETIZATION_RPM_LIVE; restart: api, worker)
 # rpm_live = 30
 
 # Minimum age of a viewer's account for their impressions to earn money.
-# (TOKULY_MONETIZATION_MIN_VIEWER_ACCOUNT_AGE_HOURS; restart: worker)
+# (TOKULY_MONETIZATION_MIN_VIEWER_ACCOUNT_AGE_HOURS; restart: api, worker)
 # min_viewer_account_age_hours = 24
 
 # Monetizable impressions one viewer may cause in a rolling 24 hours.
-# (TOKULY_MONETIZATION_MAX_VIEWER_IMPRESSIONS_PER_DAY; restart: worker)
+# (TOKULY_MONETIZATION_MAX_VIEWER_IMPRESSIONS_PER_DAY; restart: api, worker)
 # max_viewer_impressions_per_day = 500
 
+# Monetizable impressions one viewer may give one creator in a rolling 24 hours.
+# (TOKULY_MONETIZATION_MAX_VIEWER_CREATOR_IMPRESSIONS_PER_DAY; restart: api, worker)
+# max_viewer_creator_impressions_per_day = 20
+
 # Seconds between settlement rounds.
-# (TOKULY_MONETIZATION_SETTLE_INTERVAL_SECONDS; restart: worker)
+# (TOKULY_MONETIZATION_SETTLE_INTERVAL_SECONDS; restart: api, worker)
 # settle_interval_seconds = 3600
 
 [notify]

@@ -101,7 +101,8 @@ Emitted:
   [`video.video.visibility_changed`](video.md#events): **never forward to
   outside parties.**
 - `shorts.short.viewed` — a signed-in non-owner viewer claimed the view marker.
-  For monetization; anonymous and owner views have no event.
+  Only while impression earnings are on (`core.view_events`) and for a verified
+  owner; anonymous and owner views have no event.
 - `shorts.short.deleted` — a short is gone for everyone; `reason` is `owner`,
   `channel_deleted`, `account_deleted`, `moderation` or `asset_deleted`.
   Emitted once, also for a short that is only withdrawn.

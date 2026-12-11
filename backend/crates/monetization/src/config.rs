@@ -1,11 +1,25 @@
 //! Monetization-specific settings.
 //!
 //! These are money and abuse-control knobs: operators set them in
-//! `tokuly.toml` or the environment, never from the staff console.
+//! `tokuly.toml` or the environment, never from the staff console. The
+//! program is off unless `enabled` is set: whether creators earn from
+//! impressions at all, and at what rates, is the operator's decision.
 use clap::Args;
 
 #[derive(Debug, Clone, Args)]
 pub struct MonetizationConfig {
+    /// Pay verified creators for impressions. Off: no view event is written,
+    /// nothing is admitted and settlement does nothing; rows admitted while
+    /// it was on wait, unpaid, until it is on again.
+    #[arg(
+        id = "monetization_enabled",
+        long = "monetization-enabled",
+        env = "TOKULY_MONETIZATION_ENABLED",
+        default_value_t = false,
+        action = clap::ArgAction::Set
+    )]
+    pub enabled: bool,
+
     /// Coins earned per 1000 note impressions.
     #[arg(
         id = "monetization_rpm_note",
@@ -60,6 +74,16 @@ pub struct MonetizationConfig {
     )]
     pub max_viewer_impressions_per_day: i64,
 
+    /// Monetizable impressions one viewer may give one creator in a rolling
+    /// 24 hours.
+    #[arg(
+        id = "monetization_max_viewer_creator_impressions_per_day",
+        long = "monetization-max-viewer-creator-impressions-per-day",
+        env = "TOKULY_MONETIZATION_MAX_VIEWER_CREATOR_IMPRESSIONS_PER_DAY",
+        default_value_t = 20
+    )]
+    pub max_viewer_creator_impressions_per_day: i64,
+
     /// Seconds between settlement rounds.
     #[arg(
         id = "monetization_settle_interval_seconds",
@@ -73,12 +97,14 @@ pub struct MonetizationConfig {
 impl Default for MonetizationConfig {
     fn default() -> Self {
         Self {
+            enabled: false,
             rpm_note: 10,
             rpm_short: 20,
             rpm_video: 50,
             rpm_live: 30,
             min_viewer_account_age_hours: 24,
             max_viewer_impressions_per_day: 500,
+            max_viewer_creator_impressions_per_day: 20,
             settle_interval_seconds: 3600,
         }
     }
@@ -103,6 +129,10 @@ impl MonetizationConfig {
             "TOKULY_MONETIZATION_MAX_VIEWER_IMPRESSIONS_PER_DAY must be between 1 and 100000"
         );
         anyhow::ensure!(
+            (1..=self.max_viewer_impressions_per_day).contains(&self.max_viewer_creator_impressions_per_day),
+            "TOKULY_MONETIZATION_MAX_VIEWER_CREATOR_IMPRESSIONS_PER_DAY must be between 1 and TOKULY_MONETIZATION_MAX_VIEWER_IMPRESSIONS_PER_DAY"
+        );
+        anyhow::ensure!(
             self.settle_interval_seconds >= 1,
             "TOKULY_MONETIZATION_SETTLE_INTERVAL_SECONDS must be positive"
         );
@@ -121,6 +151,15 @@ mod tests {
     #[test]
     fn defaults_are_valid_and_nonsense_is_refused() {
         assert!(MonetizationConfig::default().validate().is_ok());
+        assert!(!MonetizationConfig::default().enabled, "impression earnings are off unless an operator turns them on");
+        assert!(
+            MonetizationConfig { max_viewer_creator_impressions_per_day: 0, ..Default::default() }.validate().is_err()
+        );
+        assert!(
+            MonetizationConfig { max_viewer_creator_impressions_per_day: 501, ..Default::default() }
+                .validate()
+                .is_err()
+        );
         assert!(MonetizationConfig { rpm_video: -1, ..Default::default() }.validate().is_err());
         assert!(MonetizationConfig { min_viewer_account_age_hours: -1, ..Default::default() }.validate().is_err());
         assert!(MonetizationConfig { max_viewer_impressions_per_day: 0, ..Default::default() }.validate().is_err());

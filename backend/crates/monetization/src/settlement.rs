@@ -6,6 +6,10 @@
 //! key. A crash anywhere after the claim is recovered from the intent row:
 //! the same grant key is retried (the ledger replays it) and the same batch is
 //! finalized. The reverse order would make a crash able to lose money.
+//!
+//! Impression rows are evidence for the caps and the batch, not a history:
+//! a settled row is deleted once it is older than the caps' 24-hour window.
+//! The settlement rows stay as the record of what was paid and why.
 use tokuly_core::prelude::*;
 use tokuly_wallet::ledger;
 use uuid::Uuid;
@@ -38,16 +42,32 @@ impl Monetization {
     /// completed rows are never selected and wallet grants are keyed.
     pub async fn settle_pending(&self) -> AppResult<u64> {
         let mut finalized = 0;
-        loop {
-            let next = match self.oldest_incomplete().await? {
-                Some(settlement) => Some(settlement),
-                None => self.claim_next().await?,
-            };
-            let Some(settlement) = next else { break };
-            self.finish(settlement).await?;
-            finalized += 1;
+        // Off: nothing is claimed or granted; only the forgetting below runs.
+        if self.cfg.enabled {
+            loop {
+                let next = match self.oldest_incomplete().await? {
+                    Some(settlement) => Some(settlement),
+                    None => self.claim_next().await?,
+                };
+                let Some(settlement) = next else { break };
+                self.finish(settlement).await?;
+                finalized += 1;
+            }
         }
+        self.forget_settled().await?;
         Ok(finalized)
+    }
+
+    /// Deletes settled impressions the caps no longer look at. Runs while the
+    /// program is off too: switching it off must not keep who watched what.
+    pub async fn forget_settled(&self) -> AppResult<u64> {
+        Ok(sqlx::query(
+            "DELETE FROM monetization_impressions
+             WHERE settled_at IS NOT NULL AND occurred_at < now() - interval '24 hours'",
+        )
+        .execute(&self.core.db)
+        .await?
+        .rows_affected())
     }
 
     async fn oldest_incomplete(&self) -> AppResult<Option<Settlement>> {
@@ -57,18 +77,22 @@ impl Monetization {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_optional(&self.core.db).await?)
     }
 
-    /// Claims at most [`BATCH_SIZE`] unlinked impressions of the oldest
-    /// creator/type pair. The carry row is locked before impression rows in
-    /// every worker, so concurrent workers cannot reorder carry arithmetic.
+    /// Claims at most [`BATCH_SIZE`] unlinked impressions of the creator/type
+    /// pair of the oldest pending impression. That impression is found on its
+    /// own index and locked with `SKIP LOCKED`, so a round neither scans every
+    /// pending row nor stops early because another worker holds one pair: it
+    /// moves on to the next. The carry row is locked before the rest of the
+    /// batch in every worker, so concurrent workers cannot reorder carry
+    /// arithmetic.
     async fn claim_next(&self) -> AppResult<Option<Settlement>> {
         let mut tx = self.core.db.begin().await?;
         let candidate: Option<(Uuid, String)> = sqlx::query_as(
             "SELECT creator_id, content_type
              FROM monetization_impressions
              WHERE settled_at IS NULL AND settlement_id IS NULL
-             GROUP BY creator_id, content_type
-             ORDER BY min(id::text)
-             LIMIT 1",
+             ORDER BY id
+             LIMIT 1
+             FOR UPDATE SKIP LOCKED",
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -127,7 +151,7 @@ impl Monetization {
         // settlement round takes several batches of one creator/type pair.
         let bucket = ids.first().copied().expect("a claimed batch is never empty");
         let settlement_id = Uuid::now_v7();
-        let key = format!("impressions:{content_type}:{creator_id}:{}", bucket.simple());
+        let key = format!("{}:{creator_id}:{}", ledger_reason(&content_type), bucket.simple());
         let insert = format!(
             "INSERT INTO monetization_settlements
                  (id, creator_id, content_type, impressions, rpm_coins, carry_before, coins, carry_after, idempotency_key)
@@ -180,7 +204,7 @@ impl Monetization {
                 &self.core,
                 settlement.creator_id,
                 settlement.coins,
-                &format!("impressions:{}", settlement.content_type),
+                &ledger_reason(&settlement.content_type),
                 &settlement.idempotency_key,
                 memo,
             )
@@ -213,8 +237,19 @@ impl Monetization {
     }
 }
 
+/// The wallet reason of a grant: `monetization.impressions.<type>`, by the
+/// wallet's `<domain>.<thing>[.<detail>]` rule. Permanent once written.
+pub fn ledger_reason(content_type: &str) -> String {
+    format!("monetization.impressions.{content_type}")
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn grants_name_the_domain_first() {
+        assert_eq!(super::ledger_reason("video"), "monetization.impressions.video");
+    }
+
     #[test]
     fn rpm_carry_arithmetic_is_exact() {
         // 1 impression at 10 coins/1000 is 10 milli-coins. After 99 more,

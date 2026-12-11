@@ -27,6 +27,13 @@ async fn a_view_counts_after_the_minimum_watch_time_and_once_per_viewer() {
     let alice = ctx.app.user("alice").await;
     let bob = ctx.app.user("bob").await;
     let carol = ctx.app.user("carol").await;
+    // Impression earnings are on and Alice is a verified creator.
+    ctx.app.core.view_events.set_wanted(true);
+    sqlx::query("UPDATE users SET verified = true WHERE id = $1")
+        .bind(alice.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     let channel = ctx.channel(&alice, "ch").await;
     let video = ctx.public_video(&alice, &channel, "見てね").await;
     let video_id = card(&video).id.clone();

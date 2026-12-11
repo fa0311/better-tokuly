@@ -1,6 +1,8 @@
 -- Monetization: creator earnings for eligible impressions.
 --
--- Impressions are evidence used only for accounting. They do not reference
+-- Impressions are evidence used only for the admission caps and settlement,
+-- not a viewing history: a settled row is deleted once it is older than the
+-- caps' 24-hour window, and the settlement row keeps the totals. They do not reference
 -- `users` with foreign keys: viewer IDs are anonymized when an account is
 -- erased, while settled rows must remain intact as the audit trail of the
 -- grants they produced.
@@ -54,13 +56,21 @@ CREATE TRIGGER monetization_impressions_updated_at
     FOR EACH ROW
 EXECUTE FUNCTION set_updated_at();
 
--- Settlement claims the oldest unlinked rows of one creator/type pair.
+-- Settlement picks the oldest pending row, then claims the oldest unlinked
+-- rows of its creator/type pair.
+CREATE INDEX monetization_impressions_pending
+    ON monetization_impressions (id)
+    WHERE settled_at IS NULL AND settlement_id IS NULL;
 CREATE INDEX monetization_impressions_unsettled
     ON monetization_impressions (creator_id, content_type, id)
     WHERE settled_at IS NULL AND settlement_id IS NULL;
 CREATE INDEX monetization_impressions_settlement ON monetization_impressions (settlement_id) WHERE settlement_id IS NOT NULL;
--- The rolling 24-hour per-viewer admission cap.
+-- The rolling 24-hour admission caps, per viewer and per viewer and creator.
 CREATE INDEX monetization_impressions_viewer_day ON monetization_impressions (viewer_id, occurred_at);
+CREATE INDEX monetization_impressions_viewer_creator_day
+    ON monetization_impressions (viewer_id, creator_id, occurred_at);
+-- Settled rows are deleted once the caps no longer look at them.
+CREATE INDEX monetization_impressions_settled ON monetization_impressions (occurred_at) WHERE settled_at IS NOT NULL;
 
 -- Fractional earnings per creator and content type, in milli-coins. RPM is
 -- coins per 1000 impressions, so counts smaller than 1000 still accumulate

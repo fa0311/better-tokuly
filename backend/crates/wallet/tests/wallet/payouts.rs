@@ -184,9 +184,16 @@ async fn earnings_summary_counts_earnings_grants_not_coin_grants() {
     let (app, _) = app().await;
     let creator = app.user("creator").await;
 
-    ledger::grant_earnings(&app.core, creator.id, 42, "impressions:video", &key("imp"), serde_json::json!({}))
-        .await
-        .unwrap();
+    ledger::grant_earnings(
+        &app.core,
+        creator.id,
+        42,
+        "monetization.impressions.video",
+        &key("imp"),
+        serde_json::json!({}),
+    )
+    .await
+    .unwrap();
     ledger::grant(&app.core, creator.id, 100, "purchase", &key("purchase"), serde_json::json!({})).await.unwrap();
 
     let report = summary(&app, &creator, &GetEarningsSummaryRequest::default()).await.unwrap();
@@ -196,7 +203,7 @@ async fn earnings_summary_counts_earnings_grants_not_coin_grants() {
     let impressions = &report.by_reason[0];
     assert_eq!(
         (impressions.reason.as_str(), impressions.label.as_str()),
-        ("impressions:video", "インプレッション収益")
+        ("monetization.impressions.video", "インプレッション収益")
     );
     let totals = impressions.totals.as_option().unwrap();
     assert_eq!((totals.gross, totals.fee, totals.net, totals.count), (42, 0, 42, 1));

@@ -1,10 +1,13 @@
 //! Admission of view events.
 //!
 //! Producing domains count views before they emit. This consumer decides only
-//! whether a counted view is monetizable: signed-in producer, not the creator,
-//! an active viewer account old enough, and no more than the rolling daily cap
-//! of monetizable impressions per viewer. Invalid events are acknowledged, not
-//! retried: redelivery cannot make them valid.
+//! whether a counted view is monetizable: the program is on, signed-in
+//! producer, not the creator, a verified creator whose account is active, a
+//! viewer who is a person (not a bot), active (neither suspended nor
+//! deleted) and old enough, no more than the rolling daily cap of monetizable
+//! impressions per viewer, and no more than the smaller daily cap per viewer
+//! and creator. Invalid events are acknowledged, not retried: redelivery
+//! cannot make them valid.
 use chrono::Duration;
 use serde::Deserialize;
 use tokuly_core::prelude::*;
@@ -100,7 +103,7 @@ impl Monetization {
     }
 
     async fn admit(&self, event: &tokuly_core::events::Event, view: Viewed) -> AppResult<()> {
-        if view.viewer_id == view.creator_id {
+        if !self.cfg.enabled || view.viewer_id == view.creator_id {
             return Ok(());
         }
         let viewer = match users::get(&self.core, view.viewer_id).await {
@@ -108,10 +111,17 @@ impl Monetization {
             Err(e) if e.is_not_found() => return Ok(()),
             Err(e) => return Err(e),
         };
-        if !viewer.is_active() {
+        // `is_active` is neither suspended (`banned_at`) nor deleted.
+        if !viewer.is_active() || viewer.bot {
             return Ok(());
         }
         if event.occurred_at - viewer.created_at < Duration::hours(self.cfg.min_viewer_account_age_hours) {
+            return Ok(());
+        }
+        // A view that arrives after its creator's account was deleted (or
+        // while it is suspended or unverified) leaves no row: it could never
+        // be paid, and it would name a deleted account.
+        if !users::verified_among(&self.core.db, &[view.creator_id]).await?.contains(&view.creator_id) {
             return Ok(());
         }
 
@@ -132,6 +142,20 @@ impl Monetization {
         .fetch_one(&mut *tx)
         .await?;
         if recent >= self.cfg.max_viewer_impressions_per_day {
+            return Ok(());
+        }
+        // One viewer cannot carry one creator: a farm of a few old accounts
+        // replaying one creator's content stops here.
+        let recent_for_creator: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM monetization_impressions
+             WHERE viewer_id = $1 AND creator_id = $2 AND occurred_at > $3 - interval '24 hours'",
+        )
+        .bind(view.viewer_id)
+        .bind(view.creator_id)
+        .bind(event.occurred_at)
+        .fetch_one(&mut *tx)
+        .await?;
+        if recent_for_creator >= self.cfg.max_viewer_creator_impressions_per_day {
             return Ok(());
         }
         sqlx::query(

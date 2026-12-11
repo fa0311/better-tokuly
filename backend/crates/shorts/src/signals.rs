@@ -492,7 +492,9 @@ impl Shorts {
             writes.query_async::<()>(&mut conn).await?;
         }
 
-        if let Some(viewer_id) = viewer.user_id {
+        // A view event exists only for what someone consumes: a signed-in
+        // viewer, a verified owner, and impression earnings switched on.
+        if let Some(viewer_id) = viewer.user_id.filter(|_| self.core.view_events.wanted()) {
             let impressions: Vec<ShortViewed> = stays
                 .iter()
                 .zip(&counted)
@@ -505,7 +507,9 @@ impl Shorts {
                 .collect();
             if !impressions.is_empty() {
                 let mut tx = self.core.db.begin().await?;
-                for impression in impressions {
+                let owners: Vec<Uuid> = impressions.iter().map(|impression| impression.owner_id).collect();
+                let verified = tokuly_identity::users::verified_among(&mut *tx, &owners).await?;
+                for impression in impressions.into_iter().filter(|impression| verified.contains(&impression.owner_id)) {
                     events::emit(&mut *tx, SHORT_VIEWED, Some(viewer_id), &impression).await?;
                 }
                 tx.commit().await?;

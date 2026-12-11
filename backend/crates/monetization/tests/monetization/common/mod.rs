@@ -29,12 +29,34 @@ pub async fn app_with(cfg: MonetizationConfig) -> (TestApp, Monetization) {
     (app, monetization.expect("setup ran"))
 }
 
+/// The program switched on, as an operator would, with no minimum viewer age
+/// and room for many impressions of one viewer.
+pub fn enabled() -> MonetizationConfig {
+    MonetizationConfig {
+        enabled: true,
+        min_viewer_account_age_hours: 0,
+        max_viewer_creator_impressions_per_day: 500,
+        ..Default::default()
+    }
+}
+
 pub async fn app() -> (TestApp, Monetization) {
-    app_with(MonetizationConfig { min_viewer_account_age_hours: 0, ..Default::default() }).await
+    app_with(enabled()).await
 }
 
 pub async fn verify(app: &TestApp, user: &TestUser) {
     sqlx::query("UPDATE users SET verified = true WHERE id = $1").bind(user.id).execute(&app.core.db).await.unwrap();
+}
+
+pub async fn unverify(app: &TestApp, user: &TestUser) {
+    sqlx::query("UPDATE users SET verified = false WHERE id = $1").bind(user.id).execute(&app.core.db).await.unwrap();
+}
+
+/// A verified creator: only their views are admitted.
+pub async fn creator(app: &TestApp) -> TestUser {
+    let creator = app.user("creator").await;
+    verify(app, &creator).await;
+    creator
 }
 
 pub async fn backdate(app: &TestApp, user: &TestUser, hours: i64) {
