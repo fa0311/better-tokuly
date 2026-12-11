@@ -57,7 +57,11 @@ async function trimInput(
     copy: { boundaryPolicy: "shrink" },
     showWarnings: false,
   });
-  if (!conversion.isValid) throw new Error("this video cannot be trimmed here");
+  // A track this browser can neither copy nor encode again is left out, and the rest still counts
+  // as a valid file: a video would come out as its sound alone, which no surface takes.
+  const lost = conversion.discardedTracks.find(({ track }) => track.isVideoTrack());
+  if (!conversion.isValid || lost)
+    throw new Error(`this video cannot be trimmed here${lost ? ` (${lost.reason})` : ""}`);
   if (onProgress) conversion.onProgress = (fraction) => onProgress(fraction);
   signal?.throwIfAborted();
   const cancel = () => void conversion.cancel();
