@@ -8,7 +8,7 @@ import {
   type ValidationLogicFn,
 } from "@tanstack/react-form";
 import { errorReason } from "@tokuly/api";
-import type { FormEvent, ReactNode } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef } from "react";
 import * as v from "valibot";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { Button, type ButtonProps } from "./button";
@@ -76,6 +76,25 @@ function useFieldError(live: boolean, namespace: string | undefined): string | u
 
 type ControlledProps = "value" | "onChange" | "onBlur" | "name" | "error";
 
+/**
+ * What was typed, or filled in by the browser, while the page was still the server's HTML (a
+ * sign-in or sign-up form before its code arrived): the field takes it as typed now. Without
+ * this the first render after the code arrived put the form's empty value back over it.
+ * `read` gives what the control holds, or undefined when it is not on the page.
+ */
+function useEarlyInput<Value>(
+  read: () => Value | undefined,
+  current: () => Value,
+  take: (held: Value) => void,
+): void {
+  // Once, as the field appears: from then on the control shows the form's value.
+  const first = useRef({ read, current, take });
+  useEffect(() => {
+    const held = first.current.read();
+    if (held !== undefined && held !== first.current.current()) first.current.take(held);
+  }, []);
+}
+
 function FormTextField({
   live = false,
   namespace,
@@ -90,14 +109,21 @@ function FormTextField({
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
   const error = useFieldError(live, namespace);
+  const generated = useId();
+  const id = props.id ?? generated;
+  const change = (text: string) => field.handleChange(input ? input(text) : text);
+  useEarlyInput(
+    () => (document.getElementById(id) as HTMLInputElement | null)?.value,
+    () => field.state.value,
+    change,
+  );
   return (
     <TextField
       {...props}
+      id={id}
       name={field.name}
       value={value}
-      onChange={(event) =>
-        field.handleChange(input ? input(event.target.value) : event.target.value)
-      }
+      onChange={(event) => change(event.target.value)}
       onBlur={field.handleBlur}
       error={error}
     />
@@ -112,9 +138,17 @@ function FormTextArea({
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
   const error = useFieldError(live, namespace);
+  const generated = useId();
+  const id = props.id ?? generated;
+  useEarlyInput(
+    () => (document.getElementById(id) as HTMLTextAreaElement | null)?.value,
+    () => field.state.value,
+    (text) => field.handleChange(text),
+  );
   return (
     <TextArea
       {...props}
+      id={id}
       name={field.name}
       value={value}
       onChange={(event) => field.handleChange(event.target.value)}
@@ -129,10 +163,17 @@ function FormCheckbox({ children, namespace }: Namespaced & { children: ReactNod
   const field = useFieldContext<boolean>();
   const checked = useStore(field.store, (state) => state.value);
   const error = useFieldError(false, namespace);
+  const box = useRef<HTMLInputElement>(null);
+  useEarlyInput(
+    () => box.current?.checked,
+    () => field.state.value,
+    (ticked) => field.handleChange(ticked),
+  );
   return (
     <div className="flex flex-col gap-1.5">
       <label className="flex items-start gap-3 rounded-2xl bg-surface-2 p-3 text-sm font-normal">
         <input
+          ref={box}
           type="checkbox"
           name={field.name}
           checked={checked}
