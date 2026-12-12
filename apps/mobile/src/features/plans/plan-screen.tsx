@@ -7,16 +7,12 @@ import {
   isHostLike,
   openItemCount,
   planDay,
-  planIcsEvent,
   planTimeText,
   todayYmd,
   untilText,
   ymd,
 } from "@tokuly/core/plans";
-import { icsText } from "@tokuly/core/plans/ics";
-import { File, Paths } from "expo-file-system";
 import { router, Stack } from "expo-router";
-import * as Sharing from "expo-sharing";
 import {
   Backpack,
   BellRing,
@@ -43,6 +39,7 @@ import { SERVER_URL } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
+import { sharePlanCalendar } from "./calendar-file";
 import { usePlan, usePlanZone } from "./data";
 import { Participants } from "./participants";
 import { Chip, PlanEmoji, PlanMissing } from "./parts";
@@ -322,21 +319,9 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
 
 const planUrl = (plan: plans.Plan) => `${SERVER_URL}/plans/${plan.id}`;
 
-/**
- * Hands the plan to the system's share sheet as an `.ics` file, the web's calendar file: a
- * calendar app imports it, or it is saved or sent on.
- */
 async function addToCalendar(plan: plans.Plan): Promise<void> {
   try {
-    const file = new File(Paths.cache, `plan-${plan.id}.ics`);
-    if (file.exists) file.delete();
-    file.create();
-    file.write(icsText([planIcsEvent(plan, planUrl(plan))]));
-    await Sharing.shareAsync(file.uri, {
-      mimeType: "text/calendar",
-      UTI: "com.apple.ical.ics",
-      dialogTitle: plan.title,
-    });
+    await sharePlanCalendar(plan, planUrl(plan));
   } catch (error) {
     toast.error(errorMessage(error, { namespace: "plans" }));
   }
