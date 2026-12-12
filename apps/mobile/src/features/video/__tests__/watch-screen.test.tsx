@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, video } from "@tokuly/api";
+import { router } from "expo-router";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
@@ -148,6 +149,24 @@ beforeEach(() => {
 });
 
 describe("WatchScreen", () => {
+  it("opens its owner's editor in the studio, not on the web", async () => {
+    item.viewer = create(video.VideoViewerStateSchema, {
+      rating: video.Rating.NONE,
+      isOwner: true,
+    });
+    try {
+      use(account(), "s1");
+      await open();
+      await act(async () => fireEvent.press(screen.getByText("動画を編集")));
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: "/studio/videos/[videoId]",
+        params: { videoId: "abc123" },
+      });
+    } finally {
+      item.viewer = create(video.VideoViewerStateSchema, { rating: video.Rating.NONE });
+    }
+  });
+
   it("starts where the viewer left off, or at the link's time", async () => {
     use(account(), "a");
     const first = await open();
