@@ -57,7 +57,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | a conversation's info panel (search, pins, media; pin, mute, archive; a group's name, icon and members; hide, leave) | `chat/[id]/info`, from the header, with `chat/[id]/search`, `chat/[id]/pins` and `chat/[id]/media`; the header's menu and a row's long press share the web's entries | same |
 | the composer's add-media sheet | the shared add-media sheet (撮る, ライブラリから選ぶ with photos and videos, up to ten, ファイル, 位置情報) and ミニアプリ; no voice message (#1756) | partial |
 | a message's sheet (reply, react, copy, pin, edit, delete, 転送, 通報する, 既読メンバー, リアクションした人) | the message sheet; 転送, 通報する, 既読メンバー and リアクションした人 are not there (#1755) | partial |
-| the composer (@mention picker in groups, drafts kept per conversation, POV request) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); no POV request (#1756) | partial |
+| the composer (@mention picker in groups, drafts kept per conversation, POV request) | the composer of `chat/[id]`: an `@` lists a group's members and everyone, and what was typed and not sent is back when the conversation opens again (kept on the device per account); POVをリクエスト in the add sheet and the header's menu, with the request card, the banner, the camera answer and saving | same |
 | new chat, new group | `new-chat` | unchecked |
 | `/chat/calls` | `chat/calls` (すべて, 不在着信, the empty state) | partial |
 | `/friends` (friends, requests) | `friends` | partial |
