@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted } from "@tokuly/core/chat";
+import { isGroup, isMuted, peerOf } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -8,6 +8,7 @@ import {
   Check,
   CheckCheck,
   EyeOff,
+  Lock,
   LogOut,
   Pin,
   PinOff,
@@ -15,8 +16,11 @@ import {
 } from "lucide-react";
 import type { MenuAction } from "#/components/ui/menu";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { useConversationActions } from "./actions";
+import { useCapabilities } from "./api";
 import type { ConversationDialog } from "./conversation-dialogs";
+import { useStartSecretTalk } from "./secret/start";
 
 /** The actions on a whole conversation, as menu entries (list rows and the conversation's own menu share them). */
 export function useConversationMenu(
@@ -25,6 +29,9 @@ export function useConversationMenu(
 ): MenuAction[] {
   const { t } = useTranslation("chat");
   const actions = useConversationActions();
+  const capabilities = useCapabilities();
+  const startSecretTalk = useStartSecretTalk();
+  const myId = useMe()?.user?.id ?? "";
   const viewer = conversation?.viewer;
   if (!conversation || !viewer) return [];
   if (viewer.requestState === chat.RequestState.PENDING) {
@@ -90,6 +97,20 @@ export function useConversationMenu(
       onSelect: () => onDialog({ type: "hide", conversation }),
     },
   );
+  // From a direct conversation, the secret talk with the same person (friends only; the server checks).
+  const peer = peerOf(conversation, myId);
+  if (
+    capabilities.secretTalkEnabled &&
+    conversation.kind === chat.ConversationKind.DIRECT &&
+    peer &&
+    !peer.deleted &&
+    !conversation.readOnly
+  )
+    entries.unshift({
+      label: t("secret.start"),
+      icon: <Lock />,
+      onSelect: () => void startSecretTalk(peer.id),
+    });
   if (isGroup(conversation))
     entries.push({
       label: t("menu.leave"),

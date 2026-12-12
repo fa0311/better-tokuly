@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { type chat, toMillis } from "@tokuly/api";
-import { isGroup, joinedParticipants, peerOf } from "@tokuly/core/chat";
+import { isGroup, isSecret, joinedParticipants, peerOf } from "@tokuly/core/chat";
 import {
   Camera,
   ChevronDown,
@@ -32,6 +32,7 @@ import { useLive, useLiveCall, usePresent, useTyping } from "./live";
 import { titleOf, useOnline } from "./people";
 import { useCountdown } from "./pov";
 import { contentText } from "./preview";
+import { SecretBanner } from "./secret/banner";
 import { playTime } from "./text";
 
 /** The parts of an open conversation around its messages: the header, the notices under it, and the small overlays. */
@@ -64,8 +65,14 @@ export function ConversationHeader({
   const inCall = useCallSession((state) => Boolean(state.active));
   const conversationMenu = useConversationMenu(conversation, onDialog);
   const title = titleOf(conversation, me.id);
+  const secret = isSecret(conversation);
   const canCall =
-    capabilities.callsEnabled && writable && accepted && !conversation.activeCallId && !inCall;
+    capabilities.callsEnabled &&
+    writable &&
+    accepted &&
+    !secret &&
+    !conversation.activeCallId &&
+    !inCall;
 
   const subtitle =
     typing.length > 0
@@ -93,10 +100,15 @@ export function ConversationHeader({
             ? { text: t("presence.online"), className: "text-success" }
             : { text: peer && !peer.deleted ? `@${peer.handle}` : "", className: "text-ink-soft" };
 
+  // The server cannot search, pin or list what a secret talk says.
   const menu: MenuAction[] = [
-    { label: t("info.search"), icon: <Search />, onSelect: () => onPanel("search") },
-    { label: t("info.pins"), icon: <Pin />, onSelect: () => onPanel("pinned") },
-    { label: t("info.media"), icon: <Images />, onSelect: () => onPanel("media") },
+    ...(secret
+      ? []
+      : [
+          { label: t("info.search"), icon: <Search />, onSelect: () => onPanel("search") },
+          { label: t("info.pins"), icon: <Pin />, onSelect: () => onPanel("pinned") },
+          { label: t("info.media"), icon: <Images />, onSelect: () => onPanel("media") },
+        ]),
     ...(onRequestPov
       ? [{ label: t("composer.pov"), icon: <Camera />, onSelect: onRequestPov }]
       : []),
@@ -287,6 +299,7 @@ export function ConversationBanners({
 }) {
   return (
     <>
+      <SecretBanner />
       <CallBanner />
       <PovBanner onOpen={onJump} />
       <PinnedBar onOpen={() => onPanel("pinned")} />
@@ -300,13 +313,18 @@ export function RequestBar({ onDeclined }: { onDeclined(): void }) {
   const { conversation, me } = useConversationContext();
   const actions = useConversationActions();
   const peer = peerOf(conversation, me.id);
+  const secret = isSecret(conversation);
   return (
     <div
       className="shrink-0 border-t-2 border-line bg-surface px-4 pt-3 pb-safe text-center"
       data-testid="request-bar"
     >
-      <p className="font-black">{t("request.title", { name: nameOf({ user: peer }) })}</p>
-      <p className="mt-0.5 text-sm text-ink-soft">{t("request.lead")}</p>
+      <p className="font-black">
+        {t(secret ? "secret.requestTitle" : "request.title", { name: nameOf({ user: peer }) })}
+      </p>
+      <p className="mt-0.5 text-sm text-ink-soft">
+        {t(secret ? "secret.requestLead" : "request.lead")}
+      </p>
       <div className="mt-3 flex justify-center gap-2">
         <Button
           variant="ghost"

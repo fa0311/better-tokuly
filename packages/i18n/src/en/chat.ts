@@ -122,6 +122,34 @@ export default {
     accept: "Accept",
     decline: "Delete",
   },
+  secret: {
+    badge: "Secret talk",
+    preview: "🔒 Secret talk",
+    start: "Start a secret talk",
+    startTitle: "Start a secret talk with {{name}}?",
+    startLead:
+      "Messages are encrypted so only your two devices can read them. Not even Tokuly's server can! It starts once they accept.",
+    startConfirm: "Start",
+    open: "Open the secret talk",
+    requestTitle: "Secret talk request from {{name}}",
+    requestLead:
+      "Accept to start an encrypted talk only the two of you can read! If you delete it, they won't be told.",
+    waitingAccept: "Waiting for {{name}} to accept. You can send messages once they do!",
+    banner: "🔒 This talk is end-to-end encrypted: only your two devices can read it.",
+    newDevice: "This device can't read messages from before it joined.",
+    preparing: "Preparing keys…",
+    waitingKeys:
+      "Waiting for keys. Messages become readable once another of the devices opens the talk!",
+    failed: "Couldn't get the secret talk ready",
+    retry: "Try again",
+    unreadable: "🔒 This device can't read this message",
+    before: "🔒 Sent before this device joined",
+    decrypting: "🔒 Decrypting…",
+    notReady: "The keys aren't ready yet. Wait a moment and send again!",
+    mobileTitle: "Open secret talks on the web!",
+    mobileBody:
+      "The app doesn't support secret talks yet. Read and send them in Tokuly in your browser.",
+  },
   gone: {
     title: "This chat can't be opened",
     body: "You left it, or it no longer exists.",
@@ -169,6 +197,7 @@ export default {
     povReply: "📸 Sent a POV",
     miniApp: "✨ Mini app: {{name}}",
     miniAppLoading: "✨ Mini app",
+    encrypted: "🔒 Secret message",
   },
   system: {
     groupCreated: "{{actor}} created the group “{{name}}”",

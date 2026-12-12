@@ -101,6 +101,8 @@ export default {
     },
     details: "くわしく (なくてもOK)",
     detailsPlaceholder: "何があったか、わかる範囲で教えてね",
+    attached:
+      "このメッセージはシークレットトークで暗号化されているから、この端末で読める内容を通報にそえて送るよ",
     detailsHint: "あと{{count}}文字",
     forward: "相手のサーバーにも知らせる",
     forwardHint: "あなたの名前は伝わらないよ。くわしく書いたことはそのまま届くよ",

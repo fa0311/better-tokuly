@@ -1,7 +1,7 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason } from "@tokuly/api";
-import { abilitiesOf, canWrite, isGroup, peerOf, type Row } from "@tokuly/core/chat";
+import { abilitiesOf, canWrite, isGroup, isSecret, peerOf, type Row } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { Images, Info, MoreVertical, Phone, Pin, Search, Sparkles } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -78,6 +78,14 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
       <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
         <Spinner />
+      </SafeAreaView>
+    );
+  // Secret talks are end-to-end encrypted; the app cannot read them yet.
+  if (isSecret(conversation.data))
+    return (
+      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
+        <ScreenHeader fallback="/chats">{null}</ScreenHeader>
+        <EmptyState emoji="🔒" title={t("secret.mobileTitle")} body={t("secret.mobileBody")} />
       </SafeAreaView>
     );
   return <Open conversation={conversation.data} me={me} />;

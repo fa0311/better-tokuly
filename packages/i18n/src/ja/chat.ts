@@ -122,6 +122,33 @@ export default {
     accept: "承認",
     decline: "削除",
   },
+  secret: {
+    badge: "シークレットトーク",
+    preview: "🔒 シークレットトーク",
+    start: "シークレットトークをはじめる",
+    startTitle: "{{name}}とシークレットトークをはじめる？",
+    startLead:
+      "メッセージはふたりの端末でだけ読めるように暗号化されるよ。Tokulyのサーバーにも読めません！あいてが承認したらはじまるよ。",
+    startConfirm: "はじめる",
+    open: "シークレットトークをひらく",
+    requestTitle: "{{name}}からシークレットトークのリクエスト",
+    requestLead:
+      "承認すると、ふたりだけが読める暗号化されたトークがはじまるよ！削除しても相手には伝わりません。",
+    waitingAccept: "{{name}}の承認を待ってるよ。承認されたらメッセージを送れるようになるよ！",
+    banner: "🔒 このトークは暗号化されていて、ふたりの端末でだけ読めるよ。",
+    newDevice: "この端末では、つながる前のメッセージは読めません。",
+    preparing: "鍵を準備中…",
+    waitingKeys: "鍵を待ってるよ。ほかの端末がひらかれると読めるようになるよ！",
+    failed: "シークレットトークを準備できませんでした",
+    retry: "もう一度ためす",
+    unreadable: "🔒 この端末では読めないメッセージです",
+    before: "🔒 この端末がつながる前のメッセージです",
+    decrypting: "🔒 復号中…",
+    notReady: "まだ鍵の準備ができていないよ。少しまってからもう一度送ってね！",
+    mobileTitle: "シークレットトークはWebでひらいてね！",
+    mobileBody:
+      "アプリはまだシークレットトークに対応していないよ。ブラウザのTokulyで読んだり送ったりできるよ。",
+  },
   gone: {
     title: "このトークはひらけません",
     body: "退出したか、もう存在しないみたい。",
@@ -165,6 +192,7 @@ export default {
     povReply: "📸 POVが届きました",
     miniApp: "✨ ミニアプリ: {{name}}",
     miniAppLoading: "✨ ミニアプリ",
+    encrypted: "🔒 シークレットメッセージ",
   },
   system: {
     groupCreated: "{{actor}}がグループ「{{name}}」をつくりました",

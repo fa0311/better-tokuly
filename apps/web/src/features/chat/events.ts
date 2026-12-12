@@ -1,8 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import * as sync from "@tokuly/core/chat";
+import { loadModule } from "#/lib/load-module";
 import { callEnded } from "./calls/session";
-import { fetchConversation, unreadTotals } from "./conversations";
+import { fetchConversation, readConversation, unreadTotals } from "./conversations";
 import { useLive } from "./live";
 import { pager } from "./messages";
 import { settle } from "./outbox";
@@ -23,12 +24,16 @@ function noteLive(event: chat.ChatEvent["event"], context: sync.EventContext): v
         settle(message.conversationId, message.clientId);
       if (message.kind === chat.MessageKind.POV_REQUEST)
         live.setOpenPov(message.conversationId, message.povRequest);
+      if (message.encrypted) secretMessage(message);
       break;
     }
     case "messageUpdated": {
       const message = event.value.message;
       if (event.value.reason === chat.MessageUpdateReason.POV && message?.povRequest)
         live.setOpenPov(message.conversationId, message.povRequest);
+      // An unsent secret message comes back as a tombstone, without its ciphertext.
+      if (message && (message.encrypted || message.kind === chat.MessageKind.ENCRYPTED))
+        secretMessage(message);
       break;
     }
     case "readReceipt":
@@ -48,6 +53,26 @@ function noteLive(event: chat.ChatEvent["event"], context: sync.EventContext): v
   }
 }
 
+/** Secret talks load with their first event (nothing of them is in every signed-in page). */
+const secretTalk = (use: (talk: typeof import("./secret/talk")) => void) =>
+  loadModule(() => import("./secret/talk"), use);
+
+function secretMessage(message: chat.Message): void {
+  secretTalk((talk) => talk.secretMessageChanged(message));
+}
+
+/**
+ * A secret talk's group changed (a device came or went, it was accepted): the
+ * account's devices bring their keys up to date, adding new devices of the
+ * group. Only talks this browser knows; the cryptography loads for them.
+ */
+function noteSecretTalk(queryClient: QueryClient, conversationId: string, myId: string): void {
+  const conversation = readConversation(queryClient, conversationId);
+  if (!conversation || conversation.viewer?.requestState !== chat.RequestState.ACCEPTED) return;
+  const members = conversation.members.map((member) => member.id);
+  secretTalk((talk) => talk.syncSecretTalk(conversationId, members, myId));
+}
+
 /** Applies one pushed `ChatEvent` to everything the client holds. */
 export function applyChatEvent(
   queryClient: QueryClient,
@@ -55,6 +80,8 @@ export function applyChatEvent(
   context: sync.EventContext,
 ): void {
   noteLive(event, context);
+  if (event.case === "secretTalk")
+    noteSecretTalk(queryClient, event.value.conversationId, context.myId);
   sync.applyChatEvent(queryClient, event, context, chatSync);
   if (event.case === "call" && event.value.call?.state === chat.CallState.ENDED)
     callEnded(event.value.call.id);

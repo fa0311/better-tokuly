@@ -1,7 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { type chat, toMillis } from "@tokuly/api";
-import { isGroup, isMuted, peerOf } from "@tokuly/core/chat";
-import { AtSign, BellOff, Check, MoreHorizontal, PhoneCall, Pin, SquarePen } from "lucide-react";
+import { isGroup, isMuted, isSecret, peerOf } from "@tokuly/core/chat";
+import {
+  AtSign,
+  BellOff,
+  Check,
+  Lock,
+  MoreHorizontal,
+  PhoneCall,
+  Pin,
+  SquarePen,
+} from "lucide-react";
 import { useState } from "react";
 import { UserName, UserRow } from "#/components/identity";
 import { CountBadge } from "#/components/ui/badge";
@@ -183,7 +192,9 @@ function ConversationRow({
     ? t("list.inCall")
     : typing.length > 0
       ? t("typing.short")
-      : previewText(conversation.lastMessage, myId, group, miniApp);
+      : isSecret(conversation)
+        ? t("secret.preview")
+        : previewText(conversation.lastMessage, myId, group, miniApp);
 
   return (
     <div className="group relative">
@@ -210,6 +221,9 @@ function ConversationRow({
                 <span className="shrink-0 text-xs font-bold text-ink-faint">
                   {conversation.memberCount}
                 </span>
+              )}
+              {isSecret(conversation) && (
+                <Lock className="size-3.5 shrink-0 text-ink-faint" aria-label={t("secret.badge")} />
               )}
               {muted && (
                 <BellOff

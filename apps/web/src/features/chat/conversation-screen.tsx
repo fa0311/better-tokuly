@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { chat, common, errorReason } from "@tokuly/api";
-import { buildRows, canWrite, isGroup, peerOf } from "@tokuly/core/chat";
+import { buildRows, canWrite, isGroup, isSecret, peerOf } from "@tokuly/core/chat";
 import {
   type DragEvent,
   type HTMLAttributes,
@@ -70,6 +70,8 @@ import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
 import { contentText } from "./preview";
+import { syncSecretTalk, useSecretPlain, useTalkStatus } from "./secret/talk";
+import { showSecret } from "./secret/view";
 
 /** Whether the page is on screen (and not a background tab). */
 function useVisible(): boolean {
@@ -209,6 +211,15 @@ function OpenConversation({
   const loaded = timeline.data;
   const messages = loaded?.messages ?? [];
   const hasNewer = loaded?.hasNewer ?? false;
+
+  // ── A secret talk: its keys are brought up to date when it opens (and once it is accepted) ──
+  const secret = isSecret(conversation);
+  const secretPlain = useSecretPlain(conversationId);
+  const talkStatus = useTalkStatus(conversationId);
+  const memberIds = conversation.members.map((member) => member.id).join(",");
+  useEffect(() => {
+    if (secret && accepted) syncSecretTalk(conversationId, memberIds.split(","), me.id);
+  }, [secret, accepted, conversationId, memberIds, me.id]);
 
   // ── Co-presence: "has the conversation open", while it is on screen (in any of the deck's columns) ──
   useEffect(() => {
@@ -380,7 +391,21 @@ function OpenConversation({
     answerPov: setAnsweringPov,
   };
 
-  const rows = buildRows(messages, {
+  const shown = secret
+    ? showSecret(messages, {
+        plain: secretPlain,
+        status: talkStatus,
+        myId: me.id,
+        people: conversation.members,
+        words: {
+          unreadable: t("secret.unreadable"),
+          before: t("secret.before"),
+          decrypting: t("secret.decrypting"),
+        },
+        origins: [window.location.origin],
+      })
+    : messages;
+  const rows = buildRows(shown, {
     // A message already stored (its event beat the response) is not shown a second time as "sending".
     pending: outgoing
       .filter(
@@ -395,7 +420,7 @@ function OpenConversation({
   });
   const empty = loaded !== undefined && rows.length === 0;
   // A POV can be asked for between friends in a direct conversation; the server has the last word.
-  const canAskPov = !group && writable && accepted;
+  const canAskPov = !group && !secret && writable && accepted;
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
 
   const onDrop = (event: DragEvent) => {
@@ -444,7 +469,8 @@ function OpenConversation({
                     })}
                     body={t("empty.direct.body")}
                     action={
-                      writable && (
+                      writable &&
+                      !secret && (
                         <Button variant="lime" size="lg" onClick={() => void sayHello()}>
                           {t("hello.wave")}
                         </Button>
@@ -534,6 +560,11 @@ function OpenConversation({
             open
             onOpenChange={(open) => !open && setReporting(null)}
             label={`${nameOf({ user: reporting.sender })}: ${contentText(reporting, me.id)}`}
+            attached={
+              reporting.encrypted
+                ? `${nameOf({ user: reporting.sender })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
+                : undefined
+            }
           />
         )}
         <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />

@@ -51,19 +51,38 @@ export interface ReportDialogProps {
    * the person may ask for that server to be told too (`forwardToRemote`).
    */
   remote?: boolean;
+  /**
+   * Content the server cannot see (a secret talk's message, decrypted on this
+   * device), sent along with the report so the moderators can read it. The
+   * dialog says so.
+   */
+  attached?: string;
 }
+
+/** How an attachment is set apart from what the person wrote. */
+const ATTACHED_SEPARATOR = "\n\n---\n";
 
 /**
  * Reports a subject to the moderation team: pick what is wrong, optionally
  * say more. The report then shows up under "my reports" with its status.
  */
-export function ReportDialog({ subject, open, onOpenChange, label, remote }: ReportDialogProps) {
+export function ReportDialog({
+  subject,
+  open,
+  onOpenChange,
+  label,
+  remote,
+  attached,
+}: ReportDialogProps) {
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [category, setCategory] = useState<engagement.ReportCategory>();
   const [text, setText] = useState("");
   const [forward, setForward] = useState(false);
+  // What is attached takes its share of the text, up to half of it.
+  const attachment = attached ? attached.slice(0, TEXT_MAX / 2) : "";
+  const textMax = attachment ? TEXT_MAX - attachment.length - ATTACHED_SEPARATOR.length : TEXT_MAX;
 
   const close = () => {
     onOpenChange(false);
@@ -76,7 +95,7 @@ export function ReportDialog({ subject, open, onOpenChange, label, remote }: Rep
       reportClient().createReport({
         subject,
         category,
-        text: text.trim(),
+        text: attachment ? `${text.trim()}${ATTACHED_SEPARATOR}${attachment}` : text.trim(),
         forwardToRemote: Boolean(remote) && forward,
       }),
     onSuccess: () => {
@@ -147,10 +166,15 @@ export function ReportDialog({ subject, open, onOpenChange, label, remote }: Rep
         label={t("report.details")}
         placeholder={t("report.detailsPlaceholder")}
         value={text}
-        maxLength={TEXT_MAX}
+        maxLength={textMax}
         onChange={(event) => setText(event.target.value)}
-        hint={t("report.detailsHint", { count: TEXT_MAX - text.length })}
+        hint={t("report.detailsHint", { count: textMax - text.length })}
       />
+      {attachment && (
+        <p className="mt-3 rounded-2xl bg-surface-2 px-3 py-2.5 text-xs text-ink-soft">
+          {t("report.attached")}
+        </p>
+      )}
       {remote && (
         <label className="mt-3 flex items-start gap-2.5 rounded-2xl bg-surface-2 px-3 py-2.5">
           <input

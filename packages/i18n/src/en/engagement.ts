@@ -101,6 +101,8 @@ export default {
     },
     details: "Details (optional)",
     detailsPlaceholder: "What happened, as far as you can tell",
+    attached:
+      "This message is end-to-end encrypted, so what this device can read of it is sent along with the report.",
     detailsHint: "{{count}} characters left",
     forward: "Tell their server too",
     forwardHint: "Your name is not passed on. What you write in the details is",

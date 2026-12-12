@@ -7,6 +7,11 @@ export function isGroup(conversation: Pick<chat.Conversation, "kind">): boolean 
   return conversation.kind === chat.ConversationKind.GROUP;
 }
 
+/** A secret talk: end-to-end encrypted, between two friends. */
+export function isSecret(conversation: Pick<chat.Conversation, "kind">): boolean {
+  return conversation.kind === chat.ConversationKind.SECRET;
+}
+
 /** The other person of a direct conversation (undefined for groups). */
 export function peerOf(
   conversation: chat.Conversation,
@@ -136,6 +141,9 @@ export function abilitiesOf(
   const content = isUserContent(message) && !message.deleted;
   const active = context.writable && context.accepted;
   const isPovReply = Boolean(message.povReply);
+  // A secret talk's message (shown decrypted, or not readable here): the server
+  // cannot forward, pin or translate what it cannot read.
+  const secret = message.encrypted !== undefined;
   const editable =
     mine &&
     active &&
@@ -149,10 +157,10 @@ export function abilitiesOf(
     react: content && active,
     copy: content && message.text.length > 0,
     edit: editable,
-    forward: content && message.kind !== chat.MessageKind.HELLO && !isPovReply,
-    pin: content && active,
-    delete: content && (mine || manages(context.role)),
-    translate: content && message.text.trim().length > 0,
+    forward: content && !secret && message.kind !== chat.MessageKind.HELLO && !isPovReply,
+    pin: content && active && !secret,
+    delete: (content || (secret && !message.deleted)) && (mine || manages(context.role)),
+    translate: content && !secret && message.text.trim().length > 0,
   };
 }
 

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, media } from "@tokuly/api";
-import { isGroup } from "@tokuly/core/chat";
+import { isGroup, isSecret } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import {
@@ -115,6 +115,9 @@ export function Composer({
   // The viewer's own message request, not accepted yet: text and stamps only, and only a few.
   const requestLeft = viewer?.requestMessagesLeft ?? -1;
   const limited = requestLeft >= 0;
+  // A secret talk carries text and stamps only (its first phase), and nothing goes to the AI.
+  const secret = isSecret(conversation);
+  const textOnly = limited || secret;
   const trimmed = text.trim();
   const tooLong = text.length > capabilities.maxTextLength;
   // A caption may be edited away; any other message needs something in it.
@@ -215,8 +218,8 @@ export function Composer({
   // ── Attachments ──
   const attach = async (picked: File[]) => {
     if (picked.length === 0) return;
-    if (limited) {
-      toast.error(t("composer.requestTextOnly"));
+    if (textOnly) {
+      if (limited) toast.error(t("composer.requestTextOnly"));
       return;
     }
     const room = capabilities.maxAttachments - files.length;
@@ -236,7 +239,7 @@ export function Composer({
     rules: {
       kinds: ["image", "video"],
       files: true,
-      max: limited ? 0 : capabilities.maxAttachments - files.length,
+      max: textOnly ? 0 : capabilities.maxAttachments - files.length,
       maxVideoSeconds: videoLimitOf(media.AssetPurpose.CHAT_VIDEO),
     },
     onAdd: (picked) => void attach(picked),
@@ -472,7 +475,7 @@ export function Composer({
         </div>
       )}
 
-      {!editing && (
+      {!editing && !secret && (
         <SuggestedReplies
           conversationId={conversation.id}
           onPick={(reply) => change(reply, reply.length)}
@@ -512,15 +515,17 @@ export function Composer({
       <div className="flex items-end gap-1 px-2 pt-2 pb-safe">
         {recording ? null : editing ? null : (
           <>
-            <Menu
-              align="start"
-              actions={more}
-              trigger={
-                <button type="button" aria-label={t("composer.more")} className={round}>
-                  <Plus className="size-6" />
-                </button>
-              }
-            />
+            {!secret && (
+              <Menu
+                align="start"
+                actions={more}
+                trigger={
+                  <button type="button" aria-label={t("composer.more")} className={round}>
+                    <Plus className="size-6" />
+                  </button>
+                }
+              />
+            )}
             <StampPicker
               onPick={(stamp) => deliver({ text: "", stamp })}
               trigger={
@@ -529,7 +534,7 @@ export function Composer({
                 </button>
               }
             />
-            {capabilities.assistEnabled && (
+            {capabilities.assistEnabled && !secret && (
               <AssistButton
                 conversationId={conversation.id}
                 draft={text}
@@ -582,7 +587,7 @@ export function Composer({
             )}
           </div>
         )}
-        {canSend || editing || !canRecord() || limited ? (
+        {canSend || editing || !canRecord() || textOnly ? (
           recording ? null : (
             <button
               type="button"
