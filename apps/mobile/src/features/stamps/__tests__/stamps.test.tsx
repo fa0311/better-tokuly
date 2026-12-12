@@ -1,9 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, stamp } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { answerConfirm, pendingConfirms, resetConfirms } from "#/components/confirm";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
@@ -67,11 +68,27 @@ const paidPack = (owned: boolean) =>
 function server({ switchOnInstall = false, price = 0, coins = 0n } = {}) {
   let switched = false;
   let installed = false;
+  let favorites = ["s1"];
   const calls: string[] = [];
   const client = {
     service: () => ({
       getPack: async () => ({ pack: price ? paidPack(installed) : freePack(installed) }),
       getBalance: async () => ({ balance: { coins } }),
+      listFavoriteStamps: async () => ({
+        stamps: favorites.map((id) =>
+          create(stamp.StampSchema, { stampRef: ref(id, "にゃー"), favorited: true }),
+        ),
+      }),
+      favoriteStamp: async (request: { stampId: string }) => {
+        calls.push(`favorite ${request.stampId}`);
+        favorites.push(request.stampId);
+        return {};
+      },
+      unfavoriteStamp: async (request: { stampId: string }) => {
+        calls.push(`unfavorite ${request.stampId}`);
+        favorites = favorites.filter((id) => id !== request.stampId);
+        return {};
+      },
       purchasePack: async (request: { packId: string; expectedPrice: number }) => {
         calls.push(`buy ${request.packId} at ${request.expectedPrice}`);
         installed = true;
@@ -128,7 +145,10 @@ async function show(children: ReactNode) {
     </SafeAreaProvider>,
   );
 }
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  resetConfirms();
+});
 
 describe("PackScreen", () => {
   it("adds a free pack to the picker in a tap", async () => {
@@ -195,11 +215,32 @@ describe("LibraryScreen", () => {
     await waitFor(() => expect(calls).toContain("order p2,p1"));
     // The new order is drawn once the cache's change reaches the screen.
     await waitFor(() =>
-      expect(screen.getAllByText(/スタンプ$/).map((node) => node.props.children)).toEqual([
-        "いぬスタンプ",
-        "ねこスタンプ",
-      ]),
+      expect(
+        screen.getAllByText(/^(いぬ|ねこ)スタンプ$/).map((node) => node.props.children),
+      ).toEqual(["いぬスタンプ", "ねこスタンプ"]),
     );
+  });
+});
+
+describe("favourites", () => {
+  it("are listed in the library, and a tap takes one out after a question", async () => {
+    const calls = server();
+    await show(<LibraryScreen />);
+    await fireEvent.press(screen.getByTestId("stamp-library-tab-favorites"));
+    await fireEvent.press(await screen.findByTestId("stamp-s1"));
+    expect(pendingConfirms()[0]?.confirmLabel).toBe("お気に入りからはずす");
+    await act(async () => answerConfirm(true));
+    await waitFor(() => expect(calls).toContain("unfavorite s1"));
+    expect(await screen.findByText("お気に入りはまだないよ")).toBeOnTheScreen();
+  });
+
+  it("are added from a pack's stamps", async () => {
+    const calls = server();
+    await show(<PackScreen packId="neko" />);
+    await fireEvent.press(await screen.findByTestId("stamp-s1"));
+    expect(pendingConfirms()[0]?.confirmLabel).toBe("お気に入りに追加");
+    await act(async () => answerConfirm(true));
+    await waitFor(() => expect(calls).toContain("favorite s1"));
   });
 });
 
