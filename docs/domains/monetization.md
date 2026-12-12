@@ -1,8 +1,9 @@
 # monetization — インプレッション収益
 
-Crate `tokuly-monetization`, migration `2700_monetization.sql`, no RPC API.
+Crate `tokuly-monetization`, migrations `2700_monetization.sql` and
+`2701_monetization_takedowns.sql`, no RPC API.
 Depends on `identity` and `wallet` only; it learns about content exclusively
-through view events.
+through view events and takedown events (read as JSON, no crate dependency).
 
 Verified creators earn wallet `earnings` for eligible impressions on notes,
 shorts, videos and live streams. RPM settings are coins per 1000 impressions
@@ -73,6 +74,28 @@ intent is recovered first: the same wallet idempotency key is retried (the
 ledger answers a replay without moving coins again) and finalization completes.
 Thus a crash can neither lose a granted payout nor grant it twice.
 
+### Takedowns
+
+Views of content that is taken down before settlement do not pay:
+
+- A takedown is a moderator's removal (`admin.content.removed` with subject
+  type note, video, short or live stream) or an upload deleted by force
+  (`notes.note.deleted` with reason `media_deleted`, `shorts.short.deleted`
+  with `asset_deleted`; their `moderation` reason counts too). Video and live
+  deletion events carry no reason, so their takedowns are only the admin
+  event.
+- It closes the content's pending impressions without payout (`settled_at`
+  set, no settlement) and records the content in `monetization_takedowns`,
+  so a view event of it that the consumer reads only afterwards is not
+  admitted. A per-content advisory lock keeps an admission and a takedown of
+  the same content from passing each other. Records are forgotten after 30
+  days.
+- A deletion by the creator (`author`, `owner`, channel deletion, a
+  video or live deletion) closes nothing: those views were real. Account
+  deletion follows its own rule below.
+- Nothing is clawed back: settled impressions, and impressions already
+  claimed into a settlement intent, stay paid.
+
 ### Account deletion
 
 On `identity.user.deleted` viewer and creator IDs in monetization's accounting
@@ -89,5 +112,6 @@ tables.
 
 ## Events
 
-Consumed: the four view events above and `identity.user.deleted`.
+Consumed: the four view events above, `identity.user.deleted`,
+`admin.content.removed`, `notes.note.deleted` and `shorts.short.deleted`.
 Emitted: none of its own. Wallet emits `wallet.balance.changed` for a grant.

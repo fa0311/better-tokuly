@@ -6,8 +6,16 @@
 //! viewer who is a person (not a bot), active (neither suspended nor
 //! deleted) and old enough, no more than the rolling daily cap of monetizable
 //! impressions per viewer, and no more than the smaller daily cap per viewer
-//! and creator. Invalid events are acknowledged, not retried: redelivery
-//! cannot make them valid.
+//! and creator, and content that was not taken down. Invalid events are
+//! acknowledged, not retried: redelivery cannot make them valid.
+//!
+//! A takedown closes the content's pending impressions without payout: a
+//! moderator's removal (`admin.content.removed`, every content type) or an
+//! upload deleted by force (`notes.note.deleted` with reason `media_deleted`,
+//! `shorts.short.deleted` with `asset_deleted`; video and live deletions
+//! carry no reason, and their takedowns arrive as `admin.content.removed`).
+//! A deletion by the creator closes nothing: those views were real. A settled
+//! impression, or one already claimed into a settlement, is never taken back.
 use chrono::Duration;
 use serde::Deserialize;
 use tokuly_core::prelude::*;
@@ -21,8 +29,69 @@ pub const VIDEO_VIEWED: &str = "video.video.viewed";
 pub const SHORT_VIEWED: &str = "shorts.short.viewed";
 pub const LIVE_VIEWED: &str = "live.stream.viewed";
 pub const USER_DELETED: &str = "identity.user.deleted";
+pub const CONTENT_REMOVED: &str = "admin.content.removed";
+pub const NOTE_DELETED: &str = "notes.note.deleted";
+pub const SHORT_DELETED: &str = "shorts.short.deleted";
 
-pub const TOPICS: &[&str] = &[NOTE_VIEWED, VIDEO_VIEWED, SHORT_VIEWED, LIVE_VIEWED, USER_DELETED];
+pub const TOPICS: &[&str] =
+    &[NOTE_VIEWED, VIDEO_VIEWED, SHORT_VIEWED, LIVE_VIEWED, USER_DELETED, CONTENT_REMOVED, NOTE_DELETED, SHORT_DELETED];
+
+/// `tokuly.common.v1.SubjectType` numbers of the monetized content types.
+const SUBJECT_NOTE: i32 = 3;
+const SUBJECT_VIDEO: i32 = 5;
+const SUBJECT_SHORT: i32 = 6;
+const SUBJECT_LIVE_STREAM: i32 = 7;
+
+/// The fields of `admin.content.removed` this domain reads.
+#[derive(Debug, Deserialize)]
+struct ContentRemoved {
+    subject_type: i32,
+    subject_id: Uuid,
+}
+
+/// The fields of `notes.note.deleted` this domain reads.
+#[derive(Debug, Deserialize)]
+struct NoteDeleted {
+    note_id: Uuid,
+    #[serde(default)]
+    reason: String,
+}
+
+/// The fields of `shorts.short.deleted` this domain reads.
+#[derive(Debug, Deserialize)]
+struct ShortDeleted {
+    id: Uuid,
+    #[serde(default)]
+    reason: String,
+}
+
+/// The content a takedown event names, if it is one: `(content_type, id)`.
+fn taken_down(event: &tokuly_core::events::Event) -> Option<(&'static str, Uuid)> {
+    match event.topic.as_str() {
+        CONTENT_REMOVED => {
+            let removed = event.data::<ContentRemoved>().ok()?;
+            let content_type = match removed.subject_type {
+                SUBJECT_NOTE => "note",
+                SUBJECT_VIDEO => "video",
+                SUBJECT_SHORT => "short",
+                SUBJECT_LIVE_STREAM => "live",
+                _ => return None,
+            };
+            Some((content_type, removed.subject_id))
+        }
+        // `moderation` arrives as `admin.content.removed` too; taking it here
+        // as well keeps the rule in one place should the order differ.
+        NOTE_DELETED => {
+            let deleted = event.data::<NoteDeleted>().ok()?;
+            matches!(deleted.reason.as_str(), "moderation" | "media_deleted").then_some(("note", deleted.note_id))
+        }
+        SHORT_DELETED => {
+            let deleted = event.data::<ShortDeleted>().ok()?;
+            matches!(deleted.reason.as_str(), "moderation" | "asset_deleted").then_some(("short", deleted.id))
+        }
+        _ => None,
+    }
+}
 
 #[derive(Debug, Deserialize)]
 struct NoteViewed {
@@ -90,6 +159,15 @@ fn viewed(event: &tokuly_core::events::Event) -> Option<Viewed> {
     }
 }
 
+/// Serializes a takedown with the admissions of the same content.
+async fn lock_content(tx: &mut sqlx::PgConnection, content_type: &str, content_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1836))")
+        .bind(format!("{content_type}:{content_id}"))
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 impl Monetization {
     /// Handles one consumed event. Database failures are transient; every
     /// business-rule rejection returns success because retrying cannot help.
@@ -98,8 +176,39 @@ impl Monetization {
             let Ok(user) = event.data::<UserRef>() else { return Ok(()) };
             return self.on_user_deleted(user.user_id).await;
         }
+        if let Some((content_type, content_id)) = taken_down(&event) {
+            return self.on_taken_down(content_type, content_id).await;
+        }
         let Some(viewed) = viewed(&event) else { return Ok(()) };
         self.admit(&event, viewed).await
+    }
+
+    /// Records a takedown and closes the content's pending impressions
+    /// without payout. Impressions already linked to a settlement stay as
+    /// they are: that batch's carry has moved and its grant may be on its
+    /// way. Runs while the program is off too (there is nothing to close
+    /// then, and the record is harmless).
+    pub async fn on_taken_down(&self, content_type: &str, content_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        lock_content(&mut tx, content_type, content_id).await?;
+        sqlx::query(
+            "INSERT INTO monetization_takedowns (content_type, content_id) VALUES ($1, $2)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(content_type)
+        .bind(content_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE monetization_impressions SET settled_at = now()
+             WHERE content_type = $1 AND content_id = $2 AND settled_at IS NULL AND settlement_id IS NULL",
+        )
+        .bind(content_type)
+        .bind(content_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn admit(&self, event: &tokuly_core::events::Event, view: Viewed) -> AppResult<()> {
@@ -133,6 +242,21 @@ impl Monetization {
             .bind(view.viewer_id.to_string())
             .execute(&mut *tx)
             .await?;
+        // A view of content taken down before this event was read: its
+        // takedown has already closed the other impressions. The content
+        // lock keeps a takedown from committing between this check and the
+        // insert (always taken after the viewer's, never before).
+        lock_content(&mut tx, view.content_type, view.content_id).await?;
+        let taken_down: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM monetization_takedowns WHERE content_type = $1 AND content_id = $2)",
+        )
+        .bind(view.content_type)
+        .bind(view.content_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if taken_down {
+            return Ok(());
+        }
         let recent: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM monetization_impressions
              WHERE viewer_id = $1 AND occurred_at > $2 - interval '24 hours'",

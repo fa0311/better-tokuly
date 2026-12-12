@@ -58,9 +58,13 @@ impl Monetization {
         Ok(finalized)
     }
 
-    /// Deletes settled impressions the caps no longer look at. Runs while the
+    /// Deletes settled impressions the caps no longer look at, and takedown
+    /// records older than any view event still in flight. Runs while the
     /// program is off too: switching it off must not keep who watched what.
     pub async fn forget_settled(&self) -> AppResult<u64> {
+        sqlx::query("DELETE FROM monetization_takedowns WHERE taken_down_at < now() - interval '30 days'")
+            .execute(&self.core.db)
+            .await?;
         Ok(sqlx::query(
             "DELETE FROM monetization_impressions
              WHERE settled_at IS NOT NULL AND occurred_at < now() - interval '24 hours'",
