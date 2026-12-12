@@ -30,4 +30,18 @@ export default [
     name: "school/edit-assignment",
     options: () => ({ title: i18n.t("school:assignments.edit"), presentation: "modal" }),
   },
+  { name: "school/exams", options: () => ({ title: i18n.t("school:exams.title") }) },
+  { name: "school/exam", options: () => ({ title: i18n.t("school:exams.one") }) },
+  {
+    name: "school/exam-form",
+    options: () => ({ title: i18n.t("school:exams.title"), presentation: "modal" }),
+  },
+  {
+    name: "school/exam-subject",
+    options: () => ({ title: i18n.t("school:exams.subjects"), presentation: "modal" }),
+  },
+  {
+    name: "school/exam-result",
+    options: () => ({ title: i18n.t("school:exams.result.add"), presentation: "modal" }),
+  },
 ] satisfies ScreenEntry[];

@@ -386,7 +386,6 @@ export default {
     deleteTerm: "Delete this term",
     saveClass: "Save",
     onWeb: "Opens on the web",
-    exams: "Exams (web)",
     free: "Free periods (web)",
     settings: "School settings (web)",
     changeHint: "Tap a period to add a change for that day only (cancelled, another room…)",

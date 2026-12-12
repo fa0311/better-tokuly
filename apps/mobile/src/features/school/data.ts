@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE, zonedTime } from "@tokuly/core/format";
-import { loadedAssignments, schoolQueries } from "@tokuly/core/school";
+import { loadedAssignments, schoolKeys, schoolQueries } from "@tokuly/core/school";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -60,6 +60,15 @@ export function useExams() {
 }
 
 /** The caller's assignments as far as they are loaded, with the open counts; `paging` reads on. */
+/** One exam period with its subjects and results; refreshed with the list (`refreshSchool(…, "exams")`). */
+export function useExam(examId: string) {
+  return useQuery({
+    queryKey: schoolKeys.exam(examId),
+    queryFn: async () => (await examClient().getExam({ examId })).exam ?? null,
+    enabled: examId !== "",
+  });
+}
+
 export function useAssignments(filter: school.AssignmentFilter) {
   const query = useInfiniteQuery(schoolQueries.assignments(assignmentClient, filter));
   return { ...query, data: loadedAssignments(query.data?.pages), paging: query };

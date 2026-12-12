@@ -18,7 +18,6 @@ import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import {
@@ -207,8 +206,9 @@ export function DueList({ limit }: { limit: number }) {
             key={item.exam.id}
             testID={`exam-${item.exam.id}`}
             accessibilityRole="link"
-            accessibilityHint={t("mobile:school.onWeb")}
-            onPress={() => router.push(webScreenHref(`/school/exams/${item.exam.id}`) as never)}
+            onPress={() =>
+              router.push({ pathname: "/school/exam", params: { examId: item.exam.id } })
+            }
             className="flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5 active:bg-surface-3"
           >
             <View
@@ -240,11 +240,7 @@ export function DueList({ limit }: { limit: number }) {
         <Pressable
           accessibilityRole="link"
           onPress={() =>
-            router.push(
-              leftOut.assignmentsOnly
-                ? "/school/assignments"
-                : (webScreenHref("/school/exams") as never),
-            )
+            router.push(leftOut.assignmentsOnly ? "/school/assignments" : "/school/exams")
           }
         >
           <Text className="px-1 text-right text-sm font-bold text-brand">

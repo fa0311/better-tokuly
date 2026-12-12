@@ -392,7 +392,6 @@ export default {
     deleteTerm: "この学期を削除",
     saveClass: "保存する",
     onWeb: "Webでひらくよ",
-    exams: "テスト（Web）",
     free: "空きコマ（Web）",
     settings: "スクールの設定（Web）",
     changeHint: "コマをタップすると、その日だけの変更（休講・教室変更など）を入れられるよ",
