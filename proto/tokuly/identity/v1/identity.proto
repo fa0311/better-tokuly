@@ -532,8 +532,7 @@ service AccountService {
 
   rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
   // Replaces the setting groups present in the request.
-  // Errors: SETTING_RESTRICTED when an account under 18 widens a setting past
-  // what minors may choose (`PrivacySettings`), BIRTHDAY_YEAR_RESTRICTED.
+  // Errors: BIRTHDAY_YEAR_RESTRICTED.
   rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
   // Gives the birthdate of an account that has none (clients ask when
   // `Me.birthdate` is empty). It cannot be changed afterwards. An account
@@ -751,12 +750,11 @@ enum Audience {
   AUDIENCE_NOBODY = 4;
 }
 
-// Accounts under 18 start with the defaults for minors, decided when the
-// birthdate is given and then stored: discoverable_to and
-// friend_requests_from AUDIENCE_FRIENDS_OF_FRIENDS, default_note_visibility
-// VISIBILITY_FOLLOWERS, nearby_discoverable off. They may change them, except
-// that discoverable_to and friend_requests_from go no wider than friends of
-// friends until they turn 18 (SETTING_RESTRICTED).
+// Accounts under 18 start with the defaults of their age band, decided when
+// the birthdate is given and then stored; they may change them. Who reaches
+// whom whatever the settings say (adults reach minors only as friends of
+// friends) is the reach policy's, not a cap on these values:
+// `docs/develop/backend/cross-domain.md`.
 message PrivacySettings {
   reserved 4;
   reserved "discoverable";
