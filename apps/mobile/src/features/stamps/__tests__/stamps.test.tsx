@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, stamp } from "@tokuly/api";
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -45,14 +46,37 @@ const freePack = (installed: boolean) =>
     stamps: [item("s1", "にゃー")],
   });
 
-/** The stamp services of one account; `switchOnInstall` lets the person switch before the answer. */
-function server({ switchOnInstall = false } = {}) {
+const paidPack = (owned: boolean) =>
+  create(stamp.PackSchema, {
+    summary: {
+      id: "p1",
+      shortId: "neko",
+      name: "ねこスタンプ",
+      price: 100,
+      stampCount: 1,
+      status: stamp.PackStatus.PUBLISHED,
+      viewer: { installed: owned, owned, usable: owned },
+    },
+    stamps: [item("s1", "にゃー")],
+  });
+
+/**
+ * The stamp services of one account; `switchOnInstall` lets the person switch before the answer,
+ * `price` makes the pack a paid one and `coins` is the balance.
+ */
+function server({ switchOnInstall = false, price = 0, coins = 0n } = {}) {
   let switched = false;
   let installed = false;
   const calls: string[] = [];
   const client = {
     service: () => ({
-      getPack: async () => ({ pack: freePack(installed) }),
+      getPack: async () => ({ pack: price ? paidPack(installed) : freePack(installed) }),
+      getBalance: async () => ({ balance: { coins } }),
+      purchasePack: async (request: { packId: string; expectedPrice: number }) => {
+        calls.push(`buy ${request.packId} at ${request.expectedPrice}`);
+        installed = true;
+        return { pack: paidPack(true).summary };
+      },
       getLibrary: async () =>
         create(stamp.GetLibraryResponseSchema, {
           recents: [item("s1", "にゃー")],
@@ -123,6 +147,29 @@ describe("PackScreen", () => {
     await waitFor(() => expect(calls).toEqual(["install"]));
     expect(screen.getByTestId("pack-install")).toBeOnTheScreen();
     expect(said).not.toHaveBeenCalled();
+  });
+});
+
+describe("PackScreen, a paid pack", () => {
+  it("is bought with coins after a confirmation showing the balance", async () => {
+    const calls = server({ price: 100, coins: 250n });
+    await show(<PackScreen packId="neko" />);
+    await fireEvent.press(await screen.findByTestId("pack-buy"));
+    expect(await screen.findByText("🪙 150")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("purchase-ok"));
+    await waitFor(() => expect(calls).toEqual(["buy p1 at 100"]));
+    expect(await screen.findByTestId("pack-uninstall")).toBeOnTheScreen();
+    expect(said).toHaveBeenCalledWith("「ねこスタンプ」をゲット！🎉");
+  });
+
+  it("sends someone short of coins to the coin shop", async () => {
+    const calls = server({ price: 100, coins: 30n });
+    await show(<PackScreen packId="neko" />);
+    await fireEvent.press(await screen.findByTestId("pack-buy"));
+    expect(await screen.findByText("コインが70枚たりないよ…")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("purchase-ok"));
+    expect(router.push).toHaveBeenCalledWith("/wallet/buy");
+    expect(calls).toEqual([]);
   });
 });
 
