@@ -67,6 +67,16 @@ export default {
       active30d: "30日間",
       shareOfAccounts: "全アカウントの {{share}}%",
     },
+    signups: {
+      title: "1日ごとの新規登録",
+      hint: "直近14日、削除済みをふくむ",
+      row: "{{signedUp}}件(確認済み {{confirmed}})",
+      detail: "{{signedUp}}件のうち {{confirmed}}件がメールアドレスを確認済み",
+    },
+    mailCaught: {
+      title: "メールが届いていません",
+      body: "外から届くアドレスで動いているのに、メールは内蔵の受け取り口に送られています。確認メールもパスワード再設定のメールも誰にも届きません。TOKULY_SMTP_URL に実際のメールサーバーを設定してください。",
+    },
     moderation: {
       title: "モデレーション",
       openQueue: "キューを開く",

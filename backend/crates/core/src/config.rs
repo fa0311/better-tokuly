@@ -227,6 +227,40 @@ pub fn mail_is_delivered(smtp_url: &str) -> bool {
 }
 
 impl Config {
+    /// Whether mail stays in the catcher (or is not sent at all) while the
+    /// server answers on an address others reach: the operator has not set
+    /// up mail yet, and every confirmation and reset mail reaches nobody.
+    pub fn mail_is_caught_on_a_public_address(&self) -> bool {
+        !self.mail_is_delivered() && is_public_address(self.public_url())
+    }
+}
+
+/// Whether `url` names a host others reach: not `localhost`, a
+/// `.localhost`, `.local`, `.internal` or `.test` name, or a loopback,
+/// private or link-local address.
+pub fn is_public_address(url: &str) -> bool {
+    let Ok(url) = url::Url::parse(url) else { return false };
+    match url.host() {
+        Some(url::Host::Ipv4(address)) => {
+            !(address.is_loopback() || address.is_private() || address.is_link_local() || address.is_unspecified())
+        }
+        Some(url::Host::Ipv6(address)) => {
+            let local = address.is_loopback()
+                || address.is_unspecified()
+                || address.is_unique_local()
+                || address.is_unicast_link_local();
+            !local
+        }
+        Some(url::Host::Domain(name)) => {
+            let name = name.trim_end_matches('.').to_ascii_lowercase();
+            name != "localhost"
+                && ![".localhost", ".local", ".internal", ".test"].iter().any(|suffix| name.ends_with(suffix))
+        }
+        None => false,
+    }
+}
+
+impl Config {
     pub fn is_production(&self) -> bool {
         self.env == "production"
     }
@@ -337,7 +371,28 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
-    use super::mail_is_delivered;
+    use super::{is_public_address, mail_is_delivered};
+
+    #[test]
+    fn a_public_address_is_one_others_reach() {
+        for url in ["https://tokuly.example.com", "http://203.0.113.5:8080", "https://[2001:db8::1]"] {
+            assert!(is_public_address(url), "{url}");
+        }
+        for url in [
+            "http://localhost:53000",
+            "http://tokuly.localhost",
+            "http://box.local",
+            "http://api.internal",
+            "http://127.0.0.1",
+            "http://192.168.1.10",
+            "http://10.0.0.2",
+            "http://[::1]:8080",
+            "http://[fd00::1]",
+            "nope",
+        ] {
+            assert!(!is_public_address(url), "{url}");
+        }
+    }
 
     #[test]
     fn mail_is_delivered_by_a_server_that_is_not_the_catcher() {

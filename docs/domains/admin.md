@@ -89,6 +89,11 @@ start-up and on every reload (`console_rejected`); the server then starts withou
 skipped); a domain with a new main table adds a line there. They also list the alerts that fire, asked from the
 monitoring stack's Alertmanager (`alerts.rs`, [`monitoring.md`](../operate/monitoring.md)); without one configured
 the dashboard shows none, and one that does not answer is reported as unknown, never as "nothing wrong".
+They give the sign-ups of the last fourteen days in the stats time zone, deleted accounts included, with how many
+confirmed their address, and `mail_caught` while mail goes to the catcher (or nowhere) on a public address
+(`Config::mail_is_caught_on_a_public_address`: the public URL is not `localhost`, a `.localhost`, `.local`,
+`.internal` or `.test` name or a loopback or private address); the dashboard then shows a warning above everything,
+and `tokuly api`, `worker` and `all` log one at start.
 
 **Storage use** is measured by a worker (`storage.rs`): every `storage_usage_interval_minutes` it lists both buckets,
 adds up bytes and objects per first key segment, keeps one row per day, bucket and kind (`admin_storage_usage`, a
