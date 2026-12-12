@@ -3,7 +3,7 @@ import { common, identity, isNotFound, toDate } from "@tokuly/api";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { MessageCircle, Music, Pencil } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
-import { BotMark, nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
+import { BotMark, handleOf, nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
 import {
   ProfileActionLink,
   ProfileCount,
@@ -92,7 +92,7 @@ function PersonProfile({
 
   const subject = { type: common.SubjectType.USER, id: user.id };
   const share = useSubjectMenu(subject, { title: nameOf({ user }), report: false });
-  const report = useSubjectMenu(subject, { label: `@${user.handle}`, share: false });
+  const report = useSubjectMenu(subject, { label: handleOf({ user }), share: false });
   const friend = useFriendMenu(user, profile.relationship);
   const features = useProfileMenu(section);
   const more = isSelf

@@ -16,6 +16,7 @@ import {
 import { Plus, Scissors, Shuffle, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -37,7 +38,6 @@ import { shortClient, shortKeys, useShort } from "../api";
 import { useSound } from "../sound-screen";
 import { CaptionField } from "./caption-field";
 import { type CoverChoice, CoverPicker } from "./cover-picker";
-
 import { FormSection } from "./form-section";
 import { SettingsFields } from "./settings-fields";
 import { SoundField } from "./sound-field";
@@ -478,7 +478,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                   options={channels.map((entry) => ({
                     value: entry.summary?.id ?? "",
                     label: entry.summary?.name ?? "",
-                    hint: `@${entry.summary?.handle ?? ""}`,
+                    hint: handleOf({ channel: entry.summary }),
                   }))}
                 />
               )}

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, type video } from "@tokuly/api";
 import { useState } from "react";
 import { toast } from "sonner";
+import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -133,7 +134,7 @@ function PlaylistForm({
             ...owned.map((channel) => ({
               value: channel.id,
               label: channel.name,
-              hint: `@${channel.handle}`,
+              hint: handleOf({ channel }),
             })),
           ]}
         />

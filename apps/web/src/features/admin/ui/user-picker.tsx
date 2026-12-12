@@ -4,6 +4,7 @@ import type { admin } from "@tokuly/api";
 import { Search } from "lucide-react";
 import { useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
+import { handleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
@@ -153,7 +154,7 @@ export function UserPicker({
                             {account.user.displayName || account.user.handle}
                           </span>
                           <span className="block truncate text-xs text-ink-soft">
-                            @{account.user.handle}
+                            {handleOf({ user: account.user })}
                             {account.email && ` · ${account.email}`}
                           </span>
                         </span>

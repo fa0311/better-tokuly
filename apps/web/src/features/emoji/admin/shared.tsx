@@ -3,7 +3,7 @@ import type { common } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
 import { useState } from "react";
 import { useDebounce } from "use-debounce";
-import { UserName } from "#/components/identity";
+import { UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { TextField } from "#/components/ui/field";
 import { Spinner } from "#/components/ui/spinner";
@@ -37,7 +37,7 @@ export function UserLine({ user }: { user: common.UserSummary | undefined }) {
     <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
       <Avatar user={user} size="xs" />
       <UserName user={user} link={false} className="font-bold" />
-      <span className="truncate text-ink-faint">@{user.handle}</span>
+      <UserHandle user={user} className="text-ink-faint" />
     </span>
   );
 }

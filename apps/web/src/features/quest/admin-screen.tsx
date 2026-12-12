@@ -3,7 +3,7 @@ import { type common, quest, toDate } from "@tokuly/api";
 import { isHiddenSecret, questKeys } from "@tokuly/core/quest";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
-import { UserRow } from "#/components/identity";
+import { handleOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { TextArea, TextField } from "#/components/ui/field";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -178,7 +178,7 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
   });
   return (
     <section aria-label={t("admin.log")}>
-      <SectionTitle aside={player ? `@${player.handle}` : t("admin.logAll")}>
+      <SectionTitle aside={player ? handleOf({ user: player }) : t("admin.logAll")}>
         {t("admin.log")}
       </SectionTitle>
       {isPending ? (

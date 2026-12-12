@@ -5,7 +5,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { BadgeCheck, Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { nameOf, UserHandle } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -96,7 +96,7 @@ export function History({ records }: { records: emojiApi.ReviewRecord[] }) {
             <span className="font-bold text-ink">
               {t(`admin.history.${ACTION_KEYS[record.action]}`)}
             </span>
-            {record.actor && <span>@{record.actor.handle}</span>}
+            {record.actor && <UserHandle user={record.actor} />}
             {at && <span className="text-ink-faint">{format.format(at)}</span>}
             {record.note && <span className="w-full break-words">{record.note}</span>}
           </li>

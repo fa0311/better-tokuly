@@ -12,7 +12,7 @@ import {
   Search,
   Video,
 } from "lucide-react";
-import { nameOf, UserName } from "#/components/identity";
+import { handleOf, nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -98,7 +98,7 @@ export function ConversationHeader({
             }
           : online && !conversation.readOnly
             ? { text: t("presence.online"), className: "text-success" }
-            : { text: peer && !peer.deleted ? `@${peer.handle}` : "", className: "text-ink-soft" };
+            : { text: handleOf({ user: peer }), className: "text-ink-soft" };
 
   // The server cannot search, pin or list what a secret talk says.
   const menu: MenuAction[] = [

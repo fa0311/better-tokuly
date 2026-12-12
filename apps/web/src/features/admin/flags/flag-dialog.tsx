@@ -3,6 +3,7 @@ import type { admin, common } from "@tokuly/api";
 import { X } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { UserHandle } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -171,7 +172,7 @@ export function FlagDialog({
                   className="flex h-8 items-center gap-1.5 rounded-full bg-surface-2 pr-1 pl-1.5 text-sm font-bold"
                 >
                   <Avatar user={user} size="xs" />
-                  <span className="max-w-32 truncate">@{user.handle}</span>
+                  <UserHandle user={user} className="max-w-32" />
                   <button
                     type="button"
                     aria-label={t("admin:flags.fields.allowRemove", { handle: user.handle })}

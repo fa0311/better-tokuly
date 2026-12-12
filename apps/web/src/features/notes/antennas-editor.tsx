@@ -7,7 +7,7 @@ import { Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { nameOf, UserName } from "#/components/identity";
+import { handleOf, nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -394,7 +394,7 @@ function UsersPicker({
             key={result.user!.id}
             leading={<Avatar user={result.user} size="sm" />}
             title={nameOf({ user: result.user! })}
-            subtitle={`@${result.user!.handle}`}
+            subtitle={handleOf({ user: result.user })}
             trailing={
               <Button
                 type="button"

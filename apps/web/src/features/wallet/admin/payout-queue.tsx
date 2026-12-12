@@ -4,7 +4,7 @@ import { uniqueById, walletKeys } from "@tokuly/core/wallet";
 import { BadgeCheck, Ban, Check, Copy, WalletCards } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
+import { handleOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -111,7 +111,7 @@ export function PayoutQueue({
                           )}
                         </span>
                         <span className="block truncate text-xs text-ink-soft">
-                          {payout.user ? `@${payout.user.handle} · ` : ""}
+                          {payout.user ? `${handleOf({ user: payout.user })} · ` : ""}
                           {t(payoutMethodKey(payout.method))} ·{" "}
                           {compactAge(toMillis(payout.createdAt))}
                         </span>
@@ -288,7 +288,9 @@ function PayoutReview({
         {payout.reviewedAt && (
           <Fact label={t("staff.payouts.reviewedAt")}>
             {format(toDate(payout.reviewedAt))}
-            {payout.reviewer && <span className="text-ink-soft"> · @{payout.reviewer.handle}</span>}
+            {payout.reviewer && (
+              <span className="text-ink-soft"> · {handleOf({ user: payout.reviewer })}</span>
+            )}
           </Fact>
         )}
         {payout.reviewNote && (

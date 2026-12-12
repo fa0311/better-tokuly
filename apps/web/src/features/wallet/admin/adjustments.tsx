@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
 import { uniqueById, walletKeys } from "@tokuly/core/wallet";
+import { handleOf } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -90,7 +91,7 @@ export function AdjustmentRows({
                     className="max-w-full truncate font-black underline decoration-2 underline-offset-2"
                     onClick={() => adjustment.user && onOpenUser?.(adjustment.user.id)}
                   >
-                    @{adjustment.user.handle}
+                    {handleOf({ user: adjustment.user })}
                   </button>
                 ) : (
                   <span className="text-ink-soft">{t("staff.deletedUser")}</span>
@@ -112,7 +113,7 @@ export function AdjustmentRows({
             </Cell>
             <Cell label={t("staff.adjustments.admin")}>
               <span className="break-all text-ink-soft">
-                {adjustment.admin ? `@${adjustment.admin.handle}` : "—"}
+                {handleOf({ user: adjustment.admin }) || "—"}
               </span>
             </Cell>
           </li>

@@ -4,7 +4,7 @@ import { identity, notes, social, stamp } from "@tokuly/api";
 import { friendKeys } from "@tokuly/core/friends";
 import { ChevronRight, Hash, Smile, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { UserLink, UserName } from "#/components/identity";
+import { handleOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { FriendButton } from "#/features/friends";
@@ -153,7 +153,7 @@ function PersonCard({ suggestion }: { suggestion: social.Suggestion }) {
         <span className="w-full truncate text-xs text-ink-soft">
           {suggestion.mutualFriendCount > 0
             ? t("explore.mutual", { count: suggestion.mutualFriendCount })
-            : `@${user.handle}`}
+            : handleOf({ user })}
         </span>
       </UserLink>
       <FriendButton

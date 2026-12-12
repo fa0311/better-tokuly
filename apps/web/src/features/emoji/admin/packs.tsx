@@ -6,6 +6,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { Download, FileArchive, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
@@ -350,7 +351,7 @@ function ImportHistory({
                   })}
                 </span>
                 {pack.requestedBy && (
-                  <span className="text-ink-faint"> · @{pack.requestedBy.handle}</span>
+                  <span className="text-ink-faint"> · {handleOf({ user: pack.requestedBy })}</span>
                 )}
               </span>
               <Chip>{t(`admin.importStatus.${IMPORT_STATUS[pack.status]}`)}</Chip>

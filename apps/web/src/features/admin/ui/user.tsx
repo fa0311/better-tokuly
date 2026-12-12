@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
-import { VerifiedMark } from "#/components/identity";
+import { UserHandle, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -33,9 +33,7 @@ export function UserCell({
           </span>
           {user.verified && <VerifiedMark />}
         </span>
-        {!user.deleted && (
-          <span className="block truncate text-xs text-ink-soft">@{user.handle}</span>
-        )}
+        <UserHandle user={user} className="block text-xs text-ink-soft" />
       </span>
     </>
   );

@@ -6,6 +6,7 @@ import type { TFunction } from "i18next";
 import { Share2, Sparkles } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { EmptyState } from "#/components/ui/page";
@@ -85,7 +86,7 @@ export function RecapDialog({
         headline: t("recap.cardHeadline", { count }),
         since: sinceText(recap!, i18n.language, t),
         lines: recapLines(recap!, t),
-        by: me?.user ? `@${me.user.handle}` : "",
+        by: handleOf({ user: me?.user }),
       });
       const file = new File([blob], "tokuly-footprints.png", { type: "image/png" });
       if (navigator.canShare?.({ files: [file] })) {

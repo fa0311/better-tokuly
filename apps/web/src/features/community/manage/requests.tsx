@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community";
 import { toast } from "sonner";
-import { UserFace, UserName } from "#/components/identity";
+import { handleOf, UserFace, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -41,7 +41,7 @@ export function RequestsSection({ community: c }: { community: community.Communi
             <div className="min-w-0 flex-1">
               <UserName user={request.user} className="font-bold" />
               <p className="truncate text-sm text-ink-soft">
-                @{request.user?.handle} ·{" "}
+                {handleOf({ user: request.user })} ·{" "}
                 <Age ms={Number(request.createdAt?.seconds ?? 0n) * 1000} />
               </p>
             </div>

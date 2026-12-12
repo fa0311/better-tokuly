@@ -8,7 +8,7 @@ import type { common, social } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { handleOf, nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -89,7 +89,7 @@ export function BlockedUsersScreen() {
                 <ListRow
                   leading={<Avatar user={user} outlined />}
                   title={nameOf({ user })}
-                  subtitle={`@${user.handle}`}
+                  subtitle={handleOf({ user })}
                   trailing={
                     <Button
                       size="sm"
