@@ -9,7 +9,6 @@ import { Card } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { Page, Row, Section, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useInboxCounts, useSettings, useUnseenFlames } from "./data";
 import { showAskError } from "./parts";
@@ -20,11 +19,10 @@ const open = (href: string) => router.push(href as Href);
 /**
  * `/ask`: the viewer's own question box — open or not, its line, sharing it —
  * and the ways to the inbox, the Q&A page, the questions they sent, prompts,
- * the compliment polls and the flames. The box's settings open on the web.
+ * the compliment polls and the flames. The box's settings are `/ask/settings`.
  */
 export function HubScreen() {
   const { t } = useTranslation("ask");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const handle = useMe()?.user?.handle ?? "";
@@ -145,8 +143,12 @@ export function HubScreen() {
         />
       </Section>
 
-      <Section lead={tm("ask.onWeb")}>
-        <Row label={tm("ask.settingsOnWeb")} onPress={() => open(webScreenHref("/ask/settings"))} />
+      <Section>
+        <Row
+          testID="ask-settings-row"
+          label={t("settings.title")}
+          onPress={() => open("/ask/settings")}
+        />
       </Section>
     </Page>
   );

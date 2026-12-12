@@ -61,6 +61,11 @@ export function useQuestion(id: string) {
   return useQuery({ ...boxQueries.question(boxClient, id), enabled: id !== "" });
 }
 
+/** The viewer's blocks of unnamed senders, newest first. */
+export function useSenderBlocks() {
+  return useInfiniteQuery(boxQueries.blocks(boxClient));
+}
+
 /** Flames the viewer has not looked at yet. */
 export function useUnseenFlames(): number {
   return (
