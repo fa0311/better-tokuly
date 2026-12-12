@@ -419,8 +419,8 @@ export default {
   stamps: {
     pick: "スタンプ",
     coins: "{{count}}コイン",
-    moreOnWeb: "お気に入り・じぶんのスタンプ・ならべかえ",
-    moreOnWebHint: "Web の画面でひらくよ",
+    personalOnWeb: "じぶんのスタンプ",
+    personalOnWebHint: "Web の画面でつくれるよ",
     remove: "スタンプをはずす",
   },
   wallet: {

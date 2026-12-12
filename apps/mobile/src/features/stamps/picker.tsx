@@ -214,7 +214,8 @@ export function StampGrid({
   footer,
 }: {
   stamps: stamp.Stamp[];
-  onPress?(stamp: common.StampRef): void;
+  /** The stamp tapped, and its row (whether it is a favourite). */
+  onPress?(stamp: common.StampRef, item: stamp.Stamp): void;
   header?: ReactNode;
   footer?: ReactNode;
 }) {
@@ -234,7 +235,7 @@ export function StampGrid({
           accessibilityRole={onPress ? "button" : "image"}
           accessibilityLabel={item.stampRef!.name}
           disabled={!onPress}
-          onPress={() => onPress?.(item.stampRef!)}
+          onPress={() => onPress?.(item.stampRef!, item)}
           style={{ width: cell, height: cell }}
           className="items-center justify-center rounded-2xl p-1.5 active:bg-surface-2"
         >

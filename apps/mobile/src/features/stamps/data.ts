@@ -8,6 +8,7 @@ import { stamp } from "@tokuly/api";
 import {
   markUninstalled,
   patchPack,
+  patchStamp,
   refreshHoldings,
   type ShelfFilter,
   stampKeys,
@@ -50,6 +51,48 @@ export function useStoreHome() {
 
 export function useShelf(filter: ShelfFilter) {
   return useInfiniteQuery(stampQueries.shelf(storeClient, filter, SHELF_PAGE));
+}
+
+/** The stamps the person marked as favourites, newest first. */
+export function useFavorites() {
+  return useInfiniteQuery({
+    queryKey: stampKeys.favorites,
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      libraryClient().listFavoriteStamps({ page: { limit: SHELF_PAGE * 2, cursor: pageParam } }),
+    initialPageParam: "",
+    getNextPageParam: (last: stamp.ListFavoriteStampsResponse) =>
+      last.page?.nextCursor || undefined,
+  });
+}
+
+/**
+ * Marks a stamp as a favourite or takes the mark off, as the account signed in now: the mark
+ * changes at once and rolls back on a refusal (as on the web). `true` when it went through for
+ * the person still here.
+ */
+export async function setFavorite(
+  queryClient: QueryClient,
+  stampId: string,
+  favorited: boolean,
+): Promise<boolean> {
+  const account = currentAccount();
+  if (!account) return false;
+  const client = account.api.service(stamp.StampLibraryService);
+  patchStamp(queryClient, stampId, { favorited });
+  try {
+    if (favorited) await client.favoriteStamp({ stampId });
+    else await client.unfavoriteStamp({ stampId });
+  } catch (error) {
+    if (!isActive(account)) return false;
+    patchStamp(queryClient, stampId, { favorited: !favorited });
+    throw error;
+  } finally {
+    if (isActive(account)) {
+      void queryClient.invalidateQueries({ queryKey: stampKeys.favorites });
+      void queryClient.invalidateQueries({ queryKey: stampKeys.libraryHome });
+    }
+  }
+  return isActive(account);
 }
 
 export function useInstalled() {

@@ -414,8 +414,8 @@ export default {
   stamps: {
     pick: "Stamp",
     coins: "{{count}} coins",
-    moreOnWeb: "Favorites, your own stamps, reordering",
-    moreOnWebHint: "Opens on the web",
+    personalOnWeb: "Your own stamps",
+    personalOnWebHint: "Made on the web",
     remove: "Remove the stamp",
   },
   wallet: {
