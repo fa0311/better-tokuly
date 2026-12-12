@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, identity, social } from "@tokuly/api";
 import { friendKeys, friendQueries, requestNote } from "@tokuly/core/friends";
-import { Check, Radar, X } from "lucide-react";
+import { Check, Radar, ScanQrCode, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
@@ -25,6 +25,7 @@ import { FollowSuggestions } from "./follow-suggestions";
 import { FriendButton } from "./friend-button";
 import { InviteCard } from "./invite-card";
 import { RowsSkeleton, SearchInput, SectionTitle } from "./parts";
+import { ScanDialog } from "./scan-dialog";
 
 const friendClient = () => api().service(social.FriendService);
 
@@ -224,10 +225,21 @@ function Find() {
     enabled: debounced.length > 0,
   });
   const suggestions = useQuery(friendQueries.suggestions(friendClient));
+  const [scanning, setScanning] = useState(false);
 
   return (
     <div className="flex flex-col gap-4">
       <SearchInput value={query} onChange={setQuery} placeholder={t("search.placeholder")} />
+      <Button
+        variant="secondary"
+        className="self-start"
+        icon={<ScanQrCode className="size-4" />}
+        onClick={() => setScanning(true)}
+        data-testid="friends-scan"
+      >
+        {t("scan.title")}
+      </Button>
+      <ScanDialog open={scanning} onClose={() => setScanning(false)} />
       {debounced ? (
         results.isPending ? (
           <RowsSkeleton />

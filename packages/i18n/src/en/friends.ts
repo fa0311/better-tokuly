@@ -50,6 +50,13 @@ export default {
     share: "Share this link with others!",
     intros: "{{count}} people joined through your invite",
   },
+  scan: {
+    title: "Scan a QR code",
+    lead: "Fit your friend's QR code in the frame!",
+    refused: "That is not a Tokuly QR code!",
+    reason: "The camera reads your friend's QR code.",
+    unsupported: "This device cannot read QR codes. Ask for an invite link instead!",
+  },
   link: {
     from: "{{name}} invited you!",
     lead: "As friends, you see where each other is on the map.",

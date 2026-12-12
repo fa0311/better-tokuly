@@ -60,7 +60,7 @@ export function AddFriendScreen() {
             icon={<ScanLine size={16} color={colors.ink} />}
             onPress={() => router.push("/scan-friend")}
           >
-            {t("friends.scan")}
+            {t("friends:scan.title")}
           </Button>
           <TextField
             label={t("friends.inviteLink")}
