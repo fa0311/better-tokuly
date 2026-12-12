@@ -59,9 +59,14 @@ export interface WatchParams {
 /** Seconds the "up next" card waits before it plays the next video by itself. */
 const UP_NEXT_SECONDS = 8;
 
-/** Opens the studio (or another creator tool) on the web screen. */
+/** Opens a creator tool the app does not have yet (the video's analytics) on the web screen. */
 function openOnWeb(path: string): void {
   router.push(webScreenHref(path) as never);
+}
+
+/** Opens the video's editor in the studio. */
+function openEditor(shortId: string): void {
+  router.push({ pathname: "/studio/videos/[videoId]", params: { videoId: shortId } });
 }
 
 /**
@@ -212,11 +217,7 @@ function Watch({
               </View>
             </View>
             {isOwner ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                onPress={() => openOnWeb(`/studio/videos/${summary.shortId}`)}
-              >
+              <Button size="sm" variant="secondary" onPress={() => openEditor(summary.shortId)}>
                 {t("watch.edit")}
               </Button>
             ) : (
@@ -357,7 +358,7 @@ function OwnerNotice({ summary }: { summary: video.VideoSummary }) {
     <Pressable
       testID="owner-notice"
       accessibilityRole="link"
-      onPress={() => openOnWeb(`/studio/videos/${summary.shortId}`)}
+      onPress={() => openEditor(summary.shortId)}
       className="gap-1 rounded-2xl bg-sun px-4 py-3"
     >
       <Text className="text-sm font-bold text-[#17122b]">{text}</Text>
