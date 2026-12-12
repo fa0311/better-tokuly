@@ -393,8 +393,9 @@ export function createSpaceNow(
   queryClient: QueryClient,
   title: string,
   audience: spaces.SpaceAudience,
+  tags: string[] = [],
 ) {
-  return goLive(queryClient, true, (service) => service.createSpace({ title, audience }));
+  return goLive(queryClient, true, (service) => service.createSpace({ title, audience, tags }));
 }
 
 /** Enters a hangout's voice room; everyone inside can talk, so the microphone opens. */

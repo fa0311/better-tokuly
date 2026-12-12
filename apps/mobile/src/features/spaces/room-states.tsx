@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces, toMillis } from "@tokuly/api";
-import { answerSpace, type Exit, minutesOf } from "@tokuly/core/spaces";
+import { answerSpace, type Exit, minutesOf, spacesKeys } from "@tokuly/core/spaces";
 import { router } from "expo-router";
 import { Bell, BellRing } from "lucide-react-native";
 import { useState } from "react";
@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -47,6 +48,17 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
     await startSpace(queryClient, space.id);
     setBusy(false);
   };
+  const cancel = async () => {
+    setBusy(true);
+    try {
+      await answerSpace(queryClient, space.id, spaceClient().cancelSpace({ spaceId: space.id }));
+      void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
+      toast.success(t("toast.cancelled"));
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "spaces" }));
+    }
+    setBusy(false);
+  };
 
   return (
     <ScrollView testID="space-upcoming" contentContainerClassName="gap-5 px-4 pt-4 pb-12">
@@ -77,9 +89,29 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
         )}
       </Card>
       {host ? (
-        <Button testID="space-start" size="lg" block loading={busy} onPress={() => void start()}>
-          {t("mine.start")}
-        </Button>
+        <View className="gap-2">
+          <Button testID="space-start" size="lg" block loading={busy} onPress={() => void start()}>
+            {t("mine.start")}
+          </Button>
+          <Button
+            testID="space-cancel"
+            variant="ghost"
+            tint="danger"
+            block
+            disabled={busy}
+            onPress={() =>
+              void confirm({
+                title: t("confirm.cancelTitle"),
+                description: t("confirm.cancelBody"),
+                confirmLabel: t("mine.cancel"),
+                danger: true,
+                onConfirm: () => void cancel(),
+              })
+            }
+          >
+            {t("mine.cancel")}
+          </Button>
+        </View>
       ) : (
         <Button
           testID="space-remind"

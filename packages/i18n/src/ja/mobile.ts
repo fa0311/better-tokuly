@@ -290,8 +290,6 @@ export default {
       title: "Bluetoothのイヤホンをつなげてもいい？",
       body: "ルームやたまり場の音をワイヤレスイヤホンで聞けるようになるよ！ダメでもスマホのスピーカーで聞けるから大丈夫！",
     },
-    mineOnWeb: "予約する（Web）",
-    moreOnWeb: "予約やタグ、招待はWebで設定できるよ",
     hangoutMicHint: "入るとマイクがONになるよ。ミュートはいつでもできるよ",
   },
   callScreen: {
