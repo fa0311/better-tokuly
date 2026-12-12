@@ -34,7 +34,7 @@ import "tokuly/common/v1/options.proto";
 // HttpOnly cookie and leaves `refresh_token` empty in responses.
 service AuthService {
   // Creates an account and signs it in.
-  // Errors: REGISTRATION_CLOSED, INVITE_REQUIRED (the server takes sign-ups
+  // Errors: CHALLENGE_REQUIRED (see GetChallenge), REGISTRATION_CLOSED, INVITE_REQUIRED (the server takes sign-ups
   // by invitation only and `invite_code` is not the current code of an
   // account in good standing), EMAIL_INVALID, PASSWORD_TOO_WEAK,
   // HANDLE_INVALID, HANDLE_RESERVED, HANDLE_TAKEN, DISPLAY_NAME_INVALID,
@@ -53,6 +53,15 @@ service AuthService {
   // Ends the session of the token it is called with, optionally every other
   // session and every account on the device.
   rpc SignOut(SignOutRequest) returns (SignOutResponse);
+
+  // The challenge this server puts in front of SignUp, RequestPasswordReset
+  // and a SignIn after repeated failures (`ChallengeKind`), fresh each time:
+  // it is answered once, within five minutes. Those RPCs answer
+  // FAILED_PRECONDITION with CHALLENGE_REQUIRED when they need an answer and
+  // `challenge_response` holds none that is good; the client asks here,
+  // answers and sends the request again.
+  // Errors: none besides the shared ones.
+  rpc GetChallenge(GetChallengeRequest) returns (GetChallengeResponse);
 
   // Whether a handle can be taken; the answer is in the response, not an error.
   // Errors: none besides the shared ones.
@@ -215,6 +224,8 @@ message SignUpRequest {
   // Keep the account that is signed in on this device (parked) and add the
   // new one beside it, instead of replacing it.
   bool add_account = 9;
+  // The answer to `GetChallenge`, where the server asks for one.
+  string challenge_response = 10 [(buf.validate.field).string.max_len = 4096];
 }
 
 message SignInRequest {
@@ -226,6 +237,9 @@ message SignInRequest {
   ClientInfo client = 4;
   // See SignUpRequest.add_account.
   bool add_account = 5;
+  // The answer to `GetChallenge`: asked for (CHALLENGE_REQUIRED) after
+  // repeated failed sign-ins from this address or for this account.
+  string challenge_response = 6 [(buf.validate.field).string.max_len = 4096];
 }
 
 // A new session, or the request for a second factor. The tokens are empty
@@ -303,6 +317,29 @@ enum Registration {
   REGISTRATION_CLOSED = 3;
 }
 
+// What a client must answer before the server takes a sign-up.
+enum ChallengeKind {
+  CHALLENGE_KIND_UNSPECIFIED = 0;
+  // Nothing: `challenge_response` stays empty.
+  CHALLENGE_KIND_NONE = 1;
+  // A proof of work (ALTCHA, proof-of-work v2): the client computes, nobody
+  // is shown anything and no third party is asked. `GetChallengeResponse.pow`
+  // is the challenge as JSON; `challenge_response` is the JSON object
+  // `{"challenge": <that challenge>, "solution": {"counter": n, "derivedKey": "<hex>"}}`.
+  // The key is SHA-256 applied `cost` times to salt || nonce || counter (the
+  // counter as four big-endian bytes); the solution is the counter whose
+  // key starts with `keyPrefix`.
+  CHALLENGE_KIND_POW = 2;
+}
+
+message GetChallengeRequest {}
+
+message GetChallengeResponse {
+  ChallengeKind kind = 1;
+  // `CHALLENGE_KIND_POW`: the challenge to solve, as JSON.
+  string pow = 2;
+}
+
 message GetAuthCapabilitiesRequest {}
 
 message GetAuthCapabilitiesResponse {
@@ -370,6 +407,8 @@ message VerifyEmailResponse {
 
 message RequestPasswordResetRequest {
   string email = 1;
+  // The answer to `GetChallenge`, where the server asks for one.
+  string challenge_response = 2 [(buf.validate.field).string.max_len = 4096];
 }
 
 // Always succeeds to avoid leaking whether an email is registered.

@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { identity } from "@tokuly/api";
 import { DISPLAY_NAME_MAX, displayNameRule } from "@tokuly/core/profile/rules";
+import { withChallenge } from "@tokuly/core/session/challenge";
 import {
   acceptTermsRule,
   birthdateRule,
@@ -69,15 +70,20 @@ function SignUp() {
     onSubmit: async ({ value }) => {
       setError(undefined);
       try {
-        const response = await authClient().signUp({
-          ...value,
-          inviteCode: value.inviteCode.trim() || (invite ?? ""),
-          addAccount: add === true,
-          client: {
-            locale: navigator.language,
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          },
-        });
+        const response = await withChallenge(
+          (challengeResponse) =>
+            authClient().signUp({
+              ...value,
+              inviteCode: value.inviteCode.trim() || (invite ?? ""),
+              addAccount: add === true,
+              challengeResponse,
+              client: {
+                locale: navigator.language,
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              },
+            }),
+          () => authClient().getChallenge({}),
+        );
         // A new account sees the first run before the app, whichever account it was added beside.
         const userId = response.me?.user?.id;
         if (userId) startFirstRun(userId);

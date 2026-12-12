@@ -624,6 +624,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("RefreshToken", Session, Anyone),
         ("SignOut", Session, Anyone),
         ("CheckHandle", Session, Anyone),
+        ("GetChallenge", Session, Anyone),
         // Says only what the server supports; nothing about anyone.
         ("GetAuthCapabilities", Any, Anyone),
         ("BeginPasskeyRegistration", Session, SignedIn),

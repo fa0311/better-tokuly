@@ -25,6 +25,7 @@ export default {
   INVALID_CREDENTIALS: "メールアドレス、ハンドル、またはパスワードがちがいます",
   INVALID_TOTP: "認証コードがちがいます",
   ACCOUNT_BANNED: "このアカウントは利用停止中です",
+  CHALLENGE_REQUIRED: "うまく確認できなかったよ。もう一度ためしてね",
   REGISTRATION_CLOSED: "ただいま新規登録を停止しています",
   INVITE_REQUIRED: "この招待は使えないみたい。ともだちに招待リンクをもらってね",
   TERMS_REQUIRED: "利用規約への同意が必要です",

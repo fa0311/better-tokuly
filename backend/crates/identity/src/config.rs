@@ -29,6 +29,20 @@ pub struct IdentityConfig {
     #[arg(long, env = "TOKULY_REQUIRE_VERIFIED_EMAIL", value_enum, default_value_t = RequireVerifiedEmail::Auto)]
     pub require_verified_email: RequireVerifiedEmail,
 
+    /// What a client must answer before a sign-up, a password reset mail
+    /// and a sign-in after repeated failures: `off`, or `pow`, a proof of
+    /// work the device computes by itself (nobody is shown anything, no
+    /// third party is asked). Apps older than this setting cannot answer.
+    #[arg(long, env = "TOKULY_CHALLENGE", value_enum, default_value_t = Challenge::Off)]
+    pub challenge: Challenge,
+
+    /// How much work the proof of work asks for: the number of hashes a
+    /// device computes at most (three quarters of it on average). 200000 is
+    /// well under a second in a browser and a second or two on a phone.
+    /// Kept between 1000 and 20000000.
+    #[arg(long, env = "TOKULY_CHALLENGE_WORK", default_value_t = 200_000)]
+    pub challenge_work: u32,
+
     /// Minimum age in years to sign up.
     #[arg(long, env = "TOKULY_MIN_AGE", default_value_t = 13)]
     pub min_age: u32,
@@ -83,6 +97,14 @@ pub enum GuestViewing {
     Off,
 }
 
+/// What stands in front of sign-up, password reset and repeated failed sign-ins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Challenge {
+    Off,
+    /// A proof of work (`crate::challenge::ProofOfWork`).
+    Pow,
+}
+
 /// Whether an unconfirmed address holds an account back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum RequireVerifiedEmail {
@@ -99,6 +121,8 @@ impl Default for IdentityConfig {
             registration_invite_only: false,
             guest_viewing: GuestViewing::Auto,
             require_verified_email: RequireVerifiedEmail::Auto,
+            challenge: Challenge::Off,
+            challenge_work: 200_000,
             min_age: 13,
             session_days: 60,
             deletion_grace_days: 30,
@@ -139,6 +163,8 @@ impl IdentityConfig {
         "registration_invite_only",
         "guest_viewing",
         "require_verified_email",
+        "challenge",
+        "challenge_work",
         "session_days",
         "deletion_grace_days",
         "device_account_limit",
