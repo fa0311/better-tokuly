@@ -414,7 +414,6 @@ export default {
   stamps: {
     pick: "Stamp",
     coins: "{{count}} coins",
-    buyOnWeb: "Buying happens on the coins page",
     moreOnWeb: "Favorites, your own stamps, reordering",
     moreOnWebHint: "Opens on the web",
     remove: "Remove the stamp",

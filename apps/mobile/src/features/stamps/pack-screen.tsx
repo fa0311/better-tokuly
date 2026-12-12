@@ -14,11 +14,12 @@ import { errorMessage } from "#/lib/errors";
 import { NS, setInstalled, usePack } from "./data";
 import { creatorName, PackCover, PriceTag } from "./parts";
 import { StampGrid } from "./picker";
+import { PurchaseSheet } from "./purchase";
 
 /**
  * A pack, its stamps and, once published, its comments. A free pack (or one already bought) is added to the
- * picker or taken out here; a paid one is bought with coins on the web
- * screen, as the wallet is the web's for now.
+ * picker or taken out here; a paid one is bought with the coins already held
+ * (`PurchaseSheet`).
  */
 export function PackScreen({ packId }: { packId: string }) {
   const { t } = useTranslation(NS);
@@ -88,12 +89,12 @@ function Header({
   );
 }
 
-/** Add, take out, or buy (on the web): what the viewer can do with the pack. */
+/** Add, take out, or buy with coins: what the viewer can do with the pack. */
 function PackAction({ pack }: { pack: stamp.PackSummary }) {
   const { t } = useTranslation(NS);
-  const { t: tm } = useTranslation("mobile");
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [buying, setBuying] = useState(false);
   const viewer = pack.viewer;
   if (!viewer) return null;
   if (viewer.canManage)
@@ -147,15 +148,11 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
       </View>
     );
   return (
-    <View className="gap-1.5">
-      <Button
-        testID="pack-buy"
-        block
-        onPress={() => router.push(webScreenHref(`/stamps/${pack.shortId || pack.id}`))}
-      >
+    <>
+      <Button testID="pack-buy" block onPress={() => setBuying(true)}>
         {t("pack.buy", { price: pack.price })}
       </Button>
-      <Text className="text-center text-xs text-ink-soft">{tm("stamps.buyOnWeb")}</Text>
-    </View>
+      <PurchaseSheet pack={pack} open={buying} onOpenChange={setBuying} />
+    </>
   );
 }

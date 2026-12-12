@@ -90,6 +90,31 @@ export async function setInstalled(
 }
 
 /**
+ * Buys a paid pack with coins already held, as the account signed in now, at the price the person
+ * saw (`PRICE_CHANGED` otherwise). The bought pack goes into the cache and the holdings are read
+ * again; `true` when it went through for the person still here.
+ */
+export async function purchasePack(
+  queryClient: QueryClient,
+  pack: stamp.PackSummary,
+): Promise<boolean> {
+  const account = currentAccount();
+  if (!account) return false;
+  try {
+    const { pack: bought } = await account.api
+      .service(stamp.StampLibraryService)
+      .purchasePack({ packId: pack.id, expectedPrice: pack.price });
+    if (!isActive(account)) return false;
+    if (bought) patchPack(queryClient, bought.id, () => bought);
+  } catch (error) {
+    if (isActive(account)) throw error;
+    return false;
+  }
+  void refreshHoldings(queryClient);
+  return true;
+}
+
+/**
  * Puts the picker's packs in this order, as the account signed in now: shown at once (everything
  * loaded moves into the first page, as on the web); a refusal reads the list again.
  */
