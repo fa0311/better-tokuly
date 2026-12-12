@@ -12,6 +12,7 @@ import {
 import { useTranslation } from "#/lib/use-translation";
 import { useAppStoreUrl } from "./app-store";
 import { hasGuide, openInstallGuide, promptInstall, useInstallWay } from "./install";
+import { installOffer } from "./install-offer";
 import { useOnline } from "./online";
 import { OpenInApp } from "./open-in-app";
 
@@ -19,9 +20,9 @@ import { OpenInApp } from "./open-in-app";
 const SETTLE_MS = 2500;
 
 /**
- * The floating offer of the app on a phone: the store's page where the
- * deployment names one (`useAppStoreUrl`), otherwise putting Tokuly on the
- * home screen. Never in the installed app (nor in the app's web views). It is an overlay above
+ * The floating offer of the app on a phone: the store's page (or the APK) where the
+ * deployment names one (`useAppStoreUrl`), and putting Tokuly on the home screen where the
+ * browser can; both side by side when both are there (`installOffer`), the app first. Never in the installed app (nor in the app's web views). It is an overlay above
  * the tab bar, so nothing on the page moves when it comes or goes; it waits while the ask to turn
  * push on floats there, and "later" rests it for 3 days, then 7, 14 and 30 (`@tokuly/core/nudge`);
  * the settings' 「アプリとして使う」 offers it all along.
@@ -42,7 +43,8 @@ export function InstallBanner() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const offered = way !== "installed" && (Boolean(store) || way === "prompt" || hasGuide(way));
+  const offer = installOffer(store, way === "prompt", hasGuide(way));
+  const offered = way !== "installed" && (offer.app || offer.home !== null);
   const shown =
     offered &&
     !resting &&
@@ -55,7 +57,7 @@ export function InstallBanner() {
 
   const dismiss = () => nudgeDismissed("install");
   const install = async () => {
-    if (way !== "prompt") {
+    if (offer.home !== "prompt") {
       openInstallGuide();
       return;
     }
@@ -66,12 +68,17 @@ export function InstallBanner() {
     if (outcome === "dismissed") dismiss();
   };
 
+  const toStore = () => {
+    window.open(store ?? "", "_blank", "noopener");
+    dismiss();
+  };
+
   return (
     <aside
       aria-label={t("banner.label")}
       className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+5rem)] md:pb-6"
     >
-      <div className="sticker pointer-events-auto relative flex w-full max-w-md animate-slide-up items-center gap-3 rounded-3xl bg-surface p-3">
+      <div className="sticker pointer-events-auto relative flex w-full max-w-md animate-slide-up flex-wrap items-center gap-3 rounded-3xl bg-surface p-3">
         <img
           src="/icon.svg"
           alt=""
@@ -91,20 +98,23 @@ export function InstallBanner() {
           {/* Someone who already has the app goes on there, on the page being shown. */}
           {store && <OpenInApp className="text-[13px]" />}
         </div>
-        {store ? (
-          <Button
-            size="sm"
-            className="shrink-0"
-            onClick={() => {
-              window.open(store, "_blank", "noopener");
-              dismiss();
-            }}
-          >
+        {store && offer.home ? (
+          // Both: a row of their own under the text, the app first.
+          <div className="flex basis-full gap-2 [&>*]:flex-1">
+            <Button size="sm" onClick={toStore}>
+              {t("banner.getApp")}
+            </Button>
+            <Button size="sm" variant="secondary" loading={busy} onClick={install}>
+              {t("banner.addHome")}
+            </Button>
+          </div>
+        ) : store ? (
+          <Button size="sm" className="shrink-0" onClick={toStore}>
             {t("banner.toStore")}
           </Button>
         ) : (
           <Button size="sm" className="shrink-0" loading={busy} onClick={install}>
-            {way === "prompt" ? t("banner.install") : t("banner.howTo")}
+            {offer.home === "prompt" ? t("banner.install") : t("banner.howTo")}
           </Button>
         )}
         {/* On the corner, so it takes no room from the text; the ring around it widens what a finger can hit. */}
