@@ -21,7 +21,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { FriendPicker } from "#/components/friend-picker";
-import { nameOf, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -531,18 +531,7 @@ function MemberRow({
   const user = member.user;
   return (
     <li className="flex items-center gap-3 rounded-2xl px-2 py-2">
-      <UserLink
-        user={{ handle: user?.handle ?? "" }}
-        className="flex min-w-0 flex-1 items-center gap-3"
-      >
-        <Avatar user={user} outlined />
-        <span className="min-w-0">
-          <span className="block truncate font-bold">
-            <UserName user={user} link={false} />
-          </span>
-          <span className="block truncate text-sm text-ink-soft">{note ?? `@${user?.handle}`}</span>
-        </span>
-      </UserLink>
+      <UserRow user={user} outlined hideHandle={!!note} detail={note} className="flex-1" />
       {actions.length > 0 && (
         <Menu
           trigger={

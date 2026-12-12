@@ -18,7 +18,7 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { nameOf, UserLink } from "#/components/identity";
+import { nameOf, UserLink, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -27,7 +27,7 @@ import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -479,13 +479,7 @@ function Members({ list, own }: { list: notes.NoteList; own: boolean }) {
         <>
           {rows.map((member) => (
             <div key={member.id} data-testid="list-member" className="flex items-center">
-              <UserLink user={member} className="min-w-0 flex-1 rounded-2xl hover:bg-surface-2">
-                <ListRow
-                  leading={<Avatar user={member} />}
-                  title={nameOf({ user: member })}
-                  subtitle={`@${member.handle}`}
-                />
-              </UserLink>
+              <UserRow user={member} className="flex-1 px-3 py-2.5" />
               {own && (
                 <Button
                   size="icon-sm"
@@ -566,28 +560,22 @@ function UserSearchAdd({ list }: { list: notes.NoteList }) {
       {rows.map(
         (result) =>
           result.user && (
-            <ListRow
-              key={result.user.id}
-              leading={<Avatar user={result.user} />}
-              title={nameOf({ user: result.user })}
-              subtitle={`@${result.user.handle}`}
-              trailing={
-                added.has(result.user.id) ? (
-                  <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
-                    {t("add.added")}
-                  </span>
-                ) : (
-                  <Button
-                    size="sm"
-                    icon={<Plus className="size-4" />}
-                    disabled={add.isPending}
-                    onClick={() => add.mutate(result.user!.id)}
-                  >
-                    {t("add.add")}
-                  </Button>
-                )
-              }
-            />
+            <UserRow key={result.user.id} user={result.user} link={false} className="px-3 py-2.5">
+              {added.has(result.user.id) ? (
+                <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
+                  {t("add.added")}
+                </span>
+              ) : (
+                <Button
+                  size="sm"
+                  icon={<Plus className="size-4" />}
+                  disabled={add.isPending}
+                  onClick={() => add.mutate(result.user!.id)}
+                >
+                  {t("add.add")}
+                </Button>
+              )}
+            </UserRow>
           ),
       )}
     </div>
