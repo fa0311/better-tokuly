@@ -56,7 +56,6 @@ export default {
     pickHint: "Pick which one to show!",
     already: "Already on the deck",
     full: "Up to {{count}} columns. Remove one before adding another.",
-    back: "Choose again",
   },
   pick: {
     hashtag: "Hashtag",
