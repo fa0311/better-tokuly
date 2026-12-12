@@ -293,7 +293,6 @@ export default {
     mineOnWeb: "Schedule (web)",
     moreOnWeb: "Scheduling, tags and invitations are on the web",
     settingsOnWeb: "Room settings, pin & invites (web)",
-    hangoutOnWeb: "Invite & settings (web)",
     hangoutMicHint: "Your microphone turns on when you go in. You can mute it any time",
   },
   callScreen: {
