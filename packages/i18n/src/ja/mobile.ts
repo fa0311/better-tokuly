@@ -396,7 +396,6 @@ export default {
     free: "空きコマ（Web）",
     settings: "スクールの設定（Web）",
     changeHint: "コマをタップすると、その日だけの変更（休講・教室変更など）を入れられるよ",
-    editOnWeb: "くわしく編集する（Web）",
     dueOn: "しめきりはいつ？",
     dueDays: { today: "今日", tomorrow: "明日", dayAfter: "あさって", nextWeek: "1週間後" },
     dueHint: "その日の23:59まで",

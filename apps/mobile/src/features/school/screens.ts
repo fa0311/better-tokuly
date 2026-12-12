@@ -26,4 +26,8 @@ export default [
     name: "school/new-assignment",
     options: () => ({ title: i18n.t("school:assignments.add"), presentation: "modal" }),
   },
+  {
+    name: "school/edit-assignment",
+    options: () => ({ title: i18n.t("school:assignments.edit"), presentation: "modal" }),
+  },
 ] satisfies ScreenEntry[];
