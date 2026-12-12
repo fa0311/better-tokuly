@@ -416,7 +416,6 @@ export default {
     noRecentPosition:
       "We couldn't tell where you are right now. Turn location on, wait a moment and try again",
     pinHint: "Move the map to put the pin on the spot",
-    talkOnWeb: "Reactions and comments (web)",
   },
   footprints: {
     recapSeen: "Got it!",

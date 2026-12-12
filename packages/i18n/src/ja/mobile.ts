@@ -421,7 +421,6 @@ export default {
     noRecentPosition:
       "いまどこにいるか、わからなかったよ。位置情報をオンにして、少し待ってからもう一度ためしてね",
     pinHint: "マップを動かして、ピンを場所に合わせてね",
-    talkOnWeb: "リアクション・コメント（Web）",
   },
   footprints: {
     recapSeen: "見たよ！",

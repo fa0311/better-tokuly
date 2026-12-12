@@ -23,10 +23,17 @@ import { UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
+import {
+  ContentActions,
+  LikeAction,
+  MoreAction,
+  SaveAction,
+  ShareAction,
+} from "#/features/engagement/content-actions";
+import { useEngagement } from "#/features/engagement/data";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage, notThere } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -307,13 +314,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
             onPress={() => router.push(`/places/${placeId}/edit`)}
           />
         )}
-        {shared && (
-          <Row
-            testID="place-talk"
-            label={t("mobile:places.talkOnWeb")}
-            onPress={() => router.push(webScreenHref(`/places/${placeId}`) as never)}
-          />
-        )}
         {mine && (
           <Row
             testID="place-delete"
@@ -324,8 +324,38 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
           />
         )}
       </Section>
-      <CommentThread subject={{ type: common.SubjectType.PLACE, id: placeId }} />
+      {shared && <PlaceEngagement placeId={placeId} name={place.name} mine={mine} />}
     </Page>
+  );
+}
+
+/**
+ * Reactions, saving to collections, sharing, reporting and the comments of a
+ * place others can see, as the web's `PlaceEngagement`; nothing when the
+ * engagement service does not show the place to the viewer.
+ */
+function PlaceEngagement({
+  placeId,
+  name,
+  mine,
+}: {
+  placeId: string;
+  name: string;
+  mine: boolean;
+}) {
+  const subject = { type: common.SubjectType.PLACE, id: placeId };
+  const { data } = useEngagement(subject);
+  if (!data) return null;
+  return (
+    <View testID="place-engagement" className="gap-4">
+      <ContentActions>
+        <LikeAction subject={subject} testID="place-like" />
+        <ShareAction subject={subject} title={name} testID="place-share" />
+        <SaveAction subject={subject} testID="place-bookmark" />
+        <MoreAction subject={subject} label={name} report={!mine} testID="place-more" />
+      </ContentActions>
+      <CommentThread subject={subject} />
+    </View>
   );
 }
 

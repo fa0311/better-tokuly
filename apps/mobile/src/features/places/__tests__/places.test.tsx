@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, common, create, geo } from "@tokuly/api";
+import { Code, ConnectError, common, create, engagement, geo } from "@tokuly/api";
 import { historyKeys } from "@tokuly/core/history";
 import { placeKeys } from "@tokuly/core/places";
 import { router } from "expo-router";
@@ -99,6 +99,26 @@ function placesOf({ switchOnWrite = false, held = false, unreachable = false } =
       unsavePlace: (request: unknown) => write("unsave", request, {}),
       deletePlace: (request: unknown) => write("delete", request, {}),
       checkIn: (request: unknown) => write("checkIn", request, { visit: {} }),
+      getEngagement: async ({ subject }: { subject: unknown }) => ({
+        engagement: {
+          subject,
+          reactions: { likeCount: 1n, viewerReactions: [], emojiCounts: [] },
+          commentCount: 0n,
+          shareCount: 0n,
+          bookmarkCount: 0n,
+          bookmarked: false,
+          interactionsEnabled: true,
+        },
+      }),
+      setReaction: (request: unknown) =>
+        write("react", request, {
+          reactions: {
+            likeCount: 2n,
+            viewerReactions: [{ kind: engagement.ReactionKind.LIKE, emoji: "" }],
+            emojiCounts: [],
+          },
+        }),
+      listComments: async () => ({ comments: [], page: { nextCursor: "" } }),
     }),
   };
   jest.mocked(api).mockReturnValue(client as never);
@@ -226,6 +246,25 @@ describe("a place", () => {
     await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["save"]));
     expect(await screen.findByText("お気に入り済み")).toBeTruthy();
     expect(screen.queryByTestId("place-delete")).toBeNull();
+  });
+
+  it("shared by someone else is liked and commented on in the app", async () => {
+    const written = placesOf();
+    await show(<PlaceScreen placeId="p1" />);
+    await fireEvent.press(await screen.findByTestId("place-like"));
+    await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["react"]));
+    expect(written[0]?.request).toMatchObject({
+      subject: { type: common.SubjectType.PLACE, id: "p1" },
+    });
+    expect(screen.getByTestId("place-more")).toBeTruthy();
+    expect(screen.queryByTestId("place-talk")).toBeNull();
+  });
+
+  it("that is private shows no reactions or comments", async () => {
+    placesOf();
+    await show(<PlaceScreen placeId="p2" />);
+    await screen.findByTestId("place-delete");
+    expect(screen.queryByTestId("place-engagement")).toBeNull();
   });
 
   it("of one's own is deleted after asking", async () => {
