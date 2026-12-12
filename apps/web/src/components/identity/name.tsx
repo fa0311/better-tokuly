@@ -17,6 +17,16 @@ export function nameOf(who: IdentityProps | undefined): string {
   return identity.name;
 }
 
+/**
+ * `@handle` as plain text, for where a component cannot go (a subtitle string, a label); empty for a
+ * deleted account or one without a handle. On screen in a row, the handle is `UserHandle`.
+ */
+export function handleOf(who: IdentityProps | undefined): string {
+  const identity = who && identityOf(who);
+  if (!identity || identity.deleted || !identity.handle) return "";
+  return `@${identity.handle}`;
+}
+
 export interface UserNameProps extends IdentityProps {
   /** Links to the page of who is shown (default). `false` inside a row that is one control. */
   link?: boolean;

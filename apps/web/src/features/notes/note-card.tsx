@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { common, type media, type notes, toMillis } from "@tokuly/api";
 import { EyeOff, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
-import { nameOf, UserFace, UserHandle, UserLink, UserName } from "#/components/identity";
+import { handleOf, nameOf, UserFace, UserHandle, UserLink, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
@@ -218,14 +218,14 @@ function ReplyContext({ note }: { note: notes.Note }) {
     <p className="truncate text-sm text-ink-faint">
       {t("card.replyingTo")}{" "}
       {target.unavailable ? (
-        <span>@{target.author.handle}</span>
+        <span>{handleOf({ user: target.author })}</span>
       ) : (
         <Link
           to="/notes/$noteId"
           params={{ noteId: target.noteId }}
           className="font-bold text-brand hover:underline"
         >
-          @{target.author.handle}
+          {handleOf({ user: target.author })}
         </Link>
       )}
     </p>

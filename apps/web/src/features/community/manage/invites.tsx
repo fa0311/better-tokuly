@@ -5,6 +5,7 @@ import { Copy, Plus, QrCode, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -105,7 +106,9 @@ export function InvitesSection({ community: c }: { community: community.Communit
                     ? t("invite.expires", { time: when(Number(invite.expiresAt.seconds) * 1000) })
                     : t("invite.noExpiry")}
                 </Chip>
-                {invite.creator && <Chip>@{invite.creator.handle}</Chip>}
+                {handleOf({ user: invite.creator }) && (
+                  <Chip>{handleOf({ user: invite.creator })}</Chip>
+                )}
               </div>
             </article>
           ))}

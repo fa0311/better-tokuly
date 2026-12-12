@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
-import { UserFace, UserLink, UserName } from "#/components/identity";
+import { handleOf, UserFace, UserLink, UserName } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -493,7 +493,7 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
                     ? t("checkIn.at", {
                         time: when(Number(attendee.checkedInAt.seconds) * 1000, { date: false }),
                       })
-                    : `@${attendee.user?.handle}`
+                    : handleOf({ user: attendee.user })
                 }
                 trailing={
                   attendee.checkedInAt ? (
