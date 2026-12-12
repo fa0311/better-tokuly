@@ -535,21 +535,26 @@ async fn pruning_drops_old_usage_rows_and_abandoned_purchase_intents() {
     .await
     .unwrap();
 
-    assert!(stats::prune(core, 180).await.unwrap() >= 1);
-    // It is settled, not swept: it was never paid, so it is over.
-    assert!(ctx.stamp.settle_unfinished_purchases().await.unwrap() >= 1);
+    // Both sweeps are global, and another test's workers (`spawn_workers`) run them against the same database
+    // at any moment, so what each call returns says nothing about this test's rows: the rows below are checked.
+    stats::prune(core, 180).await.unwrap();
+    // It is settled, not swept: it was never paid, so it is over. A worker that holds its lease settles it instead.
+    eventually("the abandoned purchase is settled", || async {
+        ctx.stamp.settle_unfinished_purchases().await.unwrap();
+        let intents: i64 = sqlx::query_scalar("SELECT count(*) FROM stamp_purchase_intents WHERE user_id = $1")
+            .bind(user.id)
+            .fetch_one(&core.db)
+            .await
+            .unwrap();
+        intents == 0
+    })
+    .await;
     let remaining: i64 = sqlx::query_scalar("SELECT count(*) FROM stamp_usage WHERE user_id = $1")
         .bind(user.id)
         .fetch_one(&core.db)
         .await
         .unwrap();
     assert_eq!(remaining, 1, "only the row older than the retention period went");
-    let intents: i64 = sqlx::query_scalar("SELECT count(*) FROM stamp_purchase_intents WHERE user_id = $1")
-        .bind(user.id)
-        .fetch_one(&core.db)
-        .await
-        .unwrap();
-    assert_eq!(intents, 0);
     // The long-term numbers do not depend on the log.
     let stats: GetPackStatsResponse = ctx
         .call(
