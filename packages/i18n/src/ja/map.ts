@@ -197,13 +197,19 @@ export default {
       title: "共有を止めたことを、まだ伝えられていないよ。",
       body: "この端末からはもう送っていないけど、ともだちにはまだ動いているように見えるかも。",
     },
+    // The app, where it is to be had, while this device shares from the web (`LocationAppCard`).
+    app: {
+      title: "アプリならバックグラウンドでも位置情報を共有できるよ！",
+      get: "アプリを入手する",
+      later: "あとで",
+    },
     stop: "共有をやめる",
     resume: "再開する",
     turnOn: "オンにする",
     retry: "もう一度",
     sharing: {
       title: "いまを共有中",
-      body: "アプリを開いている間、ともだちにいまの場所が見えるよ。",
+      body: "Tokulyを開いている間だけ、ともだちにいまの場所が見えるよ。",
     },
     starting: { title: "現在地をさがしてるよ…", body: "すこしだけ待ってね。" },
     needsPermission: {

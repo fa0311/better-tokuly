@@ -16,11 +16,13 @@ import { create } from "zustand";
  * was waved away (`@tokuly/core/nudge` decides when it may come back), and which one floats over
  * the page right now, so two never stack.
  */
-export type NudgeKind = "push" | "install";
+export type NudgeKind = "push" | "install" | "location-app";
 
 const KEYS: Record<NudgeKind, string> = {
   push: "tokuly.nudge.push",
   install: "tokuly.nudge.install",
+  // The app where location is the point (`features/map/location-app-card.tsx`): not a floating offer.
+  "location-app": "tokuly.nudge.location-app",
 };
 
 function read(kind: NudgeKind): NudgeRecord {

@@ -11,6 +11,8 @@
  *     const way = useInstallWay();
  *     {hasGuide(way) && <button onClick={openInstallGuide}>…</button>}
  */
+
+export { useAppStoreUrl } from "./app-store";
 export {
   hasGuide,
   type InstallWay,

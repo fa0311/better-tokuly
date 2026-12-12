@@ -6,7 +6,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { AiMessageConsentSwitch } from "#/features/chat";
-import { SharingOffer } from "#/features/map";
+import { LocationAppCard, SharingOffer } from "#/features/map";
 import { clientErrorsEnabled, setClientErrorsEnabled } from "#/lib/client-errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -135,6 +135,7 @@ export function PrivacySection() {
 
       <Group title={t("sharing.title")}>
         <SharingOffer />
+        <LocationAppCard className="mt-4" />
       </Group>
 
       <Group title={t("privacy.groups.map.title")} lead={t("privacy.groups.map.lead")} flush>

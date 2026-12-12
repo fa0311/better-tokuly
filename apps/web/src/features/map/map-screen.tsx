@@ -62,6 +62,7 @@ import { FriendSheet } from "./friend-sheet";
 import { GatheringSheet } from "./gathering-sheet";
 import { GhostIndicator, GhostPanel } from "./ghost";
 import { LAST_VIEW_KEY } from "./last-view";
+import { LocationAppCard } from "./location-app-card";
 import { DEFAULT_CENTER, fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
 import { MeSheet } from "./me-sheet";
 import { useSharing, useSharingState } from "./own-location";
@@ -569,6 +570,7 @@ function TopChrome() {
           <TripChips />
         </div>
         <SharingNotice />
+        <LocationAppCard />
         <SosBanners />
       </div>
     </div>

@@ -19,6 +19,13 @@ their ghost rule.
   latest `StopSharing` of that device (its own clock and running sequence, so an upload still on its way does not turn
   sharing back on; the first fix after the stop resumes it). A stop pauses nothing when the newest fix came from
   another device of the account after it.
+- The web (and the web installed to the home screen) sends this device's position only while Tokuly is open; the
+  app also in the background. So the web says "only while Tokuly is open" wherever it shows that sharing is on, and,
+  while this device shares from the web, the map's top chrome and the location-sharing card of the privacy settings
+  offer the app (「アプリならバックグラウンドでも位置情報を共有できるよ！」), where it is to be had for this phone (a
+  store page or the APK; not on an iPhone today) and never inside the app's web views. "Later" rests it like the
+  web's other offers, as its own kind (`location-app` in `apps/web/src/lib/nudge.ts`). The general offer (home
+  screen first, then the app) floats only on calm pages, never on the map.
 - Fixes worse than 100 m move the pin only when no good fix arrived recently and never feed stays, distance or
   footprints. Mock locations move the pin but leave no footprints.
 - A user who switched off `record_history` still shares live (pin, time on the spot, place badge) but gets no visits,
