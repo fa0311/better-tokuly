@@ -79,7 +79,11 @@ it("uses the same flow on the screen that blocks a version too old", async () =>
 });
 
 it("shows the download's progress and says why it failed", async () => {
-  serve({ latest: "0.3.1", minimum: null, releases: { stable: release("0.3.1"), prerelease: null } });
+  serve({
+    latest: "0.3.1",
+    minimum: null,
+    releases: { stable: release("0.3.1"), prerelease: null },
+  });
   await show();
   await screen.findByTestId("app-update-card");
   useSelfUpdate.setState({ step: { kind: "downloading", fraction: 0.42 } });

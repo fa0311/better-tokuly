@@ -17,17 +17,18 @@ jest.mock("expo-file-system", () => {
     }
     create() {}
     delete() {
-      for (const uri of [...mockDisk.keys()]) if (uri.startsWith(`${this.uri}/`)) mockDisk.delete(uri);
+      for (const uri of [...mockDisk.keys()])
+        if (uri.startsWith(`${this.uri}/`)) mockDisk.delete(uri);
     }
   }
   class File extends Directory {
-    get exists() {
+    override get exists() {
       return mockDisk.has(this.uri);
     }
     get size() {
       return mockDisk.get(this.uri) ?? 0;
     }
-    delete() {
+    override delete() {
       mockDisk.delete(this.uri);
     }
     static createDownloadTask(_url: string, file: File) {

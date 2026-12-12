@@ -159,6 +159,8 @@ function NewVersion({
 }) {
   const { t } = useTranslation("mobile");
   const insets = useSafeAreaInsets();
+  // Past its button, the update's steps take the card's width, under what it says.
+  const busy = useSelfUpdate((state) => own !== null && state.step.kind !== "idle");
   const later = () => {
     useUpdate.setState({ dismissed: latest });
     void writeSecure(DISMISSED_KEY, latest).catch(() => undefined);
@@ -172,7 +174,9 @@ function NewVersion({
       <View
         testID="app-update-card"
         accessibilityRole="alert"
-        className="w-full max-w-md flex-row items-center gap-3 rounded-3xl border-2 border-ink bg-sun p-3"
+        className={`w-full max-w-md gap-3 rounded-3xl border-2 border-ink bg-sun p-3 ${
+          busy ? "" : "flex-row items-center"
+        }`}
       >
         <View className="min-w-0 flex-1">
           <Text className="font-black text-[#17122b]">{t("update.title")}</Text>
@@ -277,7 +281,7 @@ function SelfUpdate({
     </Button>
   );
   const box = (children: React.ReactNode) => (
-    <View className={large ? "w-full items-stretch gap-3" : "max-w-40 items-end gap-1"}>
+    <View className={large ? "w-full items-stretch gap-3" : "w-full items-start gap-2"}>
       {children}
     </View>
   );
