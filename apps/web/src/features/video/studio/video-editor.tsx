@@ -7,6 +7,7 @@ import {
   draftProblem,
   draftSignature,
   draftToUpdate,
+  offeredVisibilities,
 } from "@tokuly/core/video";
 import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react";
 import pRetry from "p-retry";
@@ -24,6 +25,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import {
   patchVideoEverywhere,
   removeVideoEverywhere,
@@ -483,10 +485,12 @@ function PublishDialog({
   onPublished(updated: video.Video | undefined): void;
 }) {
   const { t } = useTranslation("video");
+  // Under 16 nothing open to everyone is offered (what a video has stays).
+  const limited = useMe()?.publicPostingLimited ?? false;
   // "Publish" on a video that is still private means: show it to people.
   const [audience, setAudience] = useState<common.Visibility | null>(null);
-  const chosen =
-    audience ?? (visibility === common.Visibility.PRIVATE ? common.Visibility.PUBLIC : visibility);
+  const shown = limited ? common.Visibility.FOLLOWERS : common.Visibility.PUBLIC;
+  const chosen = audience ?? (visibility === common.Visibility.PRIVATE ? shown : visibility);
   const [circle, setCircle] = useState(circleId);
   const [when, setWhen] = useState<"now" | "later">(summary.scheduledAt ? "later" : "now");
   const [at, setAt] = useState(() =>
@@ -560,7 +564,12 @@ function PublishDialog({
           label={t("studio.editor.audience")}
           value={String(chosen)}
           onChange={(value) => setAudience(Number(value) as common.Visibility)}
-          options={VIDEO_VISIBILITIES.map((option) => ({
+          options={offeredVisibilities(
+            VIDEO_VISIBILITIES,
+            (option) => option.value,
+            limited,
+            chosen,
+          ).map((option) => ({
             value: String(option.value),
             label: t(`visibility.${option.key}`),
             hint: t(`visibility.${option.key}Hint`),

@@ -525,6 +525,7 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     };
     let thumbnail = resolve_thumbnail(core, channel.owner_id, edit.thumbnail_asset_id.flatten()).await?;
     let visibility = edit.visibility.unwrap_or(access::PUBLIC);
+    let visibility = tokuly_video::access::settled_visibility(core, channel.owner_id, visibility).await?;
     let circle_id = tokuly_video::access::chosen_circle(core, channel.owner_id, visibility, edit.circle_id).await?;
     let owner_locked = tokuly_video::access::is_locked_now(core, channel.owner_id).await?;
     let (_, sealed, hash) = new_stream_key(core);
@@ -620,7 +621,12 @@ pub async fn audience_members(core: &Core, owner_id: Uuid, audience: ContentAudi
 
 /// Applies `edit` to a stream of its owner. The schedule and `auto_start`
 /// only change while the stream is upcoming.
-pub async fn update(core: &Core, stream: &StreamRow, edit: StreamEdit) -> AppResult<StreamRow> {
+pub async fn update(core: &Core, stream: &StreamRow, mut edit: StreamEdit) -> AppResult<StreamRow> {
+    // A stream keeps the audience it has (edits resend it); only a change is
+    // settled.
+    if let Some(visibility) = edit.visibility.filter(|visibility| *visibility != stream.visibility) {
+        edit.visibility = Some(tokuly_video::access::settled_visibility(core, stream.owner_id, visibility).await?);
+    }
     let title = edit.title.as_deref().map(video_validate::title).transpose()?;
     let description = edit.description.as_deref().map(video_validate::description).transpose()?;
     let tags = edit.tags.as_deref().map(video_validate::tags).transpose()?;

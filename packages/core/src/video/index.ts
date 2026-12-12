@@ -97,6 +97,7 @@ export {
   draftToUpdate,
   FILTER_STATUS,
   MAX_TAGS,
+  offeredVisibilities,
   STUDIO_FILTERS,
   type StudioFilter,
   TITLE_MAX,

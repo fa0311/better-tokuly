@@ -322,3 +322,49 @@ async fn a_lock_never_widens_a_stream_that_was_announced_to_nobody() {
     assert_eq!(visibility_of(&public), Some(serde_json::json!(6)));
     assert_eq!(visibility_of(&unlisted), Some(serde_json::json!(3)), "not widened to friends in the feed");
 }
+
+/// Sets `user`'s birthdate `years` ago today.
+async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
+    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+        .bind(user.id)
+        .bind(years)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+/// Under 16 a stream reaches followers at most: a public one (the default)
+/// is set up for followers and never listed. From 16 it may be public. What
+/// was set up before keeps its audience.
+#[tokio::test]
+async fn under_sixteen_a_public_stream_is_for_followers() {
+    let ctx = start().await;
+    let (young, teen) = (ctx.app.user("young").await, ctx.app.user("teen").await);
+    let (young_channel, teen_channel) = (ctx.channel(&young, "中学生").await, ctx.channel(&teen, "高校生").await);
+    let earlier = ctx.stream(&young, &young_channel, "前からの公開").await;
+    aged(&ctx, &young, 14).await;
+    aged(&ctx, &teen, 16).await;
+    let followers = buffa::EnumValue::from(Visibility::VISIBILITY_FOLLOWERS);
+    let public = buffa::EnumValue::from(Visibility::VISIBILITY_PUBLIC);
+
+    let stream = ctx.stream(&young, &young_channel, "はじめまして").await;
+    assert_eq!(card(&stream).visibility, followers);
+    let stream = ctx.stream(&teen, &teen_channel, "はじめまして").await;
+    assert_eq!(card(&stream).visibility, public);
+
+    // Resending the audience it has changes nothing; a new one is settled.
+    let change = |visibility: Visibility| UpdateStreamRequest {
+        stream_id: card(&earlier).id.clone(),
+        visibility: Some(visibility.into()),
+        ..Default::default()
+    };
+    let changed = |response: UpdateStreamResponse| card(response.stream.as_option().unwrap()).visibility;
+    let kept: UpdateStreamResponse =
+        ctx.call(STREAMS, "UpdateStream", Some(&young), &change(Visibility::VISIBILITY_PUBLIC)).await.unwrap();
+    assert_eq!(changed(kept), public);
+    let _: UpdateStreamResponse =
+        ctx.call(STREAMS, "UpdateStream", Some(&young), &change(Visibility::VISIBILITY_PRIVATE)).await.unwrap();
+    let back: UpdateStreamResponse =
+        ctx.call(STREAMS, "UpdateStream", Some(&young), &change(Visibility::VISIBILITY_PUBLIC)).await.unwrap();
+    assert_eq!(changed(back), followers);
+}

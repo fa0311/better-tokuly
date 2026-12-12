@@ -10,6 +10,7 @@ import {
   storeStream,
 } from "@tokuly/core/live";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
+import { offeredVisibilities } from "@tokuly/core/video";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -83,7 +84,10 @@ export function NewStreamScreen() {
 function StreamForm({ channels }: { channels: video.Channel[] }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
+  const me = useMe();
+  const zone = me?.timeZone || DEFAULT_TIME_ZONE;
+  // Under 16 a stream is for followers at most: nothing open to everyone is offered.
+  const limited = me?.publicPostingLimited ?? false;
   // A stream is made on one of the channels; the first is the account's default one.
   const [channelId, setChannelId] = useState(channels[0]?.summary?.id ?? "");
   const [title, setTitle] = useState("");
@@ -91,7 +95,9 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
   const [tags, setTags] = useState("");
   const [category, setCategory] = useState(0);
   const [game, setGame] = useState("");
-  const [visibility, setVisibility] = useState<common.Visibility>(Visibility.PUBLIC);
+  const [visibility, setVisibility] = useState<common.Visibility>(
+    limited ? Visibility.FOLLOWERS : Visibility.PUBLIC,
+  );
   const [scheduled, setScheduled] = useState(false);
   const [start, setStart] = useState(suggestedStart);
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
@@ -102,14 +108,20 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
   const [giftsEnabled, setGifts] = useState<boolean>(DELIVERY_DEFAULTS.giftsEnabled);
   const [busy, setBusy] = useState(false);
 
-  const visibilities: SelectOption<string>[] = STREAM_VISIBILITIES.filter(
-    // A circle needs its own picker; until the screen has one, streams go to the other audiences.
-    (entry) => entry.value !== Visibility.CIRCLE,
-  ).map((entry) => ({
-    value: String(entry.value),
-    label: t(`visibility.${entry.key}`),
-    hint: t(`visibility.${entry.key}Hint`),
-  }));
+  const visibilities: SelectOption<string>[] = offeredVisibilities(
+    STREAM_VISIBILITIES,
+    (entry) => entry.value,
+    limited,
+  )
+    .filter(
+      // A circle needs its own picker; until the screen has one, streams go to the other audiences.
+      (entry) => entry.value !== Visibility.CIRCLE,
+    )
+    .map((entry) => ({
+      value: String(entry.value),
+      label: t(`visibility.${entry.key}`),
+      hint: t(`visibility.${entry.key}Hint`),
+    }));
   const categories: SelectOption<string>[] = [
     { value: "0", label: t("form.noCategory") },
     ...STREAM_CATEGORIES.map((entry) => ({

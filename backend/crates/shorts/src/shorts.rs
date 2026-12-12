@@ -482,9 +482,10 @@ struct Media {
 impl Shorts {
     /// Creates a short and returns its ID. A short whose asset is already
     /// READY is published before this returns.
-    pub async fn create(&self, new: NewShort) -> AppResult<Uuid> {
+    pub async fn create(&self, mut new: NewShort) -> AppResult<Uuid> {
         let core = &self.core;
         let owner_id = new.channel.owner_id;
+        new.visibility = tokuly_video::access::settled_visibility(core, owner_id, new.visibility).await?;
         let owner = Viewer::load(core, Some(owner_id)).await?;
         let caption = validate_caption(&new.caption)?;
         let parsed = text::parse(&caption);
@@ -955,8 +956,13 @@ pub struct ShortEdit {
 
 impl Shorts {
     /// Applies `edit` to a short of its owner and returns the new row.
-    pub async fn edit(&self, short: &ShortRow, edit: ShortEdit) -> AppResult<ShortRow> {
+    pub async fn edit(&self, short: &ShortRow, mut edit: ShortEdit) -> AppResult<ShortRow> {
         let core = &self.core;
+        // A short keeps the audience it has (edits resend it); only a change
+        // is settled.
+        if let Some(visibility) = edit.visibility.filter(|visibility| *visibility != short.visibility) {
+            edit.visibility = Some(tokuly_video::access::settled_visibility(core, short.owner_id, visibility).await?);
+        }
         let caption = edit.caption.as_deref().map(validate_caption).transpose()?;
         let rewritten = match &caption {
             Some(caption) => {

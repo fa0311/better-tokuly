@@ -9,6 +9,7 @@ import {
   MAX_CHAPTERS,
   MAX_TAGS,
   normalizeTag,
+  offeredVisibilities,
   TITLE_MAX,
   VIDEO_VISIBILITIES,
   validateChapters,
@@ -23,6 +24,7 @@ import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -50,6 +52,14 @@ export function DetailsForm({
   const { t } = useTranslation("video");
   const set = <K extends keyof DetailsDraft>(key: K, value: DetailsDraft[K]) =>
     onChange({ ...draft, [key]: value });
+  // Under 16 nothing open to everyone is offered (what a video has stays).
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const visibilities = offeredVisibilities(
+    VIDEO_VISIBILITIES,
+    (option) => option.value,
+    limited,
+    draft.visibility,
+  );
 
   return (
     <View className="gap-5">
@@ -105,7 +115,7 @@ export function DetailsForm({
 
       <Section title={t("studio.editor.audience")} lead={t("studio.editor.audienceLead")}>
         <View className="gap-2 p-3" accessibilityRole="radiogroup">
-          {VIDEO_VISIBILITIES.map((option) => {
+          {visibilities.map((option) => {
             const selected = draft.visibility === option.value;
             return (
               <Pressable

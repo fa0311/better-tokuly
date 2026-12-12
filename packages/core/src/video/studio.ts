@@ -40,6 +40,31 @@ export const VIDEO_VISIBILITIES: { value: common.Visibility; key: string }[] = [
   { value: Visibility.PRIVATE, key: "private" },
 ];
 
+/**
+ * The visibilities someone may choose for a video, a short or a stream, of
+ * `options` (any list, read by `visibilityOf`). Under 16 (`Me.publicPostingLimited`)
+ * nothing they post is open to everyone, so public, no-feed and unlisted are
+ * left out (the server would post them for followers); the one `current`
+ * content already has stays, since what was posted before keeps its audience.
+ */
+export function offeredVisibilities<T>(
+  options: readonly T[],
+  visibilityOf: (option: T) => common.Visibility,
+  publicPostingLimited: boolean,
+  current?: common.Visibility,
+): T[] {
+  return options.filter((option) => {
+    const value = visibilityOf(option);
+    return !publicPostingLimited || value === current || !OPEN_VISIBILITIES.has(value);
+  });
+}
+
+const OPEN_VISIBILITIES: ReadonlySet<common.Visibility> = new Set([
+  Visibility.PUBLIC,
+  Visibility.NO_FEED,
+  Visibility.UNLISTED,
+]);
+
 /** Everything the details tab of a video edits, as a form holds it. */
 export interface DetailsDraft {
   title: string;

@@ -294,3 +294,47 @@ async fn a_lock_never_widens_a_short_that_was_announced_to_nobody() {
     assert_eq!(visibility_of(&public), Some(serde_json::json!(6)));
     assert_eq!(visibility_of(&unlisted), Some(serde_json::json!(3)), "not widened to friends in the feed");
 }
+
+/// Sets `user`'s birthdate `years` ago today.
+async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
+    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+        .bind(user.id)
+        .bind(years)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+/// Under 16 a short reaches followers at most: a public (or unlisted) one is
+/// posted for followers and never listed. From 16 it may be public. What was
+/// posted before keeps its audience.
+#[tokio::test]
+async fn under_sixteen_a_public_short_is_posted_for_followers() {
+    let ctx = start().await;
+    let (young, teen) = (ctx.app.user("young").await, ctx.app.user("teen").await);
+    let (young_channel, teen_channel) = (ctx.channel(&young, "中学生").await, ctx.channel(&teen, "高校生").await);
+    let earlier = ctx.short(&young, &young_channel, "前からの公開").await;
+    aged(&ctx, &young, 14).await;
+    aged(&ctx, &teen, 16).await;
+
+    let short = ctx.short(&young, &young_channel, "はじめまして").await;
+    assert_eq!(short.visibility, buffa::EnumValue::from(Visibility::VISIBILITY_FOLLOWERS));
+    assert!(!ctx.row(&short.id).await.listed);
+    let unlisted = ctx
+        .short_with(&young, &young_channel, "リンク限定", |request| {
+            request.visibility = Visibility::VISIBILITY_UNLISTED.into()
+        })
+        .await;
+    assert_eq!(unlisted.visibility, buffa::EnumValue::from(Visibility::VISIBILITY_FOLLOWERS));
+    let short = ctx.short(&teen, &teen_channel, "はじめまして").await;
+    assert_eq!(short.visibility, buffa::EnumValue::from(Visibility::VISIBILITY_PUBLIC));
+    assert!(ctx.row(&short.id).await.listed);
+
+    // Resending the audience it has changes nothing; a new one is settled.
+    let kept = ctx.set_visibility(&young, &earlier.id, Visibility::VISIBILITY_PUBLIC).await;
+    assert_eq!(kept.visibility, buffa::EnumValue::from(Visibility::VISIBILITY_PUBLIC));
+    let private = ctx.set_visibility(&young, &earlier.id, Visibility::VISIBILITY_PRIVATE).await;
+    assert_eq!(private.visibility, buffa::EnumValue::from(Visibility::VISIBILITY_PRIVATE));
+    let back = ctx.set_visibility(&young, &earlier.id, Visibility::VISIBILITY_PUBLIC).await;
+    assert_eq!(back.visibility, buffa::EnumValue::from(Visibility::VISIBILITY_FOLLOWERS));
+}
