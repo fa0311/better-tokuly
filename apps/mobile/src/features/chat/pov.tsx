@@ -20,9 +20,10 @@ import { useLive } from "./live";
 import { type OutgoingFile, send } from "./outbox";
 
 /**
- * POV in a direct conversation, as the web's `pov.tsx` and `pov-camera.tsx`: one asks the other
- * for what they see right now; the request waits in the conversation with its time running out,
- * is answered with photos or a short video taken on the spot, declined or taken back; the answer
+ * POV, as the web's `pov.tsx` and `pov-camera.tsx`: one asks the other person of a direct
+ * conversation, or everyone in a group, for what they see right now; the request waits in the
+ * conversation with its time running out, is answered with photos or a short video taken on the
+ * spot (in a group by each member once), declined (direct only) or taken back; an answer
  * disappears after a while unless the person who asked saves it.
  */
 
@@ -38,8 +39,10 @@ const INK_ON_BRIGHT = "#17122b";
 
 /** What the conversation on screen gives the POV parts drawn inside its messages. */
 interface PovContextValue {
-  /** The other person of the direct conversation. */
+  /** The other person of the direct conversation; unset in a group. */
   peer: common.UserSummary | undefined;
+  /** The conversation is a group: everyone else is asked. */
+  group: boolean;
   /** The viewer may write here: a request can be answered. */
   writable: boolean;
   /** Opens the camera sheet for a request. */
@@ -74,6 +77,7 @@ export function PovRequestSheet({
 }: {
   visible: boolean;
   conversationId: string;
+  /** Unset in a group, where everyone else is asked. */
   peer: common.UserSummary | undefined;
   onClose(): void;
   /** The request is in the conversation: the screen scrolls to it. */
@@ -110,10 +114,12 @@ export function PovRequestSheet({
       <View className="gap-3 px-2 pt-1">
         <Text className="text-center text-base font-black text-ink">{t("pov.requestTitle")}</Text>
         <Text className="text-sm leading-5 text-ink-soft">
-          {t("pov.requestLead", {
-            name: nameOf({ user: peer }),
-            hours: Math.round(povAnswerSeconds / 3600),
-          })}
+          {peer
+            ? t("pov.requestLead", {
+                name: nameOf({ user: peer }),
+                hours: Math.round(povAnswerSeconds / 3600),
+              })
+            : t("pov.requestLeadGroup", { hours: Math.round(povAnswerSeconds / 3600) })}
         </Text>
         <View className="flex-row flex-wrap gap-2">
           {NOTE_IDEAS.map((idea) => (
@@ -156,10 +162,13 @@ export function PovRequestSheet({
 
 /** What happened to a POV request is shown at once, without waiting for the event that follows. */
 function storeRequest(queryClient: QueryClient, request: chat.PovRequest): void {
-  useLive.getState().setOpenPov(request.conversationId, request);
   const messages = readTimeline(queryClient, request.conversationId)?.messages ?? [];
-  const asked = messages.find((message) => message.id === request.requestMessageId);
-  if (asked) storeUpdated(queryClient, { ...asked, povRequest: request }, false);
+  // An answer in a group is a request of its own: only the answer shows it.
+  if (!request.parentId) {
+    useLive.getState().setOpenPov(request.conversationId, request);
+    const asked = messages.find((message) => message.id === request.requestMessageId);
+    if (asked) storeUpdated(queryClient, { ...asked, povRequest: request }, false);
+  }
   const answer = messages.find((message) => message.id === request.replyMessageId);
   if (answer?.povReply && request.saved)
     storeUpdated(
@@ -169,7 +178,10 @@ function storeRequest(queryClient: QueryClient, request: chat.PovRequest): void 
     );
 }
 
-/** The actions on a POV request: decline (the person asked), cancel or save the answer (the requester). */
+/**
+ * The actions on a POV request: decline (the person asked), cancel or save the answer (the requester).
+ * In a group an answer is saved by its own request, `povReply.requestId`.
+ */
 export function usePovActions(requestId: string | undefined) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -207,8 +219,10 @@ export function PovRequestCard({ message, myId }: { message: chat.Message; myId:
   );
   if (!request) return null;
   const mine = request.requesterId === myId;
-  const name = nameOf({ user: context?.peer });
+  const group = context?.group ?? false;
+  const name = nameOf({ user: group ? message.sender : context?.peer });
   const open = request.state === chat.PovState.OPEN && left > 0;
+  const answered = request.answeredBy.includes(myId);
 
   const status = (() => {
     switch (request.state) {
@@ -237,7 +251,11 @@ export function PovRequestCard({ message, myId }: { message: chat.Message; myId:
           <Camera size={24} color={INK_ON_BRIGHT} />
         </View>
         <Text className="text-center font-black text-ink">
-          {mine ? t("pov.askedByMe", { name }) : t("pov.askedByThem", { name })}
+          {mine
+            ? group
+              ? t("pov.askedEveryone")
+              : t("pov.askedByMe", { name })
+            : t("pov.askedByThem", { name })}
         </Text>
         {request.note ? (
           <Text className="text-center text-sm text-ink-soft">「{request.note}」</Text>
@@ -252,7 +270,14 @@ export function PovRequestCard({ message, myId }: { message: chat.Message; myId:
             {status}
           </Text>
         </View>
-        {open && !mine && context?.writable && (
+        {group && request.answeredBy.length > 0 && (
+          <Text testID="pov-answered" className="text-xs font-bold text-ink-soft">
+            {answered
+              ? t("pov.youAnswered")
+              : t("pov.answeredCount", { count: request.answeredBy.length })}
+          </Text>
+        )}
+        {open && !mine && !answered && context?.writable && (
           <View className="mt-1 flex-row flex-wrap justify-center gap-2">
             <Button
               testID="pov-answer"
@@ -263,15 +288,17 @@ export function PovRequestCard({ message, myId }: { message: chat.Message; myId:
             >
               {t("pov.answer")}
             </Button>
-            <Button
-              testID="pov-decline"
-              size="sm"
-              variant="ghost"
-              loading={actions.busy}
-              onPress={() => void actions.decline()}
-            >
-              {t("pov.decline")}
-            </Button>
+            {!group && (
+              <Button
+                testID="pov-decline"
+                size="sm"
+                variant="ghost"
+                loading={actions.busy}
+                onPress={() => void actions.decline()}
+              >
+                {t("pov.decline")}
+              </Button>
+            )}
           </View>
         )}
         {open && mine && (
@@ -319,7 +346,7 @@ export function PovReplyFooter({
     reply && !reply.saved && !reply.expired ? toMillis(reply.expiresAt) : 0,
   );
   if (!reply) return null;
-  const asker = message.sender?.id !== myId;
+  const asker = reply?.requesterId === myId;
   const ink = onBrand ? colors["on-brand"] : colors["ink-soft"];
   const soft = `text-[11px] font-bold ${onBrand ? "text-on-brand" : "text-ink-soft"}`;
 
@@ -368,7 +395,7 @@ export function PovBanner({
   const { t } = useTranslation("chat");
   const request = useLive((state) => state.openPov[conversationId]);
   const left = useCountdown(request ? toMillis(request.expiresAt) : 0);
-  if (!request || left <= 0) return null;
+  if (!request || left <= 0 || request.answeredBy.includes(myId)) return null;
   const mine = request.requesterId === myId;
   return (
     <Pressable
@@ -381,7 +408,9 @@ export function PovBanner({
         <Camera size={16} color={INK_ON_BRIGHT} />
       </View>
       <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-black text-ink">
-        {mine ? t("pov.banner.waiting") : t("pov.banner.asked")}
+        {mine
+          ? t(request.targetId ? "pov.banner.waiting" : "pov.banner.waitingGroup")
+          : t("pov.banner.asked")}
       </Text>
       <Text className="text-xs font-bold text-ink-soft" style={{ fontVariant: ["tabular-nums"] }}>
         {t("pov.timeLeft", { time: playTime(left / 1000) })}

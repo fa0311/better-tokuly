@@ -335,8 +335,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
   const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
   const writable = canWrite(conversation);
-  // A POV is asked of the one other person, by someone who may write to them.
-  const canAskPov = !group && writable && accepted;
+  // A POV is asked of the one other person, or of everyone in a group, by someone who may write there.
+  const canAskPov = writable && accepted;
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
 
   // Co-presence: "has the conversation open", repeated while it is on screen.
@@ -537,7 +537,13 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
 
   return (
     <PovProvider
-      value={{ peer: peerOf(conversation, me.id), writable, answer: setAnsweringPov, jumpTo }}
+      value={{
+        peer: peerOf(conversation, me.id),
+        group,
+        writable,
+        answer: setAnsweringPov,
+        jumpTo,
+      }}
     >
       <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg" testID="conversation-screen">
         <KeyboardAvoidingView

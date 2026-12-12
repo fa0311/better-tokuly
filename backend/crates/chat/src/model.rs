@@ -322,7 +322,8 @@ impl SystemPayload {
 }
 
 pub(crate) const POV: &str = "p.id, p.conversation_id, p.requester_id, p.target_id, p.note, p.state, p.request_message_id, \
-     p.reply_message_id, p.expires_at, p.answered_at, p.reply_expires_at, p.saved_at, p.reply_expired_at, p.created_at";
+     p.reply_message_id, p.expires_at, p.answered_at, p.reply_expires_at, p.saved_at, p.reply_expired_at, p.created_at, \
+     p.parent_id, ARRAY(SELECT a.target_id FROM chat_pov_requests a WHERE a.parent_id = p.id ORDER BY a.answered_at, a.id) AS answered_by";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct PovRow {
@@ -340,15 +341,25 @@ pub(crate) struct PovRow {
     pub saved_at: Option<Time>,
     pub reply_expired_at: Option<Time>,
     pub created_at: Time,
+    /// An answer in a group: the group's request.
+    pub parent_id: Option<Uuid>,
+    /// A group's request: who answered it.
+    pub answered_by: Vec<Uuid>,
 }
 
 impl PovRow {
+    /// A group's request, which asks every other member: it is stored with
+    /// the requester as its target (0608).
+    pub fn is_group(&self) -> bool {
+        self.parent_id.is_none() && self.target_id == self.requester_id
+    }
+
     pub fn to_proto(&self) -> pb::PovRequest {
         pb::PovRequest {
             id: self.id.to_string(),
             conversation_id: self.conversation_id.to_string(),
             requester_id: self.requester_id.to_string(),
-            target_id: self.target_id.to_string(),
+            target_id: if self.is_group() { String::new() } else { self.target_id.to_string() },
             note: self.note.clone(),
             state: i32::from(self.state).into(),
             expires_at: ts(self.expires_at),
@@ -359,6 +370,8 @@ impl PovRow {
             saved: self.saved_at.is_some(),
             reply_expires_at: opt_ts(self.reply_expires_at.filter(|_| self.saved_at.is_none())),
             reply_expired: self.reply_expired_at.is_some(),
+            answered_by: self.answered_by.iter().map(Uuid::to_string).collect(),
+            parent_id: self.parent_id.map(|id| id.to_string()).unwrap_or_default(),
             ..Default::default()
         }
     }
@@ -372,6 +385,7 @@ impl PovRow {
             ),
             saved: self.saved_at.is_some(),
             expired: self.reply_expired_at.is_some(),
+            requester_id: self.requester_id.to_string(),
             ..Default::default()
         }
     }

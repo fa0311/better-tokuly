@@ -14,7 +14,7 @@ use crate::{
     calls::CallChange,
     conversations::{delete_conversation, ensure_group, not_allowed},
     events::{MEMBER_JOINED, MEMBER_LEFT, MemberJoined, MemberLeft},
-    model::{ConversationRow, MEMBER, MemberRow, SystemPayload, role},
+    model::{ConversationRow, MEMBER, MemberRow, PovRow, SystemPayload, role},
     notices,
     send::{Draft, Posted},
 };
@@ -34,6 +34,8 @@ pub(crate) struct Departure {
     pub new_owner: Option<Uuid>,
     posted: Vec<Posted>,
     call: Option<CallChange>,
+    /// The open POV request they had made there, now cancelled.
+    pov: Option<PovRow>,
 }
 
 impl Chat {
@@ -161,6 +163,7 @@ impl Chat {
             .await?;
         conv.member_count -= 1;
         let call = self.drop_from_live_call(tx, conv, user_id).await?;
+        let pov = self.cancel_pov_of_member(tx, conversation_id, user_id).await?;
         events::emit(
             &mut **tx,
             MEMBER_LEFT,
@@ -169,7 +172,7 @@ impl Chat {
         )
         .await?;
         let mut departure =
-            Departure { conversation_id, user_id, deleted: false, new_owner: None, posted: Vec::new(), call };
+            Departure { conversation_id, user_id, deleted: false, new_owner: None, posted: Vec::new(), call, pov };
 
         if conv.member_count <= 0 {
             delete_conversation(tx, conversation_id).await?;
@@ -218,6 +221,9 @@ impl Chat {
         }
         if departure.deleted {
             return;
+        }
+        if let Some(request) = &departure.pov {
+            self.after_pov_closed(request).await;
         }
         self.push_conversation_shared(conversation_id).await;
         if let Some(owner) = departure.new_owner {

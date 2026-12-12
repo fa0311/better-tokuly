@@ -316,8 +316,6 @@ async fn pov_requests_and_answers_are_validated() {
         "CONVERSATION_NOT_FOUND"
     );
     assert_eq!(ctx.anonymous_reason("Pov", "RequestPov", &pov_request(&conversation.id, "")).await, "SIGN_IN_REQUIRED");
-    let (group, owner, _) = ctx.group_of("部活", 1).await;
-    assert_eq!(ctx.reason("Pov", "RequestPov", &owner, &pov_request(&group.id, "")).await, "NOT_A_DIRECT_CONVERSATION");
     // POV is between friends.
     let acquaintance = ctx.app.user("acquaintance").await;
     let loose = ctx.chat.open_direct(taro.id, acquaintance.id).await.unwrap().to_string();
@@ -565,4 +563,102 @@ async fn an_answer_disappears_unless_the_requester_saves_it() {
         .await
         .unwrap();
     assert_eq!(ctx.reason("Pov", "SavePov", &taro, &save(&asked.request.id)).await, "POV_REPLY_EXPIRED");
+}
+
+#[tokio::test]
+async fn a_group_is_asked_and_every_member_may_answer_once() {
+    let ctx = start().await;
+    let (group, owner, members) = ctx.group_of("部活", 3).await;
+    let [answerer, blocked, muted] = [&members[0], &members[1], &members[2]];
+    let mute = UpdatePreferencesRequest { conversation_id: group.id.clone(), muted: Some(true), ..Default::default() };
+    let _: UpdatePreferencesResponse = ctx.call("Conversation", "UpdatePreferences", muted, &mute).await.unwrap();
+    ctx.block(&owner, blocked).await;
+    let povs_of = |user: &TestUser, event: &'static str| {
+        let user = user.clone();
+        let ctx = &ctx;
+        async move {
+            ctx.notifications(&user)
+                .await
+                .into_iter()
+                .filter(|notification| notification.kind == "chat.pov" && notification.data["event"] == event)
+                .count()
+        }
+    };
+
+    // Everyone else is asked; mutes and blocks keep it quiet as for messages.
+    let asked = ask(&ctx, &owner, &group.id).await;
+    let request = asked.request.as_option().unwrap();
+    assert_eq!(request.state, PovState::POV_STATE_OPEN);
+    assert!(request.target_id.is_empty() && request.answered_by.is_empty());
+    assert_eq!(povs_of(answerer, "requested").await, 1);
+    assert_eq!(povs_of(muted, "requested").await, 0);
+    assert_eq!(povs_of(blocked, "requested").await, 0);
+    assert_eq!(ctx.conversation(muted, &group.id).await.open_pov_request.id, request.id);
+    assert_eq!(ctx.reason("Pov", "RequestPov", answerer, &pov_request(&group.id, "")).await, "POV_ALREADY_OPEN");
+    let decline = DeclinePovRequest { request_id: request.id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason("Pov", "DeclinePov", answerer, &decline).await, "NOT_ALLOWED");
+    let own = ctx.photo(&owner).await;
+    assert_eq!(ctx.reason("Pov", "AnswerPov", &owner, &pov_answer(&request.id, &[&own])).await, "NOT_ALLOWED");
+
+    // An answer is a request of its own under the group's, which stays open.
+    let photo = ctx.photo(answerer).await;
+    let answer = pov_answer(&request.id, &[&photo]);
+    let answered: AnswerPovResponse = ctx.call("Pov", "AnswerPov", answerer, &answer).await.unwrap();
+    assert_eq!(answered.request.id, request.id);
+    assert_eq!(answered.request.state, PovState::POV_STATE_OPEN);
+    assert_eq!(answered.request.answered_by, vec![answerer.id.to_string()]);
+    let reply = answered.message.pov_reply.as_option().expect("marked as a POV answer");
+    assert_ne!(reply.request_id, request.id);
+    assert_eq!(reply.requester_id, owner.id.to_string());
+    assert!(reply.expires_at.is_set() && !reply.saved);
+    assert_eq!(povs_of(&owner, "answered").await, 1);
+    assert_eq!(ctx.message(muted, &asked.message.id).await.pov_request.answered_by, vec![answerer.id.to_string()]);
+    // Once each: a retry gets the stored answer, a second one is refused.
+    let retried: AnswerPovResponse = ctx.call("Pov", "AnswerPov", answerer, &answer).await.unwrap();
+    assert_eq!(retried.message.id, answered.message.id);
+    let again = ctx.photo(answerer).await;
+    assert_eq!(ctx.reason("Pov", "AnswerPov", answerer, &pov_answer(&request.id, &[&again])).await, "POV_NOT_OPEN");
+
+    // Someone in a block with the requester still answers the group, unheard by them.
+    let photo = ctx.photo(blocked).await;
+    let _: AnswerPovResponse =
+        ctx.call("Pov", "AnswerPov", blocked, &pov_answer(&request.id, &[&photo])).await.unwrap();
+    assert_eq!(povs_of(&owner, "answered").await, 1);
+    assert_eq!(ctx.message(&owner, &asked.message.id).await.pov_request.answered_by.len(), 2);
+
+    // Only the requester saves an answer, by the answer's own request.
+    let save = SavePovRequest { request_id: reply.request_id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason("Pov", "SavePov", muted, &save).await, "NOT_ALLOWED");
+    let saved: SavePovResponse = ctx.call("Pov", "SavePov", &owner, &save).await.unwrap();
+    assert!(saved.request.saved);
+    assert_eq!(saved.request.parent_id, request.id);
+    assert_eq!(povs_of(answerer, "saved").await, 1);
+    assert!(ctx.message(muted, &answered.message.id).await.pov_reply.saved);
+
+    // Two answers at once from one member: one goes in.
+    let (first, second) = (ctx.photo(muted).await, ctx.photo(muted).await);
+    let (first, second) = (pov_answer(&request.id, &[&first]), pov_answer(&request.id, &[&second]));
+    let (one, two) = tokio::join!(
+        ctx.call::<_, AnswerPovResponse>("Pov", "AnswerPov", muted, &first),
+        ctx.call::<_, AnswerPovResponse>("Pov", "AnswerPov", muted, &second),
+    );
+    assert_eq!(usize::from(one.is_ok()) + usize::from(two.is_ok()), 1);
+    assert_eq!(ctx.message(&owner, &asked.message.id).await.pov_request.answered_by.len(), 3);
+
+    // Cancelled by the requester; answers stay.
+    let cancel = CancelPovRequest { request_id: request.id.clone(), ..Default::default() };
+    let cancelled: CancelPovResponse = ctx.call("Pov", "CancelPov", &owner, &cancel).await.unwrap();
+    assert_eq!(cancelled.request.state, PovState::POV_STATE_CANCELLED);
+    assert_eq!(cancelled.request.answered_by.len(), 3);
+
+    // A requester who leaves takes their open request along.
+    let asked = ask(&ctx, muted, &group.id).await;
+    let mut owner_events = ctx.listen(&owner).await;
+    let leave = LeaveConversationRequest { conversation_id: group.id.clone(), ..Default::default() };
+    let _: LeaveConversationResponse = ctx.call("Conversation", "LeaveConversation", muted, &leave).await.unwrap();
+    let updates = updated_messages(&ctx.events(&mut owner_events).await);
+    assert!(updates.iter().any(
+        |(message, _)| message.id == asked.message.id && message.pov_request.state == PovState::POV_STATE_CANCELLED
+    ));
+    assert!(ctx.conversation(&owner, &group.id).await.open_pov_request.is_unset());
 }
