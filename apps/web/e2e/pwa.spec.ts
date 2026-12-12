@@ -534,7 +534,10 @@ test.describe("on an Android phone with the app to be had", () => {
       "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
   });
 
-  test("the offer holds the app and the home screen side by side", async ({ page, me: _me }) => {
+  test("the offer holds the home screen and the app side by side, the home screen first", async ({
+    page,
+    me: _me,
+  }) => {
     const store = "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8";
     await page.route("**/app-stores.json", (route) =>
       route.fulfill({
@@ -546,6 +549,10 @@ test.describe("on an Android phone with the app to be had", () => {
     const banner = installBanner(page);
     await expect(banner.getByRole("button", { name: "アプリを入手する" })).toBeVisible();
     await expect(banner.getByRole("button", { name: "ホーム画面に追加" })).toBeVisible();
+    // The home screen is the main way in for now (`PREFER_PWA`): its button comes first.
+    await expect(
+      banner.getByRole("button", { name: /アプリを入手する|ホーム画面に追加/ }),
+    ).toHaveText(["ホーム画面に追加", "アプリを入手する"]);
     if (process.env.WALK_OUT)
       await banner.screenshot({ path: `${process.env.WALK_OUT}/install-both.png` });
     await banner.getByRole("button", { name: "ホーム画面に追加" }).click();
@@ -554,6 +561,9 @@ test.describe("on an Android phone with the app to be had", () => {
     // The app page shows both too.
     await openApp(page, "/pwa");
     await expect(page.getByRole("button", { name: "アプリをダウンロード" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText(
+      "ホーム画面に追加しよう！",
+    );
   });
 });
 
