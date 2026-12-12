@@ -11,6 +11,7 @@ import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AssignmentsScreen } from "../assignments-screen";
+import { EditAssignmentScreen } from "../edit-assignment-screen";
 import { NewAssignmentScreen } from "../new-assignment-screen";
 import { SchoolScreen } from "../today-screen";
 
@@ -18,9 +19,11 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 let mockTimeZone = "Asia/Tokyo";
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ timeZone: mockTimeZone }) }));
+let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: () => null },
+  useLocalSearchParams: () => mockParams,
 }));
 
 const math = create(school.SubjectSchema, {
@@ -47,6 +50,8 @@ const report = create(school.AssignmentSchema, {
 
 /** The assignments created, as sent. */
 const created: { dueAt?: Timestamp }[] = [];
+/** The changes to assignments, as sent. */
+const updated: Record<string, unknown>[] = [];
 
 /**
  * One account's school services. `switchOnWrite` answers every write only
@@ -71,6 +76,7 @@ function schoolOf({
   let switched = false;
   const written: string[] = [];
   created.length = 0;
+  updated.length = 0;
   const write = <T,>(name: string, answer: T) => {
     written.push(name);
     if (switchOnWrite) switched = true;
@@ -148,7 +154,10 @@ function schoolOf({
           }),
         ],
       })),
-      updateAssignment: () => write("done", { assignment: homework }),
+      updateAssignment: (request: Record<string, unknown>) => {
+        updated.push(request);
+        return write("done" in request ? "done" : "update", { assignment: homework });
+      },
       createAssignment: (request: { dueAt?: Timestamp }) => {
         created.push(request);
         return write("create", { assignment: homework });
@@ -294,6 +303,44 @@ describe("assignments", () => {
     await waitFor(() => expect(created).toHaveLength(1));
     const dueAt = created[0]?.dueAt;
     expect(toDate(dueAt)?.toISOString()).toBe("2026-11-07T07:59:00.000Z");
+  });
+});
+
+describe("editing an assignment", () => {
+  it("finds it past the first page and saves its title, memo and reminder", async () => {
+    const written = schoolOf();
+    mockParams = { assignmentId: "a2" };
+    await show(<EditAssignmentScreen />);
+    const title = await screen.findByTestId("assignment-title");
+    expect(title.props.value).toBe("英語のレポート");
+    await fireEvent.changeText(title, " 英語のレポート 2枚 ");
+    await fireEvent.changeText(screen.getByTestId("assignment-memo"), "ホチキスでとめる");
+    await fireEvent(screen.getByTestId("assignment-remind"), "valueChange", true);
+    await fireEvent.press(screen.getByTestId("assignment-save"));
+    await waitFor(() => expect(written).toEqual(["update"]));
+    expect(updated[0]).toEqual({
+      assignmentId: "a2",
+      title: "英語のレポート 2枚",
+      subjectId: "",
+      dueAt: expect.anything(),
+      memo: "ホチキスでとめる",
+      remind: true,
+    });
+    // The due time is kept to the minute.
+    expect(Math.floor(toDate(updated[0]?.dueAt as Timestamp)!.getTime() / 60_000)).toBe(
+      Math.floor(toDate(report.dueAt)!.getTime() / 60_000),
+    );
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  it("opens from an assignment's row", async () => {
+    schoolOf();
+    await show(<AssignmentsScreen />);
+    await fireEvent.press(await screen.findByTestId("assignment-open-a1"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/school/edit-assignment",
+      params: { assignmentId: "a1" },
+    });
   });
 });
 

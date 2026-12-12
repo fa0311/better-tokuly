@@ -46,7 +46,7 @@ const complain = (error: unknown) => toast.error(errorMessage(error, { namespace
 
 /**
  * One assignment: tick it off, see what it is for and when it is due. A
- * long press offers removing it, or its details on the web.
+ * tap opens it to edit; a long press offers editing or removing it.
  */
 export function AssignmentRow({ assignment }: { assignment: school.Assignment }) {
   const { t, i18n } = useTranslation(NS);
@@ -73,6 +73,11 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
   const done = toggle.isPending ? toggle.variables : assignment.done;
   const due = toDate(assignment.dueAt);
   const urgency = urgencyKey(assignment.urgency);
+  const openEdit = () =>
+    router.push({
+      pathname: "/school/edit-assignment",
+      params: { assignmentId: assignment.id },
+    });
   const confirmRemove = () =>
     void confirm({
       title: t("assignments.deleteTitle"),
@@ -101,7 +106,10 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
       </Pressable>
       <Pressable
         className="flex-1 gap-0.5"
+        testID={`assignment-open-${assignment.id}`}
+        accessibilityRole="button"
         accessibilityHint={t("mobile:school.actions")}
+        onPress={openEdit}
         onLongPress={() => setMenu(true)}
       >
         <Text
@@ -141,8 +149,8 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
         actions={[
           {
             key: "edit",
-            label: t("mobile:school.editOnWeb"),
-            onPress: () => router.push(webScreenHref("/school/assignments") as never),
+            label: t("assignments.edit"),
+            onPress: openEdit,
           },
           {
             key: "delete",

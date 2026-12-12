@@ -22,7 +22,7 @@ type DueDay = keyof typeof DUE_DAYS;
 /**
  * `/school/new-assignment`: what to do and by which day (23:59 of it, on the
  * account's calendar), reminded unless switched off. The subject, a time of
- * day and a memo are set on the web.
+ * day and a memo are set by editing it (`edit-assignment-screen.tsx`).
  */
 export function NewAssignmentScreen() {
   const { t } = useTranslation(NS);

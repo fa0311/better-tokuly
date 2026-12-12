@@ -390,7 +390,6 @@ export default {
     free: "Free periods (web)",
     settings: "School settings (web)",
     changeHint: "Tap a period to add a change for that day only (cancelled, another room…)",
-    editOnWeb: "Edit details (web)",
     dueOn: "When is it due?",
     dueDays: { today: "Today", tomorrow: "Tomorrow", dayAfter: "In 2 days", nextWeek: "In a week" },
     dueHint: "By 23:59 that day",
