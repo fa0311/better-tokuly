@@ -15,6 +15,11 @@ writeLicenses();
  * talks to it without asking, and only such a build may send plain HTTP; a
  * debug build may anyway (its own manifest), for the web dev server.
  */
+/**
+ * The APK published on GitHub's releases (`EXPO_PUBLIC_SELF_UPDATE=github`, set by `release.yml`):
+ * it downloads and installs its own updates (`src/features/app-update/`). Store builds never do.
+ */
+const selfUpdate = process.env.EXPO_PUBLIC_SELF_UPDATE === "github";
 const plainHttpBuild = process.env.EXPO_PUBLIC_TOKULY_URL?.startsWith("http://") ?? false;
 
 /**
@@ -143,6 +148,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
           "MODIFY_AUDIO_SETTINGS",
           "BLUETOOTH_CONNECT",
           "POST_NOTIFICATIONS",
+          // Only the APK on GitHub updates itself; a store build never asks to install apps.
+          ...(selfUpdate ? ["REQUEST_INSTALL_PACKAGES"] : []),
         ],
         // LiveKit's library asks for it too; the app never scans for or pairs devices.
         blockedPermissions: [

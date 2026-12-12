@@ -56,4 +56,11 @@ export function keptServer(
   const address = serverAddress(value, options);
   return "origin" in address && address.origin === value ? address.origin : null;
 }
-export { compareVersions, isPrerelease, olderThan, updateFor } from "./app-version";
+export {
+  compareVersions,
+  isPrerelease,
+  type OfferedRelease,
+  olderThan,
+  releaseFor,
+  updateFor,
+} from "./app-version";

@@ -1,4 +1,5 @@
-import { olderThan, updateFor } from "@tokuly/core/server";
+import { byteSize } from "@tokuly/core/format/bytes";
+import { type OfferedRelease, olderThan, releaseFor, updateFor } from "@tokuly/core/server";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
@@ -9,8 +10,18 @@ import { Button } from "#/components/button";
 import { LogoMark } from "#/components/logo";
 import { useOnAppActive } from "#/lib/app-state";
 import { SERVER_URL } from "#/lib/config";
+import { apkInstaller } from "#/platform/apk-install";
 import { appVersion, osKind } from "#/platform/device";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
+import {
+  apkOf,
+  backToFront,
+  resetUpdate,
+  selfUpdates,
+  startUpdate,
+  sweepUpdates,
+  useSelfUpdate,
+} from "./self-update";
 
 /**
  * Keeping the app current. The server says which app versions are current (`/app-stores.json`:
@@ -20,8 +31,21 @@ import { readSecure, writeSecure } from "#/platform/secure-storage";
  * two, an app on a release only a newer release (`updateFor`): a card says a new version is out,
  * with a button to where it is to be had; "later" keeps it away until the next version. Older than
  * `minimum`, a screen over everything says the app has to be updated to go on. Nothing set, nothing
- * shows. Read when the app starts and each time it comes back to the front.
+ * shows. Read when the app starts and each time it comes back to the front. An app installed from
+ * GitHub's APK downloads and installs the update itself (`self-update.ts`, from `releases`).
  */
+
+function OfferedReleaseSchema() {
+  return v.object({
+    version: v.string(),
+    url: v.string(),
+    publishedAt: v.fallback(v.nullable(v.string()), null),
+    apk: v.fallback(
+      v.nullable(v.object({ url: v.string(), sha256: v.string(), size: v.number() })),
+      null,
+    ),
+  });
+}
 
 const AppReleaseSchema = v.object({
   android: v.fallback(v.nullable(v.string()), null),
@@ -31,6 +55,16 @@ const AppReleaseSchema = v.object({
   prerelease: v.fallback(v.nullable(v.string()), null),
   androidPrerelease: v.fallback(v.nullable(v.string()), null),
   minimum: v.fallback(v.nullable(v.string()), null),
+  // The official releases, for an app installed from GitHub's APK; servers before it send none.
+  releases: v.fallback(
+    v.nullable(
+      v.object({
+        stable: v.fallback(v.nullable(OfferedReleaseSchema()), null),
+        prerelease: v.fallback(v.nullable(OfferedReleaseSchema()), null),
+      }),
+    ),
+    null,
+  ),
 });
 type AppRelease = v.InferOutput<typeof AppReleaseSchema>;
 
@@ -78,6 +112,9 @@ function updateUrl(release: AppRelease, version?: string | null): string | null 
   return url && /^https:\/\/\S+$/.test(url) ? url : null;
 }
 
+/** Decided once: the build flag and the installer do not change while the app runs. */
+const selfUpdate = selfUpdates();
+
 /** The card for a new version and the screen for one too old; mounted once, above every screen. */
 export function AppUpdate() {
   const release = useUpdate((state) => state.release);
@@ -85,25 +122,45 @@ export function AppUpdate() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    if (selfUpdate) sweepUpdates();
     void readSecure(DISMISSED_KEY)
       .then((value) => useUpdate.setState({ dismissed: value }))
       .catch(() => undefined)
       .finally(() => setReady(true));
     void look(true);
   }, []);
-  useOnAppActive(() => void look());
+  useOnAppActive(() => {
+    backToFront();
+    void look();
+  });
 
   if (!release || !ready) return null;
-  const next = updateFor(appVersion, release);
-  const url = updateUrl(release, next);
-  if (olderThan(appVersion, release.minimum)) return <TooOld url={url} />;
-  if (url && next && dismissed !== next) return <NewVersion latest={next} url={url} />;
+  // Installed from GitHub's APK: the release it updates itself to, with its APK.
+  const offered = selfUpdate ? releaseFor(appVersion, release.releases) : null;
+  const own = apkOf(offered) ? offered : null;
+  const next = own?.version ?? updateFor(appVersion, release);
+  const url = offered ? httpsOnly(offered.url) : updateUrl(release, next);
+  if (olderThan(appVersion, release.minimum)) return <TooOld url={url} own={own} />;
+  if ((own || url) && next && dismissed !== next)
+    return <NewVersion latest={next} url={url} own={own} />;
   return null;
 }
 
-function NewVersion({ latest, url }: { latest: string; url: string }) {
+const httpsOnly = (url: string) => (/^https:\/\/\S+$/.test(url) ? url : null);
+
+function NewVersion({
+  latest,
+  url,
+  own,
+}: {
+  latest: string;
+  url: string | null;
+  own: OfferedRelease | null;
+}) {
   const { t } = useTranslation("mobile");
   const insets = useSafeAreaInsets();
+  // Past its button, the update's steps take the card's width, under what it says.
+  const busy = useSelfUpdate((state) => own !== null && state.step.kind !== "idle");
   const later = () => {
     useUpdate.setState({ dismissed: latest });
     void writeSecure(DISMISSED_KEY, latest).catch(() => undefined);
@@ -117,7 +174,9 @@ function NewVersion({ latest, url }: { latest: string; url: string }) {
       <View
         testID="app-update-card"
         accessibilityRole="alert"
-        className="w-full max-w-md flex-row items-center gap-3 rounded-3xl border-2 border-ink bg-sun p-3"
+        className={`w-full max-w-md gap-3 rounded-3xl border-2 border-ink bg-sun p-3 ${
+          busy ? "" : "flex-row items-center"
+        }`}
       >
         <View className="min-w-0 flex-1">
           <Text className="font-black text-[#17122b]">{t("update.title")}</Text>
@@ -136,15 +195,21 @@ function NewVersion({ latest, url }: { latest: string; url: string }) {
             </Text>
           </Pressable>
         </View>
-        <Button testID="app-update-open" size="sm" onPress={() => void Linking.openURL(url)}>
-          {t("update.open")}
-        </Button>
+        {own ? (
+          <SelfUpdate release={own} url={url} size="sm" />
+        ) : (
+          url && (
+            <Button testID="app-update-open" size="sm" onPress={() => void Linking.openURL(url)}>
+              {t("update.open")}
+            </Button>
+          )
+        )}
       </View>
     </View>
   );
 }
 
-function TooOld({ url }: { url: string | null }) {
+function TooOld({ url, own }: { url: string | null; own: OfferedRelease | null }) {
   const { t } = useTranslation("mobile");
   const insets = useSafeAreaInsets();
   return (
@@ -165,16 +230,121 @@ function TooOld({ url }: { url: string | null }) {
       <LogoMark size={72} />
       <Text className="text-center text-2xl font-black text-ink">{t("update.requiredTitle")}</Text>
       <Text className="text-center text-base text-ink-soft">
-        {url ? t("update.requiredBody") : t("update.requiredBodyNoLink")}
+        {url || own ? t("update.requiredBody") : t("update.requiredBodyNoLink")}
       </Text>
       <Text className="text-center text-sm text-ink-soft">
         {t("update.installed", { version: appVersion })}
       </Text>
-      {url && (
-        <Button size="lg" block onPress={() => void Linking.openURL(url)}>
-          {t("update.open")}
-        </Button>
+      {own ? (
+        <SelfUpdate release={own} url={url} size="lg" />
+      ) : (
+        url && (
+          <Button size="lg" block onPress={() => void Linking.openURL(url)}>
+            {t("update.open")}
+          </Button>
+        )
       )}
     </View>
   );
+}
+
+/**
+ * The update of an app installed from GitHub's APK, in the card or on the blocking screen: the
+ * button, then each step in a sentence (mobile data asked first, the download's progress, the
+ * check, allowing installs from Tokuly, the system installer) and why it failed.
+ */
+function SelfUpdate({
+  release,
+  url,
+  size,
+}: {
+  release: OfferedRelease;
+  url: string | null;
+  size: "sm" | "lg";
+}) {
+  const { t, i18n } = useTranslation("mobile");
+  const step = useSelfUpdate((state) => state.step);
+  const large = size === "lg";
+  const line = (text: string, alert = false) => (
+    <Text
+      testID="app-update-step"
+      accessibilityRole={alert ? "alert" : undefined}
+      accessibilityLiveRegion="polite"
+      className={`text-[13px] ${large ? "text-center text-ink-soft" : "text-[#17122b]"}`}
+    >
+      {text}
+    </Text>
+  );
+  const button = (label: string, onPress: () => void, testID: string) => (
+    <Button testID={testID} size={size} block={large} onPress={onPress}>
+      {label}
+    </Button>
+  );
+  const box = (children: React.ReactNode) => (
+    <View className={large ? "w-full items-stretch gap-3" : "w-full items-start gap-2"}>
+      {children}
+    </View>
+  );
+
+  switch (step.kind) {
+    case "idle":
+      return button(t("update.open"), () => void startUpdate(release), "app-update-open");
+    case "cellular":
+      return box(
+        <>
+          {line(t("update.cellular", { size: byteSize(step.size, i18n.language) }))}
+          {button(
+            t("update.download"),
+            () => void startUpdate(release, true),
+            "app-update-cellular-ok",
+          )}
+          <Pressable accessibilityRole="button" onPress={resetUpdate} hitSlop={8}>
+            <Text className="text-[13px] font-bold text-ink underline">{t("update.notNow")}</Text>
+          </Pressable>
+        </>,
+      );
+    case "downloading": {
+      const percent = step.fraction === null ? null : Math.round(step.fraction * 100);
+      return box(
+        <>
+          {line(
+            percent === null
+              ? t("update.downloadingUnknown")
+              : t("update.downloading", { percent }),
+          )}
+          <View className="h-2 w-full overflow-hidden rounded-full bg-black/15">
+            <View
+              testID="app-update-progress"
+              className="h-full rounded-full bg-ink"
+              style={{ width: `${percent ?? 5}%` }}
+            />
+          </View>
+        </>,
+      );
+    }
+    case "checking":
+      return box(line(t("update.checking")));
+    case "allow":
+      return box(
+        <>
+          {line(t("update.allow"))}
+          {button(
+            t("update.allowOpen"),
+            () => apkInstaller?.openInstallSettings(),
+            "app-update-allow",
+          )}
+        </>,
+      );
+    case "installing":
+      return box(line(t("update.installing")));
+    case "failed":
+      return box(
+        <>
+          {line(t(`update.failed.${step.reason}`), true)}
+          {step.reason === "signer"
+            ? url && button(t("update.page"), () => void Linking.openURL(url), "app-update-page")
+            : button(t("update.retry"), () => void startUpdate(release), "app-update-retry")}
+        </>,
+      );
+  }
 }
