@@ -15,7 +15,7 @@
 //! | module | what lives there |
 //! |---|---|
 //! | [`config`] | the switch, RPMs, abuse limits and settlement cadence |
-//! | [`ingest`] | the durable view-event consumer and account-erasure handling |
+//! | [`ingest`] | the durable view-event consumer, takedowns and account-erasure handling |
 //! | [`settlement`] | crash-safe batching, carry arithmetic and wallet grants |
 //! | [`workers`] | the event consumer and periodic settlement worker |
 use std::{ops::Deref, sync::Arc};

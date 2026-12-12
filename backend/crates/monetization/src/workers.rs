@@ -2,7 +2,7 @@
 //!
 //! | Worker | Schedule | What it does |
 //! |---|---|---|
-//! | event consumer `monetization` | on events | admits view events and erases deleted-account references |
+//! | event consumer `monetization` | on events | admits view events, closes impressions of taken-down content and erases deleted-account references |
 //! | settlement | every `TOKULY_MONETIZATION_SETTLE_INTERVAL_SECONDS` | turns pending impressions into wallet earnings |
 use std::time::Duration;
 
