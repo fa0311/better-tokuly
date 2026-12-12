@@ -86,6 +86,7 @@ export default {
     title: "通報する",
     lead: "どんな問題があるか教えてね。運営チームが確認するよ。",
     leadFor: "{{label}}を通報するよ。どんな問題があるか教えてね。",
+    rules: "コミュニティルール",
     reason: "通報の理由",
     categories: {
       SPAM: "スパム・宣伝",

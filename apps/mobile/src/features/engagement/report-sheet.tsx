@@ -1,9 +1,11 @@
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
+import * as WebBrowser from "expo-web-browser";
 import { useTranslation } from "react-i18next";
 import { ActionSheet } from "#/components/action-sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 
 const { ReportCategory } = engagement;
@@ -51,11 +53,19 @@ export function ReportSheet({
       visible={subject !== null}
       title={t("report.title")}
       onClose={onClose}
-      actions={REPORT_CATEGORIES.map(([key, category]) => ({
-        key,
-        label: t(`report.categories.${key}`),
-        onPress: () => void send(category),
-      }))}
+      actions={[
+        ...REPORT_CATEGORIES.map(([key, category]) => ({
+          key,
+          label: t(`report.categories.${key}`),
+          onPress: () => void send(category),
+        })),
+        // What the server allows, for someone unsure whether to report.
+        {
+          key: "rules",
+          label: t("report.rules"),
+          onPress: () => void WebBrowser.openBrowserAsync(`${WEB_URL}/rules`),
+        },
+      ]}
     />
   );
 }

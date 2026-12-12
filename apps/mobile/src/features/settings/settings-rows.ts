@@ -1,5 +1,16 @@
 import { router } from "expo-router";
-import { AtSign, LockKeyhole, Scale, ShieldHalf, UserRound } from "lucide-react-native";
+import * as WebBrowser from "expo-web-browser";
+import {
+  AtSign,
+  BookOpen,
+  FileText,
+  LockKeyhole,
+  Scale,
+  ShieldCheck,
+  ShieldHalf,
+  UserRound,
+} from "lucide-react-native";
+import { WEB_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
 import type { SettingsRow } from "#/seams/settings";
 
@@ -39,6 +50,31 @@ export default [
     label: () => i18n.t("settings:sections.security.title"),
     hint: () => i18n.t("settings:sections.security.hint"),
     onPress: () => router.push("/settings/security"),
+  },
+  // The operator's documents, as the web's settings end with them: their pages open in the in-app browser.
+  {
+    id: "terms",
+    group: "about",
+    order: 27,
+    icon: FileText,
+    label: () => i18n.t("mobile:settings.terms"),
+    onPress: () => void WebBrowser.openBrowserAsync(`${WEB_URL}/terms`),
+  },
+  {
+    id: "privacy-policy",
+    group: "about",
+    order: 28,
+    icon: ShieldCheck,
+    label: () => i18n.t("mobile:settings.privacyPolicy"),
+    onPress: () => void WebBrowser.openBrowserAsync(`${WEB_URL}/privacy`),
+  },
+  {
+    id: "rules",
+    group: "about",
+    order: 29,
+    icon: BookOpen,
+    label: () => i18n.t("mobile:settings.rules"),
+    onPress: () => void WebBrowser.openBrowserAsync(`${WEB_URL}/rules`),
   },
   {
     id: "licenses",
