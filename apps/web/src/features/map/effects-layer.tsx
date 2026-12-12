@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, social } from "@tokuly/api";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { dopamineFactor } from "#/lib/appearance";
 import { useTranslation } from "#/lib/use-translation";
@@ -233,7 +234,7 @@ export function EffectsLayer() {
       say({
         kind: "reaction",
         user: reaction.from,
-        text: t("reactions.received", { name: reaction.from?.displayName, reaction: label }),
+        text: t("reactions.received", { name: nameOf({ user: reaction.from }), reaction: label }),
       });
   };
 
@@ -257,7 +258,10 @@ export function EffectsLayer() {
             say({
               kind: "knock",
               user: effect.from,
-              text: t("reactions.knocked", { name: effect.from.displayName, count: effect.count }),
+              text: t("reactions.knocked", {
+                name: nameOf({ user: effect.from }),
+                count: effect.count,
+              }),
             });
             break;
           case "buzz":
@@ -267,7 +271,7 @@ export function EffectsLayer() {
               {
                 kind: "buzz",
                 user: effect.from,
-                text: t("reactions.buzzed", { name: effect.from.displayName }),
+                text: t("reactions.buzzed", { name: nameOf({ user: effect.from }) }),
               },
               6000,
             );
@@ -284,12 +288,12 @@ export function EffectsLayer() {
                 user: effect.with,
                 text: effect.placeName
                   ? t("reactions.bumpedAt", {
-                      name: effect.with.displayName,
+                      name: nameOf({ user: effect.with }),
                       count: effect.pairCount,
                       place: effect.placeName,
                     })
                   : t("reactions.bumped", {
-                      name: effect.with.displayName,
+                      name: nameOf({ user: effect.with }),
                       count: effect.pairCount,
                     }),
               },
@@ -327,11 +331,11 @@ export function EffectsLayer() {
         text:
           senders.length > 1
             ? t("reactions.recapMany", {
-                name: senders[0]?.displayName,
+                name: nameOf({ user: senders[0] }),
                 others: senders.length - 1,
                 count: fresh.length,
               })
-            : t("reactions.recap", { name: senders[0]?.displayName, count: fresh.length }),
+            : t("reactions.recap", { name: nameOf({ user: senders[0] }), count: fresh.length }),
       },
       7000,
     );

@@ -5,6 +5,7 @@ import { phaseKey, refreshSchool, schoolKeys, studyTime, timerText } from "@toku
 import { DoorOpen, Pause, Play, RotateCw, SkipForward, Square } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -385,7 +386,7 @@ export function CheersDialog({ sessionId, onClose }: { sessionId: string; onClos
             <li key={cheer.id} className="flex items-center gap-3">
               <Avatar user={cheer.from} size="sm" />
               <span className="min-w-0 flex-1 truncate font-bold">
-                {t("study.cheerFrom", { name: cheer.from?.displayName ?? "" })}
+                {t("study.cheerFrom", { name: nameOf({ user: cheer.from }) })}
               </span>
               <span className="text-xs text-ink-faint">
                 {/* The account's clock, like every other time of the school day. */}

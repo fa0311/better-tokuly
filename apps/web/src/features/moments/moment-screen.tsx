@@ -2,7 +2,7 @@ import { common, isNotFound } from "@tokuly/api";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
 import { Flag } from "lucide-react";
 import { Suspense, useState } from "react";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -31,7 +31,7 @@ export function MomentScreen({ momentId }: { momentId: string }) {
 
   return (
     <Page
-      title={moment?.author ? t("card.by", { name: moment.author.displayName }) : t("title")}
+      title={moment?.author ? t("card.by", { name: nameOf({ user: moment.author }) }) : t("title")}
       back={{ fallback: "/moments" }}
       actions={
         moment &&
@@ -109,7 +109,7 @@ export function MomentScreen({ momentId }: { momentId: string }) {
             subject={{ type: common.SubjectType.MOMENT, id: moment.id }}
             open={reporting}
             onOpenChange={setReporting}
-            label={t("card.by", { name: moment.author?.displayName ?? "" })}
+            label={t("card.by", { name: nameOf({ user: moment.author }) })}
           />
         </div>
       )}

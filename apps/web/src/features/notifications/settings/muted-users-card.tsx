@@ -3,7 +3,7 @@ import { type common, identity, toMillis } from "@tokuly/api";
 import { Search, UserPlus, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UserRow } from "#/components/identity";
+import { nameOf, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -39,7 +39,7 @@ export function MutedUsersCard() {
   const unmute = useMutation({
     mutationFn: (user: common.UserSummary) => preferencesClient().unmuteUser({ userId: user.id }),
     onSuccess: (_, user) => {
-      toast.success(t("muted.toast.unmuted", { name: user.displayName }));
+      toast.success(t("muted.toast.unmuted", { name: nameOf({ user }) }));
       return queryClient.invalidateQueries({ queryKey: notifyKeys.muted });
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -87,7 +87,7 @@ export function MutedUsersCard() {
                         size="sm"
                         disabled={unmute.isPending}
                         onClick={() => unmute.mutate(user)}
-                        aria-label={t("muted.unmuteOf", { name: user.displayName })}
+                        aria-label={t("muted.unmuteOf", { name: nameOf({ user }) })}
                       >
                         {t("muted.unmute")}
                       </Button>
@@ -134,7 +134,7 @@ function MuteDialog({ mutedIds, onClose }: { mutedIds: ReadonlySet<string>; onCl
   const mute = useMutation({
     mutationFn: (user: common.UserSummary) => preferencesClient().muteUser({ userId: user.id }),
     onSuccess: (_, user) => {
-      toast.success(t("muted.toast.muted", { name: user.displayName }));
+      toast.success(t("muted.toast.muted", { name: nameOf({ user }) }));
       return queryClient.invalidateQueries({ queryKey: notifyKeys.muted });
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -179,7 +179,7 @@ function MuteDialog({ mutedIds, onClose }: { mutedIds: ReadonlySet<string>; onCl
                   <li key={user.id}>
                     <ListRow
                       leading={<Avatar user={user} outlined />}
-                      title={user.displayName}
+                      title={nameOf({ user })}
                       subtitle={`@${user.handle}`}
                       trailing={
                         mutedIds.has(user.id) ? (
@@ -190,7 +190,7 @@ function MuteDialog({ mutedIds, onClose }: { mutedIds: ReadonlySet<string>; onCl
                             icon={<VolumeX className="size-4" />}
                             disabled={mute.isPending}
                             onClick={() => mute.mutate(user)}
-                            aria-label={t("muted.muteOf", { name: user.displayName })}
+                            aria-label={t("muted.muteOf", { name: nameOf({ user }) })}
                           >
                             {t("muted.mute")}
                           </Button>

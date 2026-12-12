@@ -3,7 +3,7 @@ import type { ask } from "@tokuly/api";
 import { isNotFound } from "@tokuly/api";
 import { Inbox, Share2 } from "lucide-react";
 import { useState } from "react";
-import { UserHandle, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -94,7 +94,7 @@ export function BoxScreen({ handle }: { handle: string }) {
     prompts.data?.pages.flatMap((page) => page.prompts).filter((prompt) => prompt.open) ?? [];
 
   return (
-    <Page title={t("box.title", { name: owner.displayName })} back="/ask" wide>
+    <Page title={t("box.title", { name: nameOf({ user: owner }) })} back="/ask" wide>
       <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="lg:sticky lg:top-20">
           <BoxHeader box={box} />
@@ -136,7 +136,7 @@ export function BoxScreen({ handle }: { handle: string }) {
 
           {openPrompts.length > 0 && (
             <>
-              <SectionTitle>{t("box.prompts", { name: owner.displayName })}</SectionTitle>
+              <SectionTitle>{t("box.prompts", { name: nameOf({ user: owner }) })}</SectionTitle>
               <div className="flex flex-col gap-3">
                 {openPrompts.map((prompt) => (
                   <PromptCard key={prompt.id} prompt={prompt} />

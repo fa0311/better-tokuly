@@ -40,7 +40,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { UserHandle, UserName } from "#/components/identity";
+import { nameOf, UserHandle, UserName } from "#/components/identity";
 import { askPermission } from "#/components/permission";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -130,7 +130,7 @@ function useSuggestions(completion: Completion | undefined): Suggestion[] {
     return (people.data ?? []).slice(0, 6).map((user) => ({
       key: user.id,
       insert: `@${user.handle}`,
-      label: user.displayName,
+      label: nameOf({ user }),
       detail: `@${user.handle}`,
       user,
     }));

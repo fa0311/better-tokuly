@@ -4,6 +4,7 @@ import { momentKeys, REALMOJI_FACES, realmojiGlyph, setMyReaction } from "@tokul
 import { Sticker } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { imageUrl } from "#/features/notes";
 import { StampImage, StampPicker } from "#/features/stamps";
@@ -181,12 +182,12 @@ export function ReactionFace({
     <span
       className="relative inline-grid place-items-center rounded-full border-2 border-surface bg-surface-2"
       style={{ width: size, height: size }}
-      title={reaction.user?.displayName}
+      title={nameOf({ user: reaction.user })}
     >
       {value.case === "realmoji" && value.value.image ? (
         <img
           src={imageUrl(value.value.image, size)}
-          alt={reaction.user?.displayName ?? ""}
+          alt={nameOf({ user: reaction.user })}
           className="size-full rounded-full object-cover"
         />
       ) : value.case === "stamp" ? (

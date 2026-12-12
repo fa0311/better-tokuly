@@ -18,6 +18,7 @@ import {
 } from "@tokuly/core/search";
 import { ArrowUpDown, Check, ChevronRight, Hash, RotateCw, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -272,7 +273,7 @@ function OwnerChip({ params, hint }: { params: ResultParams; hint: search.Search
     staleTime: 5 * 60_000,
   });
   const user = hint ?? owner.data ?? undefined;
-  const name = user ? user.displayName || `@${user.handle}` : t("filters.someone");
+  const name = user ? nameOf({ user }) || `@${user.handle}` : t("filters.someone");
   return (
     <span className={cn(chip, chipOn, "pr-1")}>
       {user && <Avatar user={user} size="xs" className="-ml-1.5" />}

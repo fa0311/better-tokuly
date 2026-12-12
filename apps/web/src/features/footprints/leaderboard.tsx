@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { geo } from "@tokuly/api";
 import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -155,7 +155,7 @@ function Row({ entry, self }: { entry: geo.LeaderboardEntry; self: boolean }) {
           to="/footprints"
           search={{ user: user.id }}
           className={classes}
-          aria-label={t("leaderboard.open", { name: user.displayName })}
+          aria-label={t("leaderboard.open", { name: nameOf({ user }) })}
         >
           {body}
         </Link>

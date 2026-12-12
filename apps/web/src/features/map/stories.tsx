@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type feed, toMillis } from "@tokuly/api";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import { useOpenPath } from "#/features/engagement";
@@ -43,7 +43,7 @@ export function StoryTray() {
               data-unseen={unseen || undefined}
               onClick={() => open({ kind: "story", userId: user.id })}
               className="pressable flex w-14 shrink-0 flex-col items-center gap-0.5"
-              aria-label={t("stories.play", { name: user.displayName, count: entry.itemCount })}
+              aria-label={t("stories.play", { name: nameOf({ user }), count: entry.itemCount })}
             >
               <span
                 className={cn(
@@ -142,7 +142,7 @@ export function StoryPanel({ userId }: { userId: string }) {
   return (
     <MapSheet
       testId="story-panel"
-      title={user?.displayName ?? t("stories.title")}
+      title={nameOf({ user }) || t("stories.title")}
       subtitle={t("stories.subtitle")}
       leading={user && <Avatar user={user} size="md" outlined />}
       onBack={stack.length > 1 ? back : undefined}
@@ -207,7 +207,7 @@ export function StoryPanel({ userId }: { userId: string }) {
                   ))}
                 </span>
                 {t("stories.with", {
-                  names: activity.withUsers.map((other) => other.displayName).join("、"),
+                  names: activity.withUsers.map((other) => nameOf({ user: other })).join("、"),
                 })}
               </p>
             )}

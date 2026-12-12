@@ -3,6 +3,7 @@ import { type common, type identity, social, toDate } from "@tokuly/api";
 import { BellRing, Clock, UserMinus, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -68,8 +69,8 @@ export function FollowButton({
       setState(response.state);
       toast.success(
         response.state === social.FollowState.REQUESTED
-          ? t("toast.requested", { name: user.displayName })
-          : t("toast.followed", { name: user.displayName }),
+          ? t("toast.requested", { name: nameOf({ user }) })
+          : t("toast.followed", { name: nameOf({ user }) }),
       );
       return refreshFollows(queryClient);
     },
@@ -130,7 +131,7 @@ export function FollowButton({
           open={withdrawing}
           onOpenChange={setWithdrawing}
           title={t("withdraw.title")}
-          description={t("withdraw.body", { name: user.displayName })}
+          description={t("withdraw.body", { name: nameOf({ user }) })}
           confirmLabel={t("withdraw.confirm")}
           loading={unfollow.isPending}
           onConfirm={() => unfollow.mutate()}
@@ -187,7 +188,7 @@ function FollowingSheet({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("sheet.title", { name: user.displayName })}
+      title={t("sheet.title", { name: nameOf({ user }) })}
       description={t("sheet.lead")}
     >
       <div className="flex flex-col gap-5">

@@ -4,7 +4,7 @@ import { errorReason, toMillis } from "@tokuly/api";
 import { clock, dayLabel, friendNow, schoolKeys, schoolQueries } from "@tokuly/core/school";
 import { ChevronRight, Copy, MessageCircle } from "lucide-react";
 import { useState } from "react";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -214,7 +214,7 @@ function FreePeriods() {
                               key={user.id}
                               type="button"
                               onClick={() => void openDirectChat(user.id)}
-                              aria-label={t("free.message", { name: user.displayName })}
+                              aria-label={t("free.message", { name: nameOf({ user }) })}
                               className="flex h-8 items-center gap-1.5 rounded-full bg-brand-soft pr-2.5 pl-1 text-sm font-bold"
                             >
                               <Avatar user={user} size="xs" />
@@ -260,7 +260,7 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
   const classNow = useQuery(schoolQueries.now(timetableClient, userId));
   const today = useQuery(schoolQueries.day(timetableClient, date, userId));
   const ownTerms = useTerms();
-  const name = friend.data?.displayName ?? t("friends.someone");
+  const name = nameOf({ user: friend.data }) || t("friends.someone");
 
   if (timetable.isPending) {
     return (

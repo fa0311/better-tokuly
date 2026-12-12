@@ -13,6 +13,7 @@ import {
   Siren,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { compactAge, compactDuration, kmh, pinAge } from "#/lib/format";
@@ -363,7 +364,7 @@ export function GatheringMarker({
         onClick={onSelect}
         aria-label={t("gathering.label", {
           count: members.length,
-          names: members.map((member) => member.displayName).join("、"),
+          names: members.map((member) => nameOf({ user: member })).join("、"),
         })}
         data-testid="gathering-pin"
         className="group flex flex-col items-center outline-none"

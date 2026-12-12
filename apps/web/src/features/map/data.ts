@@ -4,6 +4,7 @@ import { mapKeys } from "@tokuly/core/map";
 import { journal, pushTo, reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
@@ -63,7 +64,7 @@ export function friendName(
   friend: social.Friend | undefined,
   user: common.UserSummary | undefined,
 ): string {
-  return friend?.nickname || user?.displayName || user?.handle || "";
+  return friend?.nickname || nameOf({ user });
 }
 
 export const useGhostSettings = () =>
@@ -173,7 +174,7 @@ export function applyGeoEvent(
         toast.success(
           mine
             ? t("trips.arrivedMine", { place: tripDestinationName(trip) })
-            : t("trips.arrivedFriend", { name: trip.user?.displayName }),
+            : t("trips.arrivedFriend", { name: nameOf({ user: trip.user }) }),
         );
         emitEffect({ kind: "celebrate", at: trip.destination?.resolved });
       }
@@ -189,8 +190,8 @@ export function applyGeoEvent(
         const place = alertPlaceName(alert);
         toast(
           alert.trigger === geo.AlertTrigger.LEAVE
-            ? t("safety.firedLeft", { name: alert.subject?.displayName, place })
-            : t("safety.firedArrived", { name: alert.subject?.displayName, place }),
+            ? t("safety.firedLeft", { name: nameOf({ user: alert.subject }), place })
+            : t("safety.firedArrived", { name: nameOf({ user: alert.subject }), place }),
           { icon: "📍" },
         );
       }
@@ -201,9 +202,9 @@ export function applyGeoEvent(
       void queryClient.invalidateQueries({ queryKey: mapKeys.sos });
       if (sos.user?.id !== myId) {
         if (sos.resolvedAt)
-          toast(t("sos.friendResolved", { name: sos.user?.displayName }), { icon: "💚" });
+          toast(t("sos.friendResolved", { name: nameOf({ user: sos.user }) }), { icon: "💚" });
         else
-          toast.error(t("sos.friendTriggered", { name: sos.user?.displayName }), {
+          toast.error(t("sos.friendTriggered", { name: nameOf({ user: sos.user }) }), {
             duration: 15_000,
           });
       }

@@ -6,6 +6,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { Bike, Car, Footprints, Navigation, Plus, Search, TrainFront } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -372,7 +373,7 @@ export function TripChips() {
             <span className="truncate">
               {mine
                 ? t("trips.chipMine", { place: tripDestinationName(trip) })
-                : t("trips.chipComing", { name: trip.user?.displayName })}
+                : t("trips.chipComing", { name: nameOf({ user: trip.user }) })}
               {time && ` · ${time.left}`}
             </span>
           </button>
@@ -438,7 +439,7 @@ export function TripsPanel() {
               {isMine
                 ? t("trips.toPlace", { place: tripDestinationName(trip) })
                 : t("trips.friendTo", {
-                    name: trip.user?.displayName,
+                    name: nameOf({ user: trip.user }),
                     place: tripDestinationName(trip),
                   })}
             </span>

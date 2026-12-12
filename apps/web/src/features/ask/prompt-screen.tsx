@@ -11,7 +11,7 @@ import {
 import { Flag, Lock, MoreHorizontal, ShieldBan, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UserLink } from "#/components/identity";
+import { nameOf, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -88,7 +88,7 @@ function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
           className="inline-flex min-w-0 items-center gap-1.5 text-sm font-black"
         >
           <Avatar user={owner} size="xs" outlined />
-          <span className="truncate">{t("prompts.by", { name: owner.displayName })}</span>
+          <span className="truncate">{t("prompts.by", { name: nameOf({ user: owner }) })}</span>
         </UserLink>
         <span className="flex-1" />
         <PromptState prompt={prompt} className="border-2 border-ink bg-surface text-ink" />
@@ -413,13 +413,13 @@ function FriendView({
           <p className="mt-2 text-xs text-ink-soft">
             {myResponse.published
               ? `📌 ${t("prompts.page.publishedBadge")}`
-              : t("prompts.page.yourResponseNote", { name: owner.displayName })}
+              : t("prompts.page.yourResponseNote", { name: nameOf({ user: owner }) })}
           </p>
         </Card>
       ) : prompt.canRespond ? (
         <Card className="mt-5">
           <SendForm
-            recipientName={owner.displayName}
+            recipientName={nameOf({ user: owner })}
             allowSigned
             anonymousAvailable={prompt.anonymousAvailable}
             allowImages={box.data?.allowImages ?? false}

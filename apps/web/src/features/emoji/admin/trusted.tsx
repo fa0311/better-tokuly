@@ -3,7 +3,7 @@ import { toDate } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -49,7 +49,7 @@ export function TrustedSubmitters() {
           label={t("admin.trustSomeone")}
           excludeIds={submitters.map((entry) => entry.user?.id ?? "")}
           onPick={(user) =>
-            setTrusted.mutate({ userId: user.id, trusted: true, name: user.displayName })
+            setTrusted.mutate({ userId: user.id, trusted: true, name: nameOf({ user }) })
           }
         />
       </div>
@@ -88,7 +88,7 @@ export function TrustedSubmitters() {
                         setTrusted.mutate({
                           userId: entry.user?.id ?? "",
                           trusted: false,
-                          name: entry.user?.displayName ?? "",
+                          name: nameOf({ user: entry.user }),
                         })
                       }
                     >

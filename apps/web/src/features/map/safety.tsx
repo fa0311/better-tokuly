@@ -4,6 +4,7 @@ import { pinState } from "@tokuly/core/map";
 import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -228,9 +229,12 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
   const place = alertPlaceName(alert);
   const leaving = alert.trigger === geo.AlertTrigger.LEAVE;
   const sentence = mine
-    ? t(leaving ? "safety.mineLeave" : "safety.mineArrive", { name: other?.displayName, place })
+    ? t(leaving ? "safety.mineLeave" : "safety.mineArrive", {
+        name: nameOf({ user: other }),
+        place,
+      })
     : t(leaving ? "safety.aboutMeLeave" : "safety.aboutMeArrive", {
-        name: other?.displayName,
+        name: nameOf({ user: other }),
         place,
       });
   const statusKey =
@@ -531,7 +535,7 @@ export function SosBanners() {
         >
           <Avatar user={sos.user} size="sm" outlined />
           <span className="min-w-0 flex-1 text-sm leading-snug font-black">
-            {t("sos.friendActive", { name: sos.user?.displayName })}
+            {t("sos.friendActive", { name: nameOf({ user: sos.user }) })}
             <span className="block truncate text-xs font-bold opacity-90">
               {sos.message || t("sos.since", { age: compactAge(toMillis(sos.startedAt), now) })}
             </span>

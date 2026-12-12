@@ -5,6 +5,7 @@ import { rereadOnWelcome } from "@tokuly/core/query";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient } from "./api";
@@ -56,7 +57,7 @@ export default function SchoolBackground() {
           void queryClient.invalidateQueries({ queryKey: schoolKeys.studying });
           break;
         case "cheer": {
-          toast(t("study.cheered", { name: event.value.from?.displayName ?? "" }), { icon: "📣" });
+          toast(t("study.cheered", { name: nameOf({ user: event.value.from }) }), { icon: "📣" });
           void queryClient.invalidateQueries({
             queryKey: schoolKeys.cheers(event.value.sessionId),
           });
@@ -69,7 +70,7 @@ export default function SchoolBackground() {
         }
         case "roomInvitation": {
           const room = event.value;
-          toast(t("rooms.invited", { name: room.host?.displayName ?? "", title: room.title }), {
+          toast(t("rooms.invited", { name: nameOf({ user: room.host }), title: room.title }), {
             icon: "🚪",
             action: {
               label: t("rooms.open"),

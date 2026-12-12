@@ -4,6 +4,7 @@ import { quest } from "@tokuly/api";
 import { applyQuestEvent, localized, loudness } from "@tokuly/core/quest";
 import type { TFunction } from "i18next";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { celebrate as rainGlyphs } from "#/features/footprints";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
@@ -109,7 +110,7 @@ export function questCelebrations({
         const { streak, change } = event.event.value;
         const friend = streak?.friend;
         if (!streak || !friend) return;
-        const name = friend.displayName;
+        const name = nameOf({ user: friend });
         const id = `quest-streak-${friend.id}`;
         switch (change) {
           case quest.StreakChange.MILESTONE:

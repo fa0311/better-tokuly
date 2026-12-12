@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ask, common, create, isNotFound } from "@tokuly/api";
 import { hasEngagement, questionSubject } from "@tokuly/core/ask";
 import { MoreHorizontal, PenLine } from "lucide-react";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
@@ -113,7 +114,7 @@ function QuestionView({
         ))}
       {answer?.audience === ask.AnswerAudience.PRIVATE && question.sentByMe && owner && (
         <p className="mt-3 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-          🔒 {t("question.privateNote", { name: owner.displayName })}
+          🔒 {t("question.privateNote", { name: nameOf({ user: owner }) })}
         </p>
       )}
 
@@ -124,7 +125,7 @@ function QuestionView({
             params={{ handle: owner.handle }}
             className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
           >
-            💌 {t("question.askToo", { name: owner.displayName })}
+            💌 {t("question.askToo", { name: nameOf({ user: owner }) })}
           </Link>
           {answer && <ReportButton subject={questionSubject(question.id)} label={question.text} />}
         </div>

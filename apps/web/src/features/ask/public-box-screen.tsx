@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { isNotFound } from "@tokuly/api";
 import { PAGE_SIZE, QUESTION_MAX } from "@tokuly/core/ask";
 import { useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -114,7 +115,9 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
                       toAccount("/signup");
                     }}
                   >
-                    <p className="font-black">{t("guest.lead", { name: owner.displayName })}</p>
+                    <p className="font-black">
+                      {t("guest.lead", { name: nameOf({ user: owner }) })}
+                    </p>
                     <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
                       <textarea
                         value={text}

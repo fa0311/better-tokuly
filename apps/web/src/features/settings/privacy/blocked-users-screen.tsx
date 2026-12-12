@@ -8,6 +8,7 @@ import type { common, social } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -52,7 +53,7 @@ export function BlockedUsersScreen() {
               }
             : data,
       );
-      toast.success(t("privacy.blocked.unblocked", { name: user.displayName }));
+      toast.success(t("privacy.blocked.unblocked", { name: nameOf({ user }) }));
       close();
       void queryClient.invalidateQueries({ queryKey: ["social"] });
       void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
@@ -87,7 +88,7 @@ export function BlockedUsersScreen() {
               <li key={user.id} data-testid="blocked-user">
                 <ListRow
                   leading={<Avatar user={user} outlined />}
-                  title={user.displayName}
+                  title={nameOf({ user })}
                   subtitle={`@${user.handle}`}
                   trailing={
                     <Button
@@ -109,7 +110,7 @@ export function BlockedUsersScreen() {
       <ConfirmDialog
         open={confirming.open}
         onOpenChange={(open) => !open && close()}
-        title={t("privacy.blocked.unblockTitle", { name: confirming.user?.displayName ?? "" })}
+        title={t("privacy.blocked.unblockTitle", { name: nameOf({ user: confirming.user }) })}
         description={t("privacy.blocked.unblockBody")}
         confirmLabel={t("privacy.blocked.unblock")}
         loading={unblock.isPending}

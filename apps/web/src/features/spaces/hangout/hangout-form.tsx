@@ -6,7 +6,7 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FriendPicker } from "#/components/friend-picker";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -139,7 +139,7 @@ function Fields({ hangout, onDone }: { hangout?: spaces.Hangout; onDone(): void 
                 </span>
                 <button
                   type="button"
-                  aria-label={t("picker.remove", { name: user.displayName || user.handle })}
+                  aria-label={t("picker.remove", { name: nameOf({ user }) })}
                   onClick={() => setInvitees(invitees.filter((other) => other.id !== user.id))}
                   className="grid size-7 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-ink"
                 >

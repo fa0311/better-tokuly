@@ -227,7 +227,7 @@ export function Ranking() {
                   type="button"
                   onClick={() => setViewing(entry.user)}
                   className="min-w-0 flex-1 truncate text-left font-bold hover:underline"
-                  aria-label={t("heatmap.of", { name: entry.user?.displayName ?? "" })}
+                  aria-label={t("heatmap.of", { name: nameOf({ user: entry.user }) })}
                 >
                   <UserName user={entry.user} link={false} />
                 </button>
@@ -244,7 +244,7 @@ export function Ranking() {
         <Dialog
           open
           onOpenChange={(open) => !open && setViewing(undefined)}
-          title={t("heatmap.of", { name: viewing.displayName })}
+          title={t("heatmap.of", { name: nameOf({ user: viewing }) })}
         >
           <Heatmap userId={viewing.id} />
         </Dialog>

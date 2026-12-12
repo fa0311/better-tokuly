@@ -4,7 +4,7 @@ import { type CatalogEmoji, emojiKeys, toCatalogEmoji } from "@tokuly/core/emoji
 import { profileKeys } from "@tokuly/core/profile";
 import { ClipboardList, Plus, Star, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { UserLink } from "#/components/identity";
+import { nameOf, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
@@ -364,7 +364,7 @@ function AuthorBanner({ userId, onClear }: { userId: string; onClear(): void }) 
       <Avatar user={user} size="md" />
       <div className="min-w-0 flex-1">
         <p className="truncate font-black">
-          {t("browse.byAuthor", { name: user?.displayName ?? "…" })}
+          {t("browse.byAuthor", { name: nameOf({ user }) || "…" })}
         </p>
         {user && (
           <UserLink user={user} className="truncate text-sm font-bold text-brand">

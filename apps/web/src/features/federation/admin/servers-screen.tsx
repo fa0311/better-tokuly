@@ -5,6 +5,7 @@ import { nextCursor } from "@tokuly/core/query";
 import { Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -197,8 +198,7 @@ function Decisions() {
                     dateStyle: "medium",
                     timeStyle: "short",
                   })}
-                  {action.staff &&
-                    ` · ${t("staff.by", { name: action.staff.displayName || action.staff.handle })}`}
+                  {action.staff && ` · ${t("staff.by", { name: nameOf({ user: action.staff }) })}`}
                 </span>
               </p>
               <p className="mt-0.5">{action.reason}</p>

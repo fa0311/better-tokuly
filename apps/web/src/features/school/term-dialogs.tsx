@@ -24,6 +24,7 @@ import { Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { InlineFriendPicker } from "#/components/friend-picker";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -662,7 +663,7 @@ export function CopyDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t("copy.title")}
-      description={t("copy.lead", { name: friend.displayName })}
+      description={t("copy.lead", { name: nameOf({ user: friend }) })}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

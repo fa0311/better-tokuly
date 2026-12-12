@@ -34,6 +34,7 @@ export function RemoteInitial({
         className={`${size} shrink-0 rounded-full bg-surface-2 object-cover`}
       />
     );
+  // biome-ignore lint/plugin: a remote account is no Tokuly person; its first letter stands in for a picture.
   const letter = (account.displayName || account.address.replace(/^@/, ""))
     .slice(0, 1)
     .toUpperCase();

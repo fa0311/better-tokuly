@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { UserLink, UserName } from "#/components/identity";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -320,7 +320,7 @@ export function StoryViewer({
       open
       onOpenChange={(open) => !open && close()}
       fullScreen
-      title={t("viewer.label", { name: reel.user?.displayName ?? "" })}
+      title={t("viewer.label", { name: nameOf({ user: reel.user }) })}
       data-testid="story-viewer"
       data-paused={String(holding)}
       className="flex-row items-center justify-center sm:bg-black/90"

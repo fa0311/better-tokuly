@@ -2,7 +2,7 @@ import { search } from "@tokuly/api";
 import { extraFlag, extraNumber, extraText, type HitExtra, hitExtra } from "@tokuly/core/search";
 import { EyeOff, ListVideo, MessageCircle, Reply, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { BotMark, UserName, VerifiedMark } from "#/components/identity";
+import { BotMark, nameOf, UserName, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
@@ -223,7 +223,7 @@ function MediaFace({ hit, extra }: FaceProps) {
   const tall = hit.kind === K.SHORT;
   const duration = extraNumber(extra, "duration_seconds");
   const items = extraNumber(extra, "item_count");
-  const maker = extraText(extra, "channel_name") || hit.owner?.displayName || hit.owner?.handle;
+  const maker = extraText(extra, "channel_name") || nameOf({ user: hit.owner });
   return (
     <>
       <span
@@ -405,7 +405,7 @@ function AnswerFace({ hit, extra }: FaceProps) {
         <Meta>
           {answerer && (
             <span className="truncate font-bold text-ink">
-              {t("hit.answeredBy", { name: answerer.displayName || answerer.handle })}
+              {t("hit.answeredBy", { name: nameOf({ user: answerer }) })}
             </span>
           )}
           {answerer && <Dot />}
@@ -530,7 +530,7 @@ function ThreadFace({ hit, extra }: FaceProps) {
   const community = extraText(extra, "community_name") || extraText(extra, "community_handle");
   const author = extraFlag(extra, "anonymous")
     ? t("hit.anonymousAuthor")
-    : hit.owner?.displayName || hit.owner?.handle;
+    : nameOf({ user: hit.owner });
   const replies = extraNumber(extra, "reply_count");
   return (
     <>
@@ -611,7 +611,7 @@ function SpaceFace({ hit, extra }: FaceProps) {
 
 /** News, and any kind this client has no layout of its own for yet. */
 function ArticleFace({ hit, extra }: FaceProps) {
-  const source = extraText(extra, "source_name") || hit.owner?.displayName;
+  const source = extraText(extra, "source_name") || nameOf({ user: hit.owner });
   return (
     <>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">

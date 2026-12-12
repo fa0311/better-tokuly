@@ -13,7 +13,7 @@ import {
 import { Flame, Shuffle, SkipForward } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -176,7 +176,7 @@ function PollView({
         complimentClient().vote({ pollId: poll.id, userId: user.id }),
         hold,
       ]);
-      toast.success(t("polls.sent", { name: user.displayName }), {
+      toast.success(t("polls.sent", { name: nameOf({ user }) }), {
         id: "ask-poll-sent",
         duration: 1800,
       });
@@ -296,7 +296,7 @@ function ChoiceTile({
     <span className="relative">
       <button
         type="button"
-        aria-label={t("polls.pick", { name: user.displayName })}
+        aria-label={t("polls.pick", { name: nameOf({ user }) })}
         disabled={disabled}
         onClick={() => {
           fire();

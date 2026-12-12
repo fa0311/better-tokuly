@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type geo, isNotFound, toMillis } from "@tokuly/api";
 import { MOVING_SPEED_MPS, STALE_AFTER_MS } from "@tokuly/core/map";
 import { useEffect, useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
@@ -202,9 +203,7 @@ export function ShareScreen({ token }: { token: string }) {
         >
           <Avatar user={user} size="md" outlined />
           <div className="min-w-0 flex-1">
-            <h1 className="truncate font-black">
-              {t("public.title", { name: user?.displayName })}
-            </h1>
+            <h1 className="truncate font-black">{t("public.title", { name: nameOf({ user }) })}</h1>
             <p className="truncate text-xs font-bold text-ink-soft">
               {share.data?.label ? `${share.data.label} · ` : ""}
               {expiresAt > 0 && t("public.endsIn", { time: compactDuration(expiresAt - now) })}

@@ -138,7 +138,7 @@ function MemberRow({
       refresh();
       toast.success(
         t("members.roleDone", {
-          name: user?.displayName,
+          name: nameOf({ user }),
           role: t(`role.${ROLE_KEYS[next?.role ?? R.MEMBER]}`),
         }),
       );
@@ -150,7 +150,7 @@ function MemberRow({
       moderationClient().removeMember({ communityId: c.id, userId, reason }),
     onSuccess: () => {
       refresh();
-      toast(t("members.removeDone", { name: user?.displayName }));
+      toast(t("members.removeDone", { name: nameOf({ user }) }));
     },
     onError,
   });
@@ -165,7 +165,7 @@ function MemberRow({
     onSuccess: () => {
       refresh();
       void queryClient.invalidateQueries({ queryKey: communityKeys.bans(c.id) });
-      toast(t("members.banDone", { name: user?.displayName }));
+      toast(t("members.banDone", { name: nameOf({ user }) }));
     },
     onError,
   });
@@ -179,7 +179,7 @@ function MemberRow({
       }),
     onSuccess: () => {
       refresh();
-      toast(t("members.timeoutDone", { name: user?.displayName }));
+      toast(t("members.timeoutDone", { name: nameOf({ user }) }));
     },
     onError,
   });
@@ -187,7 +187,7 @@ function MemberRow({
     mutationFn: () => moderationClient().clearTimeout({ communityId: c.id, userId }),
     onSuccess: () => {
       refresh();
-      toast(t("members.timeoutCleared", { name: user?.displayName }));
+      toast(t("members.timeoutCleared", { name: nameOf({ user }) }));
     },
     onError,
   });
@@ -197,7 +197,7 @@ function MemberRow({
       if (next) storeCommunity(queryClient, next);
       refresh();
       refreshMembership(queryClient, c.id);
-      toast.success(t("members.transferDone", { name: user?.displayName }));
+      toast.success(t("members.transferDone", { name: nameOf({ user }) }));
     },
     onError,
   });

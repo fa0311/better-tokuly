@@ -2,6 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { live } from "@tokuly/api";
 import { Loader, Scissors, TriangleAlert } from "lucide-react";
+import { nameOf } from "#/components/identity";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -75,7 +76,7 @@ export function ClipCard({ clip, className }: { clip: live.Clip; className?: str
           <EmojiText text={clip.title} />
         </span>
         <span className="block truncate text-xs font-bold text-ink-faint">
-          {t("clip.by", { name: clip.creator?.displayName ?? "" })}
+          {t("clip.by", { name: nameOf({ user: clip.creator }) })}
         </span>
       </span>
     </Link>
