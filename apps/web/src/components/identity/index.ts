@@ -14,5 +14,5 @@
 export { UserFace, type UserFaceProps } from "./face";
 export { UserLink, type UserLinkProps } from "./link";
 export { BotMark, VerifiedMark } from "./marks";
-export { nameOf, UserHandle, UserName, type UserNameProps } from "./name";
+export { handleOf, nameOf, UserHandle, UserName, type UserNameProps } from "./name";
 export { UserByline, UserRow, type UserRowProps } from "./row";

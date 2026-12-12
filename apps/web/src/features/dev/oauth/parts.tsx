@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AuthLayout } from "#/components/auth-layout";
-import { UserName } from "#/components/identity";
+import { UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
@@ -114,7 +114,7 @@ export function ConsentDetails({ consent }: { consent: dev.Consent }) {
             <span className="font-bold text-ink">
               <UserName user={app?.owner} link={false} />
             </span>{" "}
-            <span className="font-mono text-xs">@{app?.owner?.handle}</span>
+            <UserHandle user={app?.owner} className="font-mono text-xs" />
           </p>
         </div>
       </div>

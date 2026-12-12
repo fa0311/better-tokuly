@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { video } from "@tokuly/api";
 import { Eye, Pencil, Star } from "lucide-react";
-import { UserFace, UserLink, UserName } from "#/components/identity";
+import { handleOf, UserFace, UserLink, UserName } from "#/components/identity";
 import { formatCount } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -36,7 +36,7 @@ export function ChannelHeading({
           )}
         </p>
         <p className="flex flex-wrap gap-x-3 text-sm font-bold text-ink-soft">
-          <span>@{summary.handle}</span>
+          <span>{handleOf({ channel: summary })}</span>
           <span>
             {t("channel.subscribers", {
               count: Number(summary.subscriberCount),

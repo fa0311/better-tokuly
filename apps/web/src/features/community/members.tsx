@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { handleOf, nameOf, UserFace, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -283,7 +283,7 @@ function MemberRow({
           timedOut
             ? t("members.timedOutUntil", { time: when(timeoutMs) }) +
               (member.timeoutReason ? ` · ${member.timeoutReason}` : "")
-            : `@${user?.handle}`
+            : handleOf({ user })
         }
         trailing={
           <Menu

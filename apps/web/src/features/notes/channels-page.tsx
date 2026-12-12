@@ -4,6 +4,7 @@ import { isNotFound } from "@tokuly/api";
 import { Archive, Pin, PinOff, Settings, SquarePen, Trash2, UserMinus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { handleOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -124,7 +125,7 @@ export function ChannelPage({ channelId }: { channelId: string }) {
               <span>{t("noteCount", { count: Number(data.noteCount) })}</span>
               {data.owner && (
                 <span>
-                  {t("owner")}: @{data.owner.handle}
+                  {t("owner")}: {handleOf({ user: data.owner })}
                 </span>
               )}
             </p>

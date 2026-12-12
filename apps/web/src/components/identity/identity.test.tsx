@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
 import { createI18n } from "#/lib/i18n";
-import { nameOf, UserFace, UserName, UserRow } from "./index";
+import { handleOf, nameOf, UserFace, UserName, UserRow } from "./index";
 
 // Outside a router a link is drawn as a plain anchor to the page it names.
 vi.mock("@tanstack/react-router", () => ({
@@ -116,4 +116,11 @@ it("names people in plain text, and deleted accounts by the shared label", () =>
   expect(nameOf({ user: aoi })).toBe("あおい");
   expect(nameOf({ user: gone })).toBe("退会したユーザー");
   expect(nameOf({ author: { channel: { handle: "aoi_ch", name: "あおいch" } } })).toBe("あおいch");
+});
+
+it("prints a handle in plain text, and nothing for a deleted account", () => {
+  expect(handleOf({ user: aoi })).toBe("@aoi");
+  expect(handleOf({ channel })).toBe("@aoi_ch");
+  expect(handleOf({ user: gone })).toBe("");
+  expect(handleOf(undefined)).toBe("");
 });

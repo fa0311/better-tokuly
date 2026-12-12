@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserLink, UserName } from "#/components/identity";
+import { handleOf, nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -422,7 +422,7 @@ export function StoryViewer({
                     {reel.highlight ? (
                       <UserName user={reel.user} link={false} />
                     ) : (
-                      `@${reel.user.handle}`
+                      handleOf({ user: reel.user })
                     )}{" "}
                     · {compactAge(toMillis(story.createdAt))}
                   </span>
