@@ -8,6 +8,7 @@ import {
   draftProblem,
   draftSignature,
   draftToUpdate,
+  offeredVisibilities,
   patchVideoEverywhere,
   removeVideoEverywhere,
   VIDEO_VISIBILITIES,
@@ -489,11 +490,14 @@ function PublishSheet({
 }) {
   const { t } = useTranslation(["video", "common"]);
   const { colors } = useTheme();
-  const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
+  const me = useMe();
+  const zone = me?.timeZone || DEFAULT_TIME_ZONE;
+  // Under 16 nothing open to everyone is offered (what a video has stays).
+  const limited = me?.publicPostingLimited ?? false;
   // "Publish" on a video that is still private means: show it to people.
   const [audience, setAudience] = useState<common.Visibility | null>(null);
-  const chosen =
-    audience ?? (visibility === common.Visibility.PRIVATE ? common.Visibility.PUBLIC : visibility);
+  const shown = limited ? common.Visibility.FOLLOWERS : common.Visibility.PUBLIC;
+  const chosen = audience ?? (visibility === common.Visibility.PRIVATE ? shown : visibility);
   const [circle, setCircle] = useState(circleId);
   const [when, setWhen] = useState<"now" | "later">(summary.scheduledAt ? "later" : "now");
   const [at, setAt] = useState(() =>
@@ -554,7 +558,12 @@ function PublishSheet({
             label={t("studio.editor.audience")}
             value={String(chosen)}
             onChange={(value) => setAudience(Number(value) as common.Visibility)}
-            options={VIDEO_VISIBILITIES.map((option) => ({
+            options={offeredVisibilities(
+              VIDEO_VISIBILITIES,
+              (option) => option.value,
+              limited,
+              chosen,
+            ).map((option) => ({
               value: String(option.value),
               label: t(`visibility.${option.key}`),
               hint: t(`visibility.${option.key}Hint`),

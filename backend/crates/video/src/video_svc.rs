@@ -49,6 +49,13 @@ async fn requested_audience(
                 .await?;
         return Ok(Some((video.visibility, video.circle_id, planned)));
     };
+    // A video keeps the audience it has (edits resend it); only a change is
+    // settled.
+    let visibility = if visibility == video.visibility {
+        visibility
+    } else {
+        access::settled_visibility(core, video.owner_id, visibility).await?
+    };
     let circle_id = access::chosen_circle(core, video.owner_id, visibility, parse_opt_id(circle_id)?).await?;
     let allow_link = allow_link.unwrap_or(video.allow_link);
     let planned = videos::PlannedAudience::read(core, video, visibility, circle_id, allow_link).await?;
@@ -131,6 +138,8 @@ impl VideoService for Video {
             let game = req.game.as_deref().map(validate::game).transpose()?;
             let visibility = req.visibility.map(explicit_visibility).transpose()?;
             let audience = requested_audience(core, &video, visibility, &req.circle_id, req.allow_link).await?;
+            // As settled for the owner's age (under 16: never public).
+            let visibility = visibility.and(audience.as_ref().map(|(visibility, _, _)| *visibility));
             let circle_id = audience.as_ref().map(|(_, circle_id, _)| *circle_id);
             let duration = video.is_ready().then_some(video.duration_seconds);
             let chapters = req.chapters.into_option().map(|list| validate::chapters(&list.chapters, duration)).transpose()?;

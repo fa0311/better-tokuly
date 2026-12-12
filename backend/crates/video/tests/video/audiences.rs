@@ -311,3 +311,50 @@ async fn a_lock_never_widens_a_video_that_was_announced_to_nobody() {
     assert_eq!(visibility_of(&unlisted), Some(serde_json::json!(3)));
     assert_eq!(visibility_of(&no_feed), Some(serde_json::json!(2)));
 }
+
+/// Sets `user`'s birthdate `years` ago today.
+async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
+    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+        .bind(user.id)
+        .bind(years)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+/// Under 16 a video reaches followers at most: a public, no-feed or unlisted
+/// one is posted for followers and never listed. From 16 it may be public.
+/// What was posted before keeps its audience.
+#[tokio::test]
+async fn under_sixteen_a_public_video_is_posted_for_followers() {
+    let ctx = start().await;
+    let (young, teen) = (ctx.app.user("young").await, ctx.app.user("teen").await);
+    let (young_channel, teen_channel) = (ctx.channel(&young, "中学生").await, ctx.channel(&teen, "高校生").await);
+    let earlier = ctx.public_video(&young, &young_channel, "前からの公開").await;
+    aged(&ctx, &young, 14).await;
+    aged(&ctx, &teen, 16).await;
+    let followers = buffa::EnumValue::from(Visibility::VISIBILITY_FOLLOWERS);
+
+    for visibility in [Visibility::VISIBILITY_PUBLIC, Visibility::VISIBILITY_NO_FEED, Visibility::VISIBILITY_UNLISTED] {
+        let video = ctx.published(&young, &young_channel, "はじめまして", visibility).await;
+        assert_eq!(card(&video).visibility, followers, "{visibility:?}");
+    }
+    let video = ctx.public_video(&teen, &teen_channel, "はじめまして").await;
+    assert_eq!(card(&video).visibility, buffa::EnumValue::from(Visibility::VISIBILITY_PUBLIC));
+
+    // Resending the audience it has changes nothing; a new one is settled.
+    let change = |visibility: Visibility| UpdateVideoRequest {
+        video_id: card(&earlier).id.clone(),
+        visibility: Some(visibility.into()),
+        ..Default::default()
+    };
+    let changed = |response: UpdateVideoResponse| card(response.video.as_option().unwrap()).visibility;
+    let kept: UpdateVideoResponse =
+        ctx.call(VIDEOS, "UpdateVideo", Some(&young), &change(Visibility::VISIBILITY_PUBLIC)).await.unwrap();
+    assert_eq!(changed(kept), buffa::EnumValue::from(Visibility::VISIBILITY_PUBLIC));
+    let _: UpdateVideoResponse =
+        ctx.call(VIDEOS, "UpdateVideo", Some(&young), &change(Visibility::VISIBILITY_PRIVATE)).await.unwrap();
+    let back: UpdateVideoResponse =
+        ctx.call(VIDEOS, "UpdateVideo", Some(&young), &change(Visibility::VISIBILITY_PUBLIC)).await.unwrap();
+    assert_eq!(changed(back), followers);
+}

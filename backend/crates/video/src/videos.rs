@@ -530,6 +530,7 @@ pub async fn create_from_asset(core: &Core, new: NewVideo) -> AppResult<Uuid> {
     let game = validate::game(&new.game)?;
     let category = validate::category(new.category.into())?;
     let visibility = validate::visibility(new.visibility.into(), Visibility::VISIBILITY_PRIVATE)?;
+    let visibility = access::settled_visibility(core, channel.owner_id, visibility).await?;
     let circle_id = access::chosen_circle(core, channel.owner_id, visibility, new.circle_id).await?;
     let owner_locked = access::is_locked_now(core, channel.owner_id).await?;
     let ready = asset.is_ready();

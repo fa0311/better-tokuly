@@ -2,11 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { common, social } from "@tokuly/api";
 import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import { type ShortSettings, VISIBILITIES, visibilityKey } from "@tokuly/core/shorts";
+import { offeredVisibilities } from "@tokuly/core/video";
 import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { useAccountLocked } from "#/features/friends/data";
+import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
 
@@ -27,6 +29,14 @@ export function SettingsFields({
   const { t } = useTranslation("shorts");
   const { colors } = useTheme();
   const locked = useAccountLocked();
+  // Under 16 nothing open to everyone is offered (what a short has stays).
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const visibilities = offeredVisibilities(
+    VISIBILITIES,
+    ([visibility]) => visibility,
+    limited,
+    value.visibility,
+  );
   const circles = useQuery({
     queryKey: circleKeys.list,
     queryFn: async () => (await circleClient().listCircles({})).circles,
@@ -43,7 +53,7 @@ export function SettingsFields({
         testID="short-visibility"
         label={t("form.visibility")}
         value={visibilityKey(value.visibility)}
-        options={VISIBILITIES.map(([, key]) => ({
+        options={visibilities.map(([, key]) => ({
           value: key,
           label: t(`visibility.${key}.label`),
           // Public, from a locked account, is not public: it never says "everyone, search too".

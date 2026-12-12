@@ -1,9 +1,11 @@
 import { common } from "@tokuly/api";
 import { type ShortSettings, VISIBILITIES, visibilityKey } from "@tokuly/core/shorts";
+import { offeredVisibilities } from "@tokuly/core/video";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { CircleField, LockedNote } from "#/features/video/audience";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 
 /** The audience and the switches of a short, for the post form and the editor. */
 export function SettingsFields({
@@ -14,6 +16,14 @@ export function SettingsFields({
   onChange(value: ShortSettings): void;
 }) {
   const { t } = useTranslation("shorts");
+  // Under 16 nothing open to everyone is offered (what a short has stays).
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const visibilities = offeredVisibilities(
+    VISIBILITIES,
+    ([visibility]) => visibility,
+    limited,
+    value.visibility,
+  );
   return (
     <div className="flex flex-col gap-2">
       <SelectField
@@ -26,7 +36,7 @@ export function SettingsFields({
               VISIBILITIES.find(([, name]) => name === key)?.[0] ?? common.Visibility.PRIVATE,
           })
         }
-        options={VISIBILITIES.map(([, key]) => ({
+        options={visibilities.map(([, key]) => ({
           value: key,
           label: t(`visibility.${key}.label`),
           hint: t(`visibility.${key}.hint`),

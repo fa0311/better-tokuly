@@ -48,6 +48,11 @@ block and never content of a suspended account.
 | `CIRCLE` (`circle_id`) | members of that circle; to everyone but the owner it reads as `FOLLOWERS`, so members never learn about the circle |
 | `PRIVATE` | nobody |
 
+- Under 16 (and without a birthdate) nothing an owner posts is open to everyone: `PUBLIC`, `NO_FEED` and `UNLISTED`
+  are stored as `FOLLOWERS` when a video, short or stream is created or its visibility changes
+  (`access::settled_visibility`, by `tokuly_social::reach::may_post_publicly` and the age today), silently, so older
+  app builds keep posting. Content keeps the audience it already has (an edit that resends it changes nothing);
+  `Me.public_posting_limited` tells the studios, which offer no open audience. Turning 16 lifts it.
 - A circle must be one of the owner's when the content is saved
   (`CIRCLE_NOT_FOUND`, `CIRCLE_REQUIRED`); a deleted circle reaches nobody.
 - Only content of unlocked owners is in search, trending, recommendations

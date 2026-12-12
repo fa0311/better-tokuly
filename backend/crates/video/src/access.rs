@@ -199,6 +199,19 @@ pub fn shown_visibility(visibility: i32, is_owner: bool) -> i32 {
     if visibility == CIRCLE && !is_owner { FOLLOWERS } else { visibility }
 }
 
+/// The visibility content of `owner_id` is stored with when they ask for
+/// `visibility`. Under 16 (the reach policy, `tokuly_social::reach::may_post_publicly`)
+/// nothing they post is open to everyone: PUBLIC, NO_FEED and UNLISTED
+/// become FOLLOWERS, so it is never listed in directories, search, trends or
+/// recommendations. Silently, as notes do, so that older app builds keep
+/// posting. Shorts and lives use it too.
+pub async fn settled_visibility(core: &Core, owner_id: Uuid, visibility: i32) -> AppResult<i32> {
+    if is_open(visibility) && !tokuly_social::reach::may_post_publicly(core, owner_id).await? {
+        return Ok(FOLLOWERS);
+    }
+    Ok(visibility)
+}
+
 /// The circle stored with an audience a creator chose: for
 /// VISIBILITY_CIRCLE one of the owner's circles (`CIRCLE_REQUIRED` without
 /// one, `CIRCLE_NOT_FOUND` for anyone else's), nothing for the others.

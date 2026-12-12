@@ -5,6 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { common, live, media, toMillis, video } from "@tokuly/api";
 import { minuteClock } from "@tokuly/core/format";
 import { parseStreamTags } from "@tokuly/core/live";
+import { offeredVisibilities } from "@tokuly/core/video";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -63,7 +64,7 @@ function clockParts(ms: number, zone: string): { date: string; time: string } {
   return { date: at.date, time: minuteClock(at.minute) };
 }
 
-function draftOf(stream: live.Stream | undefined, zone: string): Draft {
+function draftOf(stream: live.Stream | undefined, zone: string, limited: boolean): Draft {
   const summary = stream?.summary;
   const scheduledMs = summary?.scheduledAt ? toMillis(summary.scheduledAt) : undefined;
   // A new schedule starts at the next full hour.
@@ -74,7 +75,9 @@ function draftOf(stream: live.Stream | undefined, zone: string): Draft {
     tags: stream?.tags.join(", ") ?? "",
     category: summary?.category ?? video.VideoCategory.UNSPECIFIED,
     game: summary?.game ?? "",
-    visibility: summary?.visibility || common.Visibility.PUBLIC,
+    // Under 16 a stream is for followers at most.
+    visibility:
+      summary?.visibility || (limited ? common.Visibility.FOLLOWERS : common.Visibility.PUBLIC),
     circleId: stream?.studio?.circleId ?? "",
     scheduled: scheduledMs !== undefined,
     ...clockParts(scheduledMs ?? suggestion, zone),
@@ -120,7 +123,9 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
   const zone = useAccountTimeZone();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState(() => draftOf(stream, zone));
+  const me = useMe();
+  const limited = me?.publicPostingLimited ?? false;
+  const [draft, setDraft] = useState(() => draftOf(stream, zone, limited));
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
   const file = useAddMedia({
     rules: THUMBNAIL,
@@ -131,7 +136,6 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
   const started = editing && stream.summary?.status !== StreamStatus.UPCOMING;
   const ended = stream?.summary?.status === StreamStatus.ENDED;
   // Gifts are for streamers of 18 and over: a younger one sees why viewers cannot send any.
-  const me = useMe();
   const giftsAgeRestricted = stream
     ? Boolean(stream.studio?.giftsAgeRestricted)
     : Boolean(me?.minor);
@@ -317,7 +321,13 @@ function StreamForm({ stream, channelId }: { stream?: live.Stream; channelId: st
           label={t("form.visibility")}
           value={String(draft.visibility)}
           onChange={(value) => set({ visibility: Number(value) as common.Visibility })}
-          options={VISIBILITIES.map((option) => ({
+          // Under 16 nothing open to everyone is offered (what a stream has stays).
+          options={offeredVisibilities(
+            VISIBILITIES,
+            (option) => option.value,
+            limited,
+            draft.visibility,
+          ).map((option) => ({
             value: String(option.value),
             label: t(`visibility.${option.key}`),
             hint: t(`visibility.${option.key}Hint`),
