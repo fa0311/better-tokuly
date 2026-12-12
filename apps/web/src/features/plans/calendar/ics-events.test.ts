@@ -1,6 +1,6 @@
 import { create, fromDate, type MessageInitShape, plans } from "@tokuly/api";
+import { planIcsEvent } from "@tokuly/core/plans";
 import { describe, expect, it } from "vitest";
-import { planIcsEvent } from "../plan/model";
 import { calendarIcsEvents, entryUid } from "./ics-events";
 
 const ORIGIN = "https://tokuly.example";

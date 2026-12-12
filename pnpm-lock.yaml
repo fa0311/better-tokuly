@@ -900,9 +900,6 @@ importers:
       i18next:
         specifier: 'catalog:'
         version: 27.2.10(typescript@7.0.2)
-      ical-generator:
-        specifier: 11.1.4
-        version: 11.1.4(@types/node@26.6.11)(moment@2.31.0)
       idb:
         specifier: 8.0.4
         version: 8.0.4
@@ -1172,6 +1169,9 @@ importers:
       i18next:
         specifier: 'catalog:'
         version: 27.2.10(typescript@7.0.2)
+      ical-generator:
+        specifier: 11.1.4
+        version: 11.1.4(@types/node@26.6.11)(moment@2.31.0)
       ipaddr.js:
         specifier: 2.5.0
         version: 2.5.0

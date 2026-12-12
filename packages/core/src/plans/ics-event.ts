@@ -1,12 +1,22 @@
 import { type plans, toDate } from "@tokuly/api";
-import type { IcsEvent } from "../ics";
 
-/**
- * The web's own part of a plan's rules; the rest (the form, its requests,
- * the texts of a plan's time, who may do what) is `@tokuly/core/plans`.
- */
+/** One calendar event for an `.ics` file: on a day (`date`) or at a time (`start`). */
+export interface IcsEvent {
+  /** Stable across exports, so importing twice updates instead of duplicating. */
+  uid: string;
+  title: string;
+  /** All-day event: `YYYY-MM-DD` (and optionally the last day it covers). */
+  date?: string;
+  endDate?: string;
+  /** Timed event. Without `end` it lasts an hour. */
+  start?: Date;
+  end?: Date;
+  description?: string;
+  location?: string;
+  url?: string;
+}
 
-/** A plan as a calendar event, for "add to my calendar". */
+/** A plan as a calendar event, for "add to my calendar"; `url` is the plan's page. */
 export function planIcsEvent(plan: plans.Plan, url: string): IcsEvent {
   const time = plan.time;
   return {

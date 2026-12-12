@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { plans, toDate } from "@tokuly/api";
+import { common, plans, toDate } from "@tokuly/api";
 import {
   answerPlan,
   forgetPlan,
@@ -32,11 +32,14 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf } from "#/components/identity";
 import { LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
-import { webScreenHref } from "#/features/web/handoff";
-import { notThere } from "#/lib/errors";
+import { ReportSheet } from "#/features/engagement/report-sheet";
+import { SERVER_URL } from "#/lib/config";
+import { errorMessage, notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
+import { sharePlanCalendar } from "./calendar-file";
 import { usePlan, usePlanZone } from "./data";
 import { Participants } from "./participants";
 import { Chip, PlanEmoji, PlanMissing } from "./parts";
@@ -65,6 +68,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const iAmHost = plan.myRole === plans.PlanRole.HOST;
@@ -116,14 +120,31 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
           },
         ]
       : []),
+    ...(plan.time?.start.case && !cancelled
+      ? [
+          {
+            key: "calendar",
+            label: t("plans:plan.menu.calendar"),
+            onPress: () => void addToCalendar(plan),
+          },
+        ]
+      : []),
     {
-      key: "web",
-      label: t("mobile:plans.openOnWeb"),
-      onPress: () => router.push(webScreenHref(`/plans/${plan.id}`) as never),
+      key: "share",
+      label: t("plans:plan.menu.share"),
+      onPress: () =>
+        router.push(
+          `/share-chat?url=${encodeURIComponent(planUrl(plan))}&title=${encodeURIComponent(plan.title)}` as never,
+        ),
     },
     ...(iAmHost
       ? []
       : [
+          {
+            key: "report",
+            label: t("plans:plan.menu.report"),
+            onPress: () => setReporting(true),
+          },
           {
             key: "leave",
             label: t("plans:plan.menu.leave"),
@@ -288,8 +309,22 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         actions={actions}
         onClose={() => setMenu(false)}
       />
+      <ReportSheet
+        subject={reporting ? { type: common.SubjectType.PLAN, id: plan.id } : null}
+        onClose={() => setReporting(false)}
+      />
     </Page>
   );
+}
+
+const planUrl = (plan: plans.Plan) => `${SERVER_URL}/plans/${plan.id}`;
+
+async function addToCalendar(plan: plans.Plan): Promise<void> {
+  try {
+    await sharePlanCalendar(plan, planUrl(plan));
+  } catch (error) {
+    toast.error(errorMessage(error, { namespace: "plans" }));
+  }
 }
 
 /** The coloured tile in front of a row. */

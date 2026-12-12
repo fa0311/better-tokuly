@@ -65,6 +65,7 @@ export {
   hasFreeEnded,
   isFreeRunning,
 } from "./free";
+export { type IcsEvent, planIcsEvent } from "./ics-event";
 export { planKeys } from "./keys";
 export { CURRENCIES, formatMoney, minorDigits, moneyInputValue, parseMoney } from "./money";
 export {
