@@ -290,8 +290,6 @@ export default {
       title: "Connect your Bluetooth headphones?",
       body: "Lets you hear rooms and hangouts on wireless headphones. Without it, the sound plays on your phone!",
     },
-    mineOnWeb: "Schedule (web)",
-    moreOnWeb: "Scheduling, tags and invitations are on the web",
     hangoutMicHint: "Your microphone turns on when you go in. You can mute it any time",
   },
   callScreen: {

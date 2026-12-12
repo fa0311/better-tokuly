@@ -25,6 +25,11 @@ export function useLiveSpaces(scope: spaces.LiveScope) {
   return useInfiniteQuery(spacesQueries.live(spaceClient, scope));
 }
 
+/** The viewer's own rooms, planned, live and past. */
+export function useMySpaces() {
+  return useInfiniteQuery(spacesQueries.mine(spaceClient));
+}
+
 export function useUpcomingSpaces() {
   return useInfiniteQuery(spacesQueries.upcoming(spaceClient));
 }

@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
-import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +11,6 @@ import { LoadMore } from "#/components/load-more";
 import { CountBadge, EmptyState, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
@@ -21,6 +19,7 @@ import {
   hangoutClient,
   useHangouts,
   useLiveSpaces,
+  useMySpaces,
   useSpacesConfig,
   useUpcomingSpaces,
 } from "./data";
@@ -75,10 +74,10 @@ export function BrowseSpacesScreen() {
 
 function Discover() {
   const { t } = useTranslation("spaces");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<"now" | "later" | null>(null);
   const config = useSpacesConfig();
+  const mine = useMySpaces();
   const friends = useLiveSpaces(spaces.LiveScope.FRIENDS);
   const trending = useLiveSpaces(spaces.LiveScope.PUBLIC);
   const upcoming = useUpcomingSpaces();
@@ -89,6 +88,11 @@ function Discover() {
     (space) => !shown.has(space.id),
   );
   const planned = upcoming.data?.pages.flatMap((page) => page.spaces) ?? [];
+  // The viewer's own rooms still ahead, first: the host starts or cancels them from their page.
+  const myPlanned = (mine.data?.pages.flatMap((page) => page.spaces) ?? []).filter(
+    (space) => space.state === spaces.SpaceState.SCHEDULED,
+  );
+  const mineShown = new Set(myPlanned.map((space) => space.id));
   const audioOff = config.data?.audioEnabled === false;
   const loading = friends.isPending || trending.isPending;
   return (
@@ -99,7 +103,12 @@ function Discover() {
         refreshControl={
           <PullRefreshControl
             refresh={async () => {
-              await Promise.all([friends.refetch(), trending.refetch(), upcoming.refetch()]);
+              await Promise.all([
+                friends.refetch(),
+                trending.refetch(),
+                upcoming.refetch(),
+                mine.refetch(),
+              ]);
             }}
           />
         }
@@ -109,16 +118,12 @@ function Discover() {
             testID="spaces-create"
             icon={<Plus size={18} color={colors["on-brand"]} />}
             disabled={audioOff}
-            onPress={() => setCreating(true)}
+            onPress={() => setCreating("now")}
           >
             {t("create")}
           </Button>
-          <Button
-            testID="spaces-schedule"
-            variant="secondary"
-            onPress={() => router.push(webScreenHref("/spaces?tab=mine") as never)}
-          >
-            {tm("spaces.mineOnWeb")}
+          <Button testID="spaces-schedule" variant="secondary" onPress={() => setCreating("later")}>
+            {t("mine.schedule")}
           </Button>
         </View>
         {audioOff && (
@@ -142,13 +147,24 @@ function Discover() {
         ) : friendRooms.length + publicRooms.length === 0 ? (
           <EmptyState emoji="🎙️" title={t("discover.empty")} body={t("discover.emptyBody")} />
         ) : null}
-        <Shelf title={t("discover.upcoming")} testID="spaces-upcoming">
-          {planned.map((space) => (
+        <Shelf title={t("tabs.mine")} testID="spaces-mine">
+          {myPlanned.map((space) => (
             <SpaceCard key={space.id} space={space} />
           ))}
         </Shelf>
+        <Shelf title={t("discover.upcoming")} testID="spaces-upcoming">
+          {planned
+            .filter((space) => !mineShown.has(space.id))
+            .map((space) => (
+              <SpaceCard key={space.id} space={space} />
+            ))}
+        </Shelf>
       </ScrollView>
-      <CreateSheet visible={creating} onClose={() => setCreating(false)} />
+      <CreateSheet
+        visible={creating !== null}
+        initialMode={creating ?? "now"}
+        onClose={() => setCreating(null)}
+      />
     </>
   );
 }
