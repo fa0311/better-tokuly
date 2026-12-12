@@ -28,6 +28,7 @@ import { Button } from "#/components/button";
 import { UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { saveDraft as keepUnsent, loadDraft as loadUnsent } from "#/features/chat/drafts";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
@@ -153,6 +154,25 @@ const photosOfDraft = (draft: notes.Draft | undefined): PendingPhoto[] =>
     progress: 1,
   }));
 
+/**
+ * Where the words of a note not posted wait on the device, as the web's composer keeps them: one
+ * for a new note, one per note answered or quoted, one per channel. They sit with the account's
+ * chat drafts (`#/features/chat/drafts`), so they are the account's own, kept across a restart and
+ * gone when it signs out. A server draft being edited keeps its words on the server instead.
+ */
+export const unsentKey = (context: {
+  draft?: notes.Draft;
+  replyTo?: notes.Note;
+  quote?: notes.Note;
+  channelId?: string;
+}): string | undefined => {
+  if (context.draft) return undefined;
+  if (context.replyTo) return `note:reply:${context.replyTo.id}`;
+  if (context.quote) return `note:quote:${context.quote.id}`;
+  if (context.channelId) return `note:channel:${context.channelId}`;
+  return "note:new";
+};
+
 /** What is said about each photo: its alt text and whether it is shown blurred. */
 type PhotoDetails = Record<string, { alt: string; sensitive: boolean }>;
 
@@ -195,7 +215,17 @@ function Composer({
   const navigation = useNavigation();
   const content = draft?.content;
   const channelId = forChannel || content?.channelId || "";
-  const [text, setText] = useState(content?.text ?? startText ?? "");
+  const unsent = unsentKey({ draft, replyTo, quote, channelId: forChannel });
+  // Words left unsent last time come back, unless the composer was opened with words of its own.
+  const [restored, setRestored] = useState(
+    () => !content && !startText && Boolean(unsent && loadUnsent(unsent)),
+  );
+  const [text, setText] = useState(
+    () => content?.text ?? startText ?? (unsent ? loadUnsent(unsent) : ""),
+  );
+  const forgetUnsent = () => {
+    if (unsent) keepUnsent(unsent, "");
+  };
   const [caret, setCaret] = useState(text.length);
   const [chosen, setChosen] = useState<Audience | undefined>(audienceOfDraft(content));
   const [picking, setPicking] = useState(false);
@@ -229,6 +259,7 @@ function Composer({
     const account = currentAccount();
     if (!handed || !account) return;
     if (handed.text) {
+      setRestored(false);
       setText(handed.text);
       setCaret(handed.text.length);
     }
@@ -266,6 +297,10 @@ function Composer({
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState<"post" | "draft">();
   const [idempotencyKey] = useState(() => randomUUID());
+  // The words are kept on the device as they are typed, until they are posted or thrown away.
+  useEffect(() => {
+    if (touched && unsent) keepUnsent(unsent, text);
+  }, [touched, unsent, text]);
 
   const completion = completionAt(text, caret);
   const hashtag =
@@ -323,6 +358,7 @@ function Composer({
         draftContent(await stampIdToKeep()),
         draft?.scheduledAt,
       );
+      forgetUnsent();
       toast.success(t("toast.draftSaved"));
       leave();
     } catch (error) {
@@ -343,6 +379,7 @@ function Composer({
       });
       if (draft) await drafts.deleteDraft({ draftId: draft.id }).catch(() => {});
       if (channelId) void refreshChannel(queryClient, channelId);
+      forgetUnsent();
       leave();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
@@ -403,6 +440,29 @@ function Composer({
                 {t("compose.replyingTo", { handle: replyTo.author?.handle ?? "" })}
               </Text>
               <NoteRichText note={replyTo} numberOfLines={3} />
+            </View>
+          )}
+          {restored && (
+            <View
+              testID="note-restored"
+              className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
+            >
+              <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
+                {t("compose.draftRestored")}
+              </Text>
+              <Pressable
+                testID="note-restored-discard"
+                accessibilityRole="button"
+                onPress={() => {
+                  setText("");
+                  setCaret(0);
+                  setRestored(false);
+                  forgetUnsent();
+                }}
+                className="min-h-11 justify-center px-2"
+              >
+                <Text className="text-sm font-bold text-brand">{t("compose.discardDraft")}</Text>
+              </Pressable>
             </View>
           )}
           {!channelId && (
@@ -651,7 +711,10 @@ function Composer({
             key: "discard",
             label: t("compose.discardDraft"),
             destructive: true,
-            onPress: () => leaving && navigation.dispatch(leaving.action),
+            onPress: () => {
+              forgetUnsent();
+              if (leaving) navigation.dispatch(leaving.action);
+            },
           },
           { key: "draft", label: t("compose.saveDraft"), onPress: () => void keepAsDraft() },
           { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
