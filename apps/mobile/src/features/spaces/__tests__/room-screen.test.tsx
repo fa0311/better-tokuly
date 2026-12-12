@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, spaces } from "@tokuly/api";
 import { applySpacesEvent, onStage } from "@tokuly/core/spaces";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -81,6 +81,20 @@ function account(role = spaces.SpaceRole.LISTENER) {
     leaveSpace: async () => void calls.push("leaveSpace"),
     setHandRaised: async (request: { raised: boolean }) =>
       void calls.push(`setHandRaised:${request.raised}`),
+    setPin: async (request: { text: string; url: string }) => {
+      calls.push(`setPin:${request.text}:${request.url}`);
+      return {
+        space: {
+          ...ROOM,
+          viewer: { inside: true, role },
+          pin: { text: request.text, url: request.url },
+        },
+      };
+    },
+    updateSpace: async (request: { title: string; tags: string[]; language: string }) => {
+      calls.push(`updateSpace:${request.title}:${request.tags.join(",")}:${request.language}`);
+      return { space: { ...ROOM, viewer: { inside: true, role }, title: request.title } };
+    },
   };
   return { object: { service: () => service }, calls };
 }
@@ -176,5 +190,25 @@ describe("SpaceScreen", () => {
     });
     expect(await screen.findByText("ステージをおりる")).toBeTruthy();
     expect(screen.queryByText("ルームを終了する")).toBeNull();
+  });
+
+  it("lets the host pin a note and change the room's title and tags", async () => {
+    const me = account(spaces.SpaceRole.HOST);
+    signIn(me, "me");
+    await open();
+    await fireEvent.press(await screen.findByTestId("space-join"));
+    await fireEvent.press(await screen.findByTestId("space-menu"));
+    expect(screen.getByText("ともだちをさそう")).toBeTruthy();
+    await fireEvent.press(screen.getByText("ピン留め"));
+    await fireEvent.changeText(await screen.findByTestId("space-pin-text"), " 文化祭の出し物 ");
+    await fireEvent.press(screen.getByTestId("space-pin-save"));
+    await waitFor(() => expect(me.calls).toContain("setPin:文化祭の出し物:"));
+
+    await fireEvent.press(await screen.findByTestId("space-menu"));
+    await fireEvent.press(screen.getByText("ルームの設定"));
+    await fireEvent.changeText(await screen.findByTestId("space-settings-title"), "部活トーク");
+    await fireEvent.changeText(screen.getByTestId("space-settings-tags"), "#部活 雑談");
+    await fireEvent.press(screen.getByTestId("space-settings-save"));
+    await waitFor(() => expect(me.calls).toContain("updateSpace:部活トーク:部活,雑談:"));
   });
 });

@@ -51,6 +51,11 @@ export function useParticipants(spaceId: string, filter: spaces.ParticipantFilte
   };
 }
 
+/** Who holds an invitation to a room (moderators only). */
+export function useSpaceInvites(spaceId: string, enabled: boolean) {
+  return useInfiniteQuery({ ...spacesQueries.invites(spaceClient, spaceId), enabled });
+}
+
 /** The viewer's hangouts and the invitations waiting for an answer. */
 export function useHangouts() {
   return useQuery(spacesQueries.hangouts(hangoutClient));

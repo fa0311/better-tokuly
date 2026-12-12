@@ -2,7 +2,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import { answerSpace, isModerator, onStage, patchSpace, sortStage } from "@tokuly/core/spaces";
 import { router, Stack } from "expo-router";
-import { Ellipsis, Hand, LogOut, Mic, MicOff, Pin, Smile } from "lucide-react-native";
+import {
+  Ellipsis,
+  Hand,
+  LogOut,
+  Mic,
+  MicOff,
+  Pencil,
+  Pin,
+  Smile,
+  UserPlus,
+} from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
@@ -13,12 +23,12 @@ import { confirm } from "#/components/confirm";
 import { nameOf, UserName } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { EmptyState, Spinner } from "#/components/page";
-import { webScreenHref } from "#/features/web/handoff";
 import { sticker, useTheme } from "#/lib/theme";
 import { BurstLayer, EmojiRow } from "./bursts";
 import { spaceClient, useParticipants, useSpace, useSpacesConfig } from "./data";
 import { LiveMark } from "./parts";
 import { AudienceTile, PersonSheet, StageTile, useRoomAction } from "./people";
+import { InvitesSheet, PinSheet, RoomSettingsSheet } from "./room-sheets";
 import { EndedRoom, ExitNotice, UpcomingRoom } from "./room-states";
 import {
   enterSpace,
@@ -128,7 +138,9 @@ function LiveRoom({ space }: { space: spaces.Space }) {
   const run = useRoomAction(spaceId);
   const [entering, setEntering] = useState(false);
   const [person, setPerson] = useState<spaces.SpaceParticipant | null>(null);
-  const [sheet, setSheet] = useState<"emoji" | "menu" | "leave" | null>(null);
+  const [sheet, setSheet] = useState<
+    "emoji" | "menu" | "leave" | "invites" | "pin" | "edit" | null
+  >(null);
 
   // The server's word, kept current by its events: a hand-over changes the host but not the stage.
   const role = space.viewer?.role ?? Role.LISTENER;
@@ -197,18 +209,41 @@ function LiveRoom({ space }: { space: spaces.Space }) {
       roleChanged(queryClient, spaceId, Role.LISTENER);
     }, t("toast.backToAudience"));
 
+  // In a public room anyone inside may bring friends; otherwise that is the moderators' call.
+  const mayInvite = moderator || (inside && space.audience === spaces.SpaceAudience.PUBLIC);
   const menu: SheetAction[] = [
-    ...(staged && role !== Role.HOST
-      ? [{ key: "step-down", label: t("menu.stepDown"), onPress: () => void stepDown() }]
+    ...(mayInvite
+      ? [
+          {
+            key: "invite",
+            label: t("menu.invite"),
+            icon: <UserPlus size={20} color={colors.ink} />,
+            onPress: () => setSheet("invites"),
+          },
+        ]
       : []),
     ...(moderator
       ? [
           {
-            key: "settings",
-            label: tm("spaces.settingsOnWeb"),
-            onPress: () => router.push(webScreenHref(`/spaces/${spaceId}`) as never),
+            key: "pin",
+            label: t("menu.pin"),
+            icon: <Pin size={20} color={colors.ink} />,
+            onPress: () => setSheet("pin"),
           },
         ]
+      : []),
+    ...(role === Role.HOST
+      ? [
+          {
+            key: "edit",
+            label: t("menu.edit"),
+            icon: <Pencil size={20} color={colors.ink} />,
+            onPress: () => setSheet("edit"),
+          },
+        ]
+      : []),
+    ...(staged && role !== Role.HOST
+      ? [{ key: "step-down", label: t("menu.stepDown"), onPress: () => void stepDown() }]
       : []),
     ...(role === Role.HOST
       ? [
@@ -417,6 +452,14 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         <EmojiRow spaceId={spaceId} onSent={() => setSheet(null)} />
       </ActionSheet>
       <ActionSheet visible={sheet === "menu"} actions={menu} onClose={() => setSheet(null)} />
+      <InvitesSheet
+        space={space}
+        moderator={moderator}
+        visible={sheet === "invites"}
+        onClose={() => setSheet(null)}
+      />
+      <PinSheet space={space} visible={sheet === "pin"} onClose={() => setSheet(null)} />
+      <RoomSettingsSheet space={space} visible={sheet === "edit"} onClose={() => setSheet(null)} />
       <ActionSheet
         visible={sheet === "leave"}
         title={t("hostLeave.title")}
