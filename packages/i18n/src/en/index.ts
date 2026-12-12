@@ -6,6 +6,7 @@ import ask from "./ask";
 import auth from "./auth";
 import channels from "./channels";
 import chat from "./chat";
+import circles from "./circles";
 import clips from "./clips";
 import comments from "./comments";
 import common from "./common";
@@ -53,6 +54,7 @@ export default {
   moments,
   friends,
   follows,
+  circles,
   federation,
   chat,
   notifications,

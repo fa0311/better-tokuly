@@ -1,6 +1,6 @@
+import enCircles from "@tokuly/i18n/en/circles";
+import jaCircles from "@tokuly/i18n/ja/circles";
 import { describe, expect, it } from "vitest";
-import enCircles from "#/i18n/en/circles";
-import jaCircles from "#/i18n/ja/circles";
 import { CIRCLE_COLORS } from "./follow-data";
 
 /** Every leaf of a strings file as "a.b.c". */

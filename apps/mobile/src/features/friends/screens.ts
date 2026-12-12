@@ -9,6 +9,10 @@ export default [
     name: "add-friend",
     options: () => ({ title: i18n.t("mobile:friends.addTitle"), presentation: "modal" }),
   },
+  // Titled by the navigation's name for it (リスト・親しいともだち).
+  { name: "circles/index" },
+  // Titled by the screen with the circle's name.
+  { name: "circles/[id]", options: () => ({ title: "" }) },
   { name: "scan-friend", options: () => ({ title: i18n.t("friends:scan.title") }) },
   { name: "invite/[code]", options: () => ({ title: "" }) },
   // Titled by the screen with the person's name.
