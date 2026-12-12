@@ -1,8 +1,7 @@
 import { plans, toDate } from "@tokuly/api";
-import { calendarKindOf, entryTitle } from "@tokuly/core/plans";
+import { calendarKindOf, entryTitle, planIcsEvent } from "@tokuly/core/plans";
 import { localized } from "../countdown/model";
 import type { IcsEvent } from "../ics";
-import { planIcsEvent } from "../plan/model";
 
 /**
  * The UID of an entry in a calendar file: one per item, whatever day it is

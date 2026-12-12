@@ -293,7 +293,6 @@ export default {
   },
   plans: {
     more: "もっと見る",
-    openOnWeb: "Webでひらく",
     together: "みんなで準備",
     checklistLeft: "のこり{{count}}コ",
     checklistDone: "ぜんぶそろった！",

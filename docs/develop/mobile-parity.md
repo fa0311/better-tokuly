@@ -202,7 +202,7 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/ask/settings` | web screen (#1763) | missing |
 | `/school/assignments` | `school/assignments`, `school/new-assignment`; thinner than the web (#1763) | partial |
 | `/school/exams`, `/school/exams/$examId` | — (#1763) | missing |
-| `/plans/$planId` (the plan's menu) | `plans/[id]`; entries of the menu are not there (#1758) | partial |
+| `/plans/$planId` (the plan's menu) | `plans/[id]` (edit, add to the calendar: the web's `.ics` file through the share sheet, send to a chat, report, leave, cancel) | same |
 | `/plans/free` | — | missing |
 | `/places` (reactions and comments on a place) | `places`; neither is there (#1760) | partial |
 | `/spaces`, `/spaces/hangouts/$hangoutId` | see Live, rooms, hangouts; the gaps are in #1759 | partial |

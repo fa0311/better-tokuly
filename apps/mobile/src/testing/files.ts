@@ -37,6 +37,9 @@ class File {
   get name() {
     return this.path.split("/").pop() ?? "";
   }
+  get uri() {
+    return `file:///${this.path}`;
+  }
   get exists() {
     return files.has(this.path);
   }
@@ -49,9 +52,12 @@ class File {
   writeSync(text: string) {
     files.set(this.path, text);
   }
+  write(text: string) {
+    files.set(this.path, text);
+  }
   delete() {
     files.delete(this.path);
   }
 }
 
-export const fileSystem = { Paths: { document: "documents" }, Directory, File };
+export const fileSystem = { Paths: { document: "documents", cache: "cache" }, Directory, File };

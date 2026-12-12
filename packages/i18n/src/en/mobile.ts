@@ -294,7 +294,6 @@ export default {
   },
   plans: {
     more: "Show more",
-    openOnWeb: "Open on the web",
     together: "Getting ready together",
     checklistLeft: "{{count}} to go",
     checklistDone: "All set!",

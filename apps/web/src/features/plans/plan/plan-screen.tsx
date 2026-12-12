@@ -7,6 +7,7 @@ import {
   isHostLike,
   type PlanFormValue,
   planDay,
+  planIcsEvent,
   planTimeText,
   toUpdateRequest,
   untilText,
@@ -46,7 +47,6 @@ import { formatDay, planTimeZone, ymd } from "../dates";
 import { buildIcs, downloadIcs } from "../ics";
 import { PlanEmoji } from "../parts";
 import { Checklist } from "./checklist";
-import { planIcsEvent } from "./model";
 import { Participants } from "./participants";
 import { PLAN_FIELD_OF_REASON, PlanFields } from "./plan-form";
 import { RsvpCard } from "./rsvp";

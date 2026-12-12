@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { plans, toDate } from "@tokuly/api";
+import { common, plans, toDate } from "@tokuly/api";
 import {
   answerPlan,
   forgetPlan,
@@ -7,12 +7,16 @@ import {
   isHostLike,
   openItemCount,
   planDay,
+  planIcsEvent,
   planTimeText,
   todayYmd,
   untilText,
   ymd,
 } from "@tokuly/core/plans";
+import { icsText } from "@tokuly/core/plans/ics";
+import { File, Paths } from "expo-file-system";
 import { router, Stack } from "expo-router";
+import * as Sharing from "expo-sharing";
 import {
   Backpack,
   BellRing,
@@ -32,9 +36,11 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf } from "#/components/identity";
 import { LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
+import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
-import { webScreenHref } from "#/features/web/handoff";
-import { notThere } from "#/lib/errors";
+import { ReportSheet } from "#/features/engagement/report-sheet";
+import { SERVER_URL } from "#/lib/config";
+import { errorMessage, notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { usePlan, usePlanZone } from "./data";
@@ -65,6 +71,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const iAmHost = plan.myRole === plans.PlanRole.HOST;
@@ -116,14 +123,31 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
           },
         ]
       : []),
+    ...(plan.time?.start.case && !cancelled
+      ? [
+          {
+            key: "calendar",
+            label: t("plans:plan.menu.calendar"),
+            onPress: () => void addToCalendar(plan),
+          },
+        ]
+      : []),
     {
-      key: "web",
-      label: t("mobile:plans.openOnWeb"),
-      onPress: () => router.push(webScreenHref(`/plans/${plan.id}`) as never),
+      key: "share",
+      label: t("plans:plan.menu.share"),
+      onPress: () =>
+        router.push(
+          `/share-chat?url=${encodeURIComponent(planUrl(plan))}&title=${encodeURIComponent(plan.title)}` as never,
+        ),
     },
     ...(iAmHost
       ? []
       : [
+          {
+            key: "report",
+            label: t("plans:plan.menu.report"),
+            onPress: () => setReporting(true),
+          },
           {
             key: "leave",
             label: t("plans:plan.menu.leave"),
@@ -288,8 +312,34 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         actions={actions}
         onClose={() => setMenu(false)}
       />
+      <ReportSheet
+        subject={reporting ? { type: common.SubjectType.PLAN, id: plan.id } : null}
+        onClose={() => setReporting(false)}
+      />
     </Page>
   );
+}
+
+const planUrl = (plan: plans.Plan) => `${SERVER_URL}/plans/${plan.id}`;
+
+/**
+ * Hands the plan to the system's share sheet as an `.ics` file, the web's calendar file: a
+ * calendar app imports it, or it is saved or sent on.
+ */
+async function addToCalendar(plan: plans.Plan): Promise<void> {
+  try {
+    const file = new File(Paths.cache, `plan-${plan.id}.ics`);
+    if (file.exists) file.delete();
+    file.create();
+    file.write(icsText([planIcsEvent(plan, planUrl(plan))]));
+    await Sharing.shareAsync(file.uri, {
+      mimeType: "text/calendar",
+      UTI: "com.apple.ical.ics",
+      dialogTitle: plan.title,
+    });
+  } catch (error) {
+    toast.error(errorMessage(error, { namespace: "plans" }));
+  }
 }
 
 /** The coloured tile in front of a row. */

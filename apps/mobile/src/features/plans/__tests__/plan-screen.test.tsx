@@ -1,20 +1,23 @@
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, fromDate, plans } from "@tokuly/api";
+import { common, create, fromDate, plans } from "@tokuly/api";
 import { addDays, combine, planStartRange, todayYmd } from "@tokuly/core/plans";
 import { router } from "expo-router";
+import * as Sharing from "expo-sharing";
 import type { ReactNode } from "react";
 import { Linking, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { files } from "#/testing/files";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PlanNewScreen } from "../plan-new-screen";
 import { PlanScreen } from "../plan-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("expo-file-system", () => require("#/testing/files").fileSystem);
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
   Stack: {
@@ -77,6 +80,10 @@ function signIn() {
     inviteToPlan: async (request: { planId: string; userIds: string[] }) => {
       sent.push({ method: "inviteToPlan", request });
       return { plan: PLAN, invitedCount: request.userIds.length };
+    },
+    createReport: async (request: unknown) => {
+      sent.push({ method: "createReport", request });
+      return {};
     },
     createPlan: async (request: unknown) => {
       sent.push({ method: "createPlan", request });
@@ -182,6 +189,42 @@ describe("PlanScreen", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/plans"));
     expect(router.back).not.toHaveBeenCalled();
     expect(sent).toContainEqual({ method: "leavePlan", request: { planId: "p1" } });
+  });
+
+  it("hands the plan to the share sheet as a calendar file", async () => {
+    signIn();
+    await show(<PlanScreen planId="p1" />);
+    await act(async () => fireEvent.press(await screen.findByTestId("plan-menu")));
+    expect(screen.queryByTestId("sheet-web")).toBeNull();
+    await act(async () => fireEvent.press(screen.getByTestId("sheet-calendar")));
+
+    await waitFor(() => expect(Sharing.shareAsync).toHaveBeenCalled());
+    const [uri, options] = jest.mocked(Sharing.shareAsync).mock.calls[0] ?? [];
+    expect(options).toMatchObject({ mimeType: "text/calendar" });
+    const text = [...files.entries()].find(([path]) => uri?.endsWith(path))?.[1] ?? "";
+    expect(text).toContain("DTSTART:20261224T090000Z");
+    expect(text).toContain("SUMMARY:🎤 放課後カラオケ");
+    expect(text).toContain("UID:plan-p1@tokuly");
+  });
+
+  it("sends the plan to a chat and reports it", async () => {
+    const { sent } = signIn();
+    await show(<PlanScreen planId="p1" />);
+    await act(async () => fireEvent.press(await screen.findByTestId("plan-menu")));
+    await act(async () => fireEvent.press(screen.getByTestId("sheet-share")));
+    expect(router.push).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/share-chat\?url=.*%2Fplans%2Fp1&title=/),
+    );
+
+    await act(async () => fireEvent.press(screen.getByTestId("plan-menu")));
+    await act(async () => fireEvent.press(screen.getByTestId("sheet-report")));
+    await act(async () => fireEvent.press(await screen.findByTestId("sheet-SPAM")));
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        method: "createReport",
+        request: expect.objectContaining({ subject: { type: common.SubjectType.PLAN, id: "p1" } }),
+      }),
+    );
   });
 
   it("keeps the selected friends in the picker when an invitation fails", async () => {
