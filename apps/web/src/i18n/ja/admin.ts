@@ -740,7 +740,6 @@ export default {
     export: "設定を書き出す",
     exported: "tokuly.toml を書き出したよ！",
     search: "キー・環境変数・説明でさがす",
-    filterLabel: "しぼりこみ",
     filters: {
       all: "すべて",
       console: "この画面で変更",

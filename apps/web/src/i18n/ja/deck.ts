@@ -56,7 +56,6 @@ export default {
     pickHint: "どれを見るか選んでね！",
     already: "もう並んでるよ",
     full: "列は{{count}}個までだよ。どれかはずしてから追加してね。",
-    back: "えらびなおす",
   },
   pick: {
     hashtag: "ハッシュタグ",

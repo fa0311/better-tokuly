@@ -743,7 +743,6 @@ export default {
     export: "Export settings",
     exported: "tokuly.toml exported!",
     search: "Search keys, variables and descriptions",
-    filterLabel: "Show",
     filters: {
       all: "All",
       console: "Changed here",
