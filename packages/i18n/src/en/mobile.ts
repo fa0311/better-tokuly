@@ -174,11 +174,6 @@ export default {
       noMicrophone: "Couldn't use the microphone. Allow it for Tokuly in the Settings app",
       noCamera: "Couldn't use the camera. Allow it for Tokuly in the Settings app",
     },
-    assist: {
-      title: "The AI assistant is on the web",
-      body: "Try reply suggestions and translation in Tokuly on the web!",
-    },
-    openWeb: "Open on the web",
   },
   push: {
     title: "Push notifications",
