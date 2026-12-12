@@ -10,7 +10,8 @@ import { readKeptDrafts, writeKeptDrafts } from "#/features/session/kept";
  * (the web's `drafts.ts`). Drafts are the device's concern: they are in memory while the account
  * is on screen and in the account's own kept file (`#/features/session/kept`), which no other
  * account reads and which goes when it signs out. Leaving a conversation, switching accounts
- * and closing the app keep them; the server never hears of them.
+ * and closing the app keep them; the server never hears of them. The note composer keeps the
+ * words of a note not posted here too, under keys of its own (`note:…`, `#/features/notes/compose-screen`).
  */
 
 /** The device keeps this many drafts: the ones typed longest ago go first. */

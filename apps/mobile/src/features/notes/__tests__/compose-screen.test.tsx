@@ -4,6 +4,7 @@ import { Code, ConnectError, common, create, notes, stamp } from "@tokuly/api";
 import { shouldRetry } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { clearDrafts, loadDraft } from "#/features/chat/drafts";
 import { uploadFile } from "#/features/media/upload";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -122,11 +123,50 @@ async function open(element: React.ReactElement) {
 }
 
 beforeEach(() => {
+  clearDrafts();
   mockLeaveGuard = undefined;
   jest.mocked(router.back).mockClear();
 });
 
 describe("ComposeScreen", () => {
+  it("brings back the words left unsent, until they are posted or thrown away", async () => {
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen />);
+    expect(screen.queryByTestId("note-restored")).toBeNull();
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "書きかけ");
+    await screen.unmount();
+    expect(loadDraft("note:new")).toBe("書きかけ");
+
+    // Opened again: the words are back and it says so; throwing them away empties the field.
+    await open(<ComposeScreen />);
+    expect(await screen.findByTestId("note-restored")).toBeOnTheScreen();
+    expect(screen.getByTestId("note-text")).toHaveDisplayValue("書きかけ");
+    await fireEvent.press(screen.getByTestId("note-restored-discard"));
+    expect(screen.getByTestId("note-text")).toHaveDisplayValue("");
+    expect(loadDraft("note:new")).toBe("");
+    await screen.unmount();
+
+    // Posted: nothing waits the next time.
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "こんどは送る");
+    expect(loadDraft("note:new")).toBe("こんどは送る");
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(loadDraft("note:new")).toBe("");
+  });
+
+  it("opened with words of its own, or for a reply, does not bring back the new note's", async () => {
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "書きかけ");
+    await screen.unmount();
+    await open(<ComposeScreen text="シェアされた" />);
+    expect(await screen.findByTestId("note-text")).toHaveDisplayValue("シェアされた");
+    expect(screen.queryByTestId("note-restored")).toBeNull();
+  });
+
   it("asks for the rules first, then lets the account write", async () => {
     const alice = account({ agreed: false });
     jest.mocked(api).mockReturnValue(alice.object as never);
