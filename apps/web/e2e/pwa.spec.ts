@@ -528,6 +528,35 @@ test("'later' keeps the offer away, also after a reload, while the settings go o
   await expect.poll(() => page.evaluate(() => window.__installPrompts)).toBe(1);
 });
 
+test.describe("on an Android phone with the app to be had", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  });
+
+  test("the offer holds the app and the home screen side by side", async ({ page, me: _me }) => {
+    const store = "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8";
+    await page.route("**/app-stores.json", (route) =>
+      route.fulfill({
+        json: { android: store, ios: null, latest: null, minimum: null },
+      }),
+    );
+    await openApp(page, "/me");
+    await browserOffersInstall(page);
+    const banner = installBanner(page);
+    await expect(banner.getByRole("button", { name: "アプリを入手する" })).toBeVisible();
+    await expect(banner.getByRole("button", { name: "ホーム画面に追加" })).toBeVisible();
+    if (process.env.WALK_OUT)
+      await banner.screenshot({ path: `${process.env.WALK_OUT}/install-both.png` });
+    await banner.getByRole("button", { name: "ホーム画面に追加" }).click();
+    await expect.poll(() => page.evaluate(() => window.__installPrompts)).toBe(1);
+
+    // The app page shows both too.
+    await openApp(page, "/pwa");
+    await expect(page.getByRole("button", { name: "アプリをダウンロード" })).toBeVisible();
+  });
+});
+
 test("answering 'no' in the browser's dialog counts as 'later'", async ({ page, me: _me }) => {
   await openApp(page, "/me");
   await browserOffersInstall(page, "dismissed");

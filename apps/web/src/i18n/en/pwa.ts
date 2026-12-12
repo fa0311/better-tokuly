@@ -13,6 +13,9 @@ export default {
     inAppBody: "Open it in Safari to add it",
     install: "Add",
     howTo: "How",
+    // Both offered: the app first, the home screen beside it.
+    getApp: "Get the app",
+    addHome: "Add to Home Screen",
     dismiss: "Later",
   },
 

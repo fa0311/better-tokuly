@@ -13,6 +13,9 @@ export default {
     inAppBody: "Safariで開くと追加できるよ",
     install: "追加する",
     howTo: "やり方",
+    // Both offered: the app first, the home screen beside it.
+    getApp: "アプリを入手する",
+    addHome: "ホーム画面に追加",
     dismiss: "あとで",
   },
 
