@@ -54,6 +54,7 @@ export {
   countsAsUnread,
   isGroup,
   isMuted,
+  isSecret,
   isUserContent,
   joinedParticipants,
   laterSeq,

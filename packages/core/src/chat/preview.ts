@@ -156,6 +156,8 @@ export function chatSentences(i18n: I18n) {
         return callText(message.call, myId);
       case chat.MessageKind.POV_REQUEST:
         return t("preview.povRequest");
+      case chat.MessageKind.ENCRYPTED:
+        return t("preview.encrypted");
       default:
         return "";
     }

@@ -61,6 +61,9 @@
  * What stays was meant: the words of a page loading before it shows, the guest prompt, the share
  * target's and the documents' routes, a tab keeping the page's place took the root to 260.2 kB;
  * its budget is 264 kB. The map is at 1045.8 kB and a signed-in page at 198.8 kB, within theirs.
+ * A signed-in page had grown to 202.4 kB on main, over its 202 kB; secret talks (#1812) add 0.4 kB
+ * to it (the realtime events and the outbox telling a secret talk's messages apart; the talk's
+ * code and its cryptography load when one is used): 202.8 kB, budget 205 kB. The map: 1049.0 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

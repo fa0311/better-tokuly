@@ -15,6 +15,7 @@ export const DEFAULT_CAPABILITIES = {
   callsEnabled: false,
   ringSeconds: 45,
   assistEnabled: false,
+  secretTalkEnabled: false,
 };
 
 export type Capabilities = typeof DEFAULT_CAPABILITIES;
@@ -30,7 +31,7 @@ export function capabilitiesQuery(client: ClientSource<typeof chat.ConversationS
 
 /**
  * The limits to work with: the server's where it set one, its defaults
- * otherwise. Until the answer is in, the optional features (calls, AI) count
+ * otherwise. Until the answer is in, the optional features (calls, AI, secret talks) count
  * as off, so their controls never flash.
  */
 export function capabilitiesOf(data: chat.Capabilities | undefined): Capabilities {
@@ -47,5 +48,6 @@ export function capabilitiesOf(data: chat.Capabilities | undefined): Capabilitie
     callsEnabled: data.callsEnabled,
     ringSeconds: data.ringSeconds || DEFAULT_CAPABILITIES.ringSeconds,
     assistEnabled: data.assistEnabled,
+    secretTalkEnabled: data.secretTalkEnabled,
   };
 }

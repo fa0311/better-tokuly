@@ -9,9 +9,11 @@ import {
   storeOwnRead,
 } from "@tokuly/core/chat";
 import { journal } from "@tokuly/core/query";
+import { loadNow } from "#/lib/load-module";
 import { chatKeys, conversationClient, messageClient } from "./api";
-import { applyUnread, unreadTotals, unreadVersion } from "./conversations";
+import { applyUnread, readConversation, unreadTotals, unreadVersion } from "./conversations";
 import { useLive } from "./live";
+import type { Payload } from "./secret/payload";
 
 /**
  * Messages in the web app's query cache: the hooks and requests that load and
@@ -102,18 +104,40 @@ export async function markRead(
 export const toggleReaction = (queryClient: QueryClient, message: chat.Message, emoji: string) =>
   sharedToggleReaction(queryClient, messageClient, message, emoji);
 
+/**
+ * Changes a secret talk's message: the change is a message of its own, sent
+ * encrypted, which the devices fold into the one it changes.
+ */
+async function changeSecret(queryClient: QueryClient, message: chat.Message, payload: Payload) {
+  const talk = await loadNow(() => import("./secret/talk"));
+  const conversation = readConversation(queryClient, message.conversationId);
+  const myId = talk.currentUserId();
+  if (!conversation || !myId) throw new Error("the conversation is not loaded");
+  storeCreated(
+    queryClient,
+    await talk.sendSecret(conversation, myId, crypto.randomUUID(), payload),
+  );
+}
+
 /** Query-client bound helpers for components. */
 export function useMessageActions() {
   const queryClient = useQueryClient();
   return {
     edit: (message: chat.Message, text: string) =>
-      storeAnswer(queryClient, message.conversationId, () =>
-        messageClient().editMessage({ messageId: message.id, text }),
-      ),
-    remove: (message: chat.Message) =>
-      storeAnswer(queryClient, message.conversationId, () =>
+      message.encrypted
+        ? changeSecret(queryClient, message, { t: "edit", target: message.id, text })
+        : storeAnswer(queryClient, message.conversationId, () =>
+            messageClient().editMessage({ messageId: message.id, text }),
+          ),
+    remove: async (message: chat.Message) => {
+      await storeAnswer(queryClient, message.conversationId, () =>
         messageClient().deleteMessage({ messageId: message.id }),
-      ),
+      );
+      if (message.encrypted)
+        void loadNow(() => import("./secret/talk"))
+          .then((talk) => talk.secretMessageChanged({ ...message, deleted: true }))
+          .catch(() => {});
+    },
     pin: async (message: chat.Message, pinned: boolean) => {
       await storeAnswer<{ message?: chat.Message }>(queryClient, message.conversationId, () =>
         pinned
@@ -122,6 +146,16 @@ export function useMessageActions() {
       );
       void queryClient.invalidateQueries({ queryKey: chatKeys.pinned(message.conversationId) });
     },
-    react: (message: chat.Message, emoji: string) => toggleReaction(queryClient, message, emoji),
+    react: (message: chat.Message, emoji: string) =>
+      message.encrypted
+        ? changeSecret(queryClient, message, {
+            t: "react",
+            target: message.id,
+            emoji,
+            add: !message.reactions.some(
+              (reaction) => reaction.emoji === emoji && reaction.reactedByMe,
+            ),
+          })
+        : toggleReaction(queryClient, message, emoji),
   };
 }

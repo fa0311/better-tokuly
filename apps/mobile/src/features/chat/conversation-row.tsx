@@ -1,7 +1,7 @@
 import { type chat, toMillis } from "@tokuly/api";
-import { isGroup, isMuted, peerOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isSecret, peerOf } from "@tokuly/core/chat";
 import { router } from "expo-router";
-import { BellOff, Pin } from "lucide-react-native";
+import { BellOff, Lock, Pin } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { type FaceSize, UserFace, UserName } from "#/components/identity";
@@ -67,6 +67,9 @@ export function ConversationRow({
           ) : (
             <UserName link={false} user={peerOf(conversation, myId)} />
           )}
+          {isSecret(conversation) && (
+            <Lock size={13} color={colors["ink-faint"]} accessibilityLabel={t("secret.badge")} />
+          )}
           {viewer?.pinned && (
             <Pin size={13} color={colors["ink-faint"]} accessibilityLabel={t("list.pinned")} />
           )}
@@ -84,7 +87,9 @@ export function ConversationRow({
           >
             {conversation.activeCallId
               ? t("list.inCall")
-              : previewText(conversation.lastMessage, myId, isGroup(conversation), miniApp)}
+              : isSecret(conversation)
+                ? t("secret.preview")
+                : previewText(conversation.lastMessage, myId, isGroup(conversation), miniApp)}
           </Text>
           {unread > 0 && (
             <View

@@ -86,8 +86,17 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   search, link previews, calls, POV requests, the AI assistant and Tokuly Bot are refused (`NOT_IN_SECRET_TALK`).
 - **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
   co-presence work as in a direct conversation.
-- **Reports.** A report of a secret message carries what the reporter's device decrypted (the message and the
-  ones before it); the server cannot check it against the ciphertext.
+- **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it, and
+  the report dialog says so; the server cannot check it against the ciphertext.
+- **Clients.** The web (`apps/web/src/features/chat/secret/`) runs MLS with ts-mls (MIT), ciphersuite 1 (X25519,
+  AES-128-GCM, Ed25519), loaded only when a secret talk is opened or changes. An account's keys, group states and
+  what its messages said live in IndexedDB (`tokuly-secret-<user id>`), deleted on sign-out. A device reads the
+  messages in order, applying the commits between them, and keeps what each said (MLS spends a key on reading;
+  a device cannot read its own messages, so it keeps what it sent). A commit is stored in a small envelope that
+  names who made it and the devices the group then holds: a device without state waits for a welcome, or starts
+  the group over (a new group with every live device, joined from welcomes) when none of the group's devices is
+  left to add it. Messages already read stay readable. The app lists secret talks and asks to open them on the
+  web.
 - **Later phases.** Groups, media and mini-app cards; MLS groups take more members without a new design.
 
 ## For other domains

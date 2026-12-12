@@ -150,6 +150,23 @@ describe("messages", () => {
     });
   });
 
+  it("keeps a secret talk's messages from what the server would have to read", () => {
+    const encrypted = make(chat.EncryptedContentSchema, { epoch: 1n, deviceId: "d" });
+    expect(abilitiesOf(text("me", { encrypted }), context)).toMatchObject({
+      edit: true,
+      react: true,
+      reply: true,
+      delete: true,
+      forward: false,
+      pin: false,
+      translate: false,
+    });
+    // One this device cannot read can still be unsent.
+    expect(
+      abilitiesOf(text("me", { kind: chat.MessageKind.ENCRYPTED, text: "", encrypted }), context),
+    ).toMatchObject({ delete: true, reply: false, react: false, copy: false });
+  });
+
   it("offers nothing on tombstones, notices and in conversations that cannot be written in", () => {
     const none = {
       reply: false,

@@ -169,13 +169,14 @@ function useMessageMenu(
       icon: <Eye />,
       onSelect: () => context.showReceipts(message),
     });
-  if (message.reactions.length > 0)
+  // Who reacted in a secret talk is only on the devices; the server's list is empty.
+  if (message.reactions.length > 0 && !message.encrypted)
     entries.push({
       label: t("message.reactions"),
       icon: <SmilePlus />,
       onSelect: () => context.showReactions(message),
     });
-  if (!own && !message.deleted && message.sender)
+  if (!own && !message.deleted && message.sender && message.kind !== chat.MessageKind.ENCRYPTED)
     entries.push({
       label: t("message.report"),
       icon: <Flag />,
@@ -389,6 +390,17 @@ function Bubble({
       </p>
     );
 
+  // A secret talk's message this device cannot read (yet): the view put why in its text.
+  if (message.kind === chat.MessageKind.ENCRYPTED)
+    return (
+      <p
+        className="rounded-[1.25rem] border-2 border-dashed border-line px-3.5 py-2 text-sm text-ink-faint italic"
+        data-testid="secret-placeholder"
+      >
+        {message.text}
+      </p>
+    );
+
   switch (message.kind) {
     case chat.MessageKind.STAMP:
       return (
@@ -500,7 +512,12 @@ function Bubble({
         <div className={shape}>
           {forwarded}
           {quote}
-          <TextMessage message={message} tone={tone} />
+          {/* No link cards in a secret talk: fetching one would tell the server what was said. */}
+          {message.encrypted ? (
+            <MessageText message={message} tone={tone} />
+          ) : (
+            <TextMessage message={message} tone={tone} />
+          )}
         </div>
       );
     }

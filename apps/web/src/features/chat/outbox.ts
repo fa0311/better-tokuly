@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import {
+  isSecret,
   type OutgoingMessage,
   type PendingState,
   placeOf,
@@ -9,6 +10,7 @@ import {
   sendChangesViewer,
 } from "@tokuly/core/chat";
 import { create as createStore } from "zustand";
+import { loadNow } from "#/lib/load-module";
 import { realtime } from "#/lib/realtime";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { messageClient, povClient } from "./api";
@@ -143,6 +145,16 @@ function deliver(
     // Discarded while it was waiting.
     if (!item) return;
     try {
+      const conversation = readConversation(queryClient, conversationId);
+      if (conversation && isSecret(conversation)) {
+        const talk = await loadNow(() => import("./secret/talk"));
+        const myId = talk.currentUserId();
+        if (!myId) throw new Error("signed out");
+        const message = await talk.sendSecret(conversation, myId, clientId, talk.payloadOf(item));
+        storeCreated(queryClient, message);
+        settle(conversationId, clientId);
+        return;
+      }
       const assetIds = await upload(item);
       // Discarded while its files were uploading.
       if (!find(conversationId, clientId)) return;
