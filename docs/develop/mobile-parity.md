@@ -67,7 +67,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notifications` (all, unread; read and delete by swipe) | `notifications`, behind the bell | partial |
 | `/notifications/settings` | `settings/notifications` | same |
 | `/search` | `search` (すべて, ユーザー, ノート, コミュニティ; tags, people, notes and communities are found) | partial |
-| `/circles`, `/circles/$circleId` (lists and close friends: make, rename, members, delete) | web screen, from the friends screen's リスト・親しいともだち pill (#1764) | missing |
+| `/circles`, `/circles/$circleId` (lists and close friends: make, rename, emoji, colour, order, members, delete) | `circles/index`, `circles/[id]`, from the friends screen's リスト・親しいともだち pill | same |
 
 ## Notes
 

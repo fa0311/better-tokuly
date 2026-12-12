@@ -96,6 +96,8 @@ describe("the features on the seams", () => {
       "chat/[id]/pins",
       "chat/[id]/search",
       "chat/calls",
+      "circles/[id]",
+      "circles/index",
       "clip/[id]",
       "communities",
       "create-account",

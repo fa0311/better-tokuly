@@ -9,6 +9,7 @@ export default {
   members: "{{count}} people",
   moveUp: "Move {{name}} up",
   moveDown: "Move {{name}} down",
+  move: "Move {{name}}",
   delete: "Delete {{name}}",
   edit: "Edit list",
   add: "Add people",

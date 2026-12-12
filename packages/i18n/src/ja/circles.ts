@@ -9,6 +9,7 @@ export default {
   members: "{{count}}人",
   moveUp: "{{name}}を上へ",
   moveDown: "{{name}}を下へ",
+  move: "{{name}}を並べ替え",
   delete: "{{name}}を削除",
   edit: "リストを編集",
   add: "メンバーを追加",

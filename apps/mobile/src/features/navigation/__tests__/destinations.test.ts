@@ -70,6 +70,7 @@ describe("where the app opens a destination", () => {
     expect(tabOf("/chat")).toBe("/chats");
     expect(tabOf("/footprints")).toBeUndefined();
     expect(hrefOf("/footprints")).toBe("/footprints");
-    expect(hrefOf("/circles")).toBe(`/web?path=${encodeURIComponent("/circles")}`);
+    expect(hrefOf("/circles")).toBe("/circles");
+    expect(hrefOf("/deck")).toBe(`/web?path=${encodeURIComponent("/deck")}`);
   });
 });

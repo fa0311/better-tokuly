@@ -9,6 +9,7 @@ export const NAMESPACES = [
   "auth",
   "channels",
   "chat",
+  "circles",
   "clips",
   "comments",
   "common",
