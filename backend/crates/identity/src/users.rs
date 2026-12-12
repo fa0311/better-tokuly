@@ -46,6 +46,8 @@ pub struct UserRow {
     pub deletion_scheduled_at: Option<DateTime<Utc>>,
     pub deleted_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    pub terms_agreed_version: i32,
+    pub terms_agreed_at: Option<DateTime<Utc>>,
 }
 
 macro_rules! user_columns {
@@ -53,7 +55,8 @@ macro_rules! user_columns {
         "id, handle::text AS handle, display_name, email::text AS email, email_verified_at, password_hash, bio, \
          avatar, avatar_video_url, banner, birthdate, locale, time_zone, roles, verified, school_name, \
          status_emoji, status_text, status_set_at, status_expires_at, totp_secret, totp_enabled_at, \
-         privacy, appearance, profile_view_count, bot, bot_owner_id, banned_at, deletion_scheduled_at, deleted_at, created_at"
+         privacy, appearance, profile_view_count, bot, bot_owner_id, banned_at, deletion_scheduled_at, deleted_at, created_at, \
+         terms_agreed_version, terms_agreed_at"
     };
 }
 pub(crate) use user_columns;
@@ -104,6 +107,8 @@ impl UserRow {
             time_zone: self.time_zone.clone(),
             bot: self.bot,
             school_name: self.school_name.clone(),
+            terms_agreed_version: self.terms_agreed_version.max(0) as u32,
+            terms_agreed_at: opt_ts(self.terms_agreed_at),
             ..Default::default()
         }
     }

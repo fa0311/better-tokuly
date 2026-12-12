@@ -664,6 +664,12 @@ export default {
     laterHint: "Until you answer, you use Tokuly with the settings for under-18s",
   },
 
+  terms: {
+    title: "The terms have changed",
+    lead: "Please read the updated terms and rules. Agree to keep using Tokuly",
+    agree: "I agree",
+  },
+
   verifyEmail: {
     title: "Confirm your email address",
     lead: "We sent you a confirmation mail. Open the link in it to start using Tokuly!",

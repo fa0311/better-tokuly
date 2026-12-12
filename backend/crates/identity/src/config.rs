@@ -62,6 +62,12 @@ pub struct IdentityConfig {
     #[arg(long, env = "TOKULY_ACCOUNT_SWITCH_MFA_HOURS", default_value_t = 12)]
     pub switch_mfa_hours: i64,
 
+    /// The version of the terms of service and community rules. Raise it
+    /// when they change: everyone signed in who agreed to an older version
+    /// is asked once to agree again. 0 asks no one.
+    #[arg(long, env = "TOKULY_TERMS_VERSION", default_value_t = 0)]
+    pub terms_version: u32,
+
     /// Let the profile link check reach loopback addresses and other ports
     /// (development and tests only; refused in production).
     #[arg(long, env = "TOKULY_PROFILE_LINKS_ALLOW_LOOPBACK", default_value_t = false, action = clap::ArgAction::Set)]
@@ -101,6 +107,7 @@ impl Default for IdentityConfig {
             spotify_api_url: "https://api.spotify.com".to_owned(),
             device_account_limit: 5,
             switch_mfa_hours: 12,
+            terms_version: 0,
             profile_links_allow_loopback: false,
         }
     }
@@ -136,5 +143,6 @@ impl IdentityConfig {
         "deletion_grace_days",
         "device_account_limit",
         "account_switch_mfa_hours",
+        "terms_version",
     ];
 }

@@ -85,6 +85,10 @@ page says that it is not written yet.
 - Or as a page of your own elsewhere: `TOKULY_TERMS_URL`, `TOKULY_PRIVACY_URL`, `TOKULY_RULES_URL` in `.env`
   (`https` only). The page then links there, and it wins over a file.
 
+When you change the terms or the rules, raise `terms_version` (`TOKULY_TERMS_VERSION`, in the staff console's
+server settings too): everyone signed in who agreed to an older version is asked once, on the web and in the app,
+to read the pages and agree again. The version each account agreed to, and when, is in its data export.
+
 ## Links pasted elsewhere, and crawlers
 
 A link to a page of your server pasted into another product (LINE, X, Discord, a search engine) shows a card: the

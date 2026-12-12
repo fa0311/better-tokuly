@@ -9,6 +9,7 @@ import { isGuestPath } from "#/features/guest/paths";
 import {
   BirthdateGate,
   FirstRunGate,
+  TermsGate,
   TooYoungGate,
   useGuestViewing,
   VerifyEmailGate,
@@ -78,15 +79,17 @@ function AppLayout() {
     <TooYoungGate>
       <VerifyEmailGate>
         <BirthdateGate>
-          <FirstRunGate>
-            <Suspense fallback={<Splash />}>
-              <AppShell>
-                <Outlet />
-                <BackgroundFeatures />
-                <BadgeSourceRunner />
-              </AppShell>
-            </Suspense>
-          </FirstRunGate>
+          <TermsGate>
+            <FirstRunGate>
+              <Suspense fallback={<Splash />}>
+                <AppShell>
+                  <Outlet />
+                  <BackgroundFeatures />
+                  <BadgeSourceRunner />
+                </AppShell>
+              </Suspense>
+            </FirstRunGate>
+          </TermsGate>
         </BirthdateGate>
       </VerifyEmailGate>
     </TooYoungGate>

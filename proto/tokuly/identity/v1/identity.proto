@@ -626,6 +626,9 @@ service AccountService {
   // Checks the profile links again for a link back (`rel="me"`) to this
   // profile. The check runs in the background.
   rpc RecheckProfileLinks(RecheckProfileLinksRequest) returns (RecheckProfileLinksResponse);
+  // Agrees to the server's current terms of service and community rules
+  // (`Me.terms_agreement_required` turns false). Answers the account.
+  rpc AgreeToTerms(AgreeToTermsRequest) returns (AgreeToTermsResponse);
 }
 
 // The signed-in user's full account.
@@ -682,6 +685,15 @@ message Me {
   // with EMAIL_UNVERIFIED. After the confirmation the client refreshes its
   // access token: the new one is a normal one.
   bool email_verification_required = 24;
+  // The version of the terms of service and community rules the account
+  // last agreed to (at sign-up, or with AgreeToTerms), and when; 0 and unset
+  // for an account made before versions were kept.
+  uint32 terms_agreed_version = 26;
+  google.protobuf.Timestamp terms_agreed_at = 27;
+  // The operator has raised the terms' version since the account agreed:
+  // the client asks once to agree again (with links to the pages) and calls
+  // AgreeToTerms. Nothing is held back on the server meanwhile.
+  bool terms_agreement_required = 28;
 }
 
 // Ephemeral mood/status shown on the profile and next to the map pin.
@@ -1380,6 +1392,12 @@ message PinSongResponse {
 message RecheckProfileLinksRequest {}
 
 message RecheckProfileLinksResponse {}
+
+message AgreeToTermsRequest {}
+
+message AgreeToTermsResponse {
+  Me me = 1;
+}
 
 // ───────────────────────────── Profiles ─────────────────────────────
 

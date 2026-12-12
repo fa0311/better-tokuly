@@ -41,6 +41,12 @@ beside rotating refresh tokens.
   in only to read why and to delete itself until its 13th birthday (midnight in
   the account's time zone), and cannot answer again. Sign-up refuses under 13.
   Product-wide minors' rules are in [`docs/product.md`](../product.md#rules).
+- **Terms**: sign-up stores the version of the terms it agreed to
+  (`TOKULY_TERMS_VERSION`, 0 by default) and when. When the operator raises it,
+  `Me.terms_agreement_required` turns true for everyone who agreed to an older
+  one; the web and the app then ask once, with links to the pages, and
+  `AgreeToTerms` records the current version. Nothing is held back on the
+  server meanwhile. Both are in `Me`, so in the data export.
 - **Who may sign up**: anyone, someone invited, or nobody (`registration_open`,
   `registration_invite_only`; `AuthCapabilities.registration` tells the sign-up
   screens, which ask for the code or say that sign-ups are closed). By
@@ -213,6 +219,6 @@ Consumed:
 `off`), `TOKULY_MIN_AGE`, `TOKULY_SESSION_DAYS` (also the
 lifetime of the parked-accounts cookie), `TOKULY_DELETION_GRACE_DAYS`,
 `TOKULY_SPOTIFY_*` (now playing and pinned songs; off when empty),
-`TOKULY_DEVICE_ACCOUNT_LIMIT`, `TOKULY_ACCOUNT_SWITCH_MFA_HOURS` and
+`TOKULY_DEVICE_ACCOUNT_LIMIT`, `TOKULY_ACCOUNT_SWITCH_MFA_HOURS`, `TOKULY_TERMS_VERSION` and
 `TOKULY_PROFILE_LINKS_ALLOW_LOOPBACK` (development only; refused in
 production). Defaults are in `tokuly.example.toml`.
