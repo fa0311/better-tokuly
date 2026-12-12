@@ -20,7 +20,6 @@ import { TimerEntry } from "./timer-card";
 
 /** What stays on the web for now: exams, free periods with friends, settings. */
 const ON_WEB = [
-  { key: "exams", path: "/school/exams" },
   { key: "free", path: "/school/friends?tab=free" },
   { key: "settings", path: "/school/settings" },
 ] as const;
@@ -59,6 +58,11 @@ export function SchoolScreen() {
           <StudyingFriends />
         </Block>
         <Section>
+          <Row
+            testID="school-exams"
+            label={t("exams.title")}
+            onPress={() => router.push("/school/exams")}
+          />
           <Row
             testID="school-timetable"
             label={t("mobile:school.timetableRow")}

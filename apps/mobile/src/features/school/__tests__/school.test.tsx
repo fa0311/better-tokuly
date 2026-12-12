@@ -12,6 +12,8 @@ import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AssignmentsScreen } from "../assignments-screen";
 import { EditAssignmentScreen } from "../edit-assignment-screen";
+import { ExamFormScreen, ExamResultScreen, ExamSubjectScreen } from "../exam-forms";
+import { ExamScreen, ExamsScreen } from "../exams-screen";
 import { NewAssignmentScreen } from "../new-assignment-screen";
 import { SchoolScreen } from "../today-screen";
 
@@ -50,6 +52,17 @@ const report = create(school.AssignmentSchema, {
 
 /** The assignments created, as sent. */
 const created: { dueAt?: Timestamp }[] = [];
+/** The exam writes, by method, as sent. */
+const examWrites: Record<string, unknown[]> = {};
+const midterm = create(school.ExamSchema, {
+  id: "x1",
+  name: "期末テスト",
+  startDate: "2099-12-01",
+  endDate: "2099-12-03",
+  status: school.ExamStatus.UPCOMING,
+  daysUntilStart: 5,
+  subjects: [{ id: "es1", subject: math, date: "2099-12-01", period: 2, scope: "p.80〜132" }],
+});
 /** The changes to assignments, as sent. */
 const updated: Record<string, unknown>[] = [];
 
@@ -77,6 +90,7 @@ function schoolOf({
   const written: string[] = [];
   created.length = 0;
   updated.length = 0;
+  for (const method of Object.keys(examWrites)) delete examWrites[method];
   const write = <T,>(name: string, answer: T) => {
     written.push(name);
     if (switchOnWrite) switched = true;
@@ -162,6 +176,18 @@ function schoolOf({
         created.push(request);
         return write("create", { assignment: homework });
       },
+      getExam: read(() => ({ exam: midterm })),
+      ...Object.fromEntries(
+        ["createExam", "updateExam", "deleteExam", "putExamSubject", "setExamResult"].map(
+          (method) => [
+            method,
+            (request: unknown) => {
+              examWrites[method] = [...(examWrites[method] ?? []), request];
+              return write(method, { exam: midterm });
+            },
+          ],
+        ),
+      ),
       cheerStudy: () =>
         cheerRefusal
           ? Promise.reject(
@@ -225,7 +251,7 @@ describe("the school screen", () => {
     schoolOf({ examCount: 6 });
     await show(<SchoolScreen />);
     await fireEvent.press(await screen.findByText("ほか2件"));
-    expect(router.push).toHaveBeenCalledWith(`/web?path=${encodeURIComponent("/school/exams")}`);
+    expect(router.push).toHaveBeenCalledWith("/school/exams");
   });
 
   it("opens the assignments for 「ほかN件」 when only assignments are left out", async () => {
@@ -341,6 +367,83 @@ describe("editing an assignment", () => {
       pathname: "/school/edit-assignment",
       params: { assignmentId: "a1" },
     });
+  });
+});
+
+describe("exams", () => {
+  it("lists the exam periods and opens one", async () => {
+    schoolOf();
+    await show(<ExamsScreen />);
+    await fireEvent.press(await screen.findByTestId("exam-x1"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/school/exam",
+      params: { examId: "x1" },
+    });
+  });
+
+  it("shows an exam's subjects, and its profile switch saves", async () => {
+    const written = schoolOf();
+    mockParams = { examId: "x1" };
+    await show(<ExamScreen />);
+    expect(await screen.findByText("p.80〜132")).toBeTruthy();
+    await fireEvent(screen.getByTestId("exam-profile"), "valueChange", true);
+    await waitFor(() => expect(written).toEqual(["updateExam"]));
+    expect(examWrites.updateExam).toEqual([{ examId: "x1", showOnProfile: true }]);
+  });
+
+  it("adds an exam period and opens it", async () => {
+    schoolOf();
+    mockParams = {};
+    await show(<ExamFormScreen />);
+    await fireEvent.changeText(screen.getByTestId("exam-name"), " 2学期 中間テスト ");
+    await fireEvent.press(screen.getByTestId("exam-save"));
+    await waitFor(() => expect(examWrites.createExam).toHaveLength(1));
+    expect(examWrites.createExam?.[0]).toMatchObject({ name: "2学期 中間テスト" });
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: "/school/exam",
+        params: { examId: "x1" },
+      }),
+    );
+  });
+
+  it("changes a subject's period and scope", async () => {
+    schoolOf();
+    mockParams = { examId: "x1", examSubjectId: "es1" };
+    await show(<ExamSubjectScreen />);
+    await fireEvent.changeText(await screen.findByTestId("exam-subject-period"), "3");
+    await fireEvent.changeText(screen.getByTestId("exam-subject-scope"), "ワーク 第3章");
+    await fireEvent.press(screen.getByTestId("exam-subject-save"));
+    await waitFor(() =>
+      expect(examWrites.putExamSubject).toEqual([
+        {
+          examId: "x1",
+          examSubjectId: "es1",
+          subjectId: "s1",
+          date: "2099-12-01",
+          period: 3,
+          scope: "ワーク 第3章",
+        },
+      ]),
+    );
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  it("notes how a test went", async () => {
+    schoolOf();
+    mockParams = { examId: "x1", examSubjectId: "es1" };
+    await show(<ExamResultScreen />);
+    await fireEvent.changeText(await screen.findByTestId("exam-result-score"), "82");
+    await fireEvent.changeText(screen.getByTestId("exam-result-average"), "64.5");
+    await fireEvent.press(screen.getByTestId("exam-result-save"));
+    await waitFor(() =>
+      expect(examWrites.setExamResult).toEqual([
+        {
+          examSubjectId: "es1",
+          result: { score: 82, maxScore: 100, average: 64.5, rank: undefined, memo: "" },
+        },
+      ]),
+    );
   });
 });
 
