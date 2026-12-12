@@ -1,0 +1,75 @@
+appId: app.tokuly.mobile
+name: POV in a direct chat - ask and take it back, then answer a friend's request with the camera
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/chat-friends.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- tapOn: { id: "tab-chats" }
+- extendedWaitUntil:
+    visible: ${output.friendName}
+    timeout: 20000
+- tapOn: ${output.friendName}
+- extendedWaitUntil:
+    visible: { id: "composer-input" }
+    timeout: 15000
+
+# Asking: a note from the ideas, then the request waits in the conversation and under the header.
+- tapOn: { id: "composer-photo" }
+- tapOn: { id: "sheet-pov" }
+- extendedWaitUntil:
+    visible: { id: "pov-request-send" }
+    timeout: 15000
+- tapOn: { id: "pov-idea-now" }
+- takeScreenshot: 72-pov-ask
+- tapOn: { id: "pov-request-send" }
+- extendedWaitUntil:
+    visible: { id: "pov-cancel" }
+    timeout: 15000
+- assertVisible: { id: "pov-banner" }
+- takeScreenshot: 73-pov-waiting
+
+# Taken back: the banner goes and the card says so.
+- tapOn: { id: "pov-cancel" }
+- extendedWaitUntil:
+    notVisible: { id: "pov-banner" }
+    timeout: 15000
+- assertNotVisible: { id: "pov-cancel" }
+
+# The friend asks: it arrives live, and is answered with a photo taken on the spot.
+- runScript: ../scripts/pov-ask.js
+- extendedWaitUntil:
+    visible: { id: "pov-answer" }
+    timeout: 20000
+- assertVisible: { id: "pov-banner" }
+- takeScreenshot: 74-pov-asked
+- tapOn: { id: "pov-answer" }
+- tapOn: { id: "pov-camera" }
+- extendedWaitUntil:
+    visible: { id: "camera-shutter" }
+    timeout: 20000
+- tapOn: { id: "camera-shutter" }
+- extendedWaitUntil:
+    visible: { id: "media-editor-preview" }
+    timeout: 20000
+- tapOn: { id: "media-editor-done" }
+- extendedWaitUntil:
+    visible: { id: "pov-shots" }
+    timeout: 20000
+- tapOn: { id: "pov-caption" }
+- inputText: "the roof"
+- hideKeyboard
+- takeScreenshot: 75-pov-answer
+- tapOn: { id: "pov-send" }
+- extendedWaitUntil:
+    visible: { id: "pov-reply" }
+    timeout: 60000
+- assertNotVisible: { id: "pov-banner" }
+- assertNotVisible: { id: "pov-answer" }
+- takeScreenshot: 76-pov-answered

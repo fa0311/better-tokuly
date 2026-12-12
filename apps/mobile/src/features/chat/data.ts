@@ -30,6 +30,7 @@ import { useLive } from "./live";
 export const conversationClient = () => api().service(chat.ConversationService);
 export const messageClient = () => api().service(chat.MessageService);
 export const callClient = () => api().service(chat.CallService);
+export const povClient = () => api().service(chat.PovService);
 
 /** Conversations per list page, messages per timeline page. */
 const LIST_PAGE = 30;
@@ -62,11 +63,14 @@ export async function fetchConversation(
   id: string,
   signal?: AbortSignal,
 ): Promise<chat.Conversation> {
+  const askedAt = Date.now();
   const response = await putAnswer(queryClient, id, () =>
     conversationClient().getConversation({ conversationId: id }, { signal }),
   );
   for (const cursor of response.readCursors)
     useLive.getState().moveCursor(id, cursor.userId, cursor.readSeq);
+  // The answer describes the moment it was asked for: events that arrived since then are newer.
+  useLive.getState().setOpenPov(id, response.openPovRequest, askedAt);
   return response.conversation!;
 }
 

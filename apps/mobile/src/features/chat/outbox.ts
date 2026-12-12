@@ -28,7 +28,7 @@ import { readKeptOutbox, writeKeptOutbox } from "#/features/session/kept";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { type LocalFile, uploadAndProcess, uploadFile } from "#/lib/upload";
-import { chatSync, fetchConversation, messageClient } from "./data";
+import { chatSync, fetchConversation, messageClient, povClient } from "./data";
 
 /** A picture, a video, a voice message or a file waiting to go out with a message. */
 export interface OutgoingFile extends LocalFile {
@@ -172,15 +172,23 @@ function deliver(
       // Another account took over while the files went up: nothing is sent in its name.
       if (item.account && !isActive(item.account)) return settle(conversationId, clientId);
       const client = item.account ? item.account.api.service(chat.MessageService) : messageClient();
-      const { message } = await client.sendMessage({
-        conversationId,
-        clientId,
-        text: item.text,
-        attachmentAssetIds: assetIds,
-        stampId: item.stamp?.id ?? "",
-        location: item.location ? placeOf(item.location) : undefined,
-        replyToMessageId: item.replyTo?.id ?? "",
-      });
+      // The answer to a POV request goes through its own service: it closes the request.
+      const { message } = item.povRequestId
+        ? await (item.account ? item.account.api.service(chat.PovService) : povClient()).answerPov({
+            requestId: item.povRequestId,
+            attachmentAssetIds: assetIds,
+            clientId,
+            text: item.text,
+          })
+        : await client.sendMessage({
+            conversationId,
+            clientId,
+            text: item.text,
+            attachmentAssetIds: assetIds,
+            stampId: item.stamp?.id ?? "",
+            location: item.location ? placeOf(item.location) : undefined,
+            replyToMessageId: item.replyTo?.id ?? "",
+          });
       if (!message) return;
       const viewer = readConversation(queryClient, conversationId)?.viewer;
       const stored = storeCreated(queryClient, message);
@@ -221,6 +229,8 @@ export function send(
     stamp?: common.StampRef;
     location?: OutgoingPlace;
     replyTo?: chat.Message;
+    /** The POV request this answers. */
+    povRequestId?: string;
   },
 ): void {
   const item: Outgoing = {
@@ -232,6 +242,7 @@ export function send(
     stamp: draft.stamp,
     location: draft.location,
     replyTo: draft.replyTo,
+    povRequestId: draft.povRequestId,
     account: currentAccount(),
     status: "sending",
     progress: 0,

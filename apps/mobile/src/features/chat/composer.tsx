@@ -64,7 +64,7 @@ function fileOf(media: LocalMedia): OutgoingFile {
 /**
  * Writing in a conversation: text with custom emoji, photos and videos from the library or the
  * camera (through `useAddMedia`), a file from the system's chooser, a place, a stamp, a mini app
- * from the store (its card), a reply to a message, or editing one of the viewer's own messages.
+ * from the store (its card), asking for a POV, a reply to a message, or editing one of the viewer's own messages.
  * In a group, an `@` being typed lists the members (and everyone) to pick from. What is typed
  * and not sent is the conversation's draft (`./drafts`): it is back when the conversation opens
  * again and after an edit. Others see "typing" while it goes on.
@@ -77,6 +77,7 @@ export function Composer({
   onDone,
   textOnly,
   group,
+  onRequestPov,
 }: {
   conversationId: string;
   myId: string;
@@ -86,6 +87,8 @@ export function Composer({
   onDone(): void;
   /** A message request still waiting: text and stamps only. */
   textOnly: boolean;
+  /** Opens "ask for a POV" (direct conversations between friends). */
+  onRequestPov?(): void;
   /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
   group: boolean;
 }) {
@@ -499,6 +502,9 @@ export function Composer({
           },
           { key: "place", label: t("composer.place"), onPress: () => setPlace(true) },
           { key: "miniApp", label: t("composer.miniApp"), onPress: () => setMiniApps(true) },
+          ...(onRequestPov
+            ? [{ key: "pov", label: t("composer.pov"), onPress: onRequestPov }]
+            : []),
         ]}
       />
       {adder.node}
