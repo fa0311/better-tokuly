@@ -506,8 +506,10 @@ mod tests {
             "{:?}",
             state.rejection(mail_from)
         );
-        // And the command line parses without it.
-        let argv: Vec<OsString> = ["tokuly", "api"].iter().map(Into::into).collect();
+        // And the command line parses without it. The secret is on the command line so the
+        // test does not depend on TOKULY_SECRET being set in the environment.
+        let argv: Vec<OsString> =
+            ["tokuly", "--secret", "0123456789abcdef0123456789abcdef", "api"].iter().map(Into::into).collect();
         let cli = parse(&argv, &state);
         assert_eq!(cli.core.mail_from, "Tokuly <no-reply@tokuly.localhost>");
         assert_eq!(cli.domains.media.max_video_hours, 4);

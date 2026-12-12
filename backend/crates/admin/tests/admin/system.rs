@@ -71,9 +71,11 @@ async fn server_stats_describe_the_deployment() {
     assert!(users.signups_by_day.windows(2).all(|w| w[0].day < w[1].day));
     // The test server answers on localhost: nothing to warn about.
     assert!(!after.mail_caught);
-    // This test's own accounts hold six live sessions (the suspended one lost theirs) and all seven were active today.
-    assert!(users.active_sessions >= 6);
-    assert!(users.active_today >= 7 && users.active_7d >= users.active_today && users.active_30d >= users.active_7d);
+    // This test's six accounts hold eight live sessions (the suspended one lost theirs), and all six were
+    // active today: a revoked session still says when its owner was last seen. Four of them are new since `before`.
+    assert!(users.active_sessions >= 8);
+    assert!(users.active_today >= 6 && users.active_today >= users_before.active_today + 4);
+    assert!(users.active_7d >= users.active_today && users.active_30d >= users.active_7d);
     assert!(users.suspended > users_before.suspended);
     assert!(users.verified > users_before.verified);
 
