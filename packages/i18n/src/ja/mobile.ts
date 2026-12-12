@@ -175,11 +175,6 @@ export default {
       noMicrophone: "マイクを使えなかったよ。設定アプリでTokulyにマイクを許可してね",
       noCamera: "カメラを使えなかったよ。設定アプリでTokulyにカメラを許可してね",
     },
-    assist: {
-      title: "AIアシスタントはWebで使えるよ",
-      body: "返信の提案や翻訳は、WebのTokulyでためしてね！",
-    },
-    openWeb: "Webでひらく",
   },
   push: {
     title: "プッシュ通知",

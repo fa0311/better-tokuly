@@ -3,16 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason } from "@tokuly/api";
 import { abilitiesOf, canWrite, isGroup, isSecret, peerOf, type Row } from "@tokuly/core/chat";
 import { router } from "expo-router";
-import {
-  Camera,
-  Images,
-  Info,
-  MoreVertical,
-  Phone,
-  Pin,
-  Search,
-  Sparkles,
-} from "lucide-react-native";
+import { Camera, Images, Info, MoreVertical, Phone, Pin, Search } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, Pressable, Text, View } from "react-native";
@@ -28,7 +19,6 @@ import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
 import { useAppActive } from "#/lib/app-state";
 import { canCopy, copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
@@ -113,19 +103,11 @@ function Header({
   onRequestPov?(): void;
 }) {
   const { t } = useTranslation("chat");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const typing = useTyping(conversation.id, myId);
   const names = typing
     .map((id) => nameOf({ user: conversation.members.find((member) => member.id === id) }))
     .join(t("people.separator"));
-  const onWeb = (title: string, body: string) =>
-    void confirm({
-      title: title,
-      description: body,
-      confirmLabel: tm("chat.openWeb"),
-      onConfirm: () => router.push(webScreenHref(`/chat/${conversation.id}`) as never),
-    });
   const peer = peerOf(conversation, myId);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState<ConversationDialog>(null);
@@ -135,13 +117,6 @@ function Header({
       fallback="/chats"
       actions={
         <>
-          <IconButton
-            look="bar"
-            testID="conversation-assist"
-            label={tm("chat.assist.title")}
-            onPress={() => onWeb(tm("chat.assist.title"), tm("chat.assist.body"))}
-            icon={<Sparkles size={22} color={colors.ink} />}
-          />
           <CallButton conversation={conversation} />
           <IconButton
             look="bar"
