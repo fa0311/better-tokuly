@@ -22,7 +22,8 @@ const SETTLE_MS = 2500;
 /**
  * The floating offer of the app on a phone: the store's page (or the APK) where the
  * deployment names one (`useAppStoreUrl`), and putting Tokuly on the home screen where the
- * browser can; both side by side when both are there (`installOffer`), the app first. Never in the installed app (nor in the app's web views). It is an overlay above
+ * browser can; both side by side when both are there (`installOffer`), the main one first
+ * (`PREFER_PWA`). Never in the installed app (nor in the app's web views). It is an overlay above
  * the tab bar, so nothing on the page moves when it comes or goes; it waits while the ask to turn
  * push on floats there, and "later" rests it for 3 days, then 7, 14 and 30 (`@tokuly/core/nudge`);
  * the settings' 「アプリとして使う」 offers it all along.
@@ -72,6 +73,8 @@ export function InstallBanner() {
     window.open(store ?? "", "_blank", "noopener");
     dismiss();
   };
+  // The text speaks of what the main button does.
+  const aboutApp = offer.first === "app";
 
   return (
     <aside
@@ -86,10 +89,10 @@ export function InstallBanner() {
         />
         <div className="min-w-0 flex-1 [word-break:auto-phrase]">
           <p className="font-black leading-snug">
-            {store ? t("banner.appTitle") : t("banner.title")}
+            {aboutApp ? t("banner.appTitle") : t("banner.title")}
           </p>
           <p className="text-[13px] font-normal leading-snug text-ink-soft">
-            {store
+            {aboutApp
               ? t("banner.appBody")
               : way === "ios-in-app"
                 ? t("banner.inAppBody")
@@ -99,14 +102,25 @@ export function InstallBanner() {
           {store && <OpenInApp className="text-[13px]" />}
         </div>
         {store && offer.home ? (
-          // Both: a row of their own under the text, the app first.
+          // Both: a row of their own under the text, the main one first.
           <div className="flex basis-full gap-2 [&>*]:flex-1">
-            <Button size="sm" onClick={toStore}>
+            {offer.first === "home" && (
+              <Button size="sm" loading={busy} onClick={install}>
+                {t("banner.addHome")}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant={offer.first === "app" ? "primary" : "secondary"}
+              onClick={toStore}
+            >
               {t("banner.getApp")}
             </Button>
-            <Button size="sm" variant="secondary" loading={busy} onClick={install}>
-              {t("banner.addHome")}
-            </Button>
+            {offer.first === "app" && (
+              <Button size="sm" variant="secondary" loading={busy} onClick={install}>
+                {t("banner.addHome")}
+              </Button>
+            )}
           </div>
         ) : store ? (
           <Button size="sm" className="shrink-0" onClick={toStore}>

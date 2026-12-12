@@ -29,6 +29,7 @@ import {
   useInstallWay,
   useIsStandalone,
 } from "./install";
+import { PREFER_PWA } from "./install-offer";
 import { OpenInApp } from "./open-in-app";
 import { isIos } from "./platform";
 import {
@@ -60,8 +61,18 @@ export function AppScreen() {
       {/* One column on phones; wide screens put the state next to installing and storage. */}
       <div className="grid gap-x-8 gap-y-7 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-7">
-          <AppCard />
-          <InstallCard />
+          {/* The main way in first (`PREFER_PWA`); neither hides the other. */}
+          {PREFER_PWA ? (
+            <>
+              <InstallCard />
+              <AppCard />
+            </>
+          ) : (
+            <>
+              <AppCard />
+              <InstallCard />
+            </>
+          )}
           <StorageGroup />
         </div>
         <Group title={t("status.title")}>
