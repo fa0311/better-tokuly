@@ -2,7 +2,7 @@ import { common, feed, toMillis } from "@tokuly/api";
 import { kindEmoji } from "@tokuly/core/feed";
 import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserByline, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import type { Subject } from "#/features/engagement";
@@ -38,18 +38,20 @@ function CardHeader({ activity, trailing }: { activity: feed.Activity; trailing?
   const actor = activity.actor;
   return (
     <div className="flex items-center gap-2.5">
-      {actor && <UserFace user={actor} besideName size="sm" />}
-      <div className="min-w-0 flex-1">
-        <p className="flex items-baseline gap-1.5">
-          {actor && <UserName user={actor} className="text-sm font-black" />}
+      <UserByline
+        user={actor}
+        showHandle={false}
+        className="flex-1 items-center"
+        meta={
           <span className="shrink-0 text-xs text-ink-faint">
             {noteAge(toMillis(activity.occurredAt), i18n.language)}
           </span>
-        </p>
+        }
+      >
         <p className="truncate text-xs font-bold text-ink-faint">
           <span aria-hidden>{kindEmoji(activity.kind)}</span> {activity.kindLabel}
         </p>
-      </div>
+      </UserByline>
       {trailing}
     </div>
   );

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type live, toMillis } from "@tokuly/api";
 import { tierByLevel } from "@tokuly/core/live";
 import { useState } from "react";
-import { UserFace, UserName } from "#/components/identity";
+import { UserByline } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -34,15 +34,13 @@ function GiftRow({
   const title = gift.streamTitle || t("giftHistory.streamGone");
   return (
     <li className="flex items-start gap-3 rounded-2xl px-2 py-3" data-testid="gift-row">
-      {received ? (
-        <UserFace user={gift.sender} besideName size="md" />
-      ) : (
-        gift.channel && <UserFace channel={gift.channel} besideName size="md" />
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-black">
-          {received ? <UserName user={gift.sender} /> : <UserName channel={gift.channel} />}
-        </p>
+      <UserByline
+        {...(received ? { user: gift.sender } : { channel: gift.channel })}
+        size="md"
+        showHandle={false}
+        nameClassName="text-base"
+        className="flex-1"
+      >
         {gift.message && (
           <p className="mt-0.5 text-sm leading-snug break-words">
             <EmojiText text={gift.message} />
@@ -62,7 +60,7 @@ function GiftRow({
           )}
           {gift.createdAt && ` · ${formatMoment(toMillis(gift.createdAt), i18n.language)}`}
         </p>
-      </div>
+      </UserByline>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <span
           className="inline-flex h-7 items-center rounded-full border-2 border-ink px-2.5"
