@@ -24,6 +24,7 @@ import {
   useSpacesConfig,
   useUpcomingSpaces,
 } from "./data";
+import { HangoutForm } from "./hangout-form";
 import { HangoutCard, SpaceCard } from "./parts";
 
 type Tab = "discover" | "hangouts";
@@ -154,11 +155,11 @@ function Discover() {
 
 function Hangouts() {
   const { t } = useTranslation("spaces");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const board = useHangouts();
   const [answering, setAnswering] = useState("");
+  const [creating, setCreating] = useState(false);
   const respond = async (hangout: spaces.Hangout, accept: boolean) => {
     setAnswering(hangout.id);
     try {
@@ -189,10 +190,11 @@ function Hangouts() {
         testID="hangouts-create"
         variant="secondary"
         icon={<Plus size={18} color={colors.ink} />}
-        onPress={() => router.push(webScreenHref("/spaces?tab=hangouts") as never)}
+        onPress={() => setCreating(true)}
       >
-        {tm("spaces.createHangoutOnWeb")}
+        {t("hangoutForm.createTitle")}
       </Button>
+      <HangoutForm visible={creating} onClose={() => setCreating(false)} />
       {invitations.length > 0 && (
         <View className="flex-row items-center gap-2 pt-3">
           <Text className="text-lg font-black text-ink">{t("hangouts.invitations")}</Text>

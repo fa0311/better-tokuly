@@ -293,7 +293,6 @@ export default {
     mineOnWeb: "予約する（Web）",
     moreOnWeb: "予約やタグ、招待はWebで設定できるよ",
     settingsOnWeb: "ルームの設定・ピン留め・招待（Web）",
-    createHangoutOnWeb: "たまり場をつくる（Web）",
     hangoutOnWeb: "さそう・設定する（Web）",
     hangoutMicHint: "入るとマイクがONになるよ。ミュートはいつでもできるよ",
   },
