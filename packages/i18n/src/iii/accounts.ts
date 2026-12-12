@@ -1,0 +1,26 @@
+export default {
+  tile: "ꊿꋍꃅꃅꇬ",
+  title: "ꊿꋍꃅꃅꇬ",
+  listTitle: "ꋋꅉꌠꇬꐥꌠꊿꋍꃅ",
+  lead: "ꃅꈍ, ꌋꂷ, ꃅꅉꃅꊿ… ꋋꇬꃅꌠꊿꋍꃅꋍꄮꇬꃅꇬꉆ！",
+  active: "ꃅꄮ",
+  switch: "ꃅꇬ",
+  switched: "{{name}} ꇬꃅꇬꀐ!",
+  remove: "@{{handle}} ꋋꅉꌠꇬꊿꅐ",
+  removeConfirm: "@{{handle}} ꋋꅉꌠꇬꊿꅐ? ꆏꌋꊿꋍꃅꀋꈍ ꋍꄮꐥ.",
+  removed: "ꋋꅉꌠꇬꊿꅐꀐ",
+  needsCode: "ꃅꇬꄮ ꋆꅉꑍꂷꉢ ꀨ",
+  add: "ꊿꋍꃅꌤ",
+  create: "ꊿꋍꃅꌤꃅ",
+  full: "ꅉꌠꋍꂷꇬ {{count}} ꊿꋍꃅꄂ ꐥꉆ",
+  privacyNote:
+    "ꆏꊿꋍꃅꀋꈍ ꋍꁧꀋꐥ: ꊿꂷꀋꉬ, ꊿꋍꃅꀋꉬꌠꃅ, ꋍꂷꊿꉬꀐꃅꉜꀋꉆ.",
+  codeTitle: "@{{handle}} ꇬꉢ",
+  codeLead:
+    "ꋋꊿꋍꃅ ꋆꅉꑍꂷꐥ. ꋆꅉꌠꂷꇬꉢ (ꀋꉬ ꃅꇬꀀꌠꉢ) ꃅ.",
+  code: "ꉢ",
+  codeSubmit: "ꃅꇬ",
+  onDevice: "ꋋꅉꌠꇬꐥꌠꊿꋍꃅꇬꃅ",
+  addTitle: "ꊿꋍꃅꌤ",
+  addLead: "ꆏꃅꄮꌠꊿꋍꃅ ꋍꄮꀀ; ꀋꈍꃅ ꃅꇬꈚꉆ!",
+} as const;

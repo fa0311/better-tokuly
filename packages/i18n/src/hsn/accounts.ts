@@ -1,0 +1,26 @@
+export default {
+  tile: "切换账号",
+  title: "切换账号",
+  listTitle: "这台设备上的账号",
+  lead: "大号、小号、创作者账号…点一下就能切换你在这儿用的账号!",
+  active: "正在用",
+  switch: "切换",
+  switched: "切换到 {{name}} 哒!",
+  remove: "在这台设备上退出 @{{handle}}",
+  removeConfirm: "要在这台设备上退出 @{{handle}} 冒? 其他账号还是登录着的。",
+  removed: "已在这台设备上退出",
+  needsCode: "切换时要输入双重验证代码",
+  add: "添加账号",
+  create: "创建新账号",
+  full: "一台设备最多能放 {{count}} 个账号",
+  privacyNote:
+    "你的账号之间不会关联: 别人和这些账号都看不出来它们是同一个人的。",
+  codeTitle: "@{{handle}} 的代码",
+  codeLead:
+    "这个账号开了双重验证。请输入验证器应用里的代码 (或者恢复代码)。",
+  code: "代码",
+  codeSubmit: "切换",
+  onDevice: "用这台设备上的账号继续",
+  addTitle: "添加账号",
+  addLead: "你正在用的账号会保持登录; 随时都能切回来!",
+} as const;

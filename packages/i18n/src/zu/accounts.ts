@@ -1,0 +1,26 @@
+export default {
+  tile: "Shintsha ama-akhawunti",
+  title: "Shintsha ama-akhawunti",
+  listTitle: "Ama-akhawunti akule divayisi",
+  lead: "Eyokuqala, enye, eyomdali… shintsha phakathi kwama-akhawunti owasebenzisa lapha ngokuthepha kanye!",
+  active: "Iyasetshenziswa",
+  switch: "Shintsha",
+  switched: "Ushintshele ku-{{name}}!",
+  remove: "Khipha u-@{{handle}} kule divayisi",
+  removeConfirm: "Khipha u-@{{handle}} kule divayisi? Amanye ama-akhawunti akho azohlala engenile.",
+  removed: "Ukhishiwe kule divayisi",
+  needsCode: "Ukushintsha kudinga ikhodi yokuqinisekisa ngezinyathelo ezimbili",
+  add: "Engeza i-akhawunti",
+  create: "Dala i-akhawunti entsha",
+  full: "Idivayisi ingaba nama-akhawunti afinyelela ku-{{count}}",
+  privacyNote:
+    "Ama-akhawunti akho awaxhunyaniswa nhlobo: akekho omunye umuntu, noma iyiphi yala ma-akhawunti, ongabona ukuthi angawomuntu oyedwa.",
+  codeTitle: "Ikhodi ka-@{{handle}}",
+  codeLead:
+    "Le akhawunti inokuqinisekiswa ngezinyathelo ezimbili. Faka ikhodi evela kuhlelo lwakho lokuqinisekisa (noma ikhodi yokuthola i-akhawunti).",
+  code: "Ikhodi",
+  codeSubmit: "Shintsha",
+  onDevice: "Qhubeka nge-akhawunti ekule divayisi",
+  addTitle: "Engeza i-akhawunti",
+  addLead: "I-akhawunti oyisebenzisayo izohlala ingenile; ungabuyela kuyo noma nini!",
+} as const;

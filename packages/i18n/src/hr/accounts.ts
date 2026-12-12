@@ -1,0 +1,26 @@
+export default {
+  tile: "Promijeni račun",
+  title: "Promijeni račun",
+  listTitle: "Računi na ovom uređaju",
+  lead: "Glavni, dodatni, autorski… jednim dodirom mijenjaj račune koje ovdje koristiš!",
+  active: "U upotrebi",
+  switch: "Promijeni",
+  switched: "Račun je promijenjen u {{name}}!",
+  remove: "Odjavi @{{handle}} s ovog uređaja",
+  removeConfirm: "Odjaviti @{{handle}} s ovog uređaja? Ostali računi ostat će prijavljeni.",
+  removed: "Račun je odjavljen s ovog uređaja",
+  needsCode: "Za promjenu je potreban kod za dvostruku provjeru",
+  add: "Dodaj račun",
+  create: "Izradi novi račun",
+  full: "Na uređaju može biti najviše {{count}} računa",
+  privacyNote:
+    "Tvoji računi nikada nisu povezani: nitko drugi, a ni sami računi, ne mogu znati da pripadaju istoj osobi.",
+  codeTitle: "Kod za @{{handle}}",
+  codeLead:
+    "Na ovom je računu uključena dvostruka provjera. Unesi kod iz aplikacije za autentifikaciju (ili kod za oporavak).",
+  code: "Kod",
+  codeSubmit: "Promijeni",
+  onDevice: "Nastavi s računom na ovom uređaju",
+  addTitle: "Dodaj račun",
+  addLead: "Račun koji koristiš ostat će prijavljen; možeš se vratiti kad god poželiš!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Trɔ akɔntawo",
+  title: "Trɔ akɔntawo",
+  listTitle: "Akɔnta siwo le mɔ̃kpɔkpɔ sia dzi",
+  lead: "Akɔnta vevi, bubu, nuwɔla… zi ɖeka ko na wòatrɔ akɔnta siwo nèzã le afisia dome!",
+  active: "Èle ezãm",
+  switch: "Trɔ",
+  switched: "Ètrɔ yi {{name}} gbɔ!",
+  remove: "Do @{{handle}} ɖa le mɔ̃kpɔkpɔ sia dzi",
+  removeConfirm: "Do @{{handle}} ɖa le mɔ̃kpɔkpɔ sia dzi? Wò akɔnta bubuwo anɔ eme.",
+  removed: "Èdo akɔnta la ɖa le mɔ̃kpɔkpɔ sia dzi",
+  needsCode: "Ne èle akɔnta trɔm la, kɔd si nye kpeɖeŋu evelia hia",
+  add: "Tsɔ akɔnta akpe ɖe eŋu",
+  create: "Wɔ akɔnta yeye",
+  full: "Akɔnta {{count}} koe ate ŋu anɔ mɔ̃kpɔkpɔ ɖeka dzi",
+  privacyNote:
+    "Womeda wò akɔntawo ƒo xlã o: ame bubu aɖeke alo akɔnta siawo dome aɖeke mate ŋu anya be ame ɖeka tɔwo wonye o.",
+  codeTitle: "@{{handle}} ƒe kɔd",
+  codeLead:
+    "Akɔnta sia ƒe kpeɖeŋu evelia le dɔ wɔm. Ŋlɔ kɔd si le wò app si nèzãna ɖe asi le edzi la me (alo kɔd si nèazã atsɔ akpɔ akɔnta la gbɔ).",
+  code: "Kɔd",
+  codeSubmit: "Trɔ",
+  onDevice: "Tsɔ akɔnta si le mɔ̃kpɔkpɔ sia dzi la yi edzi",
+  addTitle: "Tsɔ akɔnta akpe ɖe eŋu",
+  addLead: "Akɔnta si nèle ezãm la anɔ eme; àte ŋu atrɔ ava gbɔ ɣesiaɣi!",
+} as const;

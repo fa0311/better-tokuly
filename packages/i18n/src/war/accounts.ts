@@ -1,0 +1,26 @@
+export default {
+  tile: "Pagbalhin hin account",
+  title: "Pagbalhin hin account",
+  listTitle: "Mga account hini nga aparato",
+  lead: "Pangunahon, iba pa, para ha paghimo… balhin ha imo mga account dinhi ha usa la nga pagpindot!",
+  active: "Ginagamit",
+  switch: "Balhin",
+  switched: "Nabalhin ngadto kan {{name}}!",
+  remove: "I-sign out hi @{{handle}} hini nga aparato",
+  removeConfirm: "I-sign out hi @{{handle}} hini nga aparato? Magpapabilin nga naka-sign in an imo iba nga account.",
+  removed: "Naka-sign out na hini nga aparato",
+  needsCode: "Nagkikinahanglan hin two-factor code an pagbalhin",
+  add: "Pagdugang hin account",
+  create: "Paghimo hin bag-o nga account",
+  full: "An usa nga aparato puydi magtipig hin tubtob {{count}} nga account",
+  privacyNote:
+    "An imo mga account diri gud gin-uugnay: waray iba nga tawo, ngan waray bisan usa hito nga mga account, an makakaaram nga usa la nga tawo an tag-iya.",
+  codeTitle: "Code para kan @{{handle}}",
+  codeLead:
+    "Naka-on an two-factor authentication hini nga account. Isulod an code tikang ha imo authenticator app (o recovery code).",
+  code: "Code",
+  codeSubmit: "Balhin",
+  onDevice: "Padayon gamit an account hini nga aparato",
+  addTitle: "Pagdugang hin account",
+  addLead: "Magpapabilin nga naka-sign in an imo ginagamit nga account; puydi ka bumalik bisan san-o!",
+} as const;

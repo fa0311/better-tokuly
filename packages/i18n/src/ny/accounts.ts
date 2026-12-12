@@ -1,0 +1,26 @@
+export default {
+  tile: "Sinthani akaunti",
+  title: "Sinthani akaunti",
+  listTitle: "Maakaunti pa chipangizochi",
+  lead: "Yaikulu, ina, ya wopanga… sinthani pakati pa maakaunti anu pano ndi kukhudza kamodzi!",
+  active: "Ikugwiritsidwa ntchito",
+  switch: "Sinthani",
+  switched: "Mwasinthira ku {{name}}!",
+  remove: "Tulukitsani @{{handle}} pa chipangizochi",
+  removeConfirm: "Tulukitsani @{{handle}} pa chipangizochi? Maakaunti anu ena akhalabe olowa.",
+  removed: "Mwatuluka pa chipangizochi",
+  needsCode: "Kusintha kumafuna kachidindo ka zinthu ziwiri",
+  add: "Onjezani akaunti",
+  create: "Pangani akaunti yatsopano",
+  full: "Chipangizo chingasunge maakaunti {{count}} okha",
+  privacyNote:
+    "Maakaunti anu salumikizidwa konse: palibe wina, kapena akaunti iliyonse, amene angadziwe kuti ndi munthu yemweyo.",
+  codeTitle: "Kachidindo ka @{{handle}}",
+  codeLead:
+    "Akauntiyi ili ndi kutsimikizira kwa zinthu ziwiri. Lowetsani kachidindo kochokera ku pulogalamu yanu yotsimikizira (kapena kachidindo kobwezeretsa).",
+  code: "Kachidindo",
+  codeSubmit: "Sinthani",
+  onDevice: "Pitirizani ndi akaunti yomwe ili pa chipangizochi",
+  addTitle: "Onjezani akaunti",
+  addLead: "Akaunti yomwe mukugwiritsa ntchito ikhalabe yolowa; mutha kubwererako nthawi iliyonse!",
+} as const;
