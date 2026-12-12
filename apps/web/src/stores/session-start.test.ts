@@ -18,6 +18,7 @@ vi.mock("#/lib/api", () => ({
 vi.mock("#/seams/sign-out", () => ({ forgetSignedOutAccount: async () => {} }));
 const stored = new Map<string, string>();
 vi.stubGlobal("window", {
+  addEventListener: () => {},
   localStorage: {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => void stored.set(key, value),

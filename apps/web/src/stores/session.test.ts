@@ -27,6 +27,7 @@ const forget = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("#/seams/sign-out", () => ({ forgetSignedOutAccount: forget }));
 const stored = new Map<string, string>([["tokuly.signedIn", "1"]]);
 vi.stubGlobal("window", {
+  addEventListener: () => {},
   localStorage: {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => void stored.set(key, value),

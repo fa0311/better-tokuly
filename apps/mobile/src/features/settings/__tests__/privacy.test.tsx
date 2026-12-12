@@ -95,7 +95,7 @@ describe("privacy settings", () => {
     expect(other.saves).toHaveLength(0);
   });
 
-  it("offer a minor no wider than friends of friends for being found and friend requests", async () => {
+  it("tell a minor that adults reach them only through friends of friends, and offer every audience", async () => {
     // What the server shows a minor: within the limits.
     const main = account({
       friendRequestsFrom: identity.Audience.FRIENDS_OF_FRIENDS,
@@ -112,12 +112,12 @@ describe("privacy settings", () => {
 
     expect(
       screen.getByText(
-        "18歳になるまでは、見つけてもらう範囲とリクエストは「ともだちのともだちまで」だよ",
+        "18歳になるまでは「だれでも」にしても、大人から見つかったりリクエストが来たりするのは「ともだちのともだち」だけだよ。同年代のクラスメイトとはすぐつながれる！",
       ),
     ).toBeTruthy();
     for (const field of ["friendRequestsFrom", "discoverableTo"]) {
       await fireEvent.press(screen.getByTestId(`privacy-${field}`));
-      expect(screen.queryByTestId(`privacy-${field}-EVERYONE`)).toBeNull();
+      expect(screen.getByTestId(`privacy-${field}-EVERYONE`)).toBeTruthy();
       expect(screen.getByTestId(`privacy-${field}-FRIENDS_OF_FRIENDS`)).toBeTruthy();
     }
     useSessionStore.setState({ state: { status: "unknown" } });

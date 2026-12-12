@@ -64,6 +64,9 @@
  * A signed-in page had grown to 202.4 kB on main, over its 202 kB; secret talks (#1812) add 0.4 kB
  * to it (the realtime events and the outbox telling a secret talk's messages apart; the talk's
  * code and its cryptography load when one is used): 202.8 kB, budget 205 kB. The map: 1049.0 kB.
+ * The day's features then took the map to 1053.9 kB (the age bands' privacy copy, the offer of the
+ * app that shares in the background, which had pulled the whole install feature in for one hook:
+ * `lib/app-store.ts` now, 2 kB back). The map is at 1051.9 kB; its budget is 1060 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

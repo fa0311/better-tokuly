@@ -72,7 +72,11 @@ describe.each([
   });
 
   it("define every key the feature's code asks for", () => {
-    const defined = new Set(keysOf(ja));
-    expect(usedKeys(directory, ja).filter((key) => !defined.has(key))).toEqual([]);
+    // A plural key (`cues`) is defined as its forms (`cues_one`, `cues_other`).
+    const defined = new Set(
+      keysOf(ja).map((key) => key.replace(/_(zero|one|two|few|many|other)$/, "")),
+    );
+    const known = (key: string) => defined.has(key) || keysOf(ja).includes(key);
+    expect(usedKeys(directory, ja).filter((key) => !known(key))).toEqual([]);
   });
 });
