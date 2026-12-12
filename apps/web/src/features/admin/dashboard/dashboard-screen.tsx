@@ -62,8 +62,10 @@ function Dashboard() {
         <div
           className={cn("flex flex-col gap-4 transition-opacity", stats.isFetching && "opacity-60")}
         >
+          {data.mailCaught && <MailCaughtBlock />}
           <AlertsBlock source={data.alertSource} alerts={data.alerts} />
           <UsersBlock users={data.users} />
+          <SignupsBlock days={data.users?.signupsByDay ?? []} />
           <div className="grid gap-4 lg:grid-cols-2">
             <ModerationBlock moderation={data.moderation} />
             <DependenciesBlock dependencies={data.dependencies} />
@@ -140,6 +142,53 @@ function UsersBlock({ users }: { users?: admin.UserStats }) {
         </div>
       </Section>
     </div>
+  );
+}
+
+/** Mail stays in the catcher while people can reach the server: nobody gets their mails. */
+function MailCaughtBlock() {
+  const { t } = useTranslation("admin");
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-3 rounded-2xl border-2 border-danger bg-surface px-4 py-3 text-sm"
+    >
+      <CircleAlert className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold">{t("dashboard.mailCaught.title")}</span>
+        <span className="block text-ink-soft">{t("dashboard.mailCaught.body")}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Sign-ups of the last fourteen days with how many confirmed their address, newest first. */
+function SignupsBlock({ days }: { days: admin.SignupDay[] }) {
+  const { t } = useTranslation("admin");
+  if (days.length === 0) return null;
+  const data: BarDatum[] = days
+    .map((day) => {
+      const signedUp = formatCount(day.signedUp);
+      const confirmed = formatCount(day.confirmed);
+      const [, month, date] = day.day.split("-");
+      return {
+        key: day.day,
+        label: `${Number(month)}/${Number(date)}`,
+        value: Number(day.signedUp),
+        display: t("dashboard.signups.row", { signedUp, confirmed }),
+        detail: t("dashboard.signups.detail", { signedUp, confirmed }),
+      };
+    })
+    .reverse();
+  return (
+    <Section
+      title={t("dashboard.signups.title")}
+      aside={<span className="text-xs text-ink-faint">{t("dashboard.signups.hint")}</span>}
+    >
+      <div className="py-2">
+        <BarList label={t("dashboard.signups.title")} data={data} />
+      </div>
+    </Section>
   );
 }
 

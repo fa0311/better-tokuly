@@ -67,6 +67,16 @@ export default {
       active30d: "30 days",
       shareOfAccounts: "{{share}}% of all accounts",
     },
+    signups: {
+      title: "Sign-ups per day",
+      hint: "Last 14 days, deleted accounts included",
+      row: "{{signedUp}} ({{confirmed}} confirmed)",
+      detail: "{{confirmed}} of {{signedUp}} confirmed their address",
+    },
+    mailCaught: {
+      title: "Mail is not delivered",
+      body: "Mail goes to the built-in catcher while this server is reachable from outside, so confirmation and password reset mails reach nobody. Set TOKULY_SMTP_URL to a real mail server.",
+    },
     moderation: {
       title: "Moderation",
       openQueue: "Open the queue",

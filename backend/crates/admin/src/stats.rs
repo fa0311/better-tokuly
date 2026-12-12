@@ -13,8 +13,8 @@ use tokuly_core::{
     prelude::*,
 };
 use tokuly_proto::admin::{
-    ConsumerStats, ContentCount, DependencyStatus, GetServerStatsResponse, ModerationStats, QueueStats, StreamStats,
-    UserStats,
+    ConsumerStats, ContentCount, DependencyStatus, GetServerStatsResponse, ModerationStats, QueueStats, SignupDay,
+    StreamStats, UserStats,
 };
 
 use crate::Admin;
@@ -107,6 +107,7 @@ impl Admin {
             alerts,
             alert_source: alert_source.into(),
             generated_at: ts(Utc::now()),
+            mail_caught: self.core.cfg.mail_is_caught_on_a_public_address(),
             ..Default::default()
         })
     }
@@ -136,7 +137,31 @@ impl Admin {
         .bind(zone)
         .fetch_one(&self.core.db)
         .await?;
+        // Deleted accounts count too: a wave of sign-ups that staff removed
+        // was still a wave.
+        let days: Vec<(String, i64, i64)> = sqlx::query_as(
+            "WITH days AS (
+                SELECT generate_series((now() AT TIME ZONE $1)::date - 13, (now() AT TIME ZONE $1)::date, interval '1 day')::date AS day
+             ), counts AS (
+                SELECT (created_at AT TIME ZONE $1)::date AS day,
+                       count(*) AS signed_up,
+                       count(*) FILTER (WHERE email_verified_at IS NOT NULL) AS confirmed
+                FROM users
+                WHERE created_at >= date_trunc('day', now(), $1) - interval '13 days'
+                GROUP BY 1
+             )
+             SELECT to_char(day, 'YYYY-MM-DD'), coalesce(signed_up, 0), coalesce(confirmed, 0)
+             FROM days LEFT JOIN counts USING (day) ORDER BY day",
+        )
+        .bind(zone)
+        .fetch_all(&self.core.db)
+        .await?;
+        let signups_by_day = days
+            .into_iter()
+            .map(|(day, signed_up, confirmed)| SignupDay { day, signed_up, confirmed, ..Default::default() })
+            .collect();
         Ok(UserStats {
+            signups_by_day,
             total,
             new_today,
             new_7d,

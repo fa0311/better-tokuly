@@ -301,6 +301,14 @@ async fn main() -> anyhow::Result<()> {
             "settings: the console values of this section are set aside; fix them in サーバー設定"
         );
     }
+    if matches!(cli.command, Command::Api | Command::Worker | Command::All)
+        && cli.core.mail_is_caught_on_a_public_address()
+    {
+        tracing::warn!(
+            public_url = cli.core.public_url(),
+            "mail: TOKULY_SMTP_URL is not a real mail server, so confirmation and reset mails reach nobody; set it before people sign up"
+        );
+    }
     // A mistake saved in the console must never stop the server: when it
     // does not start with the console values (and does without them), it
     // runs without them until the next re-read applies them again.

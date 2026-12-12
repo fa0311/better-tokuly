@@ -1030,6 +1030,19 @@ message UserStats {
   int64 suspended = 8;
   int64 deletion_scheduled = 9;
   int64 verified = 10;
+  // Sign-ups of the last 14 days in the stats time zone, oldest first, today
+  // last; days without any are there with zeros.
+  repeated SignupDay signups_by_day = 11;
+}
+
+// The accounts created on one day.
+message SignupDay {
+  // The day in the stats time zone, `YYYY-MM-DD`.
+  string day = 1;
+  // Accounts created that day, deleted ones included.
+  int64 signed_up = 2;
+  // Of those, the ones whose address is confirmed.
+  int64 confirmed = 3;
 }
 
 // Row count of one content table.
@@ -1148,6 +1161,10 @@ message GetServerStatsResponse {
   // What the object store holds, by kind, largest first. Empty until the
   // worker has measured once (and when measuring is turned off).
   repeated StorageUsage storage = 9;
+  // Mail goes to the catcher the stack ships (or to no server) while the
+  // public address is one others reach: confirmation and reset mails reach
+  // nobody until `TOKULY_SMTP_URL` names a real mail server.
+  bool mail_caught = 10;
 }
 
 // One administrative action.

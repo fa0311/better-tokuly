@@ -64,6 +64,13 @@ async fn server_stats_describe_the_deployment() {
     assert!(users.total >= users_before.total + 4);
     assert!(users.new_today >= users_before.new_today + 4 && users.new_7d >= users.new_today);
     assert!(users.new_7d <= users.total);
+    // Fourteen days, today last, holding at least today's new accounts.
+    assert_eq!(users.signups_by_day.len(), 14);
+    let today = users.signups_by_day.last().unwrap();
+    assert!(today.signed_up >= users.new_today && today.confirmed <= today.signed_up, "{today:?}");
+    assert!(users.signups_by_day.windows(2).all(|w| w[0].day < w[1].day));
+    // The test server answers on localhost: nothing to warn about.
+    assert!(!after.mail_caught);
     // This test's own accounts hold six live sessions (the suspended one lost theirs) and all seven were active today.
     assert!(users.active_sessions >= 6);
     assert!(users.active_today >= 7 && users.active_7d >= users.active_today && users.active_30d >= users.active_7d);
