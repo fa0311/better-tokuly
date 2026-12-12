@@ -326,8 +326,6 @@ export default {
     sharePoll: "リンクを送る",
   },
   ask: {
-    onWeb: "Webでひらくよ",
-    settingsOnWeb: "ひとこと・NGワード・ブロックの設定（Web）",
     actions: "この質問でできること",
     keepsAttachment: "つけてある画像・スタンプはそのままだよ",
     report: {

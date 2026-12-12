@@ -1,10 +1,13 @@
 import type { common } from "@tokuly/api";
 import * as shared from "@tokuly/core/ask";
 
-/** Limits of the API, for counters and `maxLength` (the question's and the answer's are `@tokuly/core/ask`). */
-export const BOX_PROMPT_MAX = 80;
-export const MUTED_WORD_MAX = 30;
-export const MUTED_WORDS_MAX = 100;
+/** Limits of the API and the muted-word field are `@tokuly/core/ask`. */
+export {
+  BOX_PROMPT_MAX,
+  MUTED_WORD_MAX,
+  MUTED_WORDS_MAX,
+  parseMutedWords,
+} from "@tokuly/core/ask";
 
 /** A text the server sends in both languages, in the one the app is shown in. */
 export function localized(text: common.LocalizedText | undefined, language: string): string {
@@ -24,20 +27,6 @@ export function answerShareUrl(
   origin: string = window.location.origin,
 ): string {
   return shared.answerShareUrl(handle, questionId, origin);
-}
-
-/**
- * Splits the muted-word field into words: separated by commas (either
- * width), Japanese commas or line breaks; trimmed, without empties and
- * repeats.
- */
-export function parseMutedWords(input: string): string[] {
-  const seen = new Set<string>();
-  for (const piece of input.split(/[,、，\n]/)) {
-    const word = piece.trim();
-    if (word) seen.add(word);
-  }
-  return [...seen];
 }
 
 /**

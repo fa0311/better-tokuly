@@ -11,6 +11,7 @@ export default [
     name: "ask/new-prompt",
     options: () => ({ title: i18n.t("ask:prompts.form.title"), presentation: "modal" }),
   },
+  { name: "ask/settings", options: () => ({ title: i18n.t("ask:settings.title") }) },
   { name: "ask/polls", options: () => ({ title: i18n.t("ask:polls.title") }) },
   { name: "ask/sent", options: () => ({ title: i18n.t("ask:sent.title") }) },
   { name: "ask/u/[handle]", options: () => ({ title: i18n.t("ask:title") }) },

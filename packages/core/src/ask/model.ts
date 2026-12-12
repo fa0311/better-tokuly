@@ -5,6 +5,25 @@ import type { Subject } from "../engagement";
 export const QUESTION_MAX = 300;
 export const ANSWER_MAX = 1000;
 
+/** Limits of the box's settings, for counters and checks before saving. */
+export const BOX_PROMPT_MAX = 80;
+export const MUTED_WORD_MAX = 30;
+export const MUTED_WORDS_MAX = 100;
+
+/**
+ * Splits the muted-word field into words: separated by commas (either
+ * width), Japanese commas or line breaks; trimmed, without empties and
+ * repeats.
+ */
+export function parseMutedWords(input: string): string[] {
+  const seen = new Set<string>();
+  for (const piece of input.split(/[,、，\n]/)) {
+    const word = piece.trim();
+    if (word) seen.add(word);
+  }
+  return [...seen];
+}
+
 /** Length as the server counts it: characters, not UTF-16 units (an emoji is one). */
 export const charCount = (text: string): number => Array.from(text).length;
 

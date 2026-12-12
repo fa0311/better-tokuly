@@ -326,8 +326,6 @@ export default {
     sharePoll: "Send the link",
   },
   ask: {
-    onWeb: "Opens on the web",
-    settingsOnWeb: "Intro line, muted words and blocks (web)",
     actions: "What you can do with this question",
     keepsAttachment: "The picture or stamp on it stays as it is",
     report: {
