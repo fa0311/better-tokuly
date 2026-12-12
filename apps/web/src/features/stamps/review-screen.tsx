@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -201,7 +201,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
                 <span className="truncate">
                   <UserName user={creator} link={false} />
                 </span>
-                <span className="truncate text-ink-faint">@{creator.handle}</span>
+                <UserHandle user={creator} className="text-ink-faint" />
               </UserLink>
             ) : (
               <span className="text-ink-faint">{t("deletedCreator")}</span>

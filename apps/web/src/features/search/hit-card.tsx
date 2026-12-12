@@ -2,7 +2,7 @@ import { search } from "@tokuly/api";
 import { extraFlag, extraNumber, extraText, type HitExtra, hitExtra } from "@tokuly/core/search";
 import { EyeOff, ListVideo, MessageCircle, Reply, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { BotMark, nameOf, UserName, VerifiedMark } from "#/components/identity";
+import { BotMark, handleOf, nameOf, UserName, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
@@ -107,7 +107,9 @@ function Meta({ children }: { children: ReactNode }) {
 const Dot = () => <span aria-hidden>·</span>;
 
 function PersonFace({ hit, extra }: FaceProps) {
-  const handle = extraText(extra, "handle") || hit.owner?.handle;
+  const handle = handleOf({
+    user: { ...hit.owner, handle: extraText(extra, "handle") || hit.owner?.handle },
+  });
   return (
     <>
       {hit.owner ? <Avatar user={hit.owner} outlined /> : <KindTile kind={hit.kind} />}
@@ -117,7 +119,7 @@ function PersonFace({ hit, extra }: FaceProps) {
           {(extraFlag(extra, "verified") || hit.owner?.verified) && <VerifiedMark />}
           {hit.owner?.bot && <BotMark />}
         </span>
-        {handle && <span className="truncate text-sm text-ink-soft">@{handle}</span>}
+        {handle && <span className="truncate text-sm text-ink-soft">{handle}</span>}
         <Snippet hit={hit} />
       </span>
     </>
@@ -126,7 +128,7 @@ function PersonFace({ hit, extra }: FaceProps) {
 
 function ChannelFace({ hit, extra }: FaceProps) {
   const { t } = useTranslation("search");
-  const handle = extraText(extra, "handle");
+  const handle = handleOf({ channel: { handle: extraText(extra, "handle") } });
   const subscribers = extraNumber(extra, "subscriber_count");
   return (
     <>
@@ -148,7 +150,7 @@ function ChannelFace({ hit, extra }: FaceProps) {
           {extraFlag(extra, "verified") && <VerifiedMark />}
         </span>
         <Meta>
-          {handle && <span className="truncate">@{handle}</span>}
+          {handle && <span className="truncate">{handle}</span>}
           {handle && subscribers !== undefined && <Dot />}
           {subscribers !== undefined && (
             <span>

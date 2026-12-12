@@ -3,6 +3,7 @@ import type { common, shorts } from "@tokuly/api";
 import { shortSubject } from "@tokuly/core/shorts";
 import { BarChart3, Columns2, EyeOff, Layers, Pencil, Shuffle } from "lucide-react";
 import { useState } from "react";
+import { handleOf } from "#/components/identity";
 import type { MenuAction } from "#/components/ui/menu";
 import {
   CommentAction,
@@ -121,7 +122,7 @@ export function ActionRail({
       <MoreAction
         subject={subject}
         actions={moreActions}
-        label={short.caption || `@${channel?.handle ?? ""}`}
+        label={short.caption || handleOf({ channel })}
         report={!own}
       />
       {remixesOpen && <RemixesDialog short={short} onClose={() => setRemixesOpen(false)} />}

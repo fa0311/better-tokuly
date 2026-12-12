@@ -7,7 +7,7 @@ import { ChevronRight, Plus, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
-import { nameOf, UserLink, UserName } from "#/components/identity";
+import { handleOf, nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -148,7 +148,7 @@ export function BotsScreen() {
                         <BotChips bot={bot} />
                       </span>
                     }
-                    subtitle={`@${bot.user?.handle} · ${t("bots.tokenCount", { count: bot.tokenCount })}`}
+                    subtitle={`${handleOf({ user: bot.user })} · ${t("bots.tokenCount", { count: bot.tokenCount })}`}
                     trailing={<ChevronRight className="size-5 shrink-0 text-ink-faint" />}
                   />
                 </li>
@@ -286,7 +286,7 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
             user={{ handle: bot.user?.handle ?? "" }}
             className="text-sm font-bold text-ink-soft underline-offset-2 hover:underline"
           >
-            @{bot.user?.handle}
+            {handleOf({ user: bot.user })}
           </UserLink>
         </div>
       </Card>

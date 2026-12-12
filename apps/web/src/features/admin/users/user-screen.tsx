@@ -14,7 +14,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { VerifiedMark } from "#/components/identity";
+import { handleOf, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -92,7 +92,7 @@ export function UserScreen({ userId }: { userId: string }) {
 
   return (
     <ConsolePage
-      title={user.deleted ? t("common.deletedUser") : `@${user.handle}`}
+      title={user.deleted ? t("common.deletedUser") : handleOf({ user })}
       back="/admin/users"
     >
       <div className="@container">
@@ -212,9 +212,7 @@ function Identity({ account }: { account: admin.AdminUser }) {
             </span>
             {user.verified && <VerifiedMark className="size-5" />}
           </p>
-          {!user.deleted && (
-            <p className="truncate text-sm font-bold text-ink-soft">@{user.handle}</p>
-          )}
+          <p className="truncate text-sm font-bold text-ink-soft">{handleOf({ user })}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <AccountStateChip account={account} />
             <RoleChips roles={account.roles} emptyLabel="" />

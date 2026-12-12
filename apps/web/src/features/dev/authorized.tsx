@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -60,7 +61,7 @@ export function AuthorizedAppsScreen() {
                       <EmojiText text={row.app?.name ?? ""} />
                     </p>
                     <p className="truncate text-sm text-ink-soft">
-                      {t("oauth.madeBy")} @{row.app?.owner?.handle}
+                      {t("oauth.madeBy")} {handleOf({ user: row.app?.owner })}
                     </p>
                   </div>
                 </div>

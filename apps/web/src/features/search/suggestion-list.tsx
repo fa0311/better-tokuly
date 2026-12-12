@@ -11,7 +11,7 @@ import {
   useContext,
   useRef,
 } from "react";
-import { nameOf, VerifiedMark } from "#/components/identity";
+import { handleOf, nameOf, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
@@ -319,9 +319,12 @@ function HitFace({ hit }: { hit: search.SearchHit }) {
   const kindName = isKind(hit.kind) ? t(`kinds.${kindSlug(hit.kind)}`) : "";
   let detail = kindName;
   if (hit.kind === search.SearchKind.USER || hit.kind === search.SearchKind.CHANNEL) {
-    const handle =
-      extraText(extra, "handle") || (hit.kind === search.SearchKind.USER ? hit.owner?.handle : "");
-    detail = handle ? `@${handle} · ${kindName}` : kindName;
+    const handle = extraText(extra, "handle");
+    const shown =
+      hit.kind === search.SearchKind.USER
+        ? handleOf({ user: { ...hit.owner, handle: handle || hit.owner?.handle } })
+        : handleOf({ channel: { handle } });
+    detail = shown ? `${shown} · ${kindName}` : kindName;
   } else if (hit.kind === search.SearchKind.HASHTAG) {
     const count = extraNumber(extra, "note_count");
     detail = count === undefined ? kindName : t("hit.noteCount", { count });

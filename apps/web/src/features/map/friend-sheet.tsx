@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { UserLink } from "#/components/identity";
+import { handleOf, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
@@ -139,7 +139,7 @@ export function FriendSheet({ userId }: { userId: string }) {
     <MapSheet
       testId="friend-sheet"
       title={name}
-      subtitle={`@${user.handle}`}
+      subtitle={handleOf({ user })}
       leading={
         <UserLink
           user={user}
@@ -372,7 +372,7 @@ export function FriendSheet({ userId }: { userId: string }) {
         subject={{ type: common.SubjectType.USER, id: user.id }}
         open={reportOpen}
         onOpenChange={setReportOpen}
-        label={`@${user.handle}`}
+        label={handleOf({ user })}
       />
     </MapSheet>
   );

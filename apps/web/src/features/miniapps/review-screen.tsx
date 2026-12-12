@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { miniAppKeys } from "@tokuly/core/miniapps";
 import { useState } from "react";
 import { toast } from "sonner";
+import { handleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -98,8 +99,8 @@ function ReviewCard({ review }: { review: dev.MiniAppReview }) {
             <EmojiText text={draft.name} />
           </p>
           <p className="flex items-center gap-1.5 truncate text-sm text-ink-soft">
-            {owner && <Avatar user={owner} size="xs" />}@{owner?.handle} ·{" "}
-            <EmojiText text={review.app?.name ?? ""} />
+            {owner && <Avatar user={owner} size="xs" />}
+            {handleOf({ user: owner })} · <EmojiText text={review.app?.name ?? ""} />
           </p>
         </div>
         {review.live && <Chip>{t("review.update")}</Chip>}

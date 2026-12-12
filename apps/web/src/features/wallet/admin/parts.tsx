@@ -1,6 +1,6 @@
 import type { common } from "@tokuly/api";
 import type { ReactNode } from "react";
-import { UserLink, UserName } from "#/components/identity";
+import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -89,7 +89,7 @@ export function UserLine({
       <Avatar user={user} size="sm" />
       <span className="min-w-0">
         <UserName user={user} link={false} className="flex text-sm font-black" />
-        <span className="block truncate text-xs text-ink-soft">@{user.handle}</span>
+        <UserHandle user={user} className="block text-xs text-ink-soft" />
       </span>
     </UserLink>
   );

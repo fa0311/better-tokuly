@@ -3,7 +3,7 @@ import { toDate } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { toast } from "sonner";
-import { nameOf, UserName } from "#/components/identity";
+import { nameOf, UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -73,7 +73,7 @@ export function TrustedSubmitters() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-bold">
                         <UserName user={entry.user} link={false} />{" "}
-                        <span className="font-normal text-ink-faint">@{entry.user.handle}</span>
+                        <UserHandle user={entry.user} className="font-normal text-ink-faint" />
                       </p>
                       <p className="truncate text-xs text-ink-soft">
                         {t("admin.trustedMeta", { count: entry.approvedCount })}

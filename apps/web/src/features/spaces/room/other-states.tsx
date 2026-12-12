@@ -3,7 +3,7 @@ import { common, spaces, toMillis } from "@tokuly/api";
 import { isModerator, minutesOf } from "@tokuly/core/spaces";
 import { CalendarClock, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { UserName, UserRow } from "#/components/identity";
+import { handleOf, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -186,7 +186,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
                   {entry.user && entry.user.id !== myId && (
                     <ReportButton
                       subject={{ type: common.SubjectType.USER, id: entry.user.id }}
-                      label={`@${entry.user.handle}`}
+                      label={handleOf({ user: entry.user })}
                     />
                   )}
                 </UserRow>

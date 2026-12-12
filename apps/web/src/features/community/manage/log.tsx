@@ -2,7 +2,7 @@ import { community } from "@tokuly/api";
 import { can, pseudonymName } from "@tokuly/core/community";
 import { History } from "lucide-react";
 import { useState } from "react";
-import { nameOf } from "#/components/identity";
+import { handleOf, nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -91,7 +91,7 @@ export function LogSection({ community: c }: { community: community.Community })
             const target = entry.targetPseudonym
               ? pseudonymName(entry.targetPseudonym, i18n.language)
               : entry.targetUser
-                ? `@${entry.targetUser.handle}`
+                ? handleOf({ user: entry.targetUser })
                 : "";
             const details = Object.entries(entry.details);
             return (
