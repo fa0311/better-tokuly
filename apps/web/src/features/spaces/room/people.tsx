@@ -14,7 +14,7 @@ import {
   UserX,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { nameOf, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserLink, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -199,17 +199,7 @@ export function PersonSheet({
         open={participant !== null && confirming === null}
         onOpenChange={(open) => !open && onClose()}
         title={
-          <span className="flex items-center gap-3">
-            <Avatar user={user} outlined />
-            <span className="min-w-0">
-              <span className="block truncate">
-                <UserName user={user} link={false} />
-              </span>
-              <span className="block truncate text-sm font-bold text-ink-soft">
-                @{user.handle}・{t(`role.${roleKey(shown.role)}`)}
-              </span>
-            </span>
-          </span>
+          <UserRow user={user} link={false} outlined detail={t(`role.${roleKey(shown.role)}`)} />
         }
       >
         <ul className="flex flex-col gap-1">

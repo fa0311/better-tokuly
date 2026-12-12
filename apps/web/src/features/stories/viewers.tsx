@@ -1,6 +1,5 @@
 import { toMillis } from "@tokuly/api";
-import { UserLink, UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserLink, UserRow } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -48,15 +47,12 @@ export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose()
                     }}
                     className="flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-surface-2"
                   >
-                    <Avatar user={viewer.user} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">
-                        <UserName user={viewer.user} link={false} />
-                      </span>
-                      <span className="block truncate text-sm text-ink-soft">
-                        @{viewer.user.handle} · {compactAge(toMillis(viewer.viewedAt))}
-                      </span>
-                    </span>
+                    <UserRow
+                      user={viewer.user}
+                      link={false}
+                      detail={compactAge(toMillis(viewer.viewedAt))}
+                      className="flex-1"
+                    />
                     {viewer.reaction && (
                       <span
                         className="text-2xl leading-none"

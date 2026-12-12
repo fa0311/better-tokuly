@@ -4,12 +4,11 @@ import { Search, UserPlus, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { nameOf, UserRow } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
-import { ListRow, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
@@ -177,26 +176,21 @@ function MuteDialog({ mutedIds, onClose }: { mutedIds: ReadonlySet<string>; onCl
               ({ user }) =>
                 user && (
                   <li key={user.id}>
-                    <ListRow
-                      leading={<Avatar user={user} outlined />}
-                      title={nameOf({ user })}
-                      subtitle={`@${user.handle}`}
-                      trailing={
-                        mutedIds.has(user.id) ? (
-                          <Chip>{t("muted.dialog.already")}</Chip>
-                        ) : (
-                          <Button
-                            size="sm"
-                            icon={<VolumeX className="size-4" />}
-                            disabled={mute.isPending}
-                            onClick={() => mute.mutate(user)}
-                            aria-label={t("muted.muteOf", { name: nameOf({ user }) })}
-                          >
-                            {t("muted.mute")}
-                          </Button>
-                        )
-                      }
-                    />
+                    <UserRow user={user} outlined link={false} className="px-3 py-2.5">
+                      {mutedIds.has(user.id) ? (
+                        <Chip>{t("muted.dialog.already")}</Chip>
+                      ) : (
+                        <Button
+                          size="sm"
+                          icon={<VolumeX className="size-4" />}
+                          disabled={mute.isPending}
+                          onClick={() => mute.mutate(user)}
+                          aria-label={t("muted.muteOf", { name: nameOf({ user }) })}
+                        >
+                          {t("muted.mute")}
+                        </Button>
+                      )}
+                    </UserRow>
                   </li>
                 ),
             )}

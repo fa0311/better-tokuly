@@ -3,8 +3,7 @@ import { type common, quest, toDate } from "@tokuly/api";
 import { isHiddenSecret, questKeys } from "@tokuly/core/quest";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { TextArea, TextField } from "#/components/ui/field";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -125,13 +124,12 @@ function AdminTools() {
           </Button>
         </form>
         {player && (
-          <p className="mt-3 flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2">
-            <Avatar user={player} size="sm" />
-            <span className="min-w-0 flex-1 truncate font-bold">
-              <UserName user={player} link={false} />{" "}
-              <span className="text-ink-soft">@{player.handle}</span>
-            </span>
-          </p>
+          <UserRow
+            user={player}
+            size="sm"
+            link={false}
+            className="mt-3 rounded-2xl bg-surface-2 px-3 py-2"
+          />
         )}
 
         <SelectField
