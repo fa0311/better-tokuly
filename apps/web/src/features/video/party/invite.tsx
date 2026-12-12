@@ -1,17 +1,14 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { maxItems, social, video } from "@tokuly/api";
-import { friendKeys } from "@tokuly/core/friends";
+import { useMutation } from "@tanstack/react-query";
+import { maxItems, video } from "@tokuly/api";
 import { Check, Copy, Send } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UserRow } from "#/components/identity";
+import { InlineFriendPicker, useAllFriends } from "#/components/friend-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
-import { api } from "#/lib/api";
 import { copyText } from "#/lib/clipboard";
-import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient } from "../api";
@@ -69,14 +66,7 @@ export function InviteDialog({
     };
   }, [open, link]);
 
-  const friends = useQuery({
-    queryKey: friendKeys.list(""),
-    queryFn: () =>
-      api()
-        .service(social.FriendService)
-        .listFriends({ query: "", page: { limit: 100 } }),
-    enabled: open && canInviteFriends,
-  });
+  const friends = useAllFriends(open && canInviteFriends);
   const invite = useMutation({
     mutationFn: () => partyClient().inviteToParty({ partyId, userIds: picked }),
     onSuccess: () => {
@@ -93,17 +83,6 @@ export function InviteDialog({
       toast.success(t("actions.copied"));
     } else toast.error(t("party.invite.copyFailed"));
   };
-  const toggle = (userId: string) =>
-    setPicked((current) =>
-      current.includes(userId)
-        ? current.filter((id) => id !== userId)
-        : current.length < MAX_INVITES
-          ? [...current, userId]
-          : current,
-    );
-  const people =
-    friends.data?.friends.flatMap((friend) => (friend.user ? [friend.user] : [])) ?? [];
-
   return (
     <Dialog
       open={open}
@@ -140,37 +119,17 @@ export function InviteDialog({
         {canInviteFriends && (
           <section>
             <h3 className="font-black">{t("party.invite.friends")}</h3>
-            {friends.isPending ? (
-              <Skeleton className="mt-2 h-14" />
-            ) : people.length === 0 ? (
-              <p className="mt-1 text-sm text-ink-faint">{t("party.invite.noFriends")}</p>
-            ) : (
+            {friends.isPending || (friends.data?.length ?? 0) > 0 ? (
               <>
-                <ul className="mt-2 flex max-h-56 flex-col overflow-y-auto">
-                  {people.map((user) => {
-                    const selected = picked.includes(user.id);
-                    return (
-                      <li key={user.id}>
-                        <UserRow
-                          user={user}
-                          size="sm"
-                          checked={selected}
-                          onClick={() => toggle(user.id)}
-                          className="px-2 py-2"
-                        >
-                          <span
-                            className={cn(
-                              "grid size-6 shrink-0 place-items-center rounded-lg border-2 border-ink",
-                              selected ? "bg-lime text-[#17122b]" : "bg-surface",
-                            )}
-                          >
-                            {selected && <Check className="size-4" strokeWidth={3} />}
-                          </span>
-                        </UserRow>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <div className="mt-2">
+                  <InlineFriendPicker
+                    selected={picked}
+                    onChange={setPicked}
+                    empty={t("party.invite.noFriends")}
+                    limit={MAX_INVITES}
+                    className="max-h-56 overflow-y-auto"
+                  />
+                </div>
                 <Button
                   className="mt-3"
                   block
@@ -184,6 +143,8 @@ export function InviteDialog({
                     : t("party.invite.pick")}
                 </Button>
               </>
+            ) : (
+              <p className="mt-1 text-sm text-ink-faint">{t("party.invite.noFriends")}</p>
             )}
           </section>
         )}

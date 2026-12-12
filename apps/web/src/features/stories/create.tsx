@@ -1,27 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { maxItems, media, notes, social } from "@tokuly/api";
-import { friendQueries } from "@tokuly/core/friends";
-import { Check, GripVertical, ImagePlus, Search } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { maxItems, media, notes } from "@tokuly/api";
+import { GripVertical, ImagePlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { InlineFriendPicker } from "#/components/friend-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { Tabs } from "#/components/ui/tabs";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { charCount, type Upload, UploadTile, useUploads } from "#/features/notes";
-import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { takeShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { addStory, storyClient } from "./api";
-
-const friendClient = () => api().service(social.FriendService);
 
 const TITLE_MAX = 140;
 const CAPTION_MAX = 200;
@@ -238,64 +232,17 @@ function FriendPicker({
   onChange(next: ReadonlySet<string>): void;
 }) {
   const { t } = useTranslation("stories");
-  const [query, setQuery] = useState("");
-  const friends = useQuery(friendQueries.list(friendClient, query));
-  const toggle = (userId: string) => {
-    const next = new Set(chosen);
-    if (next.has(userId)) next.delete(userId);
-    else if (next.size < MAX_AUDIENCE) next.add(userId);
-    else toast.error(t("create.audienceFull", { count: MAX_AUDIENCE }));
-    onChange(next);
-  };
-
   return (
     <div className="mt-2 rounded-2xl bg-surface-2 p-2">
-      <label className="flex h-10 items-center gap-2 rounded-control border-2 border-line bg-surface px-3 focus-within:border-brand">
-        <Search className="size-4 shrink-0 text-ink-faint" />
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("create.searchFriends")}
-          aria-label={t("create.searchFriends")}
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-faint"
-        />
-      </label>
-      <ul className="mt-1.5 flex max-h-56 flex-col overflow-y-auto">
-        {friends.isPending && <Skeleton className="h-11" />}
-        {friends.data?.friends.length === 0 && (
-          <li className="px-2 py-3 text-sm text-ink-soft">{t("create.noFriends")}</li>
-        )}
-        {friends.data?.friends.map(
-          (friend) =>
-            friend.user && (
-              <li key={friend.user.id}>
-                {/* biome-ignore lint/a11y/useSemanticElements: a row with a face and a name that is ticked as a whole, not a bare checkbox. */}
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={chosen.has(friend.user.id)}
-                  onClick={() => toggle(friend.user!.id)}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-surface-3"
-                >
-                  <Avatar user={friend.user} size="sm" />
-                  <span className="min-w-0 flex-1 truncate font-bold">
-                    <UserName user={friend.user} link={false} />
-                  </span>
-                  <span
-                    className={cn(
-                      "grid size-6 shrink-0 place-items-center rounded-lg border-2",
-                      chosen.has(friend.user.id)
-                        ? "border-ink bg-lime text-[#17122b]"
-                        : "border-line bg-surface",
-                    )}
-                  >
-                    {chosen.has(friend.user.id) && <Check className="size-4" strokeWidth={3.5} />}
-                  </span>
-                </button>
-              </li>
-            ),
-        )}
-      </ul>
+      <InlineFriendPicker
+        selected={[...chosen]}
+        onChange={(ids) => onChange(new Set(ids))}
+        search={t("create.searchFriends")}
+        empty={t("create.noFriends")}
+        limit={MAX_AUDIENCE}
+        onFull={() => toast.error(t("create.audienceFull", { count: MAX_AUDIENCE }))}
+        className="max-h-56 overflow-y-auto"
+      />
     </div>
   );
 }

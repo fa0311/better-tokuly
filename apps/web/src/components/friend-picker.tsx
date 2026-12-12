@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, social } from "@tokuly/api";
+import { friendQueries } from "@tokuly/core/friends";
 import { Check, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -48,31 +49,41 @@ function Tick({ checked }: { checked: boolean }) {
 
 /**
  * People as rows to tick, the one look of every friend picker. With `single`, a tap chooses
- * and no tick is shown.
+ * and no tick is shown. Once `limit` people are ticked the other rows are greyed out; a row
+ * `unavailable` names a reason for is greyed out and says it in place of the handle.
  */
 export function FriendChecklist({
   users,
   selected,
   onToggle,
   single,
+  limit,
+  unavailable,
   className,
 }: {
   users: common.UserSummary[];
   selected: readonly string[];
   onToggle(user: common.UserSummary): void;
   single?: boolean;
+  limit?: number;
+  unavailable?(user: common.UserSummary): string | undefined;
   className?: string;
 }) {
+  const full = limit !== undefined && selected.length >= limit;
   return (
     <ul className={cn("flex flex-col gap-1", className)}>
       {users.map((user) => {
         const checked = selected.includes(user.id);
+        const why = checked ? undefined : unavailable?.(user);
         return (
           <li key={user.id}>
             <UserRow
               user={user}
               outlined
               checked={single ? undefined : checked}
+              disabled={(!checked && full) || why !== undefined}
+              hideHandle={why !== undefined}
+              detail={why}
               onClick={() => onToggle(user)}
               className={cn(checked && "bg-brand-soft")}
             >
@@ -85,36 +96,101 @@ export function FriendChecklist({
   );
 }
 
+/** The caller's friends matching `query`, searched on the server (first page). */
+function useFriendSearch(query: string, enabled: boolean) {
+  return useQuery({
+    ...friendQueries.list(() => api().service(social.FriendService), query),
+    enabled,
+  });
+}
+
 /**
  * Ticks friends in place, in a form; `empty` is said when the person has no friends yet.
+ * With `search` (the field's placeholder), a search field asks the server, for lists too long
+ * to load whole; `noMatch` is said when it finds nobody.
  */
 export function InlineFriendPicker({
   selected,
   onChange,
   empty,
+  search,
+  noMatch,
+  exclude,
+  limit,
+  onFull,
+  unavailable,
+  onListed,
+  className = "max-h-64 overflow-y-auto",
 }: {
   selected: string[];
-  onChange(userIds: string[]): void;
+  /** The new choice, and the person whose row was tapped. */
+  onChange(userIds: string[], user: common.UserSummary): void;
   empty: string;
+  search?: string;
+  noMatch?: string;
+  /** Friends left out of the list (already members). */
+  exclude?: readonly string[];
+  /** At most this many can be chosen. */
+  limit?: number;
+  /** Told when a row is tapped while `limit` are chosen; without it those rows are greyed out. */
+  onFull?(): void;
+  unavailable?(user: common.UserSummary): string | undefined;
+  /** Told the IDs of the friends listed, whenever they change. */
+  onListed?(userIds: string[]): void;
+  className?: string;
 }) {
-  const friends = useAllFriends();
-  const people = (friends.data ?? []).flatMap((friend) => (friend.user ? [friend.user] : []));
-  if (friends.isPending) return <Skeleton className="h-14" />;
-  if (people.length === 0)
-    return <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">{empty}</p>;
-  return (
+  const [query, setQuery] = useState("");
+  const all = useAllFriends(search === undefined);
+  const found = useFriendSearch(query.trim().replace(/^@/, ""), search !== undefined);
+  const friends = search === undefined ? all : found;
+  const list = search === undefined ? all.data : found.data?.friends;
+  const excluded = new Set(exclude ?? []);
+  const people = (list ?? []).flatMap((friend) =>
+    friend.user && !excluded.has(friend.user.id) ? [friend.user] : [],
+  );
+  const listed = people.map((user) => user.id).join(",");
+  useEffect(() => {
+    onListed?.(listed ? listed.split(",") : []);
+  }, [listed, onListed]);
+  const toggle = (user: common.UserSummary) => {
+    if (selected.includes(user.id))
+      return onChange(
+        selected.filter((id) => id !== user.id),
+        user,
+      );
+    if (limit !== undefined && selected.length >= limit) return onFull?.();
+    onChange([...selected, user.id], user);
+  };
+  const searching = query.trim() !== "";
+
+  const rows = friends.isPending ? (
+    <Skeleton className="h-14" />
+  ) : people.length === 0 ? (
+    <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
+      {searching ? (noMatch ?? empty) : empty}
+    </p>
+  ) : (
     <FriendChecklist
-      className="max-h-64 overflow-y-auto"
+      className={className}
       users={people}
       selected={selected}
-      onToggle={(user) =>
-        onChange(
-          selected.includes(user.id)
-            ? selected.filter((id) => id !== user.id)
-            : [...selected, user.id],
-        )
-      }
+      onToggle={toggle}
+      limit={onFull ? undefined : limit}
+      unavailable={unavailable}
     />
+  );
+  if (search === undefined) return rows;
+  return (
+    <div className="flex flex-col gap-2">
+      <TextField
+        aria-label={search}
+        placeholder={search}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        trailing={<Search className="mr-2 size-5 text-ink-faint" />}
+      />
+      {rows}
+    </div>
   );
 }
 
