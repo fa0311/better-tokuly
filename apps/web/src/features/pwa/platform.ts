@@ -1,3 +1,7 @@
+import { isIos } from "#/lib/device";
+
+export { isIos, storePlatform } from "#/lib/device";
+
 /**
  * What can be told about the device from the browser's name: enough to say
  * how Tokuly gets onto its home screen when the browser has no install prompt
@@ -27,13 +31,6 @@ const IN_APP =
 /** Browsers on iOS other than Safari (which only names itself "Safari"). */
 const IOS_BROWSER = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|Brave/;
 
-/** Whether this is an iPhone, iPod touch or iPad (an iPad calls itself a Mac, but has a touch screen). */
-export function isIos(userAgent: string, maxTouchPoints: number): boolean {
-  return (
-    /iPhone|iPad|iPod/.test(userAgent) || (userAgent.includes("Macintosh") && maxTouchPoints > 1)
-  );
-}
-
 export function manualInstall(userAgent: string, maxTouchPoints: number): ManualInstall {
   if (isIos(userAgent, maxTouchPoints)) {
     // Safari and real browsers end in "Safari/…"; a page inside another app usually does not.
@@ -48,10 +45,4 @@ export function manualInstall(userAgent: string, maxTouchPoints: number): Manual
   if (/Chrome\/|Chromium\/|Edg\//.test(userAgent)) return "menu";
   if (userAgent.includes("Macintosh") && /Safari\//.test(userAgent)) return "mac-dock";
   return "none";
-}
-
-/** Which store's app fits this device: a phone or tablet only. */
-export function storePlatform(userAgent: string, maxTouchPoints: number): "ios" | "android" | null {
-  if (isIos(userAgent, maxTouchPoints)) return "ios";
-  return /Android/.test(userAgent) ? "android" : null;
 }

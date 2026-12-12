@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { Button } from "#/components/ui/button";
-import { useAppStoreUrl } from "#/features/pwa";
+import { useAppStoreUrl } from "#/lib/app-store";
 import { cn } from "#/lib/cn";
 import { useEmbedded } from "#/lib/embedded";
 import { nudgeDismissed, useNudgeResting } from "#/lib/nudge";

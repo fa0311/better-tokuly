@@ -248,6 +248,25 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("remark-parse", "remark-parse", "https://remark.js.org/", "MIT"),
         library("SimpleWebAuthn", "@simplewebauthn/browser", "https://simplewebauthn.dev/", "MIT"),
         library("Supercluster", "supercluster", "https://github.com/mapbox/supercluster", "ISC"),
+        library(
+          "noble-curves",
+          "@noble/curves",
+          "https://github.com/paulmillr/noble-curves",
+          "MIT",
+        ),
+        library(
+          "noble-hashes",
+          "@noble/hashes",
+          "https://github.com/paulmillr/noble-hashes",
+          "MIT",
+        ),
+        library(
+          "barcode-detector",
+          "barcode-detector",
+          "https://github.com/Sec-ant/barcode-detector",
+          "MIT",
+        ),
+        library("zxing-wasm", "zxing-wasm", "https://github.com/Sec-ant/zxing-wasm", "MIT"),
         library("scure-base", "@scure/base", "https://github.com/paulmillr/scure-base", "MIT"),
         library("Sonner", "sonner", "https://sonner.emilkowal.ski/", "MIT"),
         library("TanStack Form", "@tanstack/react-form", "https://tanstack.com/form", "MIT"),
@@ -267,6 +286,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "https://github.com/evert/structured-header",
           "MIT",
         ),
+        library("ts-mls", "ts-mls", "https://github.com/LukaJCB/ts-mls", "MIT"),
         library("ThumbHash", "thumbhash", "https://github.com/evanw/thumbhash", "MIT"),
         library(
           "class-variance-authority",

@@ -17,9 +17,9 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Page, Skeleton } from "#/components/ui/page";
+import { useAppStoreUrl } from "#/lib/app-store";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { useAppStoreUrl } from "./app-store";
 import {
   hasGuide,
   type InstallWay,

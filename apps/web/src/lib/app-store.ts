@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { AppStores } from "#/lib/app-links";
-import { storePlatform } from "./platform";
+import { storePlatform } from "#/lib/device";
 
 /**
  * The store address of the app for this phone, when the deployment names one

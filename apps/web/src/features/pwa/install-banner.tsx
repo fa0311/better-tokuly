@@ -2,6 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
+import { useAppStoreUrl } from "#/lib/app-store";
 import {
   calmPage,
   nudgeDismissed,
@@ -10,7 +11,6 @@ import {
   useNudgeResting,
 } from "#/lib/nudge";
 import { useTranslation } from "#/lib/use-translation";
-import { useAppStoreUrl } from "./app-store";
 import { hasGuide, openInstallGuide, promptInstall, useInstallWay } from "./install";
 import { installOffer } from "./install-offer";
 import { useOnline } from "./online";

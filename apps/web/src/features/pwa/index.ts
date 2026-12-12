@@ -12,7 +12,7 @@
  *     {hasGuide(way) && <button onClick={openInstallGuide}>…</button>}
  */
 
-export { useAppStoreUrl } from "./app-store";
+export { useAppStoreUrl } from "#/lib/app-store";
 export {
   hasGuide,
   type InstallWay,
