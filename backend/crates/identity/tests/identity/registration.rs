@@ -79,3 +79,31 @@ async fn the_sign_up_screen_is_told_who_may_sign_up() {
         .unwrap_err();
     assert_eq!(refused.reason, "REGISTRATION_CLOSED");
 }
+
+#[tokio::test]
+async fn raised_terms_are_agreed_to_again_once() {
+    let ext = start(IdentityConfig { terms_version: 3, ..Default::default() }).await;
+    let app = &ext.app;
+
+    // Sign-up agrees to the current version.
+    let auth: AuthResponse =
+        app.call("tokuly.identity.v1.AuthService/SignUp", None, &sign_up_request(&unique("tv"), "")).await.unwrap();
+    let me = auth.me.as_option().unwrap();
+    assert_eq!(me.terms_agreed_version, 3);
+    assert!(me.terms_agreed_at.as_option().is_some() && !me.terms_agreement_required);
+
+    // An account that agreed to an older version is asked, and agreeing records the current one.
+    let old = app.user(&unique("to")).await;
+    let got: GetMeResponse =
+        app.call("tokuly.identity.v1.AccountService/GetMe", Some(&old), &GetMeRequest::default()).await.unwrap();
+    let me = got.me.as_option().unwrap();
+    assert!(me.terms_agreement_required);
+    assert_eq!(me.terms_agreed_version, 0);
+    let agreed: AgreeToTermsResponse = app
+        .call("tokuly.identity.v1.AccountService/AgreeToTerms", Some(&old), &AgreeToTermsRequest::default())
+        .await
+        .unwrap();
+    let me = agreed.me.as_option().unwrap();
+    assert_eq!(me.terms_agreed_version, 3);
+    assert!(me.terms_agreed_at.as_option().is_some() && !me.terms_agreement_required);
+}

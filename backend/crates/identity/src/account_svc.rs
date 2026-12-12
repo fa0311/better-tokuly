@@ -887,6 +887,28 @@ impl AccountService for Identity {
         })
         .await
     }
+
+    async fn agree_to_terms(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, AgreeToTermsRequest>,
+    ) -> ServiceResult<AgreeToTermsResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            // Never lowers what was agreed: a server that lowered its setting asks nothing again.
+            let user: UserRow = sqlx::query_as(concat!(
+                "UPDATE users SET terms_agreed_version = GREATEST(terms_agreed_version, $2), terms_agreed_at = now()
+                 WHERE id = $1 RETURNING ",
+                users::user_columns!()
+            ))
+            .bind(user_id)
+            .bind(self.cfg.terms_version.min(i32::MAX as u32) as i32)
+            .fetch_one(&self.core.db)
+            .await?;
+            ok(AgreeToTermsResponse { me: self.me(&user).await?.into(), ..Default::default() })
+        })
+        .await
+    }
 }
 
 #[derive(sqlx::FromRow)]

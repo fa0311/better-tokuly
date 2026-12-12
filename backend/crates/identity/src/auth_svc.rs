@@ -395,8 +395,9 @@ impl AuthService for Identity {
         let invite_code = req.invite_code.trim().to_owned();
         let mut tx = core.db.begin().await?;
         let user: UserRow = sqlx::query_as(concat!(
-            "INSERT INTO users (handle, display_name, email, password_hash, birthdate, locale, time_zone, attrs, privacy)
-             VALUES ($1::citext, $2, $3::citext, $4, $5, $6, $7, $8, $9) RETURNING ",
+            "INSERT INTO users (handle, display_name, email, password_hash, birthdate, locale, time_zone, attrs, privacy,
+                                terms_agreed_version, terms_agreed_at)
+             VALUES ($1::citext, $2, $3::citext, $4, $5, $6, $7, $8, $9, $10, now()) RETURNING ",
             users::user_columns!()
         ))
         .bind(&handle)
@@ -408,6 +409,8 @@ impl AuthService for Identity {
         .bind(&time_zone)
         .bind(serde_json::json!({ "invite_code": invite_code }))
         .bind(crate::settings::sign_up_privacy(minor))
+        // `accept_terms` was checked: the terms agreed to are the current ones.
+        .bind(self.cfg.terms_version.min(i32::MAX as u32) as i32)
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| {

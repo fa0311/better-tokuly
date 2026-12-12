@@ -442,6 +442,11 @@
 # (TOKULY_ACCOUNT_SWITCH_MFA_HOURS; console; restart: api, worker)
 # account_switch_mfa_hours = 12
 
+# The version of the terms of service and community rules. Raise it when they change: everyone
+# signed in who agreed to an older version is asked once to agree again. 0 asks no one.
+# (TOKULY_TERMS_VERSION; console; restart: api, worker)
+# terms_version = 0
+
 # Let the profile link check reach loopback addresses and other ports (development and tests only;
 # refused in production).
 # (TOKULY_PROFILE_LINKS_ALLOW_LOOPBACK; restart: api, worker)

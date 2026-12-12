@@ -674,6 +674,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("UpdateProfileExtras", Write, SignedIn),
         ("PinSong", Write, SignedIn),
         ("RecheckProfileLinks", Write, SignedIn),
+        ("AgreeToTerms", Session, SignedIn),
     ]),
     ("tokuly.identity.v1.ProfileService", &[
         ("GetProfile", With(&["identity:read", "geo:read"]), Guest),
