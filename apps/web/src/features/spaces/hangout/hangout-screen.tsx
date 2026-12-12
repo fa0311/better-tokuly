@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FriendPicker } from "#/components/friend-picker";
 import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -38,7 +39,6 @@ import { useMe } from "#/stores/session";
 import { hangoutClient, useHangout } from "../api";
 import { DevicesDialog } from "../devices-dialog";
 import { ExitNotice } from "../exit-notice";
-import { FriendPicker } from "../friend-picker";
 import {
   acknowledgeExit,
   enterHangout,

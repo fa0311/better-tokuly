@@ -1,6 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { school, social } from "@tokuly/api";
-import { friendKeys } from "@tokuly/core/friends";
+import { school } from "@tokuly/api";
 import { loadedAssignments, schoolKeys, schoolQueries } from "@tokuly/core/school";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
@@ -12,7 +11,6 @@ export const studyClient = () => api().service(school.StudyService);
 export const roomClient = () => api().service(school.StudyRoomService);
 export const examClient = () => api().service(school.ExamService);
 export const assignmentClient = () => api().service(school.AssignmentService);
-const friendClient = () => api().service(social.FriendService);
 
 /** Shows why an action failed, in the school feature's own words where it has them. */
 export function toastError(error: unknown): void {
@@ -59,12 +57,4 @@ export function useExams() {
 export function useAssignments(filter: school.AssignmentFilter) {
   const query = useInfiniteQuery(schoolQueries.assignments(assignmentClient, filter));
   return { ...query, data: loadedAssignments(query.data?.pages), paging: query };
-}
-
-/** The viewer's friends (the cache entry the friends screen and chat use too). */
-export function useFriends(query = "") {
-  return useQuery({
-    queryKey: friendKeys.list(query),
-    queryFn: () => friendClient().listFriends({ query, page: { limit: 100 } }),
-  });
 }

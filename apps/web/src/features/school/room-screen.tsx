@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { InlineFriendPicker } from "#/components/friend-picker";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -49,8 +50,7 @@ import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { roomClient, toastError } from "./api";
-
-import { Block, FriendPicker, SchoolPage, SubjectPill, useNow } from "./parts";
+import { Block, SchoolPage, SubjectPill, useNow } from "./parts";
 import { RoomFormFields } from "./rooms-screen";
 import { setActiveSession, useActiveSession } from "./session-store";
 import { SubjectSelect } from "./subject-select";
@@ -676,7 +676,7 @@ function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): vo
             </ul>
           </div>
         )}
-        <FriendPicker selected={chosen} onChange={setChosen} />
+        <InlineFriendPicker selected={chosen} onChange={setChosen} empty={t("friends.none")} />
       </div>
     </Dialog>
   );

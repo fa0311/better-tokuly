@@ -2,6 +2,11 @@ export default {
   title: "ともだち",
   tabs: { friends: "ともだち", requests: "リクエスト", find: "さがす", invite: "招待" },
   search: { placeholder: "なまえ または @ハンドル", empty: "見つかりませんでした" },
+  picker: {
+    confirm: "これでOK",
+    empty: "まだともだちがいないよ",
+    emptyBody: "ともだちを追加すると、ここからさそえるよ！",
+  },
   list: {
     empty: "まだともだちがいません",
     emptyBody: "さがす・招待タブから追加しよう！",

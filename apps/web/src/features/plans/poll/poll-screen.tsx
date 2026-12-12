@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FriendPicker } from "#/components/friend-picker";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -53,7 +54,6 @@ import {
   toDateTimeInput,
   ymd,
 } from "../dates";
-import { FriendPicker } from "../friend-picker";
 import { SectionTitle, useNow } from "../parts";
 import { DatePicker } from "./date-picker";
 import { PollStatusChip } from "./poll-card";

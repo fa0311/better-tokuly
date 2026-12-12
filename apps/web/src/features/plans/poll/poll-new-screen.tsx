@@ -21,7 +21,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { pollClient, rememberPoll } from "../api";
 import { formatDay, fromDateTimeInput, planTimeZone } from "../dates";
-import { FriendChips } from "../friend-picker";
+import { FriendChips } from "../friend-chips";
 import { DatePicker } from "./date-picker";
 
 /** The candidates a poll form makes: the days, as whole days or at each of the times. */

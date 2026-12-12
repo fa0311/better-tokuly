@@ -4,6 +4,7 @@ import { canInvite, rsvpKey } from "@tokuly/core/plans";
 import { Crown, MoreHorizontal, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FriendPicker } from "#/components/friend-picker";
 import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -14,7 +15,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPlan, planClient } from "../api";
-import { FriendPicker } from "../friend-picker";
 import { SectionTitle } from "../parts";
 
 const ORDER = [

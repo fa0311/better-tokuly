@@ -5,6 +5,7 @@ import { freeBadge, freeExpiry, freeWhen, hasFreeEnded, isFreeRunning } from "@t
 import { BellPlus, BellRing, CalendarPlus, MapPin, MessageCircle, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FriendPicker } from "#/components/friend-picker";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -19,7 +20,6 @@ import { useMe } from "#/stores/session";
 import { answerFreeStatus, freeClient, keys, useFreeAnswers, useFreeBoard } from "../api";
 import { planTimeZone } from "../dates";
 import { type PlanDraft, setPlanDraft } from "../draft";
-import { FriendPicker } from "../friend-picker";
 import { AvatarStack, SectionTitle, useNow } from "../parts";
 import { useAnswerFree, useFreeAlerts } from "./answer";
 import { PulseFace } from "./free-strip";

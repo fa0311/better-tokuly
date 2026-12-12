@@ -16,6 +16,7 @@ import {
 } from "@tokuly/core/school";
 import { Globe, Lock, Plus, Users } from "lucide-react";
 import { useState } from "react";
+import { InlineFriendPicker } from "#/components/friend-picker";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -26,8 +27,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { roomClient, toastError } from "./api";
-
-import { Block, FriendPicker, RowsSkeleton, SchoolPage, Segmented, useNow } from "./parts";
+import { Block, RowsSkeleton, SchoolPage, Segmented, useNow } from "./parts";
 import { setActiveSession } from "./session-store";
 import { SubjectSelect } from "./subject-select";
 import { syncClock, timerAt } from "./timer";
@@ -277,7 +277,11 @@ function CreateRoomDialog({ onClose }: { onClose(): void }) {
         <SubjectSelect label={t("rooms.mySubject")} value={subjectId} onChange={setSubjectId} />
         <div>
           <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("rooms.inviteFriends")}</p>
-          <FriendPicker selected={invitees} onChange={setInvitees} />
+          <InlineFriendPicker
+            selected={invitees}
+            onChange={setInvitees}
+            empty={t("friends.none")}
+          />
         </div>
       </div>
     </Dialog>

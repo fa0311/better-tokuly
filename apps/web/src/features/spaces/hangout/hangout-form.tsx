@@ -5,6 +5,7 @@ import { answerHangout, rememberHangout, spacesKeys } from "@tokuly/core/spaces"
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FriendPicker } from "#/components/friend-picker";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -15,7 +16,6 @@ import { EmojiPicker } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { hangoutClient } from "../api";
-import { FriendPicker } from "../friend-picker";
 
 const DEFAULT_EMOJI = "🛋️";
 
