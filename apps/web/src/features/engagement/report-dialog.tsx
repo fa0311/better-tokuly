@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { Flag } from "lucide-react";
@@ -10,6 +10,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextArea } from "#/components/ui/field";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { LEGAL_PATHS } from "#/lib/legal";
 import { useTranslation } from "#/lib/use-translation";
 import { engagementKeys, reportClient } from "./api";
 
@@ -189,6 +190,15 @@ export function ReportDialog({
           </span>
         </label>
       )}
+      {/* What the server allows, for someone unsure whether to report; beside the dialog, so the choice stays. */}
+      <Link
+        to={LEGAL_PATHS.rules}
+        target="_blank"
+        rel="noopener"
+        className="mt-3 flex min-h-11 w-fit items-center text-sm text-ink-soft underline underline-offset-4 hover:text-ink"
+      >
+        {t("report.rules")}
+      </Link>
     </Dialog>
   );
 }

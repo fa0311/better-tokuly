@@ -86,6 +86,7 @@ export default {
     title: "Report",
     lead: "Tell us what's wrong. The moderation team will take a look.",
     leadFor: "You're reporting {{label}}. Tell us what's wrong.",
+    rules: "Community Rules",
     reason: "Reason",
     categories: {
       SPAM: "Spam or ads",

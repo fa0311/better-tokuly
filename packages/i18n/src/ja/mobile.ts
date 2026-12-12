@@ -95,6 +95,9 @@ export default {
   },
   settings: {
     licenses: "オープンソースライセンス",
+    terms: "利用規約",
+    privacyPolicy: "プライバシーポリシー",
+    rules: "コミュニティルール",
     serverLabel: "このサーバー",
     web: "そのほかの設定",
     webHint: "まだアプリにない設定は、Webでひらくよ",
