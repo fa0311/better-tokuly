@@ -9,7 +9,7 @@ export default [
     name: "add-friend",
     options: () => ({ title: i18n.t("mobile:friends.addTitle"), presentation: "modal" }),
   },
-  { name: "scan-friend", options: () => ({ title: i18n.t("mobile:friends.scanTitle") }) },
+  { name: "scan-friend", options: () => ({ title: i18n.t("friends:scan.title") }) },
   { name: "invite/[code]", options: () => ({ title: "" }) },
   // Titled by the screen with the person's name.
   { name: "u/[handle]/follows", options: () => ({ title: "" }) },

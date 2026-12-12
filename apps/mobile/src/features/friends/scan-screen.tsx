@@ -17,7 +17,7 @@ import { screenFor } from "#/seams/links";
  * screen in place of the scanner; any other code is refused with a sentence and never opened.
  */
 export function ScanFriendScreen() {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("friends");
   const camera = usePermission("camera");
   const device = useCameraDevice("back");
   const [refused, setRefused] = useState(false);
@@ -43,7 +43,7 @@ export function ScanFriendScreen() {
           kind="camera"
           state={camera.state}
           onAllowed={camera.refresh}
-          reason={t("friends.scanReason")}
+          reason={t("scan.reason")}
         />
       </SafeAreaView>
     );
@@ -55,7 +55,7 @@ export function ScanFriendScreen() {
         className="flex-1 justify-center bg-bg"
         testID="scan-unsupported"
       >
-        <EmptyState emoji="📷" title={t("friends.scanUnsupported")} />
+        <EmptyState emoji="📷" title={t("scan.unsupported")} />
       </SafeAreaView>
     );
 
@@ -80,11 +80,11 @@ export function ScanFriendScreen() {
             accessibilityRole="alert"
             className="rounded-full bg-danger px-4 py-2 text-center text-sm font-black text-white"
           >
-            {t("friends.scanRefused")}
+            {t("scan.refused")}
           </Text>
         ) : (
           <Text className="rounded-full bg-black/50 px-4 py-2 text-center text-sm font-bold text-white">
-            {t("friends.scanLead")}
+            {t("scan.lead")}
           </Text>
         )}
       </SafeAreaView>

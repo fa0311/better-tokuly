@@ -42,6 +42,7 @@
     "@tokuly/realtime": "workspace:*",
     "@tokuly/webrtc": "workspace:*",
     "@use-gesture/react": "10.3.1",
+    "barcode-detector": "3.2.5",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "content-security-policy-builder": "^2.3.0",
@@ -83,7 +84,8 @@
     "valibot": "catalog:",
     "workbox-window": "7.4.1",
     "yet-another-react-lightbox": "^3.33.1",
-    "zustand": "catalog:"
+    "zustand": "catalog:",
+    "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
     "@babel/core": "^8.1.5",

@@ -73,12 +73,6 @@ export default {
     invitePlaceholder: "https://…/invite/xxxx",
     open: "ひらく",
     myInvite: "あなたの招待リンク",
-    scan: "QRコードを読みとる",
-    scanTitle: "QRコードを読みとる",
-    scanLead: "ともだちのQRコードを枠に合わせてね！",
-    scanRefused: "これはTokulyのQRコードじゃないみたい！",
-    scanReason: "ともだちのQRコードを読みとるのにカメラを使うよ。",
-    scanUnsupported: "この端末ではQRコードを読みとれないよ。招待リンクを送ってもらってね！",
     shareMessage: "Tokulyでともだちになろう！ {{url}}",
     contacts: {
       title: "連絡先からさがす",
