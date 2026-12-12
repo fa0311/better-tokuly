@@ -7,7 +7,7 @@ import { ChevronRight, Plus, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
-import { UserLink, UserName } from "#/components/identity";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -197,7 +197,7 @@ export function BotScreen({ botId }: { botId: string }) {
     queryFn: async () => (await botClient().getBot({ botId })).bot,
   });
   return (
-    <Page title={bot.data?.user?.displayName ?? t("bots.title")} back="/developers/bots">
+    <Page title={nameOf({ user: bot.data?.user }) || t("bots.title")} back="/developers/bots">
       {bot.isPending ? (
         <Skeleton className="h-96" />
       ) : bot.isError || !bot.data ? (
@@ -226,6 +226,7 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
 
   const form = useAppForm({
     defaultValues: {
+      // biome-ignore lint/plugin: the form edits the bot's name as written.
       displayName: bot.user?.displayName ?? "",
       handle: bot.user?.handle ?? "",
       bio: bot.bio,
@@ -234,6 +235,7 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
       try {
         const response = await botClient().updateBot({
           botId,
+          // biome-ignore lint/plugin: the form edits the bot's name as written.
           displayName: value.displayName,
           bio: value.bio,
           // A handle can only be changed a few times a week: send it when it changed.
@@ -249,6 +251,7 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
       }
     },
   });
+  // biome-ignore lint/plugin: the form edits the bot's name as written.
   const displayName = useStore(form.store, (state) => state.values.displayName);
 
   const toggle = useMutation({
@@ -377,7 +380,7 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={t("bots.deleteTitle", { name: bot.user?.displayName })}
+        title={t("bots.deleteTitle", { name: nameOf({ user: bot.user }) })}
         description={t("bots.deleteBody")}
         confirmLabel={t("bots.delete")}
         danger

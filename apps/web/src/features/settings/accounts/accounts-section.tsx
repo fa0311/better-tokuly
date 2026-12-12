@@ -5,7 +5,7 @@ import { accountKeys, canAddAccount, deviceAccountsQuery } from "@tokuly/core/se
 import { Check, LogOut, Plus, ShieldCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
-import { UserRow } from "#/components/identity";
+import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -38,7 +38,7 @@ export function AccountsSection() {
         setAsking(data?.accounts.find((a) => a.sessionId === sessionId) ?? null);
         return;
       }
-      toast.success(t("switched", { name: response.me?.user?.displayName ?? "" }));
+      toast.success(t("switched", { name: nameOf({ user: response.me?.user }) }));
       enterAccount();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "accounts" })),

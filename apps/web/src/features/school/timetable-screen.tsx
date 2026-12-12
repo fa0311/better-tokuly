@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
@@ -414,7 +415,7 @@ export function TimetableScreen({
             {!term.current && <Chip>{t("terms.notCurrent")}</Chip>}
             {alternating && <Chip>{t("timetable.alternating")}</Chip>}
             {term.copiedFrom && (
-              <Chip>{t("timetable.copiedFrom", { name: term.copiedFrom.displayName })}</Chip>
+              <Chip>{t("timetable.copiedFrom", { name: nameOf({ user: term.copiedFrom }) })}</Chip>
             )}
           </p>
 

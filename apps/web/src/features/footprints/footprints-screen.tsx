@@ -12,7 +12,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { Gift } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UserLink } from "#/components/identity";
+import { nameOf, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -286,7 +286,7 @@ function FriendFootprints({ userId }: { userId: string }) {
   });
 
   const user = profile.data?.profile?.user;
-  const name = user?.displayName ?? "";
+  const name = nameOf({ user });
   const regions = stats.data?.regions ?? [];
   const total = Number(stats.data?.totalCellCount ?? 0);
   const top = regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? regions[0];

@@ -35,7 +35,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { InlineFriendPicker } from "#/components/friend-picker";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -128,7 +128,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
           const burst = {
             id: ++burstId,
             emoji: reaction.emoji,
-            from: event.value.from?.displayName ?? "",
+            from: nameOf({ user: event.value.from }),
             key: reaction.key,
           };
           setBursts((current) => [...current.slice(-4), burst]);
@@ -383,7 +383,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
           )}
           {!isHost && room.joined && view.state === school.TimerState.IDLE && (
             <p className="text-center text-sm text-ink-soft">
-              {t("rooms.waitingForHost", { name: room.host?.displayName ?? "" })}
+              {t("rooms.waitingForHost", { name: nameOf({ user: room.host }) })}
             </p>
           )}
 
@@ -508,7 +508,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
         <Dialog
           open
           onOpenChange={(open) => !open && setMember(undefined)}
-          title={member.user?.displayName ?? ""}
+          title={nameOf({ user: member.user })}
           description={t("rooms.reactTo")}
         >
           <div className="flex flex-col gap-4">
@@ -662,7 +662,7 @@ function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): vo
                   <button
                     type="button"
                     onClick={() => uninvite.mutate(user.id)}
-                    aria-label={t("rooms.uninvite", { name: user.displayName })}
+                    aria-label={t("rooms.uninvite", { name: nameOf({ user }) })}
                     className="flex h-8 items-center gap-1.5 rounded-full bg-brand-soft pr-2 pl-1 text-sm font-bold"
                   >
                     <Avatar user={user} size="xs" />

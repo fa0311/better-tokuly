@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowRightLeft } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -100,8 +101,8 @@ export function BotTransferInbox() {
                 row(
                   transfer,
                   t("bots.transfer.incomingRow", {
-                    from: transfer.from?.displayName ?? "",
-                    bot: transfer.bot?.displayName ?? "",
+                    from: nameOf({ user: transfer.from }),
+                    bot: nameOf({ user: transfer.bot }),
                   }),
                   <>
                     <Button
@@ -134,8 +135,8 @@ export function BotTransferInbox() {
                 row(
                   transfer,
                   t("bots.transfer.outgoingRow", {
-                    bot: transfer.bot?.displayName ?? "",
-                    to: transfer.to?.displayName ?? "",
+                    bot: nameOf({ user: transfer.bot }),
+                    to: nameOf({ user: transfer.to }),
                   }),
                   <Button
                     size="sm"
@@ -194,7 +195,7 @@ export function HandOverSection({ bot }: { bot: dev.Bot }) {
         {open ? (
           <div className="flex flex-wrap items-center gap-3" data-testid="bot-transfer-pending">
             <p className="min-w-0 flex-1 basis-48 text-sm font-bold">
-              {t("bots.transfer.pending", { to: open.to?.displayName ?? "" })}
+              {t("bots.transfer.pending", { to: nameOf({ user: open.to }) })}
             </p>
             <Button
               size="sm"

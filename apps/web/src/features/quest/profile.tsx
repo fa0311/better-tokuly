@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { localized, profileQuest } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
+import { nameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -27,7 +28,7 @@ function QuestStatus({ profile, user, isSelf }: ProfileSectionProps) {
         <Link
           to="/quest/u/$handle"
           params={{ handle: user.handle }}
-          aria-label={t("profile.open", { name: user.displayName })}
+          aria-label={t("profile.open", { name: nameOf({ user }) })}
           className="inline-flex items-center gap-1.5"
         >
           <LevelPill level={level} className="h-6 px-2 text-xs" />

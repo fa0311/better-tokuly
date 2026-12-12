@@ -14,7 +14,7 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FriendPicker } from "#/components/friend-picker";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { reasonOf, useAppForm } from "#/components/ui/form";
@@ -348,7 +348,7 @@ function Fields({
                       </span>
                       <button
                         type="button"
-                        aria-label={t("picker.remove", { name: user.displayName || user.handle })}
+                        aria-label={t("picker.remove", { name: nameOf({ user }) })}
                         onClick={() =>
                           field.handleChange(invitees.filter((other) => other.id !== user.id))
                         }

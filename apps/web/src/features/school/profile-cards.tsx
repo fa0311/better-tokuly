@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { common, identity } from "@tokuly/api";
+import { nameOf } from "#/components/identity";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { CheerButton } from "./study-social";
@@ -63,7 +64,7 @@ export function SchoolProfileCards({
               <span className="flex min-w-0 flex-1 items-center gap-3">{body}</span>
             )}
             {card.kind === "school.studying" && !isSelf && (
-              <CheerButton userId={user.id} name={user.displayName} />
+              <CheerButton userId={user.id} name={nameOf({ user })} />
             )}
           </li>
         );

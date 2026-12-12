@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { MapPin } from "#/features/map";
 import { imageUrl } from "#/features/notes";
@@ -20,7 +21,7 @@ export function MomentsOnMap() {
       {data?.moments.map((moment) => {
         const location = moment.location;
         if (!location) return null;
-        const name = moment.author?.displayName ?? "";
+        const name = nameOf({ user: moment.author });
         return (
           <MapPin key={moment.id} lng={location.lng} lat={location.lat} zIndex={15}>
             <button

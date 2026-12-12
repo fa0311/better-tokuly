@@ -1,6 +1,7 @@
 import { errorReason, fromDate } from "@tokuly/api";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useLocations } from "#/stores/locations";
@@ -60,7 +61,7 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
       if (bump) {
         const other = bump.participants.find((participant) => participant.id !== myId);
         if (bump.friendRequestCreated)
-          toast.success(i18n.t("bump.requestSent", { ns: "map", name: other?.displayName }));
+          toast.success(i18n.t("bump.requestSent", { ns: "map", name: nameOf({ user: other }) }));
         else if (other)
           emitEffect({
             kind: "bump",

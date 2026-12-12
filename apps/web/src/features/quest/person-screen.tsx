@@ -4,7 +4,7 @@ import { identity, isNotFound, type quest, toMillis } from "@tokuly/api";
 import { profileQuery } from "@tokuly/core/profile";
 import { formatDay, streakRuns, streakStatus } from "@tokuly/core/quest";
 import { EyeOff, MessageCircle } from "lucide-react";
-import { UserHandle, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -72,7 +72,7 @@ export function PersonScreen({ handle }: { handle: string }) {
   const seesAll = isSelf || isFriend;
 
   return (
-    <Page title={t("person.titleOf", { name: user.displayName })} back={PERSON_BACK}>
+    <Page title={t("person.titleOf", { name: nameOf({ user }) })} back={PERSON_BACK}>
       <section className="sticker rounded-card bg-surface p-5">
         <div className="flex items-center gap-4">
           <UserLink user={user} className="shrink-0">
@@ -95,7 +95,7 @@ export function PersonScreen({ handle }: { handle: string }) {
         {shown.hidden ? (
           <p className="mt-4 flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
             <EyeOff className="size-4 shrink-0" />
-            {t("person.hidden", { name: user.displayName })}
+            {t("person.hidden", { name: nameOf({ user }) })}
           </p>
         ) : (
           <p className="mt-4 text-sm font-bold text-ink-soft">
@@ -133,7 +133,7 @@ export function PersonScreen({ handle }: { handle: string }) {
             <p className="font-black">{t("person.streakDays", { count: streak.days })}</p>
             <p className="text-sm font-bold text-ink-soft">
               {t(`streaks.status.${status === "expiring" ? "expiringSoon" : status}`, {
-                name: user.displayName,
+                name: nameOf({ user }),
               })}
             </p>
           </div>

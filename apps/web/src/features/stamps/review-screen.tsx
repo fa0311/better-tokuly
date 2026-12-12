@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UserLink, UserName } from "#/components/identity";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -526,7 +526,7 @@ function CreatorMenu({ creator }: { creator: common.UserSummary }) {
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={t("review.creatorMenu", { name: creator.displayName })}
+            aria-label={t("review.creatorMenu", { name: nameOf({ user: creator }) })}
           >
             <MoreHorizontal className="size-5" />
           </Button>
@@ -564,8 +564,8 @@ function CreatorMenu({ creator }: { creator: common.UserSummary }) {
         onOpenChange={(open) => !open && setAsking(null)}
         title={
           asking
-            ? t("review.trustTitle", { name: creator.displayName })
-            : t("review.untrustTitle", { name: creator.displayName })
+            ? t("review.trustTitle", { name: nameOf({ user: creator }) })
+            : t("review.untrustTitle", { name: nameOf({ user: creator }) })
         }
         description={asking ? t("review.trustHint") : t("review.untrustHint")}
         confirmLabel={asking ? t("review.trustCreator") : t("review.untrustCreator")}

@@ -4,6 +4,7 @@ import type { ask } from "@tokuly/api";
 import { askKeys, charCount, QUESTION_MAX, signature } from "@tokuly/core/ask";
 import { Send } from "lucide-react";
 import { useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { useBurst } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
@@ -192,7 +193,7 @@ export function AskForm({ box, initialText }: { box: ask.QuestionBox; initialTex
   }
   return (
     <SendForm
-      recipientName={owner.displayName}
+      recipientName={nameOf({ user: owner })}
       allowSigned={box.allowSigned}
       anonymousAvailable={box.anonymousAvailable}
       allowImages={box.allowImages}

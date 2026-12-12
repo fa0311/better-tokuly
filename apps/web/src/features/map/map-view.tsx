@@ -1,6 +1,7 @@
 import type { common } from "@tokuly/api";
 import type { GeoJSONSource, LayerSpecification } from "maplibre-gl";
 import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
+import { nameOf } from "#/components/identity";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { decodePolyline } from "@tokuly/core/map";
 // The map parses tiles in a module worker. Let the bundler emit that worker
@@ -450,7 +451,7 @@ function SimpleMarker({ marker }: { marker: MapMarker }) {
         <button
           type="button"
           onClick={marker.onClick}
-          aria-label={marker.label ?? marker.user?.displayName}
+          aria-label={marker.label ?? nameOf({ user: marker.user })}
           className="pressable flex flex-col items-center"
         >
           {body}

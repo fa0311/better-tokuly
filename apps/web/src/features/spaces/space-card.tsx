@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { spaces, toMillis } from "@tokuly/api";
 import { Bell, Headphones } from "lucide-react";
 import type { ReactNode } from "react";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
@@ -84,7 +84,7 @@ export function SpaceCard({
           <Faces users={space.friendsInside.slice(0, 3)} size="xs" />
           <span className="min-w-0 truncate">
             {t(space.friendsInside.length > 1 ? "card.friendsInside" : "card.friendInside", {
-              name: space.friendsInside[0]?.displayName || space.friendsInside[0]?.handle,
+              name: nameOf({ user: space.friendsInside[0] }),
               count: space.friendsInside.length,
             })}
           </span>

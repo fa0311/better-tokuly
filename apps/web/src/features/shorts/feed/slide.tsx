@@ -4,7 +4,7 @@ import { imageUrl, type SlideLoad, soundTitle } from "@tokuly/core/shorts";
 import type { TFunction } from "i18next";
 import { Heart, Music2, Play, Shuffle, Volume2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { UserFace, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
@@ -24,7 +24,7 @@ const { FeedReason } = shorts;
 /** The line above the channel saying why the short is here. */
 function reasonText(entry: FeedEntry, t: TFunction<"shorts">): string {
   if (entry.repeat) return t("reason.repeat");
-  if (entry.friend) return t("reason.friend", { name: entry.friend.displayName });
+  if (entry.friend) return t("reason.friend", { name: nameOf({ user: entry.friend }) });
   switch (entry.reason) {
     case FeedReason.FOLLOWING:
       return t("reason.following");

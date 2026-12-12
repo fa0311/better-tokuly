@@ -190,7 +190,7 @@ export function Composer({
           .filter(
             (user) =>
               user.handle.toLowerCase().startsWith(mention.query.toLowerCase()) ||
-              user.displayName.toLowerCase().includes(mention.query.toLowerCase()),
+              nameOf({ user }).toLowerCase().includes(mention.query.toLowerCase()),
           )
           .map((user) => ({ key: user.id, handle: user.handle, user })),
       ].slice(0, 6)

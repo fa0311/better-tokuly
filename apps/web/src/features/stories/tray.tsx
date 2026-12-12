@@ -1,7 +1,7 @@
 import type { common, notes } from "@tokuly/api";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -105,7 +105,7 @@ export function StoryTray() {
               type="button"
               onClick={() => play(reel)}
               aria-label={t(reel.hasUnseen ? "tray.unseen" : "tray.seen", {
-                name: reel.user?.displayName ?? "",
+                name: nameOf({ user: reel.user }),
               })}
               className="flex w-[4.75rem] flex-col items-center gap-1"
               data-testid="story-reel"
@@ -148,7 +148,7 @@ export function StoryRing({ user, children }: { user: common.UserSummary; childr
   return (
     <button
       type="button"
-      aria-label={t("tray.play", { name: user.displayName })}
+      aria-label={t("tray.play", { name: nameOf({ user }) })}
       onClick={() => openStoryViewer([{ user, stories: live }])}
       className="pressable rounded-[2.2rem]"
       data-testid="story-ring"

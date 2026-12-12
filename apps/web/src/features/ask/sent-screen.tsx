@@ -5,6 +5,7 @@ import { askKeys } from "@tokuly/core/ask";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -70,7 +71,7 @@ function SentRow({ question }: { question: ask.Question }) {
             className="inline-flex min-w-0 items-center gap-1.5 text-sm font-black"
           >
             <Avatar user={owner} size="xs" />
-            <span className="truncate">{t("sent.to", { name: owner.displayName })}</span>
+            <span className="truncate">{t("sent.to", { name: nameOf({ user: owner }) })}</span>
           </Link>
         )}
         {!question.anonymous && (

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type moments, toMillis } from "@tokuly/api";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
-import { UserName } from "#/components/identity";
+import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
@@ -22,7 +22,7 @@ export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTak
   return (
     <article
       className="sticker rounded-card bg-surface p-3"
-      aria-label={t("card.by", { name: author?.displayName ?? "" })}
+      aria-label={t("card.by", { name: nameOf({ user: author }) })}
       data-testid="moment-card"
     >
       <header className="mb-2.5 flex items-center gap-2.5">

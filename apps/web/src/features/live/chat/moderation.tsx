@@ -4,6 +4,7 @@ import { authorName, chatLineRights, mentionOf } from "@tokuly/core/live";
 import { AtSign, Ban, Flag, Pin, Timer, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
@@ -55,7 +56,7 @@ export function RestrictDialog({
     onSuccess: () => {
       toast.success(
         t(seconds === 0 ? "moderation.banned" : "moderation.timedOut", {
-          name: user?.displayName ?? "",
+          name: nameOf({ user }),
         }),
       );
       void queryClient.invalidateQueries({ queryKey: liveKeys.restrictions(channelId) });
@@ -69,7 +70,7 @@ export function RestrictDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("moderation.restrictTitle", { name: user?.displayName ?? "" })}
+      title={t("moderation.restrictTitle", { name: nameOf({ user }) })}
       description={t("moderation.restrictLead")}
       footer={
         <>

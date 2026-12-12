@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
+import { nameOf } from "#/components/identity";
 import { ProfileCount } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { useTranslation } from "#/lib/use-translation";
@@ -76,11 +77,15 @@ function FollowContext(props: ProfileSectionProps) {
           <span className="min-w-0">
             {others > 0
               ? t("known.withOthers", {
-                  names: known.map((follower) => follower.displayName).join(t("known.separator")),
+                  names: known
+                    .map((follower) => nameOf({ user: follower }))
+                    .join(t("known.separator")),
                   count: others,
                 })
               : t("known.only", {
-                  names: known.map((follower) => follower.displayName).join(t("known.separator")),
+                  names: known
+                    .map((follower) => nameOf({ user: follower }))
+                    .join(t("known.separator")),
                 })}
           </span>
         </Link>

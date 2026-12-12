@@ -5,6 +5,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { BadgeCheck, Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -139,7 +140,7 @@ function ReviewCard({ detail }: { detail: emojiApi.EmojiDetail }) {
     mutationFn: () =>
       emojiAdminClient().setSubmitterTrusted({ userId: detail.author?.id ?? "", trusted: true }),
     onSuccess: async () => {
-      toast.success(t("admin.trustedDone", { name: detail.author?.displayName ?? "" }));
+      toast.success(t("admin.trustedDone", { name: nameOf({ user: detail.author }) }));
       await refresh();
     },
     onError,

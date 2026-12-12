@@ -11,7 +11,7 @@ import { profileQuery } from "@tokuly/core/profile";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { UserRow } from "#/components/identity";
+import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -56,7 +56,7 @@ export function FollowListsScreen({ handle, tab }: { handle: string; tab: Follow
   );
 
   return (
-    <Page title={user?.displayName ?? `@${handle}`} back={{ fallback: `/u/${handle}` }}>
+    <Page title={nameOf({ user }) || `@${handle}`} back={{ fallback: `/u/${handle}` }}>
       <Tabs<FollowListTab>
         className="mb-4"
         value={tab}
@@ -203,7 +203,7 @@ function FollowList({
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t("removeFollower.title")}
-        description={t("removeFollower.body", { name: removing?.user?.displayName ?? "" })}
+        description={t("removeFollower.body", { name: nameOf({ user: removing?.user }) })}
         confirmLabel={t("removeFollower.confirm")}
         danger
         loading={remove.isPending}

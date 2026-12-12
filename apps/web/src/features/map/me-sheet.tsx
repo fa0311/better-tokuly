@@ -3,6 +3,7 @@ import { geo } from "@tokuly/api";
 import { ghostSummary } from "@tokuly/core/map";
 import { BellRing, ChevronRight, Ghost, Link2, MapPinOff, Navigation, Play } from "lucide-react";
 import type { ReactNode } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { useTranslation } from "#/lib/use-translation";
@@ -135,7 +136,7 @@ export function MeSheet() {
   return (
     <MapSheet
       testId="me-sheet"
-      title={me?.user?.displayName ?? t("you")}
+      title={nameOf({ user: me?.user }) || t("you")}
       subtitle={t("me.subtitle")}
       leading={<Avatar user={me?.user} size="md" outlined />}
       onBack={stack.length > 1 ? back : undefined}

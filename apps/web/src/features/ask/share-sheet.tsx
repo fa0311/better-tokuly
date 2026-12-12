@@ -2,6 +2,7 @@ import type { ask } from "@tokuly/api";
 import { Download, Link2, Send, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
@@ -223,7 +224,7 @@ export function AnswerShareSheet({
         kind: "answer",
         label:
           !question.anonymous && question.asker
-            ? t("share.answerCardLabelSigned", { name: question.asker.displayName })
+            ? t("share.answerCardLabelSigned", { name: nameOf({ user: question.asker }) })
             : t("share.answerCardLabelAnonymous"),
         question: question.text,
         answer: question.answer?.text ?? "",

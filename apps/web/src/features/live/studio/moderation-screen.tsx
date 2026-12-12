@@ -4,7 +4,7 @@ import { liveQueries, RAID_POLICIES, raidPolicyKey } from "@tokuly/core/live";
 import { Plus, UserMinus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserName, UserRow } from "#/components/identity";
+import { nameOf, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
@@ -50,7 +50,7 @@ function Moderators({ channelId }: { channelId: string }) {
     },
     onSuccess: ({ moderator }) => {
       setHandle("");
-      toast.success(t("moderation.added", { name: moderator?.user?.displayName ?? "" }));
+      toast.success(t("moderation.added", { name: nameOf({ user: moderator?.user }) }));
       void refresh();
     },
     onError: (error) =>

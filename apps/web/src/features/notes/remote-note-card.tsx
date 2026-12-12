@@ -3,6 +3,7 @@ import { notes, toMillis } from "@tokuly/api";
 import { hostOf } from "@tokuly/core/federation";
 import { ExternalLink, EyeOff, Flag, Globe, ImageIcon } from "lucide-react";
 import { useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ReportDialog } from "#/features/engagement";
 import { RemoteEmojiText } from "#/features/federation/remote-emoji-text";
@@ -27,7 +28,7 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
   const origin = note.remote;
   if (!origin) return null;
   const posted = toMillis(note.createdAt);
-  const name = note.author?.displayName || origin.address;
+  const name = nameOf({ user: note.author }) || origin.address;
 
   return (
     <article

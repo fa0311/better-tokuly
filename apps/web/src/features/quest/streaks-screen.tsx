@@ -14,7 +14,7 @@ import {
 import { MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserLink, UserName } from "#/components/identity";
+import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -58,7 +58,7 @@ export function StreaksScreen() {
       void balance.refresh();
       toast.success(
         t("streaks.restored", {
-          name: streak.friend?.displayName ?? "",
+          name: nameOf({ user: streak.friend }),
           count: response.streak?.days ?? streak.lostDays,
         }),
       );
@@ -178,7 +178,7 @@ export function StreaksScreen() {
         open={restoring !== null}
         onOpenChange={(open) => !open && setRestoring(null)}
         title={t("streaks.restoreConfirm.title", {
-          name: restoring?.friend?.displayName ?? "",
+          name: nameOf({ user: restoring?.friend }),
           count: restoring?.lostDays ?? 0,
         })}
         description={t("streaks.restoreConfirm.body")}
@@ -240,7 +240,7 @@ function StreakRow({
   const left = useRemainingText();
   const friend = streak.friend;
   if (!friend) return null;
-  const name = friend.displayName;
+  const name = nameOf({ user: friend });
   const expiring = status === "expiring";
   const myMove = status === "mine" || status === "both" || expiring;
   const milestone = milestoneProgress(streak);
@@ -324,7 +324,10 @@ function LostRow({
   const until = streak.restorableUntil ? toMillis(streak.restorableUntil) : 0;
   return (
     <li
-      aria-label={t("streaks.lostLabel", { name: friend.displayName, count: streak.lostDays })}
+      aria-label={t("streaks.lostLabel", {
+        name: nameOf({ user: friend }),
+        count: streak.lostDays,
+      })}
       className="sticker flex flex-wrap items-center gap-3 rounded-card bg-surface p-4"
     >
       <Avatar user={friend} size="md" outlined className="grayscale" />

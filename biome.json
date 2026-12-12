@@ -89,7 +89,18 @@
         "!apps/web/src/features/**/*.test.tsx",
         "!apps/web/src/features/admin/**"
       ],
-      "plugins": ["./apps/web/lint/no-display-name.grit", "./apps/web/lint/no-profile-link.grit"]
+      "plugins": ["./apps/web/lint/no-profile-link.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/features/**",
+        "!apps/web/src/features/**/*.test.ts",
+        "!apps/web/src/features/**/*.test.tsx",
+        "!apps/web/src/features/admin/**",
+        "!apps/web/src/features/settings/profile/profile-form.tsx",
+        "!apps/web/src/features/settings/first-run/first-run.tsx"
+      ],
+      "plugins": ["./apps/web/lint/no-display-name.grit"]
     },
     {
       "includes": ["apps/web/src/features/**", "!apps/web/src/features/media/**"],

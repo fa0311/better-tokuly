@@ -5,6 +5,7 @@ import { rereadOnWelcome } from "@tokuly/core/query";
 import { ELSEWHERE_WINDOW_MS, exitReasonOf, onStage, spacesKeys } from "@tokuly/core/spaces";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { nameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -83,7 +84,7 @@ export default function SpacesBackground() {
           const { spaceId, invited, invitedBy } = event.value;
           // On the room's page the invitation is a banner with its buttons.
           if (!invited || onPage(`/spaces/${spaceId}`)) break;
-          toast(t("toast.stageInvite", { name: invitedBy?.displayName || invitedBy?.handle }), {
+          toast(t("toast.stageInvite", { name: nameOf({ user: invitedBy }) }), {
             icon: "🎤",
             action: {
               label: t("toast.open"),

@@ -11,7 +11,7 @@ import {
   useContext,
   useRef,
 } from "react";
-import { VerifiedMark } from "#/components/identity";
+import { nameOf, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
@@ -326,7 +326,7 @@ function HitFace({ hit }: { hit: search.SearchHit }) {
     const count = extraNumber(extra, "note_count");
     detail = count === undefined ? kindName : t("hit.noteCount", { count });
   } else if (hit.owner && !hit.owner.deleted) {
-    detail = `${kindName} · ${hit.owner.displayName || hit.owner.handle}`;
+    detail = `${kindName} · ${nameOf({ user: hit.owner })}`;
   }
   return (
     <>
