@@ -1,20 +1,33 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import { answerHangout, forgetHangout } from "@tokuly/core/spaces";
+import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
 import { router, Stack } from "expo-router";
-import { LogOut, Mic, MicOff, Settings } from "lucide-react-native";
+import {
+  Bell,
+  BellOff,
+  Ellipsis,
+  LogOut,
+  Mic,
+  MicOff,
+  Pencil,
+  Trash2,
+  UserPlus,
+} from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
-import { webScreenHref } from "#/features/web/handoff";
+import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { hangoutClient, useHangout, useSpacesConfig } from "./data";
+import { HangoutForm } from "./hangout-form";
 import { ExitNotice } from "./room-states";
 import {
   enterHangout,
@@ -114,6 +127,90 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   const away = members.filter((member) => !member.inside);
   const open = hangout.insideCount > 0;
 
+  const viewer = hangout.viewer;
+  const owner = Boolean(viewer?.owner);
+  const [sheet, setSheet] = useState<"menu" | "invite" | "edit" | null>(null);
+  const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
+  /** A change that answers with the hangout as it is afterwards. */
+  const change = useMutation({
+    mutationFn: (run: { call(): Promise<{ hangout?: spaces.Hangout }>; done?: string }) =>
+      answerHangout(queryClient, hangout.id, run.call()),
+    onSuccess: (_response, run) => {
+      setSheet(null);
+      if (run.done) toast.success(run.done);
+    },
+    onError: fail,
+  });
+  /** Leaving the group for good, one way or the other. */
+  const part = async (kind: "quit" | "delete") => {
+    try {
+      if (inside) await leaveVenue(queryClient);
+      if (kind === "quit") await hangoutClient().quitHangout({ hangoutId: hangout.id });
+      else await hangoutClient().deleteHangout({ hangoutId: hangout.id });
+    } catch (error) {
+      return fail(error);
+    }
+    forgetHangout(queryClient, hangout.id);
+    void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
+    toast.success(t(kind === "quit" ? "toast.hangoutQuit" : "toast.hangoutDeleted"));
+    router.back();
+  };
+  const menu: SheetAction[] = [
+    ...(viewer?.canInvite
+      ? [
+          {
+            key: "invite",
+            label: t("hangout.invite"),
+            icon: <UserPlus size={20} color={colors.ink} />,
+            onPress: () => setSheet("invite"),
+          },
+        ]
+      : []),
+    ...(owner
+      ? [
+          {
+            key: "edit",
+            label: t("hangout.edit"),
+            icon: <Pencil size={20} color={colors.ink} />,
+            onPress: () => setSheet("edit"),
+          },
+        ]
+      : []),
+    {
+      key: "notices",
+      label: t(viewer?.muted ? "hangout.unmuteNotices" : "hangout.muteNotices"),
+      icon: viewer?.muted ? (
+        <Bell size={20} color={colors.ink} />
+      ) : (
+        <BellOff size={20} color={colors.ink} />
+      ),
+      onPress: () =>
+        change.mutate({
+          call: () =>
+            hangoutClient().setHangoutMuted({ hangoutId: hangout.id, muted: !viewer?.muted }),
+          done: t(viewer?.muted ? "toast.noticesOn" : "toast.noticesOff"),
+        }),
+    },
+    {
+      key: owner ? "delete" : "quit",
+      label: t(owner ? "hangout.delete" : "hangout.quit"),
+      icon: owner ? (
+        <Trash2 size={20} color={colors.danger} />
+      ) : (
+        <LogOut size={20} color={colors.danger} />
+      ),
+      destructive: true,
+      onPress: () =>
+        void confirm({
+          title: t(owner ? "confirm.hangoutDeleteTitle" : "confirm.hangoutQuitTitle"),
+          description: t(owner ? "confirm.hangoutDeleteBody" : "confirm.hangoutQuitBody"),
+          confirmLabel: t(owner ? "hangout.delete" : "hangout.quit"),
+          danger: true,
+          onConfirm: () => void part(owner ? "delete" : "quit"),
+        }),
+    },
+  ];
+
   const enter = async () => {
     setEntering(true);
     await enterHangout(queryClient, hangout);
@@ -198,11 +295,12 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
           </View>
         )}
         <Button
+          testID="hangout-menu"
           variant="ghost"
-          icon={<Settings size={16} color={colors.ink} />}
-          onPress={() => router.push(webScreenHref(`/spaces/hangouts/${hangout.id}`) as never)}
+          icon={<Ellipsis size={16} color={colors.ink} />}
+          onPress={() => setSheet("menu")}
         >
-          {tm("spaces.hangoutOnWeb")}
+          {t("room.more")}
         </Button>
       </ScrollView>
       <View className="flex-row items-center gap-2 border-t border-line bg-surface px-4 pt-3 pb-2">
@@ -257,6 +355,30 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
           </>
         )}
       </View>
+      <ActionSheet visible={sheet === "menu"} actions={menu} onClose={() => setSheet(null)} />
+      <FriendPicker
+        visible={sheet === "invite"}
+        testID="hangout-invite"
+        title={t("hangout.invite")}
+        lead={t("hangout.inviteBody")}
+        initial={[]}
+        taken={hangout.members.flatMap((member) => (member.user ? [member.user.id] : []))}
+        confirmLabel={t("invites.send")}
+        busy={change.isPending}
+        onConfirm={(users) => {
+          if (users.length === 0) return setSheet(null);
+          change.mutate({
+            call: () =>
+              hangoutClient().inviteToHangout({
+                hangoutId: hangout.id,
+                userIds: users.map((user) => user.id),
+              }),
+            done: t("toast.invited", { count: users.length }),
+          });
+        }}
+        onClose={() => setSheet(null)}
+      />
+      <HangoutForm visible={sheet === "edit"} hangout={hangout} onClose={() => setSheet(null)} />
     </SafeAreaView>
   );
 }

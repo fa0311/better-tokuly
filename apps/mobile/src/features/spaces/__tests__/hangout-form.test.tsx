@@ -50,3 +50,47 @@ it("makes a hangout with its name and who may invite, then opens it", async () =
   ]);
   expect(onClose).toHaveBeenCalled();
 });
+
+it("saves a hangout's settings as its owner", async () => {
+  const sent: unknown[] = [];
+  const hangout = create(spaces.HangoutSchema, {
+    id: "h1",
+    name: "いつメン",
+    emoji: "🎮",
+    membersCanInvite: true,
+  });
+  const client = {
+    service: () => ({
+      updateHangout: async (request: object) => {
+        sent.push(request);
+        return { hangout: { ...hangout, name: "部活" } };
+      },
+    }),
+  };
+  jest.mocked(currentAccount).mockReturnValue({ sessionId: "s1", api: client } as never);
+  jest.mocked(isActive).mockReturnValue(true);
+  jest.mocked(router.push).mockClear();
+  const onClose = jest.fn();
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>
+        <HangoutForm visible hangout={hangout} onClose={onClose} />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+
+  expect(screen.getByTestId("hangout-form-name").props.value).toBe("いつメン");
+  await fireEvent.changeText(screen.getByTestId("hangout-form-name"), "部活");
+  await fireEvent.press(screen.getByTestId("hangout-form-create"));
+
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(sent).toEqual([
+    expect.objectContaining({ hangoutId: "h1", name: "部活", emoji: "🎮", membersCanInvite: true }),
+  ]);
+  expect(router.push).not.toHaveBeenCalled();
+});
