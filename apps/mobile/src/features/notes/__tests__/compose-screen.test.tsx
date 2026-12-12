@@ -157,6 +157,26 @@ describe("ComposeScreen", () => {
     );
   });
 
+  it("sends each photo's alt text and sensitivity with the note", async () => {
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.press(await screen.findByTestId("note-add-photo"));
+    await fireEvent.press(screen.getByTestId("sheet-take"));
+    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent.press(await screen.findByTestId("media-editor-skip"));
+    await fireEvent.changeText(await screen.findByTestId("note-photo-alt-0"), " 夕焼けの川 ");
+    await fireEvent.press(screen.getByTestId("note-photo-sensitive-0"));
+    await waitFor(() => expect(screen.getByTestId("note-post")).not.toBeDisabled());
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() =>
+      expect(alice.calls.find((call) => call.method === "createNote")?.request).toMatchObject({
+        assetIds: ["asset-cam"],
+        attachmentDetails: [{ assetId: "asset-cam", altText: "夕焼けの川", sensitive: true }],
+      }),
+    );
+  });
+
   it("posts to the people picked, once, with the client of the account that tapped", async () => {
     const alice = account();
     const bob = account();

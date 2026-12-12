@@ -153,6 +153,18 @@ const photosOfDraft = (draft: notes.Draft | undefined): PendingPhoto[] =>
     progress: 1,
   }));
 
+/** What is said about each photo: its alt text and whether it is shown blurred. */
+type PhotoDetails = Record<string, { alt: string; sensitive: boolean }>;
+
+/** A draft's photos are keyed by their asset (see `photosOfDraft`). */
+const detailsOfDraft = (content: notes.DraftContent | undefined): PhotoDetails =>
+  Object.fromEntries(
+    (content?.attachmentDetails ?? []).map((about) => [
+      about.assetId,
+      { alt: about.altText, sensitive: about.sensitive },
+    ]),
+  );
+
 const audienceOfDraft = (content: notes.DraftContent | undefined): Audience | undefined =>
   content && content.visibility !== 0
     ? {
@@ -200,6 +212,14 @@ function Composer({
       : undefined,
   );
   const photos = usePhotoUploads(MAX_PHOTOS, photosOfDraft(draft));
+  const [details, setDetails] = useState<PhotoDetails>(() => detailsOfDraft(content));
+  // Sent for the photos that are up and have something said about them, as the web's composer does.
+  const attachmentDetails = photos.photos.flatMap((photo) => {
+    const about = details[photo.key];
+    return photo.assetId && about && (about.alt.trim() || about.sensitive)
+      ? [{ assetId: photo.assetId, altText: about.alt.trim(), sensitive: about.sensitive }]
+      : [];
+  });
   // What the share chooser handed to a new note: its text to go on from, its pictures going up.
   // (A note takes pictures only: a video or a file shared is left out here.)
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the composer opens.
@@ -275,6 +295,7 @@ function Composer({
   const draftContent = (stampIdOverride = stampId): NoteContent => ({
     text: text.trim(),
     assetIds: photos.assetIds,
+    attachmentDetails,
     stampId: stampIdOverride,
     ...(channelId ? audienceFields(undefined) : audienceFields(chosen)),
     replyToId: replyTo?.id ?? content?.replyToId ?? "",
@@ -446,7 +467,48 @@ function Composer({
               className="h-11 py-0 rounded-control bg-surface px-4 text-base text-ink"
             />
           )}
-          <PhotoStrip photos={photos.photos} onRemove={photos.remove} />
+          <PhotoStrip
+            photos={photos.photos}
+            onRemove={photos.remove}
+            below={(photo, index) => {
+              const about = details[photo.key] ?? { alt: "", sensitive: false };
+              const set = (next: Partial<typeof about>) => {
+                setDetails({ ...details, [photo.key]: { ...about, ...next } });
+                setTouched(true);
+              };
+              return (
+                <>
+                  <TextInput
+                    testID={`note-photo-alt-${index}`}
+                    value={about.alt}
+                    onChangeText={(alt) => set({ alt })}
+                    maxLength={1500}
+                    accessibilityLabel={t("compose.altText")}
+                    placeholder={t("compose.altText")}
+                    placeholderTextColor={colors["ink-faint"]}
+                    className="h-11 py-0 rounded-control bg-surface px-2 text-xs text-ink"
+                  />
+                  <Pressable
+                    testID={`note-photo-sensitive-${index}`}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: about.sensitive }}
+                    onPress={() => set({ sensitive: !about.sensitive })}
+                    className={`h-11 flex-row items-center justify-center gap-1 rounded-control ${about.sensitive ? "bg-brand-soft" : "bg-surface"}`}
+                  >
+                    <TriangleAlert
+                      color={about.sensitive ? colors.coral : colors["ink-soft"]}
+                      size={14}
+                    />
+                    <Text
+                      className={`text-xs font-bold ${about.sensitive ? "text-ink" : "text-ink-soft"}`}
+                    >
+                      {t("compose.sensitiveMedia")}
+                    </Text>
+                  </Pressable>
+                </>
+              );
+            }}
+          />
           {shownStamp && (
             <View className="self-start">
               <StampImage stamp={shownStamp} size={112} />
