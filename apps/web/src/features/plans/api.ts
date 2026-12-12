@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { plans, social } from "@tokuly/api";
+import { plans } from "@tokuly/api";
 import { type FreeBoardPage, planKeys as keys, planQueries } from "@tokuly/core/plans";
 import { journal } from "@tokuly/core/query";
 import { api } from "#/lib/api";
@@ -145,22 +145,4 @@ export function useCalendar(month: string) {
   return useQuery(planQueries.calendar(calendarClient, month, planTimeZone()));
 }
 
-/** Every friend of the caller, for choosing invitees and audiences. */
-export function useFriends() {
-  return useQuery({
-    queryKey: ["social", "friends", "all"],
-    queryFn: async () => {
-      const friends: social.Friend[] = [];
-      let cursor = "";
-      do {
-        const page = await api()
-          .service(social.FriendService)
-          .listFriends({ page: { limit: 100, cursor } });
-        friends.push(...page.friends);
-        cursor = page.page?.nextCursor ?? "";
-      } while (cursor);
-      return friends;
-    },
-    staleTime: 60_000,
-  });
-}
+export { useAllFriends as useFriends } from "#/components/friend-picker";

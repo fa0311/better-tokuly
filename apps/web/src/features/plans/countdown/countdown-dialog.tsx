@@ -15,7 +15,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { anniversaryClient, keys } from "../api";
 import { todayYmd } from "../dates";
-import { FriendChips } from "../friend-picker";
+import { FriendChips } from "../friend-chips";
 
 /** Creates a countdown, or changes one: what, which day, every year or once, and who sees it. */
 export function CountdownDialog({

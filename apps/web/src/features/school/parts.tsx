@@ -1,14 +1,10 @@
-import type { common, school } from "@tokuly/api";
+import type { school } from "@tokuly/api";
 import { inkOn } from "@tokuly/core/school";
-import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { useFriends } from "./api";
 
 /** The sub-pages of the school area (`SUB_PAGES.school` of `@tokuly/core/navigation`). */
 export type Section = "today" | "timetable" | "study" | "rooms" | "exams";
@@ -99,63 +95,6 @@ export function SubjectPill({
       {subject.emoji && <span aria-hidden>{subject.emoji}</span>}
       <span className="truncate">{subject.name}</span>
     </span>
-  );
-}
-
-/** Ticks friends in a list. `only` limits the choice (for example to friends who share a timetable). */
-export function FriendPicker({
-  selected,
-  onChange,
-  only,
-}: {
-  selected: string[];
-  onChange(userIds: string[]): void;
-  only?: common.UserSummary[];
-}) {
-  const { t } = useTranslation("school");
-  const friends = useFriends();
-  const people =
-    only ?? (friends.data?.friends ?? []).flatMap((friend) => (friend.user ? [friend.user] : []));
-  if (!only && friends.isPending) return <Skeleton className="h-14" />;
-  if (people.length === 0)
-    return (
-      <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-        {t("friends.none")}
-      </p>
-    );
-  const toggle = (userId: string) =>
-    onChange(
-      selected.includes(userId) ? selected.filter((id) => id !== userId) : [...selected, userId],
-    );
-  return (
-    <ul className="-mx-1 flex max-h-64 flex-col overflow-y-auto">
-      {people.map((user) => {
-        const chosen = selected.includes(user.id);
-        return (
-          <li key={user.id}>
-            <button
-              type="button"
-              aria-pressed={chosen}
-              onClick={() => toggle(user.id)}
-              className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-surface-2"
-            >
-              <Avatar user={user} size="sm" />
-              <span className="min-w-0 flex-1 truncate font-bold">
-                <UserName user={user} link={false} />
-              </span>
-              <span
-                className={cn(
-                  "grid size-6 place-items-center rounded-full border-2",
-                  chosen ? "border-ink bg-lime text-[#17122b]" : "border-line",
-                )}
-              >
-                {chosen && <Check className="size-4" />}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

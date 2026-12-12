@@ -23,6 +23,7 @@ import {
 import { Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { InlineFriendPicker } from "#/components/friend-picker";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -33,8 +34,7 @@ import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, toastError } from "./api";
-
-import { FriendPicker, Segmented } from "./parts";
+import { Segmented } from "./parts";
 
 /**
  * Creates a term or changes one: its name and dates, the period times (from
@@ -416,7 +416,7 @@ export function ShareDialog({
               : t("share.friendsHint")}
         </p>
         {audience === school.TimetableAudience.CHOSEN && (
-          <FriendPicker selected={chosen} onChange={setChosen} />
+          <InlineFriendPicker selected={chosen} onChange={setChosen} empty={t("friends.none")} />
         )}
       </div>
     </Dialog>

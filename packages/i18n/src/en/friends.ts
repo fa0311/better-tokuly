@@ -2,6 +2,11 @@ export default {
   title: "Friends",
   tabs: { friends: "Friends", requests: "Requests", find: "Find", invite: "Invite" },
   search: { placeholder: "Name or @handle", empty: "No one found" },
+  picker: {
+    confirm: "Done",
+    empty: "No friends yet",
+    emptyBody: "Add some friends and you can invite them from here!",
+  },
   list: {
     empty: "No friends yet",
     emptyBody: "Add some from the Find and Invite tabs!",

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { social, spaces } from "@tokuly/api";
+import { spaces } from "@tokuly/api";
 import { spacesQueries } from "@tokuly/core/spaces";
 import { api } from "#/lib/api";
 
@@ -71,23 +71,4 @@ export function useHangout(hangoutId: string) {
   return useQuery(spacesQueries.hangout(hangoutClient, hangoutId));
 }
 
-/** Every friend of the caller, for the pickers (the cache is shared with other areas' pickers). */
-export function useFriends(enabled = true) {
-  return useQuery({
-    queryKey: ["social", "friends", "all"],
-    queryFn: async () => {
-      const friends: social.Friend[] = [];
-      let cursor = "";
-      do {
-        const page = await api()
-          .service(social.FriendService)
-          .listFriends({ page: { limit: 100, cursor } });
-        friends.push(...page.friends);
-        cursor = page.page?.nextCursor ?? "";
-      } while (cursor);
-      return friends;
-    },
-    staleTime: 60_000,
-    enabled,
-  });
-}
+export { useAllFriends as useFriends } from "#/components/friend-picker";

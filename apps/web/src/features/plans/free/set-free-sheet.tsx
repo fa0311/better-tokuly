@@ -17,7 +17,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerFreeStatus, freeClient, keys, useFriends } from "../api";
 import { fromDateTimeInput, planTimeZone, toDateTimeInput } from "../dates";
-import { FriendChips } from "../friend-picker";
+import { FriendChips } from "../friend-chips";
 import { rememberAudience, rememberedAudience } from "./model";
 
 /** A `datetime-local` value as the API's timestamp, read on the account's clock. */

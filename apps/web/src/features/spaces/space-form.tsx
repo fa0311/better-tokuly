@@ -13,6 +13,7 @@ import {
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FriendPicker } from "#/components/friend-picker";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
@@ -24,7 +25,6 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useSpacesConfig } from "./api";
-import { FriendPicker } from "./friend-picker";
 import { AudienceLabel } from "./parts";
 import { adoptSpace, ensureAudioFocus } from "./session";
 import { inputsOf, minuteOf, suggestedStart } from "./when";

@@ -4,6 +4,7 @@ import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FriendPicker } from "#/components/friend-picker";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -13,7 +14,6 @@ import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useBans, useSpaceInvites } from "../api";
-import { FriendPicker } from "../friend-picker";
 
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
 
