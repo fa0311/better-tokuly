@@ -156,3 +156,28 @@ the web server (`apps/web/src/lib/app-links.ts`; how an operator sets it:
   hex); `null` when the release has no APK or no checksum line for it. Its `url` is always under
   `https://github.com/fa0311/better-tokuly/releases/download/`; an app that downloads it checks
   that, and the size and checksum, before installing.
+
+### Updates of an app installed from GitHub
+
+The APK on GitHub's releases is built with `EXPO_PUBLIC_SELF_UPDATE=github` (`release.yml`): only that
+build declares `REQUEST_INSTALL_PACKAGES` (`app.config.ts`) and updates itself
+(`src/features/app-update/self-update.ts`). A store build never does (store policy): it keeps the button to its
+store page. The app also asks Android who installed it (`getInstallSourceInfo`): installed by a store, it
+behaves as a store build. iOS is unchanged.
+
+- Which release: `releaseFor` (`@tokuly/core/server`) over `releases`, by the channel rule of `updateFor`: an
+  app on a pre-release is offered a newer pre-release or release, an app on a release only a newer release.
+- アップデート on the update card, and on the screen that blocks a version older than `minimum`, downloads the
+  APK in the app (`expo-file-system`'s download task) into the cache's `updates/` folder, with its progress;
+  a dropped download is tried again from the start, three times, then the card says so with もう一度. Over
+  mobile data, an APK above 20 MB is asked first.
+- Before anything else is done with the file: its size, then its SHA-256 against `apk.sha256` (in Kotlin,
+  streamed). A file that does not match is deleted and the card says so. Then whether it is this package
+  signed by the key the app was installed with: Android refuses an update signed by another key, so the card
+  says that plainly (uninstall, then install from the release page) instead of letting the installer fail.
+- The checked APK goes to the system installer (`ACTION_VIEW` through the module's own `FileProvider`). The
+  first time, "install unknown apps" is off for Tokuly: the card says what to turn on, opens the system page,
+  and installs when the person comes back with it allowed.
+- The file is deleted when the person comes back without the app having been replaced (cancelled, or the
+  installer failed), and at the next start after an install.
+- The native side is the local module `modules/tokuly-apk-install` (its README says why no library fits).

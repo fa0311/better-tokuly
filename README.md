@@ -42,6 +42,16 @@ search, news and notifications, mini apps, the Tokuly Bot (an AI account in chat
 federation (ActivityPub with Misskey and Mastodon; off until the operator turns it on). Per-domain behaviour:
 [`docs/domains/`](docs/domains/).
 
+## Install the app
+
+Android: download `tokuly-<version>-android.apk` from a release on
+[Releases](https://github.com/fa0311/better-tokuly/releases) and open it (the phone asks to allow installing from
+the browser once). After that the app updates itself: when a newer release is out it offers アップデート, downloads
+the APK, checks it against the release's checksum and hands it to Android's installer (Tokuly asks once to be
+allowed to install apps). An app on a pre-release (`-rc.N`) is offered pre-releases too, one on a release only
+releases. Every APK is signed with the same release key, so each installs over the last; how it works:
+[`docs/develop/mobile.md`](docs/develop/mobile.md#updates).
+
 ## Run it
 
 Self-host with Docker Compose:

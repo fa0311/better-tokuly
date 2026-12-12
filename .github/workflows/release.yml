@@ -151,6 +151,8 @@ jobs:
         env:
           TOKULY_APP_VERSION: ${{ needs.version.outputs.version }}
           TOKULY_ANDROID_VERSION_CODE: ${{ github.run_number }}
+          # This APK is the one on GitHub's releases: it updates itself from them (docs/develop/mobile.md).
+          EXPO_PUBLIC_SELF_UPDATE: github
           KEYSTORE_PASSWORD: ${{ needs.version.outputs.dry-run == 'false' && secrets.ANDROID_KEYSTORE_PASSWORD || 'dry-run-only' }}
           GRADLE_OPTS: -Dorg.gradle.workers.max=2
           # The heap of the build itself (the Gradle daemon; GRADLE_OPTS only sizes the launcher). The

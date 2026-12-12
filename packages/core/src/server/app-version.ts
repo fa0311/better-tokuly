@@ -82,3 +82,34 @@ export function updateFor(
   }
   return best;
 }
+
+/** One official release on offer (`/app-stores.json`'s `releases`), with its APK when it has one. */
+export interface OfferedRelease {
+  version: string;
+  url: string;
+  publishedAt?: string | null;
+  apk: { url: string; sha256: string; size: number } | null;
+}
+
+/**
+ * The release an app installed from GitHub's APK updates itself to, of `releases` (`stable`, the
+ * newest release; `prerelease`, the newest pre-release), by the same channel rule as `updateFor`:
+ * an app on a pre-release takes the newer of the two, an app on a release only a newer release.
+ * `null` when nothing newer is out.
+ */
+export function releaseFor(
+  installed: string,
+  releases:
+    | { stable?: OfferedRelease | null; prerelease?: OfferedRelease | null }
+    | null
+    | undefined,
+): OfferedRelease | null {
+  const stable = releases?.stable ?? null;
+  const prerelease = releases?.prerelease ?? null;
+  const version = updateFor(installed, {
+    latest: stable?.version,
+    prerelease: prerelease?.version,
+  });
+  if (!version) return null;
+  return stable?.version === version ? stable : prerelease;
+}

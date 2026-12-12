@@ -118,6 +118,24 @@ export default {
       "This version of Tokuly can't talk to the server anymore. Update to the new version and you're good to go!",
     requiredBodyNoLink:
       "This version of Tokuly can't talk to the server anymore. Update it from wherever you got the app!",
+    download: "Download",
+    notNow: "Wait for Wi-Fi",
+    cellular: "This downloads {{size}} over mobile data. OK?",
+    downloading: "Downloading… {{percent}}%",
+    downloadingUnknown: "Downloading…",
+    checking: "Checking the file…",
+    allow:
+      "Let Tokuly install apps! In Settings, turn on “Allow from this source”, then come back here.",
+    allowOpen: "Open Settings",
+    installing: "Tap “Update” on the install screen!",
+    retry: "Try again",
+    page: "Open the release page",
+    failed: {
+      download: "The download didn't finish. Try again where the signal is good!",
+      checksum: "The downloaded file wasn't right, so it was deleted. Try again!",
+      signer:
+        "This Tokuly is signed with another key, so it can't be updated over. Uninstall it, then install the new version from the release page.",
+    },
     installed: "Your version: {{version}}",
   },
   totp: {
