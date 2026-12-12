@@ -79,6 +79,7 @@ export {
   Pin,
   zoomForRadius,
 } from "./kit";
+export { LocationAppCard } from "./location-app-card";
 export {
   DEFAULT_CENTER,
   fitMapToPoints,

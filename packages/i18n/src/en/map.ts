@@ -204,13 +204,19 @@ export default {
       title: "The server has not been told that you stopped.",
       body: "This device sends nothing any more, but friends may still see you as live.",
     },
+    // The app, where it is to be had, while this device shares from the web (`LocationAppCard`).
+    app: {
+      title: "The app shares your location in the background too!",
+      get: "Get the app",
+      later: "Later",
+    },
     stop: "Stop sharing",
     resume: "Resume",
     turnOn: "Turn on",
     retry: "Try again",
     sharing: {
       title: "Sharing your now",
-      body: "Friends see where you are while the app is open.",
+      body: "Friends see where you are only while Tokuly is open.",
     },
     starting: { title: "Finding you…", body: "One moment." },
     needsPermission: {

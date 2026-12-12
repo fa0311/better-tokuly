@@ -346,9 +346,11 @@ a picture's pixels.
   step stays reachable from the settings. Consent follows [`mobile.md`](mobile.md). The steps are
   `FIRST_RUN_STEPS` (`@tokuly/core/session`); each app's `FirstRunGate` (`features/settings`) shows them
   in place of the app while sign-up's `startFirstRun` mark stands, and the same cards stay in the settings.
-- **The web leads to the app on a phone**: where the server names a store address, the web offers the app,
-  otherwise installing it to the home screen; at a calm moment, dismissible, and beside any feature that works
-  better or only in the app.
+- **The web leads to the app on a phone**: at a calm moment, dismissible, it offers installing it to the home
+  screen and, where the server names a store address or the APK, the app beside it (which comes first is
+  `PREFER_PWA`, `features/pwa/install-offer.ts`); and beside any feature that works better or only in the app,
+  that feature's own offer of the app (where each appears: [`geo.md`](../domains/geo.md#behaviour) for
+  location).
 
 Both apps keep these with the same names in `components/permission.tsx`: `askPermission(kind, words)` for a
 feature that needs a permission from a tap (true at once when it is allowed; otherwise our explanation in a

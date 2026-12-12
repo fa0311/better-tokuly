@@ -1693,3 +1693,52 @@ test("a friend's trip that ends while the map loads does not come back", async (
   await expect(cards.filter({ hasText: "Ren" })).toHaveCount(1);
   await expect(cards.filter({ hasText: "Aoi" })).toHaveCount(0);
 });
+
+test.describe("sharing from the web, where the app is to be had", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  });
+
+  test("the map and the location settings offer the app, and one 'later' rests both", async ({
+    page,
+    me: _me,
+  }) => {
+    await page.route("**/app-stores.json", (route) =>
+      route.fulfill({
+        json: {
+          android: "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8",
+          ios: null,
+          latest: null,
+          minimum: null,
+        },
+      }),
+    );
+    await openMap(page);
+    const card = page.getByTestId("location-app-card");
+    await expect(card).toContainText("アプリならバックグラウンドでも位置情報を共有できるよ！");
+    await expect(card.getByRole("button", { name: "アプリを入手する" })).toBeVisible();
+    if (process.env.WALK_OUT)
+      await page.screenshot({ path: `${process.env.WALK_OUT}/map-location-app.png` });
+
+    await page.goto("/settings/privacy");
+    await expect(page.getByTestId("sharing-offer")).toContainText("Tokulyを開いている間だけ");
+    await expect(card).toBeVisible();
+    await card.getByRole("button", { name: "あとで" }).click();
+    await expect(card).toHaveCount(0);
+
+    await openMap(page);
+    await expect(page.getByTestId("own-pin")).toBeVisible();
+    await expect(card).toHaveCount(0);
+  });
+
+  test("without an app for this phone, nothing is said about one", async ({ page, me: _me }) => {
+    await page.route("**/app-stores.json", (route) =>
+      route.fulfill({ json: { android: null, ios: null, latest: null, minimum: null } }),
+    );
+    await openMap(page);
+    await page.goto("/settings/privacy");
+    await expect(page.getByTestId("sharing-offer")).toContainText("Tokulyを開いている間だけ");
+    await expect(page.getByTestId("location-app-card")).toHaveCount(0);
+  });
+});
