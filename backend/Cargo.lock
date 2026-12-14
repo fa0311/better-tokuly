@@ -4358,15 +4358,15 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "livekit-api"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47e53219f2a4c51768631d20e93e5f4f6e18b220713102199893bebff08a474b"
+checksum = "c199ef55c9058adc7b66809d6e0f7c1f204c0e0f87146769e1c1cb241f703ae4"
 dependencies = [
  "async-trait",
  "base64 0.21.7",
  "chrono",
  "http",
- "livekit-protocol",
+ "livekit-protocol 0.11.0",
  "livekit-region",
  "livekit-token",
  "log",
@@ -4396,6 +4396,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "livekit-protocol"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce05f552e3afb7833330d2c46c46fe79efc5ad6192c25aa69a6c01053fdbce65"
+dependencies = [
+ "pbjson",
+ "pbjson-types",
+ "prost",
+ "serde",
+]
+
+[[package]]
 name = "livekit-region"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4406,13 +4418,13 @@ dependencies = [
 
 [[package]]
 name = "livekit-token"
-version = "0.6.0"
+version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c67514ffdfd1b33ff9fefdc52dfacbe421d84cee4ab8c10db757a27114c405ec"
+checksum = "398a4269dee8f93537f3d44cfa635362d906f15c62c847a1c37deb6927eef77f"
 dependencies = [
  "hmac 0.12.1",
  "jsonwebtoken 10.4.0",
- "livekit-protocol",
+ "livekit-protocol 0.11.0",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -6382,9 +6394,9 @@ dependencies = [
 
 [[package]]
 name = "redis"
-version = "1.8.3"
+version = "1.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c85db9332bbc47e826283f0a6058d747c478ed2278976279cefd22154d541b98"
+checksum = "83cab959dede97fd49a1b0bdceb5cecede918c8ae4d64f1002a85d9d7e37555d"
 dependencies = [
  "arc-swap",
  "arcstr",
@@ -8415,7 +8427,7 @@ dependencies = [
  "lettre",
  "linkify",
  "livekit-api",
- "livekit-protocol",
+ "livekit-protocol 0.10.0",
  "lol_html",
  "meilisearch-sdk",
  "moka",
