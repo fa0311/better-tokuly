@@ -38,15 +38,15 @@ overrides:
 catalog:
   # --- language & tooling ---
   typescript: 7.0.2
-  "@biomejs/biome": 2.6.9
-  turbo: 2.11.13
+  "@biomejs/biome": 2.6.10
+  turbo: 2.11.14
   vite: 8.4.1
   vitest: 5.1.2
   "@playwright/test": 1.65.2
   "@types/node": 26.6.11
 
   # --- protobuf / Connect RPC ---
-  "@bufbuild/buf": 1.75.0
+  "@bufbuild/buf": 1.76.0
   "@bufbuild/protobuf": 2.17.0
   "@bufbuild/protoc-gen-es": 2.17.0
   "@bufbuild/protovalidate": 1.3.0
@@ -62,20 +62,20 @@ catalog:
   "@vitejs/plugin-react": 6.3.1
 
   # --- tanstack ---
-  "@tanstack/react-start": 1.170.0
-  "@tanstack/react-router": 1.170.46
+  "@tanstack/react-start": 1.170.1
+  "@tanstack/react-router": 1.171.0
   "@tanstack/router-plugin": 1.169.0
-  "@tanstack/react-query": 5.108.4
-  "@tanstack/query-core": 5.108.4
-  "@tanstack/query-persist-client-core": 5.108.4
-  "@tanstack/react-virtual": 3.14.31
+  "@tanstack/react-query": 5.108.6
+  "@tanstack/query-core": 5.108.6
+  "@tanstack/query-persist-client-core": 5.108.6
+  "@tanstack/react-virtual": 3.14.32
 
   # --- ui ---
   tailwindcss: 4.3.5
   "@tailwindcss/vite": 4.3.5
   "@base-ui/react": 1.9.0
   motion: 14.14.0
-  lucide-react: 1.87.0
+  lucide-react: 1.88.0
   clsx: 2.1.1
   tailwind-merge: 3.7.3
   class-variance-authority: 0.7.1
@@ -83,16 +83,16 @@ catalog:
 
   # --- state / data / i18n ---
   zustand: 5.1.0
-  i18next: 27.2.10
+  i18next: 27.2.11
   react-i18next: 18.0.3
-  valibot: 1.5.0
+  valibot: 1.6.0
   use-debounce: 10.1.1
   p-retry: 9.0.0
 
   # --- maps ---
-  maplibre-gl: 6.20.0
+  maplibre-gl: 6.21.0
   "@protomaps/basemaps": 5.7.2
-  "@maplibre/maplibre-gl-style-spec": 27.0.0
+  "@maplibre/maplibre-gl-style-spec": 27.1.0
   h3-js: 4.5.0
 
   # --- media ---
@@ -100,7 +100,7 @@ catalog:
   qrcode: 1.5.4
   "@simplewebauthn/browser": 14.0.0
   livekit-client: 2.26.2
-  "@vvo/tzdb": 6.208.0
+  "@vvo/tzdb": 6.211.0
 
 minimumReleaseAgeExclude:
   - "@tanstack/query-core@5.108.1"

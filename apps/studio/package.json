@@ -19,7 +19,7 @@
   "dependencies": {
     "@bufbuild/protobuf": "catalog:",
     "@connectrpc/connect": "catalog:",
-    "@fontsource/m-plus-rounded-1c": "^5.2.9",
+    "@fontsource/m-plus-rounded-1c": "^5.3.1",
     "@tanstack/react-query": "catalog:",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-opener": "2.7.3",
