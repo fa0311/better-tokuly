@@ -6001,9 +6001,9 @@ dependencies = [
 
 [[package]]
 name = "protoc-gen-protovalidate-buffa"
-version = "0.12.1"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "543d88aa3c478e94965f258e6849c93957765167d817df7f65c71938165adf98"
+checksum = "431ed876357f7099761d289d7b163581cc0c407ec302dd64f66e185ce2d1ab02"
 dependencies = [
  "anyhow",
  "buffa",
@@ -6014,6 +6014,8 @@ dependencies = [
  "proc-macro2",
  "protovalidate-buffa-protos",
  "quote",
+ "regex",
+ "regex-syntax",
  "syn 3.0.10",
 ]
 
