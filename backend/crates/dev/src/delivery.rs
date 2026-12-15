@@ -501,10 +501,11 @@ impl Dev {
     /// Tells the person behind a webhook that it was switched off.
     async fn announce_disabled(&self, tx: &mut sqlx::PgConnection, webhook: &WebhookRow) -> AppResult<()> {
         // A bot's webhook is its owner's to fix.
-        let owner: Option<Uuid> = sqlx::query_scalar("SELECT owner_id FROM dev_bots WHERE user_id = $1")
+        let owner: Option<Uuid> = sqlx::query_scalar("SELECT bot_owner_id FROM users WHERE id = $1")
             .bind(webhook.account_id)
             .fetch_optional(&mut *tx)
-            .await?;
+            .await?
+            .flatten();
         let host =
             url::Url::parse(&webhook.url).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default();
         let notice = NotificationRequest::new(

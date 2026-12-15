@@ -3,8 +3,9 @@
 //! The developer platform (`tokuly-dev`) makes bots: accounts nobody signs in
 //! to, acting through API tokens, owned by a person. Which accounts are bots
 //! and whose they are is stored here, on the account (`users.bot`,
-//! `users.bot_owner_id`), so every domain can ask without depending on the
-//! developer platform.
+//! `users.bot_owner_id`) and nowhere else, so every domain can ask without
+//! depending on the developer platform. A deleted bot keeps its owner for the
+//! developer platform's retention ([`forget_deleted_bot_owners`]).
 //!
 //! Bots never count as people. Wherever a number or a list stands for people
 //! — friend suggestions, "people you may know", leaderboards and rankings,
@@ -101,6 +102,25 @@ pub async fn set_bot_owner(tx: &mut PgConnection, bot_id: Uuid, owner: Uuid) -> 
         .execute(&mut *tx)
         .await?;
     ensure!(done.rows_affected() == 1, not_found, "BOT_NOT_FOUND", "bot not found");
+    Ok(())
+}
+
+/// Forgets who owned the bots among `bot_ids` whose accounts are deleted or
+/// due for deletion, on the caller's transaction: the developer platform
+/// keeps a deleted bot's owner for its retention and calls this when it runs
+/// out. The owner of a live bot is never forgotten here.
+pub async fn forget_deleted_bot_owners(tx: &mut PgConnection, bot_ids: &[Uuid]) -> AppResult<()> {
+    if bot_ids.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE users SET bot_owner_id = NULL
+         WHERE id = ANY($1) AND bot AND bot_owner_id IS NOT NULL
+           AND (deleted_at IS NOT NULL OR deletion_scheduled_at IS NOT NULL)",
+    )
+    .bind(bot_ids)
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }
 

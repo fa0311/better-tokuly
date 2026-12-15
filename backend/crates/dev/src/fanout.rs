@@ -190,11 +190,11 @@ impl Dev {
             // or whose owner is suspended, stay silent; so do accounts under
             // the minimum age and their bots.
             let webhooks: Vec<(Uuid, String, Uuid, Option<chrono::NaiveDate>, String)> = sqlx::query_as(
-                "SELECT w.id, w.url, COALESCE(b.owner_id, w.account_id), COALESCE(o.birthdate, u.birthdate), COALESCE(o.time_zone, u.time_zone)
+                "SELECT w.id, w.url, COALESCE(u.bot_owner_id, w.account_id), COALESCE(o.birthdate, u.birthdate), COALESCE(o.time_zone, u.time_zone)
                  FROM dev_webhooks w
                  JOIN users u ON u.id = w.account_id
                  LEFT JOIN dev_bots b ON b.user_id = w.account_id
-                 LEFT JOIN users o ON o.id = b.owner_id
+                 LEFT JOIN users o ON o.id = u.bot_owner_id
                  WHERE w.account_id = ANY($1) AND w.status = 'active' AND w.event_types @> ARRAY[$2]
                    AND u.banned_at IS NULL AND u.deleted_at IS NULL AND b.disabled_at IS NULL AND o.banned_at IS NULL",
             )

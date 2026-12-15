@@ -1,7 +1,7 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2405` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
-tables), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+Crate `tokuly-dev`, migrations `2400`–`2406` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+tables, `2406` the bot's owner moved onto its account), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`). Depends on `identity`.
 
 The whole API is open to the people who use it: personal access tokens, OAuth 2.1 applications (authorization code
@@ -69,15 +69,18 @@ so a corrected address receives what was waiting.
   keeps the set of subscribed event types in memory, so an event nobody subscribes to costs no query.
 
 **Bots.** A bot is an account in identity's `users` table (no email, no password; created through
-`tokuly_identity::bots::create_bot_account`) plus a `dev_bots` row naming its owner. A bot answers to its owner: a block
+`tokuly_identity::bots::create_bot_account`) plus a `dev_bots` row with what is this domain's own: the owner's switch
+and the deletion. Who owns it is the account's `users.bot_owner_id`, the only record of it, which this domain reads in
+joins and changes only through identity; every change of owner holds the bot's `dev_bots` row lock. A bot answers to its owner: a block
 between the owner and someone else stands between the bot and them wherever blocks are checked
 ([social](social.md#blocks-and-bots)), and the reach policy judges it by its owner's age, so it reaches no minor its
 owner could not. A bot token writes where a person writes except location, school and federation (`geo`, `school`,
 `federation`), and holds no wallet scope (`SCOPE_NOT_FOR_BOTS`; also at verification). A bot earns and spends nothing:
 the ledger refuses its account ([wallet](wallet.md)). The bots of demo operators (`TOKULY_DEV_DEMO_OPERATORS`, who also
 know `TOKULY_DEV_DEMO_PASSWORD`) write everywhere but the wallet. What a bot sent stays with its recipients, who can
-still report it, so the `dev_bots` row of a deleted bot is kept, marked deleted, for the retention
-(`Dev::bot_owner` answers meanwhile). A bot suspended by moderation cannot be deleted by its owner (`BOT_SUSPENDED`),
+still report it, so the `dev_bots` row of a deleted bot is kept, marked deleted, and the account keeps its owner for the
+retention (`Dev::bot_owner` answers meanwhile); when it runs out, housekeeping drops the row and has identity forget
+the owner. A bot suspended by moderation cannot be deleted by its owner (`BOT_SUSPENDED`),
 nor an application disabled by moderation (`APP_DISABLED`); both keep their place in the owner's allowance.
 
 **Handing a bot over.** The owner offers a bot to one person (`OfferBotTransfer`), who accepts (`AcceptBotTransfer`)
@@ -86,7 +89,8 @@ or declines (`CancelBotTransfer`, which also withdraws an offer).
 - An offer lasts 7 days; a new offer of the same bot replaces the open one. `RECIPIENT_NOT_FOUND` towards the owner,
   a bot, a suspended account and anyone in a block with the owner; accepting asks again (`TRANSFER_NOT_FOUND`).
 - Acceptance happens exactly once in one transaction: the bot must still be the offerer's and not suspended, the
-  receiver must have room (`TOO_MANY_BOTS`).
+  receiver must have room (`TOO_MANY_BOTS`). It writes the new owner onto the bot's account; a deletion by the previous
+  owner at the same moment either goes first (the offer is then `TRANSFER_NOT_FOUND`) or finds the bot no longer theirs.
 - From the commit on, the bot carries the new owner's blocks instead of the previous owner's (the social graph's
   caches are told through `SocialGraph::bot_owner_changed`; so are they when a bot is made).
 - **The previous owner loses control at once:** the bot's webhooks are deleted, every token of the bot is revoked
@@ -200,7 +204,7 @@ System notices (no actor, inbox + push):
 `Dev::spawn_workers`: the two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
 delivery, claimed in the database first so it is idempotent); a retry sweep every 15 s that queues deliveries whose next
 attempt is due; hourly housekeeping (delivery log past its retention, OAuth token pairs that are used up, the
-ownership records of bots deleted past the retention). Attempts at one webhook are settled one at a time (row lock), so
+ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners). Attempts at one webhook are settled one at a time (row lock), so
 a webhook is disabled and its owner told exactly once and an attempt in flight meanwhile is recorded but not retried.
 
 ## Registrations

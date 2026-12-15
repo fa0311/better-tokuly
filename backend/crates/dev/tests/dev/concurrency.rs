@@ -86,7 +86,7 @@ async fn limits_hold_when_one_account_floods_and_nobody_else_waits() {
     assert_eq!(tally(webhooks), (2, vec!["TOO_MANY_WEBHOOKS".to_owned()]));
     let stored: (i64, i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM dev_tokens WHERE user_id = $1), (SELECT count(*) FROM dev_apps WHERE owner_id = $1),
-                (SELECT count(*) FROM dev_bots WHERE owner_id = $1), (SELECT count(*) FROM dev_webhooks WHERE account_id = $1)",
+                (SELECT count(*) FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1), (SELECT count(*) FROM dev_webhooks WHERE account_id = $1)",
     )
     .bind(alice.id)
     .fetch_one(&ctx.app.core.db)

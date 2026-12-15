@@ -11,8 +11,12 @@
 //! - It emits no event in identity's name. `identity.user.created` promises
 //!   consumers a person who signed up (invites, welcome rewards), which a
 //!   bot is not; what happens to a bot is announced as `dev.bot.*`.
-//! - `dev_bots` keeps the developer platform's side of the owner link, which
-//!   outlives the bot for a while.
+//! - Who owns a bot is identity's `users.bot_owner_id`, read here in joins
+//!   and written only through `tokuly_identity::bots`. `dev_bots` holds what
+//!   is the developer platform's own: the owner's switch (`disabled_at`) and
+//!   the deletion that starts the retention of the owner record
+//!   (`deleted_at`). Every change of owner locks the `dev_bots` row first
+//!   ([`lock_bot_of`]).
 //! - A bot answers to its owner: a block between the owner and someone else
 //!   stands between the bot and them (the social domain reads the owner from
 //!   identity's `account_principals`; [`crate::Dev::bot_owner_changed`]
@@ -38,16 +42,39 @@ use crate::{
 /// Locks the `dev_bots` row of a bot that must still be `owner`'s (and not
 /// deleted) for the rest of the transaction: `BOT_NOT_FOUND` otherwise. What
 /// was checked before the transaction may be stale by then, after a hand-over.
-async fn lock_owned_bot(tx: &mut PgConnection, bot_id: Uuid, owner: Uuid) -> AppResult<()> {
-    sqlx::query_scalar::<_, i32>(
-        "SELECT 1 FROM dev_bots WHERE user_id = $1 AND owner_id = $2 AND deleted_at IS NULL FOR UPDATE",
-    )
-    .bind(bot_id)
-    .bind(owner)
-    .fetch_optional(&mut *tx)
-    .await?
-    .or_not_found("BOT_NOT_FOUND", "bot not found")?;
+pub(crate) async fn lock_owned_bot(tx: &mut PgConnection, bot_id: Uuid, owner: Uuid) -> AppResult<()> {
+    ensure!(lock_bot_of(tx, bot_id, owner).await?, not_found, "BOT_NOT_FOUND", "bot not found");
     Ok(())
+}
+
+/// Locks the `dev_bots` row of a bot that is not deleted and tells whether
+/// `owner` owns it. Every change of owner holds this lock while it writes.
+/// The owner is read in a statement of its own after the lock is held: a
+/// statement that waited for the lock would judge the joined account as it
+/// was before the hand-over it waited for.
+pub(crate) async fn lock_bot_of(tx: &mut PgConnection, bot_id: Uuid, owner: Uuid) -> AppResult<bool> {
+    let live: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM dev_bots WHERE user_id = $1 AND deleted_at IS NULL FOR UPDATE")
+            .bind(bot_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if live.is_none() {
+        return Ok(false);
+    }
+    let current: Option<Uuid> =
+        sqlx::query_scalar("SELECT bot_owner_id FROM users WHERE id = $1").bind(bot_id).fetch_one(&mut *tx).await?;
+    Ok(current == Some(owner))
+}
+
+/// How many bots `owner` has that are not deleted: what the allowance counts.
+pub(crate) async fn live_bot_count(tx: &mut PgConnection, owner: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM users u JOIN dev_bots b ON b.user_id = u.id
+         WHERE u.bot_owner_id = $1 AND u.bot AND b.deleted_at IS NULL",
+    )
+    .bind(owner)
+    .fetch_one(&mut *tx)
+    .await?)
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -63,7 +90,7 @@ pub(crate) struct BotRow {
     pub last_used_at: Option<Time>,
 }
 
-const BOT_COLUMNS: &str = "b.user_id, b.owner_id, b.disabled_at IS NOT NULL AS disabled, u.banned_at IS NOT NULL AS suspended, b.created_at, u.bio,
+const BOT_COLUMNS: &str = "b.user_id, u.bot_owner_id AS owner_id, b.disabled_at IS NOT NULL AS disabled, u.banned_at IS NOT NULL AS suspended, b.created_at, u.bio,
     (SELECT count(*) FROM dev_tokens t WHERE t.user_id = b.user_id AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > now())) AS token_count,
     (SELECT max(t.last_used_at) FROM dev_tokens t WHERE t.user_id = b.user_id) AS last_used_at";
 
@@ -72,7 +99,7 @@ impl Dev {
     pub(crate) async fn owned_bot(&self, bot_id: Uuid, owner: Uuid) -> AppResult<BotRow> {
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {BOT_COLUMNS} FROM dev_bots b JOIN users u ON u.id = b.user_id
-             WHERE b.user_id = $1 AND b.owner_id = $2 AND b.deleted_at IS NULL AND u.deleted_at IS NULL"
+             WHERE b.user_id = $1 AND u.bot_owner_id = $2 AND b.deleted_at IS NULL AND u.deleted_at IS NULL"
         )))
         .bind(bot_id)
         .bind(owner)
@@ -84,7 +111,7 @@ impl Dev {
     async fn bots_of(&self, owner: Uuid) -> AppResult<Vec<BotRow>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {BOT_COLUMNS} FROM dev_bots b JOIN users u ON u.id = b.user_id
-             WHERE b.owner_id = $1 AND b.deleted_at IS NULL AND u.deleted_at IS NULL ORDER BY b.created_at, b.user_id"
+             WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL AND u.deleted_at IS NULL ORDER BY b.created_at, b.user_id"
         )))
         .bind(owner)
         .fetch_all(&self.core.db)
@@ -94,11 +121,10 @@ impl Dev {
     /// Who owns — or, for a bot deleted within the retention, owned — a
     /// bot account. For moderation: a report about a bot is a report about
     /// a person, and deleting the bot must not make that person untraceable.
+    /// The account's owner (identity's), which outlives the account until
+    /// [`Self::purge_bot_records`] forgets it.
     pub async fn bot_owner(&self, bot_id: Uuid) -> AppResult<Option<Uuid>> {
-        Ok(sqlx::query_scalar("SELECT owner_id FROM dev_bots WHERE user_id = $1")
-            .bind(bot_id)
-            .fetch_optional(&self.core.db)
-            .await?)
+        Ok(tokuly_identity::bots::bot_owners(&self.core, &[bot_id]).await?.remove(&bot_id))
     }
 
     async fn bot_protos(&self, rows: &[BotRow]) -> AppResult<Vec<Bot>> {
@@ -129,8 +155,8 @@ impl Dev {
     /// for deletion and erased by identity's next purge (within the hour),
     /// which tells every domain to drop the rest.
     ///
-    /// The row that says who owned it is kept, marked deleted, for
-    /// `TOKULY_DEV_BOT_RECORD_DAYS` counted from now: what the bot sent
+    /// Its `dev_bots` row is kept, marked deleted, and with it the account's
+    /// owner, for `TOKULY_DEV_BOT_RECORD_DAYS` counted from now: what the bot sent
     /// stays with its recipients, who can still report it, and a report must
     /// lead to the person behind it ([`Dev::bot_owner`]).
     pub(crate) async fn delete_bot(&self, bot_id: Uuid, owner_id: Uuid, actor: Option<Uuid>) -> AppResult<()> {
@@ -177,11 +203,16 @@ impl Dev {
         .bind(days)
         .execute(&self.core.db)
         .await?;
-        let done = sqlx::query("DELETE FROM dev_bots WHERE deleted_at < now() - make_interval(days => $1)")
-            .bind(days)
-            .execute(&self.core.db)
-            .await?;
-        Ok(done.rows_affected() + transfers.rows_affected())
+        let mut tx = self.core.db.begin().await?;
+        let bots: Vec<Uuid> = sqlx::query_scalar(
+            "DELETE FROM dev_bots WHERE deleted_at < now() - make_interval(days => $1) RETURNING user_id",
+        )
+        .bind(days)
+        .fetch_all(&mut *tx)
+        .await?;
+        tokuly_identity::bots::forget_deleted_bot_owners(&mut tx, &bots).await?;
+        tx.commit().await?;
+        Ok(bots.len() as u64 + transfers.rows_affected())
     }
 }
 
@@ -202,19 +233,12 @@ impl BotService for Dev {
             // One at a time per owner, so the limit cannot be raced past.
             // Everything until the commit runs on this transaction.
             lock_limit(&mut tx, "dev-bots", owner).await?;
-            let count: i64 =
-                sqlx::query_scalar("SELECT count(*) FROM dev_bots WHERE owner_id = $1 AND deleted_at IS NULL")
-                    .bind(owner)
-                    .fetch_one(&mut *tx)
-                    .await?;
+            let count = live_bot_count(&mut tx, owner).await?;
             ensure!(count < self.cfg.max_bots, precondition, "TOO_MANY_BOTS", "at most {} bots", self.cfg.max_bots);
+            // The account carries the owner; this row only what is the developer platform's own.
             let bot_id =
                 tokuly_identity::bots::create_bot_account(&mut tx, owner, &handle, &display_name, &bio).await?;
-            sqlx::query("INSERT INTO dev_bots (user_id, owner_id) VALUES ($1, $2)")
-                .bind(bot_id)
-                .bind(owner)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query("INSERT INTO dev_bots (user_id) VALUES ($1)").bind(bot_id).execute(&mut *tx).await?;
             events::emit(&mut *tx, "dev.bot.created", Some(owner), &BotEvent { bot_id, owner_id: owner }).await?;
             tx.commit().await?;
             // The owner's blocks are the bot's from now on.
@@ -319,15 +343,14 @@ impl BotService for Dev {
             let owner = ctx.require_session()?.user_id;
             let bot = self.owned_bot(parse_id(request.bot_id)?, owner).await?;
             self.core.cache.rate_limit(&format!("dev-bot-switch:{owner}"), 60, Duration::from_secs(3600)).await?;
-            let done = sqlx::query(
-                "UPDATE dev_bots SET disabled_at = CASE WHEN $2 THEN COALESCE(disabled_at, now()) END WHERE user_id = $1 AND owner_id = $3",
-            )
-            .bind(bot.user_id)
-            .bind(request.disabled)
-            .bind(owner)
-            .execute(&self.core.db)
-            .await?;
-            ensure!(done.rows_affected() == 1, not_found, "BOT_NOT_FOUND", "bot not found");
+            let mut tx = self.core.db.begin().await?;
+            lock_owned_bot(&mut tx, bot.user_id, owner).await?;
+            sqlx::query("UPDATE dev_bots SET disabled_at = CASE WHEN $2 THEN COALESCE(disabled_at, now()) END WHERE user_id = $1")
+                .bind(bot.user_id)
+                .bind(request.disabled)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
             // Its tokens are judged afresh on their next request.
             self.forget_account_tokens(bot.user_id).await?;
             ok(SetBotDisabledResponse { bot: self.bot_proto(bot.user_id, owner).await?.into(), ..Default::default() })
