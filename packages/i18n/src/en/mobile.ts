@@ -89,10 +89,6 @@ export default {
       settingHint:
         "Off: your contacts are not sent again, and the people found through them leave your suggestions.",
     },
-    invitedBy: "{{name}} invited you!",
-    inviteLead: "As friends you see each other's now on the map.",
-    alreadyFriends: "You're friends already!",
-    invalidInvite: "This invite link doesn't work",
   },
   settings: {
     licenses: "Open-source licences",

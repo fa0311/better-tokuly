@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { create, social } from "@tokuly/api";
+import { create, identity, social } from "@tokuly/api";
 import { FRIEND_PUSHES, followKeys, friendKeys, friendQueries } from "@tokuly/core/friends";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
@@ -52,16 +52,16 @@ const t = (key: string, options?: Record<string, unknown>) =>
  * back after another account took over is not shown). After it everything
  * social is read again (`friendKeys.all`).
  */
-function useSocialMutation<T>(
-  run: (input: T) => Promise<unknown>,
-  done: (input: T) => string | null,
+function useSocialMutation<T, R>(
+  run: (input: T) => Promise<R>,
+  done: (input: T, result: R) => string | null,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: T) => asAccount(() => run(input)),
     onSuccess: (result, input) => {
       if (result === undefined) return;
-      const message = done(input);
+      const message = done(input, result);
       if (message) toast(message);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "friends" })),
@@ -103,7 +103,9 @@ export const useSendRequest = () =>
               inviteCode: target.inviteCode ?? "",
             },
       ),
-    () => t("toast.sent"),
+    // A request to someone who had asked first makes friends at once.
+    (_, result) =>
+      result.relationship === identity.Relationship.FRIENDS ? t("toast.accepted") : t("toast.sent"),
   );
 
 /**

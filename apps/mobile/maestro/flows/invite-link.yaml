@@ -17,8 +17,12 @@ env:
     visible: { id: "invite-screen" }
     timeout: 15000
 # CI's emulator is in English (docs/agents/environments/linux.md): either language.
-- assertVisible: "(aoi .*さんからの招待！|aoi .* invited you!)"
+- assertVisible: "(aoi .*さんからの招待だよ！|aoi .* invited you!)"
+# Sent: the page says so where the button was ("Request sent!" itself is a toast).
 - tapOn: { id: "invite-send" }
 - extendedWaitUntil:
-    visible: "(リクエストを送りました！|Request sent!)"
+    visible: { id: "invite-sent" }
     timeout: 15000
+- assertVisible: "(リクエストを送ったよ！返事を待とう|Request sent! Wait for their answer)"
+- assertNotVisible: { id: "invite-send" }
+- takeScreenshot: 12-invite-sent
