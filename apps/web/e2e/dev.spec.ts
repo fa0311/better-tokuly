@@ -475,16 +475,22 @@ test("a bot gets an account and a token of its own, and can be switched off", as
       .getByRole("radiogroup", { name: "media", exact: true })
       .getByRole("radio", { name: "読む+書く", exact: true }),
   ).toBeVisible();
-  await expect(
-    form
-      .getByRole("radiogroup", { name: "notes", exact: true })
-      .getByRole("radio", { name: "読む+書く", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    form
-      .getByRole("radiogroup", { name: "chat", exact: true })
-      .getByRole("radio", { name: "読む+書く", exact: true }),
-  ).toHaveCount(0);
+  // A bot writes where people write (shorts, notes, chat…), but never where it
+  // would act on a place or a school, nor on money.
+  for (const domain of ["shorts", "notes", "chat"]) {
+    await expect(
+      form
+        .getByRole("radiogroup", { name: domain, exact: true })
+        .getByRole("radio", { name: "読む+書く", exact: true }),
+    ).toBeVisible();
+  }
+  for (const domain of ["geo", "school"]) {
+    await expect(
+      form
+        .getByRole("radiogroup", { name: domain, exact: true })
+        .getByRole("radio", { name: "読む+書く", exact: true }),
+    ).toHaveCount(0);
+  }
   await expect(form.getByRole("radiogroup", { name: "wallet", exact: true })).toHaveCount(0);
   await chooseScope(page, "notes", "読む");
   await form.getByRole("button", { name: "トークンをつくる" }).click();
