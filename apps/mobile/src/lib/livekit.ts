@@ -84,5 +84,6 @@ async function askForBluetooth(): Promise<void> {
   await askPermission("bluetooth", {
     title: i18n.t("mobile:spaces.bluetoothAsk.title"),
     reason: i18n.t("mobile:spaces.bluetoothAsk.body"),
+    fallback: i18n.t("mobile:spaces.bluetoothAsk.fallback"),
   });
 }

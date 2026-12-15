@@ -288,7 +288,8 @@ export default {
     },
     bluetoothAsk: {
       title: "Connect your Bluetooth headphones?",
-      body: "Lets you hear rooms and hangouts on wireless headphones. Without it, the sound plays on your phone!",
+      body: "Lets you hear rooms and hangouts on wireless headphones!",
+      fallback: "The sound plays on your phone's speaker.",
     },
     hangoutMicHint: "Your microphone turns on when you go in. You can mute it any time",
   },
