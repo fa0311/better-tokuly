@@ -1,5 +1,9 @@
 # For agents working on Tokuly
 
+**No patchwork, ever: this comes before every other rule and requirement.** When the existing design cannot
+carry a requirement cleanly, rebuild it, breaking the schema and the API if needed
+([`docs/agents/rules.md`](docs/agents/rules.md#no-patchwork)).
+
 Everything needed to continue the work is in the repository; nothing depends on a past session.
 What Tokuly is and how to run it: [`README.md`](README.md).
 

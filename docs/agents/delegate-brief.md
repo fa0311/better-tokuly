@@ -20,6 +20,8 @@ is not enough, agents forget it.
   command, or report what is left with the run id.
 - **Your own checkout**: a worktree and a build directory of your own; build and test only the crates you
   touch, the crates implementing a proto service you changed, and `tokuly-server`.
+- **No patchwork, above everything else** ([`rules.md`](rules.md#no-patchwork)): when the design in place cannot
+  carry the task cleanly, rebuild it (schema and API breaks allowed) and say so in the pull request.
 - **Keep the existing rules** of the area you extend: audiences and blocks both ways, withdrawal events, rate
   limits, the egress guard, session revocation, account safety on mobile
   ([`docs/develop/mobile.md`](../develop/mobile.md)). Classify every new RPC in
