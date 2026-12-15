@@ -827,7 +827,9 @@ test("an audience is chosen from options that each say what they mean", async ({
   );
 });
 
-test("a minor starts found by friends of friends and cannot widen it", async ({
+// Adults reach a minor only as a friend of a friend whatever the minor chose (the reach policy,
+// docs/product.md "Minors"): the settings offer every audience and say so.
+test("a minor is told adults reach them only through friends of friends", async ({
   page,
   request,
 }) => {
@@ -838,15 +840,15 @@ test("a minor starts found by friends of friends and cannot widen it", async ({
   await page.goto("/settings/privacy");
   await expect(
     page.getByText(
-      "18歳になるまでは、見つけてもらう範囲とリクエストは「ともだちのともだちまで」だよ",
+      "18歳になるまでは「だれでも」にしても、大人から見つかったりリクエストが来たりするのは「ともだちのともだち」だけだよ。同年代のクラスメイトとはすぐつながれる！",
     ),
   ).toBeVisible();
   for (const name of ["あなたを見つけられる人", "ともだちリクエストを送れる人"]) {
     const select = page.getByRole("combobox", { name });
-    await expect(select).toContainText("ともだちのともだちまで");
+    await expect(select).toContainText("だれでも");
     await select.click();
+    await expect(page.getByRole("option", { name: /^ともだちのともだち/ })).toBeVisible();
     await expect(page.getByRole("option", { name: /^だれにも/ })).toBeVisible();
-    await expect(page.getByRole("option", { name: /^だれでも/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
   }
   const notes = page.getByRole("combobox", { name: "ノートのはじめの公開範囲" });
