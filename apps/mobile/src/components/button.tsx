@@ -38,7 +38,19 @@ export interface ButtonProps {
   disabled?: boolean;
   block?: boolean;
   testID?: string;
+  /** What a screen reader says; the words on the button when they are text. */
   accessibilityLabel?: string;
+}
+
+/** The words of a button whose children are text, as one string. */
+function wordsOf(children: ReactNode): string | undefined {
+  if (typeof children === "string" || typeof children === "number") return String(children);
+  if (
+    Array.isArray(children) &&
+    children.every((c) => typeof c === "string" || typeof c === "number")
+  )
+    return children.join("");
+  return undefined;
 }
 
 /**
@@ -77,7 +89,10 @@ export function Button({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      // Labelled with its words even though they are on it: Android writes "busy" into the
+      // content description while loading and, when nothing else is in it, never takes it out
+      // again, so the button would be read (and found by tests) as "busy" for good.
+      accessibilityLabel={accessibilityLabel ?? wordsOf(children)}
       accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(loading) }}
       disabled={inactive}
       onPress={onPress}

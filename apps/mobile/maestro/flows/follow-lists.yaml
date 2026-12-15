@@ -22,10 +22,10 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: 01-followers
 
-# Following back from the row: the button turns into 相互フォロー.
+# Following back from the row: the button turns into 相互フォロー (Mutuals).
 - tapOn: { id: "${'follow-' + output.aoi}" }
 - extendedWaitUntil:
-    visible: { id: "${'follow-' + output.aoi}", text: "(相互フォロー|Mutual)" }
+    visible: { id: "${'follow-' + output.aoi}", text: "(相互フォロー|Mutuals)" }
     timeout: 15000
 
 # The following list, one swipe away, has them now.

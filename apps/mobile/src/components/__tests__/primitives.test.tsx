@@ -40,6 +40,19 @@ describe("Button", () => {
     expect(onPress).not.toHaveBeenCalled();
     expect(screen.queryByText(START)).toBeNull();
   });
+
+  // Android keeps "busy" as the whole description of a button that loaded, unless it has a label.
+  it("is named by its words while it loads and after", async () => {
+    const { rerender } = await render(
+      <Button testID="go" loading>
+        {START}
+      </Button>,
+    );
+    expect(screen.getByTestId("go").props.accessibilityLabel).toBe(START);
+    await rerender(<Button testID="go">{START}</Button>);
+    expect(screen.getByTestId("go").props.accessibilityLabel).toBe(START);
+    expect(screen.getByLabelText(START)).toBeTruthy();
+  });
 });
 
 describe("Tabs", () => {
