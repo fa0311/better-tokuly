@@ -71,4 +71,4 @@ export function useHangout(hangoutId: string) {
   return useQuery(spacesQueries.hangout(hangoutClient, hangoutId));
 }
 
-export { useAllFriends as useFriends } from "#/components/friend-picker";
+export { useAllFriends as useFriends } from "#/lib/friends";
