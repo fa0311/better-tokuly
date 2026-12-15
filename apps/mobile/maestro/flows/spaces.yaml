@@ -43,12 +43,17 @@ env:
 - tapOn: ${output.title}
 
 # Its screen. Entering connects the audio (LiveKit) as a listener; on Android 12+ it first
-# asks for Bluetooth headsets, and a "no" keeps the phone's speaker.
+# explains why it would like Bluetooth headsets, and a "not now" keeps the phone's speaker
+# without the system's prompt.
 - extendedWaitUntil:
     visible: { id: "space-join" }
     timeout: 15000
 - tapOn: { id: "space-join" }
-- tapOn: { id: "com.android.permissioncontroller:id/permission_deny_button" }
+- extendedWaitUntil:
+    visible: { id: "confirm" }
+    timeout: 10000
+- assertVisible: "(Bluetoothのイヤホンをつなげてもいい？|Connect your Bluetooth headphones\\?)"
+- tapOn: { id: "confirm-cancel" }
 - extendedWaitUntil:
     visible: { id: "space-leave" }
     timeout: 20000
@@ -88,6 +93,7 @@ env:
     visible: { id: "hangout-leave" }
     timeout: 20000
 # Bluetooth was asked once already while the app runs.
+- assertNotVisible: { id: "confirm" }
 - assertNotVisible: { id: "com.android.permissioncontroller:id/permission_deny_button" }
 - extendedWaitUntil:
     visible: { id: "hangout-mic", selected: true }
