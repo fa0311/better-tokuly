@@ -765,6 +765,16 @@ impl Quest {
     }
 }
 
+/// A grant the wallet refused because the player is a bot is settled as
+/// paid: a bot is owed nothing ([`ledger::NOT_FOR_BOTS`]).
+fn not_for_bots<T>(granted: AppResult<T>) -> AppResult<()> {
+    match granted {
+        Ok(_) => Ok(()),
+        Err(e) if e.reason == ledger::NOT_FOR_BOTS => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::TimeZone as _;
@@ -854,15 +864,5 @@ mod tests {
         let bonus = daily_bonus(&set, false);
         assert_eq!((bonus.claimed, bonus.required, bonus.granted), (1, 3, false));
         assert_eq!(bonus.reward.as_option().unwrap().coins, DAILY_BONUS.coins);
-    }
-}
-
-/// A grant the wallet refused because the player is a bot is settled as
-/// paid: a bot is owed nothing ([`ledger::NOT_FOR_BOTS`]).
-fn not_for_bots<T>(granted: AppResult<T>) -> AppResult<()> {
-    match granted {
-        Ok(_) => Ok(()),
-        Err(e) if e.reason == ledger::NOT_FOR_BOTS => Ok(()),
-        Err(e) => Err(e),
     }
 }
