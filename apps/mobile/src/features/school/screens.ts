@@ -30,7 +30,7 @@ export default [
     name: "school/edit-assignment",
     options: () => ({ title: i18n.t("school:assignments.edit"), presentation: "modal" }),
   },
-  { name: "school/exams", options: () => ({ title: i18n.t("school:exams.title") }) },
+  { name: "school/exams" },
   { name: "school/exam", options: () => ({ title: i18n.t("school:exams.one") }) },
   {
     name: "school/exam-form",
