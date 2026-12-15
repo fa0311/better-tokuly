@@ -24,7 +24,9 @@ beside rotating refresh tokens.
   everyone under 18). A birthday is shown through
   `Identity::visible_birthdays`, never read raw.
 - **Bots** (made on the developer platform, see [dev](dev.md)) carry the bot
-  flag and their owner. Bots never count as people: places where only people
+  flag and their owner (`users.bot_owner_id`, the only record of who owns a
+  bot; a deleted bot keeps it until the developer platform's retention runs
+  out). Bots never count as people: places where only people
   count (friend suggestions, leaderboards, rankings, nearby discovery, intro
   counts, anonymity group sizes) use `humans_only`. A bot answers to its owner:
   the view `account_principals (account_id, principal_id)` maps every account to
@@ -145,7 +147,8 @@ beside rotating refresh tokens.
   its sessions reach `tokuly_core::auth::reachable_while_unverified` only (the
   claim is in the access token, so the hold ends with the next token).
 - **Bots** (`bots`): `create_bot_account(tx, owner, handle, display_name, bio)`,
-  `set_bot_owner`, `service_bot(core, handle, display_name, bio)` (an ownerless
+  `set_bot_owner`, `forget_deleted_bot_owners(tx, bots)` (only bots whose
+  account is deleted or due for deletion), `service_bot(core, handle, display_name, bio)` (an ownerless
   bot the server runs, made on first use under a handle nobody can claim:
   Tokuly Bot), `is_bot`, `bots_among`, `bot_owners`, `humans_only(core, ids)`
   (or `NOT u.bot` in a join on `users`).

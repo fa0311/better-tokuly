@@ -110,7 +110,7 @@ impl Dev {
         self.forget_account_tokens(user_id).await?;
         self.remove_account_grants(user_id).await?;
         let bots: Vec<Uuid> =
-            sqlx::query_scalar("SELECT user_id FROM dev_bots WHERE owner_id = $1 AND deleted_at IS NULL")
+            sqlx::query_scalar("SELECT b.user_id FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL")
                 .bind(user_id)
                 .fetch_all(&self.core.db)
                 .await?;
@@ -146,7 +146,7 @@ impl Dev {
                 .await?;
         }
         // If the account was a bot, who owned it stays on record for a while
-        // (see `Dev::delete_bot`): that record is about the owner.
+        // (see `Dev::delete_bot`): that record, the account's owner, is about the owner.
         sqlx::query("UPDATE dev_bots SET deleted_at = COALESCE(deleted_at, now()), disabled_at = COALESCE(disabled_at, now()) WHERE user_id = $1")
             .bind(user_id)
             .execute(&mut *tx)
@@ -258,13 +258,13 @@ impl DataExporter for DevExporter {
             "bots": section(
                 "SELECT jsonb_build_object('id', b.user_id, 'handle', u.handle::text, 'display_name', u.display_name, 'disabled_at', b.disabled_at, 'created_at', b.created_at,
                         'deleted_at', b.deleted_at)
-                 FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE b.owner_id = $1 ORDER BY b.created_at"
+                 FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 ORDER BY b.created_at"
             ).await?,
             "webhooks": section(
                 "SELECT jsonb_build_object('id', w.id, 'account_id', w.account_id, 'url', w.url, 'description', w.description, 'event_types', w.event_types, 'status', w.status,
                         'created_at', w.created_at)
                  FROM dev_webhooks w
-                 WHERE w.account_id = $1 OR w.account_id IN (SELECT user_id FROM dev_bots WHERE owner_id = $1 AND deleted_at IS NULL) ORDER BY w.id"
+                 WHERE w.account_id = $1 OR w.account_id IN (SELECT b.user_id FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL) ORDER BY w.id"
             ).await?,
         }))
     }

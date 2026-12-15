@@ -41,7 +41,7 @@ async fn a_deleted_account_leaves_nothing_behind() {
          UNION ALL SELECT count(*) FROM dev_apps WHERE owner_id = $1
          UNION ALL SELECT count(*) FROM dev_oauth_consents WHERE subject = $1::uuid::text OR client_id = $2::uuid::text
          UNION ALL SELECT count(*) FROM dev_webhooks WHERE account_id = $1
-         UNION ALL SELECT count(*) FROM dev_bots WHERE owner_id = $1 AND deleted_at IS NULL",
+         UNION ALL SELECT count(*) FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL",
     )
     .bind(alice.id)
     .bind(Uuid::parse_str(&alices_app.id).unwrap())

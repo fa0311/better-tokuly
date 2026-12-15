@@ -263,3 +263,30 @@ async fn the_bots_conversations_are_told_it_has_a_new_owner() {
         );
     }
 }
+
+/// The previous owner deleting the bot while it is accepted: one of the two
+/// happens, never both, and a bot that changed hands stays its new owner's.
+#[tokio::test]
+async fn a_deletion_racing_the_hand_over_never_takes_the_new_owners_bot() {
+    let ctx = start().await;
+    for round in 0..5 {
+        let (owen, rita) = (ctx.app.user(&format!("owen{round}")).await, ctx.app.user(&format!("rita{round}")).await);
+        let bot = create_bot(&ctx, &owen, "Contested").await;
+        let id = offer(&ctx, &owen, &bot, &rita.id.to_string()).await.unwrap().id;
+        let delete = async {
+            let request = DeleteBotRequest { bot_id: bot.clone(), ..Default::default() };
+            ctx.app.call::<_, DeleteBotResponse>(&format!("{BOT_SERVICE}/DeleteBot"), Some(&owen), &request).await
+        };
+        let (deleted, accepted) = tokio::join!(delete, accept(&ctx, &rita, &id));
+        assert!(deleted.is_ok() != accepted.is_ok(), "exactly one wins: {deleted:?} {accepted:?}");
+        let bot_uuid = Uuid::parse_str(&bot).unwrap();
+        if accepted.is_ok() {
+            assert_eq!(deleted.unwrap_err().reason, "BOT_NOT_FOUND");
+            assert!(get_bot(&ctx, &rita, &bot).await.is_ok(), "still there for its new owner");
+            assert_eq!(ctx.dev.bot_owner(bot_uuid).await.unwrap(), Some(rita.id));
+        } else {
+            assert_eq!(accepted.unwrap_err().reason, "TRANSFER_NOT_FOUND");
+            assert_eq!(ctx.dev.bot_owner(bot_uuid).await.unwrap(), Some(owen.id), "the deleted bot's owner on record");
+        }
+    }
+}

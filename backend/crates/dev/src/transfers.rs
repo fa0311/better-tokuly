@@ -34,7 +34,12 @@ use tokuly_core::{
 use tokuly_identity::users;
 use tokuly_proto::dev::BotTransfer;
 
-use crate::{Dev, events::BotTransferEvent, lock_limit};
+use crate::{
+    Dev,
+    bots::{live_bot_count, lock_bot_of},
+    events::BotTransferEvent,
+    lock_limit,
+};
 
 /// How long an offer waits for its answer.
 const OFFER_DAYS: i32 = 7;
@@ -87,14 +92,10 @@ impl Dev {
         let gone = || AppError::not_found("RECIPIENT_NOT_FOUND", "no such person");
         let to_id = Uuid::parse_str(recipient.trim()).map_err(|_| gone())?;
         let person = users::find_by_id(&self.core, to_id).await?.ok_or_else(gone)?;
-        let is_bot: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM dev_bots WHERE user_id = $1)")
-            .bind(to_id)
-            .fetch_one(&self.core.db)
-            .await?;
         let reachable = to_id != owner
             && person.deleted_at.is_none()
             && person.banned_at.is_none()
-            && !is_bot
+            && !person.bot
             && self.identity.can_view(Some(owner), to_id).await?;
         ensure!(reachable, not_found, "RECIPIENT_NOT_FOUND", "no such person");
         // Each offer lands in somebody's inbox.
@@ -144,7 +145,8 @@ impl Dev {
         // Only offers that can still be accepted: in time, of a bot the offerer still owns.
         let rows: Vec<TransferRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {TRANSFER_COLUMNS} FROM dev_bot_transfers t
-             JOIN dev_bots b ON b.user_id = t.bot_id AND b.owner_id = t.from_id AND b.deleted_at IS NULL
+             JOIN dev_bots b ON b.user_id = t.bot_id AND b.deleted_at IS NULL
+             JOIN users bu ON bu.id = t.bot_id AND bu.bot_owner_id = t.from_id
              WHERE (t.from_id = $1 OR t.to_id = $1) AND t.accepted_at IS NULL AND t.expires_at > now()
              ORDER BY t.created_at DESC, t.id DESC"
         )))
@@ -161,8 +163,8 @@ impl Dev {
         // A block made since the offer ends it: neither side is handed anything by the other.
         // Asked before the transaction (it reads through the pool, the social domain's way);
         // the claim below names the same offerer, so the answer is about this very offer.
-        let offerer: Uuid = sqlx::query_scalar(
-            "SELECT from_id FROM dev_bot_transfers WHERE id = $1 AND to_id = $2 AND accepted_at IS NULL",
+        let (offerer, bot_id): (Uuid, Uuid) = sqlx::query_as(
+            "SELECT from_id, bot_id FROM dev_bot_transfers WHERE id = $1 AND to_id = $2 AND accepted_at IS NULL",
         )
         .bind(transfer_id)
         .bind(user_id)
@@ -176,27 +178,31 @@ impl Dev {
         // The same lock as creating a bot: the allowance cannot be raced past.
         // Everything until the commit runs on this transaction.
         lock_limit(&mut tx, "dev-bots", user_id).await?;
+        // The bot, locked against its owner's changes before the offer (in the order a deletion
+        // takes them): still the offerer's and not deleted.
+        if !lock_bot_of(&mut tx, bot_id, offerer).await? {
+            return Err(transfer_not_found());
+        }
         // Claimed exactly once: a second accept, a withdrawal or a new offer finds nothing.
-        let (bot_id, from_id): (Uuid, Uuid) = sqlx::query_as(
+        let from_id: Uuid = sqlx::query_scalar(
             "UPDATE dev_bot_transfers SET accepted_at = now()
-             WHERE id = $1 AND to_id = $2 AND from_id = $3 AND accepted_at IS NULL AND expires_at > now()
-             RETURNING bot_id, from_id",
+             WHERE id = $1 AND to_id = $2 AND from_id = $3 AND bot_id = $4 AND accepted_at IS NULL AND expires_at > now()
+             RETURNING from_id",
         )
         .bind(transfer_id)
         .bind(user_id)
         .bind(offerer)
+        .bind(bot_id)
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(transfer_not_found)?;
-        // The bot, locked against its owner's changes: still the offerer's, and both in good standing.
+        // Both in good standing.
         let state: Option<(bool, bool)> = sqlx::query_as(
             "SELECT u.banned_at IS NOT NULL, o.banned_at IS NOT NULL OR o.deleted_at IS NOT NULL
-             FROM dev_bots b JOIN users u ON u.id = b.user_id JOIN users o ON o.id = b.owner_id
-             WHERE b.user_id = $1 AND b.owner_id = $2 AND b.deleted_at IS NULL AND u.deleted_at IS NULL
-             FOR UPDATE OF b",
+             FROM users u JOIN users o ON o.id = u.bot_owner_id
+             WHERE u.id = $1 AND u.deleted_at IS NULL",
         )
         .bind(bot_id)
-        .bind(from_id)
         .fetch_optional(&mut *tx)
         .await?;
         let Some((suspended, offerer_gone)) = state else { return Err(transfer_not_found()) };
@@ -204,17 +210,9 @@ impl Dev {
         if offerer_gone {
             return Err(transfer_not_found());
         }
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_bots WHERE owner_id = $1 AND deleted_at IS NULL")
-            .bind(user_id)
-            .fetch_one(&mut *tx)
-            .await?;
+        let count = live_bot_count(&mut tx, user_id).await?;
         ensure!(count < self.cfg.max_bots, precondition, "TOO_MANY_BOTS", "at most {} bots", self.cfg.max_bots);
-        sqlx::query("UPDATE dev_bots SET owner_id = $2 WHERE user_id = $1")
-            .bind(bot_id)
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
-        // The owner on the account itself, which every domain reads.
+        // The owner is the account's, which every domain reads; the accepted offer is the record of the one before.
         tokuly_identity::bots::set_bot_owner(&mut tx, bot_id, user_id).await?;
         sqlx::query("DELETE FROM dev_webhooks WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
         let event = BotTransferEvent { bot_id, from_id, to_id: user_id };

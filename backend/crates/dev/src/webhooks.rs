@@ -333,7 +333,7 @@ impl Dev {
         let auth = ctx.auth()?;
         let row: Option<WebhookRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {WEBHOOK_COLUMNS} FROM dev_webhooks w
-             WHERE w.id = $1 AND (w.account_id = $2 OR ($3 AND EXISTS(SELECT 1 FROM dev_bots b WHERE b.user_id = w.account_id AND b.owner_id = $2)))"
+             WHERE w.id = $1 AND (w.account_id = $2 OR ($3 AND EXISTS(SELECT 1 FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE b.user_id = w.account_id AND u.bot_owner_id = $2 AND b.deleted_at IS NULL)))"
         )))
         .bind(parse_id(webhook_id)?)
         .bind(auth.user_id)

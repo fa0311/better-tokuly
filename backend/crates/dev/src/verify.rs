@@ -177,7 +177,7 @@ impl Dev {
                     c.birthdate AS creator_birthdate, c.time_zone AS creator_time_zone,
                     c.email::text AS creator_email,
                     COALESCE(b.disabled_at IS NOT NULL, false) AS bot_disabled,
-                    COALESCE(t.kind = 'bot' AND b.owner_id <> t.created_by, false) AS creator_not_owner
+                    (t.kind = 'bot' AND u.bot_owner_id IS DISTINCT FROM t.created_by) AS creator_not_owner
              FROM dev_tokens t
              JOIN users u ON u.id = t.user_id
              JOIN users c ON c.id = t.created_by
