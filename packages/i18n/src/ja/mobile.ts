@@ -88,10 +88,6 @@ export default {
       settingHint:
         "オフにすると、もう連絡先を送らないよ。連絡先で見つかった人も「もしかして、ともだち！？」から消えるよ。",
     },
-    invitedBy: "{{name}}さんからの招待！",
-    inviteLead: "ともだちになると、おたがいのいまがマップで見えるよ。",
-    alreadyFriends: "もうともだちだよ！",
-    invalidInvite: "この招待リンクは使えないみたい",
   },
   settings: {
     licenses: "オープンソースライセンス",

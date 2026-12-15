@@ -17,23 +17,23 @@ const inviter = { id: "aoi", handle: "aoi", displayName: "あおい" };
  * The friends service as the one account signed in. `switchOnSend` makes
  * another account take over while the request is on its way.
  */
-function signedIn({ switchOnSend = false, valid = true } = {}) {
+function signedIn({
+  switchOnSend = false,
+  valid = true,
+  relationship = identity.Relationship.NONE,
+  answer = identity.Relationship.REQUEST_SENT,
+} = {}) {
   let switched = false;
   const sent: unknown[] = [];
   const service = {
     resolveInvite: async ({ code }: { code: string }) => {
       if (!valid || code !== "c0de") throw new ConnectError("invite not found", Code.NotFound);
-      return create(social.ResolveInviteResponseSchema, {
-        inviter,
-        relationship: identity.Relationship.NONE,
-      });
+      return create(social.ResolveInviteResponseSchema, { inviter, relationship });
     },
     sendFriendRequest: async (request: unknown) => {
       sent.push(request);
       if (switchOnSend) switched = true;
-      return create(social.SendFriendRequestResponseSchema, {
-        relationship: identity.Relationship.REQUEST_SENT,
-      });
+      return create(social.SendFriendRequestResponseSchema, { relationship: answer });
     },
   };
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
@@ -69,9 +69,12 @@ describe("an invite link opened in the app", () => {
   it("shows who invited and sends them a request from the invite", async () => {
     const sent = signedIn();
     await show();
-    expect(await screen.findByText("あおいさんからの招待！")).toBeTruthy();
+    expect(await screen.findByText("あおいさんからの招待だよ！")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("invite-send"));
     await waitFor(() => expect(said).toHaveBeenCalledWith("リクエストを送りました！"));
+    // The page says so after the toast has gone, and offers no second request.
+    expect(await screen.findByText("リクエストを送ったよ！返事を待とう")).toBeTruthy();
+    expect(screen.queryByTestId("invite-send")).toBeNull();
     expect(sent).toEqual([
       expect.objectContaining({
         target: { case: "userId", value: "aoi" },
@@ -87,6 +90,30 @@ describe("an invite link opened in the app", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(said).not.toHaveBeenCalled();
+  });
+
+  it("makes friends at once with someone who had asked first", async () => {
+    signedIn({ answer: identity.Relationship.FRIENDS });
+    await show();
+    await fireEvent.press(await screen.findByTestId("invite-send"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("ともだちになりました！"));
+    expect(await screen.findByTestId("invite-friends")).toBeTruthy();
+  });
+
+  it("says what the viewer already is to the inviter instead of asking again", async () => {
+    signedIn({ relationship: identity.Relationship.REQUEST_SENT });
+    await show();
+    expect(await screen.findByTestId("invite-sent")).toBeTruthy();
+    expect(screen.queryByTestId("invite-send")).toBeNull();
+  });
+
+  it("says that one's own link is for sharing", async () => {
+    signedIn({ relationship: identity.Relationship.SELF });
+    await show();
+    expect(
+      await screen.findByText("これはあなたの招待リンクだよ。ともだちにシェアしよう！"),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("invite-send")).toBeNull();
   });
 
   it("says when the link no longer works", async () => {
