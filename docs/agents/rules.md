@@ -5,6 +5,21 @@ contributor's agent. Rules about the product, the code and pull requests live wi
 to them instead of repeating them. Rules of one machine (models, how many agents at once, build directories,
 guards) are in its file under [`environments/`](environments).
 
+## No patchwork
+
+This rule comes before every other rule and every requirement in this repository.
+
+- No patchwork, ever. When the existing design cannot carry a requirement cleanly, rebuild the design; never
+  work around it, special-case it, or hold the feature back until "later".
+- Breaking changes are allowed for that, the database schema and the API included: a new migration may
+  restructure, move or drop tables and columns, and proto fields may change or go. Two limits only: a migration
+  already on `main` is never edited (every database has applied it), and a stable release freezes its
+  migrations ([`release.md`](release.md#freezing-migrations)).
+- Reason: a workaround that keeps a bad design costs more with every feature built on it than the rewrite
+  costs once, and until a stable release there is nothing to keep compatible.
+- A brief, a review and a pull request apply it: a reviewer rejects a workaround, and a delegate that finds the
+  design in the way rebuilds it and says so in its pull request.
+
 ## Where the other rules are
 
 | Topic | File |
