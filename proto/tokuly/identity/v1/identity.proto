@@ -225,7 +225,10 @@ message SignUpRequest {
   // new one beside it, instead of replacing it.
   bool add_account = 9;
   // The answer to `GetChallenge`, where the server asks for one.
-  string challenge_response = 10 [(buf.validate.field).string.max_len = 4096];
+  string challenge_response = 10 [
+    (buf.validate.field).string.max_len = 4096,
+    (tokuly.common.v1.reason) = "CHALLENGE_REQUIRED"
+  ];
 }
 
 message SignInRequest {
@@ -239,7 +242,10 @@ message SignInRequest {
   bool add_account = 5;
   // The answer to `GetChallenge`: asked for (CHALLENGE_REQUIRED) after
   // repeated failed sign-ins from this address or for this account.
-  string challenge_response = 6 [(buf.validate.field).string.max_len = 4096];
+  string challenge_response = 6 [
+    (buf.validate.field).string.max_len = 4096,
+    (tokuly.common.v1.reason) = "CHALLENGE_REQUIRED"
+  ];
 }
 
 // A new session, or the request for a second factor. The tokens are empty
@@ -408,7 +414,10 @@ message VerifyEmailResponse {
 message RequestPasswordResetRequest {
   string email = 1;
   // The answer to `GetChallenge`, where the server asks for one.
-  string challenge_response = 2 [(buf.validate.field).string.max_len = 4096];
+  string challenge_response = 2 [
+    (buf.validate.field).string.max_len = 4096,
+    (tokuly.common.v1.reason) = "CHALLENGE_REQUIRED"
+  ];
 }
 
 // Always succeeds to avoid leaking whether an email is registered.
