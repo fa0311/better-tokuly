@@ -1,18 +1,15 @@
 import { parentLabel, SUB_PAGES } from "@tokuly/core/navigation";
-import { parseNewsParams } from "@tokuly/core/news";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BrowseLiveScreen } from "#/features/live/browse-screen";
 import { SectionPills } from "#/features/navigation/section-switcher";
-import { NewsScreen } from "#/features/news/news-screen";
+import { NewsScreen, useNewsParams } from "#/features/news/news-screen";
 import { ShortsTabScreen } from "#/features/shorts/feed-screen";
 import { FeedsScreen } from "#/features/video/feeds-screen";
 import { CreateMediaMenu } from "./create-media-menu";
 
 type Section = "video" | "shorts" | "live" | "news";
-
-const NEWS = parseNewsParams({});
 
 /**
  * みる: its sub-pages of `@tokuly/core/navigation` (動画, ショート, ライブ, ニュース) switched in
@@ -21,6 +18,7 @@ const NEWS = parseNewsParams({});
 export function WatchTabScreen() {
   const { t } = useTranslation();
   const [section, setSection] = useState<Section>("shorts");
+  const news = useNewsParams();
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top", "left", "right"]}>
       <CreateMediaMenu />
@@ -34,7 +32,7 @@ export function WatchTabScreen() {
       {section === "video" && <FeedsScreen inWatchTab />}
       {section === "shorts" && <ShortsTabScreen />}
       {section === "live" && <BrowseLiveScreen inWatchTab />}
-      {section === "news" && <NewsScreen params={NEWS} />}
+      {section === "news" && <NewsScreen params={news} inWatchTab />}
     </SafeAreaView>
   );
 }
