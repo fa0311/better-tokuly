@@ -18,9 +18,11 @@ env:
 - extendedWaitUntil:
     visible: { id: "first-run-location" }
     timeout: 15000
+# Sharing starts; "always" is offered only where the system gave "while using" (CI's launch
+# grants background location too), so the step waits for sharing itself.
 - tapOn: { id: "sharing-turn-on" }
 - extendedWaitUntil:
-    visible: { id: "sharing-always" }
+    visible: { id: "sharing-stop" }
     timeout: 15000
 - scrollUntilVisible:
     element: { id: "first-run-next" }
@@ -55,12 +57,26 @@ env:
 - extendedWaitUntil:
     visible: { id: "first-run-location" }
     timeout: 15000
-- tapOn: { id: "sharing-turn-on" }
-- runFlow:
-    when:
-      visible: { id: "com.android.permissioncontroller:id/permission_deny_button" }
+# Android asks again after one "Don't allow" (the card offers to turn it on again) and stops
+# asking after the second; then the card shows the way to the system's settings.
+- repeat:
+    times: 3
+    while:
+      notVisible: "(Open settings|設定をひらく)"
     commands:
-      - tapOn: { id: "com.android.permissioncontroller:id/permission_deny_button" }
+      - tapOn: { id: "sharing-turn-on" }
+      # The system's prompt takes a moment to come up; once Android stops asking, the card's way to
+      # the settings comes instead.
+      - extendedWaitUntil:
+          visible: "(Don.t allow|許可しない|Open settings|設定をひらく)"
+          timeout: 15000
+      # The second prompt's refusal is a button of another id (permission_deny_and_dont_ask_again_button).
+      - runFlow:
+          when:
+            visible: "(Don.t allow|許可しない)"
+          commands:
+            - tapOn: "(Don.t allow|許可しない)"
+      - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: "(Open settings|設定をひらく)"
     timeout: 15000
