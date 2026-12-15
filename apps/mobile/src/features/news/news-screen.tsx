@@ -3,10 +3,11 @@ import {
   listShape,
   type NewsParams,
   newsQueries,
+  parseNewsParams,
   sourceLanguages,
   tagChips,
 } from "@tokuly/core/news";
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Heart, Megaphone, RotateCw, Rss, SlidersHorizontal, X } from "lucide-react-native";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,6 +25,20 @@ import { SourceIcon } from "./parts";
 
 const PAGE_SIZE = 20;
 
+/**
+ * The list's filters, read from the route that shows it (`/news`, or the みる tab with ニュース
+ * picked): the filters are the route's parameters there too, so `setFilters` changes them.
+ */
+export function useNewsParams(): NewsParams {
+  const { order, tag, source, lang } = useLocalSearchParams<{
+    order?: string;
+    tag?: string;
+    source?: string;
+    lang?: string;
+  }>();
+  return useMemo(() => parseNewsParams({ order, tag, source, lang }), [order, tag, source, lang]);
+}
+
 /** Changes the list's filters in the route (`undefined` lifts one). */
 const setFilters = (change: Partial<Record<keyof NewsParams, string | undefined>>) =>
   router.setParams(change);
@@ -33,7 +48,14 @@ const setFilters = (change: Partial<Record<keyof NewsParams, string | undefined>
  * filter chips. The order and the filters are the route's parameters, as on
  * the web, so a link to a filtered list opens it here.
  */
-export function NewsScreen({ params }: { params: NewsParams }) {
+export function NewsScreen({
+  params,
+  inWatchTab = false,
+}: {
+  params: NewsParams;
+  /** In the みる tab, which has no header of its own: the ways out sit above the list. */
+  inWatchTab?: boolean;
+}) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const list = useInfiniteQuery(newsQueries.list(newsClient, params, PAGE_SIZE));
@@ -43,7 +65,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
 
   return (
     <View className="flex-1 bg-bg" testID="news">
-      <Header />
+      <Header inWatchTab={inWatchTab} />
       <FlatList
         data={list.isSuccess ? articles : []}
         keyExtractor={(article) => article.id}
@@ -103,47 +125,49 @@ export function NewsScreen({ params }: { params: NewsParams }) {
   );
 }
 
-/** The ways out of the list: the announcements, the reader's interests and the sources. */
-function Header() {
+/**
+ * The ways out of the list: in the screen's header, or above the list in the みる tab, which has
+ * no header of its own.
+ */
+function Header({ inWatchTab }: { inWatchTab: boolean }) {
+  // The same options from one render to the next: new ones are set on the navigator each time.
+  const options = useMemo(() => ({ headerRight: () => <WaysOut /> }), []);
+  if (inWatchTab) {
+    return (
+      <View className="items-end px-2">
+        <WaysOut />
+      </View>
+    );
+  }
+  return <Stack.Screen options={options} />;
+}
+
+const WAYS_OUT = [
+  { id: "announcements", label: "header.announcements", Icon: Megaphone, href: "/announcements" },
+  { id: "interests", label: "header.interests", Icon: SlidersHorizontal, href: "/news/interests" },
+  { id: "sources", label: "header.sources", Icon: Rss, href: "/news/sources" },
+] as const;
+
+/** The announcements, the reader's interests and the sources. */
+function WaysOut() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  // The same options from one render to the next: new ones are set on the navigator each time.
-  const options = useMemo(() => {
-    const links = [
-      {
-        id: "announcements",
-        label: t("header.announcements"),
-        Icon: Megaphone,
-        href: "/announcements",
-      },
-      {
-        id: "interests",
-        label: t("header.interests"),
-        Icon: SlidersHorizontal,
-        href: "/news/interests",
-      },
-      { id: "sources", label: t("header.sources"), Icon: Rss, href: "/news/sources" },
-    ];
-    return {
-      headerRight: () => (
-        <View className="flex-row items-center">
-          {links.map(({ id, label, Icon, href }) => (
-            <Pressable
-              key={id}
-              testID={`news-${id}`}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              onPress={() => router.push(href as never)}
-              className="p-2"
-            >
-              <Icon size={22} color={colors.ink} />
-            </Pressable>
-          ))}
-        </View>
-      ),
-    };
-  }, [t, colors]);
-  return <Stack.Screen options={options} />;
+  return (
+    <View className="flex-row items-center">
+      {WAYS_OUT.map(({ id, label, Icon, href }) => (
+        <Pressable
+          key={id}
+          testID={`news-${id}`}
+          accessibilityRole="button"
+          accessibilityLabel={t(label)}
+          onPress={() => router.push(href)}
+          className="p-2"
+        >
+          <Icon size={22} color={colors.ink} />
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
 const chip = "h-9 shrink-0 flex-row items-center gap-1.5 rounded-full border-2 px-3.5";

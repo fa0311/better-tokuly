@@ -162,6 +162,13 @@ describe("the list", () => {
     });
   });
 
+  it("keeps its ways out in the みる tab, which has no header of its own", async () => {
+    newsOf();
+    await show(<NewsScreen params={{}} inWatchTab />);
+    await fireEvent.press(await screen.findByTestId("news-sources"));
+    expect(router.push).toHaveBeenCalledWith("/news/sources");
+  });
+
   it("opens a source's own list from the sources screen", async () => {
     newsOf();
     await show(<SourcesScreen />);
