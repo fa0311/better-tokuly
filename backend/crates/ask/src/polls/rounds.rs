@@ -690,20 +690,29 @@ impl Ask {
         if !round.is_complete() || round.rewarded_at.is_some() {
             return Ok(round);
         }
+        let mut unpaid = false;
         if round.reward_coins > 0 {
             // The memo is shown in the user's coin history: the round, and
             // nothing about who was picked in it.
             let memo = serde_json::json!({ "round_id": round.id });
             let key = format!("{REWARD_REASON}:{}", round.id);
-            if let Err(e) = ledger::grant(&self.core, user, round.reward_coins, REWARD_REASON, &key, memo).await {
-                tracing::warn!(%user, round_id = %round.id, error = %e, "paying a round's reward failed; it will be retried");
-                return Ok(round);
+            match ledger::grant(&self.core, user, round.reward_coins, REWARD_REASON, &key, memo).await {
+                Ok(_) => {}
+                // A bot plays for nothing: the round is settled without coins.
+                Err(e) if e.reason == ledger::NOT_FOR_BOTS => unpaid = true,
+                Err(e) => {
+                    tracing::warn!(%user, round_id = %round.id, error = %e, "paying a round's reward failed; it will be retried");
+                    return Ok(round);
+                }
             }
         }
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE ask_rounds SET rewarded_at = COALESCE(rewarded_at, now()) WHERE id = $1 RETURNING {ROUND_COLUMNS}"
+            "UPDATE ask_rounds SET rewarded_at = COALESCE(rewarded_at, now()),
+                                   reward_coins = CASE WHEN $2 THEN 0 ELSE reward_coins END
+             WHERE id = $1 RETURNING {ROUND_COLUMNS}"
         )))
         .bind(round.id)
+        .bind(unpaid)
         .fetch_one(&self.core.db)
         .await?)
     }

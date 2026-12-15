@@ -285,7 +285,7 @@ pub async fn may_see(core: &Core, owner: Uuid, viewer: Option<Uuid>, audience: C
     };
     let (hidden, friend, follower, locked, member): (bool, bool, bool, bool, bool) = sqlx::query_as(concat!(
         "SELECT
-             EXISTS(SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)),
+             EXISTS(SELECT 1 FROM user_blocks_with_bots WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)),
              EXISTS(SELECT 1 FROM friendships WHERE user_id = $2 AND friend_id = $1),
              EXISTS(SELECT 1 FROM follows WHERE follower_id = $2 AND followee_id = $1),
              ",

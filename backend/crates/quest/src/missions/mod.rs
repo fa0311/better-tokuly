@@ -520,15 +520,17 @@ impl Quest {
     async fn pay_mission(&self, mission: &MissionRow) -> AppResult<()> {
         if mission.reward_coins > 0 {
             let key = format!("quest.mission:{}", mission.id);
-            ledger::grant(
-                &self.core,
-                mission.user_id,
-                mission.reward_coins as i64,
-                "quest.mission",
-                &key,
-                serde_json::json!({ "mission": mission.mission_key }),
-            )
-            .await?;
+            not_for_bots(
+                ledger::grant(
+                    &self.core,
+                    mission.user_id,
+                    mission.reward_coins as i64,
+                    "quest.mission",
+                    &key,
+                    serde_json::json!({ "mission": mission.mission_key }),
+                )
+                .await,
+            )?;
         }
         sqlx::query("UPDATE quest_missions SET paid_at = now() WHERE id = $1 AND paid_at IS NULL")
             .bind(mission.id)
@@ -548,15 +550,17 @@ impl Quest {
         let Some(coins) = unpaid else { return Ok(()) };
         if coins > 0 {
             let key = format!("quest.daily_bonus:{user_id}:{}", clock::date_text(day));
-            ledger::grant(
-                &self.core,
-                user_id,
-                coins as i64,
-                "quest.daily_bonus",
-                &key,
-                serde_json::json!({ "day": clock::date_text(day) }),
-            )
-            .await?;
+            not_for_bots(
+                ledger::grant(
+                    &self.core,
+                    user_id,
+                    coins as i64,
+                    "quest.daily_bonus",
+                    &key,
+                    serde_json::json!({ "day": clock::date_text(day) }),
+                )
+                .await,
+            )?;
         }
         sqlx::query("UPDATE quest_mission_days SET bonus_paid_at = now() WHERE user_id = $1 AND day = $2 AND bonus_paid_at IS NULL").bind(user_id).bind(day).execute(&self.core.db).await?;
         Ok(())
@@ -850,5 +854,15 @@ mod tests {
         let bonus = daily_bonus(&set, false);
         assert_eq!((bonus.claimed, bonus.required, bonus.granted), (1, 3, false));
         assert_eq!(bonus.reward.as_option().unwrap().coins, DAILY_BONUS.coins);
+    }
+}
+
+/// A grant the wallet refused because the player is a bot is settled as
+/// paid: a bot is owed nothing ([`ledger::NOT_FOR_BOTS`]).
+fn not_for_bots<T>(granted: AppResult<T>) -> AppResult<()> {
+    match granted {
+        Ok(_) => Ok(()),
+        Err(e) if e.reason == ledger::NOT_FOR_BOTS => Ok(()),
+        Err(e) => Err(e),
     }
 }

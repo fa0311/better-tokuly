@@ -30,7 +30,7 @@
 //! [`Dev::http_routes`] merged into the HTTP router (inside the auth
 //! middleware), [`Dev::spawn_workers`], [`Dev::set_images`] bridged to
 //! the media domain, [`Dev::set_conversation_notices`] bridged to the
-//! chat domain and [`Dev::set_friendships`] bridged to the social domain. See `docs/domains/dev.md`.
+//! chat domain and [`Dev::set_social_graph`] bridged to the social domain. See `docs/domains/dev.md`.
 use std::{
     ops::Deref,
     sync::{Arc, OnceLock},
@@ -48,7 +48,6 @@ mod consent_svc;
 pub mod delivery;
 pub mod events;
 pub mod fanout;
-pub mod friends;
 pub mod images;
 pub mod mini_apps;
 pub mod notices;
@@ -60,6 +59,7 @@ pub mod reference;
 pub mod scopes;
 pub mod secrets;
 mod sign_ins;
+mod social_graph;
 mod tokens;
 mod transfers;
 mod usage;
@@ -68,9 +68,9 @@ pub mod webhooks;
 mod workers;
 
 pub use config::DevConfig;
-pub use friends::Friendships;
 pub use images::ImageStore;
 pub use notices::ConversationNotices;
+pub use social_graph::SocialGraph;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
 pub const SEALED: &[tokuly_core::rekey::Sealed] = &[
@@ -89,8 +89,8 @@ pub struct DevInner {
     images: RwLock<Option<Arc<dyn ImageStore>>>,
     /// Tells a bot's conversations when it changes hands (see [`Dev::set_conversation_notices`]).
     notices: RwLock<Option<Arc<dyn ConversationNotices>>>,
-    /// Who is whose friend (see [`Dev::set_friendships`]).
-    friendships: RwLock<Option<Arc<dyn Friendships>>>,
+    /// Friends and blocks of the social domain (see [`Dev::set_social_graph`]).
+    social_graph: RwLock<Option<Arc<dyn SocialGraph>>>,
     /// The API as its descriptor set describes it.
     reference: reference::Reference,
     /// Sends webhook deliveries; never follows redirects, never connects
@@ -126,7 +126,7 @@ impl Dev {
             webhook_http: delivery::http_client(&cfg)?,
             images: RwLock::new(None),
             notices: RwLock::new(None),
-            friendships: RwLock::new(None),
+            social_graph: RwLock::new(None),
             subscribed: fanout::SubscribedTypes::default(),
             oauth: OnceLock::new(),
             core,
@@ -157,11 +157,23 @@ impl Dev {
         *self.notices.write() = Some(notices);
     }
 
-    /// Connects the friend list the mini-app bridge checks picked friends
-    /// against to the social domain. Until this is called no friend can be
-    /// handed to a mini app.
-    pub fn set_friendships(&self, friendships: Arc<dyn Friendships>) {
-        *self.friendships.write() = Some(friendships);
+    /// Connects the social graph: the friend list the mini-app bridge checks
+    /// picked friends against, and the caches a bot's change of owner makes
+    /// stale. Until this is called no friend can be handed to a mini app, and
+    /// those caches expire on their own.
+    pub fn set_social_graph(&self, graph: Arc<dyn SocialGraph>) {
+        *self.social_graph.write() = Some(graph);
+    }
+
+    /// Tells the social graph that `bot_id` was made for, or handed between,
+    /// `owners`. A failure is logged: the caches expire on their own.
+    pub(crate) async fn bot_owner_changed(&self, bot_id: Uuid, owners: &[Uuid]) {
+        let graph = self.social_graph.read().clone();
+        if let Some(graph) = graph
+            && let Err(e) = graph.bot_owner_changed(bot_id, owners).await
+        {
+            tracing::warn!(%bot_id, error = %e, "the social graph did not hear of a bot's new owner");
+        }
     }
 
     pub(crate) fn oauth(&self) -> &oauth::OAuth {

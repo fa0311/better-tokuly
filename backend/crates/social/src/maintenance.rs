@@ -122,7 +122,7 @@ impl Social {
             }
             USER_BLOCKED | USER_UNBLOCKED => {
                 let block: BlockChanged = event.data()?;
-                idcache::HIDDEN.invalidate(&self.core, &[block.user_id, block.blocked_id]).await;
+                idcache::blocks_changed(&self.core, &[block.user_id, block.blocked_id]).await;
                 Ok(())
             }
             FOLLOW_CREATED => {
@@ -244,7 +244,7 @@ impl Social {
         idcache::friendships_changed(core, &stale_friend_lists).await;
         let mut stale_hidden_lists = in_a_block;
         stale_hidden_lists.push(user_id);
-        idcache::HIDDEN.invalidate(core, &stale_hidden_lists).await;
+        idcache::blocks_changed(core, &stale_hidden_lists).await;
         idcache::follows_changed(core, &[&followers[..], &[user_id]].concat(), &[&following[..], &[user_id]].concat())
             .await;
         idcache::FOLLOWERS.invalidate(core, &[user_id]).await;

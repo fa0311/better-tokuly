@@ -15,7 +15,7 @@ use tokuly_admin::{HiddenOwners, ReportEvidence, ReportedSubjects};
 use tokuly_chat::{BotPlan, Chat, PersonalPlans};
 use tokuly_community::Community;
 use tokuly_core::{outbound::Localized, prelude::*, subject::SubjectInfo};
-use tokuly_dev::{ConversationNotices, Friendships, ImageStore};
+use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
 use tokuly_media::assets;
@@ -38,7 +38,7 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.quest.set_direct_chats(Arc::new(DirectChatsForStreaks { core: core.clone() }));
     domains.dev.set_images(Arc::new(ImagesForDevelopers { core: core.clone() }));
     domains.dev.set_conversation_notices(Arc::new(NoticesForBots { core: core.clone(), chat: domains.chat.clone() }));
-    domains.dev.set_friendships(Arc::new(FriendsForMiniApps { core: core.clone() }));
+    domains.dev.set_social_graph(Arc::new(SocialGraphForDevelopers { core: core.clone() }));
     domains.admin.set_hidden_owners(Arc::new(AnonymousAuthors { community: domains.community.clone() }));
     domains.admin.set_report_evidence(Arc::new(EvidenceOfReports));
     domains.admin.set_reported_subjects(Arc::new(ReportedForModerators { engagement: domains.engagement.clone() }));
@@ -294,17 +294,21 @@ impl ConversationNotices for NoticesForBots {
     }
 }
 
-/// The friends a person hands to a mini app: the developer platform asks,
-/// the social domain knows.
-struct FriendsForMiniApps {
+/// The social graph the developer platform asks about: the friends a person
+/// hands to a mini app, and the blocks a bot carries from its owner.
+struct SocialGraphForDevelopers {
     core: Core,
 }
 
 #[async_trait]
-impl Friendships for FriendsForMiniApps {
+impl SocialGraph for SocialGraphForDevelopers {
     async fn friends_among(&self, user_id: Uuid, candidates: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         let friends: HashSet<Uuid> = tokuly_social::graph::friend_ids(&self.core, user_id).await?.into_iter().collect();
         Ok(candidates.iter().copied().filter(|id| friends.contains(id)).collect())
+    }
+
+    async fn bot_owner_changed(&self, bot_id: Uuid, owners: &[Uuid]) -> AppResult<()> {
+        tokuly_social::graph::bot_owner_changed(&self.core, bot_id, owners).await
     }
 }
 

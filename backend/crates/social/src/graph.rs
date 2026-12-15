@@ -344,7 +344,7 @@ pub async fn post_notification_recipients(core: &Core, owner: Uuid) -> AppResult
          WHERE f.followee_id = $1 AND f.notify_level = 2
            AND NOT (f.muted AND (f.muted_until IS NULL OR f.muted_until > now()))
            AND u.deleted_at IS NULL AND u.banned_at IS NULL
-           AND NOT EXISTS (SELECT 1 FROM user_blocks b
+           AND NOT EXISTS (SELECT 1 FROM user_blocks_with_bots b
                            WHERE (b.blocker_id = $1 AND b.blocked_id = f.follower_id) OR (b.blocker_id = f.follower_id AND b.blocked_id = $1))",
     )
     .bind(owner)
@@ -383,10 +383,14 @@ pub async fn are_friends(core: &Core, a: Uuid, b: Uuid) -> AppResult<bool> {
         .await?)
 }
 
-/// Whether `a` blocked `b` or `b` blocked `a`.
+/// Whether `a` blocked `b` or `b` blocked `a`. A block of a bot's owner
+/// counts for the bot (the view `user_blocks_with_bots`): someone in a block
+/// with a person is in one with that person's bots, here and in
+/// [`blocked_since`], [`blocked_ids_either`] and every audience and reach
+/// check.
 pub async fn is_blocked_either(core: &Core, a: Uuid, b: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM user_blocks
+        "SELECT EXISTS(SELECT 1 FROM user_blocks_with_bots
                        WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1))",
     )
     .bind(a)
@@ -400,7 +404,7 @@ pub async fn is_blocked_either(core: &Core, a: Uuid, b: Uuid) -> AppResult<bool>
 /// reached one side before the block from what was made after it.
 pub async fn blocked_since(core: &Core, a: Uuid, b: Uuid) -> AppResult<Option<chrono::DateTime<chrono::Utc>>> {
     Ok(sqlx::query_scalar(
-        "SELECT min(created_at) FROM user_blocks
+        "SELECT min(created_at) FROM user_blocks_with_bots
          WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)",
     )
     .bind(a)
@@ -410,20 +414,39 @@ pub async fn blocked_since(core: &Core, a: Uuid, b: Uuid) -> AppResult<Option<ch
 }
 
 /// Everyone hidden from `user_id`: the users they blocked and the users who
-/// blocked them. Cached like [`friend_ids`].
+/// blocked them, with the bots of each side ([`is_blocked_either`]). Cached
+/// like [`friend_ids`].
 pub async fn blocked_ids_either(core: &Core, user_id: Uuid) -> AppResult<Vec<Uuid>> {
     idcache::HIDDEN
         .get_or_load(core, user_id, || async {
             Ok(sqlx::query_scalar(
-                "SELECT blocked_id FROM user_blocks WHERE blocker_id = $1
+                "SELECT blocked_id FROM user_blocks_with_bots WHERE blocker_id = $1
                  UNION
-                 SELECT blocker_id FROM user_blocks WHERE blocked_id = $1",
+                 SELECT blocker_id FROM user_blocks_with_bots WHERE blocked_id = $1",
             )
             .bind(user_id)
             .fetch_all(&core.db)
             .await?)
         })
         .await
+}
+
+/// A bot was made for, or handed to, one of `owners` (the old owner too, on
+/// a hand-over): the hidden lists that hold the bot because of its owner's
+/// blocks are dropped, the bot's own and those of everyone in a block with
+/// any of `owners`. Call after the change has committed.
+pub async fn bot_owner_changed(core: &Core, bot_id: Uuid, owners: &[Uuid]) -> AppResult<()> {
+    let mut stale: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT blocked_id FROM user_blocks WHERE blocker_id = ANY($1)
+         UNION
+         SELECT blocker_id FROM user_blocks WHERE blocked_id = ANY($1)",
+    )
+    .bind(owners)
+    .fetch_all(&core.db)
+    .await?;
+    stale.push(bot_id);
+    idcache::blocks_changed(core, &stale).await;
+    Ok(())
 }
 
 /// The users `user_id` blocked themselves: the part of

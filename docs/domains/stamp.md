@@ -40,7 +40,8 @@ reactions.
   managers are not counted, an install undone the same day is taken back out.
 - Paid packs are bought with coins through [wallet](wallet.md): a creator's
   pack pays the creator's earnings less the platform fee, an official one is
-  spent. Unfinished purchases are settled by asking the ledger whether the
+  spent. A bot's packs are free (`NOT_FOR_BOTS` on a price), since a bot earns
+  nothing. Unfinished purchases are settled by asking the ledger whether the
   order's own key paid; a pack with an unsettled order cannot be deleted.
 - Official packs and their stamps belong to no user (`owner_id` is the nil
   UUID): consumers that notify a subject's owner must skip it.

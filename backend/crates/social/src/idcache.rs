@@ -187,6 +187,28 @@ pub(crate) async fn friendships_changed(core: &Core, user_ids: &[Uuid]) {
     FRIEND_LINKS.invalidate(core, user_ids).await;
 }
 
+/// Drops the hidden lists of `user_ids` and of every account they answer for
+/// (their bots, `account_principals`), whose blocks are theirs. Call after
+/// the transaction that changed a block has committed. A failed lookup of the
+/// bots leaves their lists to expire.
+pub(crate) async fn blocks_changed(core: &Core, user_ids: &[Uuid]) {
+    if user_ids.is_empty() {
+        return;
+    }
+    let mut ids = user_ids.to_vec();
+    match sqlx::query_scalar::<_, Uuid>(
+        "SELECT account_id FROM account_principals WHERE principal_id = ANY($1) AND account_id <> principal_id",
+    )
+    .bind(user_ids)
+    .fetch_all(&core.db)
+    .await
+    {
+        Ok(bots) => ids.extend(bots),
+        Err(e) => tracing::warn!(error = %e, "the bots of a block were not looked up; their hidden lists expire"),
+    }
+    HIDDEN.invalidate(core, &ids).await;
+}
+
 /// Drops what is cached about follows between followers and followees.
 pub(crate) async fn follows_changed(core: &Core, followers: &[Uuid], followees: &[Uuid]) {
     FOLLOWING.invalidate(core, followers).await;

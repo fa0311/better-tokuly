@@ -16,7 +16,7 @@ use sha2::{Digest as _, Sha256};
 use sqlx::PgConnection;
 use tokuly_core::outbound::Localized;
 use tokuly_core::{AppError, AppResult, events::Event};
-use tokuly_dev::{ConversationNotices, Dev, DevConfig, Friendships, ImageStore};
+use tokuly_dev::{ConversationNotices, Dev, DevConfig, ImageStore, SocialGraph};
 use tokuly_proto::dev::*;
 use tokuly_testkit::{TestApp, TestUser};
 use tower::ServiceExt as _;
@@ -81,7 +81,7 @@ async fn start_configured(cfg: DevConfig, configure: impl FnOnce(&mut tokuly_cor
     dev.set_images(images.clone());
     let notices = Arc::new(FakeNotices::default());
     dev.set_conversation_notices(notices.clone());
-    dev.set_friendships(Arc::new(SocialFriends(app.core.clone())));
+    dev.set_social_graph(Arc::new(SocialGraphOfTests(app.core.clone())));
     let http = dev
         .http_routes()
         .layer(axum::middleware::from_fn_with_state(app.core.auth_layer.clone(), tokuly_core::auth::auth_middleware));
@@ -409,14 +409,18 @@ pub async fn block(ctx: &Ctx, blocker: &tokuly_testkit::TestUser, blocked: &toku
         ctx.app.call("tokuly.social.v1.FriendService/BlockUser", Some(blocker), &request).await.expect("block");
 }
 
-/// The social domain's friend list, as the server bridges it.
-pub struct SocialFriends(pub tokuly_core::Core);
+/// The social graph, as the server bridges it.
+pub struct SocialGraphOfTests(pub tokuly_core::Core);
 
 #[async_trait]
-impl Friendships for SocialFriends {
+impl SocialGraph for SocialGraphOfTests {
     async fn friends_among(&self, user_id: Uuid, candidates: &[Uuid]) -> AppResult<std::collections::HashSet<Uuid>> {
         let friends = tokuly_social::graph::friend_ids(&self.0, user_id).await?;
         Ok(candidates.iter().copied().filter(|id| friends.contains(id)).collect())
+    }
+
+    async fn bot_owner_changed(&self, bot_id: Uuid, owners: &[Uuid]) -> AppResult<()> {
+        tokuly_social::graph::bot_owner_changed(&self.0, bot_id, owners).await
     }
 }
 

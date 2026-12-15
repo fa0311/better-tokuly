@@ -303,7 +303,7 @@ impl Social {
                AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followee_id = c.id)
                AND NOT EXISTS (SELECT 1 FROM follow_requests r WHERE r.follower_id = $1 AND r.followee_id = c.id)
                AND NOT EXISTS (SELECT 1 FROM friendships f WHERE f.user_id = $1 AND f.friend_id = c.id)
-               AND NOT EXISTS (SELECT 1 FROM user_blocks b
+               AND NOT EXISTS (SELECT 1 FROM user_blocks_with_bots b
                                WHERE (b.blocker_id = $1 AND b.blocked_id = c.id) OR (b.blocker_id = c.id AND b.blocked_id = $1))
                AND NOT EXISTS (SELECT 1 FROM follow_suggestion_dismissals d WHERE d.user_id = $1 AND d.dismissed_id = c.id)",
         )

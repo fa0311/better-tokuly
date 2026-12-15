@@ -851,4 +851,138 @@ mod tests {
     fn rand_offset(id: uuid::Uuid) -> f64 {
         (id.as_u128() % 10_000) as f64 / 100_000.0
     }
+
+    /// A bot writes where people write (here: a short), answers to its
+    /// owner's blocks wherever blocks are checked, carries its new owner's
+    /// blocks once handed over, and never earns or spends coins.
+    #[tokio::test]
+    async fn a_bot_posts_like_a_person_but_never_past_its_owners_blocks_or_for_money() {
+        use tokuly_proto::dev::{
+            AcceptBotTransferRequest, AcceptBotTransferResponse, CreateBotRequest, CreateBotResponse,
+            CreateBotTokenRequest, CreateBotTokenResponse, OfferBotTransferRequest, OfferBotTransferResponse,
+        };
+        let mut slot = None;
+        let app = TestApp::start(MIGRATIONS, |core, _identity, _router| {
+            let cfg = Settings::try_parse_from(["tokuly"]).expect("default settings").domains;
+            let domains = Domains::new(core.clone(), cfg).expect("domains");
+            let router = domains.connect_router();
+            slot = Some(domains);
+            router
+        })
+        .await;
+        let _domains = slot.expect("domains were built");
+        let (owen, rita, alice) = (app.user("owen").await, app.user("rita").await, app.user("alice").await);
+        let handle = format!("poster_{}", tokuly_core::ids::random_base62(6).to_lowercase());
+        let request = CreateBotRequest { handle, display_name: "Poster".into(), ..Default::default() };
+        let created: CreateBotResponse =
+            app.call("tokuly.dev.v1.BotService/CreateBot", Some(&owen), &request).await.expect("a bot");
+        let bot_id = created.bot.as_option().unwrap().user.as_option().unwrap().id.clone();
+        let bot: uuid::Uuid = bot_id.parse().unwrap();
+        let token = |scopes: &[&str]| CreateBotTokenRequest {
+            bot_id: bot_id.clone(),
+            name: "t".into(),
+            scopes: scopes.iter().map(|scope| scope.to_string()).collect(),
+            ..Default::default()
+        };
+        let create_token = "tokuly.dev.v1.BotService/CreateBotToken";
+        for money in [&["wallet:write"][..], &["shorts:write", "wallet:read"]] {
+            let refused = app.call::<_, CreateBotTokenResponse>(create_token, Some(&owen), &token(money)).await;
+            assert_eq!(refused.unwrap_err().reason, "SCOPE_NOT_FOR_BOTS", "{money:?}");
+        }
+        let scopes = ["shorts:write", "video:write", "chat:write", "social:write", "stamp:write"];
+        let secret =
+            app.call::<_, CreateBotTokenResponse>(create_token, Some(&owen), &token(&scopes)).await.unwrap().secret;
+        let as_bot = tokuly_testkit::TestUser { id: bot, token: secret, ..owen.clone() };
+
+        // A channel and a short, made with the bot's token.
+        let channel = format!("bot{}", tokuly_core::ids::random_base62(8).to_lowercase());
+        let _: serde_json::Value = app
+            .call(
+                "tokuly.video.v1.ChannelService/CreateChannel",
+                Some(&as_bot),
+                &serde_json::json!({ "handle": channel, "name": "Bot channel" }),
+            )
+            .await
+            .expect("a bot makes a channel");
+        let asset =
+            tokuly_media::testing::ready_video(&app.core, bot, tokuly_proto::media::AssetPurpose::ASSET_PURPOSE_SHORT)
+                .await
+                .unwrap();
+        let short: serde_json::Value = app
+            .call(
+                "tokuly.shorts.v1.ShortService/CreateShort",
+                Some(&as_bot),
+                &serde_json::json!({ "assetId": asset.id.to_string(), "caption": "hello from a bot" }),
+            )
+            .await
+            .expect("a bot posts a short");
+        assert!(short["short"]["id"].is_string(), "{short}");
+        // Its stamp packs are free: a bot sells nothing.
+        let pack = |price: i32| serde_json::json!({ "name": "Bot stamps", "price": price });
+        let studio = "tokuly.stamp.v1.StampStudioService/CreatePack";
+        let refused = app.call::<_, serde_json::Value>(studio, Some(&as_bot), &pack(100)).await.unwrap_err();
+        assert_eq!(refused.reason, "NOT_FOR_BOTS");
+        let _: serde_json::Value = app.call(studio, Some(&as_bot), &pack(0)).await.expect("a free pack");
+
+        // Rita blocks the owner: the bot cannot reach her, nor she it.
+        let block = tokuly_proto::social::BlockUserRequest { user_id: owen.id.to_string(), ..Default::default() };
+        let _: tokuly_proto::social::BlockUserResponse =
+            app.call("tokuly.social.v1.FriendService/BlockUser", Some(&rita), &block).await.unwrap();
+        // Rita's hidden list is cached before the hand-over below.
+        assert!(tokuly_social::graph::blocked_ids_either(&app.core, rita.id).await.unwrap().contains(&bot));
+        assert!(tokuly_social::graph::is_blocked_either(&app.core, bot, rita.id).await.unwrap());
+        for (procedure, body) in [
+            ("tokuly.chat.v1.ConversationService/OpenDirect", serde_json::json!({ "userId": rita.id.to_string() })),
+            ("tokuly.social.v1.FriendService/SendFriendRequest", serde_json::json!({ "userId": rita.id.to_string() })),
+        ] {
+            let refused = app.call::<_, serde_json::Value>(procedure, Some(&as_bot), &body).await.unwrap_err();
+            assert_eq!(refused.reason, "USER_NOT_FOUND", "{procedure}");
+        }
+        // Alice is in no block with Owen: what stops the bot there is the
+        // reach policy, judged by its owner's age (none given: protected).
+        let refused = app
+            .call::<_, serde_json::Value>(
+                "tokuly.chat.v1.ConversationService/OpenDirect",
+                Some(&as_bot),
+                &serde_json::json!({ "userId": alice.id.to_string() }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.reason, "DM_NOT_ALLOWED");
+
+        // Handed to Alice, the bot carries her blocks, not Owen's, at once.
+        let offer =
+            OfferBotTransferRequest { bot_id: bot_id.clone(), user_id: alice.id.to_string(), ..Default::default() };
+        let offered: OfferBotTransferResponse =
+            app.call("tokuly.dev.v1.BotService/OfferBotTransfer", Some(&owen), &offer).await.unwrap();
+        let accept = AcceptBotTransferRequest {
+            transfer_id: offered.transfer.as_option().unwrap().id.clone(),
+            ..Default::default()
+        };
+        let _: AcceptBotTransferResponse =
+            app.call("tokuly.dev.v1.BotService/AcceptBotTransfer", Some(&alice), &accept).await.unwrap();
+        assert!(!tokuly_social::graph::is_blocked_either(&app.core, bot, rita.id).await.unwrap());
+        assert!(!tokuly_social::graph::blocked_ids_either(&app.core, rita.id).await.unwrap().contains(&bot));
+        assert!(tokuly_social::graph::blocked_ids_either(&app.core, rita.id).await.unwrap().contains(&owen.id));
+
+        // No coins reach or leave a bot, whatever would pay it.
+        let granted =
+            tokuly_wallet::ledger::grant(&app.core, bot, 10, "test", &format!("bot-{bot}"), serde_json::json!({}))
+                .await
+                .unwrap_err();
+        assert_eq!(granted.reason, tokuly_wallet::ledger::NOT_FOR_BOTS);
+        let paid = tokuly_wallet::ledger::transfer(
+            &app.core,
+            alice.id,
+            bot,
+            10,
+            0,
+            "test",
+            &format!("to-bot-{bot}"),
+            serde_json::json!({}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(paid.reason, tokuly_wallet::ledger::NOT_FOR_BOTS);
+    }
 }

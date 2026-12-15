@@ -96,7 +96,9 @@ impl PairState {
         Ok(sqlx::query_as(
             "SELECT
                  EXISTS(SELECT 1 FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2) AS blocked_by_me,
-                 EXISTS(SELECT 1 FROM user_blocks WHERE blocker_id = $2 AND blocked_id = $1) AS blocked_by_them,
+                 -- Any other block between the two, a bot's owner's included: it reads as not found.
+                 EXISTS(SELECT 1 FROM user_blocks_with_bots
+                        WHERE (blocker_id = $2 AND blocked_id = $1) OR (blocker_id = $1 AND blocked_id = $2 AND NOT direct)) AS blocked_by_them,
                  EXISTS(SELECT 1 FROM friendships WHERE user_id = $1 AND friend_id = $2) AS friends,
                  (SELECT id FROM friend_requests WHERE from_user_id = $1 AND to_user_id = $2) AS outgoing_id,
                  (SELECT id FROM friend_requests WHERE from_user_id = $2 AND to_user_id = $1) AS incoming_id",

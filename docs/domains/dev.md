@@ -69,9 +69,13 @@ so a corrected address receives what was waiting.
   keeps the set of subscribed event types in memory, so an event nobody subscribes to costs no query.
 
 **Bots.** A bot is an account in identity's `users` table (no email, no password; created through
-`tokuly_identity::bots::create_bot_account`) plus a `dev_bots` row naming its owner. A bot token cannot hold wallet
-scopes, and write scopes only for `identity`, `media`, `notify`, `search` and `feed` (`SCOPE_NOT_FOR_BOTS`; also at
-verification): a bot earns and spends nothing and can address nobody. What a bot sent stays with its recipients, who can
+`tokuly_identity::bots::create_bot_account`) plus a `dev_bots` row naming its owner. A bot answers to its owner: a block
+between the owner and someone else stands between the bot and them wherever blocks are checked
+([social](social.md#blocks-and-bots)), and the reach policy judges it by its owner's age, so it reaches no minor its
+owner could not. A bot token writes where a person writes except location, school and federation (`geo`, `school`,
+`federation`), and holds no wallet scope (`SCOPE_NOT_FOR_BOTS`; also at verification). A bot earns and spends nothing:
+the ledger refuses its account ([wallet](wallet.md)). The bots of demo operators (`TOKULY_DEV_DEMO_OPERATORS`, who also
+know `TOKULY_DEV_DEMO_PASSWORD`) write everywhere but the wallet. What a bot sent stays with its recipients, who can
 still report it, so the `dev_bots` row of a deleted bot is kept, marked deleted, for the retention
 (`Dev::bot_owner` answers meanwhile). A bot suspended by moderation cannot be deleted by its owner (`BOT_SUSPENDED`),
 nor an application disabled by moderation (`APP_DISABLED`); both keep their place in the owner's allowance.
@@ -83,6 +87,8 @@ or declines (`CancelBotTransfer`, which also withdraws an offer).
   a bot, a suspended account and anyone in a block with the owner; accepting asks again (`TRANSFER_NOT_FOUND`).
 - Acceptance happens exactly once in one transaction: the bot must still be the offerer's and not suspended, the
   receiver must have room (`TOO_MANY_BOTS`).
+- From the commit on, the bot carries the new owner's blocks instead of the previous owner's (the social graph's
+  caches are told through `SocialGraph::bot_owner_changed`; so are they when a bot is made).
 - **The previous owner loses control at once:** the bot's webhooks are deleted, every token of the bot is revoked
   (`bot_transferred`), and a bot token whose creator is not the bot's owner is never accepted. Profile, followers and
   posts stay with the bot.
@@ -110,7 +116,7 @@ dev.spawn_workers()
 // Bridges the server hands in (backend/crates/server/src/bridges.rs):
 dev.set_images(Arc<dyn tokuly_dev::ImageStore>)                // media: image(uploader, asset) / hold / release, for icons and avatars
 dev.set_conversation_notices(Arc<dyn ConversationNotices>)     // chat: post a server notice to a bot's direct conversations, once per key
-dev.set_friendships(Arc<dyn Friendships>)                      // social graph: friends_among(user, candidates), for mini apps
+dev.set_social_graph(Arc<dyn SocialGraph>)                     // friends_among(user, candidates) for mini apps; bot_owner_changed(bot, owners)
 
 dev.bot_owner(bot_id) -> AppResult<Option<Uuid>>                // for moderation; also bots deleted within the retention
 dev.bot_owner_at(bot_id, time) -> AppResult<Option<Uuid>>

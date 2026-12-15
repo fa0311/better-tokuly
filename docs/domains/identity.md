@@ -26,7 +26,12 @@ beside rotating refresh tokens.
 - **Bots** (made on the developer platform, see [dev](dev.md)) carry the bot
   flag and their owner. Bots never count as people: places where only people
   count (friend suggestions, leaderboards, rankings, nearby discovery, intro
-  counts, anonymity group sizes) use `humans_only`.
+  counts, anonymity group sizes) use `humans_only`. A bot answers to its owner:
+  the view `account_principals (account_id, principal_id)` maps every account to
+  itself and a bot with an owner also to that owner, read live, so a hand-over
+  takes effect with its commit. It is the one place an account is resolved to
+  the person accountable for it; blocks go through it
+  ([social](social.md#blocks-and-bots), [notify](notify.md)).
 - **Minors** (under 18, in two bands: 13–15 and 16–17) start with defaults of
   their own, decided by the age on the day the birthdate is given and stored,
   never recomputed: notes for followers, nearby discovery off, the birthday's

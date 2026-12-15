@@ -31,7 +31,8 @@ Three relationships, none of which implies another:
 
 Blocking is silent: it ends friendships, follows, follow requests and circle
 memberships in both directions, keeps new ones out and hides both users from
-each other everywhere. Follow lists and counts show active accounts only and
+each other everywhere, together with every bot either of them owns (see
+[blocks and bots](#blocks-and-bots)). Follow lists and counts show active accounts only and
 leave out people in a block with the viewer, so a count always matches its
 list; the lists of a locked account are shown to the owner, its followers and
 its friends.
@@ -84,6 +85,19 @@ true position. A failing claim is refused with `LOCATION_NOT_VERIFIED`
 (`LOCATION_TOO_COARSE` while the device gives only approximate locations);
 without a check plugged in every claim is refused.
 
+## Blocks and bots
+
+A block between two people stands between every pair of accounts they answer for: themselves and their bots
+(identity's `account_principals`). Everything except the block list reads blocks through the view
+`user_blocks_with_bots` (`blocker_id`, `blocked_id`, `created_at`, `direct`), so `is_blocked_either`,
+`blocked_since`, `blocked_ids_either`, audiences, the reach policy, suggestions and requests all keep a bot away from
+whoever is in a block with its owner. Only `direct` rows are a person's own block: the block list, unblocking and
+"you blocked them" (`USER_BLOCKED`) read those; any other block reads as `USER_NOT_FOUND`. A bot can still be blocked
+like any account. The cached hidden lists of a block's two sides and of their bots are dropped when it changes, and
+`graph::bot_owner_changed` drops those a bot's creation or hand-over makes stale (the developer platform calls it
+after the commit, through the server's bridge). Clean-ups that `social.user.blocked` consumers run belong to the pair
+blocked; what a bot does after the block is refused at the time it is done.
+
 ## For other domains
 
 `tokuly_social::graph`:
@@ -92,7 +106,8 @@ without a check plugged in every claim is refused.
 friend_ids(core, user_id) -> AppResult<Vec<Uuid>>                     // cached
 are_friends(core, a, b) -> AppResult<bool>
 is_blocked_either(core, a, b) -> AppResult<bool>
-blocked_ids_either(core, user_id) -> AppResult<Vec<Uuid>>             // cached
+blocked_ids_either(core, user_id) -> AppResult<Vec<Uuid>>             // cached; both with bots
+bot_owner_changed(core, bot_id, owners) -> AppResult<()>              // a bot was made or handed over
 relationship(core, viewer, other) -> AppResult<Relationship>
 allows(core, owner, viewer: Option<Uuid>, audience: Audience) -> AppResult<bool>
 mutual_friend_count(core, a, b) -> AppResult<i32>

@@ -18,6 +18,12 @@ bundled: purchases go through a pluggable provider interface with a built-in
   sales, impression rewards), kept apart. Earnings can be paid out: a payout request holds the
   coins, staff approve, reject or mark it paid, and a rejection or
   cancellation refunds them.
+- **A bot has no account.** Anyone can make more bots, so a bot that earned
+  or spent coins would mint or launder them: every movement to or from a bot
+  (a sale, a gift, a reward, an adjustment) is refused when its account is
+  locked, `NOT_FOR_BOTS` (`ledger::NOT_FOR_BOTS`), before anything moves.
+  Domains that pay on their own (quest, ask rounds, monetization) settle it as
+  nothing owed.
 - Entry kinds: `grant` (purchases, daily bonus, other domains), `spend`,
   `transfer` (coins to earnings, plus the platform fee), `refund`, `payout`,
   `payout_settlement`, `adjustment` (staff) and `closure` (account deletion).

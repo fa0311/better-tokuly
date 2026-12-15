@@ -51,7 +51,8 @@ at which rates, is the operator's decision.
 - Impression rows are not a viewing history: each round (on or off) deletes
   settled rows older than the caps' 24-hour window. The settlement rows keep
   the totals of every batch.
-- Creator verification is evaluated at settlement time. Impressions settled
+- Creator verification is evaluated at settlement time; a bot is never paid,
+  verified or not. Impressions settled
   while the creator is unverified are closed without payout and do not become
   payable if the creator is verified later.
 - RPM fractions are exact. The carry row stores milli-coins:

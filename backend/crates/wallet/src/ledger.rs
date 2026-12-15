@@ -21,6 +21,11 @@ use crate::{
     spending,
 };
 
+/// The reason of the error every movement to or from a bot's account ends
+/// in: a bot neither earns nor spends coins. Nothing moved; a caller that
+/// pays automatically (rewards, settlements) treats it as nothing owed.
+pub const NOT_FOR_BOTS: &str = "NOT_FOR_BOTS";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Balance {
     /// Spendable coins.

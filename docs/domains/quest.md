@@ -58,7 +58,8 @@ players are active (below that, a share says who owns a badge, not how rare it i
 (`QuestAdminService`), never for themselves (`SELF_AWARD`) and never without a reason (`REASON_REQUIRED`); each call is
 recorded in `quest_badge_actions` before the badge moves.
 
-Levels: XP thresholds grow with the level and there is no top level; each level-up grants coins, more every tenth level.
+Levels: XP thresholds grow with the level and there is no top level; each level-up grants coins, more every tenth level
+(none to a bot, which earns nothing: [wallet](wallet.md)).
 
 Friend streaks: a streak day is a calendar date. A friend does their part for a date by doing something towards the
 other while it is that date on their own clock; the date is complete once both did, and the streak counts consecutive

@@ -83,7 +83,9 @@ impl PairState {
         Ok(sqlx::query_as(
             "SELECT
                  EXISTS(SELECT 1 FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2) AS blocked_by_me,
-                 EXISTS(SELECT 1 FROM user_blocks WHERE blocker_id = $2 AND blocked_id = $1) AS blocked_by_them,
+                 -- Any other block between the two, a bot's owner's included: it reads as not found.
+                 EXISTS(SELECT 1 FROM user_blocks_with_bots
+                        WHERE (blocker_id = $2 AND blocked_id = $1) OR (blocker_id = $1 AND blocked_id = $2 AND NOT direct)) AS blocked_by_them,
                  EXISTS(SELECT 1 FROM follows WHERE follower_id = $1 AND followee_id = $2) AS following,
                  (SELECT id FROM follow_requests WHERE follower_id = $1 AND followee_id = $2) AS request_id",
         )
@@ -645,7 +647,7 @@ impl Social {
         let visible: Vec<Uuid> = sqlx::query_scalar(concat!(
             "SELECT o.id FROM unnest($2::uuid[]) AS o(id)
              WHERE o.id = $1 OR (
-                 NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = o.id) OR (b.blocker_id = o.id AND b.blocked_id = $1))
+                 NOT EXISTS (SELECT 1 FROM user_blocks_with_bots b WHERE (b.blocker_id = $1 AND b.blocked_id = o.id) OR (b.blocker_id = o.id AND b.blocked_id = $1))
                  AND (NOT ",
             locked_sql!("o.id"),
             " OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.followee_id = o.id)

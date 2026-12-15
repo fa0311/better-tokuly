@@ -565,8 +565,9 @@ service BotService {
   // BOT_SUSPENDED (a bot suspended by moderation cannot be deleted).
   rpc DeleteBot(DeleteBotRequest) returns (DeleteBotResponse);
   // Creates a token that acts as the bot (`tkl_bot_…`, shown once). A bot
-  // token cannot hold wallet scopes, and write scopes only for the bot's
-  // own things (`identity`, `media`, `notify`, `search`, `feed`).
+  // token holds no wallet scope and cannot write `geo`, `school` or
+  // `federation`; it writes everywhere else a person does. The bot answers
+  // to its owner: whoever is in a block with the owner is in one with the bot.
   // Errors: as `TokenService.CreateToken`, SCOPE_NOT_FOR_BOTS.
   rpc CreateBotToken(CreateBotTokenRequest) returns (CreateBotTokenResponse);
   // A bot's live tokens, newest first.

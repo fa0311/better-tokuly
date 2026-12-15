@@ -329,23 +329,43 @@ pub fn find(scope: &str) -> Option<ScopeInfo> {
     }
 }
 
-/// Domains a bot may write to: its own profile, uploads, inbox and
-/// preferences. Everything that addresses another person — friend requests,
-/// messages, notes, comments, reactions — is held back until blocks reach
-/// bots: someone who blocked a bot's owner must not be reachable through
-/// the bot, and that check belongs to the social domain, which does not
-/// know about bots yet.
+/// Domains a bot may write to. A bot answers to its owner: a block between
+/// the owner and someone else stands between the bot and them wherever
+/// blocks are checked (the social domain resolves a bot to its owner), and
+/// minors are kept from it by the reach policy, which goes by the owner's
+/// age. Closed: the wallet (below), location (`geo`), school timetables and
+/// rooms, and federation, which publish a person rather than a program.
 ///
-/// The bots of the demo simulator are the exception (`demo` below): their
-/// owners are accounts the operator of the server named
-/// (`DevConfig::demo_operators`), made to own bots and nothing else, so
-/// there is no person behind them whom a block of the owner would be meant
-/// to keep away; each bot is blocked like any account.
-const BOT_WRITE_DOMAINS: &[&str] = &["identity", "media", "notify", "search", "feed"];
+/// The bots of the demo simulator write everywhere but the wallet (`demo`
+/// below): their owners are accounts the operator of the server named
+/// (`DevConfig::demo_operators`), made to own bots and nothing else.
+const BOT_WRITE_DOMAINS: &[&str] = &[
+    "identity",
+    "media",
+    "notify",
+    "search",
+    "feed",
+    "shorts",
+    "video",
+    "notes",
+    "moments",
+    "engagement",
+    "social",
+    "chat",
+    "community",
+    "spaces",
+    "ask",
+    "emoji",
+    "stamp",
+    "plans",
+    "quest",
+    "live",
+];
 
 /// Whether a bot token may hold `scope`; `demo` when the bot belongs to a
 /// demo operator. Never a wallet scope: a bot is an account anyone can make
-/// more of, so it must neither collect coins nor spend them.
+/// more of, so it neither collects coins nor spends them (the wallet's ledger
+/// refuses a bot's account too, `NOT_FOR_BOTS`, whatever pays it).
 pub fn allowed_for_bots(scope: &str, demo: bool) -> bool {
     match scope.split_once(':') {
         Some(("wallet", _)) => false,
@@ -476,28 +496,26 @@ mod tests {
     }
 
     #[test]
-    fn bots_get_no_money_and_no_way_to_address_people() {
-        for scope in [
-            "wallet:read",
-            "wallet:write",
-            "chat:write",
-            "social:write",
-            "notes:write",
-            "engagement:write",
-            "ask:write",
-            "geo:write",
-            "video:write",
-        ] {
+    fn bots_write_to_people_but_get_no_money_location_school_or_federation() {
+        for scope in ["wallet:read", "wallet:write", "geo:write", "school:write", "federation:write"] {
             assert!(!allowed_for_bots(scope, false), "{scope}");
         }
-        for scope in ["chat:read", "notes:read", "geo:read", "identity:write", "media:write", "notify:write"] {
+        for domain in BOT_WRITE_DOMAINS {
+            let scope = format!("{domain}:write");
+            assert!(find(&scope).is_some(), "{scope} is in the catalogue");
+            assert!(allowed_for_bots(&scope, false), "{scope}");
+        }
+        for scope in ["shorts:write", "chat:write", "social:write", "notes:write", "engagement:write", "stamp:write"] {
+            assert!(allowed_for_bots(scope, false), "{scope}");
+        }
+        for scope in ["chat:read", "notes:read", "geo:read"] {
             assert!(allowed_for_bots(scope, false), "{scope}");
         }
     }
 
     #[test]
-    fn demo_bots_address_people_but_get_no_money() {
-        for scope in ["chat:write", "social:write", "notes:write", "engagement:write", "geo:write", "video:write"] {
+    fn demo_bots_write_everywhere_but_get_no_money() {
+        for scope in ["chat:write", "social:write", "geo:write", "school:write", "federation:write"] {
             assert!(allowed_for_bots(scope, true), "{scope}");
         }
         for scope in ["wallet:read", "wallet:write", "chat", "chat:admin"] {

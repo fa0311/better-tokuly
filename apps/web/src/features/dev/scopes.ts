@@ -63,10 +63,32 @@ export function writesWithoutSpending(selected: readonly string[]): boolean {
 
 /**
  * The domains a bot token may write, as the backend allows them
- * (`BOT_WRITE_DOMAINS` in `backend/crates/dev/src/scopes.rs`). People-facing
- * write domains stay closed to bots until blocking propagates to a bot's owner.
+ * (`BOT_WRITE_DOMAINS` in `backend/crates/dev/src/scopes.rs`): everywhere a
+ * person writes but location, school and federation. A bot answers to its
+ * owner, so a block of the owner keeps it away too.
  */
-const BOT_WRITE_DOMAINS = ["identity", "media", "notify", "search", "feed"];
+const BOT_WRITE_DOMAINS = [
+  "identity",
+  "media",
+  "notify",
+  "search",
+  "feed",
+  "shorts",
+  "video",
+  "notes",
+  "moments",
+  "engagement",
+  "social",
+  "chat",
+  "community",
+  "spaces",
+  "ask",
+  "emoji",
+  "stamp",
+  "plans",
+  "quest",
+  "live",
+];
 
 /**
  * Whether a bot token may hold a scope. Bots read everything but the wallet,

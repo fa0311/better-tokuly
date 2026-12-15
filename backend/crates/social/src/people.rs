@@ -23,7 +23,7 @@ pub(crate) async fn ensure_visible(core: &Core, viewer: Uuid, user_id: Uuid) -> 
         "SELECT EXISTS(
              SELECT 1 FROM users u
              WHERE u.id = $2 AND u.deleted_at IS NULL AND u.banned_at IS NULL
-               AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = $1))",
+               AND NOT EXISTS (SELECT 1 FROM user_blocks_with_bots b WHERE b.blocker_id = $2 AND b.blocked_id = $1))",
     )
     .bind(viewer)
     .bind(user_id)
