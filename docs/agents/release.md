@@ -25,7 +25,7 @@ waits for its images, so the time until the images are in the registry is what c
   Stack run is about 40 minutes without the cache and about 12 with it.
 - The tag does not build: it takes the images Stack published for the candidate's sources (`sha-<commit>`,
   found by `tools/ci/image-source.sh`), runs the checks only a release has on them, and publishes those very
-  images under the version, about 9 minutes in all. So Stack is green on the candidate before the tag; when
+  images under the version: about 32 minutes in all, nearly all of it the Compose stack check of amd64 (v0.3.0-rc.9 and rc.10). So Stack is green on the candidate before the tag; when
   no such images are found, the tag builds and checks them itself and takes as long as Stack does. A change
   to how a release takes its images is tried first with Stack's manual run (`rehearse-release`), which
   publishes under `rehearsal` instead of a version.
