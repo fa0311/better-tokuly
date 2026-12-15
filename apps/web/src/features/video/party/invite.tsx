@@ -4,12 +4,13 @@ import { Check, Copy, Send } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { InlineFriendPicker, useAllFriends } from "#/components/friend-picker";
+import { InlineFriendPicker } from "#/components/friend-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
 import { copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
+import { useAllFriends } from "#/lib/friends";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient } from "../api";
 

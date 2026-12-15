@@ -10,28 +10,8 @@ import { TextField } from "#/components/ui/field";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
+import { useAllFriends } from "#/lib/friends";
 import { useTranslation } from "#/lib/use-translation";
-
-/** Every friend of the caller, for the pickers (one cache for every area's picker). */
-export function useAllFriends(enabled = true) {
-  return useQuery({
-    queryKey: ["social", "friends", "all"],
-    queryFn: async () => {
-      const friends: social.Friend[] = [];
-      let cursor = "";
-      do {
-        const page = await api()
-          .service(social.FriendService)
-          .listFriends({ page: { limit: 100, cursor } });
-        friends.push(...page.friends);
-        cursor = page.page?.nextCursor ?? "";
-      } while (cursor);
-      return friends;
-    },
-    staleTime: 60_000,
-    enabled,
-  });
-}
 
 /** The round tick at the end of a picker's row. */
 function Tick({ checked }: { checked: boolean }) {

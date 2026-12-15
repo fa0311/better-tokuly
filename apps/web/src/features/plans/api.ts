@@ -145,4 +145,4 @@ export function useCalendar(month: string) {
   return useQuery(planQueries.calendar(calendarClient, month, planTimeZone()));
 }
 
-export { useAllFriends as useFriends } from "#/components/friend-picker";
+export { useAllFriends as useFriends } from "#/lib/friends";

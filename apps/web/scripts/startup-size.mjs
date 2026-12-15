@@ -67,6 +67,9 @@
  * The day's features then took the map to 1053.9 kB (the age bands' privacy copy, the offer of the
  * app that shares in the background, which had pulled the whole install feature in for one hook:
  * `lib/app-store.ts` now, 2 kB back). The map is at 1051.9 kB; its budget is 1060 kB.
+ * The shared friend picker (#1875) held the hook that lists every friend, and the spaces' and
+ * plans' data modules re-exported it from there: the picker, its dialog and the sheet came with
+ * the spaces' background feature, 250.3 kB. The hook is `lib/friends.ts` now: 203.9 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
