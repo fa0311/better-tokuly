@@ -86,7 +86,7 @@ describe("writesWithoutSpending", () => {
 });
 
 describe("allowedForBots", () => {
-  it("offers bots every read but the wallet's, and writing only in the domains the backend allows", () => {
+  it("offers bots every read but the wallet's, and writing in the domains the backend allows", () => {
     const offered = CATALOGUE.filter(allowedForBots).map((scope) => scope.scope);
     expect(offered).toEqual([
       "geo:read",
@@ -101,24 +101,35 @@ describe("allowedForBots", () => {
       "feed:read",
       "feed:write",
       "notes:read",
+      "notes:write",
       "chat:read",
+      "chat:write",
       "social:read",
+      "social:write",
       "realtime:read",
     ]);
   });
 
-  it("allows writing identity, media, notify, search and feed", () => {
-    for (const domain of ["identity", "media", "notify", "search", "feed"]) {
+  it("allows writing where people write", () => {
+    for (const domain of [
+      "identity",
+      "feed",
+      "shorts",
+      "notes",
+      "chat",
+      "social",
+      "stamp",
+      "live",
+    ]) {
       expect(allowedForBots(entry(`${domain}:write`))).toBe(true);
     }
   });
 
-  it("refuses writing to people-facing domains and anything of the wallet", () => {
+  it("refuses writing location, school and federation, and anything of the wallet", () => {
     for (const scope of [
-      "notes:write",
-      "chat:write",
-      "social:write",
       "geo:write",
+      "school:write",
+      "federation:write",
       "wallet:read",
       "wallet:write",
     ]) {

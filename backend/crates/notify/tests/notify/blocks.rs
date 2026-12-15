@@ -43,6 +43,26 @@ async fn nothing_crosses_a_block_and_the_blockers_inbox_forgets_the_blocked() {
     assert!(!is_dropped(&ctx.deliver(&chat_message(&alice, &bob)).await));
 }
 
+/// A bot answers to its owner: a block of the owner stops what the bot
+/// causes, both ways, and the blocker's inbox forgets the bot's entries too.
+#[tokio::test]
+async fn a_block_of_a_bots_owner_stops_the_bot() {
+    let ctx = start().await;
+    let (alice, owen, carol) = (ctx.app.user("alice").await, ctx.app.user("owen").await, ctx.app.user("carol").await);
+    let handle = format!("bot_{}", tokuly_core::ids::random_base62(8).to_lowercase());
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    let bot_id = tokuly_identity::bots::create_bot_account(&mut tx, owen.id, &handle, "Bot", "").await.unwrap();
+    tx.commit().await.unwrap();
+    let bot = TestUser { id: bot_id, handle, ..owen.clone() };
+    ctx.deliver_to_inbox(&chat_message(&alice, &bot)).await;
+
+    ctx.notify.handle_event(block_event(&alice, &owen, true, 0)).await.unwrap();
+    assert!(ctx.inbox(&alice).await.notifications.is_empty(), "the bot's entry went with its owner's");
+    assert!(is_dropped(&ctx.deliver(&chat_message(&alice, &bot)).await));
+    assert!(is_dropped(&ctx.deliver(&chat_message(&bot, &alice)).await));
+    assert!(!is_dropped(&ctx.deliver(&chat_message(&carol, &bot)).await));
+}
+
 #[tokio::test]
 async fn block_events_out_of_order_leave_the_latest_state() {
     let ctx = start().await;

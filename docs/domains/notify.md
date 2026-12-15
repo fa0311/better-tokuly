@@ -15,8 +15,9 @@ How a request is handled, in order (consumer `notify`, worker processes):
 1. Malformed requests (kind not `[a-z0-9_.]{1,64}`, empty title) and requests about the recipient's own action are
    dropped.
 2. A recipient who muted the actor gets nothing, nor does anyone in a block with the actor, whoever blocked whom
-   (mirrored from `social.user.blocked` / `unblocked`; `system` notices are exempt). Blocking also removes what the
-   blocked person caused from the blocker's inbox; the blocked person's inbox is left alone, since blocks are silent.
+   (mirrored from `social.user.blocked` / `unblocked`; `system` notices are exempt). A block of a bot's owner counts
+   for the bot: the mirror is read through identity's `account_principals` on both sides. Blocking also removes what
+   the blocked person and their bots caused from the blocker's inbox; the blocked person's inbox is left alone, since blocks are silent.
 3. Category toggles: inbox off → no entry (and no realtime event); push off → no push. The `system` category's
    inbox toggle is locked on.
 4. The global push pause and quiet hours (in `users.time_zone`) suppress the push only; the inbox still records.

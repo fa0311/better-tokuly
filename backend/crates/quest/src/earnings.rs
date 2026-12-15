@@ -304,7 +304,7 @@ impl Quest {
             let amount = levels::level_up_coins(reached, self.cfg.level_up_coins, self.cfg.milestone_level_coins);
             if amount > 0 {
                 let key = format!("quest.level:{user_id}:{reached}");
-                let (_, applied) = ledger::grant(
+                let granted = ledger::grant(
                     &self.core,
                     user_id,
                     amount,
@@ -312,9 +312,13 @@ impl Quest {
                     &key,
                     serde_json::json!({ "level": reached }),
                 )
-                .await?;
-                if applied {
-                    coins += amount;
+                .await;
+                match granted {
+                    Ok((_, true)) => coins += amount,
+                    Ok((_, false)) => {}
+                    // A bot levels up without coins.
+                    Err(e) if e.reason == ledger::NOT_FOR_BOTS => {}
+                    Err(e) => return Err(e),
                 }
             }
         }

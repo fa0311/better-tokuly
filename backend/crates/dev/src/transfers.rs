@@ -221,6 +221,8 @@ impl Dev {
         events::emit(&mut *tx, "dev.bot.transferred", Some(user_id), &event).await?;
         tx.commit().await?;
         self.subscribed.invalidate();
+        // The bot now carries the new owner's blocks instead of the old owner's.
+        self.bot_owner_changed(bot_id, &[from_id, user_id]).await;
         // Refused already (their creator is not the owner); revoked for the record and the caches.
         self.revoke_tokens_of(bot_id, "bot_transferred", None).await?;
         Ok(bot_id)

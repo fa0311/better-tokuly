@@ -134,10 +134,12 @@ impl Monetization {
         // Verification is deliberately read at settlement time: becoming
         // verified later does not monetize impressions that were already
         // settled, and losing verification stops later payouts.
-        let verified: bool = sqlx::query_scalar("SELECT COALESCE((SELECT verified FROM users WHERE id = $1), false)")
-            .bind(creator_id)
-            .fetch_one(&mut *tx)
-            .await?;
+        // A bot is never paid, verified or not (the wallet refuses it too).
+        let verified: bool =
+            sqlx::query_scalar("SELECT COALESCE((SELECT verified AND NOT bot FROM users WHERE id = $1), false)")
+                .bind(creator_id)
+                .fetch_one(&mut *tx)
+                .await?;
         let rpm = self.rpm(&content_type);
         let impressions = ids.len() as i64;
         let (coins, carry_after) = if verified {
@@ -190,8 +192,8 @@ impl Monetization {
         Ok(Some(settlement))
     }
 
-    /// Grants and finalizes one claimed settlement. A deleted creator is a
-    /// permanent no-payout case; database or wallet failures are retried by
+    /// Grants and finalizes one claimed settlement. A deleted creator and a
+    /// bot are permanent no-payout cases; database or wallet failures are retried by
     /// the next settlement round.
     async fn finish(&self, settlement: Settlement) -> AppResult<()> {
         let mut granted_entry = None;
@@ -215,7 +217,7 @@ impl Monetization {
             .await
             {
                 Ok((entry_id, _)) => granted_entry = Some(entry_id),
-                Err(e) if e.reason == "ACCOUNT_CLOSED" => {}
+                Err(e) if e.reason == "ACCOUNT_CLOSED" || e.reason == ledger::NOT_FOR_BOTS => {}
                 Err(e) => return Err(e),
             }
         }

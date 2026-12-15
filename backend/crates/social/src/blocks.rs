@@ -2,7 +2,8 @@
 //! circle memberships end in both directions, pending requests in both
 //! directions disappear, and from then on each of the two
 //! is hidden from the other everywhere (other domains ask
-//! [`crate::graph::is_blocked_either`] / [`crate::graph::blocked_ids_either`]).
+//! [`crate::graph::is_blocked_either`] / [`crate::graph::blocked_ids_either`]),
+//! and so are the bots each of them owns (`user_blocks_with_bots`).
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -71,7 +72,7 @@ impl Social {
         }
         tx.commit().await?;
 
-        idcache::HIDDEN.invalidate(core, &[user_id, target]).await;
+        idcache::blocks_changed(core, &[user_id, target]).await;
         follows.finish(self).await;
         if were_friends {
             // To the blocked user this is indistinguishable from being
@@ -98,7 +99,7 @@ impl Social {
                 .await?;
         }
         tx.commit().await?;
-        idcache::HIDDEN.invalidate(&self.core, &[user_id, target]).await;
+        idcache::blocks_changed(&self.core, &[user_id, target]).await;
         Ok(())
     }
 

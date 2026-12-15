@@ -144,6 +144,7 @@ impl StampStudioService for Stamp {
             self.core.cache.rate_limit(&format!("stamp-pack-create:{user_id}"), 20, Duration::from_secs(3600)).await?;
 
             let creator_id = (!request.official).then_some(user_id);
+            creators::ensure_may_sell(&self.core, creator_id, price).await?;
             let mut tx = self.core.db.begin().await?;
             if let Some(creator_id) = creator_id {
                 creators::lock(&mut tx, creator_id).await?;
@@ -204,6 +205,9 @@ impl StampStudioService for Stamp {
             let description = req.description.as_deref().map(validate::description).transpose()?;
             let tags = req.tags.as_option().map(|list| validate::tags(&list.tags)).transpose()?;
             let price = req.price.map(validate::price).transpose()?;
+            if let Some(price) = price {
+                creators::ensure_may_sell(&self.core, pack.creator_id, price).await?;
+            }
             // `Some(None)` goes back to the first stamp, `Some(Some(id))` picks one, `None` leaves the cover.
             let cover: Option<Option<Uuid>> = match req.cover_stamp_id.as_deref() {
                 None => None,

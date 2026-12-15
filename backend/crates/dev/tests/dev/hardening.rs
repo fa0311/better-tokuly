@@ -704,7 +704,7 @@ async fn linked_services_and_sos_take_a_session() {
 }
 
 #[tokio::test]
-async fn a_bot_token_holds_no_money_and_addresses_nobody() {
+async fn a_bot_token_holds_no_money_location_school_or_federation() {
     let ctx = start().await;
     let owen = ctx.app.user("owen").await;
     let bot_id = create_bot(&ctx, &owen, "Miner").await.unwrap();
@@ -725,10 +725,10 @@ async fn a_bot_token_holds_no_money_and_addresses_nobody() {
     for scopes in [
         &["wallet:write"][..],
         &["wallet:read"],
-        &["identity:read", "chat:write"],
-        &["social:write"],
-        &["notes:write"],
-        &["engagement:write"],
+        &["identity:read", "geo:write"],
+        &["school:write"],
+        &["federation:write"],
+        &["shorts:write", "wallet:write"],
     ] {
         let refused = token(scopes).await.unwrap_err();
         assert_eq!(
@@ -737,21 +737,28 @@ async fn a_bot_token_holds_no_money_and_addresses_nobody() {
             "{scopes:?}"
         );
     }
+    // Writing where people write is open: posts, messages, friends, stamps.
+    let writes = token(&["shorts:write", "chat:write", "social:write", "notes:write", "stamp:write", "live:write"]);
+    let mut held = whoami(&ctx, &with_token(&owen, &writes.await.unwrap().secret)).await.unwrap().scopes;
+    held.sort();
+    assert_eq!(held, ["chat:write", "live:write", "notes:write", "shorts:write", "social:write", "stamp:write"]);
     let created = token(&["identity:write", "chat:read", "media:write"]).await.unwrap();
     let caller = with_token(&owen, &created.secret);
-    // The daily bonus, spending, and messages are out of its reach.
+    // The daily bonus, spending, buying and gifts are out of its reach, and so
+    // is what its token does not hold.
     for procedure in [
         "tokuly.wallet.v1.WalletService/ClaimDailyBonus",
         "tokuly.wallet.v1.WalletService/GetBalance",
+        "tokuly.stamp.v1.StampLibraryService/PurchasePack",
+        "tokuly.live.v1.LiveGiftService/SendGift",
         "tokuly.chat.v1.MessageService/SendMessage",
-        "tokuly.social.v1.FriendService/SendFriendRequest",
     ] {
         let refused =
             ctx.app.call::<_, serde_json::Value>(procedure, Some(&caller), &serde_json::json!({})).await.unwrap_err();
         assert_eq!(refused.reason, "INSUFFICIENT_SCOPE", "{procedure}");
     }
     // A token row that says otherwise (made before the rule) is cut down when it is verified.
-    sqlx::query("UPDATE dev_tokens SET scopes = '{wallet:write,chat:write,identity:read}' WHERE id = $1")
+    sqlx::query("UPDATE dev_tokens SET scopes = '{wallet:write,geo:write,chat:write,identity:read}' WHERE id = $1")
         .bind(Uuid::parse_str(&created.token.as_option().unwrap().id).unwrap())
         .execute(&ctx.app.core.db)
         .await
@@ -765,18 +772,18 @@ async fn a_bot_token_holds_no_money_and_addresses_nobody() {
             .await
             .unwrap();
     }
-    assert_eq!(whoami(&ctx, &with_token(&owen, &fresh)).await.unwrap().scopes, ["identity:read"]);
+    assert_eq!(whoami(&ctx, &with_token(&owen, &fresh)).await.unwrap().scopes, ["chat:write", "identity:read"]);
     // Nothing announced the bot as a person who signed up.
     assert!(ctx.app.events_by("identity.user.created", Uuid::parse_str(&bot_id).unwrap()).await.is_empty());
 }
 
 /// `TOKULY_DEV_DEMO_OPERATORS`: the bots of the accounts named there that
-/// also know `TOKULY_DEV_DEMO_PASSWORD` write to other domains (the demo
-/// simulator's bots chat and post), still without a wallet; nobody else's
+/// also know `TOKULY_DEV_DEMO_PASSWORD` write everywhere but the wallet
+/// (location included, which other bots never write); nobody else's
 /// bots do (not even an account that took an operator's address first), and
 /// the allowance ends with the address.
 #[tokio::test]
-async fn the_bots_of_a_demo_operator_address_people_and_still_hold_no_money() {
+async fn the_bots_of_a_demo_operator_write_everywhere_and_still_hold_no_money() {
     const PASSWORD: &str = "the demo's own password";
     let address = format!("demo-{}@demo.tokuly.localhost", Uuid::new_v4().simple());
     let squatted = format!("squatted-{address}");
@@ -823,7 +830,7 @@ async fn the_bots_of_a_demo_operator_address_people_and_still_hold_no_money() {
 
     let squatters_bot = create_bot(&ctx, &squatter, "Squat").await.unwrap();
 
-    let writes = ["chat:write", "social:write", "notes:write", "geo:write", "engagement:write"];
+    let writes = ["chat:write", "social:write", "notes:write", "geo:write", "school:write"];
     assert_eq!(token(&somebody, &plain_bot, &writes).await.unwrap_err().reason, "SCOPE_NOT_FOR_BOTS");
     assert_eq!(token(&squatter, &squatters_bot, &writes).await.unwrap_err().reason, "SCOPE_NOT_FOR_BOTS");
     for scopes in [&["wallet:write"][..], &["chat:write", "wallet:read"]] {
@@ -833,7 +840,7 @@ async fn the_bots_of_a_demo_operator_address_people_and_still_hold_no_money() {
     let caller = with_token(&operator, &created.secret);
     let mut held = whoami(&ctx, &caller).await.unwrap().scopes;
     held.sort();
-    assert_eq!(held, ["chat:write", "engagement:write", "geo:write", "notes:write", "social:write"]);
+    assert_eq!(held, ["chat:write", "geo:write", "notes:write", "school:write", "social:write"]);
 
     // The address no longer names the account: its bots are ordinary bots
     // again, whatever their token rows say (judged afresh after a switch).
@@ -850,7 +857,9 @@ async fn the_bots_of_a_demo_operator_address_people_and_still_hold_no_money() {
             .await
             .unwrap();
     }
-    assert!(whoami(&ctx, &caller).await.unwrap().scopes.is_empty());
+    let mut held = whoami(&ctx, &caller).await.unwrap().scopes;
+    held.sort();
+    assert_eq!(held, ["chat:write", "notes:write", "social:write"], "location and school go");
     assert_eq!(token(&operator, &demo_bot, &writes).await.unwrap_err().reason, "SCOPE_NOT_FOR_BOTS");
 }
 

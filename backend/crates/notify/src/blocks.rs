@@ -8,6 +8,9 @@
 //!
 //! The mirror keeps one row per pair with the time of the event that set it,
 //! so events handled out of order (or redelivered) end in the latest state.
+//! A block between two people stands between everything each of them answers
+//! for (`account_principals`: themselves and their bots), as in the social
+//! domain, so the pair is looked up through the principals of both sides.
 use sqlx::PgExecutor;
 use tokuly_core::{events::Event, prelude::*};
 
@@ -17,8 +20,11 @@ use crate::{Notify, events::UserBlocked, locks, withdraw::UNWITHDRAWABLE_CATEGOR
 pub(crate) async fn either_blocked<'e, E: PgExecutor<'e>>(executor: E, a: Uuid, b: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (
-             SELECT 1 FROM notify_blocks
-             WHERE blocked AND ((user_id = $1 AND blocked_id = $2) OR (user_id = $2 AND blocked_id = $1))
+             SELECT 1 FROM notify_blocks n
+             JOIN account_principals a ON a.account_id = $1
+             JOIN account_principals b ON b.account_id = $2
+             WHERE n.blocked AND ((n.user_id = a.principal_id AND n.blocked_id = b.principal_id)
+                                  OR (n.user_id = b.principal_id AND n.blocked_id = a.principal_id))
          )",
     )
     .bind(a)
@@ -32,8 +38,11 @@ pub(crate) async fn either_blocked<'e, E: PgExecutor<'e>>(executor: E, a: Uuid, 
 pub(crate) async fn silenced<'e, E: PgExecutor<'e>>(executor: E, user_id: Uuid, actor_id: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (
-                    SELECT 1 FROM notify_blocks
-                    WHERE blocked AND ((user_id = $1 AND blocked_id = $2) OR (user_id = $2 AND blocked_id = $1))
+                    SELECT 1 FROM notify_blocks n
+                    JOIN account_principals a ON a.account_id = $1
+                    JOIN account_principals b ON b.account_id = $2
+                    WHERE n.blocked AND ((n.user_id = a.principal_id AND n.blocked_id = b.principal_id)
+                                         OR (n.user_id = b.principal_id AND n.blocked_id = a.principal_id))
                 ) OR EXISTS (
                     SELECT 1 FROM notify_mutes WHERE user_id = $1 AND muted_user_id = $2 AND muted
                 )",
@@ -70,9 +79,12 @@ impl Notify {
         .await?;
         let removed: Vec<(Uuid, Uuid)> = if applied == Some(true) {
             sqlx::query_as(
-                // Entries whose actor is unnamed show no one: removing them
-                // would tell the blocker who was behind them.
-                "DELETE FROM notifications WHERE user_id = $1 AND actor_id = $2 AND category <> $3 AND NOT actor_unnamed
+                // What the blocked person or their bots caused. Entries whose
+                // actor is unnamed show no one: removing them would tell the
+                // blocker who was behind them.
+                "DELETE FROM notifications
+                 WHERE user_id = $1 AND actor_id IN (SELECT account_id FROM account_principals WHERE principal_id = $2)
+                   AND category <> $3 AND NOT actor_unnamed
                  RETURNING user_id, id",
             )
             .bind(change.user_id)

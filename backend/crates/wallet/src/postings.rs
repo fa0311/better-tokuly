@@ -7,7 +7,8 @@
 //!
 //! 1. [`check_amount`], [`check_key`] — refuse nonsense before touching a row;
 //! 2. [`lock_account`] — lock every account row involved (two accounts: in
-//!    ascending user ID, so opposite movements cannot deadlock);
+//!    ascending user ID, so opposite movements cannot deadlock), refusing a
+//!    bot's (`NOT_FOR_BOTS`);
 //! 3. [`existing_entry`] — stop if the idempotency key was used before;
 //! 4. [`post`] — write the entry with postings that sum to zero;
 //! 5. [`apply`], [`announce`] — change the balances and emit
@@ -144,7 +145,17 @@ pub(crate) async fn existing_entry(tx: &mut Transaction<'_, Postgres>, key: &str
 /// Every movement starts with this lock; callers take it themselves first
 /// when they must check something of their own (an open payout request,
 /// say) under the same lock that serializes the user's movements.
+///
+/// A bot has no account: anyone can make more bots, so a bot that earned or
+/// spent coins would be a way to mint or launder them. Whatever would pay a
+/// bot or take from one (a sale, a gift, a reward, an adjustment) is refused
+/// here with [`crate::ledger::NOT_FOR_BOTS`], before anything moves.
 pub(crate) async fn lock_account(tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult<Balance> {
+    let bot: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND bot)")
+        .bind(user_id)
+        .fetch_one(&mut **tx)
+        .await?;
+    ensure!(!bot, precondition, crate::ledger::NOT_FOR_BOTS, "a bot neither earns nor spends coins");
     sqlx::query("INSERT INTO wallet_accounts (user_id) VALUES ($1) ON CONFLICT DO NOTHING")
         .bind(user_id)
         .execute(&mut **tx)

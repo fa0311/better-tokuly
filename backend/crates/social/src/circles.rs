@@ -624,7 +624,7 @@ impl Social {
                     EXISTS (SELECT 1 FROM circle_members m WHERE m.circle_id = $2 AND m.member_id = u.id) AS member
              FROM tied JOIN users u ON u.id = tied.id
              WHERE u.deleted_at IS NULL AND u.banned_at IS NULL
-               AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $1))
+               AND NOT EXISTS (SELECT 1 FROM user_blocks_with_bots b WHERE (b.blocker_id = $1 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $1))
                AND ($3 OR u.display_name ILIKE $4 OR u.handle::text ILIKE $4)
                AND ($5::text IS NULL OR u.handle::text > $5)
              ORDER BY u.handle::text

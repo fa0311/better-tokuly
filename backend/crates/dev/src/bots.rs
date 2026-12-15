@@ -13,11 +13,11 @@
 //!   bot is not; what happens to a bot is announced as `dev.bot.*`.
 //! - `dev_bots` keeps the developer platform's side of the owner link, which
 //!   outlives the bot for a while.
-//! - A bot can address nobody: its tokens get no write scope beyond its own
-//!   profile, uploads and inbox (`scopes::allowed_for_bots`), and no wallet
-//!   scope. Someone who blocked the owner must not be reachable through the
-//!   owner's bots, and only the social domain can check that. The bots of
-//!   the demo simulator are the one exception (`DevConfig::demo_operators`).
+//! - A bot answers to its owner: a block between the owner and someone else
+//!   stands between the bot and them (the social domain reads the owner from
+//!   identity's `account_principals`; [`crate::Dev::bot_owner_changed`]
+//!   drops what it cached). Its tokens write only where
+//!   `scopes::allowed_for_bots` says, and never hold a wallet scope.
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
@@ -217,6 +217,8 @@ impl BotService for Dev {
                 .await?;
             events::emit(&mut *tx, "dev.bot.created", Some(owner), &BotEvent { bot_id, owner_id: owner }).await?;
             tx.commit().await?;
+            // The owner's blocks are the bot's from now on.
+            self.bot_owner_changed(bot_id, &[owner]).await;
             ok(CreateBotResponse { bot: self.bot_proto(bot_id, owner).await?.into(), ..Default::default() })
         })
         .await

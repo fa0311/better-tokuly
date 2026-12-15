@@ -288,9 +288,9 @@ impl Dev {
     /// The members of `candidates` who are friends of `user_id`; nobody
     /// while the server has not connected the social domain.
     async fn friends_among(&self, user_id: Uuid, candidates: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-        let friendships = self.friendships.read().clone();
-        match friendships {
-            Some(friendships) => friendships.friends_among(user_id, candidates).await,
+        let graph = self.social_graph.read().clone();
+        match graph {
+            Some(graph) => graph.friends_among(user_id, candidates).await,
             None => Ok(HashSet::new()),
         }
     }

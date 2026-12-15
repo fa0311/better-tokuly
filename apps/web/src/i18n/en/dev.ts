@@ -208,7 +208,7 @@ export default {
     newToken: "Create token",
     newTokenTitle: "Bot token",
     newTokenLead:
-      "Bots read everything, and write what is their own: their profile, media, notifications, search and feed. Writing to people and the wallet stays closed to them.",
+      "Bots read everything and post, message and react like a person. Location, school, federation and coins stay closed, and anyone who blocked you is out of their reach too.",
     tokenCreatedTitle: "The bot's token is ready!",
     webhooksLead: "Receive what happens to this bot on your server",
     profile: "Profile",

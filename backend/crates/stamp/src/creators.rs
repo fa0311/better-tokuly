@@ -11,6 +11,23 @@ pub async fn is_trusted<'e>(executor: impl PgExecutor<'e>, user_id: Uuid) -> App
     Ok(trusted.unwrap_or(false))
 }
 
+/// Refuses a price on a bot's pack (`NOT_FOR_BOTS`): a bot neither earns nor
+/// spends coins, so its packs are free. Asked before the pack is written; the
+/// wallet would refuse the sale anyway.
+pub async fn ensure_may_sell(core: &Core, creator_id: Option<Uuid>, price: i32) -> AppResult<()> {
+    if price == 0 {
+        return Ok(());
+    }
+    let Some(creator_id) = creator_id else { return Ok(()) };
+    ensure!(
+        !tokuly_identity::bots::is_bot(core, creator_id).await?,
+        precondition,
+        tokuly_wallet::ledger::NOT_FOR_BOTS,
+        "a bot's stamp packs are free"
+    );
+    Ok(())
+}
+
 /// Locks the user's creator record for the rest of the transaction,
 /// creating it for a first-time creator. Pack creation takes this lock so
 /// that the per-creator pack limit cannot be raced past.
