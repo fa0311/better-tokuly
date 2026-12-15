@@ -1,7 +1,8 @@
 # For agents working on Tokuly
 
 **No patchwork, ever: this comes before every other rule and requirement.** When the existing design cannot
-carry a requirement cleanly, rebuild it, breaking the schema and the API if needed
+carry a requirement cleanly, rebuild it, breaking the schema and the API if needed, with a migration that carries
+the existing data over
 ([`docs/agents/rules.md`](docs/agents/rules.md#no-patchwork)).
 
 Everything needed to continue the work is in the repository; nothing depends on a past session.

@@ -15,6 +15,9 @@ This rule comes before every other rule and every requirement in this repository
   restructure, move or drop tables and columns, and proto fields may change or go. Two limits only: a migration
   already on `main` is never edited (every database has applied it), and a stable release freezes its
   migrations ([`release.md`](release.md#freezing-migrations)).
+- A breaking change still migrates: the new migration carries the existing data over to the new shape, so a
+  running server upgrades in place with nothing lost and no manual step for whoever deploys it. Wiping data or
+  asking for a fresh database is not a rebuild.
 - Reason: a workaround that keeps a bad design costs more with every feature built on it than the rewrite
   costs once, and until a stable release there is nothing to keep compatible.
 - A brief, a review and a pull request apply it: a reviewer rejects a workaround, and a delegate that finds the
