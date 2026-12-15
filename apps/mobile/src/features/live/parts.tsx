@@ -134,12 +134,21 @@ export function StreamCard({
         )}
       </View>
       <View className="flex-row gap-2.5">
-        {channel && <UserFace channel={channel} size="sm" />}
+        {/* The card is the one target, as on the web: the channel's own links would take taps
+            meant for the title (a name's hit area reaches over the line above it). */}
+        {channel && <UserFace channel={channel} link={false} size="sm" />}
         <View className="min-w-0 flex-1 gap-0.5">
           <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
             {summary.title}
           </Text>
-          {channel && <UserName channel={channel} size="xs" className="font-bold text-ink-soft" />}
+          {channel && (
+            <UserName
+              channel={channel}
+              link={false}
+              size="xs"
+              className="font-bold text-ink-soft"
+            />
+          )}
           <CardStatus summary={summary} />
         </View>
       </View>
