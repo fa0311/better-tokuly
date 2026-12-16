@@ -1,0 +1,26 @@
+export default {
+  tile: "Tshintsha iiakhawunti",
+  title: "Tshintsha iiakhawunti",
+  listTitle: "Iiakhawunti ezikwesi sixhobo",
+  lead: "Eyona iphambili, enye, eyomdali… tshintsha phakathi kweeakhawunti ozisebenzisayo apha ngokucofa kube kanye!",
+  active: "Iyasetyenziswa",
+  switch: "Tshintsha",
+  switched: "Utshintshele ku-{{name}}!",
+  remove: "Khupha u-@{{handle}} kwesi sixhobo",
+  removeConfirm: "Khupha u-@{{handle}} kwesi sixhobo? Ezinye iiakhawunti zakho ziza kuhlala zingenile.",
+  removed: "Ukhutshiwe kwesi sixhobo",
+  needsCode: "Ukutshintsha kufuna ikhowudi yokuqinisekisa ngamanyathelo amabini",
+  add: "Yongeza iakhawunti",
+  create: "Yenza iakhawunti entsha",
+  full: "Isixhobo sinokugcina iiakhawunti eziyi-{{count}} ubuninzi",
+  privacyNote:
+    "Iiakhawunti zakho azidibaniswa nakanye: akekho omnye umntu, kwaye akukho nanye kwezi akhawunti, enokwazi ukuba zezomntu omnye.",
+  codeTitle: "Ikhowudi ka-@{{handle}}",
+  codeLead:
+    "Le akhawunti ivule uqinisekiso ngamanyathelo amabini. Faka ikhowudi evela kwi-app yakho yokuqinisekisa (okanye ikhowudi yokubuyisela).",
+  code: "Ikhowudi",
+  codeSubmit: "Tshintsha",
+  onDevice: "Qhubeka ngeakhawunti ekwesi sixhobo",
+  addTitle: "Yongeza iakhawunti",
+  addLead: "Iakhawunti oyisebenzisayo ihlala ingenile; ungabuyela kuyo nanini na!",
+} as const;

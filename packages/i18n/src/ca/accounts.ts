@@ -1,0 +1,26 @@
+export default {
+  tile: "Canvia de compte",
+  title: "Canvia de compte",
+  listTitle: "Comptes en aquest dispositiu",
+  lead: "Principal, alternatiu, de creador… canvia entre els comptes que fas servir aquí amb un toc!",
+  active: "En ús",
+  switch: "Canvia",
+  switched: "Has canviat a {{name}}!",
+  remove: "Tanca la sessió de @{{handle}} en aquest dispositiu",
+  removeConfirm: "Vols tancar la sessió de @{{handle}} en aquest dispositiu? Els altres comptes continuaran connectats.",
+  removed: "Sessió tancada en aquest dispositiu",
+  needsCode: "Per canviar cal un codi de doble factor",
+  add: "Afegeix un compte",
+  create: "Crea un compte nou",
+  full: "Un dispositiu pot tenir fins a {{count}} comptes",
+  privacyNote:
+    "Els teus comptes no estan vinculats mai: ni ningú més ni cap dels comptes pot saber que són de la mateixa persona.",
+  codeTitle: "Codi de @{{handle}}",
+  codeLead:
+    "Aquest compte té activada l'autenticació de doble factor. Introdueix el codi de l'aplicació d'autenticació (o un codi de recuperació).",
+  code: "Codi",
+  codeSubmit: "Canvia",
+  onDevice: "Continua amb un compte d'aquest dispositiu",
+  addTitle: "Afegeix un compte",
+  addLead: "El compte que fas servir continuarà connectat; hi pots tornar en qualsevol moment!",
+} as const;

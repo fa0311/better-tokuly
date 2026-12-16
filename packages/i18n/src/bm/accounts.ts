@@ -1,0 +1,26 @@
+export default {
+  tile: "Kɔnti caman yɛlɛma",
+  title: "Kɔnti caman yɛlɛma",
+  listTitle: "Kɔntiw minnu bɛ masin in kan",
+  lead: "Kɔnti fɔlɔ, kɔnti wɛrɛ, daabaga ta… i ka kɔntiw yɛlɛma nin yɔrɔ in na digi kelen dɔrɔn na!",
+  active: "Bɛ baara la",
+  switch: "Yɛlɛma",
+  switched: "A yɛlɛmana ka kɛ {{name}} ye!",
+  remove: "Bɔ @{{handle}} ka kɔnti la masin in kan",
+  removeConfirm: "Bɔ @{{handle}} ka kɔnti la masin in kan? I ka kɔnti wɛrɛw bɛ to ka donnen.",
+  removed: "Bɔra kɔnti la masin in kan",
+  needsCode: "Kɔnti yɛlɛmali mago bɛ sɛgɛsɛgɛli filanan kodu la",
+  add: "Kɔnti fara a kan",
+  create: "Kɔnti kura da",
+  full: "Masin kelen bɛ se ka kɔnti {{count}} mara ka tɛmɛ",
+  privacyNote:
+    "I ka kɔntiw tɛ siri ɲɔgɔn na: mɔgɔ si, wala kɔnti si, tɛ se ka a dɔn ko mɔgɔ kelen dɔrɔn ta le.",
+  codeTitle: "@{{handle}} ka kodu",
+  codeLead:
+    "Sɛgɛsɛgɛli filanan daminɛna kɔnti in na. Kodu don i ka sɛgɛsɛgɛli aplikasiyɔn kɔnɔ (wala lakɔsɛgɛsɛgɛli kodu).",
+  code: "Kodu",
+  codeSubmit: "Yɛlɛma",
+  onDevice: "Kɔnti min bɛ masin in kan, ɲɛtaa a la",
+  addTitle: "Kɔnti fara a kan",
+  addLead: "Kɔnti min bɛ i bolo sisan, o bɛ to ka donnen; i bɛ se ka segin a ma waati o waati!",
+} as const;

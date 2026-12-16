@@ -1,0 +1,26 @@
+export default {
+  tile: "Yʉ sãã jɨ ne’ejõ",
+  title: "Yʉ sãã jɨ ne’ejõ",
+  listTitle: "Ne’ejõ iñẽ dispositivo iñẽ",
+  lead: "Principal, alterno, creador… yʉ sãã ne’ejõ tiya iñẽ jɨnɨ tap kɨ!",
+  active: "Iñẽ uso",
+  switch: "Yʉ sãã",
+  switched: "Yʉ sããse {{name}}!",
+  remove: "Sali @{{handle}} iñẽ dispositivo iñẽ",
+  removeConfirm: "Sali @{{handle}} iñẽ dispositivo iñẽ? Ne’ejõ kɨtɨ iñẽ sesión iñẽ.",
+  removed: "Salise iñẽ dispositivo iñẽ",
+  needsCode: "Yʉ sãã pɨdi código de dos factores",
+  add: "Yajɨ ne’ejõ",
+  create: "Hɨnɨ ne’ejõ jɨkɨ",
+  full: "Dispositivo kɨ tene hasta {{count}} ne’ejõ",
+  privacyNote:
+    "Ne’ejõ tiya nunca iñẽ vincula: nadie kɨtɨ, ni ne’ejõ kɨtɨ, no puede sabe kɨ iñẽ misma persona.",
+  codeTitle: "Código para @{{handle}}",
+  codeLead:
+    "Ne’ejõ iñẽ tene autenticación de dos factores. Escribi código de app autenticador (o código de recuperación).",
+  code: "Código",
+  codeSubmit: "Yʉ sãã",
+  onDevice: "Continua kɨn ne’ejõ iñẽ dispositivo iñẽ",
+  addTitle: "Yajɨ ne’ejõ",
+  addLead: "Ne’ejõ tiya usa ahora iñẽ sesión iñẽ; yʉ sãã kɨtɨ cuando kɨsɨ!",
+} as const;

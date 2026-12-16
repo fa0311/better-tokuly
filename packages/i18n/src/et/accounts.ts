@@ -1,0 +1,26 @@
+export default {
+  tile: "Vaheta kontot",
+  title: "Vaheta kontot",
+  listTitle: "Selle seadme kontod",
+  lead: "Põhikonto, lisakonto, loojakonto… vaheta siin kasutatavate kontode vahel ühe puudutusega!",
+  active: "Kasutusel",
+  switch: "Vaheta",
+  switched: "Kasutusel on {{name}}!",
+  remove: "Logi @{{handle}} selles seadmes välja",
+  removeConfirm: "Kas logida @{{handle}} selles seadmes välja? Teised kontod jäävad sisselogituks.",
+  removed: "Selles seadmes välja logitud",
+  needsCode: "Vahetamiseks on vaja kaheastmelise autentimise koodi",
+  add: "Lisa konto",
+  create: "Loo uus konto",
+  full: "Seadmes võib olla kuni {{count}} kontot",
+  privacyNote:
+    "Sinu kontosid ei seostata kunagi: keegi teine ega ükski kontodest ei saa teada, et need kuuluvad samale inimesele.",
+  codeTitle: "Kasutaja @{{handle}} kood",
+  codeLead:
+    "Sellel kontol on kaheastmeline autentimine sisse lülitatud. Sisesta autentimisrakenduse kood (või taastekood).",
+  code: "Kood",
+  codeSubmit: "Vaheta",
+  onDevice: "Jätka selle seadme kontoga",
+  addTitle: "Lisa konto",
+  addLead: "Praegu kasutatav konto jääb sisselogituks; saad igal ajal tagasi vahetada!",
+} as const;

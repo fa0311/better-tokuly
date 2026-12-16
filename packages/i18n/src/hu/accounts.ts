@@ -1,0 +1,26 @@
+export default {
+  tile: "Fiókváltás",
+  title: "Fiókváltás",
+  listTitle: "Fiókok ezen az eszközön",
+  lead: "Fő fiók, másodlagos fiók, alkotói fiók… válts egyetlen érintéssel az itt használt fiókjaid között!",
+  active: "Használatban",
+  switch: "Váltás",
+  switched: "Átváltottál erre: {{name}}!",
+  remove: "@{{handle}} kijelentkeztetése ezen az eszközön",
+  removeConfirm: "Kijelentkezteted @{{handle}} fiókját ezen az eszközön? A többi fiókod bejelentkezve marad.",
+  removed: "Kijelentkeztél ezen az eszközön",
+  needsCode: "A váltáshoz kétlépcsős hitelesítési kód szükséges",
+  add: "Fiók hozzáadása",
+  create: "Új fiók létrehozása",
+  full: "Egy eszközön legfeljebb {{count}} fiók lehet",
+  privacyNote:
+    "A fiókjaid soha nincsenek összekapcsolva: sem mások, sem az egyes fiókok nem tudhatják meg, hogy ugyanahhoz a személyhez tartoznak.",
+  codeTitle: "@{{handle}} kódja",
+  codeLead:
+    "Ebben a fiókban be van kapcsolva a kétlépcsős hitelesítés. Add meg a hitelesítő alkalmazásban látható kódot (vagy egy helyreállítási kódot).",
+  code: "Kód",
+  codeSubmit: "Váltás",
+  onDevice: "Folytatás egy ezen az eszközön lévő fiókkal",
+  addTitle: "Fiók hozzáadása",
+  addLead: "A jelenleg használt fiókod bejelentkezve marad; bármikor visszaválthatsz!",
+} as const;

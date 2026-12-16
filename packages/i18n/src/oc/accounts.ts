@@ -1,0 +1,26 @@
+export default {
+  tile: "Cambiar de compte",
+  title: "Cambiar de compte",
+  listTitle: "Comptes sus aqueste aparelh",
+  lead: "Principal, segondari, creator… passatz d'un compte a l'autre sus aqueste aparelh amb un sol tocament!",
+  active: "En utilizacion",
+  switch: "Cambiar",
+  switched: "Passatge al compte {{name}}!",
+  remove: "Desconnectar @{{handle}} d'aqueste aparelh",
+  removeConfirm: "Desconnectar @{{handle}} d'aqueste aparelh? Vòstres autres comptes demòran connectats.",
+  removed: "Desconnectat d'aqueste aparelh",
+  needsCode: "Lo cambiament demanda un còdi d'autentificacion a dos factors",
+  add: "Apondre un compte",
+  create: "Crear un compte novèl",
+  full: "Un aparelh pòt conténer fins a {{count}} comptes",
+  privacyNote:
+    "Vòstres comptes son pas jamai ligats: degun mai, e cap dels comptes, pòt saber que son de la meteissa persona.",
+  codeTitle: "Còdi per @{{handle}}",
+  codeLead:
+    "Aqueste compte utiliza l'autentificacion a dos factors. Picatz lo còdi de vòstra aplicacion d'autentificacion (o un còdi de recuperacion).",
+  code: "Còdi",
+  codeSubmit: "Cambiar",
+  onDevice: "Contunhar amb un compte sus aqueste aparelh",
+  addTitle: "Apondre un compte",
+  addLead: "Lo compte qu'utilizatz demòra connectat; i podètz tornar quand volètz!",
+} as const;

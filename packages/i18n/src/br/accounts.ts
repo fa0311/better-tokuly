@@ -1,0 +1,26 @@
+export default {
+  tile: "Cheñch kontoù",
+  title: "Cheñch kontoù",
+  listTitle: "Kontoù war an trevnad-mañ",
+  lead: "Pennañ, eil, krouer… cheñchit etre ar c'hontoù a implijit amañ gant ur stokadenn!",
+  active: "Implijet",
+  switch: "Cheñch",
+  switched: "Cheñchet da {{name}}!",
+  remove: "Digennaskañ @{{handle}} eus an trevnad-mañ",
+  removeConfirm: "Digennaskañ @{{handle}} eus an trevnad-mañ? Ho kontoù all a chomo kennasket.",
+  removed: "Digennasket eus an trevnad-mañ",
+  needsCode: "Ar cheñch a c'houlenn ur c'hod daou bazenn",
+  add: "Ouzhpennañ ur gont",
+  create: "Krouiñ ur gont nevez",
+  full: "Un trevnad a c'hall dougen betek {{count}} kont",
+  privacyNote:
+    "Ne vez morse liammet ho kontoù: den all ebet, na kont ebet, ne c'hall gouzout eo ar memes den.",
+  codeTitle: "Kod evit @{{handle}}",
+  codeLead:
+    "Gweredekaet eo ar gwiriañ daou bazenn war ar gont-mañ. Lakait ar c'hod eus hoc'h arload dilesaat (pe ur c'hod adtapout).",
+  code: "Kod",
+  codeSubmit: "Cheñch",
+  onDevice: "Kenderc'hel gant ur gont war an trevnad-mañ",
+  addTitle: "Ouzhpennañ ur gont",
+  addLead: "Ar gont a implijit a chomo kennasket; distroit d'ar memes lec'h pa fell deoc'h!",
+} as const;

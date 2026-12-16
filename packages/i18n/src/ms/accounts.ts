@@ -1,0 +1,26 @@
+export default {
+  tile: "Tukar akaun",
+  title: "Tukar akaun",
+  listTitle: "Akaun pada peranti ini",
+  lead: "Akaun utama, alternatif, pencipta… tukar antara akaun yang anda gunakan di sini dengan satu ketikan!",
+  active: "Sedang digunakan",
+  switch: "Tukar",
+  switched: "Beralih ke {{name}}!",
+  remove: "Log keluar @{{handle}} daripada peranti ini",
+  removeConfirm: "Log keluar @{{handle}} daripada peranti ini? Akaun lain anda akan kekal log masuk.",
+  removed: "Log keluar daripada peranti ini",
+  needsCode: "Penukaran memerlukan kod pengesahan dua faktor",
+  add: "Tambah akaun",
+  create: "Buat akaun baharu",
+  full: "Sebuah peranti boleh menyimpan sehingga {{count}} akaun",
+  privacyNote:
+    "Akaun anda tidak pernah dipautkan: tiada orang lain atau mana-mana akaun itu dapat mengetahui bahawa semuanya milik orang yang sama.",
+  codeTitle: "Kod untuk @{{handle}}",
+  codeLead:
+    "Akaun ini mengaktifkan pengesahan dua faktor. Masukkan kod daripada aplikasi pengesah anda (atau kod pemulihan).",
+  code: "Kod",
+  codeSubmit: "Tukar",
+  onDevice: "Teruskan dengan akaun pada peranti ini",
+  addTitle: "Tambah akaun",
+  addLead: "Akaun yang anda gunakan akan kekal log masuk; tukar semula pada bila-bila masa!",
+} as const;

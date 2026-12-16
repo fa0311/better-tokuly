@@ -1,0 +1,26 @@
+export default {
+  tile: "ǁʼAeki ǃʼu",
+  title: "ǁʼAeki ǃʼu",
+  listTitle: "ǁʼAeki ǂa nǁa !na diisi re",
+  lead: "ǀAmm, ǁʼae, ǂxanǂxan… ǁʼaeki ǀxoa si ǃʼu, ǀgui ǀʼae ǃnâ!",
+  active: "ǁA ǃʼu-a re",
+  switch: "ǃʼU",
+  switched: "{{name}} ǃnâ ǃʼu-a re!",
+  remove: "@{{handle}} ǁa nǁa diisi re ǂxam",
+  removeConfirm: "@{{handle}} ǁa nǁa diisi re ǂxam-a? Si ǁʼae ǁʼaeki ǂxam-a tama hâ.",
+  removed: "ǁA nǁa diisi re ǂxam-a hâ",
+  needsCode: "ǃʼU si hâ ǂʼa ǃʼu ǃkhoea koode ǁʼaekhoe re",
+  add: "ǁʼAeki ǀʼa ǀʼa",
+  create: "ǃAsa ǁʼaeki ǂxanǂxan",
+  full: "Diisi re ǁʼaeki {{count}} ǃnâ ǃʼu ǁkhā",
+  privacyNote:
+    "Si ǁʼaeki ǀguika tama ǂʼanǂʼansa: ǀnî khoe, tsî ǁʼaeki ǀnî ǁʼaekis tsîn ge ǁnâu tama ǁkhā ǁîs ge ǀgui khoe.",
+  codeTitle: "@{{handle}} di koode",
+  codeLead:
+    "Nǁa ǁʼaeki ge ǂʼa ǃʼu ǃkhoea hâ. Si authenticator app di koode (tamasa ǃaruǃarus koode) ǂgāǁnâ.",
+  code: "Koode",
+  codeSubmit: "ǃʼU",
+  onDevice: "ǁA nǁa diisi re ǁʼaeki ǀkha ǃâubasen",
+  addTitle: "ǁʼAeki ǀʼa ǀʼa",
+  addLead: "ǁA ǃʼu re ǁʼaeki ge ǂxam-a tama hâ; ǁnāpa ǃoa ǁkhawa ǃʼu ǁkhā!",
+} as const;

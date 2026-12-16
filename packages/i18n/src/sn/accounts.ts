@@ -1,0 +1,26 @@
+export default {
+  tile: "Chinja maakaundi",
+  title: "Chinja maakaundi",
+  listTitle: "Maakaundi ari pamudziyo uyu",
+  lead: "Huru, yechipiri, yemusiki… chinja pakati pemaakaundi aunoshandisa pano nekubata kamwe chete!",
+  active: "Iri kushandiswa",
+  switch: "Chinja",
+  switched: "Wachinjira ku {{name}}!",
+  remove: "Bvisa @{{handle}} pamudziyo uyu",
+  removeConfirm: "Bvisa @{{handle}} pamudziyo uyu? Mamwe maakaundi ako acharamba akapinda.",
+  removed: "Yabviswa pamudziyo uyu",
+  needsCode: "Kuchinja kunoda kodhi yezvikamu zviviri",
+  add: "Wedzera akaundi",
+  create: "Gadzira akaundi itsva",
+  full: "Mudziyo unogona kuchengeta maakaundi anosvika {{count}}",
+  privacyNote:
+    "Maakaundi ako haambobatanidzwi: hapana mumwe munhu, kana rimwe remaakaundi acho, anogona kuziva kuti ndeemunhu mumwe chete.",
+  codeTitle: "Kodhi ya @{{handle}}",
+  codeLead:
+    "Akaundi iyi ine kusimbisa kwezvikamu zviviri kwakabatidzwa. Isa kodhi kubva kuapp yako yekusimbisa (kana kodhi yekudzorera).",
+  code: "Kodhi",
+  codeSubmit: "Chinja",
+  onDevice: "Enderera neakaundi iri pamudziyo uyu",
+  addTitle: "Wedzera akaundi",
+  addLead: "Akaundi yauri kushandisa inoramba yakapinda; unogona kudzokera pairi chero nguva!",
+} as const;

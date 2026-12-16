@@ -1,0 +1,17 @@
+export default {
+  create: "Ngop ayrel sìltsanit",
+  custom: "Ayrel sìltsan alawn",
+  empty: "Ke lu ayrel sìltsan kawtu",
+  error: "Ke tsun sngä'i ayrel sìltsanit",
+  idle: "Ftxey ayrel sìltsanit ne pum ngeyä",
+  insert: "Sung",
+  pick: "Ftxey ayrel sìltsanit",
+  recent: "Hìkrr",
+  remove: "'Aku",
+  search: "Fwew ayrel sìltsanit",
+  section: "Ayrel sìltsan",
+  shop: "Stoa ayrel sìltsanä",
+  skin: "Opinä tun",
+  suggested: "Sìlpey nìhay",
+  unicode: "Ayrel sìltsan a frapo",
+} as const;

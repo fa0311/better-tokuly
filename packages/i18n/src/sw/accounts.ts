@@ -1,0 +1,26 @@
+export default {
+  tile: "Badili akaunti",
+  title: "Badili akaunti",
+  listTitle: "Akaunti kwenye kifaa hiki",
+  lead: "Kuu, mbadala, ya mtayarishi… badili kati ya akaunti unazotumia hapa kwa kugusa mara moja!",
+  active: "Inatumika",
+  switch: "Badili",
+  switched: "Umebadili hadi {{name}}!",
+  remove: "Ondoa akaunti ya @{{handle}} kwenye kifaa hiki",
+  removeConfirm: "Ondoa akaunti ya @{{handle}} kwenye kifaa hiki? Akaunti zako nyingine zitaendelea kuingia.",
+  removed: "Umetoka kwenye kifaa hiki",
+  needsCode: "Kubadili kunahitaji msimbo wa uthibitishaji wa hatua mbili",
+  add: "Ongeza akaunti",
+  create: "Fungua akaunti mpya",
+  full: "Kifaa kinaweza kuwa na hadi akaunti {{count}}",
+  privacyNote:
+    "Akaunti zako haziunganishwi kamwe: hakuna mtu mwingine, wala akaunti yoyote kati ya hizo, anayeweza kujua kuwa ni za mtu mmoja.",
+  codeTitle: "Msimbo wa @{{handle}}",
+  codeLead:
+    "Akaunti hii ina uthibitishaji wa hatua mbili. Ingiza msimbo kutoka kwenye programu yako ya uthibitishaji (au msimbo wa urejeshaji).",
+  code: "Msimbo",
+  codeSubmit: "Badili",
+  onDevice: "Endelea na akaunti iliyo kwenye kifaa hiki",
+  addTitle: "Ongeza akaunti",
+  addLead: "Akaunti unayotumia itaendelea kuingia; unaweza kurudi wakati wowote!",
+} as const;

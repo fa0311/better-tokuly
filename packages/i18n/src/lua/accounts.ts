@@ -1,0 +1,26 @@
+export default {
+  tile: "Kushintula maakaunti",
+  title: "Kushintula maakaunti",
+  listTitle: "Maakaunti a mu mashini eyi",
+  lead: "Akaunti ya kumpala, ya bakuabo, ya mupangi… shintuka ne musangu umwe maakaunti awi ukuenzela apa!",
+  active: "Udiku wenza",
+  switch: "Shintula",
+  switched: "Nashintukile kudi {{name}}!",
+  remove: "Tulumuja @{{handle}} mu mashini eyi",
+  removeConfirm: "Tulumuja @{{handle}} mu mashini eyi? Maakaunti ebe akwabo ashala mu kuingila.",
+  removed: "Tulumukile mu mashini eyi",
+  needsCode: "Kushintula kulomba kodi wa makondo abidi",
+  add: "Sangako akaunti",
+  create: "Panga akaunti mupya",
+  full: "Mashini uvudi ushala ne maakaunti kufika ku {{count}}",
+  privacyNote:
+    "Maakaunti ebe kaakasangiki: muntu mukuabo nansha akaunti nansha umwe kaakamanya ne udi muntu umwe.",
+  codeTitle: "Kodi wa @{{handle}}",
+  codeLead:
+    "Akaunti eyi udi ne kukulupila kwa makondo abidi. Uele kodi wa mu pulogilamu yenu ya kukulupila (nansha kodi wa kubweluluka).",
+  code: "Kodi",
+  codeSubmit: "Shintula",
+  onDevice: "Twalilila ne akaunti ya mu mashini eyi",
+  addTitle: "Sangako akaunti",
+  addLead: "Akaunti yenu yashala mu kuingila; mwashintukila kumbwela nansha luno!",
+} as const;

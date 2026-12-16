@@ -1,0 +1,26 @@
+export default {
+  tile: "Akʷawntkʷa aǯəʁʷən",
+  title: "Akʷawntkʷa aǯəʁʷən",
+  listTitle: "A cihaz qʼa akʷawntkʷa",
+  lead: "Əsas, alt, kreator… a məqʼa akʷawntkʷa zaqʼa tap qʼa aǯəʁʷən!",
+  active: "Qʼapšən",
+  switch: "Aǯəʁʷən",
+  switched: "{{name}} qʼa aǯəʁʷən!",
+  remove: "@{{handle}} a cihazʁa qʼakʷən",
+  removeConfirm: "@{{handle}} a cihazʁa qʼakʷən? Wəj akʷawntkʷa qʼadʒʷən qʼa.",
+  removed: "A cihazʁa qʼakʷən",
+  needsCode: "Aǯəʁʷən qa iki-faktor kod lazım",
+  add: "Akʷawnt əlavə pʃən",
+  create: "Aqʼəj akʷawnt pʃən",
+  full: "Cihaz {{count}} akʷawnt qʼapʃən",
+  privacyNote:
+    "Wəakʷawntkʷa ʁaqʼaǯəʁʷəpʃən: zaχʷa cʷəfə, wə akʷawntkʷa, zaqʼa cʷəfə apʃəpʃən.",
+  codeTitle: "@{{handle}} qa kod",
+  codeLead:
+    "A akʷawnt iki-faktor autentifikaciə wəqʼa. Wəautentifikator applikaciəʁa kod (ja bərpa kod) tʷən.",
+  code: "Kod",
+  codeSubmit: "Aǯəʁʷən",
+  onDevice: "A cihaz qʼa akʷawnt qʼa davam pʃən",
+  addTitle: "Akʷawnt əlavə pʃən",
+  addLead: "Wəqʼapšən akʷawnt qʼadʒʷən qʼa; hər vaxt qʼan aǯəʁʷən!",
+} as const;

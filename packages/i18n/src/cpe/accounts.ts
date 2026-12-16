@@ -1,0 +1,26 @@
+export default {
+  tile: "Change account",
+  title: "Change account",
+  listTitle: "Accounts wey dey dis device",
+  lead: "Main, other, creator… change between de accounts you dey use here wit one tap!",
+  active: "Dey use now",
+  switch: "Change",
+  switched: "You don change to {{name}}!",
+  remove: "Sign @{{handle}} out from dis device",
+  removeConfirm: "Sign @{{handle}} out from dis device? Your other accounts go stay signed in.",
+  removed: "Signed out from dis device",
+  needsCode: "You need two-factor code to change account",
+  add: "Add account",
+  create: "Make new account",
+  full: "One device fit hold up to {{count}} accounts",
+  privacyNote:
+    "Your accounts no dey linked at all: nobody else, and none of de accounts, fit know say na de same person.",
+  codeTitle: "Code for @{{handle}}",
+  codeLead:
+    "Dis account get two-factor authentication on. Put in de code from your authenticator app (or recovery code).",
+  code: "Code",
+  codeSubmit: "Change",
+  onDevice: "Continue wit account wey dey dis device",
+  addTitle: "Add account",
+  addLead: "De account you dey use go stay signed in; you fit change back anytime!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Senfel imiḍanen",
+  title: "Senfel imiḍanen",
+  listTitle: "Imiḍanen deg yibenk-a",
+  lead: "Agejdan, wis sin, amesnulfu… senfel gar yimiḍanen i tesqedcaḍ dagi s yiwen n usiti!",
+  active: "Itwaseqdec",
+  switch: "Senfel",
+  switched: "Tεeddiḍ ɣer {{name}}!",
+  remove: "Ffeɣ seg umiḍan @{{handle}} deg yibenk-a",
+  removeConfirm: "Ffeɣ seg umiḍan @{{handle}} deg yibenk-a? Imiḍanen-ik nniḍen ad qqimen kecmen.",
+  removed: "Teffɣeḍ seg yibenk-a",
+  needsCode: "Aḥulfu n umiḍan yesra tangalt n usesteb s sin n yiferdisen",
+  add: "Rnu amiḍan",
+  create: "Snulfu-d amiḍan amaynut",
+  full: "Yibenk yezmer ad yesεu alamma d {{count}} n yimiḍanen",
+  privacyNote:
+    "Imiḍanen-ik ur ttwaseqqanen ara: ulac win nniḍen, ula d yiwen seg yimiḍanen, ara yeẓren belli d yiwen n umdan.",
+  codeTitle: "Tangalt i @{{handle}}",
+  codeLead:
+    "Amiḍan-a yesεa asesteb s sin n yiferdisen. Sekcem tangalt seg usnas-ik n usesteb (neɣ tangalt n tririt).",
+  code: "Tangalt",
+  codeSubmit: "Senfel",
+  onDevice: "Kemmel s umiḍan deg yibenk-a",
+  addTitle: "Rnu amiḍan",
+  addLead: "Amiḍan i tesqedcaḍ ad yeqqim yekcem; tzemreḍ ad tuɣaleḍ ɣures melmi tebɣiḍ!",
+} as const;

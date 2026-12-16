@@ -1,0 +1,126 @@
+export default {
+  appName: "Tokuly Studio",
+  signIn: {
+    title: "Siaran langsung dari komputer ang!",
+    lead: "Jalankan siaran ang di sampiang OBS jo pantau obrolannyo. Masuak jo akun Tokuly ang untuak mulai.",
+    start: "Masuak jo browser",
+    starting: "Sadang disiapkan…",
+    codeTitle: "Satujui kode ko di browser ang",
+    codeLead:
+      "Browser ang ka mambukak laman panyatujuan Tokuly. Kalau kodenyo samo, tekan “Satujui”.",
+    codeLabel: "Kode konfirmasi",
+    openAgain: "Bukak browser baliak",
+    copyLink: "Salin tautan",
+    linkCopied: "Tautan lah disalin!",
+    waiting: "Manunggu panyatujuan ang…",
+    expiresIn: "Kaduwarsa dalam {{minutes}} minik",
+    cancel: "Batalkan",
+    denied: "Pamasuakan ditolak. Kalau ang nan mulai surang, cubo lai.",
+    expired: "Kode lah kaduwarsa. Silakan mulai baliak.",
+    failed: "Indak dapek masuak. Cek koneksi ang jo cubo lai.",
+    notRemembered:
+      "Gudang kunci komputer ko indak tasadio, jadi ang paralu masuak baliak lain kali.",
+    safety: "Jangan pernah bagikan kode ko. Hanyo browser ang sandiri nan dapek masuakkan ang.",
+  },
+  server: {
+    title: "Server mano?",
+    lead: "Siapo sajo dapek manyalenggarakan server Tokuly. Masuakkan alamaik server ang (misalnyo tokuly.example).",
+    label: "Alamaik server",
+    submit: "Sambuang ka server ko",
+    checking: "Sadang mancek server…",
+    change: "Ganti server",
+    back: "Baliak",
+    invalid:
+      "Iko indak tampak sabagai alamaik. Masuakkan sarupo tokuly.example atau https://tokuly.example.",
+    insecure: "Hanyo server https nan dapek dipakai. Pastikan alamaiknyo dimulai jo https://.",
+    unreachable:
+      "Indak dapek manjangkau server. Pastikan alamaiknyo punyo server Tokuly jo ang sadang online.",
+    notTokuly: "Iko kelihatannyo bukan server Tokuly. Cek alamaiknyo.",
+    notKept: "Indak dapek manyimpan server. Restart aplikasi jo cubo lai.",
+  },
+  views: {
+    label: "Tampilan",
+  },
+  overlays: {
+    urlHidden: "(tasambunyi — tekan tampiakkan untuak mancaliaknyo)",
+    previewLead:
+      "Sasudah disimpan, iko manampiakkan widget persis sarupo di OBS. Pambaritahuan uji coba juo muncul di siko.",
+    previewElsewhere:
+      "URL widget ko manuju ka tampek lain dari server nan ang piliah, jadi indak ditampiakkan di siko.",
+  },
+  account: {
+    signOut: "Kalua",
+    signedInAs: "Masuak sabagai {{name}}",
+  },
+  streams: {
+    title: "Siaran",
+    empty: "Alun ado siaran. Mulai jo “Buek siaran”!",
+    noChannelTitle: "Buek saluran talabiah dulu!",
+    noChannelBody: "Ang siaran langsung dari sabuah saluran. Hanyo butuah 30 detik di web.",
+    openWeb: "Buek di web",
+    reload: "Muat baliak",
+    pick: "Piliah siaran di samping kiri",
+    pickLead: "Kunci siaran, obrolan jo angka panontonnyo ka tampiak di siko.",
+  },
+  monitor: {
+    title: "Apo nan ditarimo panonton",
+    lead: "Dimainkan dari server media sarupo panonton mamainnyo. Cek apokah gambar jo suaro tibo, jo barapo jauah keterlambatannyo.",
+    connecting: "Manunggu gambar…",
+    transport: "Pamutaran",
+    webrtc: "Latensi randah (WebRTC)",
+    hls: "HLS",
+    viewersWebrtc: "Panonton manonton jo latensi randah",
+    viewersHls: "Panonton manonton malalui HLS",
+  },
+  archive: {
+    title: "Arsip",
+    readyLead: "Tonton di web, jo obrolan nan diputar baliak di sampiangnyo.",
+    watch: "Tonton arsip",
+    none: 'Siaran ko indak punyo arsip ("Simpan arsip" dimatikan, atau indak ado nan dirakam).',
+  },
+  create: {
+    title: "Buek siaran",
+    titleLabel: "Judul",
+    schedule: "Jadwalkan untuk nanti",
+    when: "Mulai pado",
+    submit: "Buek siaran",
+    submitScheduled: "Jadwalkan siaran",
+  },
+  edit: {
+    audienceOnWeb: "Pamirso ko (lingkaran, kawan akrab) diubah di web.",
+  },
+  publish: {
+    methodLead: "Siaran langsung langsuang dari aplikasi ko, atau gunokan OBS atau encoder lain.",
+    app: "Dari aplikasi ko",
+    denied: "Akses kamera jo mikrofon dimatikan. Cek pangaturan privasi komputer ang",
+    unsupported: "Sistem ko indak dapek menyiarkan dari aplikasi. Gunokan OBS atau encoder lain",
+    keepOpen:
+      "Biakan jandela ko tabukak. Beralih ka siaran lain atau manutuik aplikasi ka mangahentek pangiriman.",
+  },
+  stream: {
+    goLive: "Mulai siaran",
+    end: "Akhiri siaran",
+    endConfirm: "Akhiri siaran? Panonton ka dibari tahu, jo siaran ko indak dapek dilanjuikkan.",
+    cancel: "Batalkan siaran",
+    cancelConfirm: "Batalkan siaran ko? Siaran ko ka kalua dari jadwal.",
+    openPage: "Bukak laman panonton di browser ang",
+  },
+  stats: {
+    label: "Saat ko",
+    viewers: "Manonton",
+    peak: "Puncak",
+    likes: "Suko",
+    gifts: "Hadiah",
+    giftCoins: "{{formatted}} koin",
+    uptime: "Lamo siaran",
+  },
+  chat: {
+    slowMode: "Mode lambat",
+    unpin: "Lapehkan samat",
+    unpinned: "Samat lah dilapeh",
+  },
+  confirm: {
+    yes: "Iyo",
+    no: "Nanti sajo",
+  },
+} as const;

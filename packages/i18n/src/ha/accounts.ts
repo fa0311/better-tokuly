@@ -1,0 +1,26 @@
+export default {
+  tile: "Canja asusu",
+  title: "Canja asusu",
+  listTitle: "Asusu a wannan na'ura",
+  lead: "Babban asusu, na biyu, na mai ƙirƙira… canja tsakanin asusun da kake amfani da su a nan da taɓawa ɗaya!",
+  active: "Ana amfani da shi",
+  switch: "Canja",
+  switched: "An koma {{name}}!",
+  remove: "Fitar da @{{handle}} daga wannan na'ura",
+  removeConfirm: "A fitar da @{{handle}} daga wannan na'ura? Sauran asusunka za su ci gaba da shiga.",
+  removed: "An fita daga wannan na'ura",
+  needsCode: "Canja asusu yana buƙatar lambar tantancewa ta matakai biyu",
+  add: "Ƙara asusu",
+  create: "Ƙirƙiri sabon asusu",
+  full: "Na'ura na iya ɗaukar asusu har {{count}}",
+  privacyNote:
+    "Ba a haɗa asusunka da juna: babu wani mutum ko wani daga cikin asusun da zai san mutum ɗaya ne ke amfani da su.",
+  codeTitle: "Lambar @{{handle}}",
+  codeLead:
+    "An kunna tantancewa ta matakai biyu a wannan asusu. Shigar da lambar daga manhajar tantancewarka (ko lambar dawo da asusu).",
+  code: "Lamba",
+  codeSubmit: "Canja",
+  onDevice: "Ci gaba da asusu a wannan na'ura",
+  addTitle: "Ƙara asusu",
+  addLead: "Asusun da kake amfani da shi zai ci gaba da shiga; za ka iya komawa kowane lokaci!",
+} as const;

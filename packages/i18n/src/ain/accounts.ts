@@ -1,0 +1,26 @@
+export default {
+  tile: "Akaunto aynu humi",
+  title: "Akaunto aynu humi",
+  listTitle: "Tan kikay tan akaunto utar",
+  lead: "Sinep, alt, kar kur... tan kikay or ta e-ainu akaunto utar sine klik kor humi easkay!",
+  active: "E-ainu",
+  switch: "Humi",
+  switched: "{{name}} or ta humi wa!",
+  remove: "@{{handle}} tan kikay or wa soyenpa",
+  removeConfirm: "@{{handle}} tan kikay or wa soyenpa ya? Mosma akaunto utar soyenpa somo ki.",
+  removed: "Tan kikay or wa soyenpa wa",
+  needsCode: "Humi wa tu-faktor kodo e-e-yaynu katu a=eywanke",
+  add: "Akaunto mosma",
+  create: "Asir akaunto kar",
+  full: "Sine kikay or ta {{count}} akaunto pakno a=nuye easkay",
+  privacyNote:
+    "E-akaunto utar iteki a=uhuyka: mosma aynu, mosma akaunto ne yakka, sinep aynu ne sekor erampeutek.",
+  codeTitle: "@{{handle}} kodo",
+  codeLead:
+    "Tan akaunto tu-faktor autentikesion a=nuye. E-autentikesion app or wa kodo (a=eywanke rikabari kodo) nuye yan.",
+  code: "Kodo",
+  codeSubmit: "Humi",
+  onDevice: "Tan kikay or ta an akaunto kor e-a-e-iwanke",
+  addTitle: "Akaunto mosma",
+  addLead: "E-ainu akaunto soyenpa somo ki; heman pakno yakka hosari humi easkay!",
+} as const;

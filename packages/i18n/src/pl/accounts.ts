@@ -1,0 +1,26 @@
+export default {
+  tile: "Przełącz konta",
+  title: "Przełącz konta",
+  listTitle: "Konta na tym urządzeniu",
+  lead: "Główne, dodatkowe, twórcy… przełączaj używane tutaj konta jednym dotknięciem!",
+  active: "W użyciu",
+  switch: "Przełącz",
+  switched: "Przełączono na {{name}}!",
+  remove: "Wyloguj @{{handle}} z tego urządzenia",
+  removeConfirm: "Wylogować @{{handle}} z tego urządzenia? Pozostałe konta pozostaną zalogowane.",
+  removed: "Wylogowano z tego urządzenia",
+  needsCode: "Przełączenie wymaga kodu uwierzytelniania dwuskładnikowego",
+  add: "Dodaj konto",
+  create: "Utwórz nowe konto",
+  full: "Na urządzeniu można zapisać do {{count}} kont",
+  privacyNote:
+    "Twoje konta nigdy nie są łączone: nikt inny ani żadne z kont nie może stwierdzić, że należą do tej samej osoby.",
+  codeTitle: "Kod dla @{{handle}}",
+  codeLead:
+    "Na tym koncie włączono uwierzytelnianie dwuskładnikowe. Wpisz kod z aplikacji uwierzytelniającej (lub kod odzyskiwania).",
+  code: "Kod",
+  codeSubmit: "Przełącz",
+  onDevice: "Kontynuuj z kontem na tym urządzeniu",
+  addTitle: "Dodaj konto",
+  addLead: "Obecne konto pozostanie zalogowane; możesz do niego wrócić w każdej chwili!",
+} as const;

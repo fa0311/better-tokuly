@@ -1,0 +1,26 @@
+export default {
+  tile: "Cinca tiakhawunti",
+  title: "Cinca tiakhawunti",
+  listTitle: "Tiakhawunti eka xitirhisiwa lexi",
+  lead: "Nkulu, yin'wana, ya muendli… cinca tiakhawunti leti u ti tirhisaka laha hi ku khumba kan'we!",
+  active: "Ya tirhisiwa",
+  switch: "Cinca",
+  switched: "U cincile u ya eka {{name}}!",
+  remove: "Humesa @{{handle}} eka xitirhisiwa lexi",
+  removeConfirm: "Humesa @{{handle}} eka xitirhisiwa lexi? Tiakhawunti ta wena letin'wana ti ta sala ti nghenile.",
+  removed: "U humile eka xitirhisiwa lexi",
+  needsCode: "Ku cinca swi lava khodi ya ku tiyisisa hi tindlela timbirhi",
+  add: "Engetela akhawunti",
+  create: "Endla akhawunti leyintshwa",
+  full: "Xitirhisiwa xi nga khoma tiakhawunti to fika eka {{count}}",
+  privacyNote:
+    "Tiakhawunti ta wena a ti hlanganisiwi nikatsongo: a ku na un'wana, hambi ku ri akhawunti yin'wana, la nga tivaka leswaku i munhu un'we.",
+  codeTitle: "Khodi ya @{{handle}}",
+  codeLead:
+    "Akhawunti leyi yi tirhisa ku tiyisisa hi tindlela timbirhi. Nghenisa khodi leyi humaka eka app ya wena yo tiyisisa (kumbe khodi yo tlherisela akhawunti).",
+  code: "Khodi",
+  codeSubmit: "Cinca",
+  onDevice: "Yana e mahlweni hi akhawunti eka xitirhisiwa lexi",
+  addTitle: "Engetela akhawunti",
+  addLead: "Akhawunti leyi u yi tirhisaka yi ta sala yi nghenile; u nga tlhelela eka yona nkarhi wun'wana ni wun'wana!",
+} as const;
