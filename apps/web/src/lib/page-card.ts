@@ -19,6 +19,26 @@ export interface PageThing {
   imageUrl: string;
   /** `@handle` of who it is by, where the thing has a byline. */
   handle?: string;
+  /**
+   * A video a guest may play inline elsewhere (`videoPlaybackOf`): only for a
+   * video listed for everyone, never age-restricted. Anything else leaves
+   * this unset and the card is a picture, so no playable address leaks.
+   */
+  video?: PageVideo;
+}
+
+/** A public video's playable form, as the API gave it to a guest. */
+export interface PageVideo {
+  /**
+   * The progressive MP4 (fast start), when the upload has one: only short
+   * videos do (`MP4_MAX_SECONDS` in the media domain), and it is the one
+   * form Discord plays inline by itself. Longer videos play through the
+   * embed page instead, which streams the HLS the watch page uses.
+   */
+  mp4Url?: string;
+  width: number;
+  height: number;
+  durationSeconds: number;
 }
 
 export interface PageCard {
@@ -40,6 +60,13 @@ export interface PageCard {
   noindex: boolean;
   /** The thing's own card (not the site's): the page also offers it as oEmbed. */
   own: boolean;
+  /**
+   * A public video other products may play in place: `embedUrl` is this
+   * server's embed page (`/embed/watch/<id>`, the player on its own, framed
+   * by whoever embeds it), and `mp4Url`, where the upload has one, is the
+   * file Discord plays inline without a frame.
+   */
+  video?: PageVideo & { embedUrl: string };
 }
 
 /** The site's own picture: the card of every page that names nothing public. */
@@ -131,6 +158,8 @@ export function pageCard(
   // A person's picture stays the small square it is; everything else fills a large card.
   const large = Boolean(thing.imageUrl) && thing.kind !== "user";
   const thumbnail = absolute(thing.imageUrl || SITE_IMAGE, site.origin);
+  // The embed page of a public video: the watch page's own player, framed.
+  const videoId = thing.kind === "video" ? /^\/watch\/([^/]+)/.exec(pathname)?.[1] : undefined;
   return {
     title: `${thing.title || thing.kindLabel} · ${site.name}`,
     description: [thing.kindLabel, by].filter(Boolean).join(" · "),
@@ -141,6 +170,15 @@ export function pageCard(
     large,
     noindex: false,
     own: true,
+    ...(thing.video && videoId
+      ? {
+          video: {
+            ...thing.video,
+            ...(thing.video.mp4Url ? { mp4Url: absolute(thing.video.mp4Url, site.origin) } : {}),
+            embedUrl: absolute(`/embed/watch/${videoId}`, site.origin),
+          },
+        }
+      : {}),
   };
 }
 
@@ -159,22 +197,39 @@ export function pageCardLinks(card: PageCard) {
 }
 
 /**
- * The oEmbed answer (https://oembed.com, type `link`) of a page that names a
- * thing everyone may see; `undefined` for anything else.
+ * The oEmbed answer (https://oembed.com) of a page that names a thing
+ * everyone may see; `undefined` for anything else. A public video answers
+ * type `video` with the embed page as its frame, so a product that asks
+ * oEmbed (Discord among them) can play it in place; everything else is a
+ * `link`.
  */
 export function oembedOf(card: PageCard, siteName: string, handle?: string) {
   if (!card.own) return undefined;
   const origin = new URL(card.url).origin;
-  return {
+  const common = {
     version: "1.0",
-    type: "link",
     title: card.title,
     ...(handle ? { author_name: `@${handle}`, author_url: `${origin}/u/${handle}` } : {}),
     provider_name: siteName,
     provider_url: origin,
     thumbnail_url: card.thumbnail,
   };
+  if (!card.video) return { ...common, type: "link" };
+  const { width, height } = playerSize(card.video);
+  return {
+    ...common,
+    type: "video",
+    html: `<iframe src="${card.video.embedUrl}" width="${width}" height="${height}" frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`,
+    width,
+    height,
+  };
 }
+
+/** The size a player card declares: the video's own, else 16:9. */
+const playerSize = (video: PageVideo): { width: number; height: number } =>
+  video.width > 0 && video.height > 0
+    ? { width: video.width, height: video.height }
+    : { width: 1280, height: 720 };
 
 /**
  * The page `/oembed` is asked about: `url`, a whole address (what other products send), or
@@ -194,8 +249,17 @@ export function askedPage(asked: URLSearchParams, origin: string): URL | undefin
   }
 }
 
-/** The `<meta>` tags of a card, for a route's `head`. */
+/**
+ * The `<meta>` tags of a card, for a route's `head`. A public video also
+ * carries the tags that let another product play it in place: Discord
+ * plays an `og:video` MP4 inline by itself, and frames an `og:video` page
+ * (`text/html`) where there is no MP4; X frames `twitter:player` either
+ * way. Both point at this server's embed page, never at a stream address
+ * a guest was not given.
+ */
 export function pageCardMeta(card: PageCard, siteName: string) {
+  const video = card.video;
+  const size = video ? playerSize(video) : undefined;
   return [
     { property: "og:title", content: card.title },
     { property: "og:description", content: card.description },
@@ -209,10 +273,46 @@ export function pageCardMeta(card: PageCard, siteName: string) {
     { property: "og:url", content: card.url },
     { property: "og:type", content: card.type },
     { property: "og:site_name", content: siteName },
-    { name: "twitter:card", content: card.large ? "summary_large_image" : "summary" },
+    ...(video && size
+      ? [
+          ...(video.mp4Url
+            ? [
+                { property: "og:video", content: video.mp4Url },
+                { property: "og:video:url", content: video.mp4Url },
+                ...(video.mp4Url.startsWith("https://")
+                  ? [{ property: "og:video:secure_url", content: video.mp4Url }]
+                  : []),
+                { property: "og:video:type", content: "video/mp4" },
+              ]
+            : [
+                { property: "og:video", content: video.embedUrl },
+                { property: "og:video:url", content: video.embedUrl },
+                ...(video.embedUrl.startsWith("https://")
+                  ? [{ property: "og:video:secure_url", content: video.embedUrl }]
+                  : []),
+                { property: "og:video:type", content: "text/html" },
+              ]),
+          { property: "og:video:width", content: String(size.width) },
+          { property: "og:video:height", content: String(size.height) },
+          ...(video.durationSeconds > 0
+            ? [{ property: "video:duration", content: String(Math.round(video.durationSeconds)) }]
+            : []),
+        ]
+      : []),
+    {
+      name: "twitter:card",
+      content: video ? "player" : card.large ? "summary_large_image" : "summary",
+    },
     { name: "twitter:title", content: card.title },
     { name: "twitter:description", content: card.description },
     { name: "twitter:image", content: card.image },
+    ...(video && size
+      ? [
+          { name: "twitter:player", content: video.embedUrl },
+          { name: "twitter:player:width", content: String(size.width) },
+          { name: "twitter:player:height", content: String(size.height) },
+        ]
+      : []),
     ...(card.noindex ? [{ name: "robots", content: "noindex" }] : []),
   ];
 }
@@ -258,6 +358,50 @@ export function thingOf(answer: unknown): PageThing | undefined {
   };
 }
 
+/**
+ * Reads `VideoService.GetVideo`'s JSON answer (asked as a guest) for the
+ * playable form of a video other products may embed; `undefined` unless
+ * the video is listed for everyone (`PUBLIC` or `NO_FEED`, the two a
+ * channel page shows a guest), is not age-restricted, and the API gave a
+ * guest its playback. Unlisted, followers/friends/circle and private
+ * videos, a locked or suspended owner's, and anything malformed all read
+ * as `undefined`: the card stays a picture and no stream address is in it.
+ * The visibility is read again here rather than trusted from the link
+ * card, which a link holder may see for more than the public.
+ */
+export function videoPlaybackOf(answer: unknown): PageVideo | undefined {
+  const video = (answer as { video?: unknown } | null)?.video as
+    | {
+        summary?: { visibility?: string | number; ageRestricted?: boolean };
+        playback?: {
+          mp4Url?: string;
+          hlsUrl?: string;
+          width?: number;
+          height?: number;
+          durationSeconds?: number;
+        };
+        playbackBlock?: string | number;
+      }
+    | undefined;
+  const visibility = video?.summary?.visibility;
+  const listed =
+    visibility === "VISIBILITY_PUBLIC" ||
+    visibility === "VISIBILITY_NO_FEED" ||
+    visibility === 1 ||
+    visibility === 2;
+  const block = video?.playbackBlock;
+  const blocked = block !== undefined && block !== "PLAYBACK_BLOCK_UNSPECIFIED" && block !== 0;
+  const playback = video?.playback;
+  if (!listed || video?.summary?.ageRestricted || blocked || !playback) return undefined;
+  if (!playback.mp4Url && !playback.hlsUrl) return undefined;
+  return {
+    ...(playback.mp4Url ? { mp4Url: playback.mp4Url } : {}),
+    width: playback.width ?? 0,
+    height: playback.height ?? 0,
+    durationSeconds: playback.durationSeconds ?? 0,
+  };
+}
+
 /** How long the server waits for the API before it sends the site's card. */
 const TIMEOUT_MS = 1500;
 /** Answers are kept this long: a link pasted into a group chat is fetched by many at once. */
@@ -290,6 +434,26 @@ export async function loadPageThing(
     });
     if (!response.ok) return undefined;
     thing = thingOf(await response.json());
+    // A video the link card shows a guest may still be one only link
+    // holders may watch; whether other products may play it is the video
+    // domain's own answer, asked the same way (`videoPlaybackOf`).
+    const videoId =
+      thing?.kind === "video" ? /^\/watch\/([^/]+)/.exec(new URL(url).pathname)?.[1] : undefined;
+    if (thing && videoId) {
+      const video = await fetch(`${api}/tokuly.video.v1.VideoService/GetVideo`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(visitorAddress ? { "x-forwarded-for": visitorAddress } : {}),
+        },
+        body: JSON.stringify({ videoId }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      }).catch(() => undefined);
+      const playback = video?.ok
+        ? videoPlaybackOf(await video.json().catch(() => null))
+        : undefined;
+      if (playback) thing = { ...thing, video: playback };
+    }
   } catch {
     return undefined;
   }

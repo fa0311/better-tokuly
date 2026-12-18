@@ -9,9 +9,11 @@ import {
 /**
  * Pages that are meant to be shown inside other sites. The live area's OBS
  * widgets (`/overlay/<token>`, linked by the API) are browser sources that
- * streaming tools may also put in a frame; nothing else is.
+ * streaming tools may also put in a frame, and a public video's embed page
+ * (`/embed/watch/<id>`) is the player Discord and X frame for a pasted
+ * link; nothing else is.
  */
-const EMBEDDABLE = ["/overlay/"];
+const EMBEDDABLE = ["/overlay/", "/embed/"];
 
 const deployment = deploymentFrom(process.env);
 
@@ -34,7 +36,10 @@ const securityHeaders = createMiddleware().server(async ({ next, pathname, reque
     "content-security-policy",
     contentSecurityPolicy(deployment, nonce, { embeddable, miniApp }),
   );
-  headers.set("permissions-policy", permissionsPolicy({ embeddable }));
+  headers.set(
+    "permissions-policy",
+    permissionsPolicy({ embeddable, player: pathname.startsWith("/embed/") }),
+  );
   // The same for browsers that only know the older header.
   if (!embeddable) headers.set("x-frame-options", "DENY");
   if (!headers.has("cache-control")) headers.set("cache-control", "private, no-cache");
