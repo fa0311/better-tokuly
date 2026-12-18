@@ -128,6 +128,13 @@ iOS (Universal Links):
 - Server: `TOKULY_IOS_APP_ID` is the app's Apple app ID, `<team ID>.<bundle ID>` (`ABCDE12345.app.tokuly.mobile`,
   comma-separated for several). The web then answers `/.well-known/apple-app-site-association`; unset, it answers 404.
 
+The same two files let a password manager offer, at the app's sign-in, the credentials saved for your
+server's web pages: the Android file also delegates `get_login_creds`, and the iOS file also names the
+app under `webcredentials` (the build then carries the `webcredentials:<your domain>` associated domain
+beside `applinks:`). Nothing extra to set: it follows the settings above, and only for the server the
+app was built for — a server chosen later in the app has no such proof, so its saved web credentials
+are not offered there.
+
 Both files are read by the phone's maker from the public internet, over `https`, without a redirect: they do not work
 on a server only reachable in your network. A phone asks when the app is installed and keeps the answer, so after
 changing a setting reinstall the app to try it. The app only opens links of the server it is signed in to: built for

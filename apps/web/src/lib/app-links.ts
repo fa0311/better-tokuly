@@ -3,7 +3,9 @@ import { compareVersions, isPrerelease } from "@tokuly/core/server";
 
 /**
  * Android App Links: a phone opens this instance's links (an invite) in the
- * app instead of the browser once the instance says which app may. That is
+ * app instead of the browser once the instance says which app may, and a
+ * password manager offers the credentials saved for this instance's web
+ * pages in the app (`get_login_creds`). That is
  * `/.well-known/assetlinks.json`, naming the app's package and the SHA-256
  * fingerprints of the keys it is signed with — the deployment's own build,
  * so they come from its environment:
@@ -22,7 +24,10 @@ export function assetLinks(env: Record<string, string | undefined>): unknown[] |
   if (fingerprints.length === 0) return null;
   return [
     {
-      relation: ["delegate_permission/common.handle_all_urls"],
+      relation: [
+        "delegate_permission/common.handle_all_urls",
+        "delegate_permission/common.get_login_creds",
+      ],
       target: {
         namespace: "android_app",
         package_name: env.TOKULY_ANDROID_PACKAGE?.trim() || "app.tokuly.mobile",
@@ -34,7 +39,9 @@ export function assetLinks(env: Record<string, string | undefined>): unknown[] |
 
 /**
  * iOS Universal Links: the same for iPhones. `/.well-known/apple-app-site-association` names the
- * app (its Apple app ID: the builder's team and the bundle ID) and the pages it opens: the ones
+ * app (its Apple app ID: the builder's team and the bundle ID), the pages it opens, and — under
+ * `webcredentials` — that a password manager may offer the credentials saved for this
+ * instance's web pages in the app: the ones
  * the app has screens of its own for (`@tokuly/core/links`' `APP_PATHS`), each as the page
  * itself and everything under it. From the deployment's environment:
  *
@@ -49,6 +56,7 @@ export function appleAppSiteAssociation(env: Record<string, string | undefined>)
     .filter((id) => /^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/.test(id));
   if (appIDs.length === 0) return null;
   return {
+    webcredentials: { apps: appIDs },
     applinks: {
       details: [
         {

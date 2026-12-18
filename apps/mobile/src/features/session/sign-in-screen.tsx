@@ -91,6 +91,7 @@ export function SignInScreen({ add = false }: { add?: boolean }) {
             autoCorrect={false}
             autoComplete="username"
             textContentType="username"
+            importantForAutofill="yes"
           />
           <TextField
             testID="sign-in-password"
@@ -100,6 +101,7 @@ export function SignInScreen({ add = false }: { add?: boolean }) {
             secureTextEntry
             autoComplete="current-password"
             textContentType="password"
+            importantForAutofill="yes"
             onSubmitEditing={submit}
           />
         </>
