@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@scure/base": "2.4.0",
+    "@scure/base": "2.5.1",
     "valibot": "catalog:"
   },
   "devDependencies": {
