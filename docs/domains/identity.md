@@ -66,7 +66,11 @@ beside rotating refresh tokens.
   everyone may see. The RPCs that read such content are one class (`Caller::Guest` in
   `tokuly_core::api_access`); with guest viewing off they need an account like any other, so a closed
   server answers a guest nothing but what signing in needs (`Caller::Anyone`: sign-in, capabilities,
-  an invitation or a shared position by its code). `auto` is on where anyone may sign up and off where
+  an invitation or a shared position by its code). The realtime gateway follows the same setting
+  (`TopicGuards::let_guests_in`, set at start-up next to the RPC gate): with guest viewing off an
+  anonymous connection is refused every topic (`TOPIC_FORBIDDEN`) except the kinds whose name is
+  itself the secret, which their domain declares with `TopicGuards::open_to_anyone` (`overlay:`,
+  `share:`). `auto` is on where anyone may sign up and off where
   sign-ups are by invitation only or closed. `AuthCapabilities.guest_viewing` tells the web, which then
   shows the pages of one public thing without a session. A guest gets a profile (`GetProfile`) only
   where a stranger's search would find the account (`users::findable_by_anyone_among`), never a

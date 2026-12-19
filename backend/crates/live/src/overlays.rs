@@ -802,6 +802,9 @@ impl TopicGuard for StreamGuard {
 pub fn register_guards(core: &Core) {
     core.topic_guards.register("live", Arc::new(StreamGuard { core: core.clone() }));
     core.topic_guards.register("overlay", Arc::new(OverlayGuard { core: core.clone() }));
+    // The key in the name is derived from the widget's secret token: OBS follows it without an account,
+    // on servers that keep guests out too (as `GetOverlay` is `Anyone`).
+    core.topic_guards.open_to_anyone("overlay");
 }
 
 #[cfg(test)]

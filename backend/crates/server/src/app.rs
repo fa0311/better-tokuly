@@ -174,6 +174,9 @@ impl Domains {
         // After every domain that owns subjects: engagement only fills in the
         // subject types nobody else registered a resolver for.
         let engagement = Engagement::new(core.clone(), identity.clone(), cfg.engagement)?;
+        // Anonymous connections follow content topics only where guests are let in: the same setting as
+        // the RPC gate (`RequestChecks::guests` below).
+        core.topic_guards.let_guests_in(identity.cfg.guests_may_view());
         let gateway = Gateway::new(core.clone(), cfg.realtime)?;
         let domains = Self {
             media,

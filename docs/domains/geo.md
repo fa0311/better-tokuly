@@ -177,7 +177,8 @@ A removal and the `location` of someone who just became visible change who is on
 per recipient (`removal_sequence`) when their app watches, and a snapshot carries the count it was read at, so a
 snapshot that answers after such a push neither brings back the removed user nor drops the new one.
 
-Topic `share:<token>` is deliberately unguarded: the 32-character token is the capability. When a share ends
+Topic `share:<token>` is deliberately unguarded: the 32-character token is the capability, and the kind is declared
+open to anyone (`TopicGuards::open_to_anyone`), so its viewers follow it on servers that keep guests out too. When a share ends
 (revoked, expired, account deleted) its topic is closed after `location_removed_user_id`.
 
 ## Notifications
