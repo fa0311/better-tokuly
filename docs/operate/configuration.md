@@ -98,6 +98,10 @@ the API as a visitor without an account, so nothing that needs an account, a fri
 it, and a hidden thing answers like one that does not exist. The same card is at `/oembed?url=<page>` for products
 that ask for oEmbed.
 
+A video or short listed for everyone (public or off the feed, not age-restricted) also plays in place: its card names
+the MP4 file where there is one (Discord plays it inline) and its embed page, `/embed/watch/<id>` or
+`/embed/shorts/<id>` (X's player card, oEmbed's frame). Only those pages may be framed by other sites.
+
 - `TOKULY_API_INTERNAL_URL` (web): where the web reaches the API inside the stack; `compose.yaml` sets it. The API
   must be configured with the same `TOKULY_PUBLIC_URL` the pages are served on. If the web cannot reach the API,
   every page shows the site's card.

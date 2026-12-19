@@ -16,11 +16,16 @@
  * page (`/c/<handle>/<id>`) by default-exporting a `ChannelTab` from
  * `src/features/<area>/channel-tab.tsx` — see `ChannelTab`.
  *
+ * A player framed by another site (an embed page, `/embed/…`) is an
+ * `EmbedFrame`: the player alone, or a plain page when there is nothing a
+ * guest may play.
+ *
  * `useMyChannels()` is the signed-in person's channels (the identities they
  * can post, stream and comment as), default first.
  */
 export { useMyChannels } from "./api";
 export type { ChannelTab } from "./channel/tabs";
+export { type Embedded, EmbedFrame } from "./embed-screen";
 export { formatClock, formatCount } from "./format";
 export { announceTrafficSource } from "./playback-session";
 export { type PlayerHandle, VideoPlayer, type VideoPlayerProps } from "./player/player";
