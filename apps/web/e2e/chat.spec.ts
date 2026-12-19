@@ -546,6 +546,33 @@ test("a message is answered, reacted to, edited and unsent", async ({ page, requ
   );
 });
 
+test("a message's menu from its hover button stays at the button, and unsends from there", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, "the hover buttons are for a mouse");
+  const { conversationId } = await withFriend(request, me);
+  await openConversation(page, conversationId);
+  await send(page, "メニューから消す");
+  const text = bubble(page, "メニューから消す").getByText("メニューから消す").first();
+  await text.hover();
+  const more = page.getByRole("button", { name: "その他" });
+  await more.click();
+  const menu = page.getByRole("menu");
+  // With the pointer in the menu the bubble is no longer hovered: the menu still hangs at its button.
+  await menu.getByRole("menuitem", { name: "送信取消" }).hover();
+  const button = await more.boundingBox();
+  const box = await menu.boundingBox();
+  expect(button && box && Math.abs(box.y - (button.y + button.height)) < 24).toBe(true);
+  expect(button && box && box.x + box.width >= button.x).toBe(true);
+  await menu.getByRole("menuitem", { name: "送信取消" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "送信取消" }).click();
+  await expect(
+    page.getByTestId("message").filter({ hasText: "メッセージの送信を取り消しました" }),
+  ).toBeVisible();
+});
+
 test("a message edited or unsent while its page was on its way shows as it is now", async ({
   page,
   request,

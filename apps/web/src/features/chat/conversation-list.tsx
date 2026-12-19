@@ -271,7 +271,8 @@ function ConversationRow({
         </Link>
       </ContextActions>
       {menu.length > 0 && (
-        <div className="absolute top-1.5 right-2 hidden md:group-focus-within:block md:group-hover:block">
+        // Hidden but laid out, and kept while its menu is open: the menu is placed at its button.
+        <div className="absolute top-1.5 right-2 hidden md:invisible md:block md:group-focus-within:visible md:group-hover:visible md:has-[[data-popup-open]]:visible">
           <Menu
             actions={menu}
             trigger={
