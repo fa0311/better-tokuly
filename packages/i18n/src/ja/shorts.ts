@@ -6,7 +6,6 @@ export default {
     friends: "ともだち",
   },
   bar: {
-    back: "もどる",
     more: "ショートのページ",
     feed: "フィードへ",
     post: "ショートを投稿",
@@ -79,9 +78,6 @@ export default {
   notInterested: {
     done: "おすすめに出にくくするね",
     undo: "元にもどす",
-  },
-  comments: {
-    title: "コメント",
   },
   remixes: {
     title: "リミックスとデュエット",

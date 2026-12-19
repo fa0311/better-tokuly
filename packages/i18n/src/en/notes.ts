@@ -1,7 +1,5 @@
 export default {
   title: "Notes",
-  /** Tile on the "me" page. */
-  activityTile: "Log",
   tabs: {
     feed: "Home",
     home: "Friends",
@@ -9,7 +7,7 @@ export default {
     global: "Everyone",
     mentions: "Mentions",
   },
-  shell: { back: "Back", refresh: "Refresh", bookmarks: "Bookmarks" },
+  shell: { refresh: "Refresh" },
   shortcuts: {
     drafts: "Drafts & scheduled",
     mutes: "Mutes",
@@ -185,7 +183,6 @@ export default {
     placeWhy: "To tag the note with where you are now.",
     placeNoLocation: "Couldn't get your location… check your settings",
     sensitive: "Hide as sensitive content",
-    sensitiveOn: "The content stays hidden until tapped",
     draftSaved: "Saved as a draft",
     draftRestored: "Pick up where you left off!",
     discardDraft: "Discard",

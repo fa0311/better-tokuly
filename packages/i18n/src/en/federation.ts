@@ -50,7 +50,6 @@ export default {
   },
   followers: {
     title: "Followers on other servers",
-    count: "{{count}}",
     empty: "None yet",
     remove: "Remove",
     block: "Block",
@@ -125,7 +124,6 @@ export default {
   },
   servers: {
     title: "Hidden servers",
-    empty: "You haven't hidden any server",
     hide: "Hide this server",
     unhide: "Show again",
     hidden: "{{host}} is hidden",
@@ -149,7 +147,6 @@ export default {
     empty: "No servers yet",
     log: "Decisions",
     logEmpty: "No decisions yet",
-    logLine: "{{before}} → {{after}}",
     by: "{{name}}",
     filters: { all: "All", silence: "Silenced", limit: "Limited", suspend: "Suspended" },
     policies: {

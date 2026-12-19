@@ -126,7 +126,6 @@ export default {
   },
   art: { choose: "Choose", change: "Change", remove: "Remove", none: "None" },
   join: {
-    action: "Join",
     request: "Ask to join",
     requestTitle: "Ask to join {{name}}",
     requestBody: "You're in once the staff approves. With an invite code you get in right away!",

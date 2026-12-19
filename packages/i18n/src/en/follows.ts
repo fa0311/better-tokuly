@@ -1,11 +1,5 @@
 /** Follows: one-way, for public content (friends are the mutual tie with the map). */
 export default {
-  button: {
-    follow: "Follow",
-    followBack: "Follow back",
-    following: "Following",
-    requested: "Requested",
-  },
   stats: { followers: "Followers", following: "Following" },
   tag: {
     followsYou: "Follows you",

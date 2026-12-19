@@ -188,7 +188,6 @@ export default {
     titleRemoved: "称号をはずしたよ",
   },
   streaks: {
-    title: "ストリーク",
     error: "ストリークを読み込めなかった…",
     empty: "まだストリークがないよ",
     emptyBody:

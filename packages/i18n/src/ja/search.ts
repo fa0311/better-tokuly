@@ -112,10 +112,7 @@ export default {
     people: "もしかして、ともだち！？",
     packs: "人気のスタンプ",
     more: "もっと見る",
-    add: "追加",
     mutual: "共通のともだち {{count}}人",
-    requested: "リクエストを送りました！",
-    requestedShort: "リクエスト済み",
   },
   palette: {
     title: "クイック検索",

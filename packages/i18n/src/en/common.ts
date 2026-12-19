@@ -8,8 +8,6 @@ export default {
     home: "Go home",
   },
   appName: "Tokuly",
-  tagline: "Share your now with your friends!",
-  taglineEn: "Your now to your friends.",
   nav: {
     map: "Map",
     chat: "Chat",

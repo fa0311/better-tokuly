@@ -188,7 +188,6 @@ export default {
     titleRemoved: "Title off",
   },
   streaks: {
-    title: "Streaks",
     error: "Couldn't load your streaks…",
     empty: "No streaks yet",
     emptyBody:

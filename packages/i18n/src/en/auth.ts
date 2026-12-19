@@ -108,6 +108,5 @@ export default {
     deny: "Deny",
     approved: "Approved! Go back to your device",
     denied: "Denied",
-    codeLabel: "Code",
   },
 } as const;

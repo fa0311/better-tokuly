@@ -46,8 +46,6 @@ export default {
     opensAt: "Opens {{host}} in a new tab",
     tags: "Tags",
     readers: "Readers: {{count}}",
-    share: "Share",
-    linkCopied: "Link copied!",
     related: "You might like these too",
     goneTitle: "This article is no longer available",
     goneBody: "It left its feed or was taken down.",

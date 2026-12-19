@@ -1,7 +1,6 @@
 /** Note lists (ノートリスト) and antennas (アンテナ): timelines of chosen people, and saved searches. */
 export default {
   tile: "ノートリスト",
-  antennaTile: "アンテナ",
   lists: {
     title: "ノートリスト",
     lead: "気になる人をまとめて、その人たちだけのタイムラインを作ろう！ フォローしてなくても入れられるよ。",
@@ -84,7 +83,6 @@ export default {
     new: "つくる",
     empty: "まだアンテナがないよ",
     emptyBody: "好きなことのキーワードを登録して、話題を逃さずキャッチしよう！",
-    keywordsSummary: "{{words}}",
     noKeywords: "キーワードなし(すべて)",
     lastMatched: "最後に見つけたのは{{time}}",
     never: "まだ何も見つけてないよ",
@@ -111,7 +109,6 @@ export default {
     name: "名前",
     namePlaceholder: "例: ライブの話",
     source: "どこから集める？",
-    list: "リスト",
     chooseList: "リストをえらんでね",
     users: "えらんだ人",
     usersHint: "{{count}}/{{max}}人",

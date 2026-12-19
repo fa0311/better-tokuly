@@ -34,7 +34,6 @@ export default {
     takeLate: "遅れて撮る",
     postedTitle: "今日の瞬間をシェアしたよ！",
     postedDeleted: "今日の瞬間は削除したよ。また次の合図でね！",
-    left: "のこり {{time}}",
     friends: "ともだちの瞬間",
     friendsEmpty: "今日はまだ誰もシェアしてないよ",
     friendsEmptyBody: "ともだちがシェアしたらここに並ぶよ！",
@@ -76,7 +75,6 @@ export default {
     sending: "送信中…",
     failed: "リアクションできなかったよ。もう一度試してね。",
     needSelfie: "この顔の顔リアクをまだ撮ってないよ。いま撮ろう！",
-    own: "自分の瞬間にはリアクションできないよ",
   },
   report: {
     confirmTitle: "この瞬間を通報する？",
@@ -88,8 +86,6 @@ export default {
   },
   camera: {
     title: "いまの瞬間を撮る",
-    back: "外カメ",
-    front: "内カメ",
     shoot: "シャッター",
     shootBack: "まずは外カメ！",
     shootFront: "つぎは内カメで自分！",
@@ -179,7 +175,6 @@ export default {
     saved: "保存したよ",
   },
   map: {
-    label: "ともだちの瞬間",
     open: "{{name}}さんの瞬間を見る",
   },
   staff: {
@@ -224,7 +219,6 @@ export default {
   vlog: {
     title: "2秒Vlog",
     open: "2秒Vlog",
-    lead: "いまを2秒だけ撮って、1日をつなげよう！",
     capture: "いまを2秒撮る",
     tabs: { friends: "ともだち", mine: "じぶん" },
     hour: "{{hour}}時",
@@ -232,11 +226,8 @@ export default {
     yesterday: "きのう",
     friendsEmpty: "ともだちのVlogはまだないよ",
     friendsEmptyBody: "ともだちが撮ると、24時間ここに並ぶよ。",
-    friendsError: "ともだちのVlogを読み込めなかったよ。",
     mineEmpty: "この日はまだ撮ってないよ",
     mineEmptyBody: "1時間に1回、2秒ずつ撮ると1日のログになるよ！",
-    mineError: "この日のVlogを読み込めなかったよ。",
-    retry: "もう一度試す",
     previousDay: "前の日",
     nextDay: "次の日",
     dayCount: "{{count}}本",
@@ -271,7 +262,6 @@ export default {
       mineTitle: "じぶんのVlog",
       gone: "このVlogは見られないよ",
       goneBody: "24時間たったか、消されたみたい。",
-      error: "このVlogを読み込めなかったよ。",
       unavailable: "この動画はまだ準備中だよ",
       play: "再生する",
       pause: "止める",

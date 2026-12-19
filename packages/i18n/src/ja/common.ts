@@ -8,8 +8,6 @@ export default {
     home: "ホームへ",
   },
   appName: "Tokuly",
-  tagline: "ともだちと位置情報共有を楽しもう！",
-  taglineEn: "Your now to your friends.",
   nav: {
     map: "マップ",
     chat: "チャット",

@@ -1,11 +1,5 @@
 /** Follows: one-way, for public content (friends are the mutual tie with the map). */
 export default {
-  button: {
-    follow: "フォローする",
-    followBack: "フォローバック",
-    following: "フォロー中",
-    requested: "リクエスト済み",
-  },
   stats: { followers: "フォロワー", following: "フォロー中" },
   tag: {
     followsYou: "フォローされています",

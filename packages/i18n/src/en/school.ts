@@ -239,7 +239,6 @@ export default {
     lead: "Who's free when you are?",
     explain:
       "Your free periods of the coming week, with the friends who are free at the same time. Only friends who share their timetable with you are listed.",
-    filter: "Friends to compare",
     everyone: "Everyone",
     today: "Today, {{date}}",
     alone: "Just you this time",

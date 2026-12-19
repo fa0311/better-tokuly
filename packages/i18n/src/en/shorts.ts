@@ -6,7 +6,6 @@ export default {
     friends: "Friends",
   },
   bar: {
-    back: "Back",
     more: "Shorts pages",
     feed: "To the feed",
     post: "Post a short",
@@ -79,9 +78,6 @@ export default {
   notInterested: {
     done: "Got it, you'll see less like this",
     undo: "Undo",
-  },
-  comments: {
-    title: "Comments",
   },
   remixes: {
     title: "Remixes and duets",

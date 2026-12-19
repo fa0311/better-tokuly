@@ -1,7 +1,6 @@
 /** Note lists and antennas: timelines of chosen people, and saved searches. */
 export default {
   tile: "Note lists",
-  antennaTile: "Antennas",
   lists: {
     title: "Note lists",
     lead: "Group the people you want to read and get a timeline of just them! You don't have to follow them.",
@@ -85,7 +84,6 @@ export default {
     new: "New",
     empty: "No antennas yet",
     emptyBody: "Add keywords for the things you love and never miss a conversation!",
-    keywordsSummary: "{{words}}",
     noKeywords: "No keywords (everything)",
     lastMatched: "Last catch {{time}}",
     never: "Nothing caught yet",
@@ -112,7 +110,6 @@ export default {
     name: "Name",
     namePlaceholder: "e.g. Concert talk",
     source: "Where to look",
-    list: "List",
     chooseList: "Choose a list",
     users: "Chosen people",
     usersHint: "{{count}}/{{max}} people",
