@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ConnectError, common, moments } from "@tokuly/api";
+import { common, moments } from "@tokuly/api";
 import { momentDayLabel, vlogsChanged } from "@tokuly/core/moments";
 import { useEvent } from "expo";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
