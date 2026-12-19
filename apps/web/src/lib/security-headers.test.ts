@@ -192,12 +192,12 @@ describe("permissionsPolicy", () => {
 
   it("keeps only the player's features on a framed player page", () => {
     const policy = permissionsPolicy({ embeddable: true, player: true });
-    expect(policy).toContain("autoplay=*");
-    expect(policy).toContain("fullscreen=*");
-    expect(policy).toContain("picture-in-picture=*");
+    expect(policy).toContain("autoplay=(self)");
+    expect(policy).toContain("fullscreen=(self)");
+    expect(policy).toContain("picture-in-picture=(self)");
     expect(policy).toContain("geolocation=()");
     expect(policy).toContain("camera=()");
-    expect(policy).not.toContain("self");
+    expect(policy).not.toContain("*");
   });
 
   it("is a Structured Fields dictionary a browser reads back as written", () => {

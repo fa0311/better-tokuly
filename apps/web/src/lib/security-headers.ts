@@ -21,7 +21,7 @@
  * host is (`miniAppFrameOrigin`), so none can split the header.
  */
 import buildContentSecurityPolicy from "content-security-policy-builder";
-import { type InnerList, type Item, serializeDictionary, Token } from "structured-headers";
+import { type InnerList, serializeDictionary, Token } from "structured-headers";
 
 /** The players a link preview opens in place (`frame-src`). */
 export const EMBED_ORIGINS = ["https://www.youtube-nocookie.com", "https://open.spotify.com"];
@@ -200,8 +200,8 @@ const PLAYER_FEATURES = ["autoplay", "fullscreen", "picture-in-picture"];
  * The `Permissions-Policy` of a page. An `embeddable` page (an OBS widget)
  * only shows things: every feature is off. A `player` page (a public
  * video's embed page, framed by the product a link was pasted into) keeps
- * the player's own features for any framing site — the frame's `allow`
- * attribute still decides — and nothing else.
+ * the player's own features for itself — the frame's `allow` attribute
+ * decides whether the framing site lends them — and nothing else.
  */
 export function permissionsPolicy({ embeddable = false, player = false } = {}): string {
   /** A feature allowed to this origin and `others` (`feature=(self "https://…")`), or to none. */
@@ -214,13 +214,11 @@ export function permissionsPolicy({ embeddable = false, player = false } = {}): 
         ],
     new Map(),
   ];
-  /** A feature allowed to every origin (`feature=*`, a bare token). */
-  const everyone: Item = [new Token("*"), new Map()];
   return serializeDictionary(
     new Map([
       ...Object.entries(USED).map(([feature, others]) => {
         if (player)
-          return [feature, PLAYER_FEATURES.includes(feature) ? everyone : allowList(null)] as const;
+          return [feature, allowList(PLAYER_FEATURES.includes(feature) ? [] : null)] as const;
         return [feature, allowList(embeddable ? null : others)] as const;
       }),
       ...UNUSED.map((feature) => [feature, allowList(null)] as const),
