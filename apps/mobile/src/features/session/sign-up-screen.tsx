@@ -166,6 +166,9 @@ export function SignUpScreen({
         error={handleState.status === "unavailable" ? handleMessage : undefined}
         autoCapitalize="none"
         autoCorrect={false}
+        autoComplete="username"
+        textContentType="username"
+        importantForAutofill="yes"
         {...field("handle")}
       />
       <TextField
@@ -175,6 +178,7 @@ export function SignUpScreen({
         autoCapitalize="none"
         autoComplete="email"
         textContentType="emailAddress"
+        importantForAutofill="yes"
         {...field("email")}
       />
       <TextField
@@ -184,6 +188,7 @@ export function SignUpScreen({
         secureTextEntry
         autoComplete="new-password"
         textContentType="newPassword"
+        importantForAutofill="yes"
         {...field("password")}
       />
       <TextField

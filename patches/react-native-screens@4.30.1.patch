@@ -1,0 +1,33 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/Screen.kt b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
+index 2f2133bf28c8e7e0fe0d63f71ba34c6b070ae06e..2b058a1ee4b7c9ae948572eddf236f54791c5b83 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/Screen.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
+@@ -575,6 +575,14 @@ class Screen(
+     override fun onAttachedToWindow() {
+         super.onAttachedToWindow()
+ 
++        // React Native lays out this screen's content from its own layout pass, once per change
++        // of frame. A view detached from the window loses Android's "laid out" mark
++        // (`View.isLaidOut`), and the stack detaches and attaches the screen as it moves it
++        // between fragments, so nothing lays the content out again. Autofill leaves a subtree
++        // that is not laid out out of its structure, and a password manager then never sees the
++        // screen's fields. Once back, the content is laid out again at the frames it has.
++        post { markLaidOut(this) }
++
+         // Insets handler for formSheet is added onResume but it is often too late if we use input
+         // with autofocus - onResume is called after finishing animator animation.
+         // onAttachedToWindow is called before onApplyWindowInsets so we use it to set the handler
+@@ -588,6 +596,13 @@ class Screen(
+         }
+     }
+ 
++    private fun markLaidOut(parent: ViewGroup) {
++        for (child in parent.children) {
++            if (!child.isLaidOut) child.layout(child.left, child.top, child.right, child.bottom)
++            if (child is ViewGroup) markLaidOut(child)
++        }
++    }
++
+     private fun dispatchSheetDetentChanged(
+         detentIndex: Int,
+         isStable: Boolean,

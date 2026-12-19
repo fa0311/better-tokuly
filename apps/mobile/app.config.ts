@@ -31,7 +31,9 @@ const plainHttpBuild = process.env.EXPO_PUBLIC_TOKULY_URL?.startsWith("http://")
  *
  * The server proves the link on both sides, from its settings (`docs/operate/configuration.md`):
  * `/.well-known/assetlinks.json` names this build's signing key, and
- * `/.well-known/apple-app-site-association` its Apple app ID. iOS also needs the builder's
+ * `/.well-known/apple-app-site-association` its Apple app ID. The same proof lets a password
+ * manager offer the credentials saved for the server's web pages at sign-in (Android's
+ * `get_login_creds` relation; iOS's `webcredentials` associated domain). iOS also needs the builder's
  * Apple team (`TOKULY_IOS_TEAM_ID`): without it the build has no associated domain, and the
  * web's 「アプリで開く」 (`tokuly://…`) is the way in.
  */
@@ -123,7 +125,9 @@ export default ({ config }: ConfigContext): ExpoConfig =>
         bundleIdentifier: "app.tokuly.mobile",
         supportsTablet: true,
         ...(iosTeamId ? { appleTeamId: iosTeamId } : {}),
-        ...(linkHost && iosTeamId ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
+        ...(linkHost && iosTeamId
+          ? { associatedDomains: [`applinks:${linkHost}`, `webcredentials:${linkHost}`] }
+          : {}),
         infoPlist: {
           // Rooms and hangouts keep sounding with the screen off.
           UIBackgroundModes: ["location", "audio"],

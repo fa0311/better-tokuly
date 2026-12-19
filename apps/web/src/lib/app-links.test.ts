@@ -15,7 +15,10 @@ describe("assetlinks.json", () => {
       assetLinks({ TOKULY_ANDROID_CERT_SHA256: "ab:cd, EF:01 ,", TOKULY_ANDROID_PACKAGE: "x.y" }),
     ).toEqual([
       {
-        relation: ["delegate_permission/common.handle_all_urls"],
+        relation: [
+          "delegate_permission/common.handle_all_urls",
+          "delegate_permission/common.get_login_creds",
+        ],
         target: {
           namespace: "android_app",
           package_name: "x.y",
@@ -277,9 +280,14 @@ describe("apple-app-site-association", () => {
   it("names the app and the pages it has screens for, each with everything under it", () => {
     const association = appleAppSiteAssociation({
       TOKULY_IOS_APP_ID: " ABCDE12345.app.tokuly.mobile , not-an-id",
-    }) as { applinks: { details: { appIDs: string[]; components: { "/": string }[] }[] } };
+    }) as {
+      webcredentials: { apps: string[] };
+      applinks: { details: { appIDs: string[]; components: { "/": string }[] }[] };
+    };
     const [detail] = association.applinks.details;
     expect(detail?.appIDs).toEqual(["ABCDE12345.app.tokuly.mobile"]);
+    // A password manager offers the web credentials in the app.
+    expect(association.webcredentials.apps).toEqual(["ABCDE12345.app.tokuly.mobile"]);
     const paths = detail?.components.map((component) => component["/"]);
     expect(paths).toContain("/chat");
     expect(paths).toContain("/chat/*");
