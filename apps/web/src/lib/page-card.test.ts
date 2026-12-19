@@ -8,6 +8,7 @@ import {
   pageCardLinks,
   pageCardMeta,
   thingOf,
+  videoPlaybackOf,
 } from "./page-card";
 
 const site = {
@@ -63,6 +64,12 @@ describe("pageCard", () => {
     expect(pageCard("/login", site).noindex).toBe(false);
     expect(oembedOf(card, "Tokuly")).toBeUndefined();
     expect(pageCardLinks(card)).toEqual([]);
+    // Nothing playable, and no player card, for a thing a guest may not see.
+    const meta = pageCardMeta(pageCard("/watch/secret", site), site.name);
+    expect(
+      meta.some((tag) => "property" in tag && (tag.property ?? "").startsWith("og:video")),
+    ).toBe(false);
+    expect(meta).toContainEqual({ name: "twitter:card", content: "summary_large_image" });
   });
 
   it("is the site's card, kept out of search, for a profile the API does not show a guest", () => {
@@ -79,6 +86,63 @@ describe("pageCard", () => {
       expect(card.own).toBe(false);
       expect(`${card.title} ${card.description} ${card.image}`).not.toContain("mio");
     }
+  });
+
+  it("plays a public video in place: og:video MP4 for Discord, a player frame for X", () => {
+    const card = pageCard("/watch/v1", site, {
+      kind: "video",
+      kindLabel: "動画",
+      title: "文化祭ダイジェスト",
+      imageUrl: "/media/thumb/v1.jpg",
+      handle: "mio",
+      video: {
+        mp4Url: "https://tokuly.test/media/v1/clip.mp4",
+        width: 1920,
+        height: 1080,
+        durationSeconds: 42.4,
+      },
+    });
+    const meta = pageCardMeta(card, site.name);
+    expect(meta).toContainEqual({ property: "og:type", content: "video.other" });
+    expect(meta).toContainEqual({
+      property: "og:video",
+      content: "https://tokuly.test/media/v1/clip.mp4",
+    });
+    expect(meta).toContainEqual({
+      property: "og:video:secure_url",
+      content: "https://tokuly.test/media/v1/clip.mp4",
+    });
+    expect(meta).toContainEqual({ property: "og:video:type", content: "video/mp4" });
+    expect(meta).toContainEqual({ property: "og:video:width", content: "1920" });
+    expect(meta).toContainEqual({ property: "video:duration", content: "42" });
+    expect(meta).toContainEqual({ name: "twitter:card", content: "player" });
+    expect(meta).toContainEqual({
+      name: "twitter:player",
+      content: "https://tokuly.test/embed/watch/v1",
+    });
+    expect(oembedOf(card, "Tokuly")).toMatchObject({
+      type: "video",
+      width: 1920,
+      height: 1080,
+      html: expect.stringContaining('src="https://tokuly.test/embed/watch/v1"'),
+    });
+  });
+
+  it("frames the embed page where a public video has no MP4 (longer than a clip)", () => {
+    const card = pageCard("/watch/v2", site, {
+      kind: "video",
+      kindLabel: "動画",
+      title: "長い動画",
+      imageUrl: "/media/thumb/v2.jpg",
+      video: { width: 1280, height: 720, durationSeconds: 3600 },
+    });
+    const meta = pageCardMeta(card, site.name);
+    expect(meta).toContainEqual({
+      property: "og:video",
+      content: "https://tokuly.test/embed/watch/v2",
+    });
+    expect(meta).toContainEqual({ property: "og:video:type", content: "text/html" });
+    expect(JSON.stringify(meta)).not.toContain(".m3u8");
   });
 
   it("gives an invitation its own title", () => {
@@ -124,6 +188,56 @@ describe("thingOf", () => {
     );
     expect(thingOf({ targets: [{}] })).toBe(undefined);
     expect(thingOf(null)).toBe(undefined);
+  });
+});
+
+describe("videoPlaybackOf", () => {
+  const answer = (summary: object, playback: object | undefined, extra: object = {}) => ({
+    video: { summary, ...(playback ? { playback } : {}), ...extra },
+  });
+  const playback = {
+    mp4Url: "https://tokuly.test/media/v1/clip.mp4",
+    hlsUrl: "https://tokuly.test/media/v1/hls/master.m3u8",
+    width: 1920,
+    height: 1080,
+    durationSeconds: 42,
+  };
+
+  it("is the playable form of a video listed for everyone", () => {
+    for (const visibility of ["VISIBILITY_PUBLIC", "VISIBILITY_NO_FEED", 1, 2])
+      expect(videoPlaybackOf(answer({ visibility }, playback)), String(visibility)).toEqual({
+        mp4Url: playback.mp4Url,
+        width: 1920,
+        height: 1080,
+        durationSeconds: 42,
+      });
+  });
+
+  it("is nothing for anything not listed for everyone, age-restricted, or unplayable", () => {
+    for (const visibility of [
+      "VISIBILITY_UNLISTED",
+      "VISIBILITY_FRIENDS",
+      "VISIBILITY_FOLLOWERS",
+      "VISIBILITY_CLOSE_FRIENDS",
+      "VISIBILITY_CIRCLE",
+      "VISIBILITY_PRIVATE",
+      "VISIBILITY_UNSPECIFIED",
+      undefined,
+    ])
+      expect(videoPlaybackOf(answer({ visibility }, playback)), String(visibility)).toBeUndefined();
+    expect(
+      videoPlaybackOf(answer({ visibility: "VISIBILITY_PUBLIC", ageRestricted: true }, playback)),
+    ).toBeUndefined();
+    expect(
+      videoPlaybackOf(
+        answer({ visibility: "VISIBILITY_PUBLIC" }, playback, {
+          playbackBlock: "PLAYBACK_BLOCK_SIGN_IN_REQUIRED",
+        }),
+      ),
+    ).toBeUndefined();
+    expect(videoPlaybackOf(answer({ visibility: "VISIBILITY_PUBLIC" }, undefined))).toBeUndefined();
+    expect(videoPlaybackOf(null)).toBeUndefined();
+    expect(videoPlaybackOf({})).toBeUndefined();
   });
 });
 

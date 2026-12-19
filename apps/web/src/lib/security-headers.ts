@@ -192,11 +192,17 @@ const UNUSED = [
   "xr-spatial-tracking",
 ];
 
+/** What a framed player needs from whoever frames it: play, fullscreen, picture-in-picture. */
+const PLAYER_FEATURES = ["autoplay", "fullscreen", "picture-in-picture"];
+
 /**
  * The `Permissions-Policy` of a page. An `embeddable` page (an OBS widget)
- * only shows things: every feature is off.
+ * only shows things: every feature is off. A `player` page (a public
+ * video's embed page, framed by the product a link was pasted into) keeps
+ * the player's own features for itself — the frame's `allow` attribute
+ * decides whether the framing site lends them — and nothing else.
  */
-export function permissionsPolicy({ embeddable = false } = {}): string {
+export function permissionsPolicy({ embeddable = false, player = false } = {}): string {
   /** A feature allowed to this origin and `others` (`feature=(self "https://…")`), or to none. */
   const allowList = (others: string[] | null): InnerList => [
     others === null
@@ -209,9 +215,11 @@ export function permissionsPolicy({ embeddable = false } = {}): string {
   ];
   return serializeDictionary(
     new Map([
-      ...Object.entries(USED).map(
-        ([feature, others]) => [feature, allowList(embeddable ? null : others)] as const,
-      ),
+      ...Object.entries(USED).map(([feature, others]) => {
+        if (player)
+          return [feature, allowList(PLAYER_FEATURES.includes(feature) ? [] : null)] as const;
+        return [feature, allowList(embeddable ? null : others)] as const;
+      }),
       ...UNUSED.map((feature) => [feature, allowList(null)] as const),
     ]),
   );
