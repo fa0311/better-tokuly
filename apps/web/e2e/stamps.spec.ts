@@ -1,5 +1,18 @@
 import zlib from "node:zlib";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { type TestFile, uploadPicture } from "./pictures";
+import {
+  BLUE,
+  draftPack,
+  grantCoins,
+  type PackResponse,
+  publishedPack,
+  RED,
+  stampPicture,
+  submittedPack,
+  unique,
+  withdraw,
+} from "./stamp-packs";
 import { type Account, adminAccount, createAccount, expect, rpc, signInAs, test } from "./support";
 
 // These tests upload pictures and wait for the server to process them, several times each.
@@ -9,62 +22,9 @@ const STORE = "tokuly.stamp.v1.StampStoreService";
 const LIBRARY = "tokuly.stamp.v1.StampLibraryService";
 const STUDIO = "tokuly.stamp.v1.StampStudioService";
 const REVIEW = "tokuly.stamp.v1.StampReviewService";
-const MEDIA = "tokuly.media.v1.MediaService";
 const WALLET = "tokuly.wallet.v1.WalletService";
 
 // ───────────────────────────── Files made for the tests ─────────────────────────────
-
-interface TestFile {
-  name: string;
-  mimeType: string;
-  buffer: Buffer;
-}
-
-type Rgba = [number, number, number, number];
-const WHITE: Rgba = [255, 255, 255, 255];
-const RED: Rgba = [230, 40, 60, 255];
-const BLUE: Rgba = [60, 120, 240, 255];
-
-/** A PNG picture: a coloured disc in the middle of a plain background (white unless said otherwise). */
-function discPicture(
-  name: string,
-  color: Rgba = RED,
-  background: Rgba = WHITE,
-  size = 240,
-): TestFile {
-  const row = size * 4 + 1;
-  const raw = Buffer.alloc(row * size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const inside = Math.hypot(x - size / 2, y - size / 2) < size * 0.3;
-      raw.set(inside ? color : background, y * row + 1 + x * 4);
-    }
-  }
-  const chunk = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(zlib.crc32(body) >>> 0, body.length + 4);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
-  // 8 bits per channel, RGBA.
-  header.set([8, 6, 0, 0, 0], 8);
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  return {
-    name,
-    mimeType: "image/png",
-    buffer: Buffer.concat([
-      signature,
-      chunk("IHDR", header),
-      chunk("IDAT", zlib.deflateSync(raw)),
-      chunk("IEND", Buffer.alloc(0)),
-    ]),
-  };
-}
 
 /** A ZIP archive of the given files (deflated), as dotLottie tools write them. */
 function zipArchive(files: Record<string, string>): Buffer {
@@ -189,144 +149,6 @@ function pulsingLottie(name: string): TestFile {
 }
 
 // ───────────────────────────── Arranging state through the API ─────────────────────────────
-
-interface PackInfo {
-  id: string;
-  shortId: string;
-  name: string;
-  creator: Account;
-  stampIds: string[];
-}
-
-interface PackResponse {
-  pack: {
-    summary: { id: string; shortId: string; status: string };
-    stamps?: { stampRef: { id: string; name?: string } }[];
-  };
-}
-
-let counter = 0;
-/** A name no other test (or earlier run) uses, so lists and searches can be asserted on. */
-const unique = (label: string) =>
-  `${label}${Date.now().toString(36).slice(-5)}${(counter++).toString(36)}`;
-
-/** Uploads a file as a stamp asset and waits until the server has processed it. */
-async function uploadStampAsset(
-  request: APIRequestContext,
-  as: Account,
-  file: TestFile,
-): Promise<string> {
-  const created = await rpc<{
-    assetId: string;
-    uploadId: string;
-    putUrl: string;
-    putHeaders?: Record<string, string>;
-  }>(
-    request,
-    `${MEDIA}/CreateUpload`,
-    {
-      purpose: "ASSET_PURPOSE_STAMP",
-      fileName: file.name,
-      contentType: file.mimeType,
-      sizeBytes: String(file.buffer.length),
-    },
-    as,
-  );
-  const put = await request.put(created.putUrl, {
-    data: file.buffer,
-    headers: created.putHeaders ?? {},
-  });
-  expect(put.ok(), `upload of ${file.name}`).toBeTruthy();
-  await rpc(request, `${MEDIA}/CompleteUpload`, { uploadId: created.uploadId }, as);
-  await expect(async () => {
-    const { asset } = await rpc<{ asset: { status: string } }>(
-      request,
-      `${MEDIA}/GetAsset`,
-      { assetId: created.assetId },
-      as,
-    );
-    expect(asset.status).toBe("ASSET_STATUS_READY");
-  }).toPass({ timeout: 30_000 });
-  return created.assetId;
-}
-
-/** A draft pack of `creator` with stamps named "<name>1", "<name>2"… */
-async function draftPack(
-  request: APIRequestContext,
-  creator: Account,
-  options: { name?: string; price?: number; stamps?: number } = {},
-): Promise<PackInfo> {
-  const name = options.name ?? unique("ぱっく");
-  const created = await rpc<PackResponse>(
-    request,
-    `${STUDIO}/CreatePack`,
-    { name, description: "e2e のパックです", tags: ["e2e"], price: options.price ?? 0 },
-    creator,
-  );
-  const stamps = [];
-  for (let index = 0; index < (options.stamps ?? 2); index++) {
-    const assetId = await uploadStampAsset(
-      request,
-      creator,
-      discPicture(`s${index}.png`, index % 2 === 0 ? RED : BLUE, [0, 0, 0, 0]),
-    );
-    stamps.push({ assetId, name: `${name}${index + 1}` });
-  }
-  const added =
-    stamps.length > 0
-      ? await rpc<PackResponse>(
-          request,
-          `${STUDIO}/AddStamps`,
-          { packId: created.pack.summary.id, stamps },
-          creator,
-        )
-      : created;
-  return {
-    id: created.pack.summary.id,
-    shortId: created.pack.summary.shortId,
-    name,
-    creator,
-    stampIds: (added.pack.stamps ?? []).map((item) => item.stampRef.id),
-  };
-}
-
-/** A pack waiting in the review queue. */
-async function submittedPack(
-  request: APIRequestContext,
-  options: { name?: string; price?: number; stamps?: number } = {},
-): Promise<PackInfo> {
-  const pack = await draftPack(request, await createAccount(request, "creator"), options);
-  await rpc(request, `${STUDIO}/SubmitPack`, { packId: pack.id }, pack.creator);
-  return pack;
-}
-
-/** A pack that went through review and is in the store. */
-async function publishedPack(
-  request: APIRequestContext,
-  options: { name?: string; price?: number; stamps?: number } = {},
-): Promise<PackInfo> {
-  const pack = await submittedPack(request, options);
-  await rpc(request, `${REVIEW}/ApprovePack`, { packId: pack.id }, await adminAccount(request));
-  return pack;
-}
-
-/** Takes a pack a test left waiting out of the shared review queue. */
-async function withdraw(request: APIRequestContext, pack: PackInfo): Promise<void> {
-  await rpc(request, `${STUDIO}/UnpublishPack`, { packId: pack.id }, pack.creator).catch(() => {});
-}
-
-/** Buys the 100-coin package with the development payment provider. */
-async function grantCoins(request: APIRequestContext, to: Account): Promise<void> {
-  const shop = await rpc<{ packages: { id: string; sku: string }[] }>(
-    request,
-    `${WALLET}/ListCoinPackages`,
-    {},
-    to,
-  );
-  const hundred = shop.packages.find((candidate) => candidate.sku === "coins_100");
-  expect(hundred, "the seeded coins_100 package").toBeTruthy();
-  await rpc(request, `${WALLET}/StartPurchase`, { packageId: hundred?.id }, to);
-}
 
 async function coinsOf(request: APIRequestContext, account: Account): Promise<string> {
   return (
@@ -596,7 +418,7 @@ test.describe("library", () => {
     await expect(page.getByText("じぶんのスタンプはまだないよ")).toBeVisible();
     await page.getByRole("button", { name: "つくる", exact: true }).click();
 
-    await cutOut(page, discPicture("わーい.png"));
+    await cutOut(page, stampPicture("わーい.png"));
     const details = page.getByRole("dialog", { name: "じぶんのスタンプに追加" });
     await expect(details.getByTestId("cutout-preview")).toBeVisible();
     // The file's name is the suggestion.
@@ -643,7 +465,7 @@ test.describe("library", () => {
     request,
     me,
   }) => {
-    const assetId = await uploadStampAsset(request, me, discPicture("a.png", BLUE, [0, 0, 0, 0]));
+    const assetId = await uploadPicture(request, me, stampPicture("a.png", BLUE, [0, 0, 0, 0]));
     await rpc(request, `${LIBRARY}/CreatePersonalStamp`, { assetId, name: "あおまる" }, me);
 
     await open(page, "/stamps/library?tab=personal");
@@ -767,8 +589,8 @@ test.describe("studio", () => {
     await page
       .locator('input[type="file"][multiple]')
       .setInputFiles([
-        discPicture("にこにこ.png", RED, [0, 0, 0, 0]),
-        discPicture("わくわく.png", BLUE, [0, 0, 0, 0]),
+        stampPicture("にこにこ.png", RED, [0, 0, 0, 0]),
+        stampPicture("わくわく.png", BLUE, [0, 0, 0, 0]),
       ]);
     await expect(page.getByText("2個のスタンプを追加しました！")).toBeVisible({ timeout: 40_000 });
     await expect(stampTiles(page)).toHaveCount(2);
@@ -776,7 +598,7 @@ test.describe("studio", () => {
 
     // A picture goes through the cut-out editor first.
     await page.getByRole("button", { name: "画像からつくる" }).click();
-    await cutOut(page, discPicture("まる.png"));
+    await cutOut(page, stampPicture("まる.png"));
     await page
       .getByRole("dialog", { name: "パックに追加" })
       .getByRole("button", { name: "パックに追加！" })

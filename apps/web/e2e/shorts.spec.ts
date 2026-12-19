@@ -1,7 +1,4 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { addMediaSheet } from "./media";
 import {
@@ -13,119 +10,34 @@ import {
   rpc,
   signInAs,
 } from "./support";
+import {
+  makeShort as makeShortOf,
+  makeTestVideo,
+  makeVideoChannel,
+  type Short,
+  type VideoChannel,
+} from "./videos";
 
 const CHANNELS = "tokuly.video.v1.ChannelService";
 const SHORTS = "tokuly.shorts.v1.ShortService";
-const MEDIA = "tokuly.media.v1.MediaService";
 
 // ───────────────────────────── Arranging state ─────────────────────────────
 
 /** Length of the test video in seconds: long enough to count as watched, short enough to loop within a test. */
 const VIDEO_SECONDS = 4;
 
-/** Records a moving vertical test picture with a tone in the browser: the way to a test video on machines without ffmpeg. */
-async function recordVideo(browser: Browser, seconds: number): Promise<Buffer> {
-  const page = await browser.newPage();
-  try {
-    const base64 = await page.evaluate(async (length) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 180;
-      canvas.height = 320;
-      const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-      const started = performance.now();
-      const paint = () => {
-        const elapsed = (performance.now() - started) / 1000;
-        context.fillStyle = `hsl(${(elapsed * 60) % 360} 80% 50%)`;
-        context.fillRect(0, 0, 180, 320);
-        context.fillStyle = "#fff";
-        context.fillRect(60, ((elapsed * 80) % 360) - 40, 60, 40);
-      };
-      paint();
-      const timer = setInterval(paint, 1000 / 15);
-      const stream = canvas.captureStream(15);
-      const audio = new AudioContext();
-      await audio.resume().catch(() => {});
-      const tone = audio.createOscillator();
-      const quiet = audio.createGain();
-      quiet.gain.value = 0.05;
-      const output = audio.createMediaStreamDestination();
-      tone.connect(quiet).connect(output);
-      tone.start();
-      for (const track of output.stream.getAudioTracks()) stream.addTrack(track);
-      const recorder = new MediaRecorder(stream, {
-        mimeType: "video/webm;codecs=vp8,opus",
-        videoBitsPerSecond: 150_000,
-        audioBitsPerSecond: 32_000,
-      });
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (event) => chunks.push(event.data);
-      const stopped = new Promise((resolve) => {
-        recorder.onstop = resolve;
-      });
-      recorder.start();
-      await new Promise((resolve) => setTimeout(resolve, length * 1000));
-      recorder.stop();
-      await stopped;
-      clearInterval(timer);
-      const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
-      let binary = "";
-      for (let offset = 0; offset < bytes.length; offset += 0x8000)
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-      return btoa(binary);
-    }, seconds);
-    return Buffer.from(base64, "base64");
-  } finally {
-    await page.close();
-  }
-}
-
 /** The test video of this worker: see the `testVideo` fixture. */
 let videoFile = "";
 
-/**
- * Every worker makes one small vertical test video before its first test:
- * a moving test pattern with a tone from ffmpeg where that is installed,
- * otherwise a recording made by the browser.
- */
+/** Every worker makes one small vertical test video before its first test (`makeTestVideo`). */
 const test = baseTest.extend<object, { testVideo: string }>({
   testVideo: [
     async ({ browser }, use) => {
-      const base = path.join(os.tmpdir(), `tokuly-e2e-short-${process.pid}`);
-      try {
-        execFileSync(
-          "ffmpeg",
-          [
-            "-y",
-            "-f",
-            "lavfi",
-            "-i",
-            `testsrc2=size=180x320:rate=15:duration=${VIDEO_SECONDS}`,
-            "-f",
-            "lavfi",
-            "-i",
-            `sine=frequency=440:duration=${VIDEO_SECONDS}`,
-            "-c:v",
-            "libx264",
-            "-preset",
-            "ultrafast",
-            "-crf",
-            "36",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "48k",
-            "-shortest",
-            `${base}.mp4`,
-          ],
-          { stdio: "ignore" },
-        );
-        videoFile = `${base}.mp4`;
-      } catch {
-        fs.writeFileSync(`${base}.webm`, await recordVideo(browser, VIDEO_SECONDS));
-        videoFile = `${base}.webm`;
-      }
+      videoFile = await makeTestVideo(browser, "short", {
+        width: 180,
+        height: 320,
+        seconds: VIDEO_SECONDS,
+      });
       await use(videoFile);
       fs.rmSync(videoFile, { force: true });
     },
@@ -136,83 +48,22 @@ const test = baseTest.extend<object, { testVideo: string }>({
 // These tests upload shorts and wait for the server to process them, and several watch for a while.
 test.describe.configure({ timeout: 150_000 });
 
-interface Channel {
-  id: string;
-  handle: string;
-  name: string;
-}
-
-interface Short {
-  id: string;
-  shortId: string;
-  status: string;
-  sound?: { id: string };
-}
+type Channel = VideoChannel;
 
 function suffix(): string {
   return `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
 }
 
-async function makeChannel(
-  request: APIRequestContext,
-  owner: Account,
-  name: string,
-): Promise<Channel> {
-  const response = await rpc<{ channel: { summary: Channel } }>(
-    request,
-    `${CHANNELS}/CreateChannel`,
-    { handle: `sh_${suffix()}`, name },
-    owner,
-  );
-  return response.channel.summary;
-}
+const makeChannel = (request: APIRequestContext, owner: Account, name: string) =>
+  makeVideoChannel(request, owner, name, "sh");
 
-/** Uploads the test video as a short of `owner` (public unless told otherwise) and waits until it is live. */
-async function makeShort(
+/** The worker's test video as a short of `owner` (`makeShort` of e2e/videos.ts). */
+const makeShort = (
   request: APIRequestContext,
   owner: Account,
   caption: string,
   fields: Record<string, unknown> = {},
-): Promise<Short> {
-  const bytes = fs.readFileSync(videoFile);
-  const upload = await rpc<{
-    uploadId: string;
-    putUrl: string;
-    putHeaders?: Record<string, string>;
-  }>(
-    request,
-    `${MEDIA}/CreateUpload`,
-    {
-      purpose: "ASSET_PURPOSE_SHORT",
-      fileName: path.basename(videoFile),
-      contentType: videoFile.endsWith(".webm") ? "video/webm" : "video/mp4",
-      sizeBytes: String(bytes.length),
-    },
-    owner,
-  );
-  const put = await request.put(upload.putUrl, { data: bytes, headers: upload.putHeaders ?? {} });
-  expect(put.ok(), "upload of the test video").toBeTruthy();
-  const { asset } = await rpc<{ asset: { id: string } }>(
-    request,
-    `${MEDIA}/CompleteUpload`,
-    { uploadId: upload.uploadId },
-    owner,
-  );
-  const created = await rpc<{ short: Short }>(
-    request,
-    `${SHORTS}/CreateShort`,
-    { assetId: asset.id, caption, visibility: "VISIBILITY_PUBLIC", ...fields },
-    owner,
-  );
-  let short = created.short;
-  await expect(async () => {
-    short = (
-      await rpc<{ short: Short }>(request, `${SHORTS}/GetShort`, { shortId: short.id }, owner)
-    ).short;
-    expect(short.status).toBe("SHORT_STATUS_PUBLISHED");
-  }).toPass({ timeout: 90_000 });
-  return short;
-}
+) => makeShortOf(request, owner, videoFile, caption, fields);
 
 /** A creator with a channel, and a viewer who is their friend and subscribes to the channel. */
 async function makeCreator(
