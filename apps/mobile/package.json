@@ -33,7 +33,7 @@
     "@config-plugins/react-native-callkeep": "14.0.2",
     "@connectrpc/connect": "catalog:",
     "@expo/ui": "~58.0.30",
-    "@formatjs/intl-getcanonicallocales": "3.4.2",
+    "@formatjs/intl-getcanonicallocales": "4.0.1",
     "@formatjs/intl-locale": "5.6.0",
     "@formatjs/intl-pluralrules": "7.2.1",
     "@formatjs/intl-relativetimeformat": "13.0.6",
