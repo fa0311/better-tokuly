@@ -8,8 +8,8 @@ import {
   pageCard,
   pageCardLinks,
   pageCardMeta,
+  playableOf,
   thingOf,
-  videoPlaybackOf,
 } from "./page-card";
 
 const site = {
@@ -146,6 +146,37 @@ describe("pageCard", () => {
     expect(JSON.stringify(meta)).not.toContain(".m3u8");
   });
 
+  it("frames a public short in its own embed page", () => {
+    const card = pageCard("/shorts/s1", site, {
+      kind: "short",
+      kindLabel: "ショート",
+      title: "ダンス",
+      imageUrl: "/media/thumb/s1.jpg",
+      video: { mp4Url: "/media/s1/clip.mp4", width: 1080, height: 1920, durationSeconds: 15 },
+    });
+    const meta = pageCardMeta(card, site.name);
+    expect(meta).toContainEqual({
+      property: "og:video",
+      content: "https://tokuly.test/media/s1/clip.mp4",
+    });
+    expect(meta).toContainEqual({
+      name: "twitter:player",
+      content: "https://tokuly.test/embed/shorts/s1",
+    });
+    expect(meta).toContainEqual({ name: "twitter:player:height", content: "1920" });
+  });
+
+  it("plays nothing in place for a kind the page does not name", () => {
+    const card = pageCard("/clip/c1", site, {
+      kind: "video",
+      kindLabel: "動画",
+      title: "x",
+      imageUrl: "/media/thumb/c1.jpg",
+      video: { width: 1280, height: 720, durationSeconds: 10 },
+    });
+    expect(card.video).toBeUndefined();
+  });
+
   it("gives an invitation its own title", () => {
     expect(pageCard("/invite/abc", site, undefined, "招待がとどいたよ！").title).toBe(
       "招待がとどいたよ！",
@@ -278,7 +309,7 @@ describe("every kind of thing with a public page", () => {
       noindex: false,
       own: true,
     });
-    // Only a video a guest may play (`videoPlaybackOf`) plays in place: none was given here.
+    // Only a video or short a guest may play (`playableOf`) plays in place: none was given here.
     expect(card.video).toBeUndefined();
     const meta = pageCardMeta(card, site.name);
     expect(meta).toContainEqual({
@@ -300,7 +331,7 @@ describe("every kind of thing with a public page", () => {
   });
 });
 
-describe("videoPlaybackOf", () => {
+describe("playableOf", () => {
   const answer = (summary: object, playback: object | undefined, extra: object = {}) => ({
     video: { summary, ...(playback ? { playback } : {}), ...extra },
   });
@@ -314,7 +345,7 @@ describe("videoPlaybackOf", () => {
 
   it("is the playable form of a video listed for everyone", () => {
     for (const visibility of ["VISIBILITY_PUBLIC", "VISIBILITY_NO_FEED", 1, 2])
-      expect(videoPlaybackOf(answer({ visibility }, playback)), String(visibility)).toEqual({
+      expect(playableOf("video", answer({ visibility }, playback)), String(visibility)).toEqual({
         mp4Url: playback.mp4Url,
         width: 1920,
         height: 1080,
@@ -333,20 +364,49 @@ describe("videoPlaybackOf", () => {
       "VISIBILITY_UNSPECIFIED",
       undefined,
     ])
-      expect(videoPlaybackOf(answer({ visibility }, playback)), String(visibility)).toBeUndefined();
+      expect(
+        playableOf("video", answer({ visibility }, playback)),
+        String(visibility),
+      ).toBeUndefined();
     expect(
-      videoPlaybackOf(answer({ visibility: "VISIBILITY_PUBLIC", ageRestricted: true }, playback)),
+      playableOf(
+        "video",
+        answer({ visibility: "VISIBILITY_PUBLIC", ageRestricted: true }, playback),
+      ),
     ).toBeUndefined();
     expect(
-      videoPlaybackOf(
+      playableOf(
+        "video",
         answer({ visibility: "VISIBILITY_PUBLIC" }, playback, {
           playbackBlock: "PLAYBACK_BLOCK_SIGN_IN_REQUIRED",
         }),
       ),
     ).toBeUndefined();
-    expect(videoPlaybackOf(answer({ visibility: "VISIBILITY_PUBLIC" }, undefined))).toBeUndefined();
-    expect(videoPlaybackOf(null)).toBeUndefined();
-    expect(videoPlaybackOf({})).toBeUndefined();
+    expect(
+      playableOf("video", answer({ visibility: "VISIBILITY_PUBLIC" }, undefined)),
+    ).toBeUndefined();
+    expect(playableOf("video", null)).toBeUndefined();
+    expect(playableOf("video", {})).toBeUndefined();
+  });
+
+  it("reads a short's answer the same way", () => {
+    const short = (visibility: string, extra: object = {}) => ({
+      short: { visibility, playback, ...extra },
+    });
+    expect(playableOf("short", short("VISIBILITY_PUBLIC"))).toMatchObject({
+      mp4Url: playback.mp4Url,
+      width: 1920,
+    });
+    for (const visibility of ["VISIBILITY_UNLISTED", "VISIBILITY_FRIENDS", "VISIBILITY_PRIVATE"])
+      expect(playableOf("short", short(visibility)), visibility).toBeUndefined();
+    expect(
+      playableOf("short", { short: { visibility: "VISIBILITY_PUBLIC" } }),
+      "not published: no playback",
+    ).toBeUndefined();
+    // A video's answer is not a short's.
+    expect(
+      playableOf("short", answer({ visibility: "VISIBILITY_PUBLIC" }, playback)),
+    ).toBeUndefined();
   });
 });
 

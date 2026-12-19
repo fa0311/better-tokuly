@@ -20,14 +20,14 @@ export interface PageThing {
   /** `@handle` of who it is by, where the thing has a byline. */
   handle?: string;
   /**
-   * A video a guest may play inline elsewhere (`videoPlaybackOf`): only for a
-   * video listed for everyone, never age-restricted. Anything else leaves
+   * A video or short a guest may play inline elsewhere (`playableOf`): only
+   * one listed for everyone, never age-restricted. Anything else leaves
    * this unset and the card is a picture, so no playable address leaks.
    */
   video?: PageVideo;
 }
 
-/** A public video's playable form, as the API gave it to a guest. */
+/** A public video's or short's playable form, as the API gave it to a guest. */
 export interface PageVideo {
   /**
    * The progressive MP4 (fast start), when the upload has one: only short
@@ -158,8 +158,8 @@ export function pageCard(
   // A person's picture stays the small square it is; everything else fills a large card.
   const large = Boolean(thing.imageUrl) && thing.kind !== "user";
   const thumbnail = absolute(thing.imageUrl || SITE_IMAGE, site.origin);
-  // The embed page of a public video: the watch page's own player, framed.
-  const videoId = thing.kind === "video" ? /^\/watch\/([^/]+)/.exec(pathname)?.[1] : undefined;
+  // The embed page of a public video or short: the page's own player, framed.
+  const playable = playableAt(pathname);
   return {
     title: `${thing.title || thing.kindLabel} · ${site.name}`,
     description: [thing.kindLabel, by].filter(Boolean).join(" · "),
@@ -170,12 +170,12 @@ export function pageCard(
     large,
     noindex: false,
     own: true,
-    ...(thing.video && videoId
+    ...(thing.video && playable && playable.kind.kind === thing.kind
       ? {
           video: {
             ...thing.video,
             ...(thing.video.mp4Url ? { mp4Url: absolute(thing.video.mp4Url, site.origin) } : {}),
-            embedUrl: absolute(`/embed/watch/${videoId}`, site.origin),
+            embedUrl: absolute(`${playable.kind.embed}${playable.id}`, site.origin),
           },
         }
       : {}),
@@ -358,41 +358,91 @@ export function thingOf(answer: unknown): PageThing | undefined {
   };
 }
 
+/** What a guest's answer for a playable thing says about playing it elsewhere. */
+interface Playback {
+  visibility?: string | number;
+  ageRestricted?: boolean;
+  playbackBlock?: string | number;
+  playback?: {
+    mp4Url?: string;
+    hlsUrl?: string;
+    width?: number;
+    height?: number;
+    durationSeconds?: number;
+  };
+}
+
 /**
- * Reads `VideoService.GetVideo`'s JSON answer (asked as a guest) for the
- * playable form of a video other products may embed; `undefined` unless
- * the video is listed for everyone (`PUBLIC` or `NO_FEED`, the two a
- * channel page shows a guest), is not age-restricted, and the API gave a
- * guest its playback. Unlisted, followers/friends/circle and private
- * videos, a locked or suspended owner's, and anything malformed all read
- * as `undefined`: the card stays a picture and no stream address is in it.
- * The visibility is read again here rather than trusted from the link
- * card, which a link holder may see for more than the public.
+ * The things other products may play in place, by their page: the RPC a
+ * guest asks for the thing's playable form, and the embed page that plays
+ * it (`routes/embed.*`). Clips stay out while a clip's answer does not
+ * carry its source's age restriction; a live stream has nothing Discord
+ * plays and its player is another.
  */
-export function videoPlaybackOf(answer: unknown): PageVideo | undefined {
-  const video = (answer as { video?: unknown } | null)?.video as
-    | {
-        summary?: { visibility?: string | number; ageRestricted?: boolean };
-        playback?: {
-          mp4Url?: string;
-          hlsUrl?: string;
-          width?: number;
-          height?: number;
-          durationSeconds?: number;
-        };
-        playbackBlock?: string | number;
-      }
-    | undefined;
-  const visibility = video?.summary?.visibility;
+const PLAYABLE = [
+  {
+    kind: "video",
+    page: /^\/watch\/([^/]+)/,
+    embed: "/embed/watch/",
+    rpc: "tokuly.video.v1.VideoService/GetVideo",
+    ask: (id: string) => ({ videoId: id }),
+    read: (answer: unknown): Playback | undefined => {
+      const video = (answer as { video?: Playback & { summary?: Playback } } | null)?.video;
+      return (
+        video && {
+          visibility: video.summary?.visibility,
+          ageRestricted: video.summary?.ageRestricted,
+          playbackBlock: video.playbackBlock,
+          playback: video.playback,
+        }
+      );
+    },
+  },
+  {
+    kind: "short",
+    page: /^\/shorts\/([^/]+)/,
+    embed: "/embed/shorts/",
+    rpc: "tokuly.shorts.v1.ShortService/GetShort",
+    ask: (id: string) => ({ shortId: id }),
+    // Shorts have no age restriction; one that is not published has no playback.
+    read: (answer: unknown): Playback | undefined => (answer as { short?: Playback } | null)?.short,
+  },
+] as const;
+
+type PlayableKind = (typeof PLAYABLE)[number];
+
+/** The playable kind a page path names, and the ID in it. */
+function playableAt(pathname: string): { kind: PlayableKind; id: string } | undefined {
+  for (const kind of PLAYABLE) {
+    const id = kind.page.exec(pathname)?.[1];
+    if (id) return { kind, id };
+  }
+  return undefined;
+}
+
+/**
+ * Reads a guest's answer for a video (`VideoService.GetVideo`) or a short
+ * (`ShortService.GetShort`) for the playable form other products may embed;
+ * `undefined` unless it is listed for everyone (`PUBLIC` or `NO_FEED`, the
+ * two a channel page shows a guest), is not age-restricted, and the API gave
+ * a guest its playback. Unlisted, followers/friends/circle and private ones,
+ * a locked or suspended owner's, and anything malformed all read as
+ * `undefined`: the card stays a picture and no stream address is in it. The
+ * visibility is read again here rather than trusted from the link card,
+ * which a link holder may see for more than the public.
+ */
+export function playableOf(kind: "video" | "short", answer: unknown): PageVideo | undefined {
+  const read = PLAYABLE.find((entry) => entry.kind === kind)?.read(answer);
+  const visibility = read?.visibility;
   const listed =
     visibility === "VISIBILITY_PUBLIC" ||
     visibility === "VISIBILITY_NO_FEED" ||
     visibility === 1 ||
     visibility === 2;
-  const block = video?.playbackBlock;
+  const block = read?.playbackBlock;
   const blocked = block !== undefined && block !== "PLAYBACK_BLOCK_UNSPECIFIED" && block !== 0;
-  const playback = video?.playback;
-  if (!listed || video?.summary?.ageRestricted || blocked || !playback) return undefined;
+  const playback = read?.playback;
+  if (!listed || read?.ageRestricted || blocked || !playback) return undefined;
   if (!playback.mp4Url && !playback.hlsUrl) return undefined;
   return {
     ...(playback.mp4Url ? { mp4Url: playback.mp4Url } : {}),
@@ -434,25 +484,24 @@ export async function loadPageThing(
     });
     if (!response.ok) return undefined;
     thing = thingOf(await response.json());
-    // A video the link card shows a guest may still be one only link
-    // holders may watch; whether other products may play it is the video
-    // domain's own answer, asked the same way (`videoPlaybackOf`).
-    const videoId =
-      thing?.kind === "video" ? /^\/watch\/([^/]+)/.exec(new URL(url).pathname)?.[1] : undefined;
-    if (thing && videoId) {
-      const video = await fetch(`${api}/tokuly.video.v1.VideoService/GetVideo`, {
+    // A video or short the link card shows a guest may still be one only
+    // link holders may watch; whether other products may play it is its
+    // domain's own answer, asked the same way (`playableOf`).
+    const playable = playableAt(new URL(url).pathname);
+    if (thing && playable && playable.kind.kind === thing.kind) {
+      const answer = await fetch(`${api}/${playable.kind.rpc}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           ...(visitorAddress ? { "x-forwarded-for": visitorAddress } : {}),
         },
-        body: JSON.stringify({ videoId }),
+        body: JSON.stringify(playable.kind.ask(playable.id)),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       }).catch(() => undefined);
-      const playback = video?.ok
-        ? videoPlaybackOf(await video.json().catch(() => null))
+      const video = answer?.ok
+        ? playableOf(playable.kind.kind, await answer.json().catch(() => null))
         : undefined;
-      if (playback) thing = { ...thing, video: playback };
+      if (video) thing = { ...thing, video };
     }
   } catch {
     return undefined;

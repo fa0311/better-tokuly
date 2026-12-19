@@ -9,9 +9,9 @@ import {
 /**
  * Pages that are meant to be shown inside other sites. The live area's OBS
  * widgets (`/overlay/<token>`, linked by the API) are browser sources that
- * streaming tools may also put in a frame, and a public video's embed page
- * (`/embed/watch/<id>`) is the player Discord and X frame for a pasted
- * link; nothing else is.
+ * streaming tools may also put in a frame, and the embed pages of a public
+ * video or short (`/embed/watch/<id>`, `/embed/shorts/<id>`) are the players
+ * Discord and X frame for a pasted link; nothing else is.
  */
 const EMBEDDABLE = ["/overlay/", "/embed/"];
 
