@@ -334,7 +334,8 @@ impl HiddenOwners for AnonymousAuthors {
 /// Uploads of reported content: the admin domain holds them for a case, the
 /// domain that keeps the content knows which they are, media keeps them.
 /// Chat messages are the content whose uploads the sender can take back
-/// (unsend); other domains keep theirs until they delete the content.
+/// (unsend), videos the content whose file the owner can replace; other
+/// domains keep theirs until they delete the content.
 struct EvidenceOfReports;
 
 #[async_trait]
@@ -348,6 +349,8 @@ impl ReportEvidence for EvidenceOfReports {
     ) -> AppResult<()> {
         if subject_type == SubjectType::SUBJECT_TYPE_CHAT_MESSAGE {
             tokuly_chat::hold_message_media(conn, subject_id, holder).await?;
+        } else if subject_type == SubjectType::SUBJECT_TYPE_VIDEO {
+            tokuly_video::replace::hold_evidence(conn, subject_id, holder).await?;
         }
         Ok(())
     }

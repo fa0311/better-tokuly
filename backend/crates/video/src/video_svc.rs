@@ -10,7 +10,7 @@ use tokuly_proto::{common::Visibility, media::AssetPurpose, video::*};
 use crate::{
     Video,
     access::{self, Viewer, watchable},
-    analytics, channels, games, party, playlists,
+    analytics, channels, games, party, playlists, replace,
     subtitles::{self, SubtitleEdit},
     validate,
     videos::{self, NewVideo, VideoRow, video_columns},
@@ -313,6 +313,57 @@ impl VideoService for Video {
             let video = videos::find_owned(&self.core, user_id, request.video_id).await?;
             videos::delete(&self.core, &video, Some(user_id), false).await?;
             ok(DeleteVideoResponse::default())
+        })
+        .await
+    }
+
+    async fn replace_video_file(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ReplaceVideoFileRequest>,
+    ) -> ServiceResult<ReplaceVideoFileResponse> {
+        handle(async {
+            let core = &self.core;
+            let user_id = ctx.user_id()?;
+            let req = request.to_owned_message();
+            let video = videos::find_owned(core, user_id, &req.video_id).await?;
+            let asset_id = parse_id(&req.asset_id)?;
+            let asset = assets::require(core, asset_id, user_id, &[AssetPurpose::ASSET_PURPOSE_VIDEO], false).await?;
+            ensure!(
+                !asset.has_status(tokuly_proto::media::AssetStatus::ASSET_STATUS_UPLOADING),
+                precondition,
+                "ASSET_NOT_READY",
+                "finish the upload first"
+            );
+            core.cache
+                .rate_limit(
+                    &format!("video-replace:{user_id}"),
+                    replace::REPLACEMENTS_PER_DAY,
+                    Duration::from_secs(86_400),
+                )
+                .await?;
+            replace::request(core, &video, &asset).await?;
+            ok(ReplaceVideoFileResponse {
+                video: self.video_response(user_id, video.id).await?.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn cancel_video_replacement(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, CancelVideoReplacementRequest>,
+    ) -> ServiceResult<CancelVideoReplacementResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let video = videos::find_owned(&self.core, user_id, request.video_id).await?;
+            replace::cancel(&self.core, &video).await?;
+            ok(CancelVideoReplacementResponse {
+                video: self.video_response(user_id, video.id).await?.into(),
+                ..Default::default()
+            })
         })
         .await
     }

@@ -9,6 +9,7 @@ mod parties;
 mod pipeline;
 mod playback;
 mod playlists;
+mod replace;
 mod revocation;
 mod videos;
 mod webvtt_conformance;

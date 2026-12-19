@@ -137,6 +137,9 @@ export default {
     noDescription: "No description",
     showMore: "Show more",
     showLess: "Show less",
+    replaced: "Replaced · {{date}}",
+    replacedHint:
+      "The video file was replaced on {{date}}. Comments from before may be about the earlier video!",
     tags: "Tags",
     chapters: "Chapters",
     related: "Related videos",
@@ -556,6 +559,30 @@ export default {
       unsaved: "You have unsaved changes",
       problem: { title: "Enter a title", chapters: "Fix the chapters" },
     },
+    replace: {
+      title: "Replace the video file",
+      lead: "Keep the link, title, comments, ratings and views, and swap in a new file. The current video keeps playing until the new one is ready.",
+      action: "Replace file",
+      choose: "Choose a file to replace with",
+      uploading: "Uploading… {{percent}}%",
+      processing: "Processing the new file…",
+      processingLead: "It swaps in by itself when done. Until then, the current video plays.",
+      failedTitle: "The new file could not be processed",
+      failedLead: "The video still plays the current file.",
+      uploadFailed: "Upload failed: {{reason}}",
+      cancel: "Stop replacing",
+      retry: "Choose another file",
+      record: "Record a new one",
+      confirmTitle: "Replace the video file?",
+      confirmBody:
+        "Viewers will see that it was replaced, and when. Subtitles and chapters stay as they are, so check that their timings still match. Chapters past the end of the new video are removed.",
+      confirm: "Replace",
+      subtitlesWarning:
+        "Subtitles and chapters still follow the earlier file. Check that their timings match!",
+      replacedAt: "Replaced on {{date}}",
+      started: "Replacing the file!",
+      cancelled: "Stopped replacing",
+    },
     thumbnail: {
       title: "Thumbnail",
       lead: "The picture your video is known by. A change is saved at once.",
@@ -784,5 +811,7 @@ export default {
     TIME_ZONE_INVALID: "The time zone could not be read",
     ANALYTICS_UNAVAILABLE: "Analytics are not available right now",
     QUERY_TOO_LONG: "The text is too long",
+    VIDEO_NOT_REPLACEABLE: "Live archives cannot be replaced",
+    REPLACEMENT_NOT_FOUND: "No replacement is in progress",
   },
 } as const;

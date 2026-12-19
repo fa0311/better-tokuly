@@ -5,7 +5,8 @@
  * times, who may see it, why it cannot play, the thumb's count and rating), playlists'
  * names and order, playback reporting, clocks, counts and ages, and the genres.
  * The studio's rules (chapters, tags, the details draft, the filters, the audiences) are here too;
- * a watch party's room (its state under pushes, and keeping players in step) is here as well;
+ * a watch party's room (its state under pushes, and keeping players in step) is here as well,
+ * and how an open video follows its owner replacing the file;
  * the player, its controls and the studio's screens stay in each app.
  */
 
@@ -80,6 +81,13 @@ export {
   syncAction,
 } from "./party-sync";
 export { PlaybackReporter, type PlaybackReporterDeps } from "./playback";
+export {
+  followReplacedFile,
+  patchReplacedCards,
+  positionAfterReplacement,
+  type TopicConnection,
+  videoTopic,
+} from "./replaced";
 export {
   FEEDS,
   type Feed,

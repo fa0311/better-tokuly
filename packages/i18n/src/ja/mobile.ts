@@ -241,6 +241,8 @@ export default {
     doneStory: "記憶をのこしたよ！",
     doneShort: "アップしたよ！処理がおわったら公開されるよ ⚡",
     doneVideo: "アップしたよ！処理がおわったらスタジオで公開しよう 🎬",
+    videoFile: "動画の差し替え",
+    doneVideoFile: "アップしたよ！処理がおわったら自動で差し替わるよ 🔁",
     retry: "もう一度",
     discard: "やめる",
     ok: "OK",

@@ -6,7 +6,7 @@ import {
   descriptionParts,
   formatClock,
 } from "@tokuly/core/video";
-import { ChevronDown, ChevronUp, Gamepad2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Gamepad2, RefreshCw } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { HashtagLink } from "#/components/named-links";
 import { cn } from "#/lib/cn";
@@ -61,6 +61,13 @@ export function Description({
   const [open, setOpen] = useState(false);
   const summary = item.summary;
   const published = summary?.publishedAt ? new Date(toMillis(summary.publishedAt)) : undefined;
+  const replaced = item.replacedAt
+    ? new Date(toMillis(item.replacedAt)).toLocaleDateString(i18n.language, {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      })
+    : undefined;
   const category = summary ? categoryKey(summary.category) : undefined;
   const hasMore =
     item.description.length > 140 ||
@@ -89,6 +96,17 @@ export function Description({
               month: "long",
               day: "numeric",
             })}
+          </span>
+        )}
+        {replaced && (
+          // What was said before the file changed may be about another video: say so, and when.
+          <span
+            data-testid="video-replaced"
+            title={t("watch.replacedHint", { date: replaced })}
+            className="inline-flex items-center gap-1 rounded-md bg-surface-3 px-1.5 text-xs leading-5"
+          >
+            <RefreshCw className="size-3" aria-hidden />
+            {t("watch.replaced", { date: replaced })}
           </span>
         )}
       </p>

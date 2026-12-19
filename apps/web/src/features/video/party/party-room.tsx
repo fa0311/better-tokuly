@@ -32,6 +32,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, useVideo } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
+import { useReplacedFile } from "../use-replaced-file";
 import { ChangeVideoDialog } from "./change-video";
 import { PartyChat } from "./chat";
 import { InviteDialog } from "./invite";
@@ -85,6 +86,8 @@ export function PartyRoomView({
   const videoId = party.video?.id ?? "";
   const duration = party.video?.durationSeconds ?? 0;
   const details = useVideo(videoId);
+  // A replaced file is read again; keeping in step with the party puts the player back where it was.
+  useReplacedFile(videoId || undefined, videoId);
   const playback = details.data?.playback;
 
   const local = () => {
@@ -249,7 +252,7 @@ export function PartyRoomView({
         <div className="relative lg:px-4">
           {playback ? (
             <VideoPlayer
-              key={videoId}
+              key={`${videoId}:${playback.hlsUrl}`}
               ref={player}
               source={playback}
               title={party.video?.title}

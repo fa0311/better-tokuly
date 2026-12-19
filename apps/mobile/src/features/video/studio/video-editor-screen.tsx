@@ -38,6 +38,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useVideo, videoClient } from "../data";
 import { CircleField, DetailsForm, LockedNote } from "./details-form";
+import { ReplaceFile } from "./replace-file";
 import { VideoStateChips } from "./state-chips";
 import { SubtitlesTab } from "./subtitles";
 import { ThumbnailField } from "./thumbnail-field";
@@ -210,6 +211,13 @@ function Editor({
               <ThumbnailField video={item} videoKey={videoKey} />
             </View>
           </Section>
+          {item.studio?.replaceable ? (
+            <Section title={t("studio.replace.title")} lead={t("studio.replace.lead")}>
+              <View className="p-4">
+                <ReplaceFile item={item} onStored={store} />
+              </View>
+            </Section>
+          ) : null}
           <Tabs<EditorTab>
             testID="editor-tab"
             value={tab}

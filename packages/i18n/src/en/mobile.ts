@@ -240,6 +240,8 @@ export default {
     doneStory: "Story posted!",
     doneShort: "Uploaded! It goes live once it's processed ⚡",
     doneVideo: "Uploaded! Publish it from the studio once it's processed 🎬",
+    videoFile: "Video replacement",
+    doneVideoFile: "Uploaded! It swaps in by itself once it's processed 🔁",
     retry: "Try again",
     discard: "Cancel",
     ok: "OK",

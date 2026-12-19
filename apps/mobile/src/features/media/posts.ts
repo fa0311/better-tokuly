@@ -68,6 +68,12 @@ export interface VideoDraft {
   description: string;
 }
 
+/** A new file for a video of the creator's (`ReplaceVideoFile`): the video keeps everything else. */
+export interface VideoFileDraft {
+  /** The video's UUID. */
+  videoId: string;
+}
+
 /** `SoundInput` as plain data, so that it is kept in the queue file. */
 export type ShortSoundDraft =
   | { case: "soundId" | "originalTitle"; value: string }
@@ -105,10 +111,11 @@ export interface Post {
   /** Also the idempotency key of the story. */
   id: string;
   sessionId: string;
-  kind: "story" | "short" | "video";
+  kind: "story" | "short" | "video" | "videoFile";
   story?: StoryDraft;
   short?: ShortDraft;
   videoDraft?: VideoDraft;
+  videoFile?: VideoFileDraft;
   media: PostMedia[];
   status: PostStatus;
   /** 0..1 over all of its files. */
@@ -129,7 +136,7 @@ const StoredPost = v.pipe(
   v.looseObject({
     id: v.string(),
     sessionId: v.string(),
-    kind: v.picklist(["story", "short", "video"]),
+    kind: v.picklist(["story", "short", "video", "videoFile"]),
     media: v.array(v.looseObject({ kind: v.picklist(["image", "video"]), upload: v.unknown() })),
     status: v.picklist(["uploading", "posting", "paused", "interrupted", "failed", "done"]),
     progress: v.fallback(v.number(), 0),
@@ -164,10 +171,16 @@ const PURPOSE = {
   story: media.AssetPurpose.STORY,
   short: media.AssetPurpose.SHORT,
   video: media.AssetPurpose.VIDEO,
+  videoFile: media.AssetPurpose.VIDEO,
 } as const;
 
 /** The strings of the post kind's own domain, for the server's reasons. */
-const NAMESPACE = { story: "stories", short: "shorts", video: "video" } as const;
+const NAMESPACE = {
+  story: "stories",
+  short: "shorts",
+  video: "video",
+  videoFile: "video",
+} as const;
 
 /** The work running now, by post: what a switch stops before the account leaves. */
 const running = new Map<string, { controller: AbortController; done: Promise<void> }>();
@@ -208,6 +221,22 @@ async function publish(
       { signal },
     );
     return story?.id ?? "";
+  }
+  if (post.kind === "videoFile") {
+    const { videoId } = post.videoFile!;
+    try {
+      await account.api
+        .service(video.VideoService)
+        .replaceVideoFile({ videoId, assetId: assetIds[0] }, { signal });
+    } catch (error) {
+      // The upload is the video's already: an answer lost on the way.
+      if (
+        !(error instanceof ConnectError) ||
+        error.metadata.get("x-tokuly-error") !== "ASSET_ALREADY_USED"
+      )
+        throw error;
+    }
+    return videoId;
   }
   if (post.kind === "video") {
     const draft = post.videoDraft!;
@@ -334,7 +363,8 @@ export async function submitPost(
   draft:
     | { kind: "story"; story: StoryDraft }
     | { kind: "short"; short: ShortDraft }
-    | { kind: "video"; videoDraft: VideoDraft },
+    | { kind: "video"; videoDraft: VideoDraft }
+    | { kind: "videoFile"; videoFile: VideoFileDraft },
   files: LocalMedia[],
 ): Promise<string> {
   const account = currentAccount();

@@ -3,11 +3,17 @@ import { Pressable, Text, View } from "react-native";
 import { useSessionStore } from "#/features/session/store";
 import { discardPost, dismissPost, type Post, retryPost, usePostsOf } from "./posts";
 
-const LABEL = { story: "posts.story", short: "posts.short", video: "posts.video" } as const;
+const LABEL = {
+  story: "posts.story",
+  short: "posts.short",
+  video: "posts.video",
+  videoFile: "posts.videoFile",
+} as const;
 const DONE = {
   story: "posts.doneStory",
   short: "posts.doneShort",
   video: "posts.doneVideo",
+  videoFile: "posts.doneVideoFile",
 } as const;
 
 function Row({ post }: { post: Post }) {
@@ -77,11 +83,20 @@ function Row({ post }: { post: Post }) {
 }
 
 /** The account's posts on their way: progress, a pause for another account, the server's reason for a refusal. */
-export function PostsBanner({ kind }: { kind?: Post["kind"] }) {
+export function PostsBanner({
+  kind,
+  match,
+}: {
+  kind?: Post["kind"];
+  /** Only the posts it holds true for (one video's new file). */
+  match?: (post: Post) => boolean;
+}) {
   const sessionId = useSessionStore((s) =>
     s.state.status === "signedIn" ? s.state.sessionId : undefined,
   );
-  const posts = usePostsOf(sessionId).filter((post) => !kind || post.kind === kind);
+  const posts = usePostsOf(sessionId).filter(
+    (post) => (!kind || post.kind === kind) && (!match || match(post)),
+  );
   if (posts.length === 0) return null;
   return (
     <View className="gap-2 px-3 pb-2">

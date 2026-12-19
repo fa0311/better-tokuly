@@ -22,6 +22,7 @@
 //! | [`access`] | every rule about who may see what, as code and as SQL predicates |
 //! | [`validate`] | validation of names, titles, tags, chapters, links, language tags |
 //! | [`channels`], [`videos`], [`playlists`], [`subtitles`], [`party`] | rows, lookups and the changes to each entity |
+//! | [`replace`] | giving a video a new file: the pending replacement, the switch, the replaced file's grace |
 //! | [`playback`] | playback sessions, view counting, watch history |
 //! | [`feeds`] | home, subscriptions, trending, related; the trending score |
 //! | [`analytics`] | creator analytics from ClickHouse |
@@ -50,6 +51,7 @@ pub mod locks;
 pub mod party;
 pub mod playback;
 pub mod playlists;
+pub mod replace;
 pub mod search;
 pub mod subjects;
 pub mod subtitles;
@@ -91,11 +93,13 @@ impl Video {
     /// Builds the domain and plugs it into the shared registries: subject
     /// resolvers for channels, videos and playlists, the `video` section of
     /// the personal data export, and the guard of `party:` realtime topics
-    /// (which must be in place in every process, the gateway's included).
+    /// and `video:` realtime topics (which must be in place in every process,
+    /// the gateway's included).
     pub fn new(core: Core, identity: Identity, cfg: VideoConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core);
         core.topic_guards.register("party", party::guard(&core));
+        core.topic_guards.register("video", replace::guard(&core));
         Ok(Self(Arc::new(VideoInner { core, identity, cfg, party_stamps: RwLock::new(None) })))
     }
 

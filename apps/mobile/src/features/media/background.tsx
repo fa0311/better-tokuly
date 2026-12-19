@@ -50,6 +50,10 @@ export default function PostsBackground() {
           if (post.kind === "story") {
             void queryClient.invalidateQueries({ queryKey: storyKeys.tray });
             void queryClient.invalidateQueries({ queryKey: ["stories", "user"] });
+          } else if (post.kind === "videoFile") {
+            // The video now has a new file on its way in: its editor and watch page show it.
+            void queryClient.invalidateQueries({ queryKey: videoKeys.videos });
+            void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
           } else if (post.kind === "video") {
             // The new draft shows in the studio's list, and the channel's count of videos moves.
             void queryClient.invalidateQueries({ queryKey: videoKeys.studio });

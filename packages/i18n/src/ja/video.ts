@@ -136,6 +136,9 @@ export default {
     noDescription: "説明はありません",
     showMore: "もっと見る",
     showLess: "たたむ",
+    replaced: "差し替え済み・{{date}}",
+    replacedHint:
+      "{{date}}に動画ファイルが差し替えられたよ。それより前のコメントは、前の動画について書かれているかも！",
     tags: "タグ",
     chapters: "チャプター",
     related: "関連動画",
@@ -560,6 +563,30 @@ export default {
       unsaved: "保存していない変更があるよ",
       problem: { title: "タイトルを入力してね", chapters: "チャプターを直してね" },
     },
+    replace: {
+      title: "動画ファイルの差し替え",
+      lead: "URL・タイトル・コメント・評価・再生回数はそのまま、動画だけを新しいファイルにできるよ。新しいファイルの準備ができるまでは、今の動画が流れます。",
+      action: "ファイルを差し替える",
+      choose: "差し替えるファイルをえらぶ",
+      uploading: "アップロード中… {{percent}}%",
+      processing: "新しいファイルを処理しています…",
+      processingLead: "終わったら自動で差し替わるよ。それまでは今の動画が見られます。",
+      failedTitle: "新しいファイルを処理できませんでした",
+      failedLead: "今の動画のまま公開されているよ。",
+      uploadFailed: "アップロードできませんでした：{{reason}}",
+      cancel: "差し替えをやめる",
+      retry: "別のファイルをえらぶ",
+      record: "撮って差し替える",
+      confirmTitle: "動画ファイルを差し替える？",
+      confirmBody:
+        "見ている人には「差し替え済み」と日付が表示されます。字幕とチャプターはそのまま残るので、タイミングがずれていないか確認してね。新しい動画より後ろのチャプターは消えます。",
+      confirm: "差し替える",
+      subtitlesWarning:
+        "字幕とチャプターは前のファイルに合わせたままです。タイミングがずれていないか確認してね！",
+      replacedAt: "{{date}}に差し替えました",
+      started: "差し替えを始めたよ！",
+      cancelled: "差し替えをやめました",
+    },
     thumbnail: {
       title: "サムネイル",
       lead: "動画の「顔」になる画像です。変えるとすぐに保存されるよ。",
@@ -786,5 +813,7 @@ export default {
     TIME_ZONE_INVALID: "タイムゾーンを読み取れませんでした",
     ANALYTICS_UNAVAILABLE: "アナリティクスは準備中です",
     QUERY_TOO_LONG: "入力が長すぎます",
+    VIDEO_NOT_REPLACEABLE: "ライブのアーカイブは差し替えられません",
+    REPLACEMENT_NOT_FOUND: "差し替え中のファイルはありません",
   },
 } as const;
