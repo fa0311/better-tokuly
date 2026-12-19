@@ -6,7 +6,7 @@
 # Update both architecture checksums below when changing this version.
 ARG PMTILES_VERSION=1.31.2
 
-FROM alpine:3.24 AS fetch
+FROM alpine:3.25 AS fetch
 ARG PMTILES_VERSION
 ARG TARGETARCH
 RUN apk add --no-cache curl tar \
@@ -20,7 +20,7 @@ RUN apk add --no-cache curl tar \
  && tar -xzf /tmp/pmtiles.tar.gz -C /usr/local/bin pmtiles \
  && rm /tmp/pmtiles.tar.gz
 
-FROM alpine:3.24
+FROM alpine:3.25
 LABEL org.opencontainers.image.source="https://github.com/fa0311/better-tokuly" \
       org.opencontainers.image.title="Tokuly tiles" \
       org.opencontainers.image.description="Self-hosted basemap for Tokuly: PMTiles server that fetches its own map data."
