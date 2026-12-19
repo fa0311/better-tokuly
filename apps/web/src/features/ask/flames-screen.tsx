@@ -42,9 +42,12 @@ export function FlamesScreen() {
   const list = flames.data?.pages.flatMap((page) => page.flames) ?? [];
 
   // Opening the inbox is seeing the flames: the badge clears, the NEW marks stay for this visit.
+  // Seen only once the list has been read: marked any earlier (the summary is often in the
+  // cache already), the list would come back without its NEW marks.
   const unseen = summary?.unseen ?? 0;
+  const listed = flames.isSuccess;
   useEffect(() => {
-    if (unseen <= 0) return;
+    if (unseen <= 0 || !listed) return;
     complimentClient()
       .markFlamesSeen({ all: true })
       .then((response) =>
@@ -53,7 +56,7 @@ export function FlamesScreen() {
         ),
       )
       .catch(() => {});
-  }, [unseen, queryClient]);
+  }, [unseen, listed, queryClient]);
 
   return (
     <Page title={t("flames.title")} back="/ask" wide actions={<BalancePill />}>

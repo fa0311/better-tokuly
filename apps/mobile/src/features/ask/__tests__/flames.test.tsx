@@ -103,6 +103,29 @@ describe("flames", () => {
     await waitFor(() => expect(written).toEqual([{ name: "seen", request: { all: true } }]));
   });
 
+  it("marks the flames seen only after the list was read, so its NEW marks stay", async () => {
+    const written = flamesOf(100n);
+    const service = jest.mocked(api)().service as () => Record<string, unknown>;
+    const services = service();
+    let listed: () => void = () => {};
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        ...services,
+        listFlames: () =>
+          new Promise((resolve) => {
+            // The server answers as it stands: seen once marked.
+            listed = () => resolve({ flames: [{ ...flame, seen: written.length > 0 }] });
+          }),
+      }),
+    } as never);
+    await show(<FlamesScreen />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(written).toEqual([]);
+    listed();
+    expect(await screen.findByText("NEW")).toBeTruthy();
+    await waitFor(() => expect(written).toEqual([{ name: "seen", request: { all: true } }]));
+  });
+
   it("buys a hint once confirmed, with the balance before and after", async () => {
     const written = flamesOf(100n);
     await show(<FlamesScreen />);
