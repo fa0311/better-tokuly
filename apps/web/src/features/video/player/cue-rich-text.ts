@@ -1,14 +1,14 @@
 /**
- * A WebVTT cue's rich text, parsed into a small tree the player can draw.
+ * A WebVTT cue's rich text, as the player draws it.
  *
- * The browser parses the track file but only hands back plain text
- * (`getCueAsHTML().textContent`), so the markup a subtitle file carries —
- * `<b>`, `<i>`, `<u>`, `<ruby>`/`<rt>`, `<c.class>`, `<v Speaker>`,
- * `<lang en>` — is read here from the cue's raw text instead. This is an
- * allowlist parser, not HTML: only the tags the WebVTT specification
- * defines for cue text become elements, with no attributes besides the
- * class, voice and language annotations those tags carry. Anything else,
- * `<script>` included, stays literal text, as a browser shows it.
+ * The browser's own WebVTT parser reads the cue's markup: `getCueAsHTML()`
+ * builds a fragment by the specification's cue text DOM construction rules —
+ * `<b>`, `<i>`, `<u>`, `<ruby>`/`<rt>` as those elements, `<c.class>`,
+ * `<v Name>` (the name as `title`) and `<lang en>` (as `lang`) as spans,
+ * character references decoded, karaoke timestamps as processing
+ * instructions, and anything else as text. This walks that fragment into a
+ * small tree of those elements only, which the player turns into React
+ * elements: nothing of the file is ever inserted as HTML.
  *
  * Class annotations are namespaced (`cue-…`) so a subtitle file cannot
  * borrow the app's own utility classes to restyle the player; the file's
@@ -29,84 +29,39 @@ export interface CueElement {
   children: CueNode[];
 }
 
-const TAGS = new Set(["c", "v", "lang", "b", "i", "u", "ruby", "rt"]);
-
-/** One markup token: a start/end tag with its annotations, or a karaoke timestamp. */
-const TOKEN =
-  /<(\/?)([A-Za-z]+)((?:\.[^\s<>]+)*)(?:\s+([^<>]*))?>|<\d{2,}:\d{2}(?::\d{2})?\.\d{3}>/g;
-
+const TAGS = new Set<string>(["b", "i", "u", "ruby", "rt", "span"]);
 const CLASS_NAME = /^[A-Za-z0-9_-]+$/;
-const LANGUAGE_TAG = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
+const TEXT_NODE = 3;
+const ELEMENT_NODE = 1;
 
-/** The character references WebVTT defines, plus numeric ones. */
-const ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  nbsp: "\u00a0",
-  lrm: "\u200e",
-  rlm: "\u200f",
-};
-
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9A-Fa-f]+|#\d+|[A-Za-z]+);/g, (whole, body: string) => {
-    if (body.startsWith("#")) {
-      const code = body[1] === "x" ? Number.parseInt(body.slice(2), 16) : Number(body.slice(1));
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    return ENTITIES[body] ?? whole;
-  });
-}
-
-function classes(annotation: string): string[] {
-  return annotation
-    .split(".")
-    .filter((name) => CLASS_NAME.test(name))
-    .map((name) => `cue-${name}`);
-}
-
-/** Parses one cue's raw text (as `VTTCue.text` holds it) into rich-text nodes. */
-export function parseCueText(text: string): CueNode[] {
-  const root: CueElement = { tag: "span", classes: [], children: [] };
-  // Open elements with the cue tag that opened each: `c`, `v` and `lang`
-  // all draw as spans but close separately.
-  const stack: { name: string; element: CueElement }[] = [{ name: "", element: root }];
-  const top = () => stack[stack.length - 1]!.element;
-  const pushText = (raw: string) => {
-    if (raw) top().children.push(decodeEntities(raw));
-  };
-
-  let last = 0;
-  for (const match of text.matchAll(TOKEN)) {
-    const [whole, closing, name, annotation, rest] = match;
-    if (name === undefined) {
-      // A karaoke timestamp tag: it times the text after it, it is not text.
-      pushText(text.slice(last, match.index));
-      last = match.index + whole.length;
+/** The rich text of a cue's fragment (`VTTCue.getCueAsHTML()`). */
+export function cueNodesOf(fragment: Node): CueNode[] {
+  const nodes: CueNode[] = [];
+  for (const child of Array.from(fragment.childNodes)) {
+    if (child.nodeType === TEXT_NODE) {
+      if (child.textContent) nodes.push(child.textContent);
       continue;
     }
-    if (!TAGS.has(name)) continue; // Not cue markup: literal text, handled by the slice below.
-    pushText(text.slice(last, match.index));
-    last = match.index + whole.length;
-
-    if (closing) {
-      // Close the nearest matching open element, and anything opened inside it.
-      const open = stack.findLastIndex((entry, index) => index > 0 && entry.name === name);
-      if (open > 0) stack.length = open;
+    // Timestamps are processing instructions: they time the text, they are not text.
+    if (child.nodeType !== ELEMENT_NODE) continue;
+    const element = child as Element;
+    const children = cueNodesOf(element);
+    const tag = element.localName;
+    if (!TAGS.has(tag)) {
+      nodes.push(...children);
       continue;
     }
-    const element: CueElement = {
-      tag: name === "c" || name === "v" || name === "lang" ? "span" : (name as CueElement["tag"]),
-      classes: classes(annotation ?? ""),
-      children: [],
-    };
-    if (name === "v" && rest?.trim()) element.voice = rest.trim();
-    if (name === "lang" && rest && LANGUAGE_TAG.test(rest.trim())) element.lang = rest.trim();
-    top().children.push(element);
-    stack.push({ name, element });
+    nodes.push({
+      tag: tag as CueElement["tag"],
+      classes: Array.from(element.classList)
+        .filter((name) => CLASS_NAME.test(name))
+        .map((name) => `cue-${name}`),
+      ...(element.getAttribute("title") ? { voice: element.getAttribute("title")! } : {}),
+      ...(element.getAttribute("lang") ? { lang: element.getAttribute("lang")! } : {}),
+      children,
+    });
   }
-  pushText(text.slice(last));
-  return root.children;
+  return nodes;
 }
 
 /** The plain text of parsed nodes, for telling an empty cue from a shown one. */

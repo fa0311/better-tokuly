@@ -1,4 +1,4 @@
-import { type CueNode, parseCueText } from "./cue-rich-text";
+import { type CueNode, cueNodesOf } from "./cue-rich-text";
 
 /**
  * WebVTT files read by the browser's own parser: a hidden `metadata` track
@@ -25,10 +25,7 @@ export function loadTextTrack(
   return { loaded, release: () => element.remove() };
 }
 
-/** A cue's rich text: its raw markup (`<v Name>`, `<i>`, `&amp;`) parsed by the allowlist. */
+/** A cue's rich text, as the browser's WebVTT parser reads its markup (`<v Name>`, `<i>`, `&amp;`). */
 export function cueNodes(cue: TextTrackCue): CueNode[] {
-  if ("text" in cue) return parseCueText((cue as VTTCue).text);
-  // A cue kind without raw text: whatever plain text the browser reads from it.
-  const text = "getCueAsHTML" in cue ? ((cue as VTTCue).getCueAsHTML().textContent ?? "") : "";
-  return text ? [text] : [];
+  return "getCueAsHTML" in cue ? cueNodesOf((cue as VTTCue).getCueAsHTML()) : [];
 }
