@@ -1031,6 +1031,8 @@ export default {
   SUBTITLE_TOO_LARGE: "字幕ファイルは1MBまでだよ",
   TRAILER_NOT_FOUND: "イチオシ動画には、このチャンネルの公開中の動画をえらんでね",
   VIDEO_PROCESSING_FAILED: "処理に失敗した動画は公開できません",
+  VIDEO_NOT_REPLACEABLE: "ライブのアーカイブは差し替えられません",
+  REPLACEMENT_NOT_FOUND: "差し替え中のファイルはありません",
   // wallet
   ACCOUNT_INVALID: "対象の残高をえらんでください",
   ACCOUNT_SUSPENDED: "申請者のアカウントは利用停止中です",

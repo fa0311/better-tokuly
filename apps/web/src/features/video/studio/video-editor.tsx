@@ -39,6 +39,7 @@ import { VIDEO_VISIBILITIES } from "../labels";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { type RangeDays, RangePicker, VideoAnalytics } from "./analytics";
 import { DetailsForm } from "./details-form";
+import { ReplaceFile } from "./replace-file";
 import { FormSection, VideoStateChips } from "./shared";
 import { SubtitlesTab } from "./subtitles";
 import { ThumbnailField } from "./thumbnail-field";
@@ -164,6 +165,8 @@ function Editor({
           />
           {item.playback ? (
             <VideoPlayer
+              // A replaced file is a new source.
+              key={item.replacedAt ? toMillis(item.replacedAt) : 0}
               ref={player}
               source={item.playback}
               chapters={item.chapters}
@@ -176,6 +179,11 @@ function Editor({
           <FormSection title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
             <ThumbnailField video={item} videoKey={videoKey} />
           </FormSection>
+          {item.studio?.replaceable && (
+            <FormSection title={t("studio.replace.title")} lead={t("studio.replace.lead")}>
+              <ReplaceFile item={item} onStored={store} />
+            </FormSection>
+          )}
         </aside>
 
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">

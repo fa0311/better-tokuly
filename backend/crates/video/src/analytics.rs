@@ -340,7 +340,14 @@ pub fn retention_curve(sessions: u64, buckets: &[(u8, u64)]) -> Vec<f64> {
 
 /// The audience retention curve of a video over the range: 100 values, or
 /// none when nobody watched.
+///
+/// A curve is a share of the file's length, so it only counts what was
+/// watched since the video last switched to a replaced file.
 pub async fn retention(core: &Core, video: &VideoRow, range: &Range) -> AppResult<Vec<f64>> {
+    let range = &Range {
+        from_ms: video.replaced_at.map_or(range.from_ms, |at| range.from_ms.max(at.timestamp_millis())),
+        ..range.clone()
+    };
     let owner = video.owner_id.to_string();
     let target = video.id.to_string();
     let sessions: u64 = core

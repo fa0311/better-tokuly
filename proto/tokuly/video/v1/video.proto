@@ -429,6 +429,22 @@ service VideoService {
   // The subtitle tracks of a video the caller may watch. Public.
   // Errors: VIDEO_NOT_FOUND.
   rpc ListSubtitles(ListSubtitlesRequest) returns (ListSubtitlesResponse);
+  // Replaces the file a video of the caller plays, keeping the video (its ID,
+  // link, text, comments, ratings, counts, playlists, subtitles and
+  // audience). The upload goes through the same processing as a first one.
+  // A video that is ready keeps playing its current file until the new one
+  // is ready, then switches to it at once (`Video.replaced_at`); one still
+  // processing or failed takes the new file straight away. A second call
+  // while one is pending replaces the pending file. Archives of live streams
+  // cannot be replaced: their chat replay and clips follow their timeline.
+  // Errors: VIDEO_NOT_FOUND, VIDEO_NOT_REPLACEABLE (a live archive),
+  // ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE, ASSET_FAILED, ASSET_NOT_READY (the
+  // upload itself is unfinished), ASSET_ALREADY_USED, RATE_LIMITED (more
+  // than 10 replacements a day).
+  rpc ReplaceVideoFile(ReplaceVideoFileRequest) returns (ReplaceVideoFileResponse);
+  // Drops a pending or failed replacement; the video keeps its file.
+  // Errors: VIDEO_NOT_FOUND, REPLACEMENT_NOT_FOUND.
+  rpc CancelVideoReplacement(CancelVideoReplacementRequest) returns (CancelVideoReplacementResponse);
 }
 
 // Where a video is on its way to the public.
@@ -568,6 +584,10 @@ message VideoStudioInfo {
   string origin_id = 6;
   // VISIBILITY_CIRCLE: the caller's circle the video is shared with.
   string circle_id = 7;
+  // A new file on its way in (`ReplaceVideoFile`); unset when none is.
+  VideoReplacement replacement = 8;
+  // The video can take a new file (uploads, not live archives).
+  bool replaceable = 9;
 }
 
 // A video with everything the watch page (or the studio editor) shows.
@@ -594,6 +614,22 @@ message Video {
   // FRIENDS visibility only: anyone who has the link may watch, while the
   // video is still listed for friends only.
   bool allow_link = 12;
+  // When the video last switched to a replaced file (`ReplaceVideoFile`):
+  // what was commented on before may have shown something else. Unset when
+  // it never was.
+  google.protobuf.Timestamp replaced_at = 13;
+}
+
+// A file waiting to replace the one a video plays.
+message VideoReplacement {
+  // The new upload.
+  string asset_id = 1;
+  // PROCESSING until it is ready (then the video switches and the
+  // replacement is gone) or FAILED.
+  ProcessingState processing = 2;
+  // Media failure reason (e.g. CORRUPT_MEDIA) while `processing` is FAILED.
+  string error = 3;
+  google.protobuf.Timestamp requested_at = 4;
 }
 
 // Wrapper so "replace the tags" can be told apart from "leave them".
@@ -690,6 +726,25 @@ message DeleteVideoRequest {
 }
 
 message DeleteVideoResponse {}
+
+message ReplaceVideoFileRequest {
+  string video_id = 1;
+  // An upload with `ASSET_PURPOSE_VIDEO` owned by the caller, not used by any
+  // video.
+  string asset_id = 2;
+}
+
+message ReplaceVideoFileResponse {
+  Video video = 1;
+}
+
+message CancelVideoReplacementRequest {
+  string video_id = 1;
+}
+
+message CancelVideoReplacementResponse {
+  Video video = 1;
+}
 
 message GetVideoRequest {
   string video_id = 1;
@@ -1672,7 +1727,8 @@ message GetVideoAnalyticsResponse {
   // hundredth of the video. Empty without sessions, and (like
   // `traffic_sources`) while fewer distinct viewers than the deployment's
   // minimum audience (default 5) watched in the range: a breakdown of one or
-  // two viewers tells what those people did.
+  // two viewers tells what those people did. Only sessions since the video
+  // last switched to a replaced file count: the hundredths are of that file.
   repeated double retention = 4;
 }
 
@@ -1721,7 +1777,16 @@ message VideoEvent {
     // The party is over: the host ended it, it ran out of time or members, or
     // its video is gone.
     PartyEnded party_ended = 8;
+    // The video switched to a replaced file: players reload it (GetVideo)
+    // where they were, and cards show the new picture. Sent to
+    // `video:<video_id>`, which anyone who may watch the video subscribes to.
+    VideoReplaced video_replaced = 9;
   }
+}
+
+message VideoReplaced {
+  string video_id = 1;
+  google.protobuf.Timestamp replaced_at = 2;
 }
 
 message PartyMemberLeft {

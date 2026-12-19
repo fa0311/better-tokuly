@@ -70,8 +70,16 @@ export function Description({
   const [open, setOpen] = useState(false);
   const summary = item.summary;
   const published = summary?.publishedAt ? new Date(toMillis(summary.publishedAt)) : undefined;
+  const replaced = item.replacedAt
+    ? new Date(toMillis(item.replacedAt)).toLocaleDateString(i18n.language, {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      })
+    : undefined;
   const category = summary ? categoryKey(summary.category) : undefined;
   const hasMore =
+    Boolean(replaced) ||
     item.description.length > 100 ||
     item.description.split("\n").length > 2 ||
     item.tags.length > 0 ||
@@ -96,6 +104,19 @@ export function Description({
             })}`
           : ""}
       </Text>
+      {replaced ? (
+        // What was said before the file changed may be about another video: say so, and when.
+        <View testID="video-replaced" className="gap-0.5">
+          <Text className="self-start rounded-md bg-surface-3 px-1.5 text-xs leading-5 font-bold text-ink">
+            🔁 {t("watch.replaced", { date: replaced })}
+          </Text>
+          {open ? (
+            <Text className="text-xs text-ink-soft">
+              {t("watch.replacedHint", { date: replaced })}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {item.description ? (
         <LinkedText
           text={item.description}

@@ -5,7 +5,9 @@ import {
   blockKind,
   formatCount,
   imageUrl,
+  patchReplacedCards,
   playlistTitle,
+  positionAfterReplacement,
   startPosition,
   videoKeys,
 } from "@tokuly/core/video";
@@ -42,6 +44,7 @@ import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./da
 import { Chapters, Description, LinkedText } from "./description";
 import { StartPartySheet } from "./party/start-sheet";
 import { usePlaybackReport } from "./playback";
+import { useReplacedFile } from "./replaced";
 import { openSaveSheet } from "./save-sheet";
 import { SubscribeButton } from "./subscribe-button";
 import { sourceOf, VideoCard, videoMeta } from "./video-card";
@@ -112,6 +115,16 @@ function Watch({
   const [party, setParty] = useState(false);
   const [source] = useState(() => (params.list ? TrafficSource.PLAYLIST : sourceOf(params.via)));
 
+  // The owner may replace the file while it plays: the new one goes on from where this one was.
+  const resumeAt = useRef<number | null>(null);
+  useReplacedFile(summary.id, videoId, () => {
+    resumeAt.current = player.currentTime;
+  });
+  const replacedAt = item.replacedAt ? toMillis(item.replacedAt) : 0;
+  useEffect(() => {
+    if (replacedAt) patchReplacedCards(queryClient, summary);
+  }, [replacedAt, summary, queryClient]);
+
   const uri = mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
   const poster = mediaUrl(imageUrl(item.playback?.poster ?? summary.thumbnail, width));
   const player = useVideoPlayer(
@@ -127,7 +140,10 @@ function Watch({
       // Picture-in-picture (and the lock screen's controls) keep playing outside the app.
       created.staysActiveInBackground = true;
       created.showNowPlayingNotification = true;
-      created.currentTime = startPosition(params.t, summary);
+      created.currentTime =
+        resumeAt.current === null
+          ? startPosition(params.t, summary)
+          : positionAfterReplacement(resumeAt.current, summary.durationSeconds);
       created.play();
     },
   );

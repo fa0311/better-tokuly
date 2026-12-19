@@ -101,6 +101,17 @@ pub struct VideoRow {
     pub suspended: bool,
     /// The owner's account is locked, as this domain's copy knows it.
     pub owner_locked: bool,
+    /// A new file on its way in ([`crate::replace`]): the upload, its
+    /// `ProcessingState` (processing or failed), why it failed, when asked.
+    pub replacement_asset_id: Option<Uuid>,
+    pub replacement_processing: Option<i32>,
+    pub replacement_error: String,
+    pub replacement_requested_at: Option<Time>,
+    /// When the video last switched to a replaced file.
+    pub replaced_at: Option<Time>,
+    /// The file played before that switch, until the sweep deletes it.
+    pub retired_asset_id: Option<Uuid>,
+    pub retired_at: Option<Time>,
     pub created_at: Time,
     pub updated_at: Time,
 }
@@ -111,7 +122,9 @@ macro_rules! video_columns {
          v.category, v.game, v.chapters, v.thumbnail, v.thumbnail_asset_id, v.visibility, v.circle_id, v.allow_link, v.age_restricted, \
          v.comments_enabled, v.notify_subscribers, v.status, v.processing, v.processing_error, v.scheduled_at, \
          v.published_at, v.announced_at, v.playback, v.duration_seconds, v.view_count, v.like_count, v.dislike_count, \
-         v.comment_count, v.trending_score, v.suspended, v.owner_locked, v.created_at, v.updated_at"
+         v.comment_count, v.trending_score, v.suspended, v.owner_locked, v.replacement_asset_id, v.replacement_processing, \
+         v.replacement_error, v.replacement_requested_at, v.replaced_at, v.retired_asset_id, v.retired_at, v.created_at, \
+         v.updated_at"
     };
 }
 pub(crate) use video_columns;
@@ -401,6 +414,8 @@ pub async fn to_proto(core: &Core, viewer: &Viewer, row: &VideoRow) -> AppResult
         dislike_count: row.dislike_count,
         origin_id: row.origin_id.map(|id| id.to_string()).unwrap_or_default(),
         circle_id: row.circle_id.map(|id| id.to_string()).unwrap_or_default(),
+        replacement: crate::replace::replacement_proto(row).into(),
+        replaceable: crate::replace::is_replaceable(row),
         ..Default::default()
     });
     Ok(Video {
@@ -416,6 +431,7 @@ pub async fn to_proto(core: &Core, viewer: &Viewer, row: &VideoRow) -> AppResult
         viewer: viewer_state.into(),
         studio: studio.into(),
         allow_link: row.allow_link,
+        replaced_at: opt_ts(row.replaced_at),
         ..Default::default()
     })
 }
@@ -551,6 +567,7 @@ pub async fn create_from_asset(core: &Core, new: NewVideo) -> AppResult<Uuid> {
 
     let video_id = new_id();
     let mut tx = core.db.begin().await?;
+    crate::replace::ensure_unused_in(&mut tx, asset.id).await?;
     sqlx::query(
         "INSERT INTO videos (id, short_id, channel_id, owner_id, asset_id, origin, origin_id, title, description, tags, category,
                              game, chapters, thumbnail, thumbnail_asset_id, visibility, allow_link, age_restricted,
@@ -919,6 +936,27 @@ pub async fn sync_processing(core: &Core, video: &VideoRow) -> AppResult<()> {
     }
 }
 
+/// Drops the chapters of `video` that start at or after `duration` (all of
+/// them when fewer than two would be left): chapters set before a file's
+/// length was known, or for a file that was replaced by a shorter one.
+pub(crate) async fn fit_chapters_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    video: &VideoRow,
+    duration: f64,
+) -> AppResult<()> {
+    let chapters: Vec<Chapter> =
+        video.chapters().into_iter().filter(|chapter| chapter.start_seconds < duration).collect();
+    if chapters.len() != video.chapters().len() {
+        let kept = if chapters.len() > 1 { chapters } else { Vec::new() };
+        sqlx::query("UPDATE videos SET chapters = $2 WHERE id = $1")
+            .bind(video.id)
+            .bind(chapters_json(&kept)?)
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
+}
+
 async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResult<()> {
     let duration = asset.video().map(|info| info.duration_seconds).unwrap_or(0.0);
     let mut tx = core.db.begin().await?;
@@ -938,16 +976,7 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
         return Ok(()); // someone else got here first
     }
     // Chapters were accepted before the length was known; drop what does not fit.
-    let chapters: Vec<Chapter> =
-        video.chapters().into_iter().filter(|chapter| chapter.start_seconds < duration).collect();
-    if chapters.len() != video.chapters().len() {
-        let kept = if chapters.len() > 1 { chapters } else { Vec::new() };
-        sqlx::query("UPDATE videos SET chapters = $2 WHERE id = $1")
-            .bind(video.id)
-            .bind(chapters_json(&kept)?)
-            .execute(&mut *tx)
-            .await?;
-    }
+    fit_chapters_in(&mut tx, video, duration).await?;
     let mut row = find_in(&mut tx, video.id).await?.ok_or_else(not_found)?;
     let due = row.status == SCHEDULED && row.scheduled_at.is_none_or(|at| at <= now());
     if due && let Some(published) = publish_now_in(&mut tx, row.id).await? {
@@ -1097,7 +1126,15 @@ pub async fn delete_in(
 ) -> AppResult<Aftermath> {
     let parties = party::audiences_of_video_in(tx, video.id).await?;
     let lists = playlists::public_lists_of_video_in(tx, video.id).await?;
+    // Its file, a replacement on its way in, and the file it played before
+    // a replacement while that is kept: read under the lock, not from `video`.
+    let files: Option<(Uuid, Option<Uuid>, Option<Uuid>)> =
+        sqlx::query_as("SELECT asset_id, replacement_asset_id, retired_asset_id FROM videos WHERE id = $1 FOR UPDATE")
+            .bind(video.id)
+            .fetch_optional(&mut **tx)
+            .await?;
     assets::detach_holder(&mut **tx, &holder(video.id)).await?;
+    assets::detach_holder(&mut **tx, &crate::replace::retired_holder(video.id)).await?;
     sqlx::query("DELETE FROM videos WHERE id = $1").bind(video.id).execute(&mut **tx).await?;
     playlists::sync_search_of_lists_in(tx, &lists).await?;
     // Whatever `video` says: it may have been read before the video went
@@ -1105,8 +1142,10 @@ pub async fn delete_in(
     outbound::unindex(&mut **tx, "video", video.id).await?;
     core_events::emit(&mut **tx, VIDEO_DELETED, actor, &video.event(false)).await?;
     outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_VIDEO, video.id).await?;
+    let (asset_id, replacement, retired) = files.unwrap_or((video.asset_id, None, None));
+    let uploads = std::iter::once(asset_id).chain(replacement).chain(retired);
     Ok(Aftermath {
-        assets: vec![(video.asset_id, video.owner_id, force_assets)],
+        assets: uploads.map(|asset_id| (asset_id, video.owner_id, force_assets)).collect(),
         prefixes: vec![subtitles::object_prefix(video.id)],
         parties,
     })

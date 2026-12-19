@@ -38,6 +38,7 @@ import { toast } from "#/components/toast";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { alertError, useVideo } from "../data";
+import { useReplacedFile } from "../replaced";
 import { ChangeVideoSheet } from "./change-video-sheet";
 import { PartyChat } from "./chat";
 import { type PartyRoom, usePartyRoom } from "./data";
@@ -83,6 +84,8 @@ export function PartyRoomView({
   const canControl = isHost || viewer.role === PartyRole.COHOST;
   const videoId = party.video?.id ?? "";
   const details = useVideo(videoId);
+  // A replaced file is read again; keeping in step with the party puts the player back where it was.
+  useReplacedFile(videoId || undefined, videoId);
   const playable = details.data?.playback ? details.data : undefined;
 
   const toVideo = () => {

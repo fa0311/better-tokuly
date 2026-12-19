@@ -17,6 +17,27 @@ that `live` and `shorts` build on.
   schedule or when processing ends. Its status (`DRAFT`, `SCHEDULED`,
   `PUBLISHED`) is separate from the processing state of its upload
   (`PROCESSING`, `READY`, `FAILED`); a deleted upload deletes the video.
+- **Replacing the file.** The owner of an uploaded video can give it a new file (`ReplaceVideoFile`); the
+  video keeps its ID, link, text, comments, ratings, counts, playlists, subtitles, chapters and audience.
+  The upload goes through the media pipeline like a first one, under its limits, and an account starts
+  at most 10 replacements a day. A video that is ready keeps playing its file until the new one is
+  ready, then switches to it in one statement (`replaced_at`); one still processing or failed takes
+  the new file at once. A failed replacement leaves the old file playing until the owner tries another
+  or drops it (`CancelVideoReplacement`). After the switch the old file is kept for ten minutes, so
+  players that are on it reload, then deleted (`replace::delete_retired`, in the publishing sweep).
+  Viewers see that the file was replaced and when ("差し替え済み" with the date under the title):
+  what was commented on before may have shown something else.
+  - Positions: chapters past the new end are dropped (all of them when one would be left); a resume
+    position past the end starts over, "watched" stays; subtitles stay as they are and the studio warns
+    that their timings may no longer match; audience retention counts sessions since the switch only.
+  - What a replacement cannot escape: a takedown deletes the video with every file it holds; a reported
+    video's files are held by the moderation case (`replace::hold_evidence`, through the server's
+    `ReportEvidence`), so the replaced file stays for moderators; age restriction is the owner's flag on
+    the video and stays; publication, its announcement and quests happen once, never again for a new
+    file.
+  - Live archives cannot be replaced (`VIDEO_NOT_REPLACEABLE`): their chat replay and clips follow the
+    stream's timeline. Shorts have no replacement: their remixes, duets and sounds are cut from the
+    short's own file.
 - Views count after a minimum watch time and are de-duplicated per viewer
   over a period; the channel owner's own sessions are not tracked. Resume
   position and `?t=` deep links come from the same playback session.
@@ -135,9 +156,12 @@ Consumed (durable consumer `video`, every handler idempotent):
 - `media.asset.ready` — the video playing the asset becomes ready (streams,
   duration, poster copied in, chapters past the end dropped, a pending
   publication goes live); the owner is notified and pushed `video_updated`.
+  For a replacement's upload the video switches to it.
 - `media.asset.failed` — the video's processing fails, a pending publication is
-  cancelled, the owner is notified.
-- `media.asset.deleted` — the video playing it is deleted; a custom thumbnail
+  cancelled, the owner is notified. For a replacement's upload the replacement
+  fails and the old file keeps playing.
+- `media.asset.deleted` — the video playing it is deleted (a replacement's
+  upload or a replaced file is only forgotten); a custom thumbnail
   falls back to the poster; channel art is cleared (forced deletions only,
   holds prevent the rest).
 - `identity.user.deleted` — channels with all content, playlists,
@@ -162,9 +186,12 @@ Consumed (durable consumer `video`, every handler idempotent):
 
 | Event | Sent to |
 |---|---|
-| `video_updated` | the owner: processing finished or failed, a scheduled video went live |
+| `video_updated` | the owner: processing finished or failed, a scheduled video went live, a replacement switched or failed |
+| `video_replaced` | `video:<video_id>`: the video switched to a replaced file; players read it again (`GetVideo`) and go on where they were |
 | `party_playback`, `party_member_joined`, `party_member_left`, `party_member_updated`, `party_message`, `party_updated`, `party_ended` | the party's topics |
 
+- The `video` topic guard admits whoever may watch the video at the moment they subscribe, signed in or
+  not; the push carries only the video's ID and the time.
 - Party topics are `party:<party_id>` for signed-in members and
   `party:<party_id>:<key>` per guest; `JoinParty` returns the guest topic as
   `realtime_topic`. The `party` topic guard admits signed-in subscribers with
@@ -182,7 +209,7 @@ Consumed (durable consumer `video`, every handler idempotent):
 | Kind | Recipient | Channel |
 |---|---|---|
 | `video.published` | subscribers | level all: inbox + push; personalized: inbox, push if they watched the channel in the last 30 days; none: nothing |
-| `video.processing_done`, `video.processing_failed` | owner | inbox + push |
+| `video.processing_done`, `video.processing_failed` | owner (also for a replaced file) | inbox + push |
 | `video.subscribed` | channel owner | inbox + push |
 | `video.party_invite` | invited friend | inbox + push |
 
@@ -206,8 +233,9 @@ suspended nor locked).
 - `video.playlists.search` — rewrites the search documents of public
   playlists listing a video, so their picture never shows a video that left
   the public.
-- Publishing sweep — publishes due scheduled videos and catches up videos
-  whose `media.asset.*` event was missed.
+- Publishing sweep — publishes due scheduled videos, catches up videos and
+  replacements whose `media.asset.*` event was missed, and deletes files
+  replaced more than ten minutes ago.
 - Trending — recomputes `trending_score` from the last week's views and
   likes with a half-life, and prunes old hourly stats.
 - Party sweep — drops members without a heartbeat (hosting is handed over),
@@ -219,7 +247,9 @@ suspended nor locked).
   interactions enabled; `comment_count` is kept here, `like_count` changes are
   ignored since video likes go through `RateVideo`) and `_PLAYLIST` (never for
   built-in lists).
-- Media holders: `video:video:<video_id>` (upload and custom thumbnail),
+- Media holders: `video:video:<video_id>` (upload, a replacement on its way
+  in and custom thumbnail), `video:retired:<video_id>` (the file replaced in
+  the last ten minutes),
   `video:channel-icon:<channel_id>`, `video:channel-banner:<channel_id>`.
   Deleting a video detaches and deletes its upload unless something else (a
   clip, a short) holds it; takedowns delete regardless.
@@ -229,7 +259,7 @@ suspended nor locked).
 - Analytics events (owner = the channel's owner, read by
   `StudioAnalyticsService`): `video.play`, `video.watch`, `video.view`,
   `video.like`, `video.dislike`, `channel.subscribe`, `channel.unsubscribe`.
-- Topic guard `party`; exporter `video` (channels, videos with subtitles,
+- Topic guards `party` and `video`; exporter `video` (channels, videos with subtitles,
   playlists, subscriptions, ratings, history, "not interested" marks).
 
 ## Settings

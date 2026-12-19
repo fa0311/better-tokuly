@@ -1179,6 +1179,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("UpdateSubtitle", Write, SignedIn),
         ("DeleteSubtitle", Write, SignedIn),
         ("ListSubtitles", Read, Guest),
+        ("ReplaceVideoFile", Write, SignedIn),
+        ("CancelVideoReplacement", Write, SignedIn),
     ]),
     ("tokuly.video.v1.PlaybackService", &[
         ("StartPlayback", Write, Guest),

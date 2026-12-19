@@ -1,7 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, toMillis, video } from "@tokuly/api";
-import { blockKind, rateVideo, startPosition, type WatchSearch } from "@tokuly/core/video";
+import {
+  blockKind,
+  patchReplacedCards,
+  positionAfterReplacement,
+  rateVideo,
+  startPosition,
+  type WatchSearch,
+} from "@tokuly/core/video";
 import { BarChart3, Clock3, ListPlus, PartyPopper, Pencil, ThumbsDown } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -31,6 +38,7 @@ import { type PlayerHandle, VideoPlayer } from "./player/player";
 import { PlaylistQueue, usePlaylistQueue } from "./playlists/queue";
 import { openSaveDialog } from "./save-target";
 import { SubscribeButton } from "./subscribe-button";
+import { useReplacedFile } from "./use-replaced-file";
 import { imageUrl, VideoCard, VideoCardSkeleton } from "./video-card";
 
 const { Rating, VideoStatus, TrafficSource } = video;
@@ -85,6 +93,16 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
       document.title = previous;
     };
   }, [title]);
+
+  // The owner may replace the file while it plays: the player goes on from where it was.
+  const resumeAt = useRef<number | null>(null);
+  useReplacedFile(summary?.id, videoId, () => {
+    resumeAt.current = player.current?.currentTime() ?? null;
+  });
+  const replacedAt = item?.replacedAt ? toMillis(item.replacedAt) : 0;
+  useEffect(() => {
+    if (replacedAt && summary) patchReplacedCards(queryClient, summary);
+  }, [replacedAt, summary, queryClient]);
 
   const playback = usePlaybackSession({
     videoId: item?.playback ? summary?.id : undefined,
@@ -159,13 +177,18 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
         >
           {item.playback ? (
             <VideoPlayer
-              key={summary.id}
+              // A replaced file is a new source: the player starts again, where it was.
+              key={`${summary.id}:${replacedAt}`}
               ref={player}
               source={item.playback}
               title={summary.title}
               chapters={item.chapters}
               subtitles={item.subtitles}
-              startAt={startPosition(search.t, summary)}
+              startAt={
+                resumeAt.current === null
+                  ? startPosition(search.t, summary)
+                  : positionAfterReplacement(resumeAt.current, summary.durationSeconds)
+              }
               autoPlay
               shortcuts
               theatre={theatre}

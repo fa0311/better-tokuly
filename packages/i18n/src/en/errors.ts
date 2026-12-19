@@ -1029,6 +1029,8 @@ export default {
   SUBTITLE_TOO_LARGE: "Subtitle files can be up to 1 MB",
   TRAILER_NOT_FOUND: "The featured video must be a public video of this channel",
   VIDEO_PROCESSING_FAILED: "A video that failed processing cannot be published",
+  VIDEO_NOT_REPLACEABLE: "Live archives cannot be replaced",
+  REPLACEMENT_NOT_FOUND: "No replacement is in progress",
   // wallet
   ACCOUNT_INVALID: "Choose which balance to adjust",
   ACCOUNT_SUSPENDED: "The requester's account is suspended",

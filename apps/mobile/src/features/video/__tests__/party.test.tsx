@@ -20,19 +20,22 @@ jest.mock("expo-router", () => ({
 }));
 
 // The realtime connection is the edge: the test pushes the party's events through it.
-let mockFrame: ((frame: unknown) => void) | undefined;
+const mockFrameListeners = new Set<(frame: unknown) => void>();
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({
     onFrame: (listener: (frame: unknown) => void) => {
-      mockFrame = listener;
-      return () => {};
+      mockFrameListeners.add(listener);
+      return () => mockFrameListeners.delete(listener);
     },
     subscribe: () => ({ release: () => {} }),
     start: () => {},
   }),
 }));
 const push = (event: video.VideoEvent["event"]) =>
-  act(async () => mockFrame?.({ topic: "party:p1", body: { case: "video", value: { event } } }));
+  act(async () => {
+    for (const listener of [...mockFrameListeners])
+      listener({ topic: "party:p1", body: { case: "video", value: { event } } });
+  });
 
 // The player is the edge: the test says what it does, and reads what it was told.
 const mockListeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -208,7 +211,7 @@ async function join() {
 
 beforeEach(() => {
   mockListeners.clear();
-  mockFrame = undefined;
+  mockFrameListeners.clear();
   Object.assign(mockPlayer, {
     currentTime: 0,
     playing: false,

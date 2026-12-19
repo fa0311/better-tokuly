@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | event consumer `video` | — | [`Video::handle_event`] |
 //! | job `video.announce` | — | [`Video::announce`]: one batch of subscriber notifications |
-//! | publishing | `publish_interval_seconds` | publishes scheduled videos that are due; every 20th run catches up videos whose processing result was missed |
+//! | publishing | `publish_interval_seconds` | publishes scheduled videos that are due; every 20th run catches up videos and replacements whose processing result was missed, and deletes files replaced more than [`replace::RETIRED_GRACE`] ago |
 //! | trending | `trending_interval_seconds` | recomputes trending scores |
 //! | parties | 10 s | drops silent members, ends over-long parties, purges old ones |
 use std::time::Duration;
@@ -29,7 +29,7 @@ use crate::{
         PlaylistSearchJob, PlaylistsStale, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked,
         UserRef, VIDEO_PUBLISHED, VideoEvent,
     },
-    feeds, party, playlists, search,
+    feeds, party, playlists, replace, search,
     videos::{self, VideoRow, video_columns},
 };
 
@@ -137,6 +137,16 @@ impl Video {
                                 Ok(count) => tracing::info!(count, "caught up videos with their processed uploads"),
                                 Err(error) => tracing::error!(%error, "catching up processed uploads failed"),
                             }
+                            match replace::reconcile(&video.core).await {
+                                Ok(0) => {}
+                                Ok(count) => tracing::info!(count, "caught up video replacements with their uploads"),
+                                Err(error) => tracing::error!(%error, "catching up video replacements failed"),
+                            }
+                            match replace::delete_retired(&video.core).await {
+                                Ok(0) => {}
+                                Ok(count) => tracing::info!(count, "deleted replaced video files"),
+                                Err(error) => tracing::error!(%error, "deleting replaced video files failed"),
+                            }
                         }
                     }
                 }
@@ -205,13 +215,18 @@ impl Video {
     }
 
     /// An upload finished processing (or failed): move the video that plays it.
+    /// Or the upload replacing a video's file: switch to it, or record why not.
     async fn on_asset_processed(&self, asset_id: Uuid) -> AppResult<()> {
-        let video: Option<VideoRow> =
-            sqlx::query_as(concat!("SELECT ", video_columns!(), " FROM videos v WHERE v.asset_id = $1"))
-                .bind(asset_id)
-                .fetch_optional(&self.core.db)
-                .await?;
+        let video: Option<VideoRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            video_columns!(),
+            " FROM videos v WHERE v.asset_id = $1 OR v.replacement_asset_id = $1"
+        ))
+        .bind(asset_id)
+        .fetch_optional(&self.core.db)
+        .await?;
         match video {
+            Some(video) if video.replacement_asset_id == Some(asset_id) => replace::sync(&self.core, &video).await,
             Some(video) => videos::sync_processing(&self.core, &video).await,
             None => Ok(()),
         }
@@ -228,6 +243,16 @@ impl Video {
         if let Some(video) = video {
             videos::delete(&self.core, &video, None, false).await?;
         }
+        // A file on its way in, or one kept after a replacement: the video
+        // keeps playing what it plays.
+        let replacing: Option<Uuid> = sqlx::query_scalar("SELECT id FROM videos WHERE replacement_asset_id = $1")
+            .bind(asset_id)
+            .fetch_optional(&self.core.db)
+            .await?;
+        if let Some(video_id) = replacing {
+            replace::forget(&self.core, video_id, asset_id).await?;
+        }
+        replace::forget_retired(&self.core, asset_id).await?;
         // A custom thumbnail falls back to the poster frame; channel art is
         // cleared. Search documents that showed the picture show the new one.
         let mut tx = self.core.db.begin().await?;

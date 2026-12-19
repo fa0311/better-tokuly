@@ -109,7 +109,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/playlist/$playlistId` | `playlist/[id]` (with the comments of a shared custom playlist) | unchecked |
 | `/studio` | `studio/index` | partial |
 | `/studio/upload` | `studio/upload` | same |
-| `/studio/videos/$videoId` | `studio/videos/[videoId]` (status and publishing, details, chapters, thumbnail, subtitles; Backspace in the empty tags field removing the last tag is the web's keyboard shortcut, each chip has its ✕) | same |
+| `/studio/videos/$videoId` | `studio/videos/[videoId]` (status and publishing, details, chapters, thumbnail, replacing the file, subtitles; Backspace in the empty tags field removing the last tag is the web's keyboard shortcut, each chip has its ✕) | same |
 | `/studio/videos/$videoId?tab=subtitles` | `studio/videos/[videoId]?tab=subtitles` | same |
 | `/studio/videos/$videoId?tab=analytics` | — (opens the details) | missing |
 | `/studio/analytics` | — | missing |
