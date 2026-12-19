@@ -295,7 +295,9 @@ function BubbleRow({
             <div
               className={cn(
                 // Just above the bubble (touching it, so the pointer can travel there), never over its text.
-                "sticker-sm absolute bottom-[calc(100%-0.25rem)] z-10 hidden items-center rounded-full bg-surface p-0.5 group-focus-within/bubble:flex group-hover/bubble:flex",
+                // Hidden but laid out, and kept while its menu is open: the menu is placed at its button,
+                // which a `display: none` would put at the corner of the screen once the pointer is in the menu.
+                "sticker-sm invisible absolute bottom-[calc(100%-0.25rem)] z-10 flex items-center rounded-full bg-surface p-0.5 group-focus-within/bubble:visible group-hover/bubble:visible has-[[data-popup-open]]:visible",
                 own ? "right-2" : "left-2",
               )}
             >
