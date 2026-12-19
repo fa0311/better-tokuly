@@ -174,7 +174,6 @@ const USED: Record<string, string[]> = {
  * left at its default, this origin.
  */
 const UNUSED = [
-  "browsing-topics",
   "compute-pressure",
   "gamepad",
   "hid",
