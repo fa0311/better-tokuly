@@ -733,7 +733,7 @@ function CaptionLayer({
       <p
         lang={track.language}
         data-testid="player-captions"
-        className="max-w-[90%] rounded-lg bg-black/75 px-3 py-1 text-center text-[clamp(0.875rem,2.4cqw,1.5rem)] leading-snug font-bold whitespace-pre-line"
+        className="max-w-[90%] rounded-lg bg-black/75 px-3 py-1 text-center text-[clamp(0.875rem,2.4cqw,1.5rem)] leading-snug font-bold whitespace-pre-line [&_b]:font-black"
       >
         <CueNodes nodes={nodes} />
       </p>
