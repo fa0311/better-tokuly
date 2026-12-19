@@ -1,3 +1,4 @@
+import { ja } from "@tokuly/i18n";
 import { describe, expect, it } from "vitest";
 import {
   askedPage,
@@ -188,6 +189,114 @@ describe("thingOf", () => {
     );
     expect(thingOf({ targets: [{}] })).toBe(undefined);
     expect(thingOf(null)).toBe(undefined);
+  });
+});
+
+/**
+ * One link per kind of thing with a public page, as `ResolveLinks` answers a visitor without an
+ * account, and the card it becomes. `image`: the answer carries a picture of the thing.
+ */
+const KINDS_OF_THING = [
+  { path: "/u/mio", type: "SUBJECT_TYPE_USER", kind: "user", og: "profile", image: true },
+  { path: "/c/mio", type: "SUBJECT_TYPE_CHANNEL", kind: "channel", og: "profile", image: true },
+  { path: "/notes/n1", type: "SUBJECT_TYPE_NOTE", kind: "note", og: "article", image: false },
+  { path: "/watch/v1", type: "SUBJECT_TYPE_VIDEO", kind: "video", og: "video.other", image: true },
+  { path: "/shorts/s1", type: "SUBJECT_TYPE_SHORT", kind: "short", og: "video.other", image: true },
+  {
+    path: "/live/l1",
+    type: "SUBJECT_TYPE_LIVE_STREAM",
+    kind: "live",
+    og: "video.other",
+    image: true,
+  },
+  { path: "/clip/c1", type: "SUBJECT_TYPE_CLIP", kind: "clip", og: "video.other", image: true },
+  {
+    path: "/playlist/p1",
+    type: "SUBJECT_TYPE_PLAYLIST",
+    kind: "playlist",
+    og: "website",
+    image: true,
+  },
+  { path: "/places/p1", type: "SUBJECT_TYPE_PLACE", kind: "place", og: "website", image: false },
+  {
+    path: "/news/a1",
+    type: "SUBJECT_TYPE_NEWS_ARTICLE",
+    kind: "news",
+    og: "article",
+    image: true,
+  },
+  {
+    path: "/stamps/k1",
+    type: "SUBJECT_TYPE_STAMP_PACK",
+    kind: "stampPack",
+    og: "website",
+    image: true,
+  },
+  {
+    path: "/g/bukatsu",
+    type: "SUBJECT_TYPE_COMMUNITY",
+    kind: "community",
+    og: "website",
+    image: true,
+  },
+] as const;
+
+describe("every kind of thing with a public page", () => {
+  it.each(KINDS_OF_THING)("$path is the card of a $kind", ({ path, type, kind, og, image }) => {
+    expect(namesAThing(path)).toBe(true);
+    const thing = thingOf({
+      targets: [
+        {
+          subject: {
+            subject: { type, id: "x1" },
+            available: true,
+            title: "なまえ",
+            ...(image ? { imageUrl: "/media/x1.webp" } : {}),
+          },
+          owner: { handle: "mio" },
+        },
+      ],
+    });
+    expect(thing).toEqual({
+      kind,
+      title: "なまえ",
+      imageUrl: image ? "/media/x1.webp" : "",
+      handle: "mio",
+    });
+    // The words the card says the kind with: the shared strings have them for each.
+    const kindLabel = ja.engagement.subjects[kind];
+    expect(kindLabel).toBeTruthy();
+    const card = pageCard(path, site, { ...(thing as NonNullable<typeof thing>), kindLabel });
+    // A person's picture stays a small square; any other picture fills a large card.
+    const large = image && kind !== "user";
+    expect(card).toMatchObject({
+      title: "なまえ · Tokuly",
+      description: `${kindLabel} · @mio`,
+      url: `https://tokuly.test${path}`,
+      type: og,
+      large,
+      noindex: false,
+      own: true,
+    });
+    // Only a video a guest may play (`videoPlaybackOf`) plays in place: none was given here.
+    expect(card.video).toBeUndefined();
+    const meta = pageCardMeta(card, site.name);
+    expect(meta).toContainEqual({
+      name: "twitter:card",
+      content: large ? "summary_large_image" : "summary",
+    });
+    expect(meta.some((tag) => "name" in tag && tag.name === "robots")).toBe(false);
+    expect(oembedOf(card, site.name, thing?.handle)).toMatchObject({ type: "link" });
+  });
+
+  it("is the site's card for the same links when the API shows a guest nothing", () => {
+    for (const { path, type } of KINDS_OF_THING) {
+      const hidden = thingOf({
+        targets: [{ subject: { subject: { type, id: "x1" }, available: false } }],
+      });
+      expect(hidden).toBe(undefined);
+      expect(pageCard(path, site, undefined)).toMatchObject({ own: false, noindex: true });
+    }
   });
 });
 
