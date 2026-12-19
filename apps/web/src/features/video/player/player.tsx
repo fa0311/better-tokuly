@@ -49,6 +49,7 @@ import { cn } from "#/lib/cn";
 import { useHotkeys } from "#/lib/hotkeys";
 import { useTranslation } from "#/lib/use-translation";
 import { speakAppLanguage } from "./chrome-language";
+import { type CueNode, cuePlainText } from "./cue-rich-text";
 import { useMediaEngine } from "./engine";
 import { scriptUrl } from "./media-url";
 import { SettingsMenu } from "./settings-menu";
@@ -59,7 +60,7 @@ import {
   playerIgnoresKey,
   stepRate,
 } from "./shortcuts";
-import { cueText, loadTextTrack } from "./text-track";
+import { cueNodes, loadTextTrack } from "./text-track";
 
 /** What other code can ask of a mounted player (through its `ref`). */
 export interface PlayerHandle {
@@ -691,7 +692,7 @@ function CaptionLayer({
   track: video.SubtitleTrack;
   raised: boolean;
 }) {
-  const [text, setText] = useState("");
+  const [nodes, setNodes] = useState<CueNode[]>([]);
 
   useEffect(() => {
     const video = media.current;
@@ -699,10 +700,10 @@ function CaptionLayer({
     const { loaded, release } = loadTextTrack(video, scriptUrl(track.url));
     let cues: TextTrack | undefined;
     const show = () =>
-      setText(
-        Array.from(cues?.activeCues ?? [], cueText)
-          .join("\n")
-          .trim(),
+      setNodes(
+        Array.from(cues?.activeCues ?? [], cueNodes).flatMap((cue, index) =>
+          index === 0 ? cue : ["\n", ...cue],
+        ),
       );
     loaded.then(
       (loadedTrack) => {
@@ -717,11 +718,11 @@ function CaptionLayer({
     return () => {
       cues?.removeEventListener("cuechange", show);
       release();
-      setText("");
+      setNodes([]);
     };
   }, [media, track.url]);
 
-  if (!text) return null;
+  if (!cuePlainText(nodes).trim()) return null;
   return (
     <div
       className={cn(
@@ -732,10 +733,28 @@ function CaptionLayer({
       <p
         lang={track.language}
         data-testid="player-captions"
-        className="max-w-[90%] rounded-lg bg-black/75 px-3 py-1 text-center text-[clamp(0.875rem,2.4cqw,1.5rem)] leading-snug font-bold whitespace-pre-line"
+        className="max-w-[90%] rounded-lg bg-black/75 px-3 py-1 text-center text-[clamp(0.875rem,2.4cqw,1.5rem)] leading-snug font-bold whitespace-pre-line [&_b]:font-black"
       >
-        {text}
+        <CueNodes nodes={nodes} />
       </p>
     </div>
   );
+}
+
+/** A cue's rich text drawn: only the elements the allowlist parser produces. */
+function CueNodes({ nodes }: { nodes: CueNode[] }): ReactNode {
+  return nodes.map((node, index) => {
+    if (typeof node === "string") return node;
+    const Tag = node.tag;
+    return (
+      <Tag
+        key={index}
+        className={node.classes.length > 0 ? node.classes.join(" ") : undefined}
+        lang={node.lang}
+        data-voice={node.voice}
+      >
+        <CueNodes nodes={node.children} />
+      </Tag>
+    );
+  });
 }

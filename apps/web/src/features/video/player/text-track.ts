@@ -1,3 +1,5 @@
+import { type CueNode, cueNodesOf } from "./cue-rich-text";
+
 /**
  * WebVTT files read by the browser's own parser: a hidden `metadata` track
  * on the player's `<video>`. The browser loads it like any media file
@@ -23,7 +25,7 @@ export function loadTextTrack(
   return { loaded, release: () => element.remove() };
 }
 
-/** A cue's text without its markup (`<v Name>`, `<i>`, `&amp;`), as the browser reads it. */
-export function cueText(cue: TextTrackCue): string {
-  return "getCueAsHTML" in cue ? ((cue as VTTCue).getCueAsHTML().textContent ?? "") : "";
+/** A cue's rich text, as the browser's WebVTT parser reads its markup (`<v Name>`, `<i>`, `&amp;`). */
+export function cueNodes(cue: TextTrackCue): CueNode[] {
+  return "getCueAsHTML" in cue ? cueNodesOf((cue as VTTCue).getCueAsHTML()) : [];
 }
