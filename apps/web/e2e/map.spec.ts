@@ -1509,9 +1509,13 @@ test("stopping and resuming at once does not leave the friend with a stopped pin
       timeout: 20_000,
     })
     .toBe(true);
-  let stops = 0;
+  // A stop sent before the resume is harmless (on a slow machine the button can take longer than the
+  // stop's wait for other tabs): the samples after it carry later sequences and resume sharing. One
+  // sent after the resume would land on top of them.
+  let resumed = false;
+  let stopsAfterResume = 0;
   page.on("request", (sent) => {
-    if (sent.url().endsWith("LocationService/StopSharing")) stops += 1;
+    if (resumed && sent.url().endsWith("LocationService/StopSharing")) stopsAfterResume += 1;
   });
 
   await page.getByTestId("own-pin").click();
@@ -1536,11 +1540,12 @@ test("stopping and resuming at once does not leave the friend with a stopped pin
         resume();
       }),
   );
+  resumed = true;
   await expect(page.getByTestId("own-pin")).toBeVisible({ timeout: 20_000 });
   await context.setGeolocation({ latitude: HERE.lat + 0.0005, longitude: HERE.lng, accuracy: 12 });
   await page.waitForTimeout(2000);
   // No "stopped" went out behind the resume, and the friend sees a live pin.
-  expect(stops).toBe(0);
+  expect(stopsAfterResume).toBe(0);
   await expect
     .poll(async () => (await seenLocation(request, aoi, me))?.sharingPaused ?? false, {
       timeout: 20_000,
