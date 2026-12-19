@@ -46,8 +46,6 @@ export default {
     opensAt: "{{host}} を新しいタブで開くよ",
     tags: "タグ",
     readers: "{{count}}人が読んだよ",
-    share: "シェア",
-    linkCopied: "リンクをコピーしました！",
     related: "こっちも気になる？",
     goneTitle: "このニュースはもう読めないみたい",
     goneBody: "配信が終わったか、取り下げられた記事だよ。",

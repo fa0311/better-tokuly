@@ -1,7 +1,5 @@
 export default {
   title: "ノート",
-  /** Tile on the "me" page. */
-  activityTile: "ログ",
   tabs: {
     feed: "ホーム",
     home: "ともだち",
@@ -9,7 +7,7 @@ export default {
     global: "みんな",
     mentions: "メンション",
   },
-  shell: { back: "もどる", refresh: "更新する", bookmarks: "ブックマーク" },
+  shell: { refresh: "更新する" },
   shortcuts: {
     drafts: "下書き・予約",
     mutes: "ミュート",
@@ -182,7 +180,6 @@ export default {
     placeWhy: "ノートにつける場所を、いまいるところから決めるのに使うよ。",
     placeNoLocation: "位置情報が取れなかった…設定を確認してね",
     sensitive: "センシティブな内容としてかくす",
-    sensitiveOn: "タップするまで内容がかくれるよ",
     draftSaved: "下書きに保存したよ",
     draftRestored: "下書きからつづきを書けるよ！",
     discardDraft: "すてる",

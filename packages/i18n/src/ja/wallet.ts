@@ -104,7 +104,6 @@ export default {
   },
   limit: {
     title: "使いすぎ防止",
-    hint: "1か月に使える金額の上限",
     remaining: "今月はあと {{amount}} まで使えるよ",
     reached: "今月の上限まで使ったよ！{{date}}からまた使えるよ",
     none: "上限なし。決めておくと使いすぎを防げるよ！",

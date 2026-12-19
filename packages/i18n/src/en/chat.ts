@@ -126,11 +126,6 @@ export default {
     badge: "Secret talk",
     preview: "🔒 Secret talk",
     start: "Start a secret talk",
-    startTitle: "Start a secret talk with {{name}}?",
-    startLead:
-      "Messages are encrypted so only your two devices can read them. Not even Tokuly's server can! It starts once they accept.",
-    startConfirm: "Start",
-    open: "Open the secret talk",
     requestTitle: "Secret talk request from {{name}}",
     requestLead:
       "Accept to start an encrypted talk only the two of you can read! If you delete it, they won't be told.",

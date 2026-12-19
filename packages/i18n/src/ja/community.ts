@@ -127,7 +127,6 @@ export default {
   },
   art: { choose: "えらぶ", change: "変える", remove: "はずす", none: "なし" },
   join: {
-    action: "参加する",
     request: "参加リクエスト",
     requestTitle: "{{name}}に参加リクエスト",
     requestBody: "スタッフが確認したら参加できるよ。招待コードがあればすぐ入れる！",

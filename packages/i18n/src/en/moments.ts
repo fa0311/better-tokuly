@@ -34,7 +34,6 @@ export default {
     takeLate: "Take it late",
     postedTitle: "You shared today's moment!",
     postedDeleted: "You deleted today's moment. See you at the next prompt!",
-    left: "{{time}} left",
     friends: "Friends' moments",
     friendsEmpty: "No one has shared yet today",
     friendsEmptyBody: "Your friends' moments show up here!",
@@ -76,7 +75,6 @@ export default {
     sending: "Sending…",
     failed: "Couldn't react. Please try again.",
     needSelfie: "No selfie reaction for this face yet. Take one now!",
-    own: "You can't react to your own moment",
   },
   report: {
     confirmTitle: "Report this Moment?",
@@ -88,8 +86,6 @@ export default {
   },
   camera: {
     title: "Capture the moment",
-    back: "Back",
-    front: "Front",
     shoot: "Shutter",
     shootBack: "Back camera first!",
     shootFront: "Now the front camera, you!",
@@ -180,7 +176,6 @@ export default {
     saved: "Saved",
   },
   map: {
-    label: "Friends' moments",
     open: "See {{name}}'s moment",
   },
   staff: {
@@ -225,7 +220,6 @@ export default {
   vlog: {
     title: "2-second vlog",
     open: "2-second vlog",
-    lead: "Film two seconds of right now and string your day together!",
     capture: "Film two seconds",
     tabs: { friends: "Friends", mine: "Mine" },
     hour: "{{hour}}:00",
@@ -233,11 +227,8 @@ export default {
     yesterday: "Yesterday",
     friendsEmpty: "No vlogs from friends yet",
     friendsEmptyBody: "When a friend films one, it stays here for 24 hours.",
-    friendsError: "Couldn't load your friends' vlogs.",
     mineEmpty: "Nothing filmed on this day yet",
     mineEmptyBody: "Two seconds every hour turns into a log of your day!",
-    mineError: "Couldn't load this day's vlogs.",
-    retry: "Try again",
     previousDay: "Previous day",
     nextDay: "Next day",
     dayCount: "Clips: {{count}}",
@@ -272,7 +263,6 @@ export default {
       mineTitle: "Your vlog",
       gone: "This vlog can't be seen",
       goneBody: "24 hours have passed, or it was deleted.",
-      error: "Couldn't load this vlog.",
       unavailable: "This clip is still being prepared",
       play: "Play",
       pause: "Pause",

@@ -26,5 +26,4 @@ export default {
     remove: "ともだちから削除",
     block: "ブロック",
   },
-  bestFriends: "ベストフレンド",
 } as const;

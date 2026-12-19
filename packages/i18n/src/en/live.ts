@@ -1,22 +1,12 @@
 export default {
   // The phone app's own words (its live screens are native; what stays on the web opens there).
   app: {
-    goLiveHint: "Start a stream from the web screen!",
     openOnWeb: "Open on the web",
     archive: "Watch the archive",
-    like: "Like",
-    unlike: "Unlike",
-    share: "Share",
-    more: "More",
-    close: "Close",
     studio: "Control room (web)",
     moderation: "Chat moderation (web)",
     clip: "Make a clip (web)",
-    report: {
-      stream: "Report this stream",
-    },
   },
-  tiles: { watch: "Live", studio: "Go live" },
   back: "Back to live",
   viewers: "{{formatted}} watching",
   status: {
@@ -125,7 +115,6 @@ export default {
   info: {
     open: "Open the stream's details",
     title: "About this stream",
-    more: "More actions",
     studio: "Open the control room",
     subscribers: "{{formatted}} subscribers",
     startedAgo: "Started {{minutes}} min ago",
@@ -408,7 +397,6 @@ export default {
     processingBody: "It starts playing here as soon as it is ready.",
     failedTitle: "The clip could not be made",
     failedBody: "Please try cutting it again.",
-    more: "Clip actions",
     rename: "Rename",
     renamed: "Title changed",
     delete: "Delete clip",

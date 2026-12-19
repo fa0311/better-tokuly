@@ -50,7 +50,6 @@ export default {
   },
   followers: {
     title: "ほかのサーバーのフォロワー",
-    count: "{{count}}人",
     empty: "まだいないよ",
     remove: "外す",
     block: "ブロック",
@@ -124,7 +123,6 @@ export default {
   },
   servers: {
     title: "非表示にしたサーバー",
-    empty: "非表示にしたサーバーはないよ",
     hide: "このサーバーを非表示",
     unhide: "表示にもどす",
     hidden: "{{host}} を非表示にしたよ",
@@ -148,7 +146,6 @@ export default {
     empty: "まだサーバーはないよ",
     log: "決めたことの記録",
     logEmpty: "まだ記録はないよ",
-    logLine: "{{before}} → {{after}}",
     by: "{{name}} さん",
     filters: { all: "すべて", silence: "サイレンス", limit: "制限", suspend: "停止" },
     policies: {

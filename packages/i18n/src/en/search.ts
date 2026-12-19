@@ -112,10 +112,7 @@ export default {
     people: "People you may know",
     packs: "Popular stamps",
     more: "More",
-    add: "Add",
     mutual: "Mutual friends: {{count}}",
-    requested: "Friend request sent!",
-    requestedShort: "Requested",
   },
   palette: {
     title: "Quick search",

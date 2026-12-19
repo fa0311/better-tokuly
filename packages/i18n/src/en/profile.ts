@@ -26,5 +26,4 @@ export default {
     remove: "Remove friend",
     block: "Block",
   },
-  bestFriends: "Best friends",
 } as const;

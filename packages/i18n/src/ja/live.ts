@@ -1,22 +1,12 @@
 export default {
   // The phone app's own words (its live screens are native; what stays on the web opens there).
   app: {
-    goLiveHint: "配信はWebの画面からはじめられるよ！",
     openOnWeb: "Webでひらく",
     archive: "アーカイブを見る",
-    like: "いいね",
-    unlike: "いいねをやめる",
-    share: "シェア",
-    more: "その他",
-    close: "とじる",
     studio: "コントロールルーム（Web）",
     moderation: "チャットの管理（Web）",
     clip: "クリップを作る（Web）",
-    report: {
-      stream: "この配信を通報する",
-    },
   },
-  tiles: { watch: "ライブ", studio: "ライブ配信する" },
   back: "ライブ一覧へ",
   viewers: "{{formatted}}人が視聴中",
   status: {
@@ -124,7 +114,6 @@ export default {
   info: {
     open: "配信の詳細をひらく",
     title: "配信の詳細",
-    more: "その他の操作",
     studio: "コントロールルームへ",
     subscribers: "登録者 {{formatted}}人",
     startedAgo: "{{minutes}}分前にスタート",
@@ -407,7 +396,6 @@ export default {
     processingBody: "できあがったら自動で再生できるようになります。",
     failedTitle: "クリップを作れませんでした",
     failedBody: "もう一度、切り抜きなおしてみてね。",
-    more: "クリップの操作",
     rename: "タイトルを変える",
     renamed: "タイトルを変更しました",
     delete: "クリップを削除",

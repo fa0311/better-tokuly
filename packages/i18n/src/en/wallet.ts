@@ -104,7 +104,6 @@ export default {
   },
   limit: {
     title: "Spending limit",
-    hint: "The most you can spend in a month",
     remaining: "You can spend {{amount}} more this month",
     reached: "You've hit this month's limit! You can spend again from {{date}}",
     none: "No limit. Setting one keeps spending in check!",

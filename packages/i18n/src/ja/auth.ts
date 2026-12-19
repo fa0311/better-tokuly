@@ -108,6 +108,5 @@ export default {
     deny: "拒否する",
     approved: "承認しました！デバイスに戻ってね",
     denied: "拒否しました",
-    codeLabel: "コード",
   },
 } as const;
