@@ -165,7 +165,9 @@ describe("Composer", () => {
     // The limits are said before anything is chosen.
     expect(screen.getByText("写真・動画 · 4件まで")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("sheet-camera"));
-    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent(await screen.findByTestId("camera-shutter"), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
     await fireEvent.press(await screen.findByTestId("media-editor-skip"));
     await fireEvent.press(screen.getByTestId("composer-send"));
     expect(send).toHaveBeenCalledWith(

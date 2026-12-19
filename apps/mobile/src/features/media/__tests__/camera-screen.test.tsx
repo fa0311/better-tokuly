@@ -52,6 +52,12 @@ jest.mock("react-native-vision-camera", () => {
   };
 });
 
+/** The shutter's accessibility actions: `activate` is the tap, `record` the hold. */
+const act = (actionName: "activate" | "record") =>
+  fireEvent(screen.getByTestId("camera-shutter"), "accessibilityAction", {
+    nativeEvent: { actionName },
+  });
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockCamera.status = "authorized";
@@ -99,7 +105,7 @@ describe("CameraScreen", () => {
       "タップで写真、長おしで動画！（60秒まで）",
     );
     await fireEvent.press(screen.getByTestId("camera-flash"));
-    await fireEvent.press(screen.getByTestId("camera-shutter"));
+    await act("activate");
     await waitFor(() =>
       expect(onCapture).toHaveBeenCalledWith(
         expect.objectContaining({ uri: "file:///tmp/photo.jpg", kind: "image" }),
@@ -113,16 +119,33 @@ describe("CameraScreen", () => {
     await render(
       <CameraScreen limitSeconds={60} photos onCapture={onCapture} onClose={jest.fn()} />,
     );
-    await fireEvent(screen.getByTestId("camera-shutter"), "longPress");
+    await act("record");
     await waitFor(() => expect(mockRecorder.startRecording).toHaveBeenCalled());
     expect(mockCreateRecorder).toHaveBeenCalledWith({ maxDuration: 60 });
-    await fireEvent(screen.getByTestId("camera-shutter"), "pressOut");
+    await act("record");
     await waitFor(() =>
       expect(onCapture).toHaveBeenCalledWith(
         expect.objectContaining({ uri: "file:///tmp/video.mp4", kind: "video", duration: 4.2 }),
       ),
     );
     expect(mockCapture).not.toHaveBeenCalled();
+  });
+
+  it("stops a recording let go of before the recorder was ready", async () => {
+    let ready: (recorder: typeof mockRecorder) => void = () => {};
+    mockCreateRecorder.mockImplementationOnce(
+      () => new Promise<typeof mockRecorder>((resolve) => (ready = resolve)),
+    );
+    const onCapture = jest.fn();
+    await render(
+      <CameraScreen limitSeconds={60} photos onCapture={onCapture} onClose={jest.fn()} />,
+    );
+    await act("record");
+    await act("record");
+    ready(mockRecorder);
+    await waitFor(() =>
+      expect(onCapture).toHaveBeenCalledWith(expect.objectContaining({ kind: "video" })),
+    );
   });
 
   it("only records for a short: a tap starts, a tap stops, up to three minutes", async () => {

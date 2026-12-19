@@ -4,6 +4,7 @@ import { Camera as CameraIcon, RefreshCw, X, Zap, ZapOff } from "lucide-react-na
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Camera,
@@ -130,6 +131,9 @@ export function CameraScreen({
   /** The zoom stop chosen; until one is, pinching zooms freely. */
   const [zoom, setZoom] = useState<number | undefined>(undefined);
   const recorder = useRef<Recorder | null>(null);
+  // A stop asked for before the recorder is ready (a hold let go at once): it stops when it is.
+  const stopAsked = useRef(false);
+  const holding = useRef(false);
   const device = useCameraDevice(position);
   const photoOutput = usePhotoOutput({ containerFormat: "jpeg", quality: 0.9 });
   const videoOutput = useVideoOutput({
@@ -187,6 +191,7 @@ export function CameraScreen({
 
   const startRecording = async () => {
     if (recording) return;
+    stopAsked.current = false;
     setElapsed(0);
     setRecording(true);
     try {
@@ -209,13 +214,41 @@ export function CameraScreen({
           setRecording(false);
         },
       );
+      if (stopAsked.current) void next.stopRecording();
     } catch {
       recorder.current = null;
       setRecording(false);
     }
   };
 
-  const stopRecording = () => void recorder.current?.stopRecording();
+  const stopRecording = () => {
+    stopAsked.current = true;
+    void recorder.current?.stopRecording();
+  };
+
+  // Tap for a photo, hold to record: told apart by the gesture system on the UI thread, so a
+  // tap stays a tap however busy JavaScript is, and letting go always ends the recording.
+  const holdToRecord = photos && !photoOnly;
+  const shutterGesture = Gesture.Exclusive(
+    Gesture.LongPress()
+      .runOnJS(true)
+      .minDuration(250)
+      .maxDistance(10_000)
+      .onStart(() => {
+        holding.current = true;
+        void startRecording();
+      })
+      .onFinalize(() => {
+        if (!holding.current) return;
+        holding.current = false;
+        stopRecording();
+      }),
+    Gesture.Tap()
+      .runOnJS(true)
+      .onEnd((_event, success) => {
+        if (success) void takePhoto();
+      }),
+  );
 
   const limit = durationLimit(i18n, limitSeconds);
   return (
@@ -326,24 +359,49 @@ export function CameraScreen({
               )}
               <View className="w-full flex-row items-center justify-around">
                 <View style={{ width: 48 }} />
-                <Pressable
-                  testID="camera-shutter"
-                  accessibilityRole="button"
-                  accessibilityLabel={t(
-                    recording ? "camera.stop" : photos ? "camera.shoot" : "camera.record",
-                  )}
-                  onPress={() => {
-                    if (photos && !recording) void takePhoto();
-                    else if (!photos) void (recording ? stopRecording() : startRecording());
-                  }}
-                  onLongPress={photos && !photoOnly ? () => void startRecording() : undefined}
-                  onPressOut={photos && !photoOnly && recording ? stopRecording : undefined}
-                  delayLongPress={250}
-                  className={`items-center justify-center rounded-full border-4 border-white ${recording ? "bg-live" : "bg-white/30"}`}
-                  style={{ width: 84, height: 84 }}
-                >
-                  <CameraIcon color="white" size={30} />
-                </Pressable>
+                {holdToRecord ? (
+                  <GestureDetector gesture={shutterGesture}>
+                    <View
+                      testID="camera-shutter"
+                      accessible
+                      accessibilityRole="button"
+                      accessibilityLabel={t(recording ? "camera.stop" : "camera.shoot")}
+                      // A screen reader's double tap is the tap; its own action records or stops.
+                      accessibilityActions={[
+                        { name: "activate" },
+                        { name: "record", label: t(recording ? "camera.stop" : "camera.record") },
+                      ]}
+                      onAccessibilityAction={({ nativeEvent }) => {
+                        if (nativeEvent.actionName === "record") {
+                          if (recording) stopRecording();
+                          else void startRecording();
+                        } else if (recording) stopRecording();
+                        else void takePhoto();
+                      }}
+                      className={`items-center justify-center rounded-full border-4 border-white ${recording ? "bg-live" : "bg-white/30"}`}
+                      style={{ width: 84, height: 84 }}
+                    >
+                      <CameraIcon color="white" size={30} />
+                    </View>
+                  </GestureDetector>
+                ) : (
+                  <Pressable
+                    testID="camera-shutter"
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      recording ? "camera.stop" : photos ? "camera.shoot" : "camera.record",
+                    )}
+                    onPress={() => {
+                      if (photos) void takePhoto();
+                      else if (recording) stopRecording();
+                      else void startRecording();
+                    }}
+                    className={`items-center justify-center rounded-full border-4 border-white ${recording ? "bg-live" : "bg-white/30"}`}
+                    style={{ width: 84, height: 84 }}
+                  >
+                    <CameraIcon color="white" size={30} />
+                  </Pressable>
+                )}
                 {photoOnly ? (
                   <View style={{ width: 48 }} />
                 ) : (

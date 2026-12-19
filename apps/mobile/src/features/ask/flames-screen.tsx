@@ -43,8 +43,11 @@ export function FlamesScreen() {
   const list = flames.data?.pages.flatMap((page) => page.flames) ?? [];
 
   const unseen = summary?.unseen ?? 0;
+  // Seen only once the list has been read: marked any earlier (the summary is often in the
+  // cache already), the list would come back without its NEW marks.
+  const listed = flames.isSuccess;
   useEffect(() => {
-    if (unseen <= 0) return;
+    if (unseen <= 0 || !listed) return;
     asAccount(() => complimentClient().markFlamesSeen({ all: true }))
       .then((answer) => {
         if (!answer) return;
@@ -53,7 +56,7 @@ export function FlamesScreen() {
         );
       })
       .catch(() => {});
-  }, [unseen, queryClient]);
+  }, [unseen, listed, queryClient]);
 
   if (flames.isPending) return <Spinner />;
   return (
