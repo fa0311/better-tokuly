@@ -448,6 +448,54 @@ impl TopicGuard for OnlyFor {
 }
 
 #[tokio::test]
+async fn where_guests_are_kept_out_anonymous_connections_follow_only_capabilities() {
+    let harness = Harness::start().await;
+    let alice = harness.app.user("alice").await;
+    let guards = &harness.app.core.topic_guards;
+    // What the server does at start-up when `guest_viewing` is off, and what
+    // the domain owning `share:*` topics does when it is constructed.
+    guards.let_guests_in(false);
+    guards.open_to_anyone("share");
+    let content = unique_topic("live");
+    let share = unique_topic("share");
+
+    let mut anonymous = harness.ws_as(None, true).await;
+    let reply = anonymous.request(subscribe_body(&[&content])).await;
+    let error = error_of(&reply);
+    assert_eq!(
+        (error.code.as_str(), error.message.as_str(), error.fatal),
+        ("permission_denied", "TOPIC_FORBIDDEN", false)
+    );
+    harness.app.core.rt.to_topic(&content, &marker("for accounts")).await.unwrap();
+    assert!(anonymous.stays_quiet().await);
+    // A topic named in Hello is refused the same way, without failing the Hello.
+    let mut late = harness.ws().await;
+    let id = late.send(hello_body("", true, &[&content])).await;
+    let mut refused = Vec::new();
+    loop {
+        let frame = late.next_where(|frame| !is_topic_stats(frame)).await;
+        match frame.body {
+            Some(Body::Welcome(_)) => {
+                assert_eq!(frame.reply_to, id);
+                break;
+            }
+            Some(Body::Unsubscribed(unsubscribed)) => refused.push((unsubscribed.topic, unsubscribed.reason)),
+            other => panic!("unexpected frame before Welcome: {other:?}"),
+        }
+    }
+    assert_eq!(refused, vec![(content.clone(), "TOPIC_FORBIDDEN".to_owned())]);
+    // A share link opens to anyone.
+    assert!(is_ack(&anonymous.request(subscribe_body(&[&share])).await));
+    // Accounts are not affected.
+    let mut signed_in = harness.ws_as(Some(&alice), true).await;
+    assert!(is_ack(&signed_in.request(subscribe_body(&[&content])).await));
+
+    // Where guests are let in, anonymous connections follow content again.
+    guards.let_guests_in(true);
+    assert!(is_ack(&anonymous.request(subscribe_body(&[&content])).await));
+}
+
+#[tokio::test]
 async fn guarded_topics_are_only_open_to_those_the_domain_admits() {
     let harness = Harness::start().await;
     let member = harness.app.user("member").await;

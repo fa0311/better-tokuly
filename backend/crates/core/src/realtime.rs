@@ -154,20 +154,45 @@ pub fn except_of(headers: Option<&async_nats::HeaderMap>) -> HashSet<Uuid> {
 /// Decides who may subscribe to a kind of realtime topic.
 ///
 /// Topics are named `<kind>:<id>` (`live:<stream>`, `party:<id>`...). A kind
-/// without a guard is public: anyone, even anonymous connections, may
-/// subscribe. The domain that owns a kind with restricted audiences registers
-/// a guard for it in [`TopicGuards`] when it is constructed, and the gateway
-/// asks it on every subscribe.
+/// without a guard is public: anyone may subscribe, anonymous connections
+/// included where the server lets guests look around. The domain that owns
+/// a kind with restricted audiences registers a guard for it in
+/// [`TopicGuards`] when it is constructed, and the gateway asks it on every
+/// subscribe.
 #[async_trait]
 pub trait TopicGuard: Send + Sync + 'static {
     /// Whether `subscriber` (`None` = anonymous) may follow `topic`.
     async fn may_subscribe(&self, subscriber: Option<Uuid>, topic: &str) -> AppResult<bool>;
 }
 
-/// Registry of topic guards by topic kind.
-#[derive(Default)]
+/// Registry of topic guards by topic kind, and the one place that says
+/// whether a connection without an account may follow a topic at all.
+///
+/// Anonymous connections follow two sorts of topics:
+/// - **content**, which guests see (`live:`, `video:`, `subject:`...):
+///   only where the server lets guests look around, the same setting
+///   (`guest_viewing`) that gates the RPCs classified `Guest` in
+///   `api_access`. Every kind is this sort unless its domain says otherwise;
+/// - **capabilities**, whose name carries a secret that opens them without
+///   an account (a widget's key in `overlay:`, a share link's token in
+///   `share:`), like the RPCs classified `Anyone`. The owning domain
+///   declares these with [`Self::open_to_anyone`].
 pub struct TopicGuards {
     guards: RwLock<HashMap<String, Arc<dyn TopicGuard>>>,
+    /// Kinds open to anonymous connections even where guests are not let in.
+    open_to_anyone: RwLock<HashSet<String>>,
+    /// Whether anonymous connections may follow content topics.
+    guests: std::sync::atomic::AtomicBool,
+}
+
+impl Default for TopicGuards {
+    fn default() -> Self {
+        Self {
+            guards: RwLock::default(),
+            open_to_anyone: RwLock::default(),
+            guests: std::sync::atomic::AtomicBool::new(true),
+        }
+    }
 }
 
 impl TopicGuards {
@@ -176,9 +201,28 @@ impl TopicGuards {
         self.guards.write().insert(kind.to_owned(), guard);
     }
 
-    /// Whether `subscriber` may follow `topic`; unguarded kinds are public.
+    /// Declares a kind whose topic name is itself the secret that opens it,
+    /// so an anonymous connection may follow it even where guests are not
+    /// let in (its guard, if any, still decides).
+    pub fn open_to_anyone(&self, kind: &str) {
+        self.open_to_anyone.write().insert(kind.to_owned());
+    }
+
+    /// Whether anonymous connections may follow content topics: the
+    /// server's `guest_viewing`, set once at start-up next to the RPC gate.
+    pub fn let_guests_in(&self, allowed: bool) {
+        self.guests.store(allowed, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether `subscriber` may follow `topic`.
     pub async fn may_subscribe(&self, subscriber: Option<Uuid>, topic: &str) -> AppResult<bool> {
         let kind = topic.split(':').next().unwrap_or_default();
+        if subscriber.is_none()
+            && !self.guests.load(std::sync::atomic::Ordering::Relaxed)
+            && !self.open_to_anyone.read().contains(kind)
+        {
+            return Ok(false);
+        }
         let guard = self.guards.read().get(kind).cloned();
         match guard {
             Some(guard) => guard.may_subscribe(subscriber, topic).await,
@@ -364,6 +408,37 @@ impl Realtime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Members;
+
+    #[async_trait]
+    impl TopicGuard for Members {
+        async fn may_subscribe(&self, subscriber: Option<Uuid>, _topic: &str) -> AppResult<bool> {
+            Ok(subscriber.is_some())
+        }
+    }
+
+    #[tokio::test]
+    async fn anonymous_connections_follow_content_only_where_guests_are_let_in() {
+        let guards = TopicGuards::default();
+        guards.register("members", Arc::new(Members));
+        guards.open_to_anyone("share");
+        let someone = Some(Uuid::now_v7());
+
+        // Guests let in (the default): content and capabilities alike.
+        assert!(guards.may_subscribe(None, "live:abc").await.unwrap());
+        assert!(guards.may_subscribe(None, "share:abc").await.unwrap());
+        assert!(!guards.may_subscribe(None, "members:abc").await.unwrap());
+
+        // Guests kept out: only what the name itself opens.
+        guards.let_guests_in(false);
+        assert!(!guards.may_subscribe(None, "live:abc").await.unwrap());
+        assert!(guards.may_subscribe(None, "share:abc").await.unwrap());
+        assert!(!guards.may_subscribe(None, "members:abc").await.unwrap());
+        // Accounts are not touched by it.
+        assert!(guards.may_subscribe(someone, "live:abc").await.unwrap());
+        assert!(guards.may_subscribe(someone, "members:abc").await.unwrap());
+    }
 
     #[test]
     fn events_travel_by_name_and_decode_as_their_type() {

@@ -131,6 +131,9 @@ impl Geo {
             cfg,
         }));
         identity.add_profile_extension(Arc::new(geo.clone()));
+        // A share link's token is the capability: its viewers have no account, on servers that keep guests
+        // out too (as `GetLiveShare` and `WatchLiveShare` are `Anyone`).
+        core.topic_guards.open_to_anyone("share");
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLACE, Arc::new(hooks::PlaceSubjects(geo.clone())));
         core.exporters.register(Arc::new(hooks::GeoExporter(geo.clone())));
         social.set_position_check(Arc::new(geo.clone()));

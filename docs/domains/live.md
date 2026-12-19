@@ -127,6 +127,8 @@ words, restrictions, link policy).
 - `overlay:<topic key>`: a widget's topic; the key is derived from the widget's token with a keyed hash and returned by
   `GetOverlay.realtime_topic`, the token itself never appears in a topic name, and clients never build the name from
   the token. After a rotation nothing is published to the old topic; after `overlay_changed { revoked }` it is closed.
+  The kind is open to anyone (`TopicGuards::open_to_anyone`): OBS follows it without an account, on servers that keep
+  guests out too.
 
 A chat line (and a pin) is one publish to `live:<id>` that leaves out the people in a block with its author
 (`Realtime::to_topic_except`, capped): the people the author blocked always, the people who blocked the author while the

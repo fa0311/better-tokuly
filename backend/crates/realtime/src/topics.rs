@@ -5,7 +5,9 @@
 //! name. Whether a given user (or an anonymous connection) may follow a
 //! topic is knowledge of the domain owning that kind of topic, which
 //! registers a guard in `core.topic_guards`; kinds without a guard are
-//! public.
+//! public. Where the server keeps guests out, `core.topic_guards` refuses
+//! anonymous connections every kind but those whose name is the secret
+//! (see `TopicGuards`).
 use tokuly_core::realtime::TopicGuards;
 use uuid::Uuid;
 
