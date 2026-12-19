@@ -23,8 +23,8 @@ that `live` and `shorts` build on.
 - Subtitles are WebVTT or SRT per language with a default track. The upload
   is only a way to deliver the file: the track is stored as its own object and
   the upload deleted. Cue rich text (`<b>`, `<i>`, `<u>`, `<ruby>`, class,
-  voice and language spans) is drawn by the web player; anything outside that
-  allowlist is shown as literal text.
+  voice and language spans), as the browser's WebVTT parser reads it, is drawn
+  by the web player; any other tag is dropped and its text kept.
 - Playlists are public, unlisted or private. Watch later, liked videos and
   watch history are built-in lists; history can be paused and cleared.
 - Watch parties: host-controlled synchronized playback with party chat, a
