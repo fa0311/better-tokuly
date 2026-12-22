@@ -8,15 +8,7 @@ import type { BadgeSource } from "#/seams/badges";
 
 const friendClient = () => api().service(social.FriendService);
 
-import { refreshFollows, useFollowRequestCount } from "./follow-data";
-
-/** The social pushes about follows: a request came or went, one was approved, a new follower. */
-const FOLLOW_EVENTS = new Set([
-  "followRequestReceived",
-  "followRequestCancelledId",
-  "followRequestApproved",
-  "newFollower",
-]);
+import { useFollowRequestCount } from "./follow-data";
 
 /** Friend requests and follow requests waiting for an answer. */
 function useFriendRequestsBadge(): number {
@@ -32,11 +24,7 @@ function useFriendRequestsBadge(): number {
           const event = frame.body.value.event;
           if (event.case === "received" && event.value.notification?.kind.startsWith("social."))
             void queryClient.invalidateQueries({ queryKey: friendKeys.incoming });
-          return;
         }
-        // Follows have their own pushes: counts, requests and relations re-read.
-        if (frame.body.case === "social" && FOLLOW_EVENTS.has(frame.body.value.event.case ?? ""))
-          void refreshFollows(queryClient);
       }),
     [queryClient],
   );

@@ -179,9 +179,8 @@ impl FollowService for Social {
     ) -> ServiceResult<UpdateFollowSettingsResponse> {
         handle(async {
             let locked = request.settings.as_option().is_some_and(|settings| settings.locked);
-            let (settings, approved_request_count) =
-                Social::update_follow_settings(self, ctx.user_id()?, locked).await?;
-            ok(UpdateFollowSettingsResponse { settings: settings.into(), approved_request_count, ..Default::default() })
+            let settings = Social::update_follow_settings(self, ctx.user_id()?, locked).await?;
+            ok(UpdateFollowSettingsResponse { settings: settings.into(), ..Default::default() })
         })
         .await
     }

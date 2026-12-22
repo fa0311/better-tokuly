@@ -9,8 +9,9 @@
 //! - A **locked** account approves its followers. Accounts of
 //!   13–15-year-olds are stored as locked when they are created (never
 //!   derived from the date, so a birthday changes nothing visible). Declining a request
-//!   is silent: the requester keeps seeing it as pending. Unlocking approves
-//!   every request that is still waiting and drops the declined ones.
+//!   is silent: the requester keeps seeing it as pending. Unlocking drops the
+//!   declined ones and has a job approve those still waiting, in batches
+//!   ([`Social::approve_waiting`]), where the reach policy lets each through.
 //! - Blocks: a block ends follows and requests in both directions and keeps
 //!   new ones out; to the blocked user the blocker does not exist.
 //! - Lists and counts show active accounts only and leave out people in a
@@ -57,6 +58,8 @@ use crate::{
 const HOUR: Duration = Duration::from_secs(3600);
 const MAX_PAGE: i64 = 200;
 const MAX_QUERY_CHARS: usize = 64;
+/// Waiting requests one transaction approves after an unlock.
+const APPROVAL_BATCH: i64 = 100;
 /// "Followed by A, B and N others": people shown by name.
 const KNOWN_PREVIEW: i64 = 3;
 /// Shortest and longest timed mute.
@@ -959,33 +962,13 @@ impl Social {
         Ok((FollowSettings { locked, ..Default::default() }, self.incoming_follow_request_count(user_id).await?))
     }
 
-    /// Locks or unlocks `user_id`'s account. Unlocking approves the requests
-    /// that are still waiting; returns how many.
-    pub(crate) async fn update_follow_settings(&self, user_id: Uuid, locked: bool) -> AppResult<(FollowSettings, i32)> {
+    /// Locks or unlocks `user_id`'s account. The requests still waiting at an
+    /// unlock are approved by a job ([`Self::approve_waiting`]), which the
+    /// event stored here starts: however many wait, the request answers at
+    /// once.
+    pub(crate) async fn update_follow_settings(&self, user_id: Uuid, locked: bool) -> AppResult<FollowSettings> {
         let core = &self.core;
         core.cache.rate_limit(&format!("follow-settings:{user_id}"), 30, HOUR).await?;
-        let owner = users::summary(core, user_id).await?;
-        // Unlocking approves only the requests the reach policy would let
-        // through now (one waiting from before the policy, of an unknown
-        // adult to a minor, stays for its owner to decide). Asked before the
-        // transaction; requests made meanwhile passed the policy already.
-        let refused: HashSet<Uuid> = if locked {
-            HashSet::new()
-        } else {
-            let requesters: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT follower_id FROM follow_requests WHERE followee_id = $1 AND declined_at IS NULL",
-            )
-            .bind(user_id)
-            .fetch_all(&core.db)
-            .await?;
-            let mut refused = HashSet::new();
-            for requester in requesters {
-                if !reach::may(core, Some(requester), user_id, reach::Action::Follow).await? {
-                    refused.insert(requester);
-                }
-            }
-            refused
-        };
         let mut tx = core.db.begin().await?;
         graph::lock_follow_settings(&mut tx, user_id, true).await?;
         let was_locked = is_locked(&mut *tx, user_id).await?;
@@ -994,39 +977,85 @@ impl Social {
             .bind(locked)
             .execute(&mut *tx)
             .await?;
-        let mut approved = Vec::new();
         if was_locked != locked {
             events::emit(&mut *tx, FOLLOW_SETTINGS_CHANGED, Some(user_id), &FollowSettingsChanged { user_id, locked })
                 .await?;
         }
         if !locked {
-            let waiting: Vec<(Uuid, Uuid)> =
-                sqlx::query_as("SELECT id, follower_id FROM follow_requests WHERE followee_id = $1 AND declined_at IS NULL ORDER BY id FOR UPDATE")
-                    .bind(user_id)
-                    .fetch_all(&mut *tx)
-                    .await?;
-            let waiting: Vec<(Uuid, Uuid)> =
-                waiting.into_iter().filter(|(_, follower)| !refused.contains(follower)).collect();
-            approve_requests(&mut tx, &owner, &waiting).await?;
-            approved = waiting.into_iter().map(|(_, follower)| follower).collect();
-            // Requests declined earlier go too, without a word: their
-            // senders now see an open account they do not follow, which is
-            // also what a request withdrawn or a follower removed looks like.
-            // Keeping them "pending" on an account that takes no requests
-            // would tell them they had been declined.
+            // Requests declined earlier go without a word: their senders now
+            // see an open account they do not follow, which is also what a
+            // request withdrawn or a follower removed looks like. Keeping
+            // them "pending" on an account that takes no requests would tell
+            // them they had been declined.
             sqlx::query("DELETE FROM follow_requests WHERE followee_id = $1 AND declined_at IS NOT NULL")
                 .bind(user_id)
                 .execute(&mut *tx)
                 .await?;
         }
         tx.commit().await?;
-        if !approved.is_empty() {
+        Ok(FollowSettings { locked, ..Default::default() })
+    }
+
+    /// Approves the requests waiting for `user_id` since before they
+    /// unlocked, a batch at a time; returns how many. Only those the reach
+    /// policy would let through today: one of an unknown adult to a minor,
+    /// from before the policy, stays for its owner to decide. Ends early when
+    /// the account is locked again: what is left then waits for its owner.
+    /// Safe to repeat: an approved request is gone.
+    pub async fn approve_waiting(&self, user_id: Uuid) -> AppResult<usize> {
+        let core = &self.core;
+        let mut after = Uuid::nil();
+        let mut total = 0;
+        loop {
+            let batch: Vec<(Uuid, Uuid)> = sqlx::query_as(
+                "SELECT id, follower_id FROM follow_requests
+                 WHERE followee_id = $1 AND declined_at IS NULL AND id > $2 ORDER BY id LIMIT $3",
+            )
+            .bind(user_id)
+            .bind(after)
+            .bind(APPROVAL_BATCH)
+            .fetch_all(&core.db)
+            .await?;
+            let Some((last, _)) = batch.last() else { break };
+            after = *last;
+            // Asked before the transaction: the policy reads through the pool.
+            let requesters: Vec<Uuid> = batch.iter().map(|(_, requester)| *requester).collect();
+            let allowed = reach::actors_who_may(core, &requesters, user_id, reach::Action::Follow).await?;
+            let ids: Vec<Uuid> =
+                batch.iter().filter(|(_, requester)| allowed.contains(requester)).map(|(id, _)| *id).collect();
+            if ids.is_empty() {
+                continue;
+            }
+            let owner = users::summary(core, user_id).await?;
+            let mut tx = core.db.begin().await?;
+            // Exclusive, as for the setting: a block of either side waits for
+            // the batch or is seen by it, and a lock cannot slip in between.
+            graph::lock_follow_settings(&mut tx, user_id, true).await?;
+            if is_locked(&mut *tx, user_id).await? {
+                break;
+            }
+            // Withdrawn or answered meanwhile: no longer here.
+            let waiting: Vec<(Uuid, Uuid)> = sqlx::query_as(
+                "SELECT id, follower_id FROM follow_requests
+                 WHERE id = ANY($1) AND declined_at IS NULL ORDER BY id FOR UPDATE",
+            )
+            .bind(&ids)
+            .fetch_all(&mut *tx)
+            .await?;
+            approve_requests(&mut tx, &owner, &waiting).await?;
+            tx.commit().await?;
+            if waiting.is_empty() {
+                continue;
+            }
+            total += waiting.len();
+            let approved: Vec<Uuid> = waiting.into_iter().map(|(_, requester)| requester).collect();
             idcache::follows_changed(core, &approved, &[user_id]).await;
             for requester in &approved {
                 self.push_follow_entry(*requester, user_id, Push::FollowRequestApproved).await;
             }
+            self.push(user_id, Push::FollowRequestsApprovedCount(approved.len() as i32)).await;
         }
-        Ok((FollowSettings { locked, ..Default::default() }, approved.len() as i32))
+        Ok(total)
     }
 }
 

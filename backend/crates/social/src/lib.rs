@@ -21,7 +21,7 @@ use std::{
     time::Duration,
 };
 
-use tokuly_core::prelude::*;
+use tokuly_core::{jobs::JobOptions, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::social::{SocialEvent, social_event::Event as Push};
 
@@ -131,13 +131,31 @@ impl Social {
 
     /// Starts the background work: presence fan-out to friends, the
     /// best-friend ranking, the event consumer (sign-ups through invites,
-    /// account deletions, privacy changes) and periodic pruning.
+    /// account deletions, privacy changes), the approvals after an unlock and periodic pruning.
     pub fn spawn_workers(&self) {
         let social = self.clone();
         tokio::spawn(async move { social.run_presence_fanout().await });
 
         let social = self.clone();
         tokio::spawn(async move { social.run_event_consumer().await });
+
+        let social = self.clone();
+        tokio::spawn(async move {
+            let handler = social.clone();
+            social
+                .core
+                .jobs
+                .run(
+                    events::JOB_APPROVE_WAITING,
+                    JobOptions::default(),
+                    social.core.shutdown.clone(),
+                    move |job: events::ApproveWaitingJob| {
+                        let social = handler.clone();
+                        async move { social.approve_waiting(job.user_id).await.map(drop) }
+                    },
+                )
+                .await
+        });
 
         let social = self.clone();
         let every = Duration::from_secs(self.cfg.ranking_interval_seconds);

@@ -8,12 +8,13 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { followClient, followKeys, refreshFollows } from "./follow-data";
+import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
 
 /** `/settings/follows`: the 鍵アカウント switch and the way to waiting requests. */
 export function FollowSettingsScreen() {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
+  useFollowPushes();
   const settings = useQuery({
     queryKey: followKeys.settings,
     queryFn: () => followClient().getFollowSettings({}),
@@ -30,13 +31,12 @@ export function FollowSettingsScreen() {
       queryClient.setQueryData(followKeys.settings, {
         ...settings.data,
         settings: response.settings,
-        pendingRequestCount: response.settings?.locked ? pending : 0,
       });
       toast.success(
         response.settings?.locked
           ? t("settings.lockedToast")
-          : response.approvedRequestCount > 0
-            ? t("settings.approvedToast", { count: response.approvedRequestCount })
+          : pending > 0
+            ? t("settings.approvingToast")
             : t("settings.unlockedToast"),
       );
       return refreshFollows(queryClient);

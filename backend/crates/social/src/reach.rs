@@ -10,7 +10,8 @@
 //! in `docs/develop/backend/cross-domain.md` is generated from it
 //! ([`markdown`]) and a test fails when the two differ.
 //!
-//! [`may`] and [`may_many`] load the facts and look the answer up: an
+//! [`may`], [`may_many`] (one actor, many targets) and [`actors_who_may`]
+//! (many actors, one target) load the facts and look the answer up: an
 //! account that is suspended or deleted, and a block in either direction,
 //! deny before the table is read; then the relationship, both bands and the
 //! target's stored settings. Domains call them instead of comparing ages or
@@ -362,6 +363,34 @@ pub async fn may_many(core: &Core, actor: Option<Uuid>, targets: &[Uuid], action
     Ok(allowed_among(core, actor, targets, action, false).await?.into_keys().collect())
 }
 
+/// The members of `actors` who may do `action` to `target`: [`may`] for many
+/// actors, in as many queries as for one. For whoever decides about people
+/// that wait for one account (its follow requests).
+pub async fn actors_who_may(core: &Core, actors: &[Uuid], target: Uuid, action: Action) -> AppResult<HashSet<Uuid>> {
+    let mut actors: Vec<Uuid> = actors.to_vec();
+    actors.sort_unstable();
+    actors.dedup();
+    if actors.is_empty() || users::filter_active(core, &[target]).await?.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let blocked: HashSet<Uuid> = graph::blocked_ids_either(core, target).await?.into_iter().collect();
+    actors.retain(|id| !blocked.contains(id));
+    let ties = ties_of(core, &actors, &vec![target; actors.len()]).await?;
+    let mut everyone = actors.clone();
+    everyone.push(target);
+    let bands = age::bands_among(core, &everyone).await?;
+    let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
+    let privacy = settings::privacy_of(core, target).await?;
+    Ok(actors
+        .into_iter()
+        .filter(|actor| {
+            let rel =
+                if *actor == target { Relationship::Myself } else { tie(&ties, *actor, target).relationship(false) };
+            admits(verdict(action, rel, band_of(actor), band_of(&target)), rel, &privacy)
+        })
+        .collect())
+}
+
 /// [`may_many`] with how each was let in.
 pub async fn allowed_among(
     core: &Core,
@@ -382,9 +411,9 @@ pub async fn allowed_among(
         Some(actor) => {
             let blocked: HashSet<Uuid> = graph::blocked_ids_either(core, actor).await?.into_iter().collect();
             active.retain(|id| !blocked.contains(id));
-            ties_of(core, actor, &active).await?
+            ties_of(core, &vec![actor; active.len()], &active).await?
         }
-        None => Ties::default(),
+        None => HashMap::new(),
     };
     if active.is_empty() {
         return Ok(HashMap::new());
@@ -401,7 +430,7 @@ pub async fn allowed_among(
             let privacy = privacy.get(&id)?;
             let rel = match actor {
                 Some(actor) if actor == id => Relationship::Myself,
-                Some(_) => ties.relationship(id, in_person),
+                Some(actor) => tie(&ties, actor, id).relationship(in_person),
                 None => Relationship::Stranger,
             };
             let target_band = band_of(&id);
@@ -487,23 +516,23 @@ pub fn strangers_see_footprints_of_born_by() -> chrono::NaiveDate {
     age::adult_if_born_by(chrono::Utc::now().date_naive())
 }
 
-/// The actor's ties to a set of targets.
-#[derive(Debug, Default)]
-struct Ties {
-    friends: HashSet<Uuid>,
-    friends_of_friends: HashSet<Uuid>,
-    following: HashSet<Uuid>,
+/// How an actor is tied to a target, before the table names it.
+#[derive(Debug, Clone, Copy, Default)]
+struct Tie {
+    friends: bool,
+    friends_of_friends: bool,
+    following: bool,
 }
 
-impl Ties {
-    fn relationship(&self, target: Uuid, in_person: bool) -> Relationship {
-        if self.friends.contains(&target) {
+impl Tie {
+    fn relationship(self, in_person: bool) -> Relationship {
+        if self.friends {
             Relationship::Friend
         } else if in_person {
             Relationship::MetInPerson
-        } else if self.friends_of_friends.contains(&target) {
+        } else if self.friends_of_friends {
             Relationship::FriendOfFriend
-        } else if self.following.contains(&target) {
+        } else if self.following {
             Relationship::Follower
         } else {
             Relationship::Stranger
@@ -511,35 +540,36 @@ impl Ties {
     }
 }
 
-async fn ties_of(core: &Core, actor: Uuid, targets: &[Uuid]) -> AppResult<Ties> {
+/// Ties by (actor, target).
+type Ties = HashMap<(Uuid, Uuid), Tie>;
+
+fn tie(ties: &Ties, actor: Uuid, target: Uuid) -> Tie {
+    ties.get(&(actor, target)).copied().unwrap_or_default()
+}
+
+/// The tie of each actor to the target at the same position.
+async fn ties_of(core: &Core, actors: &[Uuid], targets: &[Uuid]) -> AppResult<Ties> {
     if targets.is_empty() {
-        return Ok(Ties::default());
+        return Ok(Ties::new());
     }
-    let rows: Vec<(Uuid, bool, bool, bool)> = sqlx::query_as(
-        "SELECT t.id,
-                EXISTS(SELECT 1 FROM friendships f WHERE f.user_id = $1 AND f.friend_id = t.id),
+    let rows: Vec<(Uuid, Uuid, bool, bool, bool)> = sqlx::query_as(
+        "SELECT t.actor, t.target,
+                EXISTS(SELECT 1 FROM friendships f WHERE f.user_id = t.actor AND f.friend_id = t.target),
                 EXISTS(SELECT 1 FROM friendships x JOIN friendships y ON y.friend_id = x.friend_id
-                       WHERE x.user_id = $1 AND y.user_id = t.id),
-                EXISTS(SELECT 1 FROM follows w WHERE w.follower_id = $1 AND w.followee_id = t.id)
-         FROM unnest($2::uuid[]) AS t(id)",
+                       WHERE x.user_id = t.actor AND y.user_id = t.target),
+                EXISTS(SELECT 1 FROM follows w WHERE w.follower_id = t.actor AND w.followee_id = t.target)
+         FROM unnest($1::uuid[], $2::uuid[]) AS t(actor, target)",
     )
-    .bind(actor)
+    .bind(actors)
     .bind(targets)
     .fetch_all(&core.db)
     .await?;
-    let mut ties = Ties::default();
-    for (id, friend, mutual, following) in rows {
-        if friend {
-            ties.friends.insert(id);
-        }
-        if mutual {
-            ties.friends_of_friends.insert(id);
-        }
-        if following {
-            ties.following.insert(id);
-        }
-    }
-    Ok(ties)
+    Ok(rows
+        .into_iter()
+        .map(|(actor, target, friends, friends_of_friends, following)| {
+            ((actor, target), Tie { friends, friends_of_friends, following })
+        })
+        .collect())
 }
 
 /// The table as Markdown, for `docs/develop/backend/cross-domain.md`: per

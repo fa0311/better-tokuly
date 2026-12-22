@@ -17,8 +17,9 @@ Three relationships, none of which implies another:
   you auto-accepts. Becoming friends follows nobody.
 - **Follow** is one way, for public content (notes, shorts, videos, lives,
   communities); it gives no access to location. A **locked** account
-  approves its followers (declining is silent; unlocking approves every
-  request still waiting that the reach policy lets through). Accounts of 13–15-year-olds are created locked, by
+  approves its followers (declining is silent; after an unlock the job
+  `social.approve_waiting` approves, a batch at a time, the requests still
+  waiting that the reach policy lets through; locking again stops it). Accounts of 13–15-year-olds are created locked, by
   their age on the day the birthdate was given; 16–17 start unlocked, and a
   birthday changes nothing. Who may follow, or ask to, is the reach policy's
   (`reach::Action::Follow`): an adult who is no friend or friend of a friend of a minor gets `FOLLOW_NOT_ALLOWED`,
@@ -211,7 +212,8 @@ Emitted:
   declines or approvals).
 - `social.follow.prefs_changed` — the follower's mute (optionally timed) or
   post-notification level for one account; private to the follower.
-- `social.follow.settings_changed` — the account was locked or unlocked.
+- `social.follow.settings_changed` — the account was locked or unlocked. This
+  domain consumes it too: an unlock starts `social.approve_waiting`.
 - `social.circle.created` / `.updated` / `.deleted` — a custom circle was
   made, renamed or recoloured, or deleted (content shared with it is then the
   owner's alone). The close-friends circle is made silently on first use.
@@ -264,6 +266,7 @@ their online status.
 | `map_view` | the viewed user (the viewer is named only if they share views) |
 | `new_follower`, `follow_request_received`, `follow_request_cancelled_id` | the followee |
 | `follow_request_approved` | the requester (also when the account was unlocked) |
+| `follow_requests_approved_count` | the owner who unlocked, once per batch approved: followers and waiting requests are read again |
 
 Removing a follower, declining a request and every circle change push nothing
 to the other side. `ServerFrame.presence` goes to the friends of a user whose
