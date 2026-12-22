@@ -271,6 +271,8 @@ export async function signInAs(page: Page, account: Account): Promise<void> {
   });
 }
 
+const HOVERED_TOAST = "[data-sonner-toast]:hover";
+
 /**
  * Lets a toast that landed under the pointer leave again. Toasts from any
  * feature can appear at any moment (a badge for the first friend, a message
@@ -278,20 +280,42 @@ export async function signInAs(page: Page, account: Account): Promise<void> {
  * about to press. Playwright then keeps its pointer resting on the toast while
  * it retries, and sonner keeps a hovered toast on screen (so that it can be
  * read), so it never leaves and the press times out. A person would look
- * elsewhere: here the pointer moves off the toast and the toast times out.
+ * elsewhere: here the pointer moves off the toast. When the same toast is under
+ * the pointer again, a press is being retried at a point the toast covers: the
+ * retry put the pointer straight back, and sonner's clock only runs while
+ * nothing rests on the toast, so the press waits with the pointer away until
+ * that toast has gone. (Waiting at once would let other toasts a test is about
+ * to look for run out while it points at one on purpose.)
  * A toast's own buttons are pressed with `pressInToast`.
  */
 export async function letHoveredToastsGo(page: Page): Promise<void> {
   await page.addLocatorHandler(
     page.locator(HOVERED_TOAST),
-    async () => {
+    async (hovered) => {
+      const toast = await hovered
+        .first()
+        .elementHandle({ timeout: 1_000 })
+        .catch(() => null);
       await page.mouse.move(0, 0);
+      if (!toast) return;
+      const again = await toast
+        .evaluate((element: HTMLElement) => {
+          const seen = element.dataset.e2ePointerMovedOff === "1";
+          element.dataset.e2ePointerMovedOff = "1";
+          return seen;
+        })
+        .catch(() => false);
+      // A toast lasts four seconds, one with a press in it up to ten; one that stays (a call
+      // ringing) is left to the press's own timeout.
+      if (again)
+        await page
+          .waitForFunction((element) => !element.isConnected, toast, { timeout: 12_000 })
+          .catch(() => {});
+      await toast.dispose().catch(() => {});
     },
     { noWaitAfter: true },
   );
 }
-
-const HOVERED_TOAST = "[data-sonner-toast]:hover";
 
 /**
  * Presses a button inside a toast. `letHoveredToastsGo` is set aside for that press: the toast

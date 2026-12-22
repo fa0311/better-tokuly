@@ -29,10 +29,6 @@ async function expectVerifiedName(page: Page, scope: Locator | Page, person: Acc
   const name = nameLink(scope, person);
   await expect(name.getByTestId("verified-mark")).toBeVisible();
   await expect(name.getByRole("img", { name: "認証済み" })).toBeVisible();
-  // A toast of the set-up (a mission cleared by befriending) can sit over the name, top centre on
-  // wide screens, and a pointer resting on a toast holds it there: let it go with the pointer away.
-  await page.mouse.move(0, 0);
-  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
   await name.click();
   await expect(page).toHaveURL(new RegExp(`/u/${person.handle}$`));
 }
@@ -215,5 +211,11 @@ test("a story by a verified person names them with the mark, and the name opens 
   );
 
   await page.goto(`/stories/${story.id}`);
-  await expectVerifiedName(page, page.getByTestId("story-viewer"), vera);
+  // Space holds the story: a photo moves on after five seconds, and the viewer closes after the
+  // last one, maybe before the name is pressed (a toast over it is waited out first).
+  const viewer = page.getByTestId("story-viewer");
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(viewer).toHaveAttribute("data-paused", "true");
+  await expectVerifiedName(page, viewer, vera);
 });
