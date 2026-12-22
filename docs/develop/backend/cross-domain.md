@@ -166,6 +166,25 @@ test fails when the two differ.
 
 <!-- reach-table:end -->
 
+## Opening something to everyone
+
+Whatever a person can open to everyone (a public audience, a listed flag, something guests read, a search
+document with their name on it) follows one rule of the minors' table in [`docs/product.md`](../../product.md):
+under 16, and without a birthdate, nothing is opened to everyone. It is kept in two places every domain passes:
+
+- **Writing.** The proof that an account may open something to everyone today is a value,
+  `tokuly_identity::age::Everyone`, which only the rule hands out (`tokuly_social::reach::everyone`, or
+  `tokuly_identity::age::everyone` for a crate without the social domain). A writer of a public state takes it:
+  a function that makes a thing public by its nature has an `Everyone` parameter instead of a user ID, and a
+  stored yes-or-no is an `age::Open`, settled from the request and the owner's proof. A domain does not compare
+  ages or call a yes/no helper before writing `true`.
+- **Finding.** The search indexer leaves out every document whose owner has no `Everyone` today
+  ([`search.md`](../../domains/search.md)), so a writer that was missed is still not found.
+
+Adding a thing people can open to everyone: take the proof in its writers (creation, every edit, a transfer of
+ownership or host, a scheduled publish, a column default that means public), and say in the minors' table what a
+person under 16 gets instead.
+
 ## Asynchronous
 
 | Need | Use |

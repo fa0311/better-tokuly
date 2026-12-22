@@ -31,6 +31,8 @@ export function ChannelsScreen({
   const [typed, setTyped] = useState(query);
   const [creating, setCreating] = useState(false);
   const signedIn = Boolean(me?.user);
+  // A channel is open to everyone, so under 16 there is none to open.
+  const mayCreate = signedIn && !me?.publicPostingLimited;
   const shown: ChannelTab = signedIn ? tab : "featured";
   const channels = useChannels(shown, query.trim());
 
@@ -47,7 +49,7 @@ export function ChannelsScreen({
       title={t("common:nav.notes")}
       section="notes"
       actions={
-        signedIn && (
+        mayCreate && (
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
             {t("create")}
           </Button>
@@ -88,7 +90,7 @@ export function ChannelsScreen({
             title={query ? t("empty.search", { query }) : t(`empty.${shown}`)}
             body={query ? undefined : t(`empty.${shown}Body`)}
             action={
-              signedIn && shown !== "followed" && !query ? (
+              mayCreate && shown !== "followed" && !query ? (
                 <Button onClick={() => setCreating(true)}>{t("create")}</Button>
               ) : undefined
             }

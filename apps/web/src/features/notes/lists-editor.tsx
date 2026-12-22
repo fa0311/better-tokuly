@@ -10,6 +10,7 @@ import { TextArea, TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { LIST_LIMITS, listClient, resetListTimeline, storeList } from "./lists-api";
 
 export const LISTS_NS = { namespace: "notelists" };
@@ -46,6 +47,8 @@ function ListForm({ list, onDone }: { list?: notes.NoteList; onDone(): void }) {
   const [name, setName] = useState(list?.name ?? "");
   const [description, setDescription] = useState(list?.description ?? "");
   const [isPublic, setPublic] = useState(list?.public ?? false);
+  // Under 16 nothing is opened to everyone (the server stores it private anyway).
+  const limited = useMe()?.publicPostingLimited ?? false;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -101,12 +104,14 @@ function ListForm({ list, onDone }: { list?: notes.NoteList; onDone(): void }) {
         hint={`${charCount(description.trim())}/${LIST_LIMITS.description}`}
         onChange={(event) => setDescription(event.target.value)}
       />
-      <SwitchRow
-        label={t("editor.public")}
-        hint={t("editor.publicHint")}
-        checked={isPublic}
-        onChange={setPublic}
-      />
+      {!limited && (
+        <SwitchRow
+          label={t("editor.public")}
+          hint={t("editor.publicHint")}
+          checked={isPublic}
+          onChange={setPublic}
+        />
+      )}
       <Button type="submit" block disabled={!valid} loading={save.isPending}>
         {list ? t("editor.save") : t("editor.create")}
       </Button>

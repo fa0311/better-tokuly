@@ -837,3 +837,39 @@ async fn locking_channel_calls_from_one_account_do_not_starve_the_pool() {
     }
     assert_eq!(ctx.get_channel(None, &channel).await.unwrap().note_count, 0);
 }
+
+/// Sets `user`'s age in whole years as of today.
+async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
+    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+        .bind(user.id)
+        .bind(years)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+/// A channel is open to everyone by its nature, so under 16 (the minors'
+/// rule) there is none to open: not a new one, and not an archived one again.
+#[tokio::test]
+async fn under_sixteen_no_channel_is_opened() {
+    let ctx = start().await;
+    let young = ctx.member("young").await;
+    aged(&ctx, &young, 14).await;
+    assert_eq!(
+        ctx.channel_reason("CreateChannel", Some(&young), &create("ひみつ", |_| {})).await,
+        "CHANNEL_NOT_ALLOWED"
+    );
+    let owned = ctx.scalar("SELECT count(*) FROM note_channels WHERE owner_id = $1", young.id).await;
+    assert_eq!(owned, 0);
+
+    // One opened at 16 and archived stays closed once the birthdate is corrected to 14.
+    aged(&ctx, &young, 16).await;
+    let channel = ctx.create_channel(&young, "部活").await;
+    let archive = |archived| ArchiveChannelRequest { channel_id: channel.id.clone(), archived, ..Default::default() };
+    let _: ArchiveChannelResponse = ctx.channel("ArchiveChannel", Some(&young), &archive(true)).await.unwrap();
+    aged(&ctx, &young, 14).await;
+    assert_eq!(ctx.channel_reason("ArchiveChannel", Some(&young), &archive(false)).await, "CHANNEL_NOT_ALLOWED");
+    aged(&ctx, &young, 16).await;
+    let opened: ArchiveChannelResponse = ctx.channel("ArchiveChannel", Some(&young), &archive(false)).await.unwrap();
+    assert!(!opened.channel.archived);
+}

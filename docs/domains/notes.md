@@ -27,7 +27,11 @@ Posts and stories:
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
 - Under 16 (and without a birthdate) a note reaches followers at most: a public one is posted for followers
   (`tokuly_social::reach::may_post_publicly`, by the age today; `Me.public_posting_limited` tells the composers,
-  which offer no public audience). Notes posted publicly before keep their audience.
+  which offer no public audience). Notes posted publicly before keep their audience. The same rule for what else
+  the domain can open to everyone: a list or a clip asked to be public is stored for its owner alone, on creation
+  and on every change, and there is no channel to open or to open again (`CHANNEL_NOT_ALLOWED`: a channel is found
+  in search, read by guests and posted into by anyone, with its owner named). They take the owner's
+  `tokuly_identity::age::Everyone` ([cross-domain](../develop/backend/cross-domain.md#opening-something-to-everyone)).
 - Timelines: friends, following, global, per user, per hashtag, mentions, lists, antennas, channels, clips. Trends
   (hashtags and notes, per language) count each person once, by their latest use, halved over time; accounts too young
   count for nothing, same-day new accounts count as one person, suspended accounts and the author's own reactions do

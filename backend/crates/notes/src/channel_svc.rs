@@ -21,7 +21,7 @@ impl NoteChannelService for Notes {
             let user_id = ctx.user_id()?;
             let input =
                 ChannelInput::validate(request.name, request.description, request.banner_asset_id, request.color)?;
-            let row = self.create_channel(user_id, input).await?;
+            let row = self.create_channel(self.channel_owner(user_id).await?, input).await?;
             let viewer = Viewer::load(&self.core, Some(user_id)).await?;
             ok(CreateChannelResponse { channel: self.channel_view(&viewer, &row).await?.into(), ..Default::default() })
         })

@@ -57,6 +57,28 @@ struct PendingRow {
     generation: i64,
     doc: Option<serde_json::Value>,
     owner_inactive: bool,
+    /// The owner is an account identity knows (official content has none).
+    owner_known: bool,
+    /// The owner's birthdate (a bot's is its owner's).
+    owner_born: Option<chrono::NaiveDate>,
+}
+
+impl PendingRow {
+    /// Whether the document may be found. Besides suspended and deleted
+    /// owners, nothing is found whose owner may not open things to everyone
+    /// today (the minors' rule, `tokuly_identity::age::Everyone`): this is
+    /// the one place every kind passes, so a domain that stores something
+    /// public without asking the rule still does not put it in search. The
+    /// account's own document (`user`) is decided by who may find a person
+    /// (the reach policy, at search time).
+    fn findable(&self, today: chrono::NaiveDate) -> bool {
+        if self.owner_inactive {
+            return false;
+        }
+        self.kind == kinds::USER
+            || !self.owner_known
+            || tokuly_identity::age::AgeBand::on(self.owner_born, today).may_post_publicly()
+    }
 }
 
 #[derive(Default)]
@@ -118,9 +140,12 @@ impl Search {
         // UUID of official content) counts as active.
         let rows: Vec<PendingRow> = sqlx::query_as(
             "SELECT d.kind, d.doc_id, d.generation, d.doc,
-                    COALESCE(u.deleted_at IS NOT NULL OR u.banned_at IS NOT NULL, false) AS owner_inactive
+                    COALESCE(u.deleted_at IS NOT NULL OR u.banned_at IS NOT NULL, false) AS owner_inactive,
+                    u.id IS NOT NULL AS owner_known,
+                    CASE WHEN u.bot THEN bot_owner.birthdate ELSE u.birthdate END AS owner_born
              FROM search_documents d
              LEFT JOIN users u ON u.id = d.owner_id
+             LEFT JOIN users bot_owner ON bot_owner.id = u.bot_owner_id
              WHERE d.synced_generation < d.generation
              ORDER BY d.queued_at
              LIMIT $1",
@@ -132,14 +157,15 @@ impl Search {
             return Ok(Some(FlushReport::default()));
         }
 
+        let today = chrono::Utc::now().date_naive();
         let mut batches: BTreeMap<&'static str, (&'static Kind, KindBatch)> = BTreeMap::new();
         for row in &rows {
             // The registry only stores known kinds; a row of a kind that was
             // since retired has no index and is simply marked as written.
             let Some(kind) = kinds::by_name(&row.kind) else { continue };
             let batch = &mut batches.entry(kind.name).or_insert_with(|| (kind, KindBatch::default())).1;
-            let live = match (&row.doc, row.owner_inactive) {
-                (Some(doc), false) => serde_json::from_value::<IndexDoc>(doc.clone()).ok(),
+            let live = match &row.doc {
+                Some(doc) if row.findable(today) => serde_json::from_value::<IndexDoc>(doc.clone()).ok(),
                 _ => None,
             };
             match live {

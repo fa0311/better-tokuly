@@ -475,7 +475,14 @@ pub async fn may_tag_place_publicly(core: &Core, author: Uuid) -> AppResult<bool
 
 /// [`may_post_publicly_as`] for `author` today.
 pub async fn may_post_publicly(core: &Core, author: Uuid) -> AppResult<bool> {
-    Ok(may_post_publicly_as(age::band(core, author).await?))
+    Ok(everyone(core, author).await?.is_some())
+}
+
+/// The proof that `author` may open something to everyone today
+/// ([`may_post_publicly_as`]): what a domain needs to store anything as
+/// public, listed or readable by guests (`tokuly_identity::age::Everyone`).
+pub async fn everyone(core: &Core, author: Uuid) -> AppResult<Option<age::Everyone>> {
+    age::everyone(core, author).await
 }
 
 /// For SQL that lists people to strangers in bulk (a ranking of everyone's

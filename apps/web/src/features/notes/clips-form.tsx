@@ -7,6 +7,7 @@ import { TextArea, TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { CLIP_DESCRIPTION_MAX, CLIP_NAME_MAX, clipClient, storeClip } from "./clips-api";
 
 /** Name, description and audience of a clip: creates one, or edits `clip`. */
@@ -24,6 +25,8 @@ export function ClipForm({
   const [name, setName] = useState(clip?.name ?? "");
   const [description, setDescription] = useState(clip?.description ?? "");
   const [isPublic, setPublic] = useState(clip?.public ?? false);
+  // Under 16 nothing is opened to everyone (the server stores it private anyway).
+  const limited = useMe()?.publicPostingLimited ?? false;
   const save = useMutation({
     mutationFn: async () => {
       const fields = { name: name.trim(), description: description.trim(), public: isPublic };
@@ -63,12 +66,14 @@ export function ClipForm({
         maxLength={CLIP_DESCRIPTION_MAX}
         onChange={(event) => setDescription(event.target.value)}
       />
-      <SwitchRow
-        label={t("publicLabel")}
-        hint={t("publicHint")}
-        checked={isPublic}
-        onChange={setPublic}
-      />
+      {!limited && (
+        <SwitchRow
+          label={t("publicLabel")}
+          hint={t("publicHint")}
+          checked={isPublic}
+          onChange={setPublic}
+        />
+      )}
       <div className="flex justify-end gap-2">
         {onCancel && (
           <Button type="button" variant="ghost" onClick={onCancel} disabled={save.isPending}>

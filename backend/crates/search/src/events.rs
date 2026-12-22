@@ -3,7 +3,7 @@
 //! Consumed:
 //! - `search.changed` — `tokuly_core::outbound::SearchChange`
 //! - `identity.user.created` / `updated` / `privacy_changed` / `banned` /
-//!   `unbanned` / `deleted` — [`UserRef`]
+//!   `unbanned` / `deleted` / `birthdate_given` — [`UserRef`]
 //! - `admin.content.removed` — [`ContentRemoved`]
 //!
 //! Emitted:
@@ -16,6 +16,9 @@ pub const USER_UPDATED_TOPIC: &str = "identity.user.updated";
 pub const USER_PRIVACY_CHANGED_TOPIC: &str = "identity.user.privacy_changed";
 pub const USER_BANNED_TOPIC: &str = "identity.user.banned";
 pub const USER_UNBANNED_TOPIC: &str = "identity.user.unbanned";
+/// `{ user_id, … }`: an account gave its birthdate, which decides
+/// whether what it and its bots own may be found (`tokuly_identity::age::Everyone`).
+pub const USER_BIRTHDATE_GIVEN_TOPIC: &str = "identity.user.birthdate_given";
 pub const USER_DELETED_TOPIC: &str = "identity.user.deleted";
 /// `{ user_id, locked }`: an account was locked or unlocked; a locked
 /// account's プロフ帳 is not searchable.
