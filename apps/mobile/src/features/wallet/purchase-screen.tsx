@@ -30,7 +30,7 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
   const { confirm } = usePurchaseActions(
     purchaseId,
     () => {},
-    (message) => toast(message),
+    (message) => toast.error(message),
   );
 
   const unpaid = purchase?.status === wallet.PurchaseStatus.PENDING;

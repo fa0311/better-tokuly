@@ -17,7 +17,6 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { EmptyState, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
-import { webScreenHref } from "#/features/web/handoff";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaimBonus } from "./actions";
@@ -30,11 +29,10 @@ const RECENT = 5;
 /**
  * `/wallet`: the coins and earnings as the server has them, what is left of
  * the month's spending limit, today's login bonus, the latest movements, and
- * the ways onward — buying coins, the history and the purchases here,
- * earnings on the web screen.
+ * the ways onward: the history, buying coins, the purchases and the earnings.
  */
 export function WalletScreen() {
-  const { t } = useTranslation(["wallet", "mobile"]);
+  const { t } = useTranslation("wallet");
   const { colors } = useTheme();
   return (
     <Page testID="wallet-screen">
@@ -46,30 +44,28 @@ export function WalletScreen() {
         <Row
           testID="wallet-history"
           icon={<History size={20} color={colors.ink} />}
-          label={t("wallet:history.title")}
+          label={t("history.title")}
           onPress={() => router.push("/wallet/history")}
         />
         <Row
           testID="wallet-buy"
           icon={<ShoppingBag size={20} color={colors.ink} />}
-          label={t("wallet:home.buy")}
+          label={t("home.buy")}
           onPress={() => router.push("/wallet/buy")}
         />
         <Row
           testID="wallet-purchases"
           icon={<ReceiptText size={20} color={colors.ink} />}
-          label={t("wallet:home.shortcuts.purchases")}
-          hint={t("wallet:home.shortcuts.purchasesHint")}
+          label={t("home.shortcuts.purchases")}
+          hint={t("home.shortcuts.purchasesHint")}
           onPress={() => router.push("/wallet/purchases")}
         />
-      </Section>
-      <Section title={t("mobile:wallet.onWeb")}>
         <Row
-          testID="wallet-web-earnings"
+          testID="wallet-earnings-link"
           icon={<PiggyBank size={20} color={colors.ink} />}
-          label={t("wallet:home.shortcuts.earnings")}
-          hint={t("wallet:home.shortcuts.earningsHint")}
-          onPress={() => router.push(webScreenHref("/wallet/earnings") as never)}
+          label={t("home.shortcuts.earnings")}
+          hint={t("home.shortcuts.earningsHint")}
+          onPress={() => router.push("/wallet/earnings")}
         />
       </Section>
     </Page>
@@ -106,7 +102,7 @@ function BalanceCard() {
         <Pressable
           testID="wallet-earnings"
           accessibilityRole="button"
-          onPress={() => router.push(webScreenHref("/wallet/earnings") as never)}
+          onPress={() => router.push("/wallet/earnings")}
           className="mt-1 self-start rounded-full bg-white/20 px-3 py-1"
         >
           <Text className="text-sm font-black text-on-brand">
@@ -129,7 +125,7 @@ function BonusCard() {
   const { data: bonus, isPending, refetch } = useDailyBonus();
   /** Coins of the claim made on this screen just now. */
   const [won, setWon] = useState<bigint | null>(null);
-  const { claim, claiming } = useClaimBonus(setWon, (message) => toast(message));
+  const { claim, claiming } = useClaimBonus(setWon, (message) => toast.error(message));
   const now = useNow(20_000);
   const unlocksAt = toMillis(bonus?.nextClaimAt);
   const unlocked = !!bonus && !bonus.claimable && unlocksAt > 0 && now >= unlocksAt;

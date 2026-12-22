@@ -424,9 +424,6 @@ export default {
     personalOnWebHint: "Made on the web",
     remove: "Remove the stamp",
   },
-  wallet: {
-    onWeb: "Open on the web",
-  },
   emoji: {
     pick: "Emoji",
     deckEmptyBody: "Open an emoji and pin it to your deck!",

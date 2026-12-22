@@ -1,6 +1,11 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
-import { uniqueById, walletKeys, walletQueries } from "@tokuly/core/wallet";
+import { type EarningsRange, uniqueById, walletKeys, walletQueries } from "@tokuly/core/wallet";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
@@ -45,6 +50,26 @@ export const usePackages = () =>
 /** One purchase of the account; `null` when there is none. Its status is pushed. */
 export const usePurchase = (purchaseId: string) =>
   useQuery({ ...walletQueries.purchase(walletClient, purchaseId), enabled: purchaseId !== "" });
+
+export const earningsClient = () => api().service(wallet.EarningsService);
+
+/** The creator's totals over a period; the last ones stay while another period is read. */
+export const useEarnings = (range: EarningsRange) =>
+  useQuery({
+    ...walletQueries.earnings(earningsClient, range),
+    placeholderData: keepPreviousData,
+  });
+
+/** The account's payout requests, newest first, without duplicates. Their states are pushed. */
+export function usePayouts() {
+  const query = useInfiniteQuery(walletQueries.payouts(earningsClient, PAGE_SIZE));
+  const requests = uniqueById(query.data?.pages.flatMap((page) => page.payouts) ?? []);
+  return { ...query, requests };
+}
+
+/** One payout request of the account; `null` when there is none. */
+export const usePayout = (payoutId: string) =>
+  useQuery({ ...walletQueries.payout(earningsClient, payoutId), enabled: payoutId !== "" });
 
 export function usePurchases() {
   const query = useInfiniteQuery(walletQueries.purchases(walletClient, PAGE_SIZE));

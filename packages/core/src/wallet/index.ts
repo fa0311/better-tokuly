@@ -3,7 +3,7 @@
  * history, the daily bonus and the purchases, the cache edits of RPC answers
  * and realtime pushes (the balance with the highest revision wins), and how
  * coins, money and the history are written, and what the monthly spending
- * limit allows, where a purchase stands and how a payout request is checked.
+ * limit allows, where a purchase stands, and how earnings are paid out.
  * The staff tools stay in the web app until another app has them.
  */
 export {
@@ -39,4 +39,19 @@ export {
   payoutDestinationRule,
   payoutNoteRule,
 } from "./payout-rules";
+export {
+  EARNINGS_RANGES,
+  type EarningsRange,
+  isOpenPayout,
+  PAYOUT_FIELDS,
+  PAYOUT_METHOD_NAMES,
+  PAYOUT_METHODS,
+  type PayoutMethodName,
+  type PayoutStep,
+  payoutAnswered,
+  payoutBlock,
+  payoutMethodKey,
+  payoutStatusKey,
+  payoutSteps,
+} from "./payouts";
 export { walletQueries } from "./queries";

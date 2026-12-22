@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toDate, toMillis, wallet } from "@tokuly/api";
-import { uniqueById, walletKeys } from "@tokuly/core/wallet";
+import { payoutMethodKey, payoutStatusKey, uniqueById, walletKeys } from "@tokuly/core/wallet";
 import { BadgeCheck, Ban, Check, Copy, WalletCards } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -20,7 +20,7 @@ import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { Fact } from "../parts";
-import { PayoutAmount, PayoutStatusChip, payoutMethodKey, payoutStatusKey } from "../payouts";
+import { PayoutAmount, PayoutStatusChip } from "../payouts";
 import { useIsWide } from "./hooks";
 import { FilterChips, Pane, UserLine } from "./parts";
 

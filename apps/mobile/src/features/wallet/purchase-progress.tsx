@@ -99,7 +99,7 @@ export function PurchaseProgress({
   const { confirm, cancel, check } = usePurchaseActions(
     purchase.id,
     () => toast(t("purchase.toast.stillPending")),
-    (message) => toast(message),
+    (message) => toast.error(message),
   );
 
   // Coming back to the app (or from the provider's page): ask whether the payment arrived.

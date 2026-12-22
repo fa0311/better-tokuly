@@ -448,6 +448,10 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/wallet/buy.tsx": owner("_app/wallet.buy.tsx"),
     "(app)/wallet/history.tsx": owner("_app/wallet.history.tsx"),
     "(app)/wallet/limit.tsx": owner("_app/wallet.limit.tsx"),
+    "(app)/wallet/earnings.tsx": owner("_app/wallet.earnings.tsx"),
+    "(app)/wallet/payouts/[payoutId].tsx": owner("_app/wallet.payouts.$payoutId.tsx", {
+      params: (w) => ({ payoutId: w.wallet.payout }),
+    }),
     "(app)/wallet/purchases/index.tsx": owner("_app/wallet.purchases.index.tsx"),
     "(app)/wallet/purchases/[purchaseId].tsx": owner("_app/wallet.purchases.$purchaseId.tsx", {
       params: (w) => ({ purchaseId: w.wallet.purchase }),
