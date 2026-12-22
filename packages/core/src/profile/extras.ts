@@ -64,11 +64,21 @@ export function changedAudiences(
 }
 
 /**
- * Saves parts of the プロフ帳, with the audiences that were changed (`changedAudiences`). The
- * server takes all nine audiences as one value, so the others are read from it right before: what
- * a form or another device still remembers must not open a part to more people again.
+ * The audiences someone may choose. Under 16 (`Me.publicPostingLimited`) what is stored as "everyone"
+ * reaches only followers and friends, so it is not offered; one already chosen stays.
  */
-export async function saveProfileExtras(
+export function offeredAudiences(
+  publicPostingLimited: boolean,
+  current: AudienceName | string,
+): readonly AudienceName[] {
+  return AUDIENCES.filter((name) => !publicPostingLimited || name !== "PUBLIC" || name === current);
+}
+
+/**
+ * Saves parts of the プロフ帳, with only the audiences that were chosen (`changedAudiences`): the
+ * server keeps the others, so what a form still remembers never opens a part to more people again.
+ */
+export function saveProfileExtras(
   client: ClientSource<typeof identity.AccountService>,
   patch: Omit<
     Partial<identity.UpdateProfileExtrasRequest>,
@@ -76,16 +86,14 @@ export async function saveProfileExtras(
   >,
   audiences: Partial<ExtrasAudiences> = {},
 ): Promise<identity.UpdateProfileExtrasResponse> {
-  const service = client();
-  const visibility =
-    Object.keys(audiences).length === 0
-      ? undefined
-      : create(identity.ProfileFieldVisibilitySchema, {
-          ...audiencesOf((await service.getMe({})).me?.extras),
-          ...audiences,
-        });
-  return service.updateProfileExtras(
-    create(identity.UpdateProfileExtrasRequestSchema, { ...patch, visibility }),
+  return client().updateProfileExtras(
+    create(identity.UpdateProfileExtrasRequestSchema, {
+      ...patch,
+      visibility:
+        Object.keys(audiences).length === 0
+          ? undefined
+          : create(identity.ProfileFieldVisibilitySchema, audiences),
+    }),
   );
 }
 
@@ -103,6 +111,60 @@ export function cardAudienceRef(value: string): common.AudienceRef {
         circleId: value.slice("circle:".length),
       })
     : create(common.AudienceRefSchema, { visibility: common.Visibility[value as AudienceName] });
+}
+
+/** A question card while it is edited. */
+export interface CardDraft {
+  id: string;
+  promptId: string;
+  question: string;
+  answer: string;
+  /** An audience name or `circle:<id>`. */
+  audience: string;
+  hidden: boolean;
+  /** Who saw it when the draft was made; a new card has none. */
+  before?: { audience: string; hidden: boolean };
+}
+
+export function cardDraftOf(card: identity.ProfileQaCard): CardDraft {
+  const shown = { audience: cardAudienceValue(card.audience), hidden: card.hidden };
+  return {
+    id: card.id,
+    promptId: card.promptId,
+    question: card.promptId ? "" : (card.question?.ja ?? ""),
+    answer: card.answer,
+    ...shown,
+    before: shown,
+  };
+}
+
+/** A card just added; under 16 it starts with followers, as nothing goes to everyone. */
+export function newCardDraft(promptId: string, publicPostingLimited: boolean): CardDraft {
+  return {
+    id: "",
+    promptId,
+    question: "",
+    answer: "",
+    audience: publicPostingLimited ? "FOLLOWERS" : "PUBLIC",
+    hidden: false,
+  };
+}
+
+/**
+ * The cards as they are saved. The list is saved whole, so who sees a card is sent only where it was
+ * changed: a card made private on another device since stays private.
+ */
+export function cardList(cards: readonly CardDraft[]): identity.ProfileQaCardList {
+  return create(identity.ProfileQaCardListSchema, {
+    items: cards.map(({ id, promptId, question, answer, audience, hidden, before }) => ({
+      id,
+      promptId,
+      question,
+      answer,
+      hidden: hidden === before?.hidden ? undefined : hidden,
+      audience: audience === before?.audience ? undefined : cardAudienceRef(audience),
+    })),
+  });
 }
 
 /** Whether a visitor would find anything in the プロフ帳: what the server sent is already cut to them. */

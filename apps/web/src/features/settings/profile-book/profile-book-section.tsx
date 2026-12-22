@@ -1,14 +1,15 @@
-import { useStore } from "@tanstack/react-form";
+import { type AnyFieldLikeMetaBase, useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { common, create, identity, maxItems, media, social } from "@tokuly/api";
 import {
-  AUDIENCES,
   type AudienceName,
   audienceName,
   audiencesOf,
-  cardAudienceRef,
-  cardAudienceValue,
+  cardDraftOf,
+  cardList,
   type ExtrasAudiences,
+  newCardDraft,
+  offeredAudiences,
   saveProfileExtras,
 } from "@tokuly/core/profile";
 import {
@@ -104,6 +105,22 @@ function useSave() {
   };
 }
 
+/**
+ * After a save, an audience that was sent counts as chosen no longer: the form stays open, and a
+ * later save must not send it over what another device chose since. One changed meanwhile stays.
+ */
+function settleAudience<Name extends string>(
+  form: {
+    getFieldValue(name: Name): unknown;
+    setFieldMeta(name: Name, update: (meta: AnyFieldLikeMetaBase) => AnyFieldLikeMetaBase): void;
+  },
+  name: Name,
+  sent: unknown,
+) {
+  if (form.getFieldValue(name) === sent)
+    form.setFieldMeta(name, (meta) => ({ ...meta, isDirty: false }));
+}
+
 /** A refusal of a save: under the field it is about, or as a toast (a row of a list). */
 function refused<Name extends string>(
   form: Parameters<typeof refuseFields<Name>>[0],
@@ -125,12 +142,17 @@ function AudienceSelect({
   label: string;
 }) {
   const { t } = useTranslation(NS);
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const current = audienceName(value);
   return (
     <SelectField<AudienceName>
       label={label}
-      value={audienceName(value)}
+      value={current}
       onChange={(next) => onChange(common.Visibility[next])}
-      options={AUDIENCES.map((name) => ({ value: name, label: t(`audience.${name}`) }))}
+      options={offeredAudiences(limited, current).map((name) => ({
+        value: name,
+        label: t(`audience.${name}`),
+      }))}
     />
   );
 }
@@ -152,7 +174,10 @@ export function ProfileBookGroups() {
       <h2 id="profile-book-title" className="px-1 text-2xl font-black">
         {t("title")}
       </h2>
-      <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
+      <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">
+        {t("lead")}
+        {me.publicPostingLimited && ` ${t("limited")}`}
+      </p>
       <AboutGroup key={`about-${extras.mbti}-${extras.pronouns}`} extras={extras} />
       <CardsGroup extras={extras} />
       <OshiGroup extras={extras} />
@@ -212,6 +237,8 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
             ),
           ),
         );
+        for (const [field, sent] of Object.entries(value.visibility))
+          settleAudience(formApi, `visibility.${field as keyof typeof value.visibility}`, sent);
       } catch (error) {
         refused(formApi, error, ABOUT_FIELD_OF_REASON);
       }
@@ -349,28 +376,9 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
 
 // ───────────────────────────── Question cards ─────────────────────────────
 
-interface CardDraft {
-  id: string;
-  promptId: string;
-  question: string;
-  answer: string;
-  /** An audience name or `circle:<id>`. */
-  audience: string;
-  hidden: boolean;
-}
-
-const cardDraftsOf = (cards: identity.ProfileQaCard[]): CardDraft[] =>
-  cards.map((c) => ({
-    id: c.id,
-    promptId: c.promptId,
-    question: c.promptId ? "" : (c.question?.ja ?? ""),
-    answer: c.answer,
-    audience: cardAudienceValue(c.audience),
-    hidden: c.hidden,
-  }));
-
 function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t, i18n } = useTranslation(NS);
+  const limited = useMe()?.publicPostingLimited ?? false;
   const save = useSave();
   const { data: prompts } = useQuery({
     queryKey: ["identity", "profile-prompts"],
@@ -385,24 +393,13 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   /** The prompt chosen for the next card ("" for a question of one's own); not part of what is saved. */
   const [picking, setPicking] = useState("");
   const form = useAppForm({
-    defaultValues: { cards: cardDraftsOf(extras.qaCards) },
+    defaultValues: { cards: extras.qaCards.map(cardDraftOf) },
     onSubmit: async ({ value, formApi }) => {
       try {
         const response = await save({
-          qaCards: create(identity.ProfileQaCardListSchema, {
-            items: value.cards.map((c) =>
-              create(identity.ProfileQaCardInputSchema, {
-                id: c.id,
-                promptId: c.promptId,
-                question: c.question,
-                answer: c.answer,
-                hidden: c.hidden,
-                audience: cardAudienceRef(c.audience),
-              }),
-            ),
-          }),
+          qaCards: cardList(value.cards),
         });
-        formApi.reset({ cards: cardDraftsOf(response.extras?.qaCards ?? []) });
+        formApi.reset({ cards: (response.extras?.qaCards ?? []).map(cardDraftOf) });
       } catch (error) {
         refused(formApi, error);
       }
@@ -416,8 +413,11 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   };
   const used = new Set(cards.map((c) => c.promptId));
   const available = (prompts?.prompts ?? []).filter((p) => !used.has(p.id));
-  const audienceOptions = [
-    ...AUDIENCES.map((name) => ({ value: name, label: t(`audience.${name}`) })),
+  const audienceOptions = (current: string) => [
+    ...offeredAudiences(limited, current).map((name) => ({
+      value: name,
+      label: t(`audience.${name}`),
+    })),
     ...(circles?.circles ?? [])
       .filter((circle) => circle.kind !== social.CircleKind.CLOSE_FRIENDS)
       .map((circle) => ({
@@ -509,7 +509,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
                                   label={t("whoSees")}
                                   value={audience}
                                   onChange={change}
-                                  options={audienceOptions}
+                                  options={audienceOptions(audience)}
                                 />
                               )}
                             </field.Control>
@@ -548,14 +548,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
                     icon={<Plus className="size-4" />}
                     disabled={cards.length >= MAX_CARDS}
                     onClick={() => {
-                      list.pushValue({
-                        id: "",
-                        promptId: picking,
-                        question: "",
-                        answer: "",
-                        audience: "PUBLIC",
-                        hidden: false,
-                      });
+                      list.pushValue(newCardDraft(picking, limited));
                       setPicking("");
                     }}
                   >
@@ -622,6 +615,7 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
           },
           formApi.getFieldMeta("audience")?.isDirty ? { oshi: value.audience } : {},
         );
+        settleAudience(formApi, "audience", value.audience);
       } catch (error) {
         refused(formApi, error);
       }
@@ -776,6 +770,7 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
           },
           formApi.getFieldMeta("audience")?.isDirty ? { tags: value.audience } : {},
         );
+        settleAudience(formApi, "audience", value.audience);
       } catch (error) {
         refused(formApi, error);
       }
@@ -934,6 +929,7 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
           },
           formApi.getFieldMeta("audience")?.isDirty ? { links: value.audience } : {},
         );
+        settleAudience(formApi, "audience", value.audience);
       } catch (error) {
         refused(formApi, error);
       }

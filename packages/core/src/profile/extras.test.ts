@@ -4,11 +4,15 @@ import {
   audiencesOf,
   cardAudienceRef,
   cardAudienceValue,
+  cardDraftOf,
+  cardList,
   changedAudiences,
+  newCardDraft,
+  offeredAudiences,
   saveProfileExtras,
 } from "./extras";
 
-const { PUBLIC, FRIENDS, PRIVATE, CIRCLE } = common.Visibility;
+const { UNSPECIFIED, PUBLIC, FRIENDS, PRIVATE, CIRCLE } = common.Visibility;
 const extras = (visibility: Partial<Record<string, common.Visibility>>) =>
   create(identity.ProfileExtrasSchema, {
     visibility: { ...audiencesOf(undefined), ...visibility },
@@ -19,35 +23,50 @@ describe("the audiences of the profile book", () => {
     expect(audiencesOf(undefined)).toMatchObject({ mbti: PUBLIC, zodiac: PRIVATE });
   });
 
-  it("a save changes only the audiences changed in the form, over what the server has now", async () => {
-    // The form was opened while the tags were public; another device made them private since.
-    const opened = extras({});
-    const onServer = extras({ tags: PRIVATE });
-    const updateProfileExtras = vi.fn(async () => ({}));
-    const client = () =>
-      ({ getMe: async () => ({ me: { extras: onServer } }), updateProfileExtras }) as never;
-
+  it("a save sends only the audiences changed in the form; the server keeps the others", async () => {
+    const updateProfileExtras = vi.fn(async (_: identity.UpdateProfileExtrasRequest) => ({}));
     await saveProfileExtras(
-      client,
+      () => ({ updateProfileExtras }) as never,
       { mbti: "ENFP" },
-      changedAudiences(opened, { mbti: FRIENDS, bloodType: PUBLIC }),
+      changedAudiences(extras({}), { mbti: FRIENDS, bloodType: PUBLIC }),
     );
-    expect(updateProfileExtras).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mbti: "ENFP",
-        visibility: expect.objectContaining({ mbti: FRIENDS, bloodType: PUBLIC, tags: PRIVATE }),
-      }),
-    );
+    const sent = updateProfileExtras.mock.calls[0]?.[0];
+    expect(sent?.mbti).toBe("ENFP");
+    expect(sent?.visibility).toMatchObject({
+      mbti: FRIENDS,
+      bloodType: UNSPECIFIED,
+      tags: UNSPECIFIED,
+    });
   });
 
   it("a save without a changed audience sends none", async () => {
-    const getMe = vi.fn();
-    const updateProfileExtras = vi.fn(async () => ({}));
-    await saveProfileExtras(() => ({ getMe, updateProfileExtras }) as never, { mbti: "ENFP" });
-    expect(getMe).not.toHaveBeenCalled();
-    expect(updateProfileExtras).toHaveBeenCalledWith(
-      expect.not.objectContaining({ visibility: expect.anything() }),
+    const updateProfileExtras = vi.fn(async (_: identity.UpdateProfileExtrasRequest) => ({}));
+    await saveProfileExtras(() => ({ updateProfileExtras }) as never, { mbti: "ENFP" });
+    expect(updateProfileExtras.mock.calls[0]?.[0].visibility).toBeUndefined();
+  });
+
+  it("under 16 everyone is not offered, unless it is what is stored", () => {
+    expect(offeredAudiences(false, "FRIENDS")).toContain("PUBLIC");
+    expect(offeredAudiences(true, "FRIENDS")).not.toContain("PUBLIC");
+    expect(offeredAudiences(true, "PUBLIC")).toContain("PUBLIC");
+    expect(newCardDraft("", true).audience).toBe("FOLLOWERS");
+    expect(newCardDraft("", false).audience).toBe("PUBLIC");
+  });
+
+  it("the cards say who sees them only where that was changed", () => {
+    const stored = cardDraftOf(
+      create(identity.ProfileQaCardSchema, { id: "c1", audience: { visibility: PUBLIC } }),
     );
+    const { items } = cardList([
+      { ...stored, answer: "edited" },
+      { ...stored, audience: "FRIENDS", hidden: true },
+      newCardDraft("dream", false),
+    ]);
+    expect(items[0]).toMatchObject({ id: "c1", answer: "edited" });
+    expect(items[0]?.audience).toBeUndefined();
+    expect(items[0]?.hidden).toBeUndefined();
+    expect(items[1]).toMatchObject({ audience: { visibility: FRIENDS }, hidden: true });
+    expect(items[2]).toMatchObject({ audience: { visibility: PUBLIC }, hidden: false });
   });
 
   it("a card's audience survives the select, a circle included", () => {

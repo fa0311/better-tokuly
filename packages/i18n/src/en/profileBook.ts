@@ -1,6 +1,8 @@
 export default {
   title: "Profile book",
   lead: "MBTI, faves, the things you love: it all goes here! Pick who sees each part. While your account is locked, “Everyone” means your followers and friends.",
+  limited:
+    "Until you turn 16, and while no birthday is set, “Everyone” means your followers and friends too.",
   saved: "Profile book saved!",
   save: "Save",
   whoSees: "Who sees it",

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { create, identity, maxItems } from "@tokuly/api";
+import { identity, maxItems } from "@tokuly/api";
 import { isCloseFriends } from "@tokuly/core/friends";
-import { AUDIENCES, cardAudienceRef, cardAudienceValue } from "@tokuly/core/profile";
+import { cardDraftOf, cardList, newCardDraft, offeredAudiences } from "@tokuly/core/profile";
 import {
   CARD_ANSWER_MAX,
   CARD_QUESTION_MAX,
@@ -18,6 +18,7 @@ import { IconButton } from "#/components/icon-button";
 import { Section } from "#/components/page";
 import { moved } from "#/components/sortable";
 import { useCircles } from "#/features/friends/circles";
+import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
 import {
@@ -34,22 +35,14 @@ import {
 const MAX_CARDS = maxItems(identity.ProfileQaCardListSchema, "items") ?? Infinity;
 
 const draftOf = (extras: identity.ProfileExtras) =>
-  extras.qaCards.map((card) => ({
-    key: card.id,
-    id: card.id,
-    promptId: card.promptId,
-    question: card.promptId ? "" : (card.question?.ja ?? ""),
-    answer: card.answer,
-    /** An audience name or `circle:<id>`. */
-    audience: cardAudienceValue(card.audience),
-    hidden: card.hidden,
-  }));
+  extras.qaCards.map((card) => ({ key: card.id, ...cardDraftOf(card) }));
 
 /** 質問カード: a classic question or one of one's own, its answer, who sees it, in an order. */
 export function CardsPart({ extras }: PartProps) {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const newKey = useRowKeys();
+  const limited = useMe()?.publicPostingLimited ?? false;
   const prompts = useQuery({
     queryKey: ["identity", "profile-prompts"],
     queryFn: async () => (await profileClient().listProfilePrompts({})).prompts,
@@ -71,8 +64,11 @@ export function CardsPart({ extras }: PartProps) {
     return `${prompt.emoji} ${i18n.language.startsWith("en") ? question?.en : question?.ja}`;
   };
   const used = new Set(cards.map((card) => card.promptId));
-  const audiences = [
-    ...AUDIENCES.map((name) => ({ value: name as string, label: t(`audience.${name}`) })),
+  const audiences = (current: string) => [
+    ...offeredAudiences(limited, current).map((name) => ({
+      value: name as string,
+      label: t(`audience.${name}`),
+    })),
     ...(circles.data ?? [])
       .filter((circle) => !isCloseFriends(circle))
       .map((circle) => ({
@@ -89,20 +85,7 @@ export function CardsPart({ extras }: PartProps) {
       ]),
     );
     if (!valid) return;
-    save.mutate({
-      patch: {
-        qaCards: create(identity.ProfileQaCardListSchema, {
-          items: cards.map(({ id, promptId, question, answer, hidden, audience }) => ({
-            id,
-            promptId,
-            question,
-            answer,
-            hidden,
-            audience: cardAudienceRef(audience),
-          })),
-        }),
-      },
-    });
+    save.mutate({ patch: { qaCards: cardList(cards) } });
   };
   return (
     <Section title={t("cards.title")} lead={t("cards.lead")}>
@@ -163,7 +146,7 @@ export function CardsPart({ extras }: PartProps) {
               testID={`book-card-audience-${index}`}
               label={t("whoSees")}
               value={card.audience}
-              options={audiences}
+              options={audiences(card.audience)}
               onChange={(audience) => change({ audience })}
             />
             <SwitchRow
@@ -194,15 +177,7 @@ export function CardsPart({ extras }: PartProps) {
           icon={<Plus size={16} color={colors.ink} />}
           disabled={cards.length >= MAX_CARDS}
           onPress={() => {
-            const card = {
-              key: newKey(),
-              id: "",
-              promptId: picking,
-              question: "",
-              answer: "",
-              audience: "PUBLIC",
-              hidden: false,
-            };
+            const card = { key: newKey(), ...newCardDraft(picking, limited) };
             setCards((now) => [...now, card]);
             setPicking("");
           }}

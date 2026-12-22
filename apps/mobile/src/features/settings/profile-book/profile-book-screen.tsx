@@ -37,7 +37,10 @@ export function ProfileBookScreen() {
   const extras = me?.extras ?? create(identity.ProfileExtrasSchema);
   return (
     <Page testID="profile-book">
-      <Text className="px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</Text>
+      <Text className="px-1 text-sm leading-relaxed text-ink-soft">
+        {t("lead")}
+        {me?.publicPostingLimited ? ` ${t("limited")}` : ""}
+      </Text>
       {fresh.isPending ? (
         <ListSkeleton rows={6} />
       ) : fresh.isError ? (

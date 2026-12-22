@@ -25,14 +25,14 @@ jest.mock("#/features/session/account", () => ({
 jest.mock("expo-image-picker", () => ({}));
 jest.mock("expo-image-manipulator", () => ({}));
 
-const { PUBLIC, FRIENDS, PRIVATE } = common.Visibility;
+const { UNSPECIFIED, PUBLIC, FRIENDS, PRIVATE } = common.Visibility;
 
 const extrasOf = (
   value: Exclude<MessageInitShape<typeof identity.ProfileExtrasSchema>, identity.ProfileExtras>,
 ) => create(identity.ProfileExtrasSchema, { visibility: audiencesOf(undefined), ...value });
 
-const meOf = (extras: identity.ProfileExtras) =>
-  create(identity.MeSchema, { user: { id: "u1", handle: "aoi" }, extras });
+const meOf = (extras: identity.ProfileExtras, publicPostingLimited = false) =>
+  create(identity.MeSchema, { user: { id: "u1", handle: "aoi" }, extras, publicPostingLimited });
 
 const refused = (reason: string) =>
   new ConnectError(reason, Code.InvalidArgument, { "x-tokuly-error": reason });
@@ -40,14 +40,18 @@ const refused = (reason: string) =>
 /** The account as the server has it: a save changes it, `getMe` answers it. */
 async function open(
   stored: identity.ProfileExtras,
-  { remembered = stored, refusal }: { remembered?: typeof stored; refusal?: string } = {},
+  {
+    remembered = stored,
+    refusal,
+    limited = false,
+  }: { remembered?: typeof stored; refusal?: string; limited?: boolean } = {},
 ) {
   const server = { extras: stored };
   const saves: identity.UpdateProfileExtrasRequest[] = [];
   const setMe = (me: identity.Me) =>
     useSessionStore.setState({ state: { status: "signedIn", sessionId: "s1", me } as never });
   const service = {
-    getMe: async () => ({ me: meOf(server.extras) }),
+    getMe: async () => ({ me: meOf(server.extras, limited) }),
     listCircles: async () => ({ circles: [] }),
     updateProfileExtras: async (request: identity.UpdateProfileExtrasRequest) => {
       saves.push(request);
@@ -68,7 +72,7 @@ async function open(
     }),
     suggestProfileTags: async () => ({ suggestions: [{ name: "ramen", count: 3 }] }),
   } as never);
-  setMe(meOf(remembered));
+  setMe(meOf(remembered, limited));
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -91,7 +95,7 @@ describe("the profile book editor", () => {
     expect(screen.getByTestId("book-mbti").props.value).toBe("INFJ");
   });
 
-  it("sends only the audience that was chosen, over what the server has by then", async () => {
+  it("sends only the audience that was chosen; the server keeps the others", async () => {
     const { saves, server, setMe } = await open(extrasOf({ mbti: "INFJ" }));
     // Another device closes two parts while this draft is open, and this one hears of it.
     server.extras = extrasOf({
@@ -105,9 +109,9 @@ describe("the profile book editor", () => {
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]?.visibility).toMatchObject({
       mbti: FRIENDS,
-      pronouns: PRIVATE,
-      tags: PRIVATE,
-      longBio: PUBLIC,
+      pronouns: UNSPECIFIED,
+      tags: UNSPECIFIED,
+      longBio: UNSPECIFIED,
     });
   });
 
@@ -146,6 +150,25 @@ describe("the profile book editor", () => {
       { id: "", promptId: "p1", answer: "ラーメン", audience: { visibility: PUBLIC } },
       { id: "c1", promptId: "", question: "趣味は？", answer: "寝ること" },
     ]);
+    // Who sees the card that was only moved is left to the server.
+    expect(saves[0]?.qaCards?.items[1]?.audience).toBeUndefined();
+  });
+
+  it("under 16 a part is not offered to everyone, and a new card starts with followers", async () => {
+    const { saves } = await open(
+      extrasOf({ visibility: { ...audiencesOf(undefined), mbti: FRIENDS } }),
+      { limited: true },
+    );
+    await fireEvent.press(screen.getByTestId("book-audience-mbti"));
+    expect(await screen.findByTestId("book-audience-mbti-FOLLOWERS")).toBeTruthy();
+    expect(screen.queryByTestId("book-audience-mbti-PUBLIC")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("book-card-add"));
+    await fireEvent.changeText(screen.getByTestId("book-card-question-0"), "趣味は？");
+    await fireEvent.changeText(screen.getByTestId("book-card-answer-0"), "寝ること");
+    await fireEvent.press(screen.getByTestId("book-cards-save"));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.qaCards?.items[0]?.audience?.visibility).toBe(common.Visibility.FOLLOWERS);
   });
 
   it("drops a link left empty", async () => {

@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, create, errorReason, identity } from "@tokuly/api";
 import {
-  AUDIENCES,
   type AudienceName,
   audienceName,
   changedAudiences,
   type ExtrasAudiences,
+  offeredAudiences,
   profileKeys,
   saveProfileExtras,
 } from "@tokuly/core/profile";
@@ -18,7 +18,7 @@ import { SelectField } from "#/components/form-rows";
 import { TextField, type TextFieldProps } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
-import { useSessionStore } from "#/features/session/store";
+import { useMe, useSessionStore } from "#/features/session/store";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { adoptMe } from "../data";
 
@@ -136,13 +136,18 @@ export function AudienceRow({
   testID: string;
 }) {
   const { t } = useTranslation(NS);
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const current = audienceName(value);
   return (
     <SelectField<AudienceName>
       testID={testID}
       label={t("whoSees")}
       hint={what}
-      value={audienceName(value)}
-      options={AUDIENCES.map((name) => ({ value: name, label: t(`audience.${name}`) }))}
+      value={current}
+      options={offeredAudiences(limited, current).map((name) => ({
+        value: name,
+        label: t(`audience.${name}`),
+      }))}
       onChange={(name) => onChange(common.Visibility[name])}
     />
   );
