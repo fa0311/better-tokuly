@@ -30,6 +30,12 @@ Vertical videos on the channels of [video](video.md).
 - A clip cut from someone else's stream or video is offered as a short source
   only while everyone may watch that source, so a friends-only clip cannot
   leave its audience; the owner of the source channel is not held to that.
+- A short posted from a clip (it plays the clip's media) has no age restriction of its own and follows the clip at
+  every read: while the clip's video is age-restricted, the short does not exist for a guest or an account under 18
+  (left out of every feed, grid and list, `SHORT_NOT_FOUND` by link), and its owner, if one of them, keeps it without
+  `playback`. Nothing is stored on the short, so lifting the restriction brings it back. `hydrate::shorts` is the one
+  place that asks (`ClipDirectory::withheld`). Once the clip is deleted the short is on its own. An upload that only
+  names a clip as its `source` follows nothing.
 - **Deleting.** `DeleteShort` removes the row, counts, search document, saves,
   statistics and the upload (unless something else holds it; clip media is
   never deleted). A short that has been reported, or that notified someone of
@@ -84,6 +90,8 @@ the caller cut it and it is ready; the server bridges it to the live domain
 (`ClipsForShorts` in `crates/server/src/bridges.rs`, using
 `tokuly_live::clips::source_of`). Without a directory (tests, tools) "create a
 short from a clip" accepts only media the caller owns.
+`ClipDirectory::withheld(viewer, [(clip, media)])` answers with the media the viewer may not play today
+(`tokuly_live::clips::withheld_media`, the clip's `Source::playback_block`).
 
 ## Events
 

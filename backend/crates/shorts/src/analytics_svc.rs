@@ -66,7 +66,7 @@ impl ShortAnalyticsService for Shorts {
             let ids: Vec<Uuid> = top.iter().map(|(id, _)| *id).collect();
             let rows = shorts::find_many(core, &ids).await?;
             let owner = Viewer { user_id: Some(user_id), ..Default::default() };
-            let top_shorts = hydrate::shorts(core, &owner, &rows)
+            let top_shorts = hydrate::shorts(self, &owner, &rows)
                 .await?
                 .into_iter()
                 .filter_map(|short| {

@@ -33,7 +33,7 @@
 //! | [`workers`] | event consumers, jobs and timers |
 //! | [`subjects`] | the subject resolver (comments, likes, reports) and data export |
 //! | [`events`] | topics and payloads of the events emitted and consumed, job payloads |
-use std::{ops::Deref, sync::Arc};
+use std::{collections::HashSet, ops::Deref, sync::Arc};
 
 use async_trait::async_trait;
 use parking_lot::RwLock;
@@ -85,6 +85,14 @@ pub trait ClipDirectory: Send + Sync + 'static {
     /// `user_id` created it; `None` when there is no such clip or it is
     /// someone else's.
     async fn clip_of(&self, user_id: Uuid, clip_id: &str) -> AppResult<Option<ClipMedia>>;
+
+    /// Of `played` (a clip and the media a short posted from it plays),
+    /// the media `viewer` (`None`: a guest) may not play today, because the
+    /// clip's source is age-restricted and they are not an adult. A short
+    /// has no age restriction of its own: it follows its clip at every
+    /// read. A clip that is gone, or that plays other media, withholds
+    /// nothing.
+    async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>>;
 }
 
 pub struct ShortsInner {

@@ -21,7 +21,10 @@
 //! the cutter gets a clip, not a file of someone else's broadcast among
 //! their own uploads to reuse as they like. Whether a short may be made
 //! from a clip is for the shorts domain to decide with [`source_of`].
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*, storage::Bucket};
 use tokuly_media::assets;
@@ -373,6 +376,29 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
             ..Default::default()
         })
         .collect())
+}
+
+/// Of `played` (a clip and the media something posted from it plays: a
+/// short), the media `viewer` may not play today because the clip's source
+/// is age-restricted ([`Source::playback_block`]). A clip that is gone, or
+/// that plays other media, withholds nothing.
+pub async fn withheld_media(core: &Core, viewer: &Viewer, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+    let clip_ids: Vec<Uuid> = played.iter().map(|(clip_id, _)| *clip_id).collect();
+    let rows: Vec<ClipRow> =
+        sqlx::query_as(concat!("SELECT ", clip_columns!(), " FROM live_clips c WHERE c.id = ANY($1)"))
+            .bind(&clip_ids)
+            .fetch_all(&core.db)
+            .await?;
+    let mut sources = Sources::default();
+    let mut withheld = HashSet::new();
+    for row in &rows {
+        let Some(asset_id) = row.asset_id.filter(|asset_id| played.contains(&(row.id, *asset_id))) else { continue };
+        let Some(source) = sources.of(core, viewer, row).await? else { continue };
+        if source.playback_block(core, viewer).await?.is_some() {
+            withheld.insert(asset_id);
+        }
+    }
+    Ok(withheld)
 }
 
 /// One clip as `viewer` sees it (`CLIP_NOT_FOUND` when they may not).

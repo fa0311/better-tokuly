@@ -385,6 +385,11 @@ impl ClipDirectory for ClipsForShorts {
         }
         Ok(Some(ClipMedia { clip_id: clip.id, asset_id }))
     }
+
+    async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+        let viewer = Viewer { user_id: viewer, ..Default::default() };
+        tokuly_live::clips::withheld_media(&self.core, &viewer, played).await
+    }
 }
 
 /// Reported content in the case view: admin asks, engagement keeps the

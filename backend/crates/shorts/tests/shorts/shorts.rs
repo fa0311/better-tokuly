@@ -2,7 +2,7 @@
 //! pins, sounds, remixes, clips and mentions.
 use crate::common;
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use common::*;
@@ -951,6 +951,98 @@ impl ClipDirectory for Clips {
             .find(|(clip, creator, _)| clip.to_string() == clip_id && *creator == user_id)
             .map(|(clip_id, _, asset_id)| ClipMedia { clip_id: *clip_id, asset_id: *asset_id }))
     }
+
+    async fn withheld(&self, _viewer: Option<Uuid>, _played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+        Ok(HashSet::new())
+    }
+}
+
+/// Stands in for the live domain once a clip's video is age-restricted: the
+/// clip, its media, and the accounts that may still play it.
+struct RestrictedClip {
+    clip: Uuid,
+    media: Uuid,
+    adults: Vec<Uuid>,
+}
+
+#[async_trait]
+impl ClipDirectory for RestrictedClip {
+    async fn clip_of(&self, _user_id: Uuid, _clip_id: &str) -> AppResult<Option<ClipMedia>> {
+        Ok(None)
+    }
+
+    async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+        let blocked = viewer.is_none_or(|user_id| !self.adults.contains(&user_id));
+        Ok(played
+            .iter()
+            .filter(|played| blocked && **played == (self.clip, self.media))
+            .map(|(_, media)| *media)
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
+    let ctx = start().await;
+    let streamer = ctx.app.user("streamer").await;
+    let (alice, adult, minor) = (ctx.app.user("alice").await, ctx.app.user("adult").await, ctx.app.user("minor").await);
+    let a = ctx.channel(&alice, "a").await;
+    let clip_media = ctx.asset(&streamer, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE, AssetKind::ASSET_KIND_VIDEO).await;
+    let clip = Uuid::now_v7();
+    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}")).await.unwrap();
+    ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&clip_media))])));
+    let from_clip = ctx
+        .create(
+            &alice,
+            &CreateShortRequest {
+                channel_id: a.summary.id.clone(),
+                asset_id: clip_media.clone(),
+                source: subject(SubjectType::SUBJECT_TYPE_CLIP, &clip.to_string()),
+                visibility: Visibility::VISIBILITY_PUBLIC.into(),
+                caption: "切り抜きから".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    // Her own upload that only says which clip it was cut from follows nothing.
+    let own = ctx.short(&alice, &a, "自分の動画").await;
+    sqlx::query("UPDATE shorts SET source_type = $2, source_id = $3 WHERE id = $1")
+        .bind(id(&own.id))
+        .bind(SubjectType::SUBJECT_TYPE_CLIP as i32)
+        .bind(clip)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let grid = ListChannelShortsRequest { channel_id: a.summary.id.clone(), page: page(10, ""), ..Default::default() };
+    let listed = async |viewer: Option<&TestUser>| {
+        let page: ListChannelShortsResponse = ctx.call(DISCOVERY, "ListChannelShorts", viewer, &grid).await.unwrap();
+        page.shorts.iter().map(|short| short.caption.clone()).collect::<Vec<_>>()
+    };
+    for viewer in [None, Some(&minor), Some(&adult)] {
+        assert!(ctx.get(viewer, &from_clip.short_id).await.unwrap().playback.as_option().is_some());
+        assert_eq!(listed(viewer).await, vec!["自分の動画", "切り抜きから"]);
+    }
+
+    // The clip's video becomes age-restricted: read at every read, nothing stored.
+    let restricted = |adults: Vec<Uuid>| Arc::new(RestrictedClip { clip, media: id(&clip_media), adults });
+    ctx.shorts.set_clip_directory(restricted(vec![alice.id, adult.id]));
+    for viewer in [None, Some(&minor)] {
+        assert_eq!(ctx.get(viewer, &from_clip.short_id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+        assert_eq!(listed(viewer).await, vec!["自分の動画"]);
+        assert!(ctx.get(viewer, &own.short_id).await.unwrap().playback.as_option().is_some());
+        let batch = BatchGetShortsRequest { short_ids: vec![from_clip.short_id.clone()], ..Default::default() };
+        let got: BatchGetShortsResponse = ctx.call(SHORTS, "BatchGetShorts", viewer, &batch).await.unwrap();
+        assert!(got.shorts.is_empty());
+    }
+    for viewer in [&adult, &alice] {
+        assert!(ctx.get(Some(viewer), &from_clip.short_id).await.unwrap().playback.as_option().is_some());
+        assert_eq!(listed(Some(viewer)).await, vec!["自分の動画", "切り抜きから"]);
+    }
+    // An owner who may not play it keeps the short, without the media.
+    ctx.shorts.set_clip_directory(restricted(vec![adult.id]));
+    let hers = ctx.get(Some(&alice), &from_clip.short_id).await.unwrap();
+    assert!(hers.playback.as_option().is_none() && hers.status == ShortStatus::SHORT_STATUS_PUBLISHED);
 }
 
 #[tokio::test]

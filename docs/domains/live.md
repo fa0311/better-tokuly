@@ -42,7 +42,9 @@ becomes a video.
   an account under 18 (`Clip.playback_block`, the reason `tokuly_video::access::age_block` gives for the video), its
   creator included, in `GetClip`, `ListClips` and every card; the video's owner always plays it. Such a video cannot
   be cut by someone it is blocked for (`CLIP_SOURCE_AGE_RESTRICTED`), and its clips are never posted as shorts (a
-  short has no age restriction): `Clip.asset_id` stays empty and `CreateShort` does not find the clip.
+  short has no age restriction): `Clip.asset_id` stays empty and `CreateShort` does not find the clip. A short posted
+  from the clip before the video was restricted follows the clip from then on (`clips::withheld_media`,
+  [shorts](shorts.md#behaviour)).
 - Overlay widget page `/overlay/<token>` is opened inside the streamer's OBS. Custom CSS may style it but must not make
   the browser fetch anything (`@import`, `url(…)`, `image-set(…)`, `@font-face`, `expression(…)`, backslash escapes,
   `</style` are refused with `OVERLAY_CSS_UNSAFE`). The page must send `Referrer-Policy: no-referrer`: its URL is the
