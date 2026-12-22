@@ -180,6 +180,7 @@ export default {
   // channels
   CHANNEL_ARCHIVED: "This channel is archived",
   CHANNEL_NOT_FOUND: "Channel not found",
+  CHANNEL_NOT_ALLOWED: "This account can't open a channel",
   DESCRIPTION_TOO_LONG: "The description is too long",
   DECK_LAYOUT_INVALID: "This deck layout can't be saved",
   INVALID_COLOR: "Pick another colour",

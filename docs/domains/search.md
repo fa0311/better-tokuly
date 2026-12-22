@@ -43,6 +43,12 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   applied as an engine filter so counts and pages are right, and again on the
   hits), and documents of suspended or deleted owners (kept out of the index
   by the indexer, filtered on the hits for the moments before it catches up).
+- **Never indexed**: a document whose owner may not open things to everyone
+  today (under 16, or no birthdate: `tokuly_identity::age::Everyone`),
+  whichever domain published it and whether or not that domain asked the
+  rule. The indexer decides it for every kind but the account's own document
+  (`user`: who finds a person is the reach policy's, at search time), and
+  `identity.user.birthdate_given` writes the owner's documents again.
 - **Channel content does not name its owner**: hits of `channel`, `video`,
   `short`, `live`, of a `playlist` whose `extra.channel_id` is set and of a
   `clip` with `extra.channel_clip = true` carry no `owner` (except for the

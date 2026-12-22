@@ -225,6 +225,7 @@ impl Notes {
     /// Creates a clip of `owner` (at most [`MAX_CLIPS`]).
     pub(crate) async fn create_clip(&self, owner: Uuid, input: ClipInput) -> AppResult<Clip> {
         self.clip_rate_limit(owner, "create", CREATES_PER_HOUR, Duration::from_secs(3600)).await?;
+        let open = self.settle_open(owner, input.public).await?;
         let mut tx = self.core.db.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
             .bind(format!("notes:clips:{owner}"))
@@ -241,7 +242,7 @@ impl Notes {
         .bind(owner)
         .bind(&input.name)
         .bind(&input.description)
-        .bind(input.public)
+        .bind(open.get())
         .fetch_one(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -252,12 +253,13 @@ impl Notes {
     /// the clip count of every note in it.
     pub(crate) async fn update_clip(&self, owner: Uuid, clip_id: Uuid, input: ClipInput) -> AppResult<Clip> {
         self.clip_rate_limit(owner, "change", CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
+        let open = self.settle_open(owner, input.public).await?;
         let mut tx = self.core.db.begin().await?;
         let was_public = lock_own_clip(&mut tx, owner, clip_id).await?;
-        let touched = if was_public != input.public {
+        let touched = if was_public != open.get() {
             let notes = clip_note_ids(&mut tx, clip_id).await?;
             let locked = lock_notes(&mut tx, &notes).await?;
-            adjust_clip_counts(&mut tx, &locked, if input.public { 1 } else { -1 }).await?
+            adjust_clip_counts(&mut tx, &locked, if open.get() { 1 } else { -1 }).await?
         } else {
             Vec::new()
         };
@@ -265,7 +267,7 @@ impl Notes {
             .bind(clip_id)
             .bind(&input.name)
             .bind(&input.description)
-            .bind(input.public)
+            .bind(open.get())
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;

@@ -30,7 +30,9 @@ use tokuly_core::{
     outbound::{self, Localized, NotificationRequest, SearchDoc},
     prelude::*,
 };
+use tokuly_identity::age::Everyone;
 use tokuly_media::assets;
+use tokuly_social::reach;
 use tokuly_proto::{
     common::{SubjectType, UserSummary},
     media::AssetPurpose,
@@ -451,8 +453,19 @@ impl Notes {
         assets::require_image_json(&self.core, asset_id, user_id, &[AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE]).await
     }
 
+    /// The proof that `user_id` may run a channel: a channel is open to
+    /// everyone by its nature (found in search, read by guests, posted into
+    /// by anyone, with its owner named), so under 16 the minors' rule gives
+    /// none and there is no channel to open.
+    pub(crate) async fn channel_owner(&self, user_id: Uuid) -> AppResult<Everyone> {
+        reach::everyone(&self.core, user_id).await?.ok_or_else(|| {
+            AppError::denied("CHANNEL_NOT_ALLOWED", "this account cannot open a channel to everyone")
+        })
+    }
+
     /// Creates a channel owned by `owner` (at most [`MAX_CHANNELS_PER_OWNER`]).
-    pub(crate) async fn create_channel(&self, owner: Uuid, input: ChannelInput) -> AppResult<ChannelRow> {
+    pub(crate) async fn create_channel(&self, owner: Everyone, input: ChannelInput) -> AppResult<ChannelRow> {
+        let owner = owner.user();
         self.core
             .cache
             .rate_limit(&format!("notes:channel-create:{owner}"), CREATES_PER_HOUR, Duration::from_secs(3600))
@@ -570,6 +583,10 @@ impl Notes {
         let viewer = Viewer::load(&self.core, Some(user_id)).await?;
         let channel = self.channel_for(&viewer, channel_id).await?;
         ensure!(channel.owner_id == user_id, denied, "NOT_CHANNEL_OWNER", "only the channel's owner can do this");
+        if !archived {
+            // Opening it again opens it to everyone again.
+            self.channel_owner(user_id).await?;
+        }
         self.core
             .cache
             .rate_limit(&format!("notes:channel-update:{user_id}"), UPDATES_PER_HOUR, Duration::from_secs(3600))

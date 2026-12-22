@@ -384,9 +384,53 @@ fn the_consumer_listens_to_everything_that_changes_search() {
         "identity.user.banned",
         "identity.user.unbanned",
         "identity.user.deleted",
+        "identity.user.birthdate_given",
         "admin.content.removed",
         "social.follow.settings_changed",
     ] {
         assert!(TOPICS.contains(&topic), "{topic}");
     }
+}
+
+/// Nothing is found whose owner may not open things to everyone today (the
+/// minors' rule: under 16, or no birthdate): whichever domain published
+/// the document, and whether or not that domain asked the rule.
+#[tokio::test]
+async fn documents_of_an_owner_under_sixteen_are_not_found() {
+    let ctx = start().await;
+    let (young, adult) = (ctx.app.user("young").await, ctx.app.user("adult").await);
+    let aged = async |user: Uuid, born: Option<i32>| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(user)
+            .bind(born)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    aged(young.id, Some(14)).await;
+    let word = unique("age");
+    let official = doc("stamp_pack", None, &word);
+    let docs = [
+        doc("channel", Some(young.id), &word),
+        doc("place", Some(young.id), &word),
+        doc("answer", Some(young.id), &word),
+        doc("video", Some(adult.id), &word),
+        official.clone(),
+    ];
+    ctx.index(&docs).await;
+    let mut found = hit_ids(&ctx.find(None, &word).await.hits);
+    found.sort();
+    let mut expected = vec![docs[3].id.to_string(), official.id.to_string()];
+    expected.sort();
+    assert_eq!(found, expected, "only the adult's and the ownerless document");
+
+    // A corrected birthdate brings them back, and an account without one loses them.
+    aged(young.id, Some(16)).await;
+    ctx.deliver(event("identity.user.birthdate_given", user_ref(young.id))).await;
+    ctx.flush().await;
+    assert_eq!(ctx.find(None, &word).await.total, 5);
+    aged(young.id, None).await;
+    ctx.deliver(event("identity.user.birthdate_given", user_ref(young.id))).await;
+    ctx.flush().await;
+    assert_eq!(ctx.find(None, &word).await.total, 2);
 }

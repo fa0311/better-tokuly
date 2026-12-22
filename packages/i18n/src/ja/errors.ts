@@ -180,6 +180,7 @@ export default {
   // channels
   CHANNEL_ARCHIVED: "このチャンネルはアーカイブされているよ",
   CHANNEL_NOT_FOUND: "チャンネルが見つからないよ",
+  CHANNEL_NOT_ALLOWED: "このアカウントではチャンネルをつくれないよ",
   DESCRIPTION_TOO_LONG: "説明が長すぎるよ",
   DECK_LAYOUT_INVALID: "このデッキの並びは保存できないよ",
   INVALID_COLOR: "色をえらびなおしてね",

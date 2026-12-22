@@ -7,6 +7,7 @@
 //! | `social.follow.settings_changed` | the user's own document is rebuilt (a locked account is not found by its プロフ帳) |
 //! | `identity.user.banned` | the user's document is removed and everything they own leaves the indexes |
 //! | `identity.user.unbanned` | their document and everything they own come back |
+//! | `identity.user.birthdate_given` | everything they own is written again: the indexer leaves out what an owner under 16 (or without a birthdate) opened to everyone |
 //! | `identity.user.deleted` | their documents are removed for good, their search history is deleted |
 //! | `admin.content.removed` | the moderated subject's document is removed |
 //!
@@ -22,7 +23,8 @@ use tokuly_core::{
 use crate::{
     Search,
     events::{
-        CONTENT_REMOVED_TOPIC, ContentRemoved, FOLLOW_SETTINGS_CHANGED_TOPIC, USER_BANNED_TOPIC, USER_CREATED_TOPIC,
+        CONTENT_REMOVED_TOPIC, ContentRemoved, FOLLOW_SETTINGS_CHANGED_TOPIC, USER_BANNED_TOPIC,
+        USER_BIRTHDATE_GIVEN_TOPIC, USER_CREATED_TOPIC,
         USER_DELETED_TOPIC, USER_PRIVACY_CHANGED_TOPIC, USER_UNBANNED_TOPIC, USER_UPDATED_TOPIC, UserRef,
     },
     kinds,
@@ -38,6 +40,7 @@ pub const TOPICS: &[&str] = &[
     USER_PRIVACY_CHANGED_TOPIC,
     USER_BANNED_TOPIC,
     USER_UNBANNED_TOPIC,
+    USER_BIRTHDATE_GIVEN_TOPIC,
     USER_DELETED_TOPIC,
     CONTENT_REMOVED_TOPIC,
     FOLLOW_SETTINGS_CHANGED_TOPIC,
@@ -75,6 +78,11 @@ impl Search {
                     // the user's document follows it, and the indexer leaves
                     // out or restores everything else they own.
                     self.index_user(event.id, user.user_id).await?;
+                    self.requeue_owner(user.user_id).await?;
+                }
+            }
+            USER_BIRTHDATE_GIVEN_TOPIC => {
+                if let Some(user) = payload::<UserRef>(&event) {
                     self.requeue_owner(user.user_id).await?;
                 }
             }

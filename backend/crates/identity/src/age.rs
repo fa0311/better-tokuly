@@ -99,6 +99,60 @@ impl AgeBand {
     }
 }
 
+/// Proof that an account may open something to everyone today: the only
+/// way to hold one is to have asked the minors' rule ([`AgeBand::may_post_publicly`],
+/// the reach policy's `tokuly_social::reach::everyone`) for that account.
+///
+/// Whatever a domain stores as seen by everyone (a public audience, a
+/// listed flag, a thing guests read, a search document) takes this instead
+/// of deciding by itself, so a new public thing cannot be written without
+/// the rule: a writer asks for an `Everyone` of the owner, or stores an
+/// [`Open`] settled with one. What the rule misses in a writer the search
+/// index still withholds (`tokuly_search`'s indexer leaves out documents
+/// whose owner has no `Everyone` today).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Everyone {
+    user: Uuid,
+}
+
+impl Everyone {
+    /// The proof for `user` in `band`, when the rule gives it.
+    pub const fn granted(user: Uuid, band: AgeBand) -> Option<Self> {
+        if band.may_post_publicly() { Some(Self { user }) } else { None }
+    }
+
+    /// The account this proof is for.
+    pub const fn user(&self) -> Uuid {
+        self.user
+    }
+}
+
+/// The [`Everyone`] of `user_id` today, when the rule gives it.
+pub async fn everyone(core: &Core, user_id: Uuid) -> AppResult<Option<Everyone>> {
+    Ok(Everyone::granted(user_id, band(core, user_id).await?))
+}
+
+/// A yes or no "everyone may see this" as it is stored: yes only with the
+/// owner's [`Everyone`]. Domains whose public state is a flag store this
+/// instead of the `bool` a request carried.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Open(bool);
+
+impl Open {
+    /// Seen by its owner's own audience only.
+    pub const NO: Self = Self(false);
+
+    /// What `owner` asked for, kept only with their own proof: without it
+    /// (or with someone else's) the thing is stored closed.
+    pub fn settle(owner: Uuid, wanted: bool, proof: Option<Everyone>) -> Self {
+        Self(wanted && proof.is_some_and(|proof| proof.user == owner))
+    }
+
+    pub const fn get(self) -> bool {
+        self.0
+    }
+}
+
 /// The [`AgeBand`] of each of `user_ids` today, by the birthdate (a bot by
 /// its owner's). Unknown IDs and accounts without a birthdate are
 /// [`AgeBand::Unknown`].
