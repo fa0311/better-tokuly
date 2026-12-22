@@ -55,7 +55,11 @@ at which rates, is the operator's decision.
   (`verified_among`: verified, a person, neither suspended nor deleted).
   Impressions that come up for settlement while the creator is not, a
   suspension included, are closed without payout and do not become payable
-  when the creator is verified again or the suspension is lifted. The carry
+  when the creator is verified again or the suspension is lifted. That holds
+  for a suspension imposed by mistake too: lifting it gives nothing back, and
+  no tool pays the impressions of that time later. A suspension lifted before
+  the round comes costs nothing that was admitted before it. A batch claimed
+  before the suspension is still granted. The carry
   row is kept: fractions of a coin earned before wait for the next batch that
   pays.
 - RPM fractions are exact. The carry row stores milli-coins:

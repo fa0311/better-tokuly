@@ -276,7 +276,8 @@ async fn introspect(
 
 /// The library's introspection answer as a mini app may read it (see [`introspect`]).
 /// A sign-in stands only while its mini app does: deleted, or approved again
-/// without `account`, every token it gave out reads as inactive.
+/// without `account`, every token it gave out reads as inactive; and so does
+/// the sign-in of a person who may not act on Tokuly, for as long as that lasts.
 async fn sign_in_only(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Value> {
     let inactive = serde_json::json!({ "active": false });
     let document: serde_json::Value = serde_json::from_slice(body)?;
@@ -289,7 +290,9 @@ async fn sign_in_only(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Valu
     else {
         return Ok(inactive);
     };
-    if !dev.signs_people_in(app_id).await.map_err(|e| anyhow::anyhow!("{e}"))? {
+    if !dev.signs_people_in(app_id).await.map_err(|e| anyhow::anyhow!("{e}"))?
+        || !dev.may_act(user_id).await.map_err(|e| anyhow::anyhow!("{e}"))?
+    {
         return Ok(inactive);
     }
     let mut answer = serde_json::json!({

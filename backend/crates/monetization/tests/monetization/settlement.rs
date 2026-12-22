@@ -53,6 +53,16 @@ async fn a_creator_suspended_since_the_views_gets_no_payout_not_even_later() {
     suspended("UPDATE users SET banned_at = NULL WHERE id = $1").await;
     monetization.settle_pending().await.unwrap();
     assert_eq!(earnings(&app, &creator).await, 0);
+
+    // A suspension lifted before the round comes changes nothing, and the carry counts again.
+    for _ in 0..19 {
+        admit(&monetization, &creator, &viewer, "video").await;
+    }
+    suspended("UPDATE users SET banned_at = now() WHERE id = $1").await;
+    suspended("UPDATE users SET banned_at = NULL WHERE id = $1").await;
+    monetization.settle_pending().await.unwrap();
+    assert_eq!(earnings(&app, &creator).await, 1);
+    assert_eq!(carry(&app, &creator, "video").await, 0);
 }
 
 #[tokio::test]

@@ -1295,6 +1295,7 @@ mod tests {
             ("tkl_pat_expired", Err(TokenRejection::Expired)),
             ("tkl_pat_outage", Err(TokenRejection::Unavailable)),
             ("tkl_pat_held", Err(TokenRejection::Unverified)),
+            ("tkl_oat_suspended", Err(TokenRejection::AppSuspended)),
         ]);
         for (token, seen) in [
             ("tkl_pat_revoked", "invalid TOKEN_REVOKED"),
@@ -1309,6 +1310,9 @@ mod tests {
         // An account that has yet to confirm its address is refused as its sessions are.
         let (status, reason, _) = app.unary(LIST_NOTES, Some("tkl_pat_held")).await;
         assert_eq!((status, reason.as_str()), (403, "EMAIL_UNVERIFIED"));
+        // Nor is a token of an application that is suspended for now a dead one.
+        let (status, reason, _) = app.unary(LIST_NOTES, Some("tkl_oat_suspended")).await;
+        assert_eq!((status, reason.as_str()), (403, "APP_SUSPENDED"));
         assert!(app.verifier.calls(0).await.is_empty(), "nothing is recorded for tokens that were never valid");
 
         // Without a verifier no API token is valid.

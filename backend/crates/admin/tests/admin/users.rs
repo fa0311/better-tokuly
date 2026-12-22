@@ -776,6 +776,18 @@ async fn revoking_sessions_signs_the_user_out_everywhere() {
     let user = app.user("user").await;
     let second_device = app.sign_in(user.id).await;
 
+    // What cannot be recorded does not happen: the database takes no NUL in the note.
+    let unrecorded = app
+        .call::<_, RevokeUserSessionsResponse>(
+            &format!("{USERS}/RevokeUserSessions"),
+            Some(&moderator),
+            &RevokeUserSessionsRequest { user_id: user.id.to_string(), note: "a\0b".into(), ..Default::default() },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(unrecorded.reason, "INTERNAL");
+    assert!(can_call(&app, &user).await && can_call(&app, &second_device).await);
+
     let revoked: RevokeUserSessionsResponse = app
         .call(
             &format!("{USERS}/RevokeUserSessions"),

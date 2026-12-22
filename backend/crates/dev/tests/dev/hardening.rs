@@ -114,7 +114,8 @@ async fn a_suspended_developers_application_stops_until_the_suspension_ends() {
     ctx.app.identity.set_banned(dana.id, Some("abuse")).await.unwrap();
     ctx.dev.on_account_event(&event("identity.user.banned", serde_json::json!({ "user_id": dana.id }))).await.unwrap();
     // At once, although the token was in use a moment ago.
-    assert_eq!(whoami(&ctx, &caller).await.unwrap_err().reason, "TOKEN_REVOKED");
+    let refused = whoami(&ctx, &caller).await.unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "APP_SUSPENDED"));
     let refreshed = ctx
         .form("/oauth/token", app.basic(), &[("grant_type", "refresh_token"), ("refresh_token", &refresh_token)])
         .await;
@@ -158,7 +159,8 @@ async fn a_too_young_developers_application_stops_until_that_birthday() {
     };
     answer(12).await;
     // At once, although the token was in use a moment ago.
-    assert_eq!(whoami(&ctx, &caller).await.unwrap_err().reason, "TOKEN_REVOKED");
+    let refused = whoami(&ctx, &caller).await.unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "APP_SUSPENDED"));
     let refreshed = ctx
         .form("/oauth/token", app.basic(), &[("grant_type", "refresh_token"), ("refresh_token", &refresh_token)])
         .await;
@@ -919,11 +921,11 @@ async fn an_account_held_for_its_address_acts_through_no_token_or_bot() {
         ctx.app.call(&format!("{BOT_SERVICE}/CreateBotToken"), Some(&user), &request).await.unwrap();
     let dana = ctx.app.user("dana").await;
     let app = create_app(&ctx, &dana, &["identity:read"], CONFIDENTIAL).await;
-    let (granted, _) = obtain_tokens(&ctx, &user, &app, "identity:read").await;
+    let (granted, refresh) = obtain_tokens(&ctx, &user, &app, "identity:read").await;
     let callers = [with_token(&user, &personal), with_token(&user, &bot.secret), with_token(&user, &granted)];
     // An application of the held account, used by somebody else.
     let owned = create_app(&ctx, &user, &["identity:read"], CONFIDENTIAL).await;
-    let (theirs, _) = obtain_tokens(&ctx, &dana, &owned, "identity:read").await;
+    let (theirs, their_refresh) = obtain_tokens(&ctx, &dana, &owned, "identity:read").await;
     let customer = with_token(&dana, &theirs);
     whoami(&ctx, &customer).await.unwrap();
     // One webhook of its own and one of its bot's.
@@ -971,13 +973,24 @@ async fn an_account_held_for_its_address_acts_through_no_token_or_bot() {
         let refused = whoami(&ctx, caller).await.unwrap_err();
         assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "EMAIL_UNVERIFIED"));
     }
-    // Its application is suspended; why is not its users' business.
-    assert_eq!(whoami(&ctx, &customer).await.unwrap_err().reason, "TOKEN_REVOKED");
+    // Its application is suspended; why is not its users' business, and nothing says their token is dead.
+    let refused = whoami(&ctx, &customer).await.unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "APP_SUSPENDED"));
+    let renew = async |app: &OAuthApp, token: &str| {
+        ctx.form("/oauth/token", app.basic(), &[("grant_type", "refresh_token"), ("refresh_token", token)]).await
+    };
+    assert_eq!(renew(&owned, &their_refresh).await.error(), "invalid_client");
+    // What the account authorized is not lost by renewing it meanwhile, and gains nothing.
+    let renewed = renew(&app, &refresh).await.json()["access_token"].as_str().unwrap().to_owned();
+    let renewed = with_token(&user, &renewed);
+    assert_eq!(whoami(&ctx, &renewed).await.unwrap_err().reason, "EMAIL_UNVERIFIED");
     assert_eq!(deliveries().await, 0);
     address(true).await;
-    for caller in &callers {
+    // (Renewing replaced the access token it was made with.)
+    for caller in callers[..2].iter().chain([&renewed]) {
         whoami(&ctx, caller).await.expect("the token works once the address is confirmed");
     }
     whoami(&ctx, &customer).await.unwrap();
+    assert_eq!(renew(&owned, &their_refresh).await.status, 200, "the refresh token was not spent");
     assert_eq!(deliveries().await, 2);
 }

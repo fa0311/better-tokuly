@@ -51,11 +51,14 @@ enum Verdict {
     Invalid,
     Expired,
     Revoked,
-    /// Refused like a revoked token until what holds it ends, so that an
-    /// application learns nothing about the reason: the account the token
-    /// acts for (a bot's owner) or the application's owner is under the
-    /// minimum age, or the application's owner has yet to confirm its address.
-    Suspended,
+    /// The account the token acts for (a bot's owner) is under the minimum
+    /// age: refused like a revoked token until that birthday, so that an
+    /// application learns nothing about the age.
+    TooYoung,
+    /// The application is suspended: taken down, or its owner is suspended,
+    /// under the minimum age or has yet to confirm its address. One answer
+    /// for all of them: which it is concerns the owner, not the users.
+    AppSuspended,
     /// The account the token acts for (a bot's owner) has yet to confirm its
     /// address where the server asks for that first.
     Unverified,
@@ -70,7 +73,7 @@ impl Verdict {
             },
             Self::Invalid => INVALID_TTL,
             Self::Expired | Self::Revoked => DEAD_TTL,
-            Self::Suspended | Self::Unverified => VALID_TTL,
+            Self::TooYoung | Self::AppSuspended | Self::Unverified => VALID_TTL,
         }
     }
 
@@ -81,7 +84,8 @@ impl Verdict {
             Self::Valid(token) => Ok(token),
             Self::Invalid => Err(TokenRejection::Invalid),
             Self::Expired => Err(TokenRejection::Expired),
-            Self::Revoked | Self::Suspended => Err(TokenRejection::Revoked),
+            Self::Revoked | Self::TooYoung => Err(TokenRejection::Revoked),
+            Self::AppSuspended => Err(TokenRejection::AppSuspended),
             Self::Unverified => Err(TokenRejection::Unverified),
         }
     }
@@ -223,7 +227,7 @@ impl Dev {
             return Ok(Verdict::Expired);
         }
         if self.identity.too_young(row.creator_birthdate, &row.creator_time_zone) {
-            return Ok(Verdict::Suspended);
+            return Ok(Verdict::TooYoung);
         }
         let marks = self.password_marks(row.creator_password_hash.as_deref());
         let current_mark = marks.first().cloned();
@@ -298,26 +302,23 @@ impl Dev {
         .await?;
         let Some(row) = row else { return Ok(Judged::current(Verdict::Revoked)) };
         // No authorization: the person withdrew it.
-        let Some(authorization_id) =
-            row.authorization_id.filter(|_| row.app_active && !row.account_gone && !row.owner_gone)
-        else {
+        let Some(authorization_id) = row.authorization_id.filter(|_| !row.account_gone) else {
             return Ok(Judged::current(Verdict::Revoked));
         };
         let expires_at: Time = record.expires_at.into();
         if expires_at <= Utc::now() {
             return Ok(Judged::current(Verdict::Expired));
         }
-        // The user under the minimum age, or the application's owner (whose
-        // application is then suspended, as for a suspended owner).
-        if self.identity.too_young(row.account_birthdate, &row.account_time_zone)
+        // The rule of `AppRow::is_usable`.
+        if !row.app_active
+            || row.owner_gone
             || self.identity.too_young(row.owner_birthdate, &row.owner_time_zone)
+            || self.identity.held_for_email(row.owner_confirmed)
         {
-            return Ok(Judged::current(Verdict::Suspended));
+            return Ok(Judged::current(Verdict::AppSuspended));
         }
-        // An application whose owner is held is suspended like the ones
-        // above; what its owner has to do is not the business of its users.
-        if self.identity.held_for_email(row.owner_confirmed) {
-            return Ok(Judged::current(Verdict::Suspended));
+        if self.identity.too_young(row.account_birthdate, &row.account_time_zone) {
+            return Ok(Judged::current(Verdict::TooYoung));
         }
         if self.identity.held_for_email(row.account_confirmed) {
             return Ok(Judged::current(Verdict::Unverified));

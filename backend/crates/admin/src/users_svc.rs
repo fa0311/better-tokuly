@@ -288,13 +288,17 @@ impl UserAdminService for Admin {
                 "TARGET_IS_STAFF",
                 "only admins can act on staff accounts"
             );
-            let revoked = self.identity.revoke_all_sessions(target.id, None).await?;
+            let mut tx = self.core.db.begin().await?;
+            let sessions = tokuly_identity::sessions::revoke_sessions_on(&mut tx, target.id, None).await?;
+            let revoked = sessions.len();
             Audit::by(&staff, "user.sessions_revoked")
                 .user(target.id)
                 .reason(note)
                 .after(serde_json::json!({ "revoked": revoked }))
-                .record(&self.core.db)
+                .record(&mut *tx)
                 .await?;
+            tx.commit().await?;
+            self.identity.forget_session_tokens(&sessions).await?;
             ok(RevokeUserSessionsResponse { revoked_count: revoked as i32, ..Default::default() })
         })
         .await

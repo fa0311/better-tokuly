@@ -694,7 +694,7 @@ async fn a_deleted_or_disabled_application_stops_working_everywhere() {
     let other = serde_json::json!({ "subject_type": tokuly_proto::common::SubjectType::SUBJECT_TYPE_NOTE as i32, "subject_id": app.id, "reason": "x", "moderator_id": dana.id });
     ctx.dev.on_account_event(&event("admin.content.removed", &other)).await.unwrap();
 
-    assert_eq!(whoami(&ctx, &with_token(&user, &access)).await.unwrap_err().reason, "TOKEN_REVOKED");
+    assert_eq!(whoami(&ctx, &with_token(&user, &access)).await.unwrap_err().reason, "APP_SUSPENDED");
     assert_eq!(refresh(&ctx, &app, &refresh_token).await.error(), "invalid_client");
     let (_, challenge) = pkce();
     let refused = consent(&ctx, &user, authorization_request(&app, "identity:read", &challenge)).await.unwrap_err();

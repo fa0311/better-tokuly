@@ -226,7 +226,8 @@ Emitted:
 - `identity.user.status_changed`, `identity.user.privacy_changed` (a privacy
   setting got another value, who sees the birthday included, also when plans
   changed it; or the birthdate was given), `identity.user.deletion_requested`,
-  `identity.user.email_verified` (verification, change or undo of a change).
+  `identity.user.email_verified` (verification, a password reset that confirmed
+  the address, change or undo of a change).
 - `identity.user.deleted` — the account was erased: every domain removes that
   user's data.
 - `identity.user.banned` / `.unbanned`.
