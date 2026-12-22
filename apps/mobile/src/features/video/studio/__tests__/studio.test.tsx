@@ -21,9 +21,6 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => ({}),
 }));
-jest.mock("#/features/web/handoff", () => ({
-  webScreenHref: (path: string) => `/web?path=${path}`,
-}));
 // The posts on their way and the device's picker are the edges.
 jest.mock("#/features/media/posts", () => ({ submitPost: jest.fn(async () => "post-1") }));
 jest.mock("#/features/media/posts-banner", () => ({ PostsBanner: () => null }));

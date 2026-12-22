@@ -321,6 +321,10 @@ export const APP_SCREENS: Record<string, Entry> = {
   ...area("studio", {
     "(app)/studio/index.tsx": owner("_app/studio.index.tsx"),
     "(app)/studio/analytics.tsx": owner("_app/studio.analytics.tsx"),
+    "(app)/studio/channels/new.tsx": owner("_app/studio.channels.new.tsx"),
+    "(app)/studio/channels/[id].tsx": owner("_app/studio.channels.$channelId.tsx", {
+      params: (w) => ({ id: w.video.channel }),
+    }),
     "(app)/studio/upload.tsx": owner("_app/studio.upload.tsx"),
     "(app)/studio/videos/[videoId].tsx": owner("_app/studio.videos.$videoId.tsx", {
       params: (w) => ({ videoId: w.video.video }),

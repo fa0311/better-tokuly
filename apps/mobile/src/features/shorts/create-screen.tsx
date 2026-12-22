@@ -27,7 +27,6 @@ import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
@@ -141,10 +140,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
           title={t("create.needChannel")}
           body={t("create.needChannelBody")}
           action={
-            <Button
-              testID="short-make-channel"
-              onPress={() => router.push(webScreenHref("/studio/channels/new") as never)}
-            >
+            <Button testID="short-make-channel" onPress={() => router.push("/studio/channels/new")}>
               {t("create.makeChannel")}
             </Button>
           }

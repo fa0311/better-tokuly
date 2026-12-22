@@ -10,6 +10,14 @@ export default [
   { name: "watch/channels" },
   { name: "studio/index" },
   { name: "studio/analytics", options: () => ({ title: i18n.t("video:studio.analytics.title") }) },
+  {
+    name: "studio/channels/new",
+    options: () => ({ title: i18n.t("video:studio.channel.newTitle") }),
+  },
+  {
+    name: "studio/channels/[id]",
+    options: () => ({ title: i18n.t("video:studio.channel.editTitle") }),
+  },
   { name: "studio/upload", options: () => ({ title: i18n.t("video:studio.upload.title") }) },
   {
     name: "studio/videos/[videoId]",

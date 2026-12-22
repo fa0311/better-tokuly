@@ -113,7 +113,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/studio/videos/$videoId?tab=subtitles` | `studio/videos/[videoId]?tab=subtitles` | same |
 | `/studio/videos/$videoId?tab=analytics` | `studio/videos/[videoId]?tab=analytics` | same |
 | `/studio/analytics` | `studio/analytics` | same |
-| `/studio/channels/new`, `/studio/channels/$channelId` | web screen | missing |
+| `/studio/channels/new`, `/studio/channels/$channelId` | `studio/channels/new`, `studio/channels/[id]` | same |
 | `/party/$partyId`, `/join/party/$code` | `party/[code]` (the preview and joining, the room in step with the host, chat with stamps and reports, members and their roles, inviting by link, QR code and to friends, changing the video, ending; started from a video's menu). Joining as a guest without an account stays on the web: the app has no signed-out screens | same |
 | `/clip/$clipId` | `clip/[id]` (play, like, comments, share, save; rename and delete for its maker; the source at its moment) | same |
 
