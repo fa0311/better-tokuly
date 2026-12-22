@@ -30,6 +30,7 @@ use tokuly_proto::{
     common::{ChannelSummary, Image, SubjectType, UserSummary},
     live::{Clip, ClipStatus, live_event::Event},
     media::{AssetPurpose, VideoInfo},
+    video::PlaybackBlock,
 };
 use tokuly_video::{
     access::Viewer,
@@ -221,6 +222,20 @@ pub struct Source {
     pub watchable: bool,
     /// Whether everyone may find it (search).
     pub public: bool,
+    /// Who owns the source, and whether it is a video marked age-restricted
+    /// (a stream on air is never: the restriction is the video's).
+    pub owner_id: Uuid,
+    pub age_restricted: bool,
+}
+
+impl Source {
+    /// Why `viewer` may not play a clip of this source, as for the source
+    /// itself ([`tokuly_video::access::age_block`]): the source's owner
+    /// always may, everyone else needs to be an adult when it is
+    /// age-restricted.
+    pub async fn playback_block(&self, core: &Core, viewer: &Viewer) -> AppResult<Option<PlaybackBlock>> {
+        tokuly_video::access::age_block(core, viewer, self.owner_id, self.age_restricted).await
+    }
 }
 
 /// Looks up the sources of clips, remembering what it already resolved.
@@ -261,6 +276,8 @@ impl Sources {
                 video_short_id: Some(video.short_id.clone()),
                 watchable: viewer.can_watch_now(core, &video.facts()).await?,
                 public: video.is_public(),
+                owner_id: video.owner_id,
+                age_restricted: video.age_restricted,
             }));
         }
         let Some(stream) = stream else { return Ok(None) };
@@ -269,6 +286,8 @@ impl Sources {
             visibility: tokuly_video::access::shown_visibility(stream.visibility, viewer.is(stream.owner_id)),
             watchable: access::can_watch_now(core, viewer, &stream.facts()).await?,
             public: stream.visibility == access::PUBLIC && !stream.suspended && !stream.owner_locked,
+            owner_id: stream.owner_id,
+            age_restricted: false,
             stream_short_id: Some(stream.short_id),
             video_short_id: None,
         }))
@@ -288,27 +307,41 @@ fn visible(viewer: &Viewer, clip: &ClipRow, source: &Source) -> bool {
 
 /// Clips as `viewer` may see them, in order: clips whose source is gone or
 /// not theirs to watch are left out, and so are clips that are not READY
-/// unless they are the viewer's own.
+/// unless they are the viewer's own. A clip plays for whoever may play its
+/// source: `playback` is withheld with the source's [`PlaybackBlock`], from
+/// the clip's creator too (a clip is no way around an age restriction).
 pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppResult<Vec<Clip>> {
     let mut sources = Sources::default();
-    let mut shown: Vec<(&ClipRow, Source)> = Vec::new();
+    let mut shown: Vec<(&ClipRow, Source, Option<PlaybackBlock>)> = Vec::new();
+    // The block of an age-restricted source depends on the viewer alone
+    // once they are not its owner: asked once per call.
+    let mut restricted: Option<Option<PlaybackBlock>> = None;
     for row in rows {
         let Some(source) = sources.of(core, viewer, row).await? else { continue };
-        if visible(viewer, row, &source) && (row.is_ready() || viewer.is(row.creator_id)) {
-            shown.push((row, source));
+        if !(visible(viewer, row, &source) && (row.is_ready() || viewer.is(row.creator_id))) {
+            continue;
         }
+        let block = if source.age_restricted && !viewer.is(source.owner_id) {
+            match restricted {
+                Some(block) => block,
+                None => *restricted.insert(source.playback_block(core, viewer).await?),
+            }
+        } else {
+            None
+        };
+        shown.push((row, source, block));
     }
-    let mut creator_ids: Vec<Uuid> = shown.iter().map(|(row, _)| row.creator_id).collect();
+    let mut creator_ids: Vec<Uuid> = shown.iter().map(|(row, _, _)| row.creator_id).collect();
     creator_ids.sort_unstable();
     creator_ids.dedup();
     let creators: HashMap<Uuid, UserSummary> = tokuly_identity::summaries(core, &creator_ids).await?;
-    let mut channel_ids: Vec<Uuid> = shown.iter().map(|(row, _)| row.channel_id).collect();
+    let mut channel_ids: Vec<Uuid> = shown.iter().map(|(row, _, _)| row.channel_id).collect();
     channel_ids.sort_unstable();
     channel_ids.dedup();
     let channels: HashMap<Uuid, ChannelSummary> = channels::summaries(core, &channel_ids).await?;
     Ok(shown
         .into_iter()
-        .map(|(row, source)| Clip {
+        .map(|(row, source, block)| Clip {
             id: row.id.to_string(),
             short_id: row.short_id.clone(),
             title: row.title.clone(),
@@ -323,16 +356,18 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
             start_seconds: row.start_seconds,
             duration_seconds: row.duration_seconds,
             status: row.status.into(),
-            playback: if row.is_ready() { row.playback() } else { None }.into(),
+            playback: if row.is_ready() && block.is_none() { row.playback() } else { None }.into(),
+            playback_block: block.unwrap_or_default().into(),
             thumbnail: row.thumbnail().into(),
             visibility: source.visibility.into(),
             like_count: row.like_count,
             created_at: ts(row.created_at),
             can_delete: viewer.is(row.creator_id) || viewer.is(row.owner_id),
-            // What posting it as a short takes; that is the creator's alone.
+            // What posting it as a short takes; that is the creator's alone,
+            // and a short has no age restriction to carry over.
             asset_id: row
                 .asset_id
-                .filter(|_| row.is_ready() && viewer.is(row.creator_id))
+                .filter(|_| row.is_ready() && viewer.is(row.creator_id) && !source.age_restricted)
                 .map(|id| id.to_string())
                 .unwrap_or_default(),
             ..Default::default()
@@ -466,6 +501,18 @@ impl Live {
             "CLIP_SOURCE_NOT_PUBLIC",
             "friends-only and private streams and videos cannot be clipped"
         );
+        // Nor is a clip a way around an age restriction: who may not play
+        // the video may not cut it.
+        if let NewSource::Video { video, .. } = &source {
+            let creator = Viewer { user_id: Some(creator_id), ..Default::default() };
+            let block = tokuly_video::access::age_block(core, &creator, video.owner_id, video.age_restricted).await?;
+            ensure!(
+                block.is_none(),
+                precondition,
+                "CLIP_SOURCE_AGE_RESTRICTED",
+                "this video is age-restricted, so it cannot be clipped"
+            );
+        }
         let (channel_id, owner_id, stream_id, video_id) = match &source {
             NewSource::Stream(stream) => {
                 ensure!(

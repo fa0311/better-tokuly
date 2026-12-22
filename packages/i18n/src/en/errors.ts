@@ -519,6 +519,7 @@ export default {
   CHAT_TIMED_OUT: "You are timed out. Take a little break",
   CLIP_RANGE_INVALID: "A clip is 0.1 to 60 seconds and must lie inside the stream",
   CLIP_SOURCE_NOT_PUBLIC: "Friends-only and private streams and videos can't be clipped",
+  CLIP_SOURCE_AGE_RESTRICTED: "Age-restricted videos can't be clipped",
   CLIP_SOURCE_NOT_READY: "It can't be clipped yet. Try again in a moment",
   CLIP_SOURCE_REQUIRED: "Choose a stream or a video to clip",
   CLIP_TITLE_INVALID: "A title is 1 to 64 characters",

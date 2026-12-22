@@ -520,6 +520,7 @@ export default {
   CHAT_TIMED_OUT: "タイムアウト中です。少し休憩しよう",
   CLIP_RANGE_INVALID: "クリップは0.1〜60秒で、配信の範囲内にしてね",
   CLIP_SOURCE_NOT_PUBLIC: "ともだち限定・非公開の配信や動画は切り抜けません",
+  CLIP_SOURCE_AGE_RESTRICTED: "年齢制限のある動画は切り抜けません",
   CLIP_SOURCE_NOT_READY: "まだ切り抜けません。少し待ってからためしてね",
   CLIP_SOURCE_REQUIRED: "切り抜く配信か動画をえらんでね",
   CLIP_TITLE_INVALID: "タイトルは1〜64文字で入力してね",

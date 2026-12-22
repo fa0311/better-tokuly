@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, errorReason, live } from "@tokuly/api";
+import { common, errorReason, live, video } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { liveKeys } from "@tokuly/core/live";
+import { blockKind } from "@tokuly/core/video";
 import { router, Stack } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Film, Radio, TriangleAlert } from "lucide-react-native";
@@ -79,6 +80,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
 
 function ClipPlayer({ clip }: { clip: live.Clip }) {
   const { t } = useTranslation("live");
+  const { t: tv } = useTranslation("video");
   const { colors } = useTheme();
   const uri = mediaUrl(clip.playback?.hlsUrl || clip.playback?.mp4Url);
   const player = useVideoPlayer(
@@ -91,6 +93,20 @@ function ClipPlayer({ clip }: { clip: live.Clip }) {
         <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
       </View>
     );
+  if (clip.playbackBlock !== video.PlaybackBlock.UNSPECIFIED) {
+    // The source is an age-restricted video the viewer may not play.
+    const kind = blockKind({ playbackBlock: clip.playbackBlock, summary: undefined });
+    return (
+      <View
+        testID="clip-blocked"
+        className="aspect-video items-center justify-center gap-2 rounded-2xl bg-surface-3 p-6"
+      >
+        <Text className="text-3xl">🔞</Text>
+        <Text className="font-black text-ink-soft">{tv(`watch.blocked.${kind}Title`)}</Text>
+        <Text className="text-center text-sm text-ink-soft">{tv(`watch.blocked.${kind}Body`)}</Text>
+      </View>
+    );
+  }
   const failed = clip.status === ClipStatus.FAILED;
   return (
     <View

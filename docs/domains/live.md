@@ -38,6 +38,11 @@ becomes a video.
   READY, for `CreateShort` (which checks through the clip), and empty for everyone else. A clip the owner cut from
   their own channel is the channel's: `Clip.creator` is empty for everyone else and search leaves the hit's owner out
   (`extra.channel_clip`). A source that becomes restricted hides the clip.
+- A clip plays for whoever may play its source: a clip of an age-restricted video has no `Clip.playback` for a guest or
+  an account under 18 (`Clip.playback_block`, the reason `tokuly_video::access::age_block` gives for the video), its
+  creator included, in `GetClip`, `ListClips` and every card; the video's owner always plays it. Such a video cannot
+  be cut by someone it is blocked for (`CLIP_SOURCE_AGE_RESTRICTED`), and its clips are never posted as shorts (a
+  short has no age restriction): `Clip.asset_id` stays empty and `CreateShort` does not find the clip.
 - Overlay widget page `/overlay/<token>` is opened inside the streamer's OBS. Custom CSS may style it but must not make
   the browser fetch anything (`@import`, `url(…)`, `image-set(…)`, `@font-face`, `expression(…)`, backslash escapes,
   `</style` are refused with `OVERLAY_CSS_UNSAFE`). The page must send `Referrer-Policy: no-referrer`: its URL is the

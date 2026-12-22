@@ -373,16 +373,15 @@ impl ClipDirectory for ClipsForShorts {
         let (true, Some(asset_id)) = (clip.is_ready() && clip.creator_id == user_id, clip.asset_id) else {
             return Ok(None);
         };
-        // A short has an audience of its own. Whoever cut a clip from someone
-        // else's stream or video may post it only while everyone may watch
-        // that source: a clip of a friends-only stream must not leave its
-        // audience this way.
-        if clip.owner_id != user_id {
-            let viewer = Viewer { user_id: Some(user_id), ..Default::default() };
-            let source = tokuly_live::clips::source_of(&self.core, &viewer, &clip).await?;
-            if !source.is_some_and(|source| source.public) {
-                return Ok(None);
-            }
+        // A short has an audience of its own and no age restriction. Whoever
+        // cut a clip from someone else's stream or video may post it only
+        // while everyone may watch that source: a clip of a friends-only
+        // stream must not leave its audience this way. A clip of an
+        // age-restricted video is posted by nobody, its owner included.
+        let viewer = Viewer { user_id: Some(user_id), ..Default::default() };
+        let Some(source) = tokuly_live::clips::source_of(&self.core, &viewer, &clip).await? else { return Ok(None) };
+        if source.age_restricted || (clip.owner_id != user_id && !source.public) {
+            return Ok(None);
         }
         Ok(Some(ClipMedia { clip_id: clip.id, asset_id }))
     }

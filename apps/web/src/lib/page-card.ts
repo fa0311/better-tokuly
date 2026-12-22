@@ -375,9 +375,8 @@ interface Playback {
 /**
  * The things other products may play in place, by their page: the RPC a
  * guest asks for the thing's playable form, and the embed page that plays
- * it (`routes/embed.*`). Clips stay out while a clip's answer does not
- * carry its source's age restriction; a live stream has nothing Discord
- * plays and its player is another.
+ * it (`routes/embed.*`). Clips have no embed page of their own yet; a
+ * live stream has nothing Discord plays and its player is another.
  */
 const PLAYABLE = [
   {
