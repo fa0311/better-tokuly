@@ -31,7 +31,9 @@ their ghost rule.
 - A user who switched off `record_history` still shares live (pin, time on the spot, place badge) but gets no visits,
   nights, distance, footprints or raw points. Raw points older than `location_history_days` are deleted daily.
 - Stays become visits matched to places (home, work and school are detected and shown as a badge to friends, never as
-  a name). Footprints are H3 cells (resolution 9 is the truth, parents at 7 and 5) with percent explored per country
+  a name). A custom place is public, for friends or private; under 18, and without a birthdate, a public one is
+  stored for friends on creation and on every edit (`settled_place_visibility`, `reach::may_tag_place_publicly`),
+  as a note's place tag is. Footprints are H3 cells (resolution 9 is the truth, parents at 7 and 5) with percent explored per country
   and prefecture.
 - Gatherings: friends within a short distance for a short time ("N人が集合中!"). Trips: a destination, ETA and
   optional arrival notice, shared with chosen friends or all friends. Place alerts: a one-time or recurring alert

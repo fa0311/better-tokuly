@@ -927,3 +927,26 @@ async fn who_is_listening_is_not_for_everyone() {
         "NOT_IN_SPACE"
     );
 }
+
+#[tokio::test]
+async fn a_public_room_is_not_handed_to_someone_under_sixteen() {
+    let ctx = start().await;
+    let (host, young) = (ctx.app.user("taro").await, ctx.app.user("young").await);
+    let room = ctx.public_room(&host, "引き継げない").await;
+    ctx.join(&young, &room.id).await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let transfer =
+        TransferHostRequest { space_id: room.id.clone(), user_id: young.id.to_string(), ..Default::default() };
+    assert_eq!(ctx.reason("Space", "TransferHost", &host, &transfer).await, "NEW_HOST_NOT_ALLOWED");
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let handed: TransferHostResponse = ctx.call("Space", "TransferHost", &host, &transfer).await.unwrap();
+    assert_eq!(handed.space.as_option().unwrap().host.id, young.id.to_string());
+}

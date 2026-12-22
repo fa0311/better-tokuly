@@ -13,7 +13,8 @@ Audio runs through `tokuly_core::livekit` (`core.livekit`, settings
 ## Behaviour
 
 - A room has a title, tags, an audience (public, friends, invited; under 16, and
-  without a birthdate, a public room is opened for friends, `reach::may_post_publicly`), a host,
+  without a birthdate, a public room is opened for friends, `reach::may_post_publicly`; a public room is not handed to such a
+  person, `NEW_HOST_NOT_ALLOWED`, and does not pass to such a co-host when the host stays away), a host,
   co-hosts, speakers on stage and listeners. People raise a hand, are invited
   to the stage, muted, removed or banned; emoji bursts; a pinned note or link;
   scheduled rooms with reminders. A person is inside one venue at a time.

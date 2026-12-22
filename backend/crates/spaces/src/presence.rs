@@ -351,6 +351,23 @@ impl Spaces {
         .await?;
         let mut changed = 0;
         for space_id in due {
+            // The co-hosts inside who may host a room open to everyone: read
+            // before the transaction, so the minors' rule is asked outside
+            // it. A public room passes to one of them only; a co-host who
+            // joined in between waits for the next sweep.
+            let cohosts: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT user_id FROM space_participants WHERE space_id = $1 AND left_at IS NULL AND role = $2",
+            )
+            .bind(space_id)
+            .bind(role::COHOST)
+            .fetch_all(&self.core.db)
+            .await?;
+            let mut may_host_publicly = Vec::new();
+            for cohost in cohosts {
+                if self.may_host_publicly(cohost).await? {
+                    may_host_publicly.push(cohost);
+                }
+            }
             let mut tx = self.core.db.begin().await?;
             let Ok(space) = lock_space(&mut tx, space_id).await else { continue };
             if !space.is_live() {
@@ -361,12 +378,15 @@ impl Spaces {
                 "SELECT p.user_id FROM space_participants p
                  WHERE p.space_id = $1 AND p.left_at IS NULL AND p.role = $2
                    AND NOT EXISTS (SELECT 1 FROM spaces other WHERE other.host_id = p.user_id AND other.state = $3)
+                   AND (NOT $4 OR p.user_id = ANY($5))
                  ORDER BY p.joined_at, p.user_id
                  LIMIT 1",
             )
             .bind(space_id)
             .bind(role::COHOST)
             .bind(state::LIVE)
+            .bind(space.is_public())
+            .bind(&may_host_publicly)
             .fetch_optional(&mut *tx)
             .await?;
             let now = now();

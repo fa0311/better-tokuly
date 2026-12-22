@@ -114,6 +114,18 @@ pub(crate) fn suggestion_name(label: PlaceLabel, locality: &str, ja: bool) -> St
 }
 
 impl Geo {
+    /// The visibility a place of `owner` is stored with. A place everyone
+    /// may see tells where its owner goes: under 18, and without a
+    /// birthdate, it is stored for friends, as a note's place tag is
+    /// (`reach::may_tag_place_publicly`). Asked on every edit, so a public
+    /// place from before settles the next time it is saved.
+    async fn settled_place_visibility(&self, owner: Uuid, visibility: i16) -> AppResult<i16> {
+        if visibility == places::PUBLIC && !tokuly_social::reach::may_tag_place_publicly(&self.core, owner).await? {
+            return Ok(places::FRIENDS);
+        }
+        Ok(visibility)
+    }
+
     /// The tagged friends a check-in story seen by every friend of the user
     /// (`friends`) may name (#1199): a tag says where the tagged friend is, so it
     /// is shown only to people who may see that already. The story is one entry
@@ -270,7 +282,7 @@ impl PlaceService for Geo {
             let label = places::clean_label(req.label)?;
             let center = places::clean_point(req.center.as_option())?;
             let radius = places::radius_or_default(req.radius_meters);
-            let visibility = places::clean_visibility(req.visibility, label)?;
+            let visibility = self.settled_place_visibility(owner, places::clean_visibility(req.visibility, label)?).await?;
             let category = places::clean_category(&req.category)?;
             let photo = self.place_photo(owner, &req.photo_asset_id).await?;
             self.core.cache.rate_limit(&format!("geo-place:{owner}"), 60, Duration::from_secs(3600)).await?;
@@ -354,7 +366,8 @@ impl PlaceService for Geo {
             }
             // Home, work and school are private whatever the visibility was or is asked to be.
             let asked = req.visibility.unwrap_or_else(|| buffa::EnumValue::from(place.visibility as i32));
-            place.visibility = places::clean_visibility(asked, place.label)?;
+            place.visibility =
+                self.settled_place_visibility(owner, places::clean_visibility(asked, place.label)?).await?;
             // Some("") removes the photo; Some(id) replaces it.
             let mut new_photo = None;
             if let Some(asset_id) = &req.photo_asset_id {

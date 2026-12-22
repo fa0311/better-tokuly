@@ -498,13 +498,24 @@ impl Community {
         Ok(())
     }
 
+    /// Whether `user_id` may own `community` as it is: one that is listed
+    /// needs an owner who may open something to everyone
+    /// ([`settled_visibility`]).
+    pub(crate) async fn may_own_as_it_is(&self, community: &CommunityRow, user_id: Uuid) -> AppResult<bool> {
+        Ok(settled_visibility(&self.core, user_id, community.visibility).await? == community.visibility)
+    }
+
     /// Makes `new_owner` the owner inside `tx`; the previous owner (when
-    /// still a member) stays as an admin.
+    /// still a member) stays as an admin. `keeps_audience` is
+    /// [`Self::may_own_as_it_is`] for the new owner, asked before the
+    /// transaction: without it the community becomes hidden, as one they
+    /// created would be.
     pub(crate) async fn set_owner(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         community: &CommunityRow,
         new_owner: Uuid,
+        keeps_audience: bool,
     ) -> AppResult<CommunityRow> {
         sqlx::query("UPDATE community_members SET role = $3 WHERE community_id = $1 AND user_id = $2 AND role = $4")
             .bind(community.id)
@@ -520,16 +531,21 @@ impl Community {
             .execute(&mut **tx)
             .await?;
         let updated: CommunityRow = sqlx::query_as(concat!(
-            "UPDATE communities AS c SET owner_id = $2 WHERE c.id = $1 RETURNING ",
+            "UPDATE communities AS c SET owner_id = $2, visibility = CASE WHEN $3 THEN c.visibility ELSE $4 END
+             WHERE c.id = $1 RETURNING ",
             community_columns!()
         ))
         .bind(community.id)
         .bind(new_owner)
+        .bind(keeps_audience)
+        .bind(visibility::HIDDEN)
         .fetch_one(&mut **tx)
         .await?;
         core_events::emit(&mut **tx, events::COMMUNITY_UPDATED, Some(new_owner), &changed(&updated)).await?;
         if updated.visibility != visibility::HIDDEN {
             outbound::index(&mut **tx, search_doc(&updated)).await?;
+        } else if community.visibility != visibility::HIDDEN {
+            outbound::unindex(&mut **tx, "community", community.id).await?;
         }
         Ok(updated)
     }
@@ -541,6 +557,8 @@ impl Community {
         let actor = access.user_id.ok_or_else(permission_denied)?;
         ensure!(new_owner != actor, invalid, "CANNOT_TARGET_SELF", "you already own this community");
         self.limit("transfer", actor, 10, Duration::from_secs(24 * 3600)).await?;
+        // Asked before the transaction, told only about a member.
+        let keeps_audience = self.may_own_as_it_is(community, new_owner).await?;
 
         let mut tx = self.core.db.begin().await?;
         lock(&mut tx, &format!("community:user:{new_owner}")).await?;
@@ -552,6 +570,14 @@ impl Community {
         .fetch_one(&mut *tx)
         .await?;
         ensure!(is_member, not_found, "MEMBER_NOT_FOUND", "the new owner must be a member of the community");
+        // Handing it over is not a way to make it hidden, nor to give
+        // someone under 16 a community everyone can find.
+        ensure!(
+            keeps_audience,
+            denied,
+            "NEW_OWNER_NOT_ALLOWED",
+            "this member cannot own a community that is open to everyone"
+        );
         ensure!(
             self.owned_count(&mut *tx, new_owner).await? < i64::from(self.cfg.max_owned),
             precondition,
@@ -567,7 +593,7 @@ impl Community {
                 .await?
                 .unwrap_or(false);
         ensure!(still_owner, denied, "PERMISSION_DENIED", "only the owner hands a community over");
-        let updated = self.set_owner(&mut tx, community, new_owner).await?;
+        let updated = self.set_owner(&mut tx, community, new_owner, true).await?;
         let entry = LogEntry::new(community.id, ModerationAction::MODERATION_ACTION_OWNERSHIP_TRANSFERRED)
             .by(actor)
             .target(new_owner);

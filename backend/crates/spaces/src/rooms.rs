@@ -236,6 +236,13 @@ impl Spaces {
         Ok(audience)
     }
 
+    /// Whether `user_id` may host a room that is open to everyone (the same
+    /// rule as [`Self::settled_audience`]): asked of whoever a public room
+    /// is handed to.
+    pub(crate) async fn may_host_publicly(&self, user_id: Uuid) -> AppResult<bool> {
+        Ok(self.settled_audience(user_id, audience::PUBLIC).await? == audience::PUBLIC)
+    }
+
     /// A room that exists as far as its users are concerned: one its host
     /// deleted is gone.
     pub(crate) async fn find_space(&self, space_id: Uuid) -> AppResult<Option<SpaceRow>> {

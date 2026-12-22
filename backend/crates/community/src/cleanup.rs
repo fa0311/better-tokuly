@@ -58,19 +58,28 @@ impl Community {
         .fetch_all(db)
         .await?;
         for community in owned {
-            let mut tx = db.begin().await?;
-            let heir: Option<Uuid> = sqlx::query_scalar(
-                "SELECT m.user_id FROM community_members m JOIN users u ON u.id = m.user_id
+            // Who is next in line, read before the transaction so that the
+            // minors' rule is asked outside it. If someone else turns out to
+            // be next once the rows are locked, they are taken as not asked.
+            const HEIR: &str = "SELECT m.user_id FROM community_members m JOIN users u ON u.id = m.user_id
                  WHERE m.community_id = $1 AND m.user_id <> $2 AND u.deleted_at IS NULL AND u.banned_at IS NULL
-                 ORDER BY m.role DESC, m.joined_at, m.user_id LIMIT 1 FOR UPDATE OF m",
-            )
-            .bind(community.id)
-            .bind(user_id)
-            .fetch_optional(&mut *tx)
-            .await?;
+                 ORDER BY m.role DESC, m.joined_at, m.user_id LIMIT 1";
+            let expected: Option<Uuid> =
+                sqlx::query_scalar(HEIR).bind(community.id).bind(user_id).fetch_optional(db).await?;
+            let expected_keeps = match expected {
+                Some(heir) => self.may_own_as_it_is(&community, heir).await?,
+                None => false,
+            };
+            let mut tx = db.begin().await?;
+            let heir: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("{HEIR} FOR UPDATE OF m")))
+                .bind(community.id)
+                .bind(user_id)
+                .fetch_optional(&mut *tx)
+                .await?;
             match heir {
                 Some(heir) => {
-                    let updated = self.set_owner(&mut tx, &community, heir).await?;
+                    let keeps_audience = expected == Some(heir) && expected_keeps;
+                    let updated = self.set_owner(&mut tx, &community, heir, keeps_audience).await?;
                     let entry = LogEntry::new(community.id, ModerationAction::MODERATION_ACTION_OWNERSHIP_TRANSFERRED)
                         .target(heir)
                         .detail("cause", "account_deleted");

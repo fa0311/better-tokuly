@@ -181,6 +181,8 @@ export default {
   CHANNEL_ARCHIVED: "このチャンネルはアーカイブされているよ",
   CHANNEL_NOT_FOUND: "チャンネルが見つからないよ",
   CHANNEL_NOT_ALLOWED: "このアカウントではチャンネルをつくれないよ",
+  NEW_OWNER_NOT_ALLOWED: "このメンバーには、みんなに公開のコミュニティをゆずれないよ",
+  NEW_HOST_NOT_ALLOWED: "この人には、みんなに公開のルームをゆずれないよ",
   PUBLISHING_NOT_ALLOWED: "このアカウントではみんなに公開できないよ",
   DESCRIPTION_TOO_LONG: "説明が長すぎるよ",
   DECK_LAYOUT_INVALID: "このデッキの並びは保存できないよ",
