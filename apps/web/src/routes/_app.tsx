@@ -3,6 +3,7 @@ import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/
 import { Suspense, useEffect } from "react";
 import { AppShell } from "#/components/app-shell";
 import { BackgroundFeatures } from "#/components/background-features";
+import { KeptQueries } from "#/components/kept-queries";
 import { onDemand } from "#/components/on-demand";
 import { LogoMark } from "#/components/ui/logo";
 import { isGuestPath } from "#/features/guest/paths";
@@ -14,9 +15,10 @@ import {
   useGuestViewing,
   VerifyEmailGate,
 } from "#/features/settings";
+import { APP_PAGE_HEADER } from "#/lib/app-page";
 import { wordsOfPath } from "#/lib/i18n";
 import { BadgeSourceRunner } from "#/seams/badges";
-import { useSessionStatus } from "#/stores/session";
+import { useSessionStatus, useSessionStore } from "#/stores/session";
 
 // Few see it: someone without an account on a public page.
 const GuestShell = onDemand(() => import("#/features/guest/guest-shell").then((m) => m.default));
@@ -29,6 +31,8 @@ const GuestShell = onDemand(() => import("#/features/guest/guest-shell").then((m
  */
 export const Route = createFileRoute("/_app")({
   ssr: false,
+  // Its HTML holds nobody's data: the service worker may keep it for a start offline.
+  headers: () => ({ [APP_PAGE_HEADER]: "1" }),
   // Nothing here hydrates, so nothing else waits for the words of the address opened first.
   beforeLoad: ({ location }) => wordsOfPath(location.pathname),
   component: AppLayout,
@@ -36,6 +40,7 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const status = useSessionStatus();
+  const signedIn = useSessionStore((s) => (s.state.status === "signedIn" ? s.state : null));
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -73,26 +78,33 @@ function AppLayout() {
       </Suspense>
     );
   }
-  if (status !== "signedIn") return <Splash />;
+  if (status !== "signedIn" || !signedIn) return <Splash />;
   // The page shows once the background features listen: nothing they handle is missed.
   return (
-    <TooYoungGate>
-      <VerifyEmailGate>
-        <BirthdateGate>
-          <TermsGate>
-            <FirstRunGate>
-              <Suspense fallback={<Splash />}>
-                <AppShell>
-                  <Outlet />
-                  <BackgroundFeatures />
-                  <BadgeSourceRunner />
-                </AppShell>
-              </Suspense>
-            </FirstRunGate>
-          </TermsGate>
-        </BirthdateGate>
-      </VerifyEmailGate>
-    </TooYoungGate>
+    <KeptQueries
+      key={signedIn.sessionId}
+      sessionId={signedIn.sessionId}
+      handle={signedIn.me.user?.handle ?? ""}
+      fallback={<Splash />}
+    >
+      <TooYoungGate>
+        <VerifyEmailGate>
+          <BirthdateGate>
+            <TermsGate>
+              <FirstRunGate>
+                <Suspense fallback={<Splash />}>
+                  <AppShell>
+                    <Outlet />
+                    <BackgroundFeatures />
+                    <BadgeSourceRunner />
+                  </AppShell>
+                </Suspense>
+              </FirstRunGate>
+            </TermsGate>
+          </BirthdateGate>
+        </VerifyEmailGate>
+      </TooYoungGate>
+    </KeptQueries>
   );
 }
 

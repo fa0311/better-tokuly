@@ -1158,6 +1158,9 @@ importers:
       '@tanstack/query-core':
         specifier: 'catalog:'
         version: 5.108.7
+      '@tanstack/query-persist-client-core':
+        specifier: 'catalog:'
+        version: 5.108.7
       '@tokuly/api':
         specifier: workspace:*
         version: link:../api

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fresh, keepFor, STORED_AT, stamped, storable } from "./policy";
+import { APP_PAGE_HEADER } from "../src/lib/app-page";
+import { appPage, fresh, keepFor, STORED_AT, stamped, storable } from "./policy";
 
 const ORIGIN = "https://tokuly.example";
 const answer = (init: {
@@ -37,6 +38,23 @@ describe("storable", () => {
         ORIGIN,
       ),
     ).toBe(true);
+  });
+});
+
+describe("appPage", () => {
+  const page = (headers: Record<string, string>, init: { status?: number; url?: string } = {}) =>
+    answer({ url: `${ORIGIN}/chat`, headers, ...init });
+  const marked = { "content-type": "text/html; charset=utf-8", [APP_PAGE_HEADER]: "1" };
+
+  it("keeps a page of the app the server marks, private as it is", () => {
+    expect(appPage(page({ ...marked, "cache-control": "private, no-cache" }), ORIGIN)).toBe(true);
+  });
+
+  it("never keeps an unmarked page, an error or a page from elsewhere", () => {
+    expect(appPage(page({ "content-type": "text/html" }), ORIGIN)).toBe(false);
+    expect(appPage(page(marked, { status: 404 }), ORIGIN)).toBe(false);
+    expect(appPage(page(marked, { url: "https://elsewhere.example/chat" }), ORIGIN)).toBe(false);
+    expect(appPage(page({ ...marked, "content-type": "application/json" }), ORIGIN)).toBe(false);
   });
 });
 

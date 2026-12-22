@@ -18,12 +18,12 @@
  *   { type: "SKIP_WAITING" }                 sent to a waiting worker: take over now
  *   { type: "tokuly:clear-offline-data" }    answered through the message port with { ok }
  */
-import { ExpirationPlugin } from "workbox-expiration";
+import { CacheExpiration, ExpirationPlugin } from "workbox-expiration";
 import * as navigationPreload from "workbox-navigation-preload";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
 import { SHARE_IN_PATH, SHARED_CACHE, stashShared } from "../src/lib/shared-in";
-import { fresh, keepFor, stamped, storable } from "./policy";
+import { appPage, fresh, keepFor, STORED_AT, stamped, storable } from "./policy";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -98,6 +98,11 @@ function bypassWorker(event: RoutingInstallEvent): void {
  *   tokuly-shell    /offline.html, stored when the worker installs if it can be
  *                   fetched then (installing never waits on it), and again
  *                   after a page load once the stored copy is a day old
+ *   tokuly-pages    the app's own pages as last loaded, by path: the ones the
+ *                   server marks (`APP_PAGE_HEADER`: drawn in the browser, their
+ *                   HTML holds nobody's data), so that the installed app opens
+ *                   offline where it was opened before, and shows what the
+ *                   browser kept (`src/stores/kept.ts`); the 50 used last
  *   tokuly-assets   /assets/*: the app's scripts, styles and fonts. Their names
  *                   carry a content hash, so a stored file never goes stale:
  *                   cache first, for 45 days.
@@ -107,8 +112,8 @@ function bypassWorker(event: RoutingInstallEvent): void {
  * Only complete answers of this origin itself are kept (`policy.ts`). A copy
  * past its age is fetched again, and still answers when that fails.
  *
- * Navigations go to the network (with navigation preload); `/offline.html`
- * answers when it cannot be reached. Everything else is not touched at all:
+ * Navigations go to the network (with navigation preload); when it cannot be
+ * reached the page as last loaded answers, or `/offline.html` when there is none. Everything else is not touched at all:
  * `/api/`, `/media/`, `/tiles/` and `/rt/`, other origins, anything that is not
  * a GET (Workbox routes match GET only), signed or partial requests, and every
  * path that is not listed above. What a build needs is learned as it is used.
@@ -120,6 +125,7 @@ const OFFLINE_URL = "/offline.html";
 const SHELL_CACHE = "tokuly-shell-v1";
 const ASSETS_CACHE = "tokuly-assets-v1";
 const MAP_CACHE = "tokuly-map-v1";
+const PAGES_CACHE = "tokuly-pages-v1";
 const DAY_MS = 24 * 60 * 60_000;
 
 /** Paths the worker never answers, not even for a navigation: they carry credentials or people's uploads. */
@@ -167,12 +173,41 @@ registerRoute(
   new NetworkOnly(),
 );
 
-/** A page load: always from the network, so nobody is served an old app; the offline page when there is none. */
-const pageLoad = new NetworkOnly({ plugins: [{ handlerDidError: storedOfflinePage }] });
+/** One stored copy of each page, whatever its query: the page reads that itself. */
+const pageKey = (url: string) => {
+  const { origin, pathname } = new URL(url);
+  return `${origin}${pathname}`;
+};
+const pages = new CacheExpiration(PAGES_CACHE, { maxEntries: 50 });
+
+/** Keeps a page of the app as it was loaded, for a start without the network. */
+async function keepPage(request: Request, response: Response): Promise<void> {
+  if (!appPage(response, self.location.origin)) return;
+  const key = pageKey(request.url);
+  await (await caches.open(PAGES_CACHE)).put(key, await stamped(response));
+  await pages.updateTimestamp(key);
+  await pages.expireEntries();
+}
+
+/** Without the network: the page as it was last loaded, or else the offline page. */
+async function storedPage({ request }: { request: Request }): Promise<Response> {
+  const page = await (await caches.open(PAGES_CACHE)).match(pageKey(request.url));
+  return page ?? storedOfflinePage();
+}
+
+/**
+ * A page load: always from the network, so nobody is served an old app; the page as last loaded,
+ * or the offline page, when there is none.
+ */
+const pageLoad = new NetworkOnly({ plugins: [{ handlerDidError: storedPage }] });
 registerRoute(
   ({ request, url }) => request.mode === "navigate" && sameOrigin(url),
   async (options) => {
     const response = await pageLoad.handle(options);
+    // An answer of the network (with navigation preload, too): kept when it is a page of the app.
+    // A stored copy carries its stamp and is not stored again.
+    if (!response.headers.has(STORED_AT))
+      options.event.waitUntil(keepPage(options.request, response.clone()).catch(() => {}));
     // Catches up when the offline page could not be stored at install time, or is a day old.
     options.event.waitUntil(storeOfflinePage(options.event).catch(() => {}));
     return response;
@@ -225,7 +260,7 @@ function bareOfflinePage(): Response {
 
 /** Caches of earlier versions of this worker (the hand-written one's shell cache among them). */
 async function dropForeignCaches(): Promise<void> {
-  const known = [SHELL_CACHE, ASSETS_CACHE, MAP_CACHE, SHARED_CACHE];
+  const known = [SHELL_CACHE, ASSETS_CACHE, MAP_CACHE, PAGES_CACHE, SHARED_CACHE];
   const names = await caches.keys();
   await Promise.all(
     names

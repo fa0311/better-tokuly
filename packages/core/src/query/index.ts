@@ -64,6 +64,7 @@ export function nextCursor(last: { page?: { nextCursor: string } }): string | un
 }
 
 export { journal, pushAfter, pushAnswer, pushTo, pushToAll, type Update } from "./journal";
+export { KEPT_WRITE_EVERY_MS, type Keeping, type KeptPlace, keepQueries } from "./keep";
 export { changePages, without, withoutUser } from "./lists";
 export {
   decodeKept,

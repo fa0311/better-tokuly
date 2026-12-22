@@ -1,7 +1,13 @@
 import type { identity, SessionState } from "@tokuly/api";
 import { create } from "zustand";
-import { api } from "#/lib/api";
+import { api, authClient } from "#/lib/api";
 import { forgetSignedOutAccount } from "#/seams/sign-out";
+import {
+  forgetAllKept,
+  rememberSession as keepSession,
+  rememberedAccount,
+  sweepKept,
+} from "./kept";
 
 interface SessionStore {
   state: SessionState;
@@ -106,6 +112,8 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
   });
   session.subscribe((state) => {
     const previous = useSessionStore.getState().state;
+    // Before anyone sees the state: what is kept of an account that left goes first.
+    keepSession(state);
     useSessionStore.setState({ state });
     if (state.status === "signedIn") window.localStorage.setItem(SESSION_HINT_KEY, "1");
     else if (state.status === "signedOut") window.localStorage.removeItem(SESSION_HINT_KEY);
@@ -116,8 +124,24 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
         console.error("sign-out: the cleanup could not run", error),
       );
   });
-  if (handedOff || window.localStorage.getItem(SESSION_HINT_KEY)) void session.restore();
+  if (handedOff || window.localStorage.getItem(SESSION_HINT_KEY)) void resume();
   else session.assumeSignedOut();
+}
+
+/**
+ * Resumes the session; without the network, as the account this browser remembers (`./kept`),
+ * which shows what was kept of it. Resumed online, the copies of accounts no longer on this
+ * browser go.
+ */
+async function resume(): Promise<void> {
+  const session = api().session;
+  if (!(await session.restore(await rememberedAccount()))) return;
+  try {
+    const { accounts } = await authClient().listDeviceAccounts({});
+    await sweepKept(new Set(accounts.map((account) => account.sessionId)));
+  } catch {
+    // Swept at the next start.
+  }
 }
 
 /** The signed-in account, or `null` while unknown / signed out. */
@@ -182,6 +206,8 @@ function runHook(hook: BeforeSignOut): Promise<void> {
 export async function signOut(allSessions = false, allAccountsOnDevice = false): Promise<void> {
   await Promise.all([...beforeSignOut].map(runHook));
   await api().session.signOut(allSessions, allAccountsOnDevice);
+  // The accounts set aside went too: so do their copies.
+  if (allAccountsOnDevice) await forgetAllKept();
   // Before the wait: a cleanup that cannot load starts this page anew instead of returning.
   if (allAccountsOnDevice) announceAccountChange();
   await forgetting;

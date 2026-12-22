@@ -1,3 +1,5 @@
+import { APP_PAGE_HEADER } from "../src/lib/app-page";
+
 /**
  * What the service worker keeps, and for how long: Workbox plugins with the
  * rules of the hand-written worker they replaced. Plain functions over
@@ -23,6 +25,18 @@ export function storable(response: ResponseLike, origin: string): boolean {
   // A server that answers a missing file with the app's page (200, HTML) must not poison the cache.
   const expectsPage = response.url ? new URL(response.url).pathname.endsWith(".html") : false;
   return expectsPage || !(response.headers.get("content-type") ?? "").includes("text/html");
+}
+
+/**
+ * Whether a page load's answer is a page of the app to keep for a start without the network:
+ * a complete HTML answer of this origin that says it is one (`APP_PAGE_HEADER`, which the
+ * server puts only on pages drawn in the browser, whose HTML holds nobody's data).
+ */
+export function appPage(response: ResponseLike, origin: string): boolean {
+  if (response.status !== 200 || response.type !== "basic") return false;
+  if (response.url && new URL(response.url).origin !== origin) return false;
+  if (response.headers.get(APP_PAGE_HEADER) !== "1") return false;
+  return (response.headers.get("content-type") ?? "").includes("text/html");
 }
 
 /** Whether a stored copy is younger than `maxAgeMs` (a copy without a stamp is not). */

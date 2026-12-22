@@ -82,6 +82,7 @@
     "@noble/hashes": "2.5.0",
     "@protomaps/basemaps": "catalog:",
     "@tanstack/query-core": "catalog:",
+    "@tanstack/query-persist-client-core": "catalog:",
     "@tokuly/api": "workspace:*",
     "@tokuly/i18n": "workspace:*",
     "@tokuly/miniapp": "workspace:*",

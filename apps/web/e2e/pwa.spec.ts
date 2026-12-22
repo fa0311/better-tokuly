@@ -1,5 +1,12 @@
 import { type APIRequestContext, test as base, type Page } from "@playwright/test";
-import { expect as baseExpect, createAccount, openSettingsRow, rpc, test } from "./support";
+import {
+  expect as baseExpect,
+  befriend,
+  createAccount,
+  openSettingsRow,
+  rpc,
+  test,
+} from "./support";
 
 // These tests share a machine with many other builds and browsers: a cold page
 // or a busy API can take a while to answer. Waiting longer costs nothing when
@@ -287,9 +294,10 @@ test("the service worker takes over the app and keeps only public, static files"
   await page.waitForLoadState("networkidle");
   const stored = await storedPaths(page);
   for (const path of stored)
-    expect(path, "only the offline page, built assets and map assets are stored").toMatch(
-      /^\/(offline\.html$|assets\/|map-assets\/)/,
-    );
+    expect(
+      path,
+      "only the offline page, built assets, map assets and the app's own page are stored",
+    ).toMatch(/^\/(offline\.html$|assets\/|map-assets\/|me$)/);
 
   // A production build serves its scripts from /assets/ (the development server has none): those are kept.
   const builtAssets = await page.evaluate(
@@ -361,6 +369,69 @@ test("the offline page speaks English to people who use the app in English", asy
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByRole("heading", { level: 1, name: "Friends" })).toBeVisible();
+});
+
+/** The keys of what this browser keeps of its accounts (`src/stores/kept.ts`). */
+function keptKeys(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () =>
+      new Promise<string[]>((resolve) => {
+        const open = indexedDB.open("tokuly.kept");
+        open.onupgradeneeded = () => open.result.createObjectStore("copies");
+        open.onsuccess = () => {
+          const keys = open.result.transaction("copies").objectStore("copies").getAllKeys();
+          keys.onsuccess = () => {
+            resolve((keys.result as string[]).sort());
+            open.result.close();
+          };
+        };
+      }),
+  );
+}
+
+test("a page opened before opens without a connection, with the chats last seen; signing out takes them away", async ({
+  page,
+  context,
+  me,
+  request,
+}) => {
+  const friend = await createAccount(request, "mika");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: friend.userId },
+    me,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    { conversationId: conversation.id, clientId: crypto.randomUUID(), text: "またあとでね" },
+    friend,
+  );
+  const row = page.getByTestId("conversation-row").filter({ hasText: friend.displayName });
+
+  await page.goto("/chat");
+  await expect(row).toBeVisible();
+  await controlled(page);
+  // Loaded through the worker, the page is kept; the chat list is kept a moment after it shows.
+  await page.reload();
+  await expect(row).toBeVisible();
+  await expect.poll(() => storedPaths(page)).toContain("/chat");
+  await expect.poll(() => keptKeys(page)).toHaveLength(2);
+
+  // A cold start without the network: the page, the account and its chats are there.
+  await context.setOffline(true);
+  await page.reload();
+  await expect(row).toBeVisible();
+  await expect(mainNav(page)).toBeVisible();
+
+  // Signed out, nothing of the account is left in this browser.
+  await context.setOffline(false);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect.poll(() => keptKeys(page)).toEqual([]);
 });
 
 test("a pill says so while the device is offline, and only then", async ({
