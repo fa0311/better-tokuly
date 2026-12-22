@@ -9,8 +9,9 @@ import { type Api, create, identity, social } from "@tokuly/api";
 import {
   type SettingsChange,
   type SettingsGroup,
+  savedSettings,
   settingsRequest,
-  withSettingsChange,
+  UnsavedSettings,
 } from "@tokuly/core/settings";
 import { toast } from "#/components/toast";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
@@ -85,12 +86,8 @@ export function useSettings() {
  */
 let saving: Promise<void> = Promise.resolve();
 
-/** An account's changes on their way: what the server is known to have, and what is laid over it. */
-interface Unsaved {
-  known: identity.Settings;
-  changes: ((settings: identity.Settings) => identity.Settings)[];
-}
-const unsavedOf = new WeakMap<QueryClient, Unsaved>();
+/** The changes on their way, by the cache of the account they are for. */
+const unsavedOf = new WeakMap<QueryClient, UnsavedSettings>();
 
 /**
  * Changes settings of one group. Only these are sent: what is on screen may be old (kept from the
@@ -114,19 +111,10 @@ export function changeSettings<G extends SettingsGroup>(
   const shown = read();
   if (!shown) return;
 
-  const apply = (settings: identity.Settings) => withSettingsChange(settings, group, change);
-  const unsaved = unsavedOf.get(query) ?? { known: shown, changes: [] };
+  const unsaved = unsavedOf.get(query) ?? new UnsavedSettings();
   unsavedOf.set(query, unsaved);
-  if (unsaved.changes.length === 0) unsaved.known = shown;
-  unsaved.changes.push(apply);
-  const show = () =>
-    query.setQueryData<identity.Settings>(
-      settingsKeys.settings,
-      unsaved.changes.reduce((settings, change) => change(settings), unsaved.known),
-    );
-  const settled = () => {
-    unsaved.changes = unsaved.changes.filter((change) => change !== apply);
-  };
+  const layer = unsaved.add(shown, group, change);
+  const show = () => query.setQueryData(settingsKeys.settings, unsaved.shown);
   show();
 
   saving = saving.then(async () => {
@@ -134,21 +122,19 @@ export function changeSettings<G extends SettingsGroup>(
       const response = await accountService(account.api).updateSettings(
         settingsRequest(group, change),
       );
-      unsaved.known = response.settings ?? apply(unsaved.known);
-      settled();
+      unsaved.saved(layer, savedSettings(response, group, change));
       if (!isActive(account)) return;
       // A read that began before the save would answer after it with the old value.
       void query.cancelQueries({ queryKey: settingsKeys.settings });
       show();
     } catch (error) {
-      settled();
+      unsaved.refused(layer);
       if (!isActive(account)) return;
       toast.error(errorMessage(error, { namespace: "settings" }));
       // At once, and not only by the re-read: without a connection that one fails too, and the
       // screen must not go on showing what was never saved.
       show();
-      if (unsaved.changes.length === 0)
-        void query.invalidateQueries({ queryKey: settingsKeys.settings });
+      if (unsaved.settled) void query.invalidateQueries({ queryKey: settingsKeys.settings });
     }
   });
 }

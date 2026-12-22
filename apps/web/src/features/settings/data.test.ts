@@ -6,17 +6,21 @@ import { describe, expect, it, vi } from "vitest";
 const saves: ((settings: identity.Settings) => void)[] = [];
 /** What each save was sent. */
 const sent: unknown[] = [];
+/** Fails the saves that wait for an answer. */
+const failures: ((error: Error) => void)[] = [];
+const session = { state: { status: "signedIn", sessionId: "s1" } };
 vi.mock("#/lib/api", () => ({
-  api: () => ({ service: () => ({}) }),
+  api: () => ({ session, service: () => ({}) }),
   authClient: () => ({}),
   accountClient: () => ({
     updateSettings: (request: unknown) => {
       sent.push(request);
-      return new Promise((resolve) =>
+      return new Promise((resolve, reject) => {
+        failures.push(reject);
         saves.push((settings) =>
           resolve(create(identity.UpdateSettingsResponseSchema, { settings })),
-        ),
-      );
+        );
+      });
     },
   }),
 }));
@@ -75,5 +79,54 @@ describe("a settings change", () => {
     expect(queryClient.getQueryData(keys.settings)).toMatchObject({
       privacy: { discoverableTo: NOBODY, shareBattery: false },
     });
+  });
+
+  it("is not taken for saved when the server answers without it", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(keys.settings, settings("light"));
+    saves.length = 0;
+    const saved = changeSettings(queryClient, "appearance", { theme: "dark" });
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    // An older server: success, and the settings as they were.
+    saves.shift()?.(settings("light"));
+    expect(await saved).toBe(false);
+    expect(theme(queryClient)).toBe("light");
+  });
+
+  it("is off the screen at once when it fails, the one behind it staying", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(keys.settings, settings("light"));
+    saves.length = 0;
+    failures.length = 0;
+    const first = changeSettings(queryClient, "privacy", { shareBattery: true });
+    const second = changeSettings(queryClient, "appearance", { theme: "dark" });
+    await vi.waitFor(() => expect(failures).toHaveLength(1));
+    failures[0]?.(new Error("no connection"));
+    expect(await first).toBe(false);
+    const shown = queryClient.getQueryData<identity.Settings>(keys.settings);
+    expect(shown?.privacy?.shareBattery).toBe(false);
+    expect(shown?.appearance?.theme).toBe("dark");
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    saves[1]?.(settings("dark"));
+    expect(await second).toBe(true);
+  });
+
+  it("is neither sent nor shown as another account that signed in meanwhile", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(keys.settings, settings("light"));
+    saves.length = 0;
+    sent.length = 0;
+    const first = changeSettings(queryClient, "appearance", { theme: "dark" });
+    const queued = changeSettings(queryClient, "privacy", { shareBattery: true });
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+
+    session.state.sessionId = "s2";
+    queryClient.setQueryData(keys.settings, settings("system"));
+    saves[0]?.(settings("dark"));
+    await first;
+    expect(await queued).toBe(false);
+    expect(sent).toHaveLength(1);
+    expect(theme(queryClient)).toBe("system");
+    session.state.sessionId = "s1";
   });
 });

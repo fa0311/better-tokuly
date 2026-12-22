@@ -647,6 +647,12 @@ async fn a_new_accent_takes_its_tokens_back_and_leaves_the_other_colours() {
     assert_eq!(appearance.accent_color, "#12a36b");
     let left = ThemeColors { light: colors(&[("bg", "#fff4e0")]), ..Default::default() };
     assert_eq!(appearance.custom_colors.as_option(), Some(&left));
+
+    // Back to the app's own colours: no colours is a value, and names the setting.
+    let none = AppearanceChange { custom_colors: ThemeColors::default().into(), ..Default::default() };
+    let settings = save_settings(&app, &user, PrivacyChange::default(), none).await.unwrap();
+    assert_eq!(settings.appearance.as_option().unwrap().custom_colors.as_option(), Some(&ThemeColors::default()));
+    assert_eq!(settings_of(&app, &user).await, settings);
 }
 
 #[tokio::test]
@@ -674,6 +680,11 @@ async fn the_deck_layout_is_kept_with_the_account_within_its_rules() {
     save(deck.clone()).await.unwrap();
     let appearance = settings_of(&app, &user).await.appearance.into_option().unwrap();
     assert_eq!(appearance.deck.as_option(), Some(&deck));
+    // Turned off with its last column gone, it is all zero values, and still a layout to keep.
+    save(DeckLayout::default()).await.unwrap();
+    let appearance = settings_of(&app, &user).await.appearance.into_option().unwrap();
+    assert_eq!(appearance.deck.as_option(), Some(&DeckLayout::default()));
+    save(deck.clone()).await.unwrap();
 
     // Refused as a whole, with the deck's reason: a column too narrow, two columns of one ID, too many.
     for bad in [

@@ -33,7 +33,10 @@ beside rotating refresh tokens.
   about several settings hold for the result. A request that names nothing, or
   in the binary encoding a field the server does not know, is refused
   (`SETTINGS_INVALID`). `custom_colors` and `deck` are one setting each,
-  replaced as a whole; `drop_custom_colors` takes single colours out.
+  replaced as a whole (no colours and an empty layout are values too);
+  `drop_custom_colors` takes single colours out. The clients check that the
+  answer has the change in it (`savedSettings` in `@tokuly/core/settings`): an
+  older server ignores what it does not know and answers with success.
 - **Bots** (made on the developer platform, see [dev](dev.md)) carry the bot
   flag and their owner (`users.bot_owner_id`, the only record of who owns a
   bot; a deleted bot keeps it until the developer platform's retention runs

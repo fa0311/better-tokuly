@@ -4,8 +4,9 @@ import { profileKeys } from "@tokuly/core/profile";
 import {
   type SettingsChange,
   type SettingsGroup,
+  savedSettings,
   settingsRequest,
-  withSettingsChange,
+  UnsavedSettings,
 } from "@tokuly/core/settings";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -93,7 +94,14 @@ export function useSettings() {
  * otherwise land in the wrong order.
  */
 let saving: Promise<void> = Promise.resolve();
-let unsaved = 0;
+/** The changes on their way, and the session that made them. */
+let current: { session: string; unsaved: UnsavedSettings } | undefined;
+
+/** The session this page speaks as; `undefined` while nobody is signed in. */
+function activeSession(): string | undefined {
+  const { state } = api().session;
+  return state.status === "signedIn" ? state.sessionId : undefined;
+}
 
 /**
  * Changes settings of one group. Only these are sent: what is cached here may
@@ -101,35 +109,44 @@ let unsaved = 0;
  * once; if the server refuses it, the change is rolled back to what the server
  * has and the reason is shown. Resolves to whether the server took it
  * (false also when the settings are not loaded yet and nothing was sent).
+ * A change is its session's: one still waiting when that signs out is dropped,
+ * and an answer that comes after it is not shown to whoever signed in since.
  */
 export function changeSettings<G extends SettingsGroup>(
   queryClient: QueryClient,
   group: G,
   change: SettingsChange<G>,
 ): Promise<boolean> {
+  const session = activeSession();
   // A read already on its way (a refetch on focus) began before this change and would answer
   // with the value from before it, over the one shown now. Cancelled here, at once.
   void queryClient.cancelQueries({ queryKey: keys.settings });
-  const current = queryClient.getQueryData<identity.Settings>(keys.settings);
-  if (!current?.[group]) return Promise.resolve(false);
-  queryClient.setQueryData<identity.Settings>(
-    keys.settings,
-    withSettingsChange(current, group, change),
-  );
+  const shown = queryClient.getQueryData<identity.Settings>(keys.settings);
+  if (!session || !shown?.[group]) return Promise.resolve(false);
 
-  unsaved += 1;
+  if (current?.session !== session) current = { session, unsaved: new UnsavedSettings() };
+  const { unsaved } = current;
+  const layer = unsaved.add(shown, group, change);
+  const show = () => queryClient.setQueryData(keys.settings, unsaved.shown);
+  show();
+
   const saved = saving.then(async () => {
+    if (activeSession() !== session) return false;
     try {
       const response = await accountClient().updateSettings(settingsRequest(group, change));
-      unsaved -= 1;
-      // While later changes are still queued the screen is ahead of this response.
-      if (unsaved === 0 && response.settings)
-        queryClient.setQueryData(keys.settings, response.settings);
+      unsaved.saved(layer, savedSettings(response, group, change));
+      if (activeSession() !== session) return true;
+      // A read that began before the save would answer after it with the old value.
+      void queryClient.cancelQueries({ queryKey: keys.settings });
+      show();
       return true;
     } catch (error) {
-      unsaved -= 1;
+      unsaved.refused(layer);
+      if (activeSession() !== session) return false;
       toast.error(errorMessage(error, { namespace: "settings" }));
-      await queryClient.invalidateQueries({ queryKey: keys.settings });
+      // At once, and not only by the re-read: without a connection that one fails too.
+      show();
+      if (unsaved.settled) await queryClient.invalidateQueries({ queryKey: keys.settings });
       return false;
     }
   });

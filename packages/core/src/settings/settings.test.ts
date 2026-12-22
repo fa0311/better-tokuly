@@ -1,7 +1,7 @@
-import { create, identity } from "@tokuly/api";
+import { Code, create, identity } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { BRAND_TOKENS } from "../theme/account";
-import { settingsRequest, withSettingsChange } from ".";
+import { type SettingsChange, savedSettings, settingsRequest, withSettingsChange } from ".";
 
 describe("a settings save", () => {
   it("names what was changed, a switch turned off included, and nothing else", () => {
@@ -68,5 +68,37 @@ describe("the settings on screen while a save is on its way", () => {
   it("stay unloaded when they are", () => {
     const empty = create(identity.SettingsSchema);
     expect(withSettingsChange(empty, "privacy", { shareViews: true })).toBe(empty);
+  });
+});
+
+describe("the answer to a save", () => {
+  const stored = create(identity.SettingsSchema, {
+    privacy: { shareBattery: true },
+    appearance: { theme: "light", customColors: { light: { brand: "#000000" }, dark: {} } },
+  });
+  const answer = (settings?: identity.Settings) =>
+    create(identity.UpdateSettingsResponseSchema, { settings });
+
+  it("is taken when the change is in it, whatever else another device changed", () => {
+    const now = create(identity.SettingsSchema, {
+      privacy: { shareBattery: false, shareViews: true },
+      appearance: { theme: "dark", customColors: {} },
+    });
+    expect(savedSettings(answer(now), "privacy", { shareBattery: false })).toBe(now);
+    const reset: SettingsChange<"appearance"> = {
+      customColors: create(identity.ThemeColorsSchema),
+      dropCustomColors: [...BRAND_TOKENS],
+    };
+    expect(savedSettings(answer(now), "appearance", reset)).toBe(now);
+  });
+
+  it("is an error when a server that does not know the request changed nothing", () => {
+    const refused = (save: () => unknown) =>
+      expect(save).toThrow(expect.objectContaining({ code: Code.Unimplemented }));
+    refused(() => savedSettings(answer(stored), "privacy", { shareBattery: false }));
+    refused(() =>
+      savedSettings(answer(stored), "appearance", { dropCustomColors: [...BRAND_TOKENS] }),
+    );
+    refused(() => savedSettings(answer(), "privacy", { shareBattery: false }));
   });
 });

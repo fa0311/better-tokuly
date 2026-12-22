@@ -8,6 +8,7 @@
 //! [`crate::age`]). The settings are what the person chose; how far they
 //! reach toward whom, age included, is decided by the reach policy
 //! (`tokuly_social::reach`), never by reading an audience here alone.
+use buffa::Message as _;
 use chrono::{NaiveDate, Utc};
 use tokuly_core::{events, prelude::*};
 use tokuly_proto::{
@@ -227,8 +228,10 @@ pub(crate) fn ensure_names_a_setting(request: &UpdateSettingsRequest) -> AppResu
         || privacy.is_some_and(|change| !change.__buffa_unknown_fields.is_empty())
         || appearance.is_some_and(|change| !change.__buffa_unknown_fields.is_empty());
     ensure!(!unknown, invalid, "SETTINGS_INVALID", "the request names a setting this server does not know");
-    let named = privacy.is_some_and(|change| *change != PrivacyChange::default())
-        || appearance.is_some_and(|change| *change != AppearanceChange::default());
+    // By what is on the wire, not by comparing with an empty change: to that comparison
+    // `custom_colors` set to no colours (back to the app's own) is the same as not named.
+    let named = privacy.is_some_and(|change| change.encoded_len() > 0)
+        || appearance.is_some_and(|change| change.encoded_len() > 0);
     ensure!(named, invalid, "SETTINGS_INVALID", "name the settings to change");
     Ok(())
 }

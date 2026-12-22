@@ -28,7 +28,7 @@ function account(stored: MessageInitShape<typeof identity.PrivacySettingsSchema>
   });
   const saves: SettingsChange<"privacy">[] = [];
   /** Set: no request gets through, and each fails once this ends. */
-  const server: { lost?: Promise<void> } = {};
+  const server: { lost?: Promise<void>; old?: boolean } = {};
   const connection = async () => {
     if (!server.lost) return;
     await server.lost;
@@ -41,6 +41,8 @@ function account(stored: MessageInitShape<typeof identity.PrivacySettingsSchema>
     },
     updateSettings: async (request: { privacyChange: SettingsChange<"privacy"> }) => {
       await connection();
+      // A server from before the request: it answers with success and changes nothing.
+      if (server.old) return { settings: create(identity.SettingsSchema, { privacy }) };
       saves.push(request.privacyChange);
       privacy = { ...privacy, ...request.privacyChange };
       return { settings: create(identity.SettingsSchema, { privacy }) };
@@ -139,6 +141,23 @@ describe("privacy settings", () => {
     await waitFor(() => expect(said).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(hint()).toBe(before));
     expect(main.saves).toHaveLength(0);
+  });
+
+  it("do not look saved on a server that did not keep the change", async () => {
+    const main = account();
+    main.server.old = true;
+    jest.mocked(api).mockReturnValue(main.object as never);
+    jest
+      .mocked(currentAccount)
+      .mockReturnValue({ sessionId: "s1", userId: "u1", api: main.object as never });
+    await open();
+    const hint = () => screen.getByTestId("privacy-friendRequestsFrom").props.accessibilityHint;
+    const before = hint();
+    said.mockClear();
+    await fireEvent.press(screen.getByTestId("privacy-friendRequestsFrom"));
+    await fireEvent.press(screen.getByTestId("privacy-friendRequestsFrom-NOBODY"));
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(hint()).toBe(before));
   });
 
   it("send a change as the account that made it, even once another is active", async () => {
