@@ -590,6 +590,53 @@ async fn under_sixteen_nothing_posted_in_a_community_is_listed() {
         let updated: UpdateCommunityResponse = ctx.call(SVC, "UpdateCommunity", Some(&child), &update).await.unwrap();
         assert_eq!(updated.community.as_option().unwrap().visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN);
     }
+    // One opened to everyone before the limit is hidden by the next edit of anything,
+    // whoever of its staff makes it and without the edit naming a visibility.
+    let before =
+        ctx.try_create(&adult, &ctx.new_community(CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC)).await.unwrap();
+    sqlx::query("UPDATE communities SET owner_id = $2 WHERE id = $1::uuid")
+        .bind(&before.id)
+        .bind(child.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.get(None, &before.id).await.unwrap().visibility, CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC);
+    let general = ctx.general(&adult, &before).await;
+    let thread = ctx.thread(&adult, &general, "おしらせ", "ようこそ").await;
+    assert!(!ctx.search_changes("thread", &thread.id).await.last().unwrap()["doc"].is_null());
+    // The day's changes of visibility being used up does not keep it listed.
+    let cache = &ctx.app.core.cache;
+    let limited = cache.enforces_rate_limits();
+    cache.set_rate_limits(true);
+    for _ in 0..4 {
+        let day = std::time::Duration::from_secs(24 * 3600);
+        cache.rate_limit(&format!("community:visibility:{}", before.id), 4, day).await.unwrap();
+    }
+    let rename =
+        UpdateCommunityRequest {
+            community_id: before.id.clone(), name: Some("なまえ".into()), ..Default::default()
+        };
+    let renamed: UpdateCommunityResponse = ctx.call(SVC, "UpdateCommunity", Some(&adult), &rename).await.unwrap();
+    assert_eq!(renamed.community.as_option().unwrap().visibility, CommunityVisibility::COMMUNITY_VISIBILITY_HIDDEN);
+    assert!(ctx.get(None, &before.id).await.is_err(), "a guest no longer finds it");
+    cache.set_rate_limits(limited);
+    assert!(ctx.search_changes("community", &before.id).await.last().unwrap()["doc"].is_null());
+    // Its threads leave search with it, and the log tells the staff.
+    let sweep = tokuly_community::SweepJob { community_id: before.id.parse().unwrap(), channel_id: None };
+    ctx.community.run_sweep(sweep).await.unwrap();
+    assert!(ctx.search_changes("thread", &thread.id).await.last().unwrap()["doc"].is_null());
+    let log = ctx.moderation_log(&adult, &before).await;
+    let entry = log.iter().find(|entry| entry.action == ModerationAction::MODERATION_ACTION_COMMUNITY_UPDATED).unwrap();
+    assert_eq!(entry.details["changed"], "name,visibility");
+    // An adult's keeps what it has when an edit names no visibility.
+    let kept = ctx.public(&adult).await;
+    let rename =
+        UpdateCommunityRequest {
+            community_id: kept.id.clone(), name: Some("そのまま".into()), ..Default::default()
+        };
+    let renamed: UpdateCommunityResponse = ctx.call(SVC, "UpdateCommunity", Some(&adult), &rename).await.unwrap();
+    assert_eq!(renamed.community.as_option().unwrap().visibility, CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC);
+
     // In an adult's public community their thread is read there but kept out of search.
     let community = ctx.public(&adult).await;
     ctx.join(&child, &community).await;
@@ -710,6 +757,43 @@ async fn an_edit_that_overlaps_a_hand_over_to_someone_under_sixteen_does_not_lis
     assert!(ctx.search_changes("community", &community.id).await.last().unwrap()["doc"].is_null());
     // The log tells what changed, not what was asked.
     let log = ctx.moderation_log(&owner, &community).await;
+    let entry = log.iter().find(|entry| entry.action == ModerationAction::MODERATION_ACTION_COMMUNITY_UPDATED).unwrap();
+    assert_eq!(entry.details["changed"], "name");
+}
+
+#[tokio::test]
+async fn an_edit_that_overlaps_a_hand_over_from_someone_under_sixteen_does_not_hide_the_community() {
+    let ctx = start().await;
+    let adult = ctx.app.user("Adult").await;
+    let community = ctx.public(&adult).await;
+    let young = ctx.member(&adult, &community, "Young").await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // Theirs, and public, from before the limit.
+    let owned_by = "UPDATE communities SET owner_id = $2 WHERE id = $1::uuid";
+    sqlx::query(owned_by).bind(&community.id).bind(young.id).execute(&ctx.app.core.db).await.unwrap();
+    // The hand-over holds the row while the edit, which names no visibility
+    // and settled "hidden" for the previous owner, waits for it.
+    let mut hand_over = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query(owned_by).bind(&community.id).bind(adult.id).execute(&mut *hand_over).await.unwrap();
+    let rename = UpdateCommunityRequest {
+        community_id: community.id.clone(),
+        name: Some("新しい名前".into()),
+        ..Default::default()
+    };
+    let (updated, ()) =
+        tokio::join!(ctx.call::<_, UpdateCommunityResponse>(SVC, "UpdateCommunity", Some(&adult), &rename), async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            hand_over.commit().await.unwrap();
+        });
+    let updated = updated.unwrap().community.as_option().unwrap().clone();
+    assert_eq!(updated.visibility, CommunityVisibility::COMMUNITY_VISIBILITY_PUBLIC);
+    assert_eq!(updated.name, "新しい名前");
+    assert!(!ctx.search_changes("community", &community.id).await.last().unwrap()["doc"].is_null());
+    let log = ctx.moderation_log(&adult, &community).await;
     let entry = log.iter().find(|entry| entry.action == ModerationAction::MODERATION_ACTION_COMMUNITY_UPDATED).unwrap();
     assert_eq!(entry.details["changed"], "name");
 }

@@ -296,8 +296,14 @@ impl Community {
         let actor = access.user_id.ok_or_else(permission_denied)?;
 
         let mut edit = edit;
-        if let Some(visibility) = edit.visibility {
-            edit.visibility = Some(settled_visibility(core, current.owner_id, visibility).await?);
+        // Settled on every edit, also one that names no visibility: a
+        // community opened to everyone before its owner's limit is hidden by
+        // the next change to anything. An edit that names none and has
+        // nothing to settle leaves the stored value alone.
+        let asked = edit.visibility.unwrap_or(current.visibility);
+        let settled = settled_visibility(core, current.owner_id, asked).await?;
+        if edit.visibility.is_some() || settled != current.visibility {
+            edit.visibility = Some(settled);
         }
         let category = edit.category.unwrap_or(current.category);
         let school_name = match edit.school_name {
@@ -348,8 +354,11 @@ impl Community {
         let visibility_changed = edit.visibility.is_some_and(|v| v != current.visibility);
         let rules = edit.rules.as_ref().map(to_json).transpose()?;
         self.limit("community-edit", actor, 30, Duration::from_secs(3600)).await?;
-        if visibility_changed {
+        if visibility_changed && settled == asked {
             // Every change walks all the threads of the community (search).
+            // One the owner's limit makes is not counted: it happens once (the
+            // community cannot be opened again), and a refusal would keep the
+            // community listed and block the edit of something else.
             self.limit("visibility", current.id, 4, Duration::from_secs(24 * 3600)).await?;
         }
 
