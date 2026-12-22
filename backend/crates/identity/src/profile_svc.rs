@@ -149,16 +149,17 @@ impl Identity {
         if viewer == Some(owner) {
             return Ok(extras::Viewer::Owner);
         }
+        let owner_limited = crate::age::everyone(&self.core, owner).await?.is_none();
         for extension in self.profile_extensions() {
             if let Some(tie) = extension.audience_tie(viewer, owner, circles).await? {
-                return Ok(extras::Viewer::Audience(tie));
+                return Ok(extras::Viewer::Audience(extras::AudienceTie { owner_limited, ..tie }));
             }
         }
         let tier = match relationship {
             Some(Relationship::RELATIONSHIP_FRIENDS) => extras::Tier::Friend,
             _ => extras::Tier::Other,
         };
-        Ok(extras::Viewer::Audience(extras::AudienceTie { tier, ..Default::default() }))
+        Ok(extras::Viewer::Audience(extras::AudienceTie { tier, owner_limited, ..Default::default() }))
     }
 
     /// Which of `owners` have locked accounts, per every registered domain.

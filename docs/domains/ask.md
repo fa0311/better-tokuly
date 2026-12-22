@@ -8,7 +8,9 @@ Anonymous question boxes (質問箱), prompts (お題: the owner asks friends so
 compliment polls (ほめ投票: rounds of positive questions, four friends each; the picked friend gets an anonymous
 "flame", hints about the voter cost coins, finishing a round earns coins). Owners publish answers to a Q&A page
 with an audience (public, friends) or keep them private; answers can be liked and commented through
-[engagement](engagement.md#for-other-domains).
+[engagement](engagement.md#for-other-domains). Under 16, and without a birthdate, an answer for everyone is stored for
+friends (`Ask::settled_audience`, `reach::everyone`), also when the audience is left out or chosen again in an edit;
+what was answered before keeps its audience.
 
 ## Behaviour
 

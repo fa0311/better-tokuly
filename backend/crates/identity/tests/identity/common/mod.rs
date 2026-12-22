@@ -127,7 +127,7 @@ impl ProfileExtension for FakeSocial {
         let close_friend = self.close_friends.lock().unwrap().contains(&(owner, viewer));
         let member = self.circles.lock().unwrap();
         let circles = circles.iter().copied().filter(|c| member.contains(&(*c, viewer))).collect();
-        Ok(Some(AudienceTie { tier, owner_locked, close_friend, circles }))
+        Ok(Some(AudienceTie { tier, owner_locked, close_friend, circles, ..Default::default() }))
     }
 
     async fn locked_among(&self, owners: &[Uuid]) -> AppResult<HashSet<Uuid>> {

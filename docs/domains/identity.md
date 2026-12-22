@@ -17,7 +17,9 @@ beside rotating refresh tokens.
   fields take public, followers, friends, close friends or private, cards also a
   circle. A block in either direction hides the whole profile. A locked
   account's public parts reach its followers and friends only and stay out of
-  search documents and tag suggestions. Tags are suggested once enough people
+  search documents and tag suggestions. The same holds for an account under 16 or without a birthdate
+  (`AudienceTie::owner_limited`, `age::limited_among`): read each time, so column defaults and earlier choices
+  are covered and nothing stored changes at 16. Tags are suggested once enough people
   show them.
 - **Birthdays** follow one privacy setting that every domain reads (nobody,
   friends or everyone; month and day, or the full date; never the year to

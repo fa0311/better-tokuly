@@ -1216,3 +1216,63 @@ async fn new_links_are_checked_within_a_daily_budget() {
             .unwrap();
     assert_eq!(waiting, 4);
 }
+
+#[tokio::test]
+async fn under_sixteen_a_public_field_or_card_reaches_followers_only() {
+    let ext = start(IdentityConfig::default()).await;
+    let owner = ext.app.user("Sora").await;
+    let follower = ext.app.user("Follower").await;
+    // Someone of their own age, who may open the profile without following.
+    let stranger = ext.app.user("Stranger").await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(stranger.id)
+        .execute(&ext.app.core.db)
+        .await
+        .unwrap();
+    ext.social.follow(follower.id, owner.id);
+    update(
+        &ext,
+        &owner,
+        &UpdateProfileExtrasRequest {
+            long_bio: Some("みんなに見せたい".into()),
+            visibility: everything_public().into(),
+            qa_cards: ProfileQaCardList {
+                items: vec![card("fav_subject", "", "数学", Visibility::VISIBILITY_PUBLIC, false)],
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let born = async |years: Option<i32>| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(owner.id)
+            .bind(years)
+            .execute(&ext.app.core.db)
+            .await
+            .unwrap();
+    };
+    let shown = async |viewer: Option<&TestUser>| {
+        // Whoever the reach policy does not let open the profile at all
+        // gets nothing of it either.
+        let Ok(seen) = profile(&ext, viewer, &owner).await else { return (false, 0) };
+        let extras = seen.extras.as_option().unwrap();
+        (!extras.long_bio.is_empty(), extras.qa_cards.len())
+    };
+    for years in [Some(15), None] {
+        born(years).await;
+        assert!(profile(&ext, Some(&stranger), &owner).await.is_ok(), "{years:?}: the profile itself opens");
+        assert_eq!(shown(Some(&stranger)).await, (false, 0), "{years:?}: a stranger");
+        assert_eq!(shown(None).await, (false, 0), "{years:?}: a guest");
+        assert_eq!(shown(Some(&follower)).await, (true, 1), "{years:?}: a follower");
+        assert_eq!(shown(Some(&owner)).await, (true, 1), "{years:?}: the owner");
+        let terms =
+            tokuly_identity::extras::search_terms(&ext.app.core, &[owner.id], &Default::default()).await.unwrap();
+        assert!(terms.is_empty(), "{years:?}: nothing of it is searched");
+    }
+    // Nothing stored changed: at 16 it is public again.
+    born(Some(16)).await;
+    assert_eq!(shown(Some(&stranger)).await, (true, 1));
+}

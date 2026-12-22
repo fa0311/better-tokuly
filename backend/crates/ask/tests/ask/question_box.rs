@@ -973,3 +973,41 @@ async fn a_signed_askers_name_is_hidden_from_readers_in_a_block_with_them() {
     assert!(unnamed.asker.is_unset(), "content of a blocked user does not reach the blocker");
     assert_eq!(unnamed.text, "名前つき");
 }
+
+#[tokio::test]
+async fn under_sixteen_an_answer_for_everyone_is_stored_for_friends() {
+    let ctx = start().await;
+    let (owner, asker) = (ctx.user("Young").await, ctx.user("Asker").await);
+    ctx.open_box(&owner, true).await;
+    let first = ctx.ask(&asker, &owner, "ひとつめ").await;
+    let second = ctx.ask(&asker, &owner, "ふたつめ").await;
+    let third = ctx.ask(&asker, &owner, "みっつめ").await;
+    let audience_of = |question: &Question| question.answer.as_option().unwrap().audience.as_known().unwrap();
+    // Answered while old enough: it keeps its audience afterwards.
+    let before = ctx.answer(&owner, &first.id, "こたえ", AnswerAudience::ANSWER_AUDIENCE_PUBLIC).await;
+    assert_eq!(audience_of(&before), AnswerAudience::ANSWER_AUDIENCE_PUBLIC);
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(owner.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    for (question, audience) in
+        [(&second, AnswerAudience::ANSWER_AUDIENCE_PUBLIC), (&third, AnswerAudience::ANSWER_AUDIENCE_UNSPECIFIED)]
+    {
+        let answered = ctx.answer(&owner, &question.id, "こたえ", audience).await;
+        assert_eq!(audience_of(&answered), AnswerAudience::ANSWER_AUDIENCE_FRIENDS, "{audience:?}");
+    }
+    // Choosing "everyone" again in an edit settles the same way; an edit that
+    // does not choose leaves the earlier answer as it was.
+    let text_only =
+        UpdateAnswerRequest { question_id: first.id.clone(), text: Some("なおした".into()), ..Default::default() };
+    let kept: UpdateAnswerResponse = ctx.call(BOX, "UpdateAnswer", &owner, &text_only).await.unwrap();
+    assert_eq!(audience_of(kept.question.as_option().unwrap()), AnswerAudience::ANSWER_AUDIENCE_PUBLIC);
+    let widen = UpdateAnswerRequest {
+        question_id: second.id.clone(),
+        audience: Some(AnswerAudience::ANSWER_AUDIENCE_PUBLIC.into()),
+        ..Default::default()
+    };
+    let settled: UpdateAnswerResponse = ctx.call(BOX, "UpdateAnswer", &owner, &widen).await.unwrap();
+    assert_eq!(audience_of(settled.question.as_option().unwrap()), AnswerAudience::ANSWER_AUDIENCE_FRIENDS);
+}
