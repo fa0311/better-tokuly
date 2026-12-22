@@ -5,6 +5,7 @@ import { Ghost, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
+import { Choice, ChoiceChips, ChoiceGroup } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -141,28 +142,16 @@ export function GhostPanel() {
           </SheetSection>
 
           <SheetSection title={t("ghost.timer")}>
-            <div
-              className="scrollbar-none flex gap-1.5 overflow-x-auto"
-              role="radiogroup"
-              aria-label={t("ghost.timer")}
-            >
-              {TIMERS.map((option) => (
-                // biome-ignore lint/a11y/useSemanticElements: tappable chips, not radio inputs.
-                <button
-                  key={option.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={timer === option.seconds}
-                  onClick={() => setTimer(option.seconds)}
-                  className={cn(
-                    "pressable h-9 shrink-0 rounded-full px-3.5 text-xs font-black",
-                    timer === option.seconds ? "sticker-sm bg-brand text-on-brand" : "bg-surface-2",
-                  )}
-                >
-                  {t(`ghost.timers.${option.key}`)}
-                </button>
-              ))}
-            </div>
+            <ChoiceChips
+              rail
+              label={t("ghost.timer")}
+              value={timer}
+              onChange={setTimer}
+              options={TIMERS.map((option) => ({
+                value: option.seconds,
+                label: t(`ghost.timers.${option.key}`),
+              }))}
+            />
             <p className="mt-1.5 text-[11px] font-bold text-ink-faint">{t("ghost.timerHint")}</p>
           </SheetSection>
 
@@ -204,32 +193,29 @@ export function GhostPanel() {
                           </span>
                         )}
                       </span>
-                      <span
-                        className="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
-                        role="radiogroup"
-                        aria-label={t("ghost.forThisFriend", {
+                      <ChoiceGroup
+                        label={t("ghost.forThisFriend", {
                           name: friendName(friend, friend.user),
                         })}
+                        value={rule}
+                        onChange={(mode) => setFor.mutate({ userId, mode })}
+                        className="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
                       >
                         {GHOST_MODES.map(({ mode, key, emoji }) => (
-                          // biome-ignore lint/a11y/useSemanticElements: a compact three-way toggle.
-                          <button
+                          <Choice
                             key={key}
-                            type="button"
-                            role="radio"
-                            aria-checked={rule === mode}
+                            value={mode}
                             aria-label={t(`ghost.mode.${key}`)}
                             title={t(`ghost.mode.${key}`)}
-                            onClick={() => rule !== mode && setFor.mutate({ userId, mode })}
                             className={cn(
                               "grid size-8 place-items-center rounded-full text-base",
                               rule === mode && "sticker-sm bg-brand",
                             )}
                           >
                             <span aria-hidden>{emoji}</span>
-                          </button>
+                          </Choice>
                         ))}
-                      </span>
+                      </ChoiceGroup>
                     </li>
                   );
                 })}

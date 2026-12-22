@@ -4,6 +4,7 @@ import { Copy, Eye, Link2, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
@@ -82,28 +83,25 @@ export function SharesPanel() {
     >
       <SheetSection title={t("shares.new")}>
         <div className="rounded-2xl bg-surface-2 p-3">
-          <div
+          <ChoiceGroup
+            label={t("shares.duration")}
+            value={duration}
+            onChange={setDuration}
             className="grid grid-cols-4 gap-1.5"
-            role="radiogroup"
-            aria-label={t("shares.duration")}
           >
             {DURATIONS.map((option) => (
-              // biome-ignore lint/a11y/useSemanticElements: tappable chips, not radio inputs.
-              <button
+              <Choice
                 key={option.key}
-                type="button"
-                role="radio"
-                aria-checked={duration === option.seconds}
-                onClick={() => setDuration(option.seconds)}
+                value={option.seconds}
                 className={cn(
-                  "pressable h-10 rounded-full text-xs font-black",
+                  "pressable grid h-10 place-items-center rounded-full text-xs font-black",
                   duration === option.seconds ? "sticker-sm bg-brand text-on-brand" : "bg-surface",
                 )}
               >
                 {t(`shares.durations.${option.key}`)}
-              </button>
+              </Choice>
             ))}
-          </div>
+          </ChoiceGroup>
           <TextField
             className="mt-3"
             label={t("shares.label")}

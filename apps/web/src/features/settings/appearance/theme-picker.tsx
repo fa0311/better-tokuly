@@ -1,6 +1,7 @@
 import { type AccountColors, type ThemeName, themeColors } from "@tokuly/core/theme";
 import { Check } from "lucide-react";
 import type { CSSProperties } from "react";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import type { ThemeSetting } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -60,21 +61,18 @@ export function ThemePicker({
 }) {
   const { t } = useTranslation("settings");
   return (
-    <div
-      role="radiogroup"
-      aria-label={t("appearance.theme.title")}
+    <ChoiceGroup
+      label={t("appearance.theme.title")}
+      value={value}
+      onChange={onChange}
       className="grid grid-cols-3 gap-3"
     >
       {THEMES.map((theme) => {
         const selected = theme === value;
         return (
-          // biome-ignore lint/a11y/useSemanticElements: a tile with a preview, not a bare radio input.
-          <button
+          <Choice
             key={theme}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(theme)}
+            value={theme}
             className={cn(
               "pressable flex flex-col gap-2 rounded-2xl border-[2.5px] p-2 text-left",
               selected
@@ -103,9 +101,9 @@ export function ThemePicker({
               </span>
               {selected && <Check className="size-4 shrink-0 text-brand" />}
             </span>
-          </button>
+          </Choice>
         );
       })}
-    </div>
+    </ChoiceGroup>
   );
 }

@@ -26,6 +26,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { handleOf, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { openDirectChat } from "#/features/chat";
@@ -189,17 +190,18 @@ export function FriendSheet({ userId }: { userId: string }) {
             )}
             {mutual && own && (
               <div className="mt-2 flex items-center gap-2">
-                <div className="flex gap-1" role="radiogroup" aria-label={t("travel.mode")}>
+                <ChoiceGroup
+                  label={t("travel.mode")}
+                  value={mode}
+                  onChange={setMode}
+                  className="flex gap-1"
+                >
                   {TRAVEL_MODES.map(({ mode: option, key, icon: Icon }) => (
-                    // biome-ignore lint/a11y/useSemanticElements: a row of icon toggles reads better than radio inputs here.
-                    <button
+                    <Choice
                       key={key}
-                      type="button"
-                      role="radio"
-                      aria-checked={mode === option}
+                      value={option}
                       aria-label={t(`travel.${key}`)}
                       title={t(`travel.${key}`)}
-                      onClick={() => setMode(option)}
                       className={cn(
                         "grid size-8 place-items-center rounded-full",
                         mode === option
@@ -208,9 +210,9 @@ export function FriendSheet({ userId }: { userId: string }) {
                       )}
                     >
                       <Icon className="size-4" />
-                    </button>
+                    </Choice>
                   ))}
-                </div>
+                </ChoiceGroup>
                 <div
                   className="min-w-0 flex-1 truncate text-right text-sm font-black"
                   data-testid="travel-time"
@@ -614,20 +616,21 @@ export function GhostQuickPick({
   // card and only becomes the selection once the server agreed.
   const pending = set.isPending ? set.variables : undefined;
   return (
-    <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={t("ghost.title")}>
+    <ChoiceGroup
+      label={t("ghost.title")}
+      value={current}
+      onChange={(mode) => set.mutate(mode)}
+      disabled={set.isPending}
+      className="grid grid-cols-3 gap-1.5"
+    >
       {GHOST_MODES.map(({ mode, key, emoji }) => (
-        // biome-ignore lint/a11y/useSemanticElements: big tappable cards, not radio inputs.
-        <button
+        <Choice
           key={key}
-          type="button"
-          role="radio"
-          aria-checked={current === mode}
+          value={mode}
           aria-busy={pending === mode || undefined}
           data-testid={`ghost-${key}`}
-          disabled={set.isPending}
-          onClick={() => current !== mode && set.mutate(mode)}
           className={cn(
-            "pressable relative flex flex-col items-center gap-0.5 rounded-2xl px-1 py-2 text-center disabled:opacity-100",
+            "pressable relative flex flex-col items-center gap-0.5 rounded-2xl px-1 py-2 text-center",
             current === mode ? "sticker-sm bg-brand text-on-brand" : "bg-surface-2",
             pending === mode && "outline-2 outline-brand outline-dashed",
           )}
@@ -637,8 +640,8 @@ export function GhostQuickPick({
             {emoji}
           </span>
           <span className="text-xs font-black">{t(`ghost.mode.${key}`)}</span>
-        </button>
+        </Choice>
       ))}
-    </div>
+    </ChoiceGroup>
   );
 }

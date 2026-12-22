@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
@@ -259,15 +260,16 @@ export function StartTripDialog({
               ← {t("trips.changeDestination")}
             </button>
           )}
-          <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label={t("travel.mode")}>
+          <ChoiceGroup
+            label={t("travel.mode")}
+            value={mode}
+            onChange={setMode}
+            className="grid grid-cols-4 gap-2"
+          >
             {TRAVEL_MODES.map(({ mode: option, key, icon: Icon }) => (
-              // biome-ignore lint/a11y/useSemanticElements: big tappable cards, not radio inputs.
-              <button
+              <Choice
                 key={key}
-                type="button"
-                role="radio"
-                aria-checked={mode === option}
-                onClick={() => setMode(option)}
+                value={option}
                 className={cn(
                   "pressable flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-black",
                   mode === option ? "sticker-sm bg-brand text-on-brand" : "bg-surface-2",
@@ -275,9 +277,9 @@ export function StartTripDialog({
               >
                 <Icon className="size-5" />
                 {t(`travel.${key}`)}
-              </button>
+              </Choice>
             ))}
-          </div>
+          </ChoiceGroup>
           <SwitchRow
             label={t("trips.notify")}
             hint={t("trips.notifyHint")}

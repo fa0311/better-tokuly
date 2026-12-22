@@ -13,6 +13,7 @@ import {
 import { Clock, Plus, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { Button } from "#/components/ui/button";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { TextArea, TextField } from "#/components/ui/field";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -102,28 +103,25 @@ export function DetailsForm({
       </FormSection>
 
       <FormSection title={t("studio.editor.audience")} lead={t("studio.editor.audienceLead")}>
-        <div
-          role="radiogroup"
-          aria-label={t("studio.editor.audience")}
+        <ChoiceGroup
+          label={t("studio.editor.audience")}
+          value={draft.visibility}
+          onChange={(visibility) => set("visibility", visibility)}
           className="flex flex-col gap-2"
         >
           {visibilities.map((option) => {
             const Icon = option.icon;
             const selected = draft.visibility === option.value;
             return (
-              // biome-ignore lint/a11y/useSemanticElements: a card-sized choice with an icon and an explanation; a native radio cannot carry this layout.
-              <button
+              <Choice
                 key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
+                value={option.value}
                 className={cn(
                   "flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors",
                   selected
                     ? "border-ink bg-brand-soft"
                     : "border-line bg-surface hover:border-ink-faint",
                 )}
-                onClick={() => set("visibility", option.value)}
               >
                 <span
                   className={cn(
@@ -139,10 +137,10 @@ export function DetailsForm({
                     {t(`visibility.${option.key}Hint`)}
                   </span>
                 </span>
-              </button>
+              </Choice>
             );
           })}
-        </div>
+        </ChoiceGroup>
         {draft.visibility === common.Visibility.CIRCLE && (
           <CircleField
             label={t("visibility.circlePick")}

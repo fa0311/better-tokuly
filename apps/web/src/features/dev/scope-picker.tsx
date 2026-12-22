@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { MapPin } from "lucide-react";
 import { Chip } from "#/components/ui/card";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -98,21 +99,18 @@ function ScopeRow({
         {group.sensitive && !bare && (
           <Chip className="bg-sun text-[#17122b]">{t("scopes.sensitive")}</Chip>
         )}
-        <div
-          role="radiogroup"
-          aria-label={group.domain}
+        <ChoiceGroup
+          label={group.domain}
+          value={level}
+          onChange={(next) => onChange(group.domain, next)}
           className="ml-auto inline-flex gap-0.5 rounded-full bg-surface-2 p-0.5"
         >
           {levels.map((option) => (
-            // biome-ignore lint/a11y/useSemanticElements: a segmented control; the group handles the choice like radio buttons.
-            <button
+            <Choice
               key={option}
-              type="button"
-              role="radio"
-              aria-checked={level === option}
-              onClick={() => onChange(group.domain, option)}
+              value={option}
               className={cn(
-                "h-8 rounded-full px-3 text-xs font-black transition-colors",
+                "inline-flex h-8 items-center rounded-full px-3 text-xs font-black transition-colors",
                 level === option
                   ? option === "none"
                     ? "bg-surface text-ink"
@@ -121,9 +119,9 @@ function ScopeRow({
               )}
             >
               {t(`scopes.level.${option}`)}
-            </button>
+            </Choice>
           ))}
-        </div>
+        </ChoiceGroup>
       </div>
       <p
         className={cn(

@@ -15,6 +15,7 @@ import {
 import { type ComponentType, type PointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Slider } from "#/components/ui/slider";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
@@ -622,9 +623,10 @@ export function CutoutEditor({
       </div>
 
       <div className="flex items-center justify-between gap-2">
-        <div
-          role="radiogroup"
-          aria-label={t("editor.cutout.tools")}
+        <ChoiceGroup
+          label={t("editor.cutout.tools")}
+          value={tool}
+          onChange={setTool}
           className="inline-flex gap-1 rounded-full bg-surface-2 p-1"
         >
           <ToolButton
@@ -632,30 +634,26 @@ export function CutoutEditor({
             value="move"
             icon={Hand}
             label={t("editor.cutout.tool.move")}
-            onSelect={setTool}
           />
           <ToolButton
             current={tool}
             value="erase"
             icon={Eraser}
             label={t("editor.cutout.tool.erase")}
-            onSelect={setTool}
           />
           <ToolButton
             current={tool}
             value="restore"
             icon={Paintbrush}
             label={t("editor.cutout.tool.restore")}
-            onSelect={setTool}
           />
           <ToolButton
             current={tool}
             value="wand"
             icon={Wand2}
             label={t("editor.cutout.tool.wand")}
-            onSelect={setTool}
           />
-        </div>
+        </ChoiceGroup>
         <div className="flex gap-1">
           <Button
             size="icon-sm"
@@ -779,24 +777,18 @@ function ToolButton({
   value,
   icon: Icon,
   label,
-  onSelect,
 }: {
   current: Tool;
   value: Tool;
   icon: ComponentType<{ className?: string }>;
   label: string;
-  onSelect(tool: Tool): void;
 }) {
   const active = current === value;
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a segmented control of icon buttons, not a form field.
-    <button
-      type="button"
-      role="radio"
-      aria-checked={active}
+    <Choice
+      value={value}
       aria-label={label}
       title={label}
-      onClick={() => onSelect(value)}
       className={cn(
         "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-bold transition-colors",
         active ? "sticker-sm bg-surface text-ink" : "text-ink-soft hover:text-ink",
@@ -804,7 +796,7 @@ function ToolButton({
     >
       <Icon className="size-[18px]" />
       {active && <span className="max-sm:hidden">{label}</span>}
-    </button>
+    </Choice>
   );
 }
 
