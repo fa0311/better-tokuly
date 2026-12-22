@@ -45,10 +45,8 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
   const queryClient = useQueryClient();
   const existing = question.answer;
   const [text, setText] = useState(existing?.text ?? "");
-  const { offered, initial } = answerAudiences(
-    useMe()?.publicPostingLimited ?? false,
-    existing?.audience,
-  );
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const { offered, initial } = answerAudiences(limited, existing?.audience);
   const [audience, setAudience] = useState(initial);
   const [stamp, setStamp] = useState<common.StampRef | undefined>(existing?.stamp);
   // The picture already on the answer stays until it is taken out or replaced.
@@ -200,6 +198,9 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
               icon: AUDIENCE_ICONS[key],
             }))}
           />
+          {limited && (
+            <p className="mt-1 px-2 text-xs text-ink-faint">{t("answer.audiences.limited")}</p>
+          )}
         </div>
       </div>
     </Dialog>

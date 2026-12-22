@@ -274,6 +274,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
           <SelectField
             testID="place-visibility"
             label={t("editor.visibility")}
+            hint={me?.minor ? t("editor.visibilityLimited") : undefined}
             value={visibilityKey(shownVisibility(form, me))}
             options={visibilities.map((entry) => ({
               value: entry.key,

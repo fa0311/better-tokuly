@@ -307,7 +307,13 @@ function PlaceEditor({
 
           <SelectField
             label={t("editor.visibility")}
-            hint={isFixedPrivate ? t("editor.visibilityFixed") : undefined}
+            hint={
+              isFixedPrivate
+                ? t("editor.visibilityFixed")
+                : me?.minor
+                  ? t("editor.visibilityLimited")
+                  : undefined
+            }
             value={isFixedPrivate ? "private" : visibilityKey(shownVisibility(form, me))}
             disabled={isFixedPrivate}
             onChange={(key) =>

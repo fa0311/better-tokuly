@@ -205,6 +205,7 @@ export default {
       friendsHint: "Only your friends can see it",
       private: "Private",
       privateHint: "Only the asker gets it",
+      limited: "“Everyone” opens up at 16, once your birthday is set",
     },
     edited: "Edited",
     badge: { friends: "Friends only", private: "Private answer" },

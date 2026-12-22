@@ -224,6 +224,7 @@ describe("answering", () => {
     await show(<AnswerScreen questionId="q1" />);
     expect(await screen.findByTestId("ask-audience-friends")).toBeChecked();
     expect(screen.queryByTestId("ask-audience-public")).toBeNull();
+    expect(screen.getByTestId("ask-audience-limited")).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("ask-answer-input"), "カレー！");
     await fireEvent.press(screen.getByTestId("ask-answer-submit"));
     await waitFor(() =>

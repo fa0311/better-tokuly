@@ -121,6 +121,7 @@ export default {
     radiusHint: "この円の中にしばらくいると「ここに来た」と記録されるよ",
     visibility: "見せる相手",
     visibilityFixed: "おうち・学校・職場はいつも「じぶんだけ」。ともだちにはバッジだけ見えるよ",
+    visibilityLimited: "18歳になるまでと、誕生日を入れていないあいだは「みんな」をえらべないよ",
     category: "カテゴリ",
     photo: "写真",
     photoAdd: "写真をえらぶ",

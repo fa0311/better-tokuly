@@ -59,10 +59,8 @@ function AnswerForm({ question }: { question: ask.Question }) {
   const queryClient = useQueryClient();
   const existing = question.answer;
   const [text, setText] = useState(existing?.text ?? "");
-  const { offered, initial } = answerAudiences(
-    useMe()?.publicPostingLimited ?? false,
-    existing?.audience,
-  );
+  const limited = useMe()?.publicPostingLimited ?? false;
+  const { offered, initial } = answerAudiences(limited, existing?.audience);
   const [audience, setAudience] = useState(initial);
   const [sending, setSending] = useState(false);
   const attached = Boolean(existing?.image || existing?.stamp);
@@ -151,6 +149,11 @@ function AnswerForm({ question }: { question: ask.Question }) {
           })}
         </View>
         <Text className="px-2 text-xs text-ink-soft">{t(`answer.audiences.${audience}Hint`)}</Text>
+        {limited && (
+          <Text testID="ask-audience-limited" className="px-2 text-xs text-ink-faint">
+            {t("answer.audiences.limited")}
+          </Text>
+        )}
       </Field>
       <Button
         testID="ask-answer-submit"

@@ -84,7 +84,9 @@ export function StartPartyDialog({
         <Thumbnail video={summary} sizes={112} className="w-28 shrink-0 rounded-xl" />
         <p className="line-clamp-2 min-w-0 flex-1 text-sm font-black">{summary.title}</p>
       </div>
-      {!limited && (
+      {limited ? (
+        <p className="mt-3 text-xs text-ink-soft">{t("party.guestsLimited")}</p>
+      ) : (
         <div className="mt-3">
           <SwitchRow
             label={t("party.allowGuests")}

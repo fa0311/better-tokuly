@@ -82,7 +82,11 @@ export function StartPartySheet({
             {summary.title}
           </Text>
         </View>
-        {!limited && (
+        {limited ? (
+          <Text testID="party-start-limited" className="text-xs text-ink-soft">
+            {t("party.guestsLimited")}
+          </Text>
+        ) : (
           <View className="overflow-hidden rounded-card bg-surface-2">
             <SwitchRow
               testID="party-start-guests"

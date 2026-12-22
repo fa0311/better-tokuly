@@ -218,6 +218,8 @@ export default {
       visibility: "公開範囲",
       channel: "のせるチャンネル",
       channelHint: "チャンネルをえらぶと、そのチャンネルのページに並ぶよ",
+      limited:
+        "16歳になるまでと、誕生日を入れていないあいだは、フォロワーとともだちまでにしか見せられないよ",
       personal: "のせない（じぶん用）",
     },
     toast: {
@@ -316,6 +318,8 @@ export default {
     startAction: "パーティーをはじめる",
     allowGuests: "ゲストの参加をOKにする",
     allowGuestsHint: "アカウントがない人も、リンクから名前を入れて参加できるよ",
+    guestsLimited:
+      "16歳になるまでと、誕生日を入れていないあいだは、アカウントがある人だけが参加できるよ",
     allowGuestsAction: "ゲストの参加をOKにする",
     disallowGuests: "ゲストの参加を止める",
     guestsOn: "ゲストも参加できるようになったよ",
