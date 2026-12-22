@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
+import { communityQueries, currentText, STAFF_REASON_LENGTH } from "@tokuly/core/community";
 import { Eye } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -69,7 +70,7 @@ export function ReasonDialog({
         <TextArea
           label={required ? t("reason.required") : t("reason.optional")}
           value={reason}
-          maxLength={300}
+          maxLength={STAFF_REASON_LENGTH}
           error={missing ? t("reason.missing") : undefined}
           onChange={(event) => {
             setReason(event.target.value);
@@ -97,6 +98,8 @@ export function RevealAuthorDialog({
   const { t } = useTranslation(NS);
   const [reason, setReason] = useState("");
   const reveal = useMutation({
+    // Forgotten with the dialog: by default a finished mutation keeps its answer for minutes.
+    gcTime: 0,
     mutationFn: () =>
       moderationClient().revealAuthor({
         post: { post: post ?? { case: undefined } },
@@ -146,7 +149,7 @@ export function RevealAuthorDialog({
           <TextArea
             label={t("reveal.reason")}
             value={reason}
-            maxLength={300}
+            maxLength={STAFF_REASON_LENGTH}
             onChange={(event) => setReason(event.target.value)}
           />
         </div>
@@ -169,26 +172,11 @@ export function ContentHistoryDialog({
 }) {
   const { t } = useTranslation(NS);
   const when = useWhen();
-  const key = content?.case ? `${content.case}:${content.value}` : "";
   const query = useQuery({
-    queryKey: ["community", "history", key],
-    queryFn: () =>
-      moderationClient().getContentHistory({
-        content: { content: content ?? { case: undefined } },
-      }),
-    enabled: Boolean(key),
-    staleTime: 0,
-    gcTime: 0,
+    ...communityQueries.contentHistory(moderationClient, content ?? { case: undefined }),
+    enabled: Boolean(content?.case),
   });
-  const current = query.data?.current;
-  const now =
-    current?.case === "thread"
-      ? { title: current.value.title, body: current.value.body }
-      : current?.case === "reply"
-        ? { title: "", body: current.value.body }
-        : current?.case === "event"
-          ? { title: current.value.title, body: current.value.description }
-          : undefined;
+  const now = query.data && currentText(query.data.current);
   const removedAt = query.data?.removedAt ? Number(query.data.removedAt.seconds) * 1000 : 0;
   return (
     <Dialog

@@ -12,7 +12,6 @@ import { RelationButton } from "#/components/relation-button";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, communityClient, NS } from "./data";
@@ -184,7 +183,7 @@ export function MembershipButton({
               {
                 key: "manage",
                 label: t("manage.title"),
-                onPress: () => router.push(webScreenHref(`/g/${c.handle}/manage`) as never),
+                onPress: () => router.push(`/g/${c.handle}/manage`),
               },
             ]
           : []),

@@ -124,6 +124,8 @@ describe("the features on the seams", () => {
       "g/[handle]/e/[id]",
       "g/[handle]/events",
       "g/[handle]/index",
+      "g/[handle]/manage/[section]",
+      "g/[handle]/manage/index",
       "g/[handle]/members",
       "g/[handle]/new",
       "g/[handle]/new-event",

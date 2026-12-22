@@ -1,0 +1,76 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { community, toMillis } from "@tokuly/api";
+import { communityKeys, dropFromList } from "@tokuly/core/community";
+import { useTranslation } from "react-i18next";
+import { Text, View } from "react-native";
+import { Button } from "#/components/button";
+import { nameOf, UserRow } from "#/components/identity";
+import { toast } from "#/components/toast";
+import { NS, useBans } from "../data";
+import { Notice, useWhen } from "../parts";
+import { StaffList } from "./list";
+import { useStaffWrite } from "./write";
+
+/** Bans in force, newest first; lifting one lets the person join again. */
+export function BansSection({ community: c }: { community: community.Community }) {
+  const { t } = useTranslation(NS);
+  const when = useWhen();
+  const queryClient = useQueryClient();
+  const bans = useBans(c.id);
+  const lift = useStaffWrite(
+    `bans-${c.id}`,
+    (account, userId: string) =>
+      account.api
+        .service(community.CommunityModerationService)
+        .unbanMember({ communityId: c.id, userId }),
+    (_, userId) => {
+      dropFromList<community.Ban>(
+        queryClient,
+        communityKeys.bans(c.id),
+        (ban) => ban.user?.id === userId,
+      );
+      toast(t("manage.bans.lifted"));
+    },
+    { once: true },
+  );
+  return (
+    <>
+      <Notice>{t("manage.bans.hint")}</Notice>
+      <StaffList testID="bans" query={bans} empty={{ emoji: "🕊️", title: t("manage.bans.empty") }}>
+        {(ban) => (
+          <View
+            key={ban.user?.id}
+            testID={`ban-${ban.user?.handle}`}
+            className="overflow-hidden rounded-card bg-surface"
+          >
+            <UserRow user={ban.user}>
+              <Button
+                testID="ban-lift"
+                size="sm"
+                variant="secondary"
+                loading={lift.isPending && lift.asked === ban.user?.id}
+                disabled={lift.isPending}
+                onPress={() => ban.user && lift.write(ban.user.id)}
+              >
+                {t("manage.bans.lift")}
+              </Button>
+            </UserRow>
+            <View className="gap-1 px-4 pt-2 pb-4">
+              <Text className="text-sm text-ink">{ban.reason}</Text>
+              <Text className="text-xs text-ink-faint">
+                {[
+                  ban.expiresAt
+                    ? t("ban.until", { time: when(toMillis(ban.expiresAt)) })
+                    : t("ban.forever"),
+                  ban.bannedBy && t("manage.bans.by", { name: nameOf({ user: ban.bannedBy }) }),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            </View>
+          </View>
+        )}
+      </StaffList>
+    </>
+  );
+}

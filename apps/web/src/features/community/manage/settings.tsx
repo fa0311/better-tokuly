@@ -3,15 +3,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
 import {
+  type CommunityDraft,
   can,
   communityKeys,
-  draftFields,
+  draftChanges,
   draftOf,
-  draftQuestions,
-  draftRules,
-  draftTags,
+  dropClosedCommunity,
   FIELD_OF_REASON,
-  refreshMembership,
+  keepTyped,
   storeCommunity,
 } from "@tokuly/core/community";
 import { useState } from "react";
@@ -34,23 +33,26 @@ export function SettingsSection({ community: c }: { community: community.Communi
   const [closing, setClosing] = useState(false);
   const [confirmHandle, setConfirmHandle] = useState("");
 
+  // What the form was filled with: a save sends what differs from it. The form keeps to it too
+  // when the community is read again, or a field put back would pass for one left alone.
+  const [before, setBefore] = useState(() => draftOf(c));
   const form = useAppForm({
-    defaultValues: draftOf(c),
+    defaultValues: before,
     onSubmit: async ({ value, formApi }) => {
       try {
         const { community: next } = await communityClient().updateCommunity({
           communityId: c.id,
-          ...draftFields(value),
-          tags: { values: draftTags(value) },
-          rules: { rules: draftRules(value) },
-          joinQuestions: { values: draftQuestions(value) },
-          iconAssetId: value.icon === undefined ? undefined : (value.icon?.assetId ?? ""),
-          bannerAssetId: value.banner === undefined ? undefined : (value.banner?.assetId ?? ""),
+          ...draftChanges(before, value),
         });
         if (!next) return;
         storeCommunity(queryClient, next);
         void queryClient.invalidateQueries({ queryKey: communityKeys.my });
-        formApi.reset(draftOf(next));
+        const saved = draftOf(next);
+        const typed = keepTyped(value, formApi.state.values, saved);
+        setBefore(saved);
+        formApi.reset(saved);
+        for (const field of Object.keys(typed) as (keyof CommunityDraft)[])
+          if (typed[field] !== saved[field]) formApi.setFieldValue(field, typed[field]);
         toast.success(t("saved"));
         // A new handle is a new address.
         if (next.handle !== c.handle)
@@ -71,7 +73,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
     mutationFn: () => communityClient().deleteCommunity({ communityId: c.id }),
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: communityKeys.community(c.handle) });
-      refreshMembership(queryClient, c.id);
+      dropClosedCommunity(queryClient, c.id);
       toast(t("manage.settings.closed"));
       void navigate({ to: "/communities" });
     },
@@ -80,7 +82,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
 
   return (
     <div>
-      {visibility !== c.visibility && (
+      {visibility !== before.visibility && (
         <Notice tone="warn" className="mb-4">
           {t("manage.settings.visibilityChange")}
         </Notice>

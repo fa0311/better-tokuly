@@ -3,16 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { common, community, engagement } from "@tokuly/api";
 import {
   communityKeys,
-  imageUrl,
   isMember,
   patchThread,
   pseudonymName,
-  splitMentions,
   timeoutUntilMs,
   upsertReply,
 } from "@tokuly/core/community";
-import { Image } from "expo-image";
-import { router, Stack } from "expo-router";
+import { Stack } from "expo-router";
 import { Bell, ImagePlus, SendHorizontal, Sticker, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,7 +27,6 @@ import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
-import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -46,53 +42,9 @@ import {
 } from "./data";
 import { Byline } from "./parts";
 import { PollCard } from "./poll";
+import { PostBody, PostImages } from "./post-body";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
-
-/** A post's text, the members it mentions in the brand colour (they open their profiles). */
-function Body({ text, mentions }: { text: string; mentions: community.Mention[] }) {
-  if (text === "") return null;
-  return (
-    <Text selectable className="text-base leading-6 text-ink">
-      {splitMentions(text, mentions).map((part, index) =>
-        part.handle ? (
-          <Text
-            key={index}
-            className="font-bold text-brand"
-            onPress={() => router.push(`/u/${part.handle}`)}
-          >
-            {part.text}
-          </Text>
-        ) : (
-          <Text key={index}>{part.text}</Text>
-        ),
-      )}
-    </Text>
-  );
-}
-
-function Images({ images }: { images: common.Image[] }) {
-  if (images.length === 0) return null;
-  return (
-    <View className="gap-2">
-      {images.map((image) => {
-        const url = mediaUrl(imageUrl(image, 360));
-        return url ? (
-          <Image
-            key={image.assetId || url}
-            source={url}
-            contentFit="cover"
-            style={{
-              width: "100%",
-              aspectRatio: image.width && image.height ? image.width / image.height : 4 / 3,
-              borderRadius: 16,
-            }}
-          />
-        ) : null;
-      })}
-    </View>
-  );
-}
 
 /** `/g/<handle>/t/<id>`: a thread, its replies oldest first, and writing one. */
 export function ThreadScreen({ handle, threadId }: { handle: string; threadId: string }) {
@@ -218,9 +170,9 @@ function ThreadHead({ thread, member }: { thread: community.Thread; member: bool
             : t("hidden.reports")}
         </Text>
       )}
-      <Body text={thread.body} mentions={thread.mentions} />
+      <PostBody text={thread.body} mentions={thread.mentions} />
       <TextLinkCard text={thread.body} />
-      <Images images={thread.images} />
+      <PostImages images={thread.images} />
       {thread.stamp && <StampImage stamp={thread.stamp} size={120} />}
       <PollCard thread={thread} canVote={member} />
       {thread.tags.length > 0 && (
@@ -291,9 +243,9 @@ function ReplyRow({ reply, onReply }: { reply: community.Reply; onReply(): void 
           </Text>
         </View>
       )}
-      <Body text={reply.body} mentions={reply.mentions} />
+      <PostBody text={reply.body} mentions={reply.mentions} />
       <TextLinkCard text={reply.body} />
-      <Images images={reply.images} />
+      <PostImages images={reply.images} />
       {reply.stamp && <StampImage stamp={reply.stamp} size={96} />}
       <Pressable
         accessibilityRole="button"

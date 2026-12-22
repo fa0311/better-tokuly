@@ -8,6 +8,8 @@
  */
 export {
   applyCommunityEvent,
+  dropClosedCommunity,
+  dropFromList,
   patchReplies,
   patchThread,
   refreshMembership,
@@ -38,6 +40,32 @@ export {
   newEventDraft,
 } from "./event-draft";
 export { communityKeys, type DirectoryOptions, type ThreadListOptions } from "./keys";
+export {
+  AUTO_HIDE_REPORTS,
+  CHANNEL_DESCRIPTION_LENGTH,
+  CHANNEL_NAME_LENGTH,
+  changeMutedWords,
+  channelChanges,
+  currentText,
+  draftChanges,
+  draftRowProblems,
+  draftSavable,
+  durationParts,
+  INVITE_EXPIRIES,
+  INVITE_EXPIRY_DEFAULT,
+  INVITE_NOTE_LENGTH,
+  INVITE_USES,
+  keepTyped,
+  LOG_ACTION_KEYS,
+  LOG_ACTIONS,
+  loggedContent,
+  MUTED_WORD_LENGTH,
+  MUTED_WORDS_MAX,
+  offeredWith,
+  reviewedPost,
+  SLOW_MODES,
+  STAFF_REASON_LENGTH,
+} from "./manage";
 export {
   appPathOf,
   assignableRoles,

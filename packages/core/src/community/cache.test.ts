@@ -2,7 +2,13 @@ import { create } from "@bufbuild/protobuf";
 import { QueryClient } from "@tanstack/query-core";
 import { community } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
-import { applyCommunityEvent, rereadCommunity, upsertReply } from "./cache";
+import {
+  applyCommunityEvent,
+  dropClosedCommunity,
+  dropFromList,
+  rereadCommunity,
+  upsertReply,
+} from "./cache";
 import { communityKeys } from "./keys";
 import { communityQueries } from "./queries";
 
@@ -214,5 +220,57 @@ describe("reads on their way", () => {
     expect(
       queryClient.getQueryData<community.Thread>(communityKeys.thread("t1-short"))?.likeCount,
     ).toBe(9n);
+  });
+});
+
+it("forgets what the staff read once the caller's own standing changed", () => {
+  const queryClient = new QueryClient();
+  const { invites, log, channels } = communityKeys;
+  const all = community.ModerationAction.UNSPECIFIED;
+  for (const key of [invites("c1"), log("c1", all), channels("c1"), invites("c2")])
+    queryClient.setQueryData(key, ["read"]);
+  applyCommunityEvent(
+    queryClient,
+    {
+      case: "membershipChanged",
+      value: create(community.MembershipChangedSchema, { communityId: "c1" }),
+    },
+    () => ({}) as never,
+  );
+  expect(queryClient.getQueryData(invites("c1"))).toBeUndefined();
+  expect(queryClient.getQueryData(log("c1", all))).toBeUndefined();
+  expect(queryClient.getQueryData(channels("c1"))).toEqual(["read"]);
+  expect(queryClient.getQueryData(invites("c2"))).toEqual(["read"]);
+});
+
+it("takes a line that was dealt with out of its list before the list is read again", () => {
+  const queryClient = new QueryClient();
+  const key = communityKeys.requests("c1");
+  dropFromList(queryClient, key, () => true);
+  expect(queryClient.getQueryData(key)).toBeUndefined();
+  queryClient.setQueryData(key, {
+    pages: [{ items: [{ id: "a" }, { id: "b" }], nextCursor: "" }],
+    pageParams: [""],
+  });
+  dropFromList<{ id: string }>(queryClient, key, (each) => each.id === "a");
+  expect(queryClient.getQueryData(key)).toMatchObject({ pages: [{ items: [{ id: "b" }] }] });
+  expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+});
+
+describe("closing a community", () => {
+  it("leaves my list before the list is read again", () => {
+    const queryClient = new QueryClient();
+    const page = (...ids: string[]) => ({
+      communities: ids.map((id) => create(community.CommunitySchema, { id })),
+      requested: [],
+    });
+    queryClient.setQueryData(communityKeys.my, {
+      pages: [page("a", "b"), page("c")],
+      pageParams: ["", "next"],
+    });
+    dropClosedCommunity(queryClient, "b");
+    const loaded = queryClient.getQueryData<{ pages: ReturnType<typeof page>[] }>(communityKeys.my);
+    expect(loaded?.pages.map((p) => p.communities.map((c) => c.id))).toEqual([["a"], ["c"]]);
+    expect(queryClient.getQueryState(communityKeys.my)?.isInvalidated).toBe(true);
   });
 });

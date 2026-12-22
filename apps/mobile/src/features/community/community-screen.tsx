@@ -1,20 +1,18 @@
 import { FlashList } from "@shopify/flash-list";
-import { useQueryClient } from "@tanstack/react-query";
-import { type community, errorReason, toMillis } from "@tokuly/api";
+import { community, toMillis } from "@tokuly/api";
 import {
+  can,
   canRead,
   categoryOf,
-  communityKeys,
   imageUrl,
   isMember,
   isStaff,
-  rereadCommunity,
   timeoutUntilMs,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
 import { router, Stack } from "expo-router";
-import { CalendarDays, PenLine, Settings2, UsersRound } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { CalendarDays, PenLine, Settings2, UserPlus, UsersRound } from "lucide-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -29,67 +27,24 @@ import {
 } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
-import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./board";
 import { itemsOf, NS, useAnnouncements, useChannels, useCommunity } from "./data";
 import { MembershipButton } from "./membership";
-import { CommunityIcon } from "./parts";
+import { CommunityIcon, CommunityMissing } from "./parts";
+import { useCommunityTopic } from "./topic";
 
 type Tab = "boards" | "news" | "about";
 
-/**
- * Follows the community's topic while its screen is open: board and
- * calendar events arrive. In effect (first, or again after a gap) its board
- * is read again; removed, banned or closed, the community itself is.
- */
-function useCommunityTopic(c: community.Community | null | undefined, readable: boolean) {
-  const queryClient = useQueryClient();
-  const communityId = c?.id;
-  const handle = c?.handle ?? "";
-  useEffect(() => {
-    if (!communityId || !readable) return;
-    const { release } = realtime().subscribe(`community:${communityId}`, {
-      onSubscribed: () => void rereadCommunity(queryClient, communityId),
-      onRevoked: () =>
-        void queryClient.invalidateQueries({ queryKey: communityKeys.community(handle) }),
-    });
-    realtime().start();
-    return release;
-  }, [communityId, handle, readable, queryClient]);
-}
-
 /** `/g/<handle>`: a community — its front, its board, its announcements and what it is about. */
 export function CommunityScreen({ handle }: { handle: string }) {
-  const { t } = useTranslation(NS);
   const query = useCommunity(handle);
   const c = query.data;
   const readable = canRead(c ?? undefined, useMe()?.roles);
   useCommunityTopic(c, readable);
 
-  if (query.isPending) return <Spinner />;
-  if (!c) {
-    const missing = !query.error || errorReason(query.error) === "COMMUNITY_NOT_FOUND";
-    return (
-      <View className="flex-1 bg-bg" testID="community-not-found">
-        <EmptyState
-          emoji={missing ? "🫥" : "🌧️"}
-          title={missing ? t("notFound.title") : errorMessage(query.error, { namespace: NS })}
-          body={missing ? t("notFound.body") : undefined}
-          action={
-            missing ? undefined : (
-              <Button variant="secondary" onPress={() => void query.refetch()}>
-                {t("retry")}
-              </Button>
-            )
-          }
-        />
-      </View>
-    );
-  }
+  if (!c) return <CommunityMissing query={query} />;
   return (
     <>
       <Stack.Screen options={{ title: c.name }} />
@@ -149,7 +104,7 @@ function Header({ community: c }: { community: community.Community }) {
   );
 }
 
-/** The ways out of the community's screen: its members, its events, the staff's pages. */
+/** The ways out of the community's screen: its members, its events, inviting, the staff's pages. */
 function Links({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
@@ -169,13 +124,21 @@ function Links({ community: c }: { community: community.Community }) {
           label={t("tabs.events")}
           onPress={() => router.push(`/g/${c.handle}/events`)}
         />
+        {can(c, community.Permission.CREATE_INVITE) && (
+          <Row
+            testID="community-invite"
+            icon={<UserPlus size={20} color={colors.ink} />}
+            label={t("invite.action")}
+            onPress={() => router.push(`/g/${c.handle}/manage/invites`)}
+          />
+        )}
         {isStaff(c) && (
           <Row
             testID="community-manage"
             icon={<Settings2 size={20} color={colors.ink} />}
             label={t("manage.title")}
             badge={waiting}
-            onPress={() => router.push(webScreenHref(`/g/${c.handle}/manage`) as never)}
+            onPress={() => router.push(`/g/${c.handle}/manage`)}
           />
         )}
       </Section>

@@ -265,6 +265,16 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/g/[handle]/new-event.tsx": owner(undefined, {
       params: (w) => ({ handle: w.community.handle }),
     }),
+    "(app)/g/[handle]/manage/index.tsx": owner("_app/g.$handle.manage.index.tsx", {
+      params: (w) => ({ handle: w.community.handle }),
+    }),
+    "(app)/g/[handle]/manage/[section].tsx": owner(
+      (section) => `_app/g.$handle.manage.$section.tsx#${section}`,
+      {
+        variants: ["requests", "queue", "invites", "channels", "settings", "safety", "bans", "log"],
+        params: (w, section) => ({ handle: w.community.handle, section }),
+      },
+    ),
     "(app)/share-thread.tsx": member(undefined, {
       search: (w) => `url=${encodeURIComponent(`/notes/${w.notes.withPictures}`)}`,
     }),

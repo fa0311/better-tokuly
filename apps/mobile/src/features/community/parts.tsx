@@ -1,5 +1,12 @@
-import { type common, community, toMillis } from "@tokuly/api";
-import { categoryOf, imageUrl, pseudonymName, ROLE_KEYS, safeColor } from "@tokuly/core/community";
+import { type common, community, errorReason, toMillis } from "@tokuly/api";
+import {
+  categoryOf,
+  durationParts,
+  imageUrl,
+  pseudonymName,
+  ROLE_KEYS,
+  safeColor,
+} from "@tokuly/core/community";
 import { compactAge } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
@@ -8,8 +15,11 @@ import { Lock, Megaphone, MessageCircle, Pin } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
+import { EmptyState, Spinner } from "#/components/page";
 import { mediaUrl } from "#/lib/config";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
@@ -221,3 +231,66 @@ export function ThreadCard({ thread, handle }: { thread: community.Thread; handl
     </Pressable>
   );
 }
+
+/** A community that is not on screen (yet): on its way, gone or not the caller's to see, or not read. */
+export function CommunityMissing({
+  query,
+}: {
+  query: { isPending: boolean; error: unknown; refetch(): unknown };
+}) {
+  const { t } = useTranslation(NS);
+  if (query.isPending) return <Spinner />;
+  const missing = !query.error || errorReason(query.error) === "COMMUNITY_NOT_FOUND";
+  return (
+    <View className="flex-1 bg-bg" testID="community-not-found">
+      <EmptyState
+        emoji={missing ? "🫥" : "🌧️"}
+        title={missing ? t("notFound.title") : errorMessage(query.error, { namespace: NS })}
+        body={missing ? t("notFound.body") : undefined}
+        action={
+          missing ? undefined : (
+            <Button variant="secondary" onPress={() => void query.refetch()}>
+              {t("retry")}
+            </Button>
+          )
+        }
+      />
+    </View>
+  );
+}
+
+/** A line of explanation on its own ground; `warn` for what is worth a second thought. */
+export function Notice({ children, warn }: { children: string; warn?: boolean }) {
+  return (
+    <Text
+      className={`rounded-2xl px-4 py-3 text-sm leading-5 text-ink ${warn ? "bg-sun/30 font-bold" : "bg-surface-2"}`}
+    >
+      {children}
+    </Text>
+  );
+}
+
+/** A moment in the app's language: "12月23日(水) 18:30". */
+export function useWhen(): (at: number) => string {
+  const { i18n } = useTranslation(NS);
+  return (at) =>
+    new Date(at).toLocaleString(formatterLocale(i18n.language, Intl.DateTimeFormat), {
+      month: "short",
+      day: "numeric",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+}
+
+/** A duration in words: "30秒", "10分", "7日", "ずっと" (0). */
+export function useDurationLabel(): (seconds: number) => string {
+  const { t } = useTranslation(NS);
+  return (seconds) => {
+    const { key, count } = durationParts(seconds);
+    return t(`duration.${key}`, { count });
+  };
+}
+
+/** A person in a line of facts: "@aoi". */
+export const atHandle = (user: common.UserSummary) => `@${user.handle}`;

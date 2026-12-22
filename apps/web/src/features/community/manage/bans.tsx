@@ -4,6 +4,7 @@ import { communityKeys } from "@tokuly/core/community";
 import { toast } from "sonner";
 import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -26,6 +27,8 @@ export function BansSection({ community: c }: { community: community.Community }
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   if (bans.isPending) return <Skeleton className="h-24" />;
+  if (bans.isLoadingError)
+    return <LoadFailed error={bans.error} retry={() => void bans.refetch()} namespace={NS} />;
   return (
     <div className="flex flex-col gap-3">
       <Notice>{t("manage.bans.hint")}</Notice>

@@ -25,12 +25,13 @@ import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { type ArtDraft, ArtField } from "#/features/media/art-field";
 import { useHandleCheck } from "#/features/session/handle-check";
+import type { ProfileFrame } from "#/features/settings/profile-image";
 import { mediaUrl } from "#/lib/config";
 import { reasonText } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { alertError, channelClient } from "../data";
-import { type ArtDraft, ArtField } from "./channel-art";
 import { asAccount, useStudioChannel } from "./data";
 
 const NO_TRAILER = "none";
@@ -106,6 +107,11 @@ const FIELD_OF_REASON: Record<string, FieldName> = {
   CHANNEL_DESCRIPTION_TOO_LONG: "description",
 };
 
+const ART_FRAMES: Record<"icon" | "banner", ProfileFrame> = {
+  icon: { aspect: 1, width: 640 },
+  banner: { aspect: 4, width: 2048 },
+};
+
 const askChannel = (handle: string) => channelClient().checkChannelHandle({ handle });
 
 const draftOf = (channel: video.Channel | undefined): ChannelDraft => ({
@@ -164,6 +170,13 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
     update({
       links: draft.links.map((link, at) => (at === index ? { ...link, ...patch } : link)),
     });
+
+  const artWords = (slot: "icon" | "banner") => ({
+    label: t(`studio.channel.${slot}`),
+    choose: t("studio.channel.chooseImage"),
+    change: t("studio.channel.changeImage"),
+    remove: t("studio.channel.removeImage"),
+  });
 
   const changes = changesOf(before, draft);
   const dirty = Object.keys(changes).length > 0;
@@ -305,12 +318,20 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
         <View className="gap-4 p-4">
           <ArtField
             slot="icon"
+            testID="channel-icon"
+            frame={ART_FRAMES.icon}
+            words={artWords("icon")}
+            namespace="video"
             purpose={media.AssetPurpose.CHANNEL_ICON}
             draft={draft.icon}
             onChange={(icon) => update({ icon })}
           />
           <ArtField
             slot="banner"
+            testID="channel-banner"
+            frame={ART_FRAMES.banner}
+            words={artWords("banner")}
+            namespace="video"
             purpose={media.AssetPurpose.CHANNEL_BANNER}
             draft={draft.banner}
             onChange={(banner) => update({ banner })}

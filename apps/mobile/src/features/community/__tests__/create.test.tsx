@@ -66,6 +66,7 @@ describe("creating a community", () => {
     await fireEvent.press(screen.getByTestId("community-category-school"));
     await fireEvent.changeText(screen.getByTestId("community-school"), "さくら高校");
     await fireEvent.changeText(screen.getByTestId("community-tags"), "#文化祭 #体育祭");
+    await waitFor(() => expect(screen.getByTestId("community-create-submit")).toBeEnabled());
     await fireEvent.press(screen.getByTestId("community-create-submit"));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
@@ -88,6 +89,8 @@ describe("creating a community", () => {
       true,
     );
     await fireEvent.changeText(screen.getByTestId("community-name"), "テニス部");
+    // The handle is asked about first; no answer does not keep it from being sent.
+    await waitFor(() => expect(screen.getByTestId("community-create-submit")).toBeEnabled());
     await fireEvent.press(screen.getByTestId("community-create-submit"));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(await screen.findByText(/使われて/)).toBeTruthy();
