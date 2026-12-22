@@ -186,14 +186,14 @@ impl Feed {
             .iter()
             .flat_map(|burst| std::iter::once(&burst.head).chain(burst.older.iter().take(CARD_MORE)))
             .collect();
-        let people = self.people_of(&shown).await?;
+        let context = self.context_of(&shown).await?;
         Ok(bursts
             .iter()
             .map(|burst| ActivityCard {
                 r#type: kinds::card_type(&burst.head.kind, burst.head.subject_type).into(),
-                activity: to_activity(&burst.head, reader, &people, None).into(),
+                activity: to_activity(&burst.head, reader, &context, None).into(),
                 count: 1 + burst.older.len() as i32,
-                more: burst.older.iter().take(CARD_MORE).map(|row| to_activity(row, reader, &people, None)).collect(),
+                more: burst.older.iter().take(CARD_MORE).map(|row| to_activity(row, reader, &context, None)).collect(),
                 ..Default::default()
             })
             .collect())

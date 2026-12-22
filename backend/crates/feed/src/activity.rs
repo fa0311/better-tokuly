@@ -10,7 +10,9 @@
 //! - the author's hidden kinds ([`kind_shown`]);
 //! - blocks: an entry that involves someone hidden from the reader (as the
 //!   person it is about or as one of the people it names) is left out
-//!   ([`push_not_involving`]), because its summary carries that person's name.
+//!   ([`push_not_involving`]), because its summary carries that person's name;
+//! - the location of an entry everyone may see: only while its author may tag
+//!   a place publicly, from 18 ([`Context::location`]).
 //!
 //! Nothing is fanned out, so friendships, blocks and preferences that change
 //! later need no fix-up.
@@ -28,6 +30,7 @@ use tokuly_proto::{
     common::{LatLng, SubjectRef, SubjectType, UserSummary},
     feed::{Activity, ActivityAudience},
 };
+use tokuly_social::reach;
 
 use crate::{
     Feed, kinds,
@@ -110,6 +113,12 @@ impl ActivityRow {
 
     pub fn summary(&self) -> Localized {
         Localized::new(&self.summary_ja, &self.summary_en)
+    }
+
+    /// Where it happened, as stored; what a reader gets is
+    /// [`Context::location`].
+    pub fn location(&self) -> Option<LatLng> {
+        Some(LatLng { lat: self.lat?, lng: self.lng?, ..Default::default() })
     }
 
     /// Everyone the entry shows: the author and the people it names.
@@ -362,6 +371,28 @@ pub(crate) fn push_kind_filter(query: &mut QueryBuilder<Postgres>, alias: &str, 
     }
 }
 
+/// What the entries of one response refer to.
+#[derive(Debug, Default)]
+pub(crate) struct Context {
+    /// Everyone the entries show.
+    pub people: HashMap<Uuid, UserSummary>,
+    /// Authors among them whose place everyone may see.
+    pub place_taggers: HashSet<Uuid>,
+}
+
+impl Context {
+    /// Where the entry happened, as the reader gets it: on an entry everyone
+    /// may see (a public note with a place tag) only while its author may tag
+    /// a place publicly (the reach policy, from 18); the author always sees
+    /// their own.
+    fn location(&self, row: &ActivityRow, reader: &Reader) -> Option<LatLng> {
+        let shown = row.audience != AUDIENCE_PUBLIC
+            || reader.viewer == Some(row.user_id)
+            || self.place_taggers.contains(&row.user_id);
+        row.location().filter(|_| shown)
+    }
+}
+
 impl Feed {
     /// The reader of a request: the caller's language (their account's, or
     /// the request's `Accept-Language` when anonymous) and block list.
@@ -394,12 +425,23 @@ impl Feed {
         })
     }
 
-    /// Summaries of everyone the rows show.
-    pub(crate) async fn people_of(&self, rows: &[&ActivityRow]) -> AppResult<HashMap<Uuid, UserSummary>> {
+    /// What the rows refer to.
+    pub(crate) async fn context_of(&self, rows: &[&ActivityRow]) -> AppResult<Context> {
         let mut ids: Vec<Uuid> = rows.iter().flat_map(|row| row.people()).collect();
         ids.sort_unstable();
         ids.dedup();
-        tokuly_identity::summaries(&self.core, &ids).await
+        let mut located: Vec<Uuid> = rows
+            .iter()
+            .filter(|row| row.audience == AUDIENCE_PUBLIC && row.lat.is_some())
+            .map(|row| row.user_id)
+            .collect();
+        located.sort_unstable();
+        located.dedup();
+        let (people, place_taggers) = tokio::try_join!(
+            tokuly_identity::summaries(&self.core, &ids),
+            reach::public_place_taggers_among(&self.core, &located),
+        )?;
+        Ok(Context { people, place_taggers })
     }
 
     /// Entries as API messages, in the reader's language. `own_hidden_kinds`
@@ -411,8 +453,8 @@ impl Feed {
         rows: &[ActivityRow],
         own_hidden_kinds: Option<&[String]>,
     ) -> AppResult<Vec<Activity>> {
-        let people = self.people_of(&rows.iter().collect::<Vec<_>>()).await?;
-        Ok(rows.iter().map(|row| to_activity(row, reader, &people, own_hidden_kinds)).collect())
+        let context = self.context_of(&rows.iter().collect::<Vec<_>>()).await?;
+        Ok(rows.iter().map(|row| to_activity(row, reader, &context, own_hidden_kinds)).collect())
     }
 }
 
@@ -420,7 +462,7 @@ impl Feed {
 pub(crate) fn to_activity(
     row: &ActivityRow,
     reader: &Reader,
-    people: &HashMap<Uuid, UserSummary>,
+    context: &Context,
     own_hidden_kinds: Option<&[String]>,
 ) -> Activity {
     let subject = match (row.subject_type, row.subject_id) {
@@ -429,19 +471,15 @@ pub(crate) fn to_activity(
         }
         _ => None,
     };
-    let location = match (row.lat, row.lng) {
-        (Some(lat), Some(lng)) => Some(LatLng { lat, lng, ..Default::default() }),
-        _ => None,
-    };
     let with_users = row
         .with_user_ids
         .iter()
         .filter(|id| !reader.is_hidden(**id))
-        .filter_map(|id| people.get(id).cloned())
+        .filter_map(|id| context.people.get(id).cloned())
         .collect();
     Activity {
         id: row.id.to_string(),
-        actor: tokuly_identity::users::pick(people, row.user_id).into(),
+        actor: tokuly_identity::users::pick(&context.people, row.user_id).into(),
         kind: row.kind.clone(),
         kind_label: kinds::label(&row.kind).pick(&reader.locale).to_owned(),
         audience: audience_of(row.audience).into(),
@@ -450,7 +488,7 @@ pub(crate) fn to_activity(
         summary: row.summary().pick(&reader.locale).to_owned(),
         path: row.path.clone(),
         image_url: row.image_url.clone().unwrap_or_default(),
-        location: location.into(),
+        location: context.location(row, reader).into(),
         data_json: if row.data.is_null() { String::new() } else { row.data.to_string() },
         occurred_at: ts(row.occurred_at),
         hidden_from_others: own_hidden_kinds
@@ -677,8 +715,9 @@ mod tests {
         row.lng = Some(139.0);
         row.data = serde_json::json!({ "bump_id": "b1" });
         let people = HashMap::from([(row.user_id, summary(row.user_id, "alice")), (partner, summary(partner, "bob"))]);
+        let context = Context { people, ..Default::default() };
 
-        let ja = to_activity(&row, &reader("ja", vec![]), &people, None);
+        let ja = to_activity(&row, &reader("ja", vec![]), &context, None);
         assert_eq!((ja.summary.as_str(), ja.kind_label.as_str()), ("バンプしました", "バンプ"));
         assert_eq!(ja.actor.as_option().unwrap().handle, "alice");
         assert_eq!(ja.with_users.len(), 1);
@@ -688,7 +727,7 @@ mod tests {
         assert_eq!(ja.audience, ActivityAudience::ACTIVITY_AUDIENCE_FRIENDS);
         assert!(!ja.hidden_from_others);
 
-        let en = to_activity(&row, &reader("en-US", vec![]), &people, None);
+        let en = to_activity(&row, &reader("en-US", vec![]), &context, None);
         assert_eq!((en.summary.as_str(), en.kind_label.as_str()), ("Bumped", "Bumps"));
     }
 
@@ -698,7 +737,8 @@ mod tests {
         let (partner, blocked) = (Uuid::now_v7(), Uuid::now_v7());
         row.with_user_ids = vec![partner, blocked];
         let people = HashMap::from([(partner, summary(partner, "bob")), (blocked, summary(blocked, "mallory"))]);
-        let message = to_activity(&row, &reader("ja", vec![blocked]), &people, None);
+        let context = Context { people, ..Default::default() };
+        let message = to_activity(&row, &reader("ja", vec![blocked]), &context, None);
         assert_eq!(message.with_users.iter().map(|u| u.handle.as_str()).collect::<Vec<_>>(), vec!["bob"]);
         // The author is unknown to the map: a placeholder, never a panic.
         assert!(message.actor.as_option().unwrap().deleted);
@@ -708,13 +748,18 @@ mod tests {
     fn own_entries_of_hidden_kinds_are_flagged() {
         let hidden = vec!["social".to_owned()];
         assert!(
-            to_activity(&row("social.bumped"), &reader("ja", vec![]), &HashMap::new(), Some(&hidden))
+            to_activity(&row("social.bumped"), &reader("ja", vec![]), &Context::default(), Some(&hidden))
                 .hidden_from_others
         );
         assert!(
-            !to_activity(&row("note.posted"), &reader("ja", vec![]), &HashMap::new(), Some(&hidden)).hidden_from_others
+            !to_activity(&row("note.posted"), &reader("ja", vec![]), &Context::default(), Some(&hidden))
+                .hidden_from_others
         );
-        assert!(!to_activity(&row("social.bumped"), &reader("ja", vec![]), &HashMap::new(), None).hidden_from_others);
-        assert!(to_activity(&row("note.posted"), &reader("ja", vec![]), &HashMap::new(), None).data_json.is_empty());
+        assert!(
+            !to_activity(&row("social.bumped"), &reader("ja", vec![]), &Context::default(), None).hidden_from_others
+        );
+        assert!(
+            to_activity(&row("note.posted"), &reader("ja", vec![]), &Context::default(), None).data_json.is_empty()
+        );
     }
 }
