@@ -226,7 +226,9 @@ pub struct Source {
     pub video_short_id: Option<String>,
     /// Whether the viewer may watch the source (and with it the clip).
     pub watchable: bool,
-    /// Whether everyone may find it (search).
+    /// Whether everyone may find it by what is stored: what its search
+    /// document is written from. Says nothing about today (`watchable` does):
+    /// search asks about each hit of a clip.
     pub public: bool,
     /// Who owns the source, and whether it is a video marked age-restricted
     /// (a stream on air is never: the restriction is the video's).
@@ -455,6 +457,25 @@ pub async fn withheld_media(core: &Core, viewer: &Viewer, played: &[(Uuid, Uuid)
     Ok(withheld)
 }
 
+/// Of `clip_ids`, the clips something posted from them must not show to
+/// `viewer` right now: their source belongs to an owner who is closed
+/// (`tokuly_video::access::is_closed_now`: locked, or may not post publicly)
+/// and whom the viewer is not tied to. Whoever cut the clip keeps it, as
+/// they keep the clip itself ([`visible`]).
+pub async fn closed_to(core: &Core, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    // The owner of the channel a clip was cut from is its source's.
+    let mut clips: Vec<(Uuid, Uuid, Uuid)> =
+        sqlx::query_as("SELECT id, owner_id, creator_id FROM live_clips WHERE id = ANY($1)")
+            .bind(clip_ids)
+            .fetch_all(&core.db)
+            .await?;
+    clips.retain(|(_, owner_id, creator_id)| {
+        !viewer.is(*creator_id) && viewer.reaches_as_anyone(*owner_id, true, false)
+    });
+    let closed = tokuly_video::access::closed_among(core, clips.iter().map(|(_, owner_id, _)| *owner_id)).await?;
+    Ok(clips.into_iter().filter(|(_, owner_id, _)| closed.contains(owner_id)).map(|(id, _, _)| id).collect())
+}
+
 /// One clip as `viewer` sees it (`CLIP_NOT_FOUND` when they may not).
 pub async fn to_proto(core: &Core, viewer: &Viewer, row: &ClipRow) -> AppResult<Clip> {
     to_protos(core, viewer, std::slice::from_ref(row)).await?.pop().ok_or_else(not_found)
@@ -581,14 +602,14 @@ impl Live {
         // A clip is a copy that outlives the moment: only what anyone with
         // the link may watch can be clipped. Friends-only and private
         // streams and videos stay with their audience, and so do those of
-        // a locked account (as the social domain says right now).
+        // an owner who is closed right now (locked, or may not post publicly).
         let (source_visibility, source_owner) = match &source {
             NewSource::Stream(stream) => (stream.visibility, stream.owner_id),
             NewSource::Video { video, .. } => (video.visibility, video.owner_id),
         };
-        let source_locked = tokuly_video::access::is_locked_now(core, source_owner).await?;
+        let source_closed = tokuly_video::access::is_closed_now(core, source_owner).await?;
         ensure!(
-            access::open_to_everyone(source_visibility, source_locked),
+            access::open_to_everyone(source_visibility, source_closed),
             precondition,
             "CLIP_SOURCE_NOT_PUBLIC",
             "friends-only and private streams and videos cannot be clipped"

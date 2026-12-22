@@ -58,6 +58,10 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   for places: a document left out returns when it changes or its kind is
   reindexed. A document published without an owner (`emoji`, `hashtag`, an
   anonymous `thread`) is not covered: its domain asks the rule.
+  A `clip` or `short` belongs to whoever cut or posted it but may show
+  somebody else's stream or video, so those hits are also resolved as a
+  visitor would open them (`core.subjects`), and one that does not resolve
+  is left out.
 - **Channel content does not name its owner**: hits of `channel`, `video`,
   `short`, `live`, of a `playlist` whose `extra.channel_id` is set and of a
   `clip` with `extra.channel_clip = true` carry no `owner` (except for the

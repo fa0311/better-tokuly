@@ -4,7 +4,10 @@ use std::time::Duration;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::live::{list_clips_request::Filter as RequestFilter, *};
-use tokuly_video::{channels, videos};
+use tokuly_video::{
+    channels,
+    videos::{self, VideoRow},
+};
 
 use crate::{
     Live,
@@ -14,8 +17,12 @@ use crate::{
     streams::{self, Aftermath},
 };
 
-fn video_not_found() -> AppError {
-    AppError::not_found("VIDEO_NOT_FOUND", "video not found")
+/// `video`, if `viewer` may watch it right now.
+async fn watchable(core: &Core, viewer: &Viewer, video: Option<VideoRow>) -> AppResult<Option<VideoRow>> {
+    Ok(match video {
+        Some(video) if viewer.can_watch_now(core, &video.facts()).await? => Some(video),
+        _ => None,
+    })
 }
 
 fn source_not_ready() -> AppError {
@@ -45,15 +52,12 @@ impl ClipService for Live {
                             Some(video_id) => videos::find_by_id(core, video_id).await?,
                             None => None,
                         };
-                        let video =
-                            video.filter(|video| viewer.can_watch(&video.facts())).ok_or_else(source_not_ready)?;
+                        let video = watchable(core, &viewer, video).await?.ok_or_else(source_not_ready)?;
                         NewSource::Video { video, stream_id: Some(stream.id) }
                     }
                 }
                 (true, false) => {
-                    let video =
-                        videos::find_ref(core, video_ref).await?.filter(|video| viewer.can_watch(&video.facts()));
-                    let video = video.ok_or_else(video_not_found)?;
+                    let video = videos::find_watchable(core, &viewer, video_ref).await?;
                     // An archive's clips are also listed under its stream.
                     let stream_id = match video.origin_id {
                         Some(stream_id) => streams::find_by_id(core, stream_id).await?.map(|stream| stream.id),
@@ -162,9 +166,7 @@ impl ClipService for Live {
                     Filter::Stream(streams::find_watchable(core, &viewer, reference).await?.id)
                 }
                 Some(RequestFilter::VideoId(reference)) => {
-                    let video =
-                        videos::find_ref(core, reference).await?.filter(|video| viewer.can_watch(&video.facts()));
-                    Filter::Video(video.ok_or_else(video_not_found)?.id)
+                    Filter::Video(videos::find_watchable(core, &viewer, reference).await?.id)
                 }
                 Some(RequestFilter::ChannelId(reference)) => {
                     Filter::Channel(channels::find_visible(core, &viewer, reference).await?.id)

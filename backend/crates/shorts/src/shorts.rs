@@ -319,18 +319,11 @@ pub async fn find_watchable(core: &Core, viewer: &Viewer, reference: &str) -> Ap
     Ok(short)
 }
 
-/// Whether `viewer` may watch `short`, with its owner's lock as the social
-/// domain knows it right now ([`access::can_watch`] and
-/// `Viewer::newly_locked`).
+/// Whether `viewer` may watch `short` right now: [`access::can_watch`] and
+/// `Viewer::reaches_now`.
 pub async fn can_watch_now(core: &Core, viewer: &Viewer, short: &ShortRow) -> AppResult<bool> {
-    if !access::can_watch(viewer, &short.facts()) {
-        return Ok(false);
-    }
     let (owner, open, locked) = short.lock_facts();
-    if !viewer.doubts_lock(owner, open, locked) {
-        return Ok(true);
-    }
-    Ok(!tokuly_video::access::is_locked_now(core, owner).await?)
+    Ok(access::can_watch(viewer, &short.facts()) && viewer.reaches_now(core, owner, open, locked).await?)
 }
 
 /// The short a client named, which must belong to `owner_id` (and not have

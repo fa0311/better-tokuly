@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::prelude::*;
 
 use crate::{
-    access::{Viewer, in_feed, public_video, watchable},
+    access::{self, Viewer, in_feed, public_video, watchable},
     videos::{VideoRow, video_columns},
 };
 
@@ -135,12 +135,11 @@ async fn rank_home(core: &Core, viewer: &Viewer) -> AppResult<Vec<Uuid>> {
         .fetch_all(&core.db)
         .await?;
     // What only the listings for everyone found is held to their rule.
-    viewer
-        .keep_for_everyone(core, &mut candidates, |candidate| {
-            let (owner, open, locked) = candidate.video.lock_facts();
-            (owner, open && !candidate.chosen, locked)
-        })
-        .await?;
+    access::keep_for_everyone(core, &mut candidates, |candidate| {
+        let (owner, open, _) = candidate.video.lock_facts();
+        (open && !candidate.chosen).then_some(owner)
+    })
+    .await?;
 
     let current = now();
     let mut scored: Vec<(f64, Uuid, Uuid)> = candidates
@@ -207,7 +206,7 @@ pub async fn home_page(core: &Core, viewer: &Viewer, page: &Page) -> AppResult<(
         .bind(slice)
         .fetch_all(&core.db)
         .await?;
-    viewer.drop_newly_locked(core, &mut rows, VideoRow::lock_facts).await?;
+    viewer.drop_closed(core, &mut rows, VideoRow::lock_facts).await?;
     rows.sort_by_key(|row| slice.iter().position(|id| *id == row.id).unwrap_or(usize::MAX));
     let next = (end < ids.len()).then(|| tokuly_core::page::encode_cursor(&HomeCursor { token, offset: end }));
     Ok((rows, next))
@@ -239,13 +238,13 @@ pub async fn subscriptions_page(
         .bind(limit)
         .fetch_all(&core.db)
         .await?;
-    viewer.drop_newly_locked(core, &mut rows, VideoRow::lock_facts).await?;
+    viewer.drop_closed(core, &mut rows, VideoRow::lock_facts).await?;
     Ok(rows)
 }
 
 /// Public videos by trending score, and whether more follow. `category` 0 = all.
 /// A page may hold fewer than `limit`: what the viewer must not be shown is
-/// left out of it ([`Viewer::keep_for_everyone`]).
+/// left out of it ([`access::keep_for_everyone`]).
 pub async fn trending_page(
     core: &Core,
     viewer: &Viewer,
@@ -270,7 +269,7 @@ pub async fn trending_page(
         .await?;
     let more = rows.len() as i64 > limit;
     rows.truncate(limit as usize);
-    viewer.keep_for_everyone(core, &mut rows, VideoRow::lock_facts).await?;
+    access::keep_for_everyone(core, &mut rows, |row| Some(row.owner_id)).await?;
     Ok((rows, more))
 }
 
@@ -305,7 +304,7 @@ pub async fn related(core: &Core, viewer: &Viewer, video: &VideoRow, limit: i64)
         .await?;
     let mut exclude: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
     exclude.push(video.id);
-    viewer.keep_for_everyone(core, &mut rows, VideoRow::lock_facts).await?;
+    access::keep_for_everyone(core, &mut rows, |row| Some(row.owner_id)).await?;
     let missing = limit - rows.len() as i64;
     if missing > 0 {
         let mut more: Vec<VideoRow> = viewer
@@ -324,7 +323,7 @@ pub async fn related(core: &Core, viewer: &Viewer, video: &VideoRow, limit: i64)
             .bind(missing)
             .fetch_all(&core.db)
             .await?;
-        viewer.keep_for_everyone(core, &mut more, VideoRow::lock_facts).await?;
+        access::keep_for_everyone(core, &mut more, |row| Some(row.owner_id)).await?;
         rows.extend(more);
     }
     Ok(rows)
@@ -340,7 +339,7 @@ pub async fn watchable_in_order(core: &Core, viewer: &Viewer, ids: &[Uuid]) -> A
         .bind(ids)
         .fetch_all(&core.db)
         .await?;
-    viewer.drop_newly_locked(core, &mut rows, VideoRow::lock_facts).await?;
+    viewer.drop_closed(core, &mut rows, VideoRow::lock_facts).await?;
     rows.sort_by_key(|row| ids.iter().position(|id| *id == row.id).unwrap_or(usize::MAX));
     Ok(rows)
 }

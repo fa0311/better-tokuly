@@ -63,7 +63,7 @@ use tokuly_core::{keys::secure_eq, prelude::*};
 
 use crate::{
     Live,
-    access::{self, Viewer, open_to_everyone},
+    access::{self, Viewer},
     media_server::API_USER,
     streams::{self, StreamRow},
 };
@@ -201,11 +201,7 @@ impl Live {
         };
         if viewer.is_none() {
             // Without a token only what everyone may watch, and only on air.
-            // An account locked a moment ago (this domain's copy may not
-            // know yet) needs a token too.
-            let open = open_to_everyone(stream.visibility, stream.owner_locked)
-                && !tokuly_video::access::is_locked_now(&self.core, stream.owner_id).await?;
-            if !open {
+            if !stream.open_now(&self.core).await? {
                 return Ok(Err(Refusal::NoToken));
             }
             if !stream.is_live() {

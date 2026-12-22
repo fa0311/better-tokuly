@@ -149,7 +149,7 @@ impl VideoRow {
     }
 
     /// The owner, whether the video is open to everyone, and the copy of the
-    /// owner's lock: what [`Viewer::drop_newly_locked`] needs.
+    /// owner's lock: what [`Viewer::drop_closed`] needs.
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
         (self.owner_id, self.is_open(), self.owner_locked)
     }

@@ -7,21 +7,22 @@
 //! - nobody else sees a stream of a suspended account or of someone in a
 //!   block relation with them;
 //! - PUBLIC, NO_FEED and UNLISTED streams can be *opened* by anyone who has
-//!   the link — a **locked** owner's only by their followers and friends;
+//!   the link — a **closed** owner's only by their followers and friends;
 //!   FOLLOWERS streams by followers and friends, FRIENDS by friends,
 //!   CLOSE_FRIENDS by the owner's close friends, CIRCLE by that circle's
 //!   members (shown to them as FOLLOWERS), PRIVATE by nobody else;
 //! - being *listed* is narrower: a channel page lists PUBLIC and NO_FEED
 //!   streams (plus the audiences above the viewer is in), the directories
-//!   ("live now", upcoming) PUBLIC ones of unlocked owners, the
+//!   ("live now", upcoming) PUBLIC ones of owners who are not closed, the
 //!   subscription and friend lists also the audiences the viewer is in.
 //!
-//! Locked accounts: `live_streams.owner_locked` is this domain's copy of
-//! the social domain's setting (kept by `Live::sync_owner_lock`); until it
-//! catches up, `Viewer::drop_newly_locked` / [`can_watch_now`] ask the
-//! social domain about streams that reach a viewer only because the copy
-//! says "unlocked". The media server treats a stream as open (no playback
-//! token) only while it is open and its owner unlocked.
+//! Closed owners (locked, or may not post publicly today:
+//! `tokuly_social::graph::closed_among`): `live_streams.owner_locked` is this domain's copy of
+//! the social domain's setting (kept by `Live::sync_owner_lock`), of the
+//! lock alone. Every read asks about the streams a viewer reaches only as
+//! anyone would (`Viewer::drop_closed`, [`can_watch_now`]). The media server
+//! treats a stream as open (no playback token) only while it is open and its
+//! owner is not closed (`StreamRow::open_now`).
 //!
 //! The rules exist twice: as functions for single rows ([`can_watch`],
 //! [`sees_listed`]) and as SQL predicates over `live_streams s` for the
@@ -67,15 +68,7 @@ macro_rules! public_stream {
     };
 }
 
-/// SQL predicate: stream `s` needs a playback token: not open to everyone,
-/// or its owner is locked (for the passes that cut viewers who lost access).
-macro_rules! restricted {
-    () => {
-        "(s.visibility NOT IN (1, 2, 3) OR s.owner_locked)"
-    };
-}
-
-pub(crate) use {in_feed, listed, public_stream, restricted};
+pub(crate) use {in_feed, listed, public_stream};
 
 /// What access decisions need to know about a stream.
 #[derive(Debug, Clone, Copy)]
@@ -90,7 +83,7 @@ pub struct StreamFacts {
 
 impl StreamFacts {
     /// The owner, whether the stream is open to everyone with the link,
-    /// and the copy of the owner's lock (for `Viewer::drop_newly_locked`).
+    /// and the copy of the owner's lock (for `Viewer::drop_closed`).
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
         (self.owner_id, is_open(self.visibility), self.owner_locked)
     }
@@ -113,16 +106,10 @@ pub fn can_watch(viewer: &Viewer, stream: &StreamFacts) -> bool {
     )
 }
 
-/// [`can_watch`], with the owner's lock as the social domain knows it now.
+/// [`can_watch`] and `Viewer::reaches_now`: the answer to a read.
 pub async fn can_watch_now(core: &Core, viewer: &Viewer, stream: &StreamFacts) -> AppResult<bool> {
-    if !can_watch(viewer, stream) {
-        return Ok(false);
-    }
     let (owner, open, locked) = stream.lock_facts();
-    if !viewer.doubts_lock(owner, open, locked) {
-        return Ok(true);
-    }
-    Ok(!tokuly_video::access::is_locked_now(core, owner).await?)
+    Ok(can_watch(viewer, stream) && viewer.reaches_now(core, owner, open, locked).await?)
 }
 
 /// Whether the stream is listed for the viewer on its channel page ([`listed!`]).
@@ -135,7 +122,7 @@ pub fn sees_listed(viewer: &Viewer, stream: &StreamFacts) -> bool {
 }
 
 /// The audience of a stream as the social graph names it, given whether
-/// its owner is `locked`: open streams of a locked owner reach followers.
+/// its owner is closed (or `locked`): open streams then reach followers.
 pub fn audience(visibility: i32, circle_id: Option<Uuid>, locked: bool) -> ContentAudience {
     if is_open(visibility) {
         if locked { ContentAudience::Followers } else { ContentAudience::Public }
@@ -153,10 +140,10 @@ pub fn narrower(before: ContentAudience, after: ContentAudience) -> bool {
     !contains
 }
 
-/// Whether anyone who knows the stream's name may play it without a token:
-/// open to everyone with the link, and its owner not locked.
-pub fn open_to_everyone(visibility: i32, owner_locked: bool) -> bool {
-    is_open(visibility) && !owner_locked
+/// Whether anyone with the link may open a stream of `visibility`, given
+/// whether its owner is closed (or, for what the rows say, locked).
+pub fn open_to_everyone(visibility: i32, closed: bool) -> bool {
+    is_open(visibility) && !closed
 }
 
 /// A user's standing in the chats of a channel.

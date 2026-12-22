@@ -3,7 +3,10 @@
 use crate::common;
 
 use common::*;
-use tokuly_proto::{common::Visibility, video::*};
+use tokuly_proto::{
+    common::{SubjectType, Visibility},
+    video::*,
+};
 use tokuly_testkit::TestUser;
 
 /// Search documents written for `id`, oldest first (`None` = removed).
@@ -324,7 +327,8 @@ async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
 
 /// Under 16 a video reaches followers at most: a public, no-feed or unlisted
 /// one is posted for followers and never listed. From 16 it may be public.
-/// What was posted before keeps its audience.
+/// What was posted before stays as it was posted
+/// ([`under_sixteen_what_was_open_before_reaches_followers_and_friends`]).
 #[tokio::test]
 async fn under_sixteen_a_public_video_is_posted_for_followers() {
     let ctx = start().await;
@@ -479,4 +483,90 @@ async fn a_followers_video_is_not_in_the_feed_of_someone_who_only_subscribed() {
             .unwrap();
         assert_eq!(feed.videos.iter().any(|entry| entry.id == card(&video).id), shown, "{}", viewer.handle);
     }
+}
+
+/// Something open to everyone from before the rule reaches, while its owner
+/// may not post publicly, the people a locked owner's does: decided at the
+/// read, so that nothing has to be touched for it to open again.
+#[tokio::test]
+async fn under_sixteen_what_was_open_before_reaches_followers_and_friends() {
+    let ctx = start().await;
+    let (young, follower, friend, stranger) = (
+        ctx.app.user("young").await,
+        ctx.app.user("follower").await,
+        ctx.app.user("friend").await,
+        ctx.app.user("stranger").await,
+    );
+    ctx.follow(&follower, &young).await;
+    ctx.befriend(&young, &friend).await;
+    let channel = ctx.channel(&young, "中学生").await;
+    let public = ctx.public_video(&young, &channel, "公開").await;
+    let unlisted = ctx.published(&young, &channel, "限定公開", Visibility::VISIBILITY_UNLISTED).await;
+    let linked =
+        ctx.published_with(&young, &channel, "リンク", Visibility::VISIBILITY_FRIENDS, |r| r.allow_link = true).await;
+    let request = UpdateChannelRequest {
+        channel_id: channel.summary.id.clone(),
+        trailer_video_id: Some(card(&public).id.clone()),
+        ..Default::default()
+    };
+    let _: UpdateChannelResponse = ctx.call(CHANNELS, "UpdateChannel", Some(&young), &request).await.unwrap();
+    // A subscription is no tie.
+    ctx.subscribe(&stranger, &channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+    let outside = [None, Some(&stranger)];
+    let inside = [Some(&young), Some(&follower), Some(&friend)];
+    // By ID, by link, as what a link's card and a share page ask, and on the channel.
+    let opens = async |viewer: Option<&TestUser>, video: &Video| {
+        let by_id = ctx.get_video(viewer, &card(video).id).await;
+        let by_link = ctx.get_video(viewer, &card(video).short_id).await;
+        let resolved = ctx
+            .app
+            .core
+            .subjects
+            .resolve(SubjectType::SUBJECT_TYPE_VIDEO, &card(video).short_id, viewer.map(|user| user.id))
+            .await;
+        assert_eq!((by_id.is_ok(), resolved.is_ok()), (by_link.is_ok(), by_link.is_ok()));
+        if let Err(error) = by_link {
+            assert_eq!(error.reason, "VIDEO_NOT_FOUND");
+        }
+        by_id.is_ok()
+    };
+    let on_channel = async |viewer: Option<&TestUser>| {
+        let page = ctx.get_channel(viewer, &channel.summary.id).await.unwrap();
+        let titles = channel_titles(&ctx, viewer, &channel).await;
+        assert_eq!((page.video_count > 0, !page.trailer_video_id.is_empty()), (!titles.is_empty(), !titles.is_empty()));
+        titles.contains(&"公開".to_owned())
+    };
+    let subscribed = async |viewer: &TestUser| {
+        let feed: GetSubscriptionsFeedResponse = ctx
+            .call(FEEDS, "GetSubscriptionsFeed", Some(viewer), &GetSubscriptionsFeedRequest::default())
+            .await
+            .unwrap();
+        feed.videos.iter().any(|video| video.id == card(&public).id)
+    };
+    for years in [30, 15, 16] {
+        aged(&ctx, &young, years).await;
+        for viewer in outside {
+            for video in [&public, &unlisted, &linked] {
+                assert_eq!(opens(viewer, video).await, years >= 16, "{years}: {}", card(video).title);
+            }
+            assert_eq!(on_channel(viewer).await, years >= 16, "{years}");
+        }
+        assert_eq!(subscribed(&stranger).await, years >= 16);
+        for viewer in inside {
+            for video in [&public, &unlisted] {
+                assert!(opens(viewer, video).await, "{years}: {}", card(video).title);
+            }
+            assert!(on_channel(viewer).await, "{years}");
+        }
+        assert!(opens(Some(&friend), &linked).await);
+    }
+    // No birthdate counts as under, and a lock on top changes nothing for those inside.
+    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
+        .bind(young.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert!(!opens(None, &public).await && opens(Some(&follower), &public).await);
+    ctx.set_locked(&young, true).await;
+    assert!(!opens(None, &public).await && opens(Some(&follower), &public).await);
 }

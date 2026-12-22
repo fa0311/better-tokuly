@@ -547,8 +547,8 @@ impl Live {
     }
 
     /// Two people stopped being friends or blocked each other: on the
-    /// restricted streams either of them has on air, whoever may no longer
-    /// watch is cut off now instead of when their playback token runs out.
+    /// streams either of them has on air that are not open to everyone, whoever
+    /// may no longer watch is cut off now instead of when their playback token runs out.
     async fn cut_lost_viewers(&self, owners: &[Uuid]) -> AppResult<()> {
         // First of all the hook stops trusting what it remembers about these owners' streams.
         self.access_changed(owners).await?;
@@ -564,8 +564,7 @@ impl Live {
         let on_air: Vec<StreamRow> = sqlx::query_as(concat!(
             "SELECT ",
             stream_columns!(),
-            " FROM live_streams s WHERE s.owner_id = ANY($1) AND s.status = 2 AND ",
-            crate::access::restricted!()
+            " FROM live_streams s WHERE s.owner_id = ANY($1) AND s.status = 2"
         ))
         .bind(owners)
         .fetch_all(&self.core.db)

@@ -416,7 +416,7 @@ impl VideoService for Video {
                 .bind(&short_ids)
                 .fetch_all(&self.core.db)
                 .await?;
-            viewer.drop_newly_locked(&self.core, &mut rows, VideoRow::lock_facts).await?;
+            viewer.drop_closed(&self.core, &mut rows, VideoRow::lock_facts).await?;
             let order = |row: &VideoRow| {
                 references
                     .iter()

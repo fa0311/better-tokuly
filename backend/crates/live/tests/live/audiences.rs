@@ -4,7 +4,11 @@ use crate::common;
 
 use common::*;
 use tokuly_live::{access, hooks::AuthRequest};
-use tokuly_proto::{common::Visibility, live::*, video::Channel};
+use tokuly_proto::{
+    common::{SubjectType, Visibility},
+    live::*,
+    video::Channel,
+};
 use tokuly_testkit::TestUser;
 use tokuly_video::access::Viewer;
 
@@ -335,7 +339,8 @@ async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
 
 /// Under 16 a stream reaches followers at most: a public one (the default)
 /// is set up for followers and never listed. From 16 it may be public. What
-/// was set up before keeps its audience.
+/// was set up before stays as it was set up
+/// ([`under_sixteen_what_was_open_before_reaches_followers_and_friends`]).
 #[tokio::test]
 async fn under_sixteen_a_public_stream_is_for_followers() {
     let ctx = start().await;
@@ -394,5 +399,80 @@ async fn under_sixteen_a_scheduled_public_stream_goes_on_air_for_followers() {
     assert!(
         live_now(&ctx, None, &channel).await.is_empty() && live_now(&ctx, Some(&follower), &channel).await.is_empty()
     );
-    assert!(ctx.get_stream(Some(&stranger), &card(&running).id).await.is_ok(), "it keeps its audience");
+    assert_eq!(ctx.get_stream(Some(&stranger), &card(&running).id).await.unwrap_err().reason, "STREAM_NOT_FOUND");
+    assert!(ctx.get_stream(Some(&follower), &card(&running).id).await.is_ok());
+}
+
+/// Something open to everyone from before the rule reaches, while its owner
+/// may not post publicly, the people a locked owner's does: decided at the
+/// read, so that nothing has to be touched for it to open again.
+#[tokio::test]
+async fn under_sixteen_what_was_open_before_reaches_followers_and_friends() {
+    // A media server that is configured (but never reachable), so that playback is handed out.
+    let ctx = start_with(tokuly_live::LiveConfig {
+        mediamtx_api_url: "http://127.0.0.1:9".into(),
+        hook_secret: "test-hook-secret-0123456789".into(),
+        mediamtx_api_secret: "test-api-secret-9876543210".into(),
+        ..test_config()
+    })
+    .await;
+    let (young, follower, friend, stranger) = (
+        ctx.app.user("young").await,
+        ctx.app.user("follower").await,
+        ctx.app.user("friend").await,
+        ctx.app.user("stranger").await,
+    );
+    ctx.follow(&follower, &young).await;
+    ctx.befriend(&young, &friend).await;
+    let channel = ctx.channel(&young, "中学生").await;
+    let public = ctx.on_air(&young, &channel, "公開").await;
+    let unlisted = ctx
+        .on_air_with(&young, &channel, "限定公開", |request| {
+            request.visibility = Visibility::VISIBILITY_UNLISTED.into()
+        })
+        .await;
+    let outside = [None, Some(&stranger)];
+    let inside = [Some(&young), Some(&follower), Some(&friend)];
+    // By ID, by link, and as what a link's card and a share page ask.
+    let opens = async |viewer: Option<&TestUser>, stream: &Stream| {
+        let by_id = ctx.get_stream(viewer, &card(stream).id).await;
+        let by_link = ctx.get_stream(viewer, &card(stream).short_id).await;
+        let resolved = ctx
+            .app
+            .core
+            .subjects
+            .resolve(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &card(stream).short_id, viewer.map(|user| user.id))
+            .await;
+        assert_eq!((by_id.is_ok(), resolved.is_ok()), (by_link.is_ok(), by_link.is_ok()));
+        if let Err(error) = by_link {
+            assert_eq!(error.reason, "STREAM_NOT_FOUND");
+        }
+        by_id.ok()
+    };
+    for years in [30, 15, 16] {
+        aged(&ctx, &young, years).await;
+        for stream in [&public, &unlisted] {
+            for viewer in outside {
+                assert_eq!(opens(viewer, stream).await.is_some(), years >= 16, "{years}");
+            }
+            // The media server asks the same: without a token only what is
+            // open now, and whoever may watch is given a token when one is needed.
+            assert_eq!(ctx.live.authorize_media(&read(stream)).await.unwrap().is_ok(), years >= 16, "{years}");
+            for viewer in inside {
+                let seen = opens(viewer, stream).await.expect("reaches them");
+                let token = seen.playback.as_option().expect("plays").token.clone();
+                if viewer.is_some_and(|user| user.id != young.id) {
+                    assert_eq!(token.is_empty(), years >= 16, "{years}");
+                }
+                let request = AuthRequest { query: format!("t={token}"), ..read(stream) };
+                assert_eq!(ctx.live.authorize_media(&request).await.unwrap(), Ok(()), "{years}");
+            }
+        }
+        for viewer in outside {
+            assert_eq!(!channel_streams(&ctx, viewer, &channel).await.is_empty(), years >= 16, "{years}");
+        }
+        for viewer in inside {
+            assert!(channel_streams(&ctx, viewer, &channel).await.contains(&"公開".to_owned()), "{years}");
+        }
+    }
 }

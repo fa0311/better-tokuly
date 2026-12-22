@@ -148,13 +148,13 @@ fn not_found() -> AppError {
 pub async fn find(core: &Core, sound_id: Uuid) -> AppResult<Option<SoundRow>> {
     let rows: Vec<SoundRow> =
         sqlx::query_as(concat!(sound_select!(), " WHERE d.id = $1")).bind(sound_id).fetch_all(&core.db).await?;
-    Ok(settle_locks(core, rows).await?.pop())
+    Ok(settle_closed(core, rows).await?.pop())
 }
 
-/// Sound rows with the lock of their origin's owner as the social domain
-/// knows it right now: an account locked a moment ago (this domain's copy
-/// may not know yet) does not show its short behind a sound.
-async fn settle_locks(core: &Core, mut rows: Vec<SoundRow>) -> AppResult<Vec<SoundRow>> {
+/// Sound rows whose origin's owner reads as locked while they are closed
+/// right now (`tokuly_social::graph::closed_among`): such an owner's short is
+/// shown behind a sound to their followers and friends only.
+async fn settle_closed(core: &Core, mut rows: Vec<SoundRow>) -> AppResult<Vec<SoundRow>> {
     let doubtful: Vec<Uuid> = rows
         .iter()
         .filter(|row| {
@@ -165,9 +165,9 @@ async fn settle_locks(core: &Core, mut rows: Vec<SoundRow>) -> AppResult<Vec<Sou
     if doubtful.is_empty() {
         return Ok(rows);
     }
-    let locked = Viewer::anonymous().newly_locked(core, doubtful).await?;
+    let closed = tokuly_video::access::closed_among(core, doubtful).await?;
     for row in &mut rows {
-        if row.origin_owner_id.is_some_and(|owner| locked.contains(&owner)) {
+        if row.origin_owner_id.is_some_and(|owner| closed.contains(&owner)) {
             row.origin_owner_locked = Some(true);
         }
     }
@@ -205,7 +205,7 @@ pub async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Sou
     }
     let rows: Vec<SoundRow> =
         sqlx::query_as(concat!(sound_select!(), " WHERE d.id = ANY($1)")).bind(ids).fetch_all(&core.db).await?;
-    Ok(settle_locks(core, rows).await?.into_iter().map(|row| (row.id, row)).collect())
+    Ok(settle_closed(core, rows).await?.into_iter().map(|row| (row.id, row)).collect())
 }
 
 fn title_invalid(message: &'static str) -> AppError {
@@ -328,7 +328,7 @@ pub async fn suggest(core: &Core, viewer: &Viewer, query: &str, limit: i64) -> A
     .bind(limit * 3)
     .fetch_all(&core.db)
     .await?;
-    let rows = settle_locks(core, rows).await?;
+    let rows = settle_closed(core, rows).await?;
     Ok(rows.into_iter().filter(|sound| sound.reusable_by(viewer)).take(limit as usize).collect())
 }
 
@@ -356,7 +356,7 @@ pub async fn shorts_page(
         .fetch_all(&core.db)
         .await?;
     let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
-    viewer.keep_for_everyone(core, &mut rows, ShortRow::lock_facts).await?;
+    tokuly_video::access::keep_for_everyone(core, &mut rows, |row| Some(row.owner_id)).await?;
     Ok((rows, info))
 }
 

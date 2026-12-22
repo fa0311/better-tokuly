@@ -955,6 +955,10 @@ impl ClipDirectory for Clips {
     async fn withheld(&self, _viewer: Option<Uuid>, _played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
         Ok(HashSet::new())
     }
+
+    async fn closed_to(&self, _viewer: &tokuly_video::access::Viewer, _clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        Ok(HashSet::new())
+    }
 }
 
 /// Stands in for the live domain once a clip's video is age-restricted: the
@@ -978,6 +982,10 @@ impl ClipDirectory for RestrictedClip {
             .filter(|played| blocked && **played == (self.clip, self.media))
             .map(|(_, media)| *media)
             .collect())
+    }
+
+    async fn closed_to(&self, _viewer: &tokuly_video::access::Viewer, _clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        Ok(HashSet::new())
     }
 }
 
@@ -1265,6 +1273,10 @@ impl ClipDirectory for GoneClips {
     async fn withheld(&self, _viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
         Ok(played.iter().map(|(_, media)| *media).collect())
     }
+
+    async fn closed_to(&self, _viewer: &tokuly_video::access::Viewer, _clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        Ok(HashSet::new())
+    }
 }
 
 #[tokio::test]
@@ -1440,4 +1452,68 @@ async fn batch_get_skips_what_the_caller_may_not_see() {
     assert_eq!(captions(&own.shorts), ["見えない", "見える", "見える"]);
     let too_many = BatchGetShortsRequest { short_ids: vec![open.id.clone(); 51], ..Default::default() };
     assert_eq!(ctx.reason(SHORTS, "BatchGetShorts", None, &too_many).await, "TOO_MANY_SHORTS");
+}
+
+/// Stands in for the live domain while the owner of a clip's source is
+/// closed: the clip reaches the accounts named here and no other.
+struct ClosedClip {
+    clip: Uuid,
+    reached: Vec<Uuid>,
+}
+
+#[async_trait]
+impl ClipDirectory for ClosedClip {
+    async fn clip_of(&self, _user_id: Uuid, _clip_id: &str) -> AppResult<Option<ClipMedia>> {
+        Ok(None)
+    }
+
+    async fn withheld(&self, _viewer: Option<Uuid>, _played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+        Ok(HashSet::new())
+    }
+
+    async fn closed_to(&self, viewer: &tokuly_video::access::Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let reached = viewer.user_id.is_some_and(|user_id| self.reached.contains(&user_id));
+        Ok(clip_ids.iter().filter(|clip_id| !reached && **clip_id == self.clip).copied().collect())
+    }
+}
+
+/// A short from a clip does not exist for whom the clip's source does not
+/// reach: not by ID or link, on no grid, and its link has no card.
+#[tokio::test]
+async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
+    let ctx = start().await;
+    let (streamer, alice) = (ctx.app.user("streamer").await, ctx.app.user("alice").await);
+    let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+    let channel = ctx.channel(&alice, "a").await;
+    let clip_media = ctx.asset(&streamer, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE, AssetKind::ASSET_KIND_VIDEO).await;
+    let clip = Uuid::now_v7();
+    assets::attach(&ctx.app.core.db, id(&clip_media), &format!("live:clip:{clip}")).await.unwrap();
+    ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&clip_media))])));
+    let request = CreateShortRequest {
+        channel_id: channel.summary.id.clone(),
+        asset_id: clip_media.clone(),
+        source: subject(SubjectType::SUBJECT_TYPE_CLIP, &clip.to_string()),
+        visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        caption: "切り抜きから".into(),
+        ..Default::default()
+    };
+    let short = ctx.create(&alice, &request).await.unwrap();
+    let other = ctx.short(&alice, &channel, "自分の動画").await;
+    ctx.shorts.set_clip_directory(Arc::new(ClosedClip { clip, reached: vec![follower.id] }));
+
+    for (viewer, reached) in [(None, false), (Some(&stranger), false), (Some(&follower), true), (Some(&alice), true)] {
+        for reference in [&short.id, &short.short_id] {
+            assert_eq!(
+                ctx.get(viewer, reference).await.map_err(|error| error.reason).err().as_deref(),
+                (!reached).then_some("SHORT_NOT_FOUND")
+            );
+        }
+        let user_id = viewer.map(|user| user.id);
+        let card = ctx.app.core.subjects.resolve(SubjectType::SUBJECT_TYPE_SHORT, &short.short_id, user_id).await;
+        assert_eq!(card.is_ok(), reached);
+        let request = ListChannelShortsRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
+        let grid: ListChannelShortsResponse = ctx.call(DISCOVERY, "ListChannelShorts", viewer, &request).await.unwrap();
+        assert_eq!(grid.shorts.iter().any(|listed| listed.id == short.id), reached);
+        assert!(grid.shorts.iter().any(|listed| listed.id == other.id), "her own footage follows nothing");
+    }
 }

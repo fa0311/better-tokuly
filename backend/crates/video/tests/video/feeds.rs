@@ -527,7 +527,11 @@ async fn under_sixteen_nothing_trends_or_is_recommended() {
     let (young, teen, viewer) = (ctx.app.user("young").await, ctx.app.user("teen").await, ctx.app.user("viewer").await);
     let subscriber = ctx.app.user("subscriber").await;
     let (young_channel, teen_channel) = (ctx.channel(&young, "中学生").await, ctx.channel(&teen, "高校生").await);
-    ctx.subscribe(&subscriber, &young_channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_UNSPECIFIED).await;
+    let follower = ctx.app.user("follower").await;
+    ctx.follow(&follower, &young).await;
+    for user in [&subscriber, &follower] {
+        ctx.subscribe(user, &young_channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_UNSPECIFIED).await;
+    }
     let game = unique("game");
     let playing = |r: &mut CreateVideoRequest| r.game = game.clone();
     let public = Visibility::VISIBILITY_PUBLIC;
@@ -577,9 +581,11 @@ async fn under_sixteen_nothing_trends_or_is_recommended() {
         assert_eq!(related().await.contains(&"young".to_owned()), listed);
         assert_eq!(recommended().await, listed);
     }
-    // Their own subscribers still get it at home, and the video keeps its audience.
-    assert!(only(&home(&ctx, Some(&subscriber)).await, &mine).contains(&"young"));
-    assert_eq!(card(&ctx.get_video(None, &card(&before).id).await.unwrap()).visibility, public);
+    // Subscribing is not following: a subscriber loses it at home too, a
+    // subscriber who follows does not. The video itself is as it was posted.
+    assert!(!only(&home(&ctx, Some(&subscriber)).await, &mine).contains(&"young"));
+    assert!(only(&home(&ctx, Some(&follower)).await, &mine).contains(&"young"));
+    assert_eq!(card(&ctx.get_video(Some(&follower), &card(&before).id).await.unwrap()).visibility, public);
     // A page whose only row was dropped still says that more follows.
     let request = ListTrendingRequest { page: page(1, ""), ..Default::default() };
     let first: ListTrendingResponse = ctx.call(FEEDS, "ListTrending", None, &request).await.unwrap();

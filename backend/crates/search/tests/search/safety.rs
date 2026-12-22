@@ -1,8 +1,13 @@
 //! What must never reach a caller: content hidden by a block, and markup or
 //! forged highlights smuggled in through indexed text.
-use tokuly_proto::search::*;
+use std::sync::Arc;
+
+use tokuly_core::{
+    prelude::*,
+    subject::{SubjectInfo, SubjectResolver},
+};
+use tokuly_proto::{common::SubjectType, search::*};
 use tokuly_search::text::{HIGHLIGHT_END, HIGHLIGHT_START};
-use uuid::Uuid;
 
 use crate::common::*;
 
@@ -260,4 +265,40 @@ async fn a_channel_clip_is_left_out_of_someone_elses_search_of_the_account() {
     // The owner searching themselves finds it.
     let mine = ctx.find_owned(Some(&owner), owner.id, &word).await;
     assert!(hit_ids(&mine.hits).contains(&own.id.to_string()));
+}
+
+/// Stands in for the live domain: only `open` can be opened by a visitor.
+struct OpenClips {
+    open: Uuid,
+}
+
+#[async_trait::async_trait]
+impl SubjectResolver for OpenClips {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        assert!(viewer.is_none(), "asked as a visitor");
+        Ok((id == self.open.to_string()).then(|| SubjectInfo {
+            id: self.open,
+            owner_id: Uuid::nil(),
+            title: String::new(),
+            path: String::new(),
+            image_url: None,
+            interactions_enabled: true,
+            own_replies: false,
+        }))
+    }
+}
+
+/// A clip's document belongs to whoever cut it: whether what it was cut from
+/// is open to everyone today only the clip's domain knows.
+#[tokio::test]
+async fn a_clip_whose_source_is_closed_today_is_not_found() {
+    let ctx = start().await;
+    let (fan, stranger) = (ctx.app.user("fan").await, ctx.app.user("stranger").await);
+    let word = unique("closedclip");
+    let open = doc("clip", Some(fan.id), &format!("{word} open"));
+    let closed = doc("clip", Some(fan.id), &format!("{word} closed"));
+    ctx.index(&[open.clone(), closed.clone()]).await;
+    assert_eq!(ctx.find(Some(&stranger), &word).await.hits.len(), 2);
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_CLIP, Arc::new(OpenClips { open: open.id }));
+    assert_eq!(hit_ids(&ctx.find(Some(&stranger), &word).await.hits), vec![open.id.to_string()]);
 }

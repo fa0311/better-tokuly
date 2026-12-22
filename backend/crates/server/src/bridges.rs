@@ -388,12 +388,13 @@ impl ClipDirectory for ClipsForShorts {
         };
         // A short has an audience of its own and no age restriction. Whoever
         // cut a clip from someone else's stream or video may post it only
-        // while everyone may watch that source: a clip of a friends-only
+        // while everyone may find and (right now) watch that source, which
+        // this viewer without any ties stands for: a clip of a friends-only
         // stream must not leave its audience this way. A clip of an
         // age-restricted video is posted by nobody, its owner included.
         let viewer = Viewer { user_id: Some(user_id), ..Default::default() };
         let Some(source) = tokuly_live::clips::source_of(&self.core, &viewer, &clip).await? else { return Ok(None) };
-        if source.age_restricted || (clip.owner_id != user_id && !source.public) {
+        if source.age_restricted || (clip.owner_id != user_id && !(source.public && source.watchable)) {
             return Ok(None);
         }
         Ok(Some(ClipMedia { clip_id: clip.id, asset_id }))
@@ -402,6 +403,10 @@ impl ClipDirectory for ClipsForShorts {
     async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
         let viewer = Viewer { user_id: viewer, ..Default::default() };
         tokuly_live::clips::withheld_media(&self.core, &viewer, played).await
+    }
+
+    async fn closed_to(&self, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        tokuly_live::clips::closed_to(&self.core, viewer, clip_ids).await
     }
 }
 

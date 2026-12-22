@@ -148,6 +148,7 @@ may_see(core, owner, viewer: Option<Uuid>, audience) -> AppResult<bool>
 may_see_many(core, viewer, &[(owner, audience)]) -> AppResult<Vec<bool>>
 AudienceViewer::load(core, viewer)     // once per request, then sees(owner, audience, owner_locked) and the id sets for SQL
 locked_among(core, &owners) -> AppResult<HashSet<Uuid>>
+closed_among(core, &owners) -> AppResult<HashSet<Uuid>>                   // locked, or may not post publicly today: what is open reaches followers and friends (videos, shorts, streams, playlists)
 audience_member_ids(core, owner, audience) -> AppResult<Vec<Uuid>>        // fan-out
 ensure_circle_of(core, owner, circle_id) -> AppResult<()>                 // CIRCLE_NOT_FOUND; check when saving
 is_close_friend(core, owner, viewer) -> AppResult<bool>                   // for the close-friends mark

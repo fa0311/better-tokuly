@@ -672,3 +672,71 @@ async fn under_sixteen_a_public_playlist_is_for_followers() {
     let adult = ctx.app.user("adult").await;
     assert_eq!(create(&ctx, &adult, "公開", VISIBILITY_PUBLIC).await.visibility, VISIBILITY_PUBLIC);
 }
+
+/// A playlist open to everyone from before the rule reaches followers and
+/// friends while its owner may not post publicly, and opens again by itself.
+#[tokio::test]
+async fn under_sixteen_a_playlist_that_was_open_before_reaches_followers_and_friends() {
+    let ctx = start().await;
+    let (owner, follower, friend, stranger) = (
+        ctx.app.user("owner").await,
+        ctx.app.user("follower").await,
+        ctx.app.user("friend").await,
+        ctx.app.user("stranger").await,
+    );
+    ctx.follow(&follower, &owner).await;
+    ctx.befriend(&owner, &friend).await;
+    let channel = ctx.channel(&owner, "中学生").await;
+    let video = ctx.public_video(&owner, &channel, "中の動画").await;
+    let mut lists = Vec::new();
+    for visibility in [Visibility::VISIBILITY_PUBLIC, Visibility::VISIBILITY_UNLISTED] {
+        let request = CreatePlaylistRequest {
+            title: format!("{visibility:?}"),
+            visibility: visibility.into(),
+            channel_id: channel.summary.id.clone(),
+            ..Default::default()
+        };
+        let created: CreatePlaylistResponse =
+            ctx.call(PLAYLISTS, "CreatePlaylist", Some(&owner), &request).await.unwrap();
+        lists.push(created.playlist.as_option().unwrap().clone());
+    }
+    // Someone else's open list with the video in it stays; the video is passed over.
+    let theirs = create(&ctx, &stranger, "お気に入り", Visibility::VISIBILITY_PUBLIC).await;
+    add(&ctx, &stranger, &theirs.id, &video).await;
+
+    let on_page = async |viewer: Option<&TestUser>| {
+        let request = ListChannelPlaylistsRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
+        let listed: ListChannelPlaylistsResponse =
+            ctx.call(PLAYLISTS, "ListChannelPlaylists", viewer, &request).await.unwrap();
+        listed.playlists.iter().any(|list| list.id == lists[0].id)
+    };
+    for years in [30, 15, 16] {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(owner.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        for (viewer, reached) in [
+            (None, years >= 16),
+            (Some(&stranger), years >= 16),
+            (Some(&follower), true),
+            (Some(&friend), true),
+            (Some(&owner), true),
+        ] {
+            for list in &lists {
+                for reference in [&list.id, &list.short_id] {
+                    let got = get(&ctx, viewer, reference).await;
+                    assert_eq!(got.is_ok(), reached, "{years} {}", list.title);
+                    if let Err(error) = got {
+                        assert_eq!(error.reason, "PLAYLIST_NOT_FOUND");
+                    }
+                }
+            }
+            assert_eq!(on_page(viewer).await, reached, "{years}");
+            let seen = get(&ctx, viewer, &theirs.id).await.unwrap();
+            assert_eq!(seen.thumbnail.is_set(), reached, "{years}: the picture follows the video");
+            assert!(items(&ctx, viewer, &theirs.id).await.iter().any(|title| title == "中の動画") == reached);
+        }
+    }
+}

@@ -142,8 +142,14 @@ async fn a_stream_without_auto_start_goes_on_air_when_its_owner_says_so() {
     // A playback token is a credential for the media server: a caller with an API token is
     // not handed one, not even the owner's own.
     let row = ctx.row(&stream).await;
-    assert!(ctx.live.playback_for(&row, Some(alice.id), true).is_some_and(|playback| !playback.token.is_empty()));
-    assert!(ctx.live.playback_for(&row, Some(alice.id), false).is_none());
+    assert!(
+        ctx.live
+            .playback_for(&row, Some(alice.id), true)
+            .await
+            .unwrap()
+            .is_some_and(|playback| !playback.token.is_empty())
+    );
+    assert!(ctx.live.playback_for(&row, Some(alice.id), false).await.unwrap().is_none());
     let read = AuthRequest {
         action: "read".into(),
         path: format!("live/{}", card(&stream).short_id),
@@ -175,8 +181,20 @@ async fn a_stream_without_auto_start_goes_on_air_when_its_owner_says_so() {
     );
     // What anyone may watch, an API token may be told the URLs of, the owner's too.
     let row = ctx.row(&stream).await;
-    assert!(ctx.live.playback_for(&row, Some(bob.id), false).is_some_and(|playback| playback.token.is_empty()));
-    assert!(ctx.live.playback_for(&row, Some(alice.id), false).is_some_and(|playback| playback.token.is_empty()));
+    assert!(
+        ctx.live
+            .playback_for(&row, Some(bob.id), false)
+            .await
+            .unwrap()
+            .is_some_and(|playback| playback.token.is_empty())
+    );
+    assert!(
+        ctx.live
+            .playback_for(&row, Some(alice.id), false)
+            .await
+            .unwrap()
+            .is_some_and(|playback| playback.token.is_empty())
+    );
     assert!(
         playback.whep_url.ends_with("/whep")
             && playback.dvr_window_seconds == 3600

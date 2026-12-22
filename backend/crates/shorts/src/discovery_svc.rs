@@ -88,7 +88,7 @@ impl ShortDiscoveryService for Shorts {
                 .fetch_all(&core.db)
                 .await?;
             let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
-            viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
+            viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
             ok(ListUserShortsResponse {
                 shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),
@@ -149,7 +149,7 @@ impl ShortDiscoveryService for Shorts {
                 let info = rest.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
                 (pinned.into_iter().chain(rows).collect(), info)
             };
-            viewer.drop_newly_locked(core, &mut rows, ShortRow::lock_facts).await?;
+            viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
             ok(ListChannelShortsResponse {
                 shorts: hydrate::shorts(self, &viewer, &rows).await?,
                 page: info.into(),

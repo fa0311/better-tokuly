@@ -25,8 +25,9 @@ Vertical videos on the channels of [video](video.md).
   candidates and in search, and only they count (`use_count`, `remix_count`).
   Under 16 (and without a birthdate) an open audience is stored as followers', when the short is made or edited and
   again when its upload is ready and it goes out; hashtag and sound pages, remix lists and for-you candidates leave
-  out what such an owner posted publicly before ([video](video.md#audiences)).
-  A lock applies at the next read. The channel of a locked account looks like
+  out what such an owner posted publicly before, and it reaches their followers and friends only: the owner is
+  **closed**, as a locked one ([video](video.md#audiences)).
+  A lock applies at the next read. The channel of a closed owner looks like
   one without shorts to everyone but the owner's followers and friends.
   Mentioned accounts are told only while they are in the short's audience; whom the owner may name at all is the
   reach policy's (`reach::Action::Mention`: an unknown adult's `@handle` of a minor stays plain text).
@@ -40,7 +41,9 @@ Vertical videos on the channels of [video](video.md).
   of them, keeps it without `playback` and `studio.asset_id`. What stays, as for the clip and the video themselves, is
   the card: title, cover and comments through the subject resolver, search and notifications, and a sound's origin.
   Nothing is stored on the short, so lifting the restriction brings it back. `hydrate::shorts` is the one place that
-  asks (`ClipDirectory::withheld`). An upload that only names a clip as its `source` is its owner's own footage and
+  asks (`ClipDirectory::withheld`). While the owner of the clip's source is **closed**, the short does not exist for
+  whoever is not tied to that owner, card included (`ClipDirectory::closed_to`, asked by `hydrate::shorts` and the
+  subject resolver); whoever cut the clip keeps it. An upload that only names a clip as its `source` is its owner's own footage and
   follows nothing.
 - A short posted from a clip goes with the clip (`live.clip.deleted`: deleted by its creator or by the owner of the
   channel it was cut from, or with its video, stream, channel or account): once the clip is gone nothing can say
@@ -107,6 +110,8 @@ the caller cut it and it is ready; the server bridges it to the live domain
 short from a clip" accepts only media the caller owns.
 `ClipDirectory::withheld(viewer, [(clip, media)])` answers with the media the viewer may not play today
 (`tokuly_live::clips::withheld_media`: the clip's `Source::playback_block`, or the clip is gone).
+`ClipDirectory::closed_to(&viewer, [clip])` answers with the clips whose source's owner is closed to the viewer
+(`tokuly_live::clips::closed_to`).
 
 ## Events
 

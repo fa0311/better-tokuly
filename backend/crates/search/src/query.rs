@@ -9,11 +9,13 @@
 //! A document matches when it contains every word of the query (the last
 //! word may be a prefix, and longer words may be misspelt).
 //!
-//! Three filters are applied on our side of the engine, whatever it returns:
+//! Four filters are applied on our side of the engine, whatever it returns:
 //! content of users hidden from the caller by a block, content of suspended
 //! or deleted owners, and content of owners who may not open things to
 //! everyone today (the minors' rule, `tokuly_identity::age::Everyone`; a
-//! place of theirs, from 18 only, `tokuly_social::reach`). The
+//! place of theirs, from 18 only, `tokuly_social::reach`), and what follows
+//! something of a third person ([`FOLLOWS_A_SOURCE`]) that is not open to
+//! everyone today. The
 //! first is also part of the engine filter (so counts and pages are right);
 //! the others normally never match, because the indexer keeps such documents
 //! out, and exist for the moments before the indexer catches up and for a
@@ -27,7 +29,10 @@ use meilisearch_sdk::{
 };
 use serde::Deserialize;
 use tokuly_core::{prelude::*, time::from_unix};
-use tokuly_proto::search::{KindCount, SearchHit};
+use tokuly_proto::{
+    common::SubjectType,
+    search::{KindCount, SearchHit},
+};
 
 use crate::{
     Search,
@@ -35,6 +40,12 @@ use crate::{
     kinds::{self, KINDS, Kind},
     text::{HIGHLIGHT_END, HIGHLIGHT_START, parse_highlight, plain_segments},
 };
+
+/// Kinds that follow the audience of something that may belong to somebody
+/// other than the document's owner: a clip its stream or video, a short the
+/// clip it was posted from.
+const FOLLOWS_A_SOURCE: &[(&str, SubjectType)] =
+    &[("clip", SubjectType::SUBJECT_TYPE_CLIP), ("short", SubjectType::SUBJECT_TYPE_SHORT)];
 
 /// Document fields returned with a hit (the body comes back as a snippet).
 const RETRIEVE: &[&str] = &["id", "kind", "title", "tags", "owner_id", "image_url", "path", "created_at", "extra"];
@@ -368,9 +379,10 @@ impl Search {
         let people: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kinds::USER).map(|hit| hit.doc.id).collect();
         let findable =
             tokuly_social::reach::may_many(&self.core, caller, &people, tokuly_social::reach::Action::Find).await?;
+        let closed = self.closed_by_source(&hits).await?;
         let mut presented = Vec::with_capacity(hits.len());
         for hit in hits {
-            if hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
+            if closed.contains(&hit.doc.id) || hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
                 continue;
             }
             let Some(kind) = kinds::by_name(&hit.doc.kind) else { continue };
@@ -407,6 +419,27 @@ impl Search {
             });
         }
         Ok(presented)
+    }
+
+    /// The hits of [`FOLLOWS_A_SOURCE`] that not everyone may open today. The
+    /// owner of such a hit is whoever cut or posted it; whose content it
+    /// shows, and whether that is open, only its domain can say, so it is
+    /// asked as a visitor would.
+    async fn closed_by_source(&self, hits: &[RawHit]) -> AppResult<HashSet<Uuid>> {
+        let asked = hits.iter().filter_map(|hit| {
+            let (_, subject_type) = FOLLOWS_A_SOURCE.iter().find(|(kind, _)| *kind == hit.doc.kind)?;
+            // Not registered: this process does not serve that domain.
+            self.core.subjects.is_registered(*subject_type).then_some((hit.doc.id, *subject_type))
+        });
+        let answers = futures::future::try_join_all(asked.map(|(id, subject_type)| async move {
+            match self.core.subjects.resolve(subject_type, &id.to_string(), None).await {
+                Ok(_) => Ok(None),
+                Err(error) if error.is_not_found() => Ok(Some(id)),
+                Err(error) => Err(error),
+            }
+        }))
+        .await?;
+        Ok(answers.into_iter().flatten().collect())
     }
 }
 
