@@ -29,7 +29,7 @@ use crate::{
     ctx::{OwnerCtx, TripCtx},
     geocode::Gazetteer,
     math::{self, Point},
-    places::{self, PRIVATE},
+    places::{self, PRIVATE, PUBLIC},
     routing,
     state::LiveState,
     visibility,
@@ -229,13 +229,22 @@ impl Geo {
             }
             Target::PlaceId(place_id) => {
                 let place = self.visible_place(caller, place_id).await?;
+                // A friend's place for friends is not the traveller's to show:
+                // others get neither the spot nor its name, only the area.
+                let anothers = place.owner_id != caller && place.visibility != PUBLIC;
+                let name = if anothers {
+                    let (lat, lng) = place.center();
+                    Gazetteer::shared().nearest(lat, lng).map(|found| found.locality(ja).to_owned()).unwrap_or_default()
+                } else {
+                    place.name.clone()
+                };
                 Ok(Resolved {
                     user_id: None,
                     place_id: Some(place.id),
                     point: place.center(),
-                    name: named(place.name.clone()),
+                    name: named(name),
                     arrive_radius_m: place.radius_m,
-                    hidden: place.visibility == PRIVATE,
+                    hidden: anothers || place.visibility == PRIVATE,
                 })
             }
             Target::Position(position) => {
