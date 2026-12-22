@@ -7,8 +7,13 @@ export default [
   { name: "live/[id]", options: () => ({ headerShown: false }) },
   { name: "live/gifts", options: () => ({ title: i18n.t("live:giftHistory.title") }) },
   { name: "live/clips/new", options: () => ({ title: i18n.t("live:clip.editorTitle") }) },
-  { name: "live/studio/new", options: () => ({ title: i18n.t("live:form.newTitle") }) },
+  { name: "studio/live/index" },
+  { name: "studio/live/new", options: () => ({ title: i18n.t("live:form.newTitle") }) },
   // Titled by the screen.
   { name: "clip/[id]", options: () => ({ title: "" }) },
-  { name: "live/studio/[id]", options: () => ({ title: i18n.t("live:studio.title") }) },
+  { name: "studio/live/[id]/index", options: () => ({ title: i18n.t("live:studio.title") }) },
+  {
+    name: "studio/live/[id]/analytics",
+    options: () => ({ title: i18n.t("live:analytics.title") }),
+  },
 ] satisfies ScreenEntry[];

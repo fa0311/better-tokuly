@@ -127,10 +127,11 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/live/$streamId` ended | `live/[id]` (the recording, the chat replay, and コメント on the recording) | partial |
 | `/live/gifts` | `live/gifts` | same |
 | `/live/clips/new` (the clip editor) | `live/clips/new` | same |
-| `/studio/live/new` | `live/studio/new` | partial |
-| `/studio/live/$streamId` | `live/studio/[id]` | partial |
+| `/studio/live/new` | `studio/live/new` | partial |
+| `/studio/live/$streamId` | `studio/live/[id]` | partial |
 | `/studio/live/$streamId/edit` | web screen | missing |
-| `/studio/live`, `/studio/live/$streamId/analytics`, `/studio/live/moderation`, `/studio/live/overlays` | web screen | missing |
+| `/studio/live`, `/studio/live/$streamId/analytics` | `studio/live/index`, `studio/live/[id]/analytics` | same |
+| `/studio/live/moderation`, `/studio/live/overlays` | web screen | missing |
 | `/spaces` | `spaces/index` | partial |
 | `/spaces/$spaceId` | `spaces/[id]` | partial |
 | `/spaces/hangouts/$hangoutId`, `/hangouts/$hangoutId` | `spaces/hangouts/[id]` | partial |

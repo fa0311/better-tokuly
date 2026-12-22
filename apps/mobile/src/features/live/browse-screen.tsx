@@ -74,7 +74,7 @@ export function BrowseLiveScreen({ inWatchTab = false }: { inWatchTab?: boolean 
         testID="live-go-live"
         size="sm"
         icon={<Video size={16} color={colors["on-brand"]} />}
-        onPress={() => router.push("/live/studio/new")}
+        onPress={() => router.push("/studio/live/new")}
       >
         {t("browse.goLive")}
       </Button>

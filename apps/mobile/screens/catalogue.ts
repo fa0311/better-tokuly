@@ -330,10 +330,14 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/studio/videos/[videoId].tsx": owner("_app/studio.videos.$videoId.tsx", {
       params: (w) => ({ videoId: w.video.video }),
     }),
-    "(app)/live/studio/new.tsx": owner("_app/studio.live.new.tsx"),
-    "(app)/live/studio/[id].tsx": owner("_app/studio.live.$streamId.index.tsx", {
+    "(app)/studio/live/index.tsx": owner("_app/studio.live.index.tsx"),
+    "(app)/studio/live/new.tsx": owner("_app/studio.live.new.tsx"),
+    "(app)/studio/live/[id]/index.tsx": owner("_app/studio.live.$streamId.index.tsx", {
       params: (w) => ({ id: w.live.stream }),
       moving: true,
+    }),
+    "(app)/studio/live/[id]/analytics.tsx": owner("_app/studio.live.$streamId.analytics.tsx", {
+      params: (w) => ({ id: w.live.stream }),
     }),
   }),
 

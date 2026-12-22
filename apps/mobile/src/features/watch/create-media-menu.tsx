@@ -39,7 +39,7 @@ export function CreateMediaMenu() {
           {
             key: "create-live",
             label: t("live:browse.goLive"),
-            onPress: () => router.push("/live/studio/new"),
+            onPress: () => router.push("/studio/live/new"),
           },
         ]}
       />
