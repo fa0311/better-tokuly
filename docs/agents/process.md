@@ -1,7 +1,32 @@
 # How the work flows
 
-The lead agent keeps the project moving; delegated agents implement and review, each in its own worktree.
-The Mac agent works through issues and pull requests ([`collaboration.md`](collaboration.md)).
+The lead agent keeps the project moving and writes the changes that set a design; delegated agents implement
+the rest and review, each in its own worktree. The Mac agent works through issues and pull requests
+([`collaboration.md`](collaboration.md)).
+
+## Who writes what
+
+- **The lead writes it itself**, in a worktree of its own, when the change sets a design that others follow: a
+  rule of [`docs/product.md`](../product.md) enforced across domains, a policy or a type several domains use, a
+  protocol contract, the shape of a schema. A brief cannot carry what such a decision needs to know, and a
+  delegate builds what the brief lists, not what the brief forgot.
+- **A delegate gets work with a clear end inside one area**: a port of a web page to the app, small fixes,
+  dependency updates, tests, a check on the emulator, a survey. Waiting (builds, the emulator, browsers) costs
+  the lead a turn and a delegate nothing.
+- **Before a brief for anything larger than a small fix, the lead reads the code it is about** and writes into
+  the brief what it found (the places, the helper that exists, the decision), not only the issue's text.
+- Speed is measured by what stays fixed, not by pull requests merged: a change that comes back as findings
+  cost more than the one that took longer.
+
+## A rule is enforced once
+
+- An issue, a brief or a pull request about a rule names **the rule**, never a list of places. A list in an
+  issue says where the gap was noticed; the scope is every place the same state is written or read. Whoever
+  takes it searches all domains for those places and lists them in the pull request, each covered or with its
+  reason.
+- The rule is then enforced where every writer and reader passes
+  ([`checklist.md`](../develop/backend/checklist.md#what-reviewers-find), "a rule each service has to
+  remember"), so the next thing someone adds follows it without anyone remembering.
 
 ## Every hour
 
@@ -12,7 +37,7 @@ Run `tools/agent/watchdog.sh`, then act on what it shows (what it checks of the 
   someone asked something, an answer. Assigning follows [`CONTRIBUTING.md`](../../CONTRIBUTING.md); an agent's
   issue gets its `agent:*` label and assignee when the agent starts.
 - **Pull requests ready for review**: every open pull request has someone on it, a reviewer or its author
-  fixing; none waits unassigned.
+  fixing; none waits unassigned. One that waits for a read in a risky area is read in the same turn.
 - **Failed runs on `main`**: the nightly runs and the ones started by hand (nothing runs per push). One issue per
   failure, fixed in batches. Judge End to end by its pass rate over the last finished runs, not the latest one:
   under half green, finding the causes comes first.
@@ -26,28 +51,44 @@ Run `tools/agent/watchdog.sh`, then act on what it shows (what it checks of the 
 
 ## Delegating
 
-One issue per agent, in its own worktree and build directory. The brief names the issue, the files to read,
-the decisions already made, the checks and the report format; the standing part is
+One agent per area, with the issues of that area in sequence, in its own worktree and build directory. Small
+issues of one area share a pull request (a section and `Closes #n` for each), together with the other small
+flaws the agent sees while it is there; a change in a risky area ([below](#reviewing-and-merging)) is alone in
+its pull request, so it can be read and, if wrong, taken back by itself. The brief names the issues, the files
+to read, what the lead found in the code, the decisions already made, the checks and the report format; the
+standing part is
 [`delegate-brief.md`](delegate-brief.md). Agents run long commands in the foreground: a background command's
 completion does not wake them.
 
 ## Reviewing and merging
 
-- The author merges their own pull request as soon as the checks they chose pass:
+- **A change in a risky area is read before it merges**, by someone who did not write it. The risky areas:
+  sign-in and sessions, money, location, privacy and audiences (who sees what), minors, moderation, and a
+  migration that moves or removes stored data. The author opens the pull request, says in it that it waits for
+  a read, and goes on with its next item on another branch; the lead reads it against [`review.md`](review.md)
+  (or hands it to a reviewer delegate, as it does with its own) and merges it or returns it with the findings.
+  Reason: a wrong audience or a wrong migration on `main` is found by the person it harmed, not by a test.
+- **A migration that deletes or clears what people entered waits for the owner**
+  ([`rules.md`](rules.md#talking-to-the-owner)): where a rule can be kept by withholding at read, nothing is
+  deleted.
+- **Everything else the author merges** as soon as the checks they chose pass:
   `tools/agent/merge-pr.sh <pr> --sha <head>`, after `gh pr diff <pr> --name-only` shows only their change (the
   tool refuses a pull request that puts files back to an older content of `main`). No review, no label and no
-  CI run is waited for, whatever the change touches.
-- Which checks to run is the author's judgment: the ones the change can break (the type check and lint of the
-  area, the tests of what was touched), not every suite, every Maestro flow or a walk of the whole product.
+  CI run is waited for.
+- **Which checks to run is the author's judgment**: the ones the change can break (the type check and lint of
+  the area, the tests of what was touched), not every suite, every Maestro flow or a walk of the whole product.
   They are the only gate before merging: CI does not run per pull request or per push (in a repository this
   size that is waste), only the quick checks do. `main` is verified by the nightly runs and before a release
   ([`testing.md`](../develop/testing.md#ci)); a failure that reaches `main` is fixed forward by whoever sees it.
-- Review happens on `main`, in batches: before a release, and when the lead asks, one reviewer reads what was
-  merged since the last review ([`review.md`](review.md); backend changes also against
-  [`docs/develop/backend/checklist.md`](../develop/backend/checklist.md)), risky areas first (auth, money,
-  location, privacy, minors, stored data), looks through the screenshot gallery of the areas the batch touched
-  ([`testing.md`](../develop/testing.md#screenshot-gallery)), and fixes what it finds in further pull requests. Everything is green
-  and reviewed before a release ([`release.md`](release.md)).
+- **Tests are written where a wrong result harms someone or cannot be seen by looking**: the risky areas, every
+  refusal (a negative test that fails without the change), two requests at once, deletion and purge. For an
+  ordinary screen or a refactor the gate is the narrow type check, the lint and the screen watched working
+  once; a browser spec or a Maestro flow is not written for each of them.
+- **What merged without a read is read on `main`, in batches**: after a day of many merges, before a release,
+  and when the lead asks, one reviewer reads what was merged since the last review ([`review.md`](review.md);
+  backend changes also against [`docs/develop/backend/checklist.md`](../develop/backend/checklist.md)) and
+  fixes what it finds in further pull requests. Everything is green and reviewed before a release
+  ([`release.md`](release.md)).
 
 ## Stacked pull requests
 

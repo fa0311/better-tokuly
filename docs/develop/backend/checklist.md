@@ -48,3 +48,11 @@ request which items led to a change.
    moment the owner removes something old, and a report filed just before cannot be acted on.
 10. **Events arrive at least once and out of order.** Every consumer gives the same result when an event
     arrives twice, late, or after its row is gone ([events](cross-domain.md#events)).
+11. **A rule each service has to remember.** A rule that holds for every domain (who may open something to
+    everyone, who may reach whom, what an age may see, what a block hides) asked by a call in each service is
+    kept only where someone remembered the call, and the service that forgets still compiles and passes its
+    tests. Put the rule where every writer and reader passes: a type that only the policy hands out and that
+    the write needs, one function every reader calls, one consumer every document goes through. When you add
+    a caller of such a rule, search for the other writers and readers of the same state (other RPCs, edits
+    after creation, transfers of ownership, scheduled jobs, column defaults, search documents, what already
+    exists) and say in the pull request what you found.

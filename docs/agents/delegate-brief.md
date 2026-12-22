@@ -14,6 +14,11 @@ is not enough, agents forget it.
   the domain's `docs/domains/<domain>.md`, and for backend work
   [`docs/develop/backend/checklist.md`](../develop/backend/checklist.md) (binding).
 - **Style**: [`docs/develop/writing-docs.md`](../develop/writing-docs.md) for docs; match the surrounding code.
+- **The scope is the rule, not the list**: places named in an issue or in the brief are where the gap was
+  noticed. Search every domain for the other places the same state is written or read, cover them, and list
+  them in the pull request, each done or with its reason ([`process.md`](process.md#a-rule-is-enforced-once)).
+  When that turns the task into a design several domains must follow, stop and report it to the lead instead of
+  building it: the lead writes those.
 - **Never end your turn with only a plan**: when told what to do next, start it in the same turn and keep going
   item after item; a reply that only says what you will do leaves you idle until someone notices.
 - **Never end your turn while waiting**: a build, test or CI run wakes nobody when it finishes. Wait inside a
@@ -41,7 +46,11 @@ is not enough, agents forget it.
 - **Checks**: the ones your change can break, by your judgment ([`process.md`](process.md#reviewing-and-merging)):
   no warnings, the lint of the files you changed, the narrowest type check that holds them, the tests of what
   you touched; never a command over the whole workspace or a whole app, whose checks take far longer than the
-  change. Do not wait for GitHub Actions.
+  change. Do not wait for GitHub Actions. Write a test where a wrong result harms someone or cannot be seen by
+  looking (the risky areas, every refusal, two requests at once, deletion); not a spec or a flow for every
+  ordinary screen.
+- **Nothing a person entered is deleted without the owner**: a migration or a job that would drop or clear
+  people's data stops there; report it. Keep the rule by withholding at read where that is possible.
 - **A screen is watched working before it is done**: open the changed screen once, on the emulator for the app
   and at phone width in a browser for the web, do its main action and one failure, and look at the screenshot;
   say what you saw in the pull request. Type checks and unit tests do not show a button under the keyboard, a
@@ -50,6 +59,11 @@ is not enough, agents forget it.
   what a person can do and see there (actions, menu entries, loading, empty, error and offline states), and
   put the list in the pull request, each line done or with its reason. A thinner copy is a gap, not a port.
 - **Pull request**: with `agent:*` and area labels, as [`CONTRIBUTING.md`](../../CONTRIBUTING.md#pull-requests)
-  says; when your checks pass, merge it yourself with `tools/agent/merge-pr.sh`.
+  says. Small issues of your area share one (a section and `Closes #n` each). When your checks pass, merge it
+  yourself with `tools/agent/merge-pr.sh`, unless it touches a risky area (sign-in and sessions, money,
+  location, privacy and audiences, minors, moderation, a migration that moves or removes stored data): that one
+  stands alone, says that it waits for a read, and is merged by whoever reads it
+  ([`process.md`](process.md#reviewing-and-merging)); go on with your next item on another branch meanwhile.
 - **Report** (your last message; the lead reads only this): what changed, what you checked, what is not done
-  and why; last line `PR <url>, head <sha>, checks and reviews <state>`.
+  and why, the pull requests that wait for a read, and what you saw near your change that you did not fix;
+  last line `PR <url>, head <sha>, checks and reviews <state>`.

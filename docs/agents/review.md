@@ -20,7 +20,11 @@ request only when your assignment says so: then commit the fixes onto its branch
 1. **Security and privacy.** For every RPC or route: who may call it, on whose data, enforced on the server.
    IDs from the request checked against the caller; lists filtered by audience, blocks and bans; nothing in a
    response, event, notification, push, search document, log line or export the recipient must not learn,
-   above all where the feature promises secrecy. Money atomic and idempotent. Rate and size limits where one
+   above all where the feature promises secrecy. When the change enforces a rule (who may publish, who may
+   reach whom, what an age may see): every other writer and reader of the same state in all domains, not only
+   those in the diff (other RPCs, lists, cards, search documents, notifications, realtime topics, exports,
+   transfers of ownership, defaults in the schema, what already exists), and whether the rule sits where they
+   all pass ([`process.md`](process.md#a-rule-is-enforced-once)). Money atomic and idempotent. Rate and size limits where one
    account can hurt others. Injection, server-side fetches outside the outbound helper, secrets logged or
    compared in variable time.
 2. **Correctness.** Races (two requests at once, a retry, an event twice or out of order), uniqueness enforced

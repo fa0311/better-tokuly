@@ -17,7 +17,8 @@ branch names say whose work is whose; they talk through issue and pull request c
 
 ## Pull requests
 
-- The author merges when the checks they chose pass ([`process.md`](process.md#reviewing-and-merging)).
+- The author merges when the checks they chose pass; a change in a risky area is read first by someone who
+  did not write it ([`process.md`](process.md#reviewing-and-merging)).
 - Content, granularity and screenshots (optional) follow [`CONTRIBUTING.md`](../../CONTRIBUTING.md#pull-requests).
 - The other agent's findings on a merged change are comments on it or an issue; the fix is a further pull request.
 

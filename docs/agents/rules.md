@@ -45,7 +45,7 @@ This rule comes before every other rule and every requirement in this repository
   The owner tries the result on a real device and objects afterwards, so a question that waits for an answer
   costs more than a choice that is later changed. For unity across screens, features may be merged, and small
   ones removed or added. What still needs the owner first is what cannot be taken back (deleting people's
-  data, releases, money).
+  data, a migration that drops or clears what people entered included; releases; money).
 - Before writing something that is not specific to Tokuly (parsing, previews, gestures, media handling, model
   serving, queues, editors, protocols), look for an open-source library or tool that already does it, and use
   it when its licence, upkeep and size fit (`backend/deny.toml` and the licence checks decide). Say in the pull

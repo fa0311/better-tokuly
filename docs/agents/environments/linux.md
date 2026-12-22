@@ -13,14 +13,17 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
 
 ## Models and agents at once
 
-- No Mythos models: the owner forbade them on 2026-12-11. Agents that write the product's code run on Opus 5.5
-  at effort medium, as the lead does; Sonnet 5.5 is for machine work and mechanical changes. A running agent
-  keeps its model: change it at a boundary, when its current item is merged. Only the owner lifts this rule.
+- The owner sets the models and only the owner changes them: the choice follows the usage limits of the day.
+  Agents that write the product's code run on Opus 5.6 at effort medium; Sonnet is for machine work and
+  mechanical changes; the lead runs on the model the owner started it with. A running agent keeps its model:
+  change it at a boundary, when its current item is merged.
 - 3 to 5 agents at once, reviewers included, and never a sixth "because a slot looked free". An agent itself
   costs 0.3 GB; what it runs costs the rest: a web build with its server and four test browsers about 3 GB, a
   development server 1.5 to 2 GB, a Rust build several GB at its peak, the emulator 4 GB. So count the heavy
   ones: at most 3 agents that run browsers, the emulator or a Rust build at the same time, of which 1 holds the
   emulator and 1 builds Android with Gradle; the others edit, run type checks, lint and unit tests, or review.
+  The lead counts as one of them while it builds or runs browsers for a change it writes itself
+  ([`process.md`](../process.md#who-writes-what)).
 - Hand an agent the issues of one area in sequence (it keeps its build, its server and its warm caches) rather
   than starting an agent per issue: five agents on five slices of the web each build the web.
 - An agent that changes a screen watches that screen work, once, on the emulator or in a browser
