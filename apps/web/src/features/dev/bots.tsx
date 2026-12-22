@@ -7,7 +7,7 @@ import { ChevronRight, Plus, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
-import { handleOf, nameOf, UserLink, UserName } from "#/components/identity";
+import { handleOf, nameOf, UserLink, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -15,7 +15,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, withForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -134,23 +134,19 @@ export function BotsScreen() {
             <ul>
               {rows.map((bot) => (
                 <li key={bot.user?.id}>
-                  <ListRow
+                  <UserRow
+                    user={bot.user}
                     onClick={() =>
                       navigate({
                         to: "/developers/bots/$botId",
                         params: { botId: bot.user?.id ?? "" },
                       })
                     }
-                    leading={<Avatar user={bot.user} />}
-                    title={
-                      <span className="flex items-center gap-2">
-                        <UserName user={bot.user} link={false} />
-                        <BotChips bot={bot} />
-                      </span>
-                    }
-                    subtitle={`${handleOf({ user: bot.user })} · ${t("bots.tokenCount", { count: bot.tokenCount })}`}
-                    trailing={<ChevronRight className="size-5 shrink-0 text-ink-faint" />}
-                  />
+                    badges={<BotChips bot={bot} />}
+                    detail={t("bots.tokenCount", { count: bot.tokenCount })}
+                  >
+                    <ChevronRight className="size-5 shrink-0 text-ink-faint" />
+                  </UserRow>
                 </li>
               ))}
             </ul>

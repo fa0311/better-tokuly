@@ -5,8 +5,7 @@ import { media } from "@tokuly/api";
 import { ChevronRight, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserLink, UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -651,21 +650,15 @@ function AppUsers({ appId }: { appId: string }) {
       <ul>
         {rows.map((row) => (
           <li key={row.user?.id}>
-            <UserLink
-              user={{ handle: row.user?.handle ?? "" }}
-              className="flex items-center gap-3 rounded-2xl px-3 py-2.5 hover:bg-surface-2"
+            <UserRow
+              user={row.user}
+              className="rounded-2xl px-3 py-2.5"
+              note={<ScopeChips scopes={row.scopes} className="mt-1" />}
             >
-              <Avatar user={row.user} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold">
-                  <UserName user={row.user} link={false} />
-                </span>
-                <ScopeChips scopes={row.scopes} className="mt-1" />
-              </span>
               <span className="shrink-0 text-right text-xs text-ink-soft">
                 {row.lastUsedAt ? <Ago at={row.lastUsedAt} /> : <When at={row.authorizedAt} />}
               </span>
-            </UserLink>
+            </UserRow>
           </li>
         ))}
       </ul>

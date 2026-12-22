@@ -1,4 +1,5 @@
 import { type IdentityProps, identityOf } from "@tokuly/core/identity";
+import type { ReactNode } from "react";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import i18n from "#/lib/i18n";
@@ -82,13 +83,13 @@ export function UserHandle({
   className,
   suffix,
   ...who
-}: IdentityProps & { className?: string; suffix?: string }) {
+}: IdentityProps & { className?: string; suffix?: ReactNode }) {
   const identity = identityOf(who);
   if (!identity || identity.deleted || !identity.handle) return null;
   return (
     <span className={cn("min-w-0 truncate", className)}>
       @{identity.handle}
-      {suffix ? ` · ${suffix}` : ""}
+      {suffix ? <> · {suffix}</> : null}
     </span>
   );
 }

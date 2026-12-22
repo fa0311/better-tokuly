@@ -206,6 +206,7 @@ export function ShortSlide({
           {channel && (
             <div className="flex items-center gap-2">
               <UserLink channel={channel} className="flex min-w-0 items-center gap-2 font-black">
+                {/* Own layout, not UserRow or UserByline: the name is drawn over the video, in white, beside the follow button. */}
                 <UserFace channel={channel} link={false} size="sm" outlined />
                 <UserName channel={channel} link={false} className="[&_svg]:text-white" />
               </UserLink>

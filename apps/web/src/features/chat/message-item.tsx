@@ -253,6 +253,7 @@ function BubbleRow({
     >
       {!own && (
         <div className="w-8 shrink-0">
+          {/* Own layout, not UserRow or UserByline: a chat bubble keeps a column for the face and names the sender only on a group's first message. */}
           {row.first && message.sender && <UserFace user={message.sender} size="sm" />}
         </div>
       )}

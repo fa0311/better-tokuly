@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
-import { handleOf, UserFace, UserLink, UserName } from "#/components/identity";
+import { UserLink, UserName, UserRow } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -42,7 +42,7 @@ import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
-import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { CommentThread } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
@@ -484,33 +484,32 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
         ) : (
           <>
             {attendees.items?.map((attendee) => (
-              <ListRow
+              <UserRow
                 key={attendee.user?.id}
-                leading={<UserFace user={attendee.user} besideName />}
-                title={<UserName user={attendee.user} />}
-                subtitle={
-                  attendee.checkedInAt
-                    ? t("checkIn.at", {
-                        time: when(Number(attendee.checkedInAt.seconds) * 1000, { date: false }),
-                      })
-                    : handleOf({ user: attendee.user })
+                user={attendee.user}
+                className="rounded-2xl px-3 py-2.5"
+                hideHandle={Boolean(attendee.checkedInAt)}
+                detail={
+                  attendee.checkedInAt &&
+                  t("checkIn.at", {
+                    time: when(Number(attendee.checkedInAt.seconds) * 1000, { date: false }),
+                  })
                 }
-                trailing={
-                  attendee.checkedInAt ? (
-                    <Check className="size-5 text-success" aria-label={t("checkIn.done")} />
-                  ) : manage && status === A.GOING ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={<UserCheck className="size-4" />}
-                      disabled={checkIn.isPending}
-                      onClick={() => attendee.user && checkIn.mutate(attendee.user.id)}
-                    >
-                      {t("checkIn.byHand")}
-                    </Button>
-                  ) : undefined
-                }
-              />
+              >
+                {attendee.checkedInAt ? (
+                  <Check className="size-5 text-success" aria-label={t("checkIn.done")} />
+                ) : manage && status === A.GOING ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<UserCheck className="size-4" />}
+                    disabled={checkIn.isPending}
+                    onClick={() => attendee.user && checkIn.mutate(attendee.user.id)}
+                  >
+                    {t("checkIn.byHand")}
+                  </Button>
+                ) : null}
+              </UserRow>
             ))}
             <LoadMore query={attendees} />
           </>

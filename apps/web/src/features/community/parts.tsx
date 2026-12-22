@@ -12,7 +12,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { EyeOff, ImagePlus, Lock, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { UserFace, UserLink, UserName } from "#/components/identity";
+import { UserByline, UserLink } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
@@ -310,16 +310,9 @@ export function PostAuthor({
     );
   }
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <UserFace user={author} besideName size={size === "sm" ? "sm" : "md"} />
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <UserName user={author} className="font-bold" />
-          {badges}
-        </div>
-        {meta}
-      </div>
-    </div>
+    <UserByline user={author} size={size} showHandle={false} meta={badges}>
+      {meta}
+    </UserByline>
   );
 }
 

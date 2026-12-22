@@ -76,6 +76,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
           ? channel.banner.dominantColor
           : `linear-gradient(120deg, ${summary.icon?.dominantColor || "var(--brand)"}, var(--pink))`,
       }}
+      // Own layout, not UserRow or UserByline: the channel page's own heading: the face over the banner, the name as the title.
       face={<UserFace channel={summary} link={false} size="xl" outlined />}
       name={
         <span data-testid="channel-name">

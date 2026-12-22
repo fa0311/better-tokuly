@@ -54,6 +54,7 @@ export function ChannelPicker({
             onClick={() => onSelect(summary.id)}
             className={cn(optionStyle(active), "py-1 pr-4 pl-1.5")}
           >
+            {/* Own layout, not UserRow or UserByline: a pill in a row of channel choices, not a list row. */}
             <UserFace channel={summary} link={false} size="sm" />
             <UserName channel={summary} link={false} className="max-w-32" />
           </button>

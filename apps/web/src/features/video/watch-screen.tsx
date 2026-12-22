@@ -228,6 +228,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
             {channel && (
               <div className="flex min-w-0 items-center gap-3">
+                {/* Own layout, not UserRow or UserByline: the title leads; the channel sits under it beside the subscribe button. */}
                 <UserFace channel={channel} besideName size="md" outlined />
                 <div className="min-w-0">
                   <UserName channel={channel} className="font-black" />

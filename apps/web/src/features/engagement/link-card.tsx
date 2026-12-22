@@ -92,6 +92,7 @@ export function LinkCard({ url, fallback = null, onOpen, className }: LinkCardPr
       data-status="available"
       data-kind={card.kind}
     >
+      {/* Own layout, not UserRow or UserByline: the whole card is one link, and a picture or a face takes the same slot. */}
       {person ? (
         <UserFace user={person} link={false} size="md" />
       ) : image ? (

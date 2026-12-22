@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
+import { nameOf, UserByline, UserLink } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -334,38 +334,39 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         !published && "opacity-80",
       )}
     >
-      <UserFace
+      <UserByline
         author={comment.author}
-        besideName
         size={isReply ? "xs" : "sm"}
-        className="self-start"
-      />
-      <div className="min-w-0 flex-1">
-        {comment.pinned && (
-          <p className="mb-0.5 flex items-center gap-1 text-xs font-black text-ink-soft">
-            <Pin className="size-3.5" />
-            {t("item.pinned")}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-          <UserName author={comment.author} className="font-black" />
-          {isCreator && (
-            <span className="inline-flex h-5 items-center rounded-full bg-ink px-2 text-[11px] font-black text-bg">
-              {t("item.creator")}
+        showHandle={false}
+        className="flex-1"
+        above={
+          comment.pinned && (
+            <p className="mb-0.5 flex items-center gap-1 text-xs font-black text-ink-soft">
+              <Pin className="size-3.5" />
+              {t("item.pinned")}
+            </p>
+          )
+        }
+        meta={
+          <>
+            {isCreator && (
+              <span className="inline-flex h-5 items-center rounded-full bg-ink px-2 text-[11px] font-black text-bg">
+                {t("item.creator")}
+              </span>
+            )}
+            <span className="text-xs text-ink-faint">
+              {writtenAt(comment, i18n.language)}
+              {comment.edited && ` · ${t("item.edited")}`}
             </span>
-          )}
-          <span className="text-xs text-ink-faint">
-            {writtenAt(comment, i18n.language)}
-            {comment.edited && ` · ${t("item.edited")}`}
-          </span>
-          {comment.status === CommentStatus.HELD && (
-            <StatusChip tone="held">{t("status.held")}</StatusChip>
-          )}
-          {comment.status === CommentStatus.HIDDEN && (
-            <StatusChip tone="hidden">{t("status.hidden")}</StatusChip>
-          )}
-        </div>
-
+            {comment.status === CommentStatus.HELD && (
+              <StatusChip tone="held">{t("status.held")}</StatusChip>
+            )}
+            {comment.status === CommentStatus.HIDDEN && (
+              <StatusChip tone="hidden">{t("status.hidden")}</StatusChip>
+            )}
+          </>
+        }
+      >
         {editing ? (
           <EditForm comment={comment} onDone={() => setEditing(false)} />
         ) : (
@@ -543,7 +544,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
             )}
           </div>
         )}
-      </div>
+      </UserByline>
 
       <ConfirmDialog
         open={confirming === "delete"}

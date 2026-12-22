@@ -1,7 +1,7 @@
 import { engagement, toMillis } from "@tokuly/api";
 import { ImageOff } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { UserFace, UserName } from "#/components/identity";
+import { UserByline } from "#/components/identity";
 import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { StampImage } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -89,57 +89,64 @@ export function ContextRow({
   const path = commentPath(subject, comment.id);
   const reasonKey = HOLD_REASON_KEYS[comment.holdReason];
 
+  const meta = (
+    <>
+      <span className="text-xs text-ink-faint">{compactAge(toMillis(comment.createdAt))}</span>
+      {comment.parentId && (
+        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-black text-ink-soft">
+          {t("row.reply")}
+        </span>
+      )}
+      {comment.status === CommentStatus.HELD && (
+        <span className="rounded-full bg-sun px-2 py-0.5 text-[11px] font-black text-[#17122b]">
+          {t("status.held")}
+        </span>
+      )}
+      {comment.status === CommentStatus.HIDDEN && (
+        <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-black text-ink-soft">
+          {t("status.hidden")}
+        </span>
+      )}
+      {reasonKey && <span className="text-xs font-bold text-ink-soft">{t(reasonKey)}</span>}
+    </>
+  );
+  const content = (
+    <>
+      {comment.text && (
+        <p className="mt-1 line-clamp-4 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
+          {comment.text}
+        </p>
+      )}
+      {comment.stamp && (comment.stamp.imageUrl || comment.stamp.animationUrl) && (
+        <StampImage stamp={comment.stamp} size={72} className="mt-1.5" />
+      )}
+      {comment.image?.url && (
+        <img
+          src={
+            comment.image.variants.find((variant) => variant.size >= 240)?.url ?? comment.image.url
+          }
+          alt=""
+          loading="lazy"
+          className="mt-1.5 max-h-32 rounded-xl object-cover"
+        />
+      )}
+    </>
+  );
   return (
     <article
       data-testid="comment-row"
       className="sticker flex flex-col gap-3 rounded-card bg-surface p-4"
     >
-      <div className="flex items-start gap-3">
-        {showAuthor && <UserFace author={comment.author} besideName size="sm" />}
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            {showAuthor && <UserName author={comment.author} className="font-black" />}
-            <span className="text-xs text-ink-faint">
-              {compactAge(toMillis(comment.createdAt))}
-            </span>
-            {comment.parentId && (
-              <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-black text-ink-soft">
-                {t("row.reply")}
-              </span>
-            )}
-            {comment.status === CommentStatus.HELD && (
-              <span className="rounded-full bg-sun px-2 py-0.5 text-[11px] font-black text-[#17122b]">
-                {t("status.held")}
-              </span>
-            )}
-            {comment.status === CommentStatus.HIDDEN && (
-              <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-black text-ink-soft">
-                {t("status.hidden")}
-              </span>
-            )}
-            {reasonKey && <span className="text-xs font-bold text-ink-soft">{t(reasonKey)}</span>}
-          </div>
-          {comment.text && (
-            <p className="mt-1 line-clamp-4 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
-              {comment.text}
-            </p>
-          )}
-          {comment.stamp && (comment.stamp.imageUrl || comment.stamp.animationUrl) && (
-            <StampImage stamp={comment.stamp} size={72} className="mt-1.5" />
-          )}
-          {comment.image?.url && (
-            <img
-              src={
-                comment.image.variants.find((variant) => variant.size >= 240)?.url ??
-                comment.image.url
-              }
-              alt=""
-              loading="lazy"
-              className="mt-1.5 max-h-32 rounded-xl object-cover"
-            />
-          )}
+      {showAuthor ? (
+        <UserByline author={comment.author} showHandle={false} meta={meta}>
+          {content}
+        </UserByline>
+      ) : (
+        <div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">{meta}</div>
+          {content}
         </div>
-      </div>
+      )}
 
       <SubjectChip subject={subject} path={path} />
       {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
