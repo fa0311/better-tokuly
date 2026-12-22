@@ -11,7 +11,7 @@ import { Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
-import { useRecordingLimits } from "#/features/media/limits";
+import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
 import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
@@ -31,7 +31,7 @@ export function UploadScreen() {
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const { query, channels, channel, select } = useStudioChannel();
-  const limit = useRecordingLimits((limits) => limits[media.AssetPurpose.VIDEO]);
+  const limit = useRecordingLimit(media.AssetPurpose.VIDEO);
   const [picked, setPicked] = useState<LocalMedia | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");

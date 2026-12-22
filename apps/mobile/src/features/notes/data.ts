@@ -93,6 +93,42 @@ export function useHashtagSearch(prefix: string, enabled: boolean) {
   });
 }
 
+/** The hashtags people use most right now: what a bare `#` offers. */
+export function useTrendingHashtags(limit: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...notesKeys.trending, limit] as const,
+    queryFn: async () =>
+      (await noteClient().listTrendingHashtags({ limit })).hashtags.flatMap((entry) =>
+        entry.hashtag ? [entry.hashtag] : [],
+      ),
+    enabled,
+    // The server recomputes the ranking every few minutes.
+    staleTime: 3 * 60_000,
+  });
+}
+
+/** Who an `@` being typed may mean: friends before anything is typed, then people found by it. */
+export function useMentionSearch(query: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["notes", "mention-search", query] as const,
+    queryFn: async () => {
+      if (!query)
+        return (
+          await api()
+            .service(social.FriendService)
+            .listFriends({ page: { limit: 6 } })
+        ).friends.flatMap((friend) => (friend.user ? [friend.user] : []));
+      return (
+        await api()
+          .service(identity.ProfileService)
+          .searchUsers({ query, page: { limit: 6 } })
+      ).results.flatMap((result) => (result.user ? [result.user] : []));
+    },
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
 /** The viewer's drafts (scheduled ones too), most recently changed first. */
 export function useDrafts() {
   return useInfiniteQuery({

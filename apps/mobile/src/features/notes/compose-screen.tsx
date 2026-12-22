@@ -1,15 +1,16 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { useQueryClient } from "@tanstack/react-query";
-import { Code, ConnectError, type common, type notes } from "@tokuly/api";
+import { Code, ConnectError, type common, media, type notes, toMillis } from "@tokuly/api";
+import { withSharedLink } from "@tokuly/core/engagement";
 import {
   type Audience,
-  applyCompletion,
   audienceFields,
   audienceOption,
   charCount,
-  completionAt,
   NOTE_MAX_CHARS,
   newPoll,
   noteAudience,
+  notesKeys,
   type PollDraft,
   pollInput,
   pollReady,
@@ -18,19 +19,31 @@ import {
 } from "@tokuly/core/notes";
 import { randomUUID } from "expo-crypto";
 import { router, useNavigation, usePreventRemove } from "expo-router";
-import { BarChart3, ImagePlus, Smile, Sticker, TriangleAlert, X } from "lucide-react-native";
+import {
+  BarChart3,
+  CalendarClock,
+  ImagePlus,
+  Smile,
+  Sticker,
+  TriangleAlert,
+  X,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { UserName } from "#/components/identity";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
-import { saveDraft as keepUnsent, loadDraft as loadUnsent } from "#/features/chat/drafts";
+import {
+  saveDraft as keepUnsent,
+  loadNoteChoices,
+  loadDraft as loadUnsent,
+} from "#/features/chat/drafts";
 import { EmojiPicker } from "#/features/emoji/picker";
+import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
 import { currentAccount } from "#/features/session/account";
@@ -43,24 +56,25 @@ import { useTheme } from "#/lib/theme";
 import { agreeToRules, type NoteContent, postNote, saveDraft } from "./actions";
 import { AudienceSheet } from "./audience-sheet";
 import type { ComposeParams } from "./compose-href";
+import { ComposeSuggestions } from "./compose-suggestions";
+import { ContextNote } from "./context-note";
 import {
   draftClient,
   noteClient,
   useDefaultAudience,
   useDraft,
-  useHashtagSearch,
   useNote,
   useNoteRules,
 } from "./data";
 import { imageSource } from "./media";
 import { PollEditor } from "./poll-editor";
-import { NoteRichText } from "./rich-text";
+import { canSchedule, proposedTime, ScheduleField } from "./schedule-field";
 
 /** The most photos a note takes (the server's limit). */
 const MAX_PHOTOS = 10;
 
 /** The count shows once a note gets long. */
-const COUNT_FROM = NOTE_MAX_CHARS - 500;
+const COUNT_FROM = NOTE_MAX_CHARS - 200;
 
 /**
  * Writing a note: a new one, a reply or a quote, or going on with a draft.
@@ -81,6 +95,21 @@ export function ComposeScreen(params: ComposeParams) {
     (replyToId && replyTo.isPending) ||
     (quoteId && quote.isPending);
   if (loading) return <Spinner />;
+  // Nothing is said to be gone, and no rules skipped, because a read failed: it is tried again.
+  const failed = [rules, draft, replyTo, quote].find(
+    (read) =>
+      read.isLoadingError &&
+      !(read.error instanceof ConnectError && read.error.code === Code.NotFound),
+  );
+  if (failed || !rules.data)
+    return (
+      <LoadFailed
+        testID="note-composer-failed"
+        namespace="notes"
+        error={(failed ?? rules).error}
+        retry={() => void (failed ?? rules).refetch()}
+      />
+    );
   // The note to answer or quote, or the draft, is gone or hidden: nothing to write against.
   // (A draft whose note went away still opens: the server says so when it is posted.)
   if (
@@ -89,9 +118,9 @@ export function ComposeScreen(params: ComposeParams) {
     (params.draft && !draft.data)
   )
     return <EmptyState emoji="🫥" title={t("thread.notFound")} body={t("thread.notFoundBody")} />;
-  if (rules.data && !rules.data.agreed) return <RulesAgreement rules={rules.data} />;
   return (
     <Composer
+      rules={rules.data}
       replyTo={replyTo.data ?? undefined}
       quote={quote.data ?? undefined}
       draft={draft.data ?? undefined}
@@ -133,6 +162,8 @@ function RulesAgreement({ rules }: { rules: notes.GetNoteRulesResponse }) {
               try {
                 await agreeToRules(queryClient, rules.version);
               } catch (error) {
+                // The rules changed while they were being read: the new ones come up.
+                void queryClient.invalidateQueries({ queryKey: notesKeys.rules });
                 toast.error(errorMessage(error, { namespace: "notes" }));
               } finally {
                 setBusy(false);
@@ -150,6 +181,7 @@ function RulesAgreement({ rules }: { rules: notes.GetNoteRulesResponse }) {
 const photosOfDraft = (draft: notes.Draft | undefined): PendingPhoto[] =>
   (draft?.attachments ?? []).map((attachment) => ({
     key: attachment.assetId,
+    kind: attachment.kind === media.AssetKind.VIDEO ? "video" : "image",
     uri: imageSource(attachment.image, 120) ?? attachment.url,
     assetId: attachment.assetId,
     progress: 1,
@@ -196,12 +228,15 @@ const audienceOfDraft = (content: notes.DraftContent | undefined): Audience | un
     : undefined;
 
 function Composer({
+  rules,
   replyTo,
   quote,
   draft,
   text: startText,
   channelId: forChannel,
 }: {
+  /** Until they are agreed to they stand in place of the composer, which keeps what it has. */
+  rules: notes.GetNoteRulesResponse;
   replyTo?: notes.Note;
   quote?: notes.Note;
   draft?: notes.Draft;
@@ -224,14 +259,22 @@ function Composer({
   const [text, setText] = useState(
     () => content?.text ?? startText ?? (unsent ? loadUnsent(unsent) : ""),
   );
+  // What was set for those words comes back with them.
+  const [setBefore] = useState(() => (restored && unsent ? loadNoteChoices(unsent) : {}));
   const forgetUnsent = () => {
     if (unsent) keepUnsent(unsent, "");
   };
   const [caret, setCaret] = useState(text.length);
-  const [chosen, setChosen] = useState<Audience | undefined>(audienceOfDraft(content));
+  const [chosen, setChosen] = useState<Audience | undefined>(
+    audienceOfDraft(content) ?? setBefore.audience,
+  );
   const [picking, setPicking] = useState(false);
-  const [warning, setWarning] = useState(content?.contentWarning ?? false);
-  const [warningText, setWarningText] = useState(content?.contentWarningText ?? "");
+  const [warning, setWarning] = useState(
+    content?.contentWarning ?? setBefore.contentWarning ?? false,
+  );
+  const [warningText, setWarningText] = useState(
+    content?.contentWarningText ?? setBefore.contentWarningText ?? "",
+  );
   const [poll, setPoll] = useState<PollDraft | undefined>(() =>
     content?.poll
       ? {
@@ -242,7 +285,10 @@ function Composer({
         }
       : undefined,
   );
-  const photos = usePhotoUploads(MAX_PHOTOS, photosOfDraft(draft));
+  const [scheduleAt, setScheduleAt] = useState<number | undefined>(() =>
+    draft?.scheduledAt ? toMillis(draft.scheduledAt) : undefined,
+  );
+  const photos = usePhotoUploads(MAX_PHOTOS, { initial: photosOfDraft(draft), video: true });
   const [details, setDetails] = useState<PhotoDetails>(() => detailsOfDraft(content));
   // Sent for the photos that are up and have something said about them, as the web's composer does.
   const attachmentDetails = photos.photos.flatMap((photo) => {
@@ -251,8 +297,8 @@ function Composer({
       ? [{ assetId: photo.assetId, altText: about.alt.trim(), sensitive: about.sensitive }]
       : [];
   });
-  // What the share chooser handed to a new note: its text to go on from, its pictures going up.
-  // (A note takes pictures only: a video or a file shared is left out here.)
+  // What the share chooser handed to a new note: its text under what was being written, its
+  // pictures or its video going up. (A note takes no other files.)
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the composer opens.
   useEffect(() => {
     if (draft || replyTo || quote) return;
@@ -260,13 +306,15 @@ function Composer({
     const account = currentAccount();
     if (!handed || !account) return;
     if (handed.text) {
-      setRestored(false);
-      setText(handed.text);
-      setCaret(handed.text.length);
+      const next = withSharedLink(text, handed.text);
+      edit(next);
+      setCaret(next.length);
     }
     photos.add(
       account,
-      handed.files.filter((file) => file.kind === "image"),
+      handed.files.flatMap((file) =>
+        file.kind === "image" || file.kind === "video" ? [{ ...file, kind: file.kind }] : [],
+      ),
     );
   }, []);
   // A draft keeps only its stamp's ID: the picture is looked up until another is picked.
@@ -300,13 +348,13 @@ function Composer({
   const [idempotencyKey] = useState(() => randomUUID());
   // The words are kept on the device as they are typed, until they are posted or thrown away.
   useEffect(() => {
-    if (touched && unsent) keepUnsent(unsent, text);
-  }, [touched, unsent, text]);
-
-  const completion = completionAt(text, caret);
-  const hashtag =
-    completion?.kind === "hashtag" && completion.query.length > 0 ? completion : undefined;
-  const suggestions = useHashtagSearch(hashtag?.query ?? "", Boolean(hashtag));
+    if (touched && unsent)
+      keepUnsent(unsent, text, {
+        audience: chosen,
+        contentWarning: warning,
+        contentWarningText: warningText,
+      });
+  }, [touched, unsent, text, chosen, warning, warningText]);
 
   // What the note is shown as: the choice (or the account's default), never wider than the note answered.
   const answered = replyTo ? noteAudience(replyTo) : undefined;
@@ -322,7 +370,13 @@ function Composer({
   const hasContent =
     text.trim() !== "" || photos.photos.length > 0 || stampId !== "" || poll !== undefined;
   const canPost =
-    hasContent && !over && !photos.busy && !photos.failed && !busy && (!poll || pollReady(poll));
+    hasContent &&
+    !over &&
+    !photos.busy &&
+    !photos.failed &&
+    !busy &&
+    (!poll || pollReady(poll)) &&
+    (scheduleAt === undefined || canSchedule(scheduleAt));
   // Set once the words are posted or kept: the screen goes without asking. Kept out of
   // `unsaved` too, or the guard comes back when `busy` clears while the screen is leaving.
   const done = useRef(false);
@@ -351,17 +405,19 @@ function Composer({
     const client = draftClient();
     setBusy("draft");
     try {
-      // A draft waiting for its time keeps it: only the words change here.
+      // With a time set it goes out by itself then; without one it waits to be gone on with.
       await saveDraft(
         queryClient,
         client,
         draft?.id ?? "",
         draftContent(await stampIdToKeep()),
-        draft?.scheduledAt,
+        scheduleAt === undefined ? undefined : timestampFromMs(scheduleAt),
       );
       forgetUnsent();
-      toast.success(t("toast.draftSaved"));
       leave();
+      toast.success(t(scheduleAt === undefined ? "toast.draftSaved" : "toast.scheduled"), {
+        action: { label: t("toast.toDrafts"), onClick: () => router.push("/notes/drafts") },
+      });
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {
@@ -374,7 +430,7 @@ function Composer({
     const drafts = draftClient();
     setBusy("post");
     try {
-      await postNote(queryClient, client, {
+      const note = await postNote(queryClient, client, {
         ...draftContent(await stampIdToKeep()),
         idempotencyKey,
       });
@@ -382,6 +438,9 @@ function Composer({
       if (channelId) void refreshChannel(queryClient, channelId);
       forgetUnsent();
       leave();
+      toast.success(t(replyTo ? "toast.replied" : "toast.posted"), {
+        action: { label: t("toast.view"), onClick: () => router.push(`/notes/${note.id}`) },
+      });
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {
@@ -402,6 +461,10 @@ function Composer({
     setText(next);
     setTouched(true);
   };
+  const complete = (next: { text: string; caret: number }) => {
+    edit(next.text);
+    setCaret(next.caret);
+  };
   // An emoji goes in where the caret is (a custom one as its `:name:`, between spaces).
   const insertEmoji = (code: string) => {
     const at = Math.min(caret, text.length);
@@ -412,24 +475,26 @@ function Composer({
     edit(before + spaced + text.slice(at));
     setCaret(at + spaced.length);
   };
-  const title = replyTo
-    ? t("compose.title.reply")
-    : quote
-      ? t("compose.title.quote")
-      : t("compose.title.new");
+  const mustAgree = !rules.agreed;
+  const title = mustAgree
+    ? t("rules.title")
+    : replyTo
+      ? t("compose.title.reply")
+      : quote
+        ? t("compose.title.quote")
+        : t("compose.title.new");
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
+  if (mustAgree) return <RulesAgreement rules={rules} />;
   // The toolbar stays on the keyboard; the field being typed in scrolls above it.
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-composer">
       <KeyboardAvoidingView className="flex-1">
         <KeyboardAwareScrollView contentContainerClassName="gap-3 px-4 pt-4 pb-6">
           {replyTo && (
-            <View className="gap-1 rounded-2xl bg-surface p-3">
-              <Text className="text-xs font-bold text-ink-soft">
-                {t("compose.replyingTo", { handle: replyTo.author?.handle ?? "" })}
-              </Text>
-              <NoteRichText note={replyTo} numberOfLines={3} />
-            </View>
+            <ContextNote
+              note={replyTo}
+              label={t("compose.replyingTo", { handle: replyTo.author?.handle ?? "" })}
+            />
           )}
           {restored && (
             <View
@@ -445,6 +510,9 @@ function Composer({
                 onPress={() => {
                   setText("");
                   setCaret(0);
+                  setChosen(undefined);
+                  setWarning(false);
+                  setWarningText("");
                   setRestored(false);
                   forgetUnsent();
                 }}
@@ -481,27 +549,12 @@ function Composer({
             className="min-h-[120px] text-lg text-ink"
             textAlignVertical="top"
           />
-          {hashtag && (suggestions.data?.length ?? 0) > 0 && (
-            <View
-              className="flex-row flex-wrap gap-2"
-              accessibilityLabel={t("compose.suggestions")}
-            >
-              {suggestions.data!.map((suggestion) => (
-                <Pressable
-                  key={suggestion.tag}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    const done = applyCompletion(text, hashtag, `#${suggestion.tag}`);
-                    edit(done.text);
-                    setCaret(done.caret);
-                  }}
-                  className="rounded-full bg-brand-soft px-3 py-1.5"
-                >
-                  <Text className="font-bold text-brand-strong">#{suggestion.tag}</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
+          <EmojiSuggestBar text={text} caret={Math.min(caret, text.length)} onComplete={complete} />
+          <ComposeSuggestions
+            text={text}
+            caret={Math.min(caret, text.length)}
+            onComplete={complete}
+          />
           {warning && (
             <TextInput
               testID="note-warning-text"
@@ -586,16 +639,19 @@ function Composer({
               onRemove={() => setPoll(undefined)}
             />
           )}
-          {quote && (
-            <View className="gap-1 rounded-2xl border border-line p-3">
-              <UserName
-                link={false}
-                user={quote.author}
-                size="xs"
-                className="font-bold text-ink-soft"
-              />
-              <NoteRichText note={quote} numberOfLines={3} />
-            </View>
+          {quote && <ContextNote note={quote} />}
+          {scheduleAt !== undefined && (
+            <ScheduleField
+              value={scheduleAt}
+              onChange={(next) => {
+                setScheduleAt(next);
+                setTouched(true);
+              }}
+              onRemove={() => {
+                setScheduleAt(undefined);
+                setTouched(true);
+              }}
+            />
           )}
         </KeyboardAwareScrollView>
         {/* The tools, then what is done with the note; on a narrow phone the two wrap. */}
@@ -647,33 +703,57 @@ function Composer({
             accessibilityRole="switch"
             accessibilityLabel={t("compose.sensitive")}
             accessibilityState={{ checked: warning }}
-            onPress={() => setWarning(!warning)}
+            onPress={() => {
+              setWarning(!warning);
+              setTouched(true);
+            }}
             className={`rounded-full p-2.5 ${warning ? "bg-brand-soft" : ""}`}
           >
             <TriangleAlert color={warning ? colors.coral : colors.brand} size={22} />
           </Pressable>
+          {!replyTo && (
+            <Pressable
+              testID="note-add-schedule"
+              accessibilityRole="button"
+              accessibilityLabel={t("compose.schedule.label")}
+              accessibilityState={{ selected: scheduleAt !== undefined }}
+              onPress={() => {
+                setScheduleAt(scheduleAt === undefined ? proposedTime() : undefined);
+                setTouched(true);
+              }}
+              className={`rounded-full p-2.5 ${scheduleAt === undefined ? "" : "bg-brand-soft"}`}
+            >
+              <CalendarClock color={colors.brand} size={22} />
+            </Pressable>
+          )}
           <View className="ml-auto flex-row items-center gap-1">
             <Text className={`mr-2 text-sm font-black ${over ? "text-danger" : "text-coral"}`}>
               {length > COUNT_FROM ? `${length}/${NOTE_MAX_CHARS}` : ""}
             </Text>
-            <Button
-              testID="note-save-draft"
-              variant="ghost"
-              size="sm"
-              disabled={!hasContent || over || photos.busy || Boolean(busy)}
-              loading={busy === "draft"}
-              onPress={() => void keepAsDraft()}
-            >
-              {t("compose.saveDraft")}
-            </Button>
+            {scheduleAt === undefined && (
+              <Button
+                testID="note-save-draft"
+                variant="ghost"
+                size="sm"
+                disabled={!hasContent || over || photos.busy || Boolean(busy)}
+                loading={busy === "draft"}
+                onPress={() => void keepAsDraft()}
+              >
+                {t("compose.saveDraft")}
+              </Button>
+            )}
             <Button
               testID="note-post"
               size="sm"
               disabled={!canPost}
-              loading={busy === "post"}
-              onPress={() => void post()}
+              loading={busy === "post" || (scheduleAt !== undefined && busy === "draft")}
+              onPress={() => void (scheduleAt === undefined ? post() : keepAsDraft())}
             >
-              {replyTo ? t("compose.reply") : t("compose.post")}
+              {scheduleAt !== undefined
+                ? t("compose.schedule.submit")
+                : replyTo
+                  ? t("compose.reply")
+                  : t("compose.post")}
             </Button>
           </View>
         </View>
@@ -705,7 +785,11 @@ function Composer({
               if (leaving) navigation.dispatch(leaving.action);
             },
           },
-          { key: "draft", label: t("compose.saveDraft"), onPress: () => void keepAsDraft() },
+          {
+            key: "draft",
+            label: t(scheduleAt === undefined ? "compose.saveDraft" : "compose.schedule.submit"),
+            onPress: () => void keepAsDraft(),
+          },
           { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
         ]}
         onClose={() => setLeaving(null)}

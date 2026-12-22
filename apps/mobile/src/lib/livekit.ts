@@ -44,6 +44,9 @@ export async function takeVoice(owner: VoiceHolder): Promise<void> {
   }
 }
 
+/** Whether a call, a room or a broadcast has the microphone and the audio session now. */
+export const voiceHeld = (): boolean => holder !== null;
+
 /** `owner` is done with the voice; nobody else's claim is touched. */
 export function giveBackVoice(owner: VoiceHolder): void {
   if (holder?.name === owner.name) holder = null;

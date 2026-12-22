@@ -107,3 +107,18 @@ env:
     visible: ${output.mine}
     timeout: 15000
 - assertVisible: { id: "note-poll" }
+
+# A note for later: it goes to the drafts with its time instead of the timeline.
+- tapOn: { id: "notes-compose" }
+- tapOn: { id: "note-text" }
+- inputText: "later"
+- tapOn: { id: "note-add-schedule" }
+- assertVisible: { id: "note-schedule-date" }
+- tapOn: { id: "note-post" }
+- extendedWaitUntil:
+    notVisible: { id: "note-composer" }
+    timeout: 15000
+- openLink: tokuly://notes/drafts
+- extendedWaitUntil:
+    visible: "later"
+    timeout: 15000

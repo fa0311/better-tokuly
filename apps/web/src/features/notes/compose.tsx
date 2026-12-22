@@ -267,9 +267,13 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     place: sentPlace
       ? { name: sentPlace.name, location: { lat: sentPlace.lat, lng: sentPlace.lng } }
       : undefined,
-    visibility: chosenAudience?.visibility ?? common.Visibility.UNSPECIFIED,
-    circleId: chosenAudience?.circleId ?? "",
-    directUserIds: chosenAudience?.directUserIds ?? [],
+    // A channel note is public: the chosen audience does not apply there.
+    visibility: context.channelId
+      ? common.Visibility.UNSPECIFIED
+      : (chosenAudience?.visibility ?? common.Visibility.UNSPECIFIED),
+    circleId: context.channelId ? "" : (chosenAudience?.circleId ?? ""),
+    directUserIds: context.channelId ? [] : (chosenAudience?.directUserIds ?? []),
+    channelId: context.channelId ?? "",
     replyToId: context.replyTo?.id ?? "",
     quoteOfId: context.quote?.id ?? "",
     contentWarning,

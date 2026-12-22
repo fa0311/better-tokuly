@@ -74,3 +74,16 @@ env:
 - extendedWaitUntil:
     visible: { id: "composer-input", text: "" }
     timeout: 15000
+
+# A voice message: a tap starts it, send ends it, and it stands in the conversation. The bin throws one away.
+- tapOn: { id: "composer-voice" }
+- extendedWaitUntil:
+    visible: { id: "voice-recording" }
+    timeout: 15000
+- tapOn: { id: "voice-send" }
+- extendedWaitUntil:
+    visible: { id: "voice-message" }
+    timeout: 30000
+- tapOn: { id: "composer-voice" }
+- tapOn: { id: "voice-cancel" }
+- assertVisible: { id: "composer-input" }

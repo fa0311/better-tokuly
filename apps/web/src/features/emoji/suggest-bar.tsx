@@ -1,22 +1,9 @@
-import { shortcodePrefixAt } from "@tokuly/core/emoji";
+import { completeShortcode, shortcodePrefixAt } from "@tokuly/core/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "./emoji";
 import { useEmojiSuggest } from "./suggest";
 import { recordEmojiUse } from "./use";
-
-/** The text with the `:prefix` between `start` and `caret` replaced by an emoji, and where the caret goes. */
-export function completeShortcode(
-  text: string,
-  start: number,
-  caret: number,
-  emoji: string,
-): { text: string; caret: number } {
-  const before = text.slice(0, start);
-  const after = text.slice(caret);
-  const inserted = `${emoji}${after.startsWith(" ") ? "" : " "}`;
-  return { text: before + inserted + after, caret: before.length + inserted.length };
-}
 
 export interface EmojiSuggestBarProps {
   /** The composer's text and where its caret is. */

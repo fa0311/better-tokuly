@@ -1,7 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, emoji as emojiApi, errorReason, toDate } from "@tokuly/api";
-import { DECK_MAX, emojiKeys, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
+import {
+  completeShortcode,
+  DECK_MAX,
+  emojiKeys,
+  shortcode,
+  toCatalogEmoji,
+} from "@tokuly/core/emoji";
 import { formatterLocale } from "@tokuly/i18n/language";
 import {
   Check,
@@ -36,7 +42,7 @@ import { EmojiText } from "./emoji-text";
 import { StateChip, ThemePreview, ThemeSwatch } from "./parts";
 import { EmojiPicker } from "./picker";
 import { useShowSensitive } from "./prefs";
-import { completeShortcode, EmojiSuggestBar } from "./suggest-bar";
+import { EmojiSuggestBar } from "./suggest-bar";
 
 /** An emoji's page: the picture large, how it is written, who made it, and a place to try it in a sentence. */
 export function DetailScreen({ name }: { name: string }) {

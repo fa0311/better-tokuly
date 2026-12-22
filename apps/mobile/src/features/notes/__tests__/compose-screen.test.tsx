@@ -40,10 +40,13 @@ jest.mock("#/platform/transfer", () => ({
 
 const FRIEND = create(common.UserSummarySchema, { id: "u-bob", handle: "bob", displayName: "Bob" });
 
+const CAROL = create(common.UserSummarySchema, { id: "u-carol", handle: "carol" });
+
 /** The API of one account: what each notes and social call was asked, answered the way a server would. */
 function account(
   options: {
     agreed?: boolean;
+    rulesFail?: () => boolean;
     draft?: notes.Draft;
     /** What GetStamp answers for a draft's stamp: the stamp, or "gone" (deleted). */
     stamp?: stamp.Stamp | "gone";
@@ -60,12 +63,15 @@ function account(
     };
   const services: Record<string, Record<string, unknown>> = {
     "tokuly.notes.v1.NoteService": {
-      getNoteRules: async () => ({
-        version: 3,
-        agreed,
-        agreedVersion: agreed ? 3 : 0,
-        rules: [{ title: "やさしく", body: "みんなが気持ちよく使えるように" }],
-      }),
+      getNoteRules: async () => {
+        if (options.rulesFail?.()) throw new ConnectError("down", Code.InvalidArgument);
+        return {
+          version: 3,
+          agreed,
+          agreedVersion: agreed ? 3 : 0,
+          rules: [{ title: "やさしく", body: "みんなが気持ちよく使えるように" }],
+        };
+      },
       agreeToNoteRules: record("agreeToNoteRules", () => {
         agreed = true;
         return {};
@@ -77,11 +83,15 @@ function account(
             note: create(notes.NoteSchema, { id: "n-new", text: request.text as string }),
           })),
       ),
-      searchHashtags: async () => ({ hashtags: [] }),
+      searchHashtags: async () => ({ hashtags: [{ tag: "sanpo", noteCount: 12n }] }),
+      listTrendingHashtags: async () => ({
+        hashtags: [{ hashtag: { tag: "ima", noteCount: 3n } }],
+      }),
     },
     "tokuly.notes.v1.NoteDraftService": {
       saveDraft: record("saveDraft", () => ({})),
       getDraft: async () => ({ draft: options.draft }),
+      deleteDraft: record("deleteDraft"),
     },
     "tokuly.stamp.v1.StampStoreService": {
       getStamp: async (request: Record<string, unknown>) => {
@@ -95,6 +105,9 @@ function account(
         settings: { privacy: { defaultNoteVisibility: common.Visibility.FRIENDS } },
       }),
     },
+    "tokuly.identity.v1.ProfileService": {
+      searchUsers: async () => ({ results: [{ user: CAROL }] }),
+    },
     "tokuly.social.v1.CircleService": { listCircles: async () => ({ circles: [] }) },
     "tokuly.social.v1.FriendService": {
       listFriends: async () => ({ friends: [{ user: FRIEND }] }),
@@ -103,7 +116,14 @@ function account(
   const object = {
     service: (descriptor: { typeName: string }) => services[descriptor.typeName] ?? {},
   };
-  return { object, calls };
+  return {
+    object,
+    calls,
+    /** The rules changed: they are to be agreed to again. */
+    disagree: () => {
+      agreed = false;
+    },
+  };
 }
 
 /** With the app's retry policy: a stamp that is gone is not asked for again. */
@@ -176,6 +196,99 @@ describe("ComposeScreen", () => {
     expect(alice.calls).toContainEqual({ method: "agreeToNoteRules", request: { version: 3 } });
   });
 
+  it("says that the rules could not be read, and reads them again", async () => {
+    let down = true;
+    const alice = account({ rulesFail: () => down });
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen />);
+    expect(await screen.findByTestId("note-composer-failed")).toBeOnTheScreen();
+    down = false;
+    await fireEvent.press(screen.getByTestId("note-composer-failed-retry"));
+    expect(await screen.findByTestId("note-text")).toBeOnTheScreen();
+  });
+
+  it("keeps what was written while rules that changed are agreed to again", async () => {
+    let agreed = false;
+    const alice = account({
+      createNote: async (request) => {
+        if (agreed) return { note: create(notes.NoteSchema, { id: "n-new" }) };
+        void request;
+        throw new ConnectError(
+          "agree first",
+          Code.FailedPrecondition,
+          new Headers({ "x-tokuly-error": "RULES_NOT_ACCEPTED" }),
+        );
+      },
+    });
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "やあ");
+    await fireEvent.press(screen.getByTestId("note-add-poll"));
+    await fireEvent.press(screen.getByTestId("note-add-schedule"));
+    await fireEvent.press(screen.getByTestId("note-schedule-remove"));
+    await fireEvent.press(screen.getByTestId("note-add-poll"));
+    await fireEvent.press(screen.getByTestId("note-warning"));
+    alice.disagree();
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await fireEvent.press(await screen.findByTestId("note-rules-agree"));
+    expect(await screen.findByTestId("note-text")).toHaveDisplayValue("やあ");
+    expect(screen.getByTestId("note-warning-text")).toBeOnTheScreen();
+    agreed = true;
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+  });
+
+  it("offers tags and people for what is being typed, and writes the one tapped in", async () => {
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen />);
+    const type = async (text: string) => {
+      await fireEvent.changeText(screen.getByTestId("note-text"), text);
+      await fireEvent(screen.getByTestId("note-text"), "selectionChange", {
+        nativeEvent: { selection: { start: text.length, end: text.length } },
+      });
+    };
+    await screen.findByTestId("note-text");
+    // Before anything is typed: the tags in use now, and friends.
+    await type("#");
+    await fireEvent.press(await screen.findByTestId("note-suggestion-ima"));
+    expect(screen.getByTestId("note-text")).toHaveDisplayValue("#ima ");
+    await type("#san");
+    expect(await screen.findByTestId("note-suggestion-sanpo")).toHaveTextContent(/12件/);
+    await type("@");
+    expect(await screen.findByTestId("note-suggestion-u-bob")).toBeOnTheScreen();
+    await type("@ca");
+    await fireEvent.press(await screen.findByTestId("note-suggestion-u-carol"));
+    expect(screen.getByTestId("note-text")).toHaveDisplayValue("@carol ");
+  });
+
+  it("schedules a new note, and brings its audience and warning back with unsent words", async () => {
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "あとで");
+    await fireEvent.press(screen.getByTestId("note-warning"));
+    await fireEvent.changeText(screen.getByTestId("note-warning-text"), "ネタバレ");
+    await fireEvent.press(screen.getByTestId("note-audience"));
+    await fireEvent.press(await screen.findByTestId("audience-direct"));
+    await fireEvent.press(await screen.findByTestId("audience-person-bob"));
+    await fireEvent.press(screen.getByTestId("audience-done"));
+    await screen.unmount();
+
+    await open(<ComposeScreen />);
+    expect(await screen.findByTestId("note-warning-text")).toHaveDisplayValue("ネタバレ");
+    await fireEvent.press(screen.getByTestId("note-add-schedule"));
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    const saved = alice.calls.find((call) => call.method === "saveDraft")!.request;
+    expect(saved).toMatchObject({
+      content: { text: "あとで", contentWarningText: "ネタバレ", directUserIds: ["u-bob"] },
+    });
+    const at = Number((saved.scheduledAt as { seconds: bigint }).seconds) * 1000;
+    expect(at).toBeGreaterThan(Date.now() + 5 * 60_000);
+    expect(alice.calls.some((call) => call.method === "createNote")).toBe(false);
+  });
+
   it("posts a photo taken with the camera, uploaded as the account that took it", async () => {
     const alice = account();
     jest.mocked(api).mockReturnValue(alice.object as never);
@@ -183,7 +296,9 @@ describe("ComposeScreen", () => {
     await fireEvent.changeText(await screen.findByTestId("note-text"), "いまの空");
     await fireEvent.press(screen.getByTestId("note-add-photo"));
     await fireEvent.press(screen.getByTestId("sheet-take"));
-    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent(await screen.findByTestId("camera-shutter"), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
     await fireEvent.press(await screen.findByTestId("media-editor-skip"));
     await waitFor(() => expect(uploadFile).toHaveBeenCalled());
     expect(jest.mocked(uploadFile).mock.calls[0]?.[0]).toBe(mockSignedIn);
@@ -203,7 +318,9 @@ describe("ComposeScreen", () => {
     await open(<ComposeScreen />);
     await fireEvent.press(await screen.findByTestId("note-add-photo"));
     await fireEvent.press(screen.getByTestId("sheet-take"));
-    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent(await screen.findByTestId("camera-shutter"), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
     await fireEvent.press(await screen.findByTestId("media-editor-skip"));
     await fireEvent.changeText(await screen.findByTestId("note-photo-alt-0"), " 夕焼けの川 ");
     await fireEvent.press(screen.getByTestId("note-photo-sensitive-0"));
@@ -306,7 +423,9 @@ describe("ComposeScreen", () => {
   });
 
   it("keeps the time a scheduled draft goes out when it is saved again", async () => {
-    const scheduledAt = { seconds: 1_900_000_000n, nanos: 0 };
+    // In three days.
+    const seconds = BigInt(Math.floor(Date.now() / 1000) + 3 * 86_400);
+    const scheduledAt = { seconds, nanos: 0 };
     const alice = account({
       draft: create(notes.DraftSchema, {
         id: "d-1",
@@ -317,13 +436,16 @@ describe("ComposeScreen", () => {
     jest.mocked(api).mockReturnValue(alice.object as never);
     await open(<ComposeScreen draft="d-1" />);
     await fireEvent.changeText(await screen.findByTestId("note-text"), "あしたの朝に！");
-    await fireEvent.press(screen.getByTestId("note-save-draft"));
+    // The time is shown, and the only way on is to keep it.
+    expect(screen.getByTestId("note-schedule")).toBeOnTheScreen();
+    expect(screen.queryByTestId("note-save-draft")).toBeNull();
+    await fireEvent.press(screen.getByTestId("note-post"));
     await waitFor(() =>
       expect(alice.calls).toContainEqual({
         method: "saveDraft",
         request: expect.objectContaining({
           draftId: "d-1",
-          scheduledAt: expect.objectContaining({ seconds: 1_900_000_000n }),
+          scheduledAt: expect.objectContaining({ seconds }),
         }),
       }),
     );
