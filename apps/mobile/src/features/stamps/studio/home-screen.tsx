@@ -1,7 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
+import {
+  keptFromStore,
+  PACK_FILTERS,
+  type PackFilter,
+  type PackListing,
+  stampKeys,
+} from "@tokuly/core/stamps";
 import { router } from "expo-router";
 import { BadgeCheck, ChevronRight, Plus, ShieldCheck } from "lucide-react-native";
 import { useState } from "react";
@@ -15,12 +21,11 @@ import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { hrefOf } from "#/features/navigation/destinations";
-import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS } from "../data";
 import { PackCover } from "../parts";
-import { useCreatorProfile, useMyPacks } from "./data";
+import { useCreatorProfile, useMyPacks, useStudioWrite } from "./data";
 import { PackForm } from "./pack-form";
 import { coins, StatusChip } from "./parts";
 
@@ -38,15 +43,17 @@ export function StampStudioScreen() {
   const [scope, setScope] = useState<"mine" | "official">("mine");
   const [filter, setFilter] = useState<PackFilter>("all");
   const [creating, setCreating] = useState(false);
+  const write = useStudioWrite();
   const official = admin && scope === "official";
   const profile = useCreatorProfile();
 
   const create = async (listing: PackListing) => {
-    const answer = await asAccount((account) =>
+    const answer = await write((account) =>
       account.api.service(stamp.StampStudioService).createPack({ ...listing, official }),
     );
     if (!answer) return;
-    void queryClient.invalidateQueries({ queryKey: stampKeys.studio });
+    // The library too: the draft is in its maker's picker at once.
+    void queryClient.invalidateQueries({ queryKey: stampKeys.all });
     toast.success(t("toast.packCreated"));
     if (answer.pack?.summary) openPack(answer.pack.summary);
   };
@@ -200,6 +207,7 @@ function PackCard({ pack }: { pack: stamp.PackSummary }) {
 function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
   const { t, i18n } = useTranslation(NS);
   const count = (value: bigint) => compactCount(Number(value), i18n.language);
+  const kept = keptFromStore(useMe());
   const Icon = profile.trusted ? BadgeCheck : ShieldCheck;
   return (
     <Card className="gap-4 p-4">
@@ -214,7 +222,13 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
             {t(profile.trusted ? "studio.trusted" : "studio.reviewed")}
           </Text>
           <Text className="text-sm leading-snug text-ink-soft">
-            {t(profile.trusted ? "studio.trustedHint" : "studio.reviewedHint")}
+            {t(
+              kept
+                ? "studio.keptFromStore"
+                : profile.trusted
+                  ? "studio.trustedHint"
+                  : "studio.reviewedHint",
+            )}
           </Text>
         </View>
       </View>

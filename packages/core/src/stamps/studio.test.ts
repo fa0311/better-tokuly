@@ -2,7 +2,17 @@ import { QueryClient } from "@tanstack/query-core";
 import { create, stamp } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { stampKeys } from "./keys";
-import { nameFromFile, netEarnings, packChanged, packState } from "./studio";
+import {
+  carryPackEdits,
+  isStampFile,
+  nameFromFile,
+  netEarnings,
+  packChanged,
+  packChanges,
+  packForm,
+  packState,
+  stampTextChanges,
+} from "./studio";
 
 const { PackStatus } = stamp;
 const pack = (status: stamp.PackStatus, more: { official?: boolean; pending?: number } = {}) =>
@@ -13,9 +23,10 @@ const pack = (status: stamp.PackStatus, more: { official?: boolean; pending?: nu
   });
 
 describe("what a creator keeps of a sale", () => {
-  it("takes the platform's share and rounds down to whole coins", () => {
+  it("takes the platform's share, rounded down to whole coins as the ledger does", () => {
     expect(netEarnings(100, 30)).toBe(70);
-    expect(netEarnings(15, 30)).toBe(10);
+    expect(netEarnings(15, 30)).toBe(11);
+    expect(netEarnings(105, 30)).toBe(74);
     expect(netEarnings(10, 0)).toBe(10);
   });
 });
@@ -44,6 +55,49 @@ describe("what a pack allows", () => {
     expect(packState(pack(PackStatus.PUBLISHED, { pending: 1 }), undefined).pendingStamps).toBe(1);
     expect(packState(pack(PackStatus.DRAFT, { pending: 3 }), undefined).pendingStamps).toBe(0);
     expect(packState(pack(PackStatus.IN_REVIEW, { pending: 1 }), undefined).pendingStamps).toBe(0);
+  });
+});
+
+describe("saving a listing", () => {
+  const before = packForm({ name: "ねこ", description: "", tags: ["ねこ"], price: 100 });
+
+  it("sends only what was changed, so a price set elsewhere stays", () => {
+    expect(packChanges(before, { ...before, name: "ねこ ", tags: "ねこ" })).toEqual({});
+    expect(packChanges(before, { ...before, name: "いぬ" })).toEqual({ name: "いぬ" });
+    expect(packChanges(before, { ...before, tags: "" })).toEqual({ tags: { tags: [] } });
+    expect(packChanges(before, { ...before, paid: false })).toEqual({ price: 0 });
+  });
+
+  it("keeps what was typed over a newer state, and follows it in the rest", () => {
+    const now = packForm({ name: "ねこ2", description: "新しい", tags: [], price: 200 });
+    expect(carryPackEdits(before, { ...before, name: "いぬ" }, now)).toEqual({
+      ...now,
+      name: "いぬ",
+    });
+    expect(carryPackEdits(before, { ...before, paid: false }, now)).toMatchObject({
+      name: "ねこ2",
+      paid: false,
+    });
+  });
+});
+
+describe("saving a stamp's text", () => {
+  it("sends only what was changed", () => {
+    const before = { name: "a", emoji: "😆", keywords: "x y" };
+    expect(stampTextChanges(before, { ...before, keywords: "x、y" })).toEqual({});
+    expect(stampTextChanges(before, { ...before, emoji: "" })).toEqual({ emoji: "" });
+    expect(stampTextChanges(before, { ...before, keywords: "x" })).toEqual({
+      keywords: { keywords: ["x"] },
+    });
+  });
+});
+
+describe("a file for a stamp", () => {
+  it("is a picture or a dotLottie animation", () => {
+    expect(isStampFile("a.LOTTIE")).toBe(true);
+    expect(isStampFile("image", "image/webp")).toBe(true);
+    expect(isStampFile("backup.zip", "application/zip")).toBe(false);
+    expect(isStampFile("a.heic", "image/heic")).toBe(false);
   });
 });
 

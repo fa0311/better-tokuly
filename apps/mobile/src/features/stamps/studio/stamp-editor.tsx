@@ -1,12 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
-import { packChanged, STAMP_META_FIELDS } from "@tokuly/core/stamps";
-import {
-  parseStampWords,
-  stampEmojiRule,
-  stampKeywordsRule,
-  stampNameRule,
-} from "@tokuly/core/stamps/rules";
+import { packChanged, STAMP_META_FIELDS, stampTextChanges } from "@tokuly/core/stamps";
+import { stampEmojiRule, stampKeywordsRule, stampNameRule } from "@tokuly/core/stamps/rules";
 import { Crown, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,12 +11,12 @@ import { confirm } from "#/components/confirm";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { refusal, ruleProblem } from "#/lib/field-error";
 import { useTheme } from "#/lib/theme";
 import { NS } from "../data";
 import { StampImage } from "../stamp-image";
+import { useStudioWrite } from "./data";
 
 type MetaField = (typeof STAMP_META_FIELDS)[keyof typeof STAMP_META_FIELDS];
 const RULES = { name: stampNameRule, emoji: stampEmojiRule, keywords: stampKeywordsRule };
@@ -50,12 +45,16 @@ export function StampEditor({
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const write = useStudioWrite();
   const [ref] = useState(item.stampRef);
-  const [meta, setMeta] = useState({
+  // The stamp as it was when the sheet opened: a save sends only what differs from it.
+  const [opened] = useState({
     name: ref?.name ?? "",
     emoji: item.emoji,
     keywords: item.keywords.join(" "),
   });
+  const [meta, setMeta] = useState(opened);
+  const changes = stampTextChanges(opened, meta);
   const [refused, setRefused] = useState<{ field: MetaField; message: string }>();
   const stampId = ref?.id ?? "";
   const failed = (error: unknown) => {
@@ -64,12 +63,10 @@ export function StampEditor({
 
   const save = useMutation({
     mutationFn: () =>
-      asAccount(async (account) => {
+      write(async (account) => {
         await account.api.service(stamp.StampStudioService).updateStamp({
           stampId,
-          name: meta.name.trim(),
-          emoji: meta.emoji.trim(),
-          keywords: { keywords: parseStampWords(meta.keywords) },
+          ...changes,
         });
         return true;
       }),
@@ -86,26 +83,25 @@ export function StampEditor({
       else toast.error(message);
     },
   });
-  const changed = (said: string) => (answer: { pack?: stamp.Pack } | undefined) => {
-    onClose();
+  const changed = (said: string, close: boolean) => (answer: { pack?: stamp.Pack } | undefined) => {
+    if (close) onClose();
     if (!answer) return;
     void packChanged(queryClient, answer.pack, openAs);
     toast.success(said);
   };
   const cover = useMutation({
     mutationFn: () =>
-      asAccount((account) =>
+      write((account) =>
         account.api.service(stamp.StampStudioService).updatePack({ packId, coverStampId: stampId }),
       ),
-    onSuccess: changed(t("toast.coverSet")),
+    // What was typed is still to be saved.
+    onSuccess: changed(t("toast.coverSet"), Object.keys(changes).length === 0),
     onError: failed,
   });
   const remove = useMutation({
     mutationFn: () =>
-      asAccount((account) =>
-        account.api.service(stamp.StampStudioService).removeStamp({ stampId }),
-      ),
-    onSuccess: changed(t("toast.stampRemoved")),
+      write((account) => account.api.service(stamp.StampStudioService).removeStamp({ stampId })),
+    onSuccess: changed(t("toast.stampRemoved"), true),
     onError: failed,
   });
   const askRemove = () =>
@@ -122,6 +118,8 @@ export function StampEditor({
     testID: `stamp-${name}`,
     label: t(`meta.${name}`),
     value: meta[name],
+    // Nothing is typed while an answer is awaited: the sheet closes with it.
+    editable: !busy,
     onChangeText: (text: string) => {
       if (refused?.field === name) setRefused(undefined);
       setMeta((current) => ({ ...current, [name]: text }));

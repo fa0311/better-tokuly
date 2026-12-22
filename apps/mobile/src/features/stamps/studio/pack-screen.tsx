@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stamp, toDate } from "@tokuly/api";
 import {
+  keptFromStore,
   netEarnings,
   type PackListing,
   packChanged,
+  type packChanges,
   packState,
   stampKeys,
 } from "@tokuly/core/stamps";
@@ -20,14 +22,14 @@ import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { toast } from "#/components/toast";
-import { asAccount } from "#/features/session/as-account";
+import { useMe } from "#/features/session/store";
 import { errorMessage, notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, usePack } from "../data";
 import { PackCover } from "../parts";
 import { StampImage } from "../stamp-image";
 import { AddStamps } from "./add-stamps";
-import { useCreatorProfile } from "./data";
+import { useCreatorProfile, useStudioWrite } from "./data";
 import { PackForm } from "./pack-form";
 import { coins, StatusChip } from "./parts";
 import { StampEditor } from "./stamp-editor";
@@ -80,13 +82,14 @@ interface PackProps {
 }
 
 function PackPage({ pack, summary, openAs }: PackProps) {
+  const write = useStudioWrite();
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
   const remove = useMutation({
     mutationFn: () =>
-      asAccount((account) =>
+      write((account) =>
         account.api.service(stamp.StampStudioService).deletePack({ packId: summary.id }),
       ),
     onSuccess: (answer) => {
@@ -179,6 +182,7 @@ const LEADS: Partial<Record<stamp.PackStatus, string>> = {
 
 /** Where the pack is on its way to the store, and the one step that moves it on. */
 function StatusPanel({ pack, summary, openAs }: PackProps) {
+  const write = useStudioWrite();
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -187,13 +191,15 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
     pack,
     undefined,
   );
+  // Under 16 the store takes no pack: it says so instead of offering what would be refused.
+  const kept = keptFromStore(useMe(), summary.official);
   const submitted = toDate(review?.submittedAt);
   const failed = (error: unknown) => {
     toast.error(errorMessage(error, { namespace: NS }));
   };
   const submit = useMutation({
     mutationFn: () =>
-      asAccount((account) =>
+      write((account) =>
         account.api.service(stamp.StampStudioService).submitPack({ packId: summary.id }),
       ),
     onSuccess: (answer) => {
@@ -211,7 +217,7 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
   });
   const withdraw = useMutation({
     mutationFn: () =>
-      asAccount((account) =>
+      write((account) =>
         account.api.service(stamp.StampStudioService).unpublishPack({ packId: summary.id }),
       ),
     onSuccess: (answer) => {
@@ -224,7 +230,9 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
   const askUnpublish = () =>
     void confirm({
       title: t("studio.pack.unpublishTitle"),
-      description: t("studio.pack.unpublishBody"),
+      description: kept
+        ? `${t("studio.pack.unpublishBody")} ${t("studio.keptFromStore")}`
+        : t("studio.pack.unpublishBody"),
       confirmLabel: t("studio.pack.unpublish"),
       onConfirm: () => withdraw.mutate(),
     });
@@ -233,8 +241,10 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
   const coloured = inReview || live;
   const words = coloured ? "text-[#17122b]" : "text-ink-soft";
   const lead =
-    LEADS[status] ??
-    (review?.needsReview ? "studio.pack.draftLead" : "studio.pack.draftLeadTrusted");
+    kept && !live
+      ? "studio.keptFromStore"
+      : (LEADS[status] ??
+        (review?.needsReview ? "studio.pack.draftLead" : "studio.pack.draftLeadTrusted"));
   return (
     <Card
       testID="pack-status"
@@ -265,26 +275,28 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
           {t("studio.pack.pendingStamps", { count: pendingStamps })}
         </Text>
       )}
-      {submittable && summary.stampCount === 0 && (
+      {submittable && !kept && summary.stampCount === 0 && (
         <Text className="text-xs font-bold text-ink-soft">{t("studio.pack.needStamps")}</Text>
       )}
       <View className="flex-row flex-wrap items-center gap-3">
         {submittable ? (
-          <Button
-            testID="pack-submit"
-            icon={<Send size={16} color={colors["on-brand"]} />}
-            loading={submit.isPending}
-            disabled={summary.stampCount === 0}
-            onPress={() => submit.mutate()}
-          >
-            {t(
-              declined
-                ? "studio.pack.resubmit"
-                : review?.needsReview
-                  ? "studio.pack.submit"
-                  : "studio.pack.publish",
-            )}
-          </Button>
+          !kept && (
+            <Button
+              testID="pack-submit"
+              icon={<Send size={16} color={colors["on-brand"]} />}
+              loading={submit.isPending}
+              disabled={summary.stampCount === 0}
+              onPress={() => submit.mutate()}
+            >
+              {t(
+                declined
+                  ? "studio.pack.resubmit"
+                  : review?.needsReview
+                    ? "studio.pack.submit"
+                    : "studio.pack.publish",
+              )}
+            </Button>
+          )
         ) : (
           <Button
             testID="pack-withdraw"
@@ -315,17 +327,16 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
 
 /** The pack as the store lists it, and its form. */
 function Listing({ pack, summary, openAs }: PackProps) {
+  const write = useStudioWrite();
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const profile = useCreatorProfile().data;
   const [editing, setEditing] = useState(false);
   const { inReview } = packState(pack, profile ?? undefined);
-  const save = async ({ tags, ...listing }: PackListing) => {
-    const answer = await asAccount((account) =>
-      account.api
-        .service(stamp.StampStudioService)
-        .updatePack({ packId: summary.id, ...listing, tags: { tags } }),
+  const save = async (_: PackListing, changes: ReturnType<typeof packChanges>) => {
+    const answer = await write((account) =>
+      account.api.service(stamp.StampStudioService).updatePack({ packId: summary.id, ...changes }),
     );
     if (!answer) return;
     void packChanged(queryClient, answer.pack, openAs);
@@ -399,6 +410,7 @@ function Listing({ pack, summary, openAs }: PackProps) {
 
 /** The stamps in their order: a tap edits one, holding one moves it. */
 function Stamps({ pack, summary, openAs }: PackProps) {
+  const write = useStudioWrite();
   const { t } = useTranslation(NS);
   const { width } = useWindowDimensions();
   const queryClient = useQueryClient();
@@ -410,7 +422,7 @@ function Stamps({ pack, summary, openAs }: PackProps) {
   );
   const reorder = useMutation({
     mutationFn: (ordered: stamp.Stamp[]) =>
-      asAccount((account) =>
+      write((account) =>
         account.api.service(stamp.StampStudioService).reorderStamps({
           packId: summary.id,
           stampIds: ordered.flatMap((item) => item.stampRef?.id ?? []),

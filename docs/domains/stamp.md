@@ -18,6 +18,9 @@ reactions.
   (animated WebP/APNG) or Lottie (dotLottie). Under 16, and without a birthdate, a pack is not submitted
   (`PUBLISHING_NOT_ALLOWED`, `tokuly_identity::age::require_everyone`): the store names its creator to everyone.
   A moderator cannot approve one submitted earlier either. Official packs name nobody and are not asked.
+  Both apps' studios then say so instead of offering to submit (`keptFromStore` in `@tokuly/core/stamps`).
+  Saving a listing or a stamp's text sends only what was changed in the form (`packChanges`,
+  `stampTextChanges`), so a price set elsewhere meanwhile is not put back.
 - **Creator studio**: create and edit packs, add stamps from uploaded assets
   (`ASSET_PURPOSE_STAMP`), reorder, rename, submit, unpublish, per-pack
   statistics (installs, sends). The stamp maker removes a photo's background

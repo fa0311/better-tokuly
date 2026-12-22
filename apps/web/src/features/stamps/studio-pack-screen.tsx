@@ -2,16 +2,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { media, stamp, toDate } from "@tokuly/api";
 import {
+  keptFromStore,
   nameFromFile,
   netEarnings,
   type PackListing,
   packChanged,
+  type packChanges,
   packState,
   STAMP_ADD_BATCH,
   STAMP_META_FIELDS,
   stampKeys,
+  stampTextChanges,
 } from "@tokuly/core/stamps";
-import { parseStampWords } from "@tokuly/core/stamps/rules";
 import {
   Crown,
   ExternalLink,
@@ -39,6 +41,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { studioClient, usePack } from "./api";
 import { StampMaker } from "./editor/stamp-maker";
 import { PackFormDialog } from "./pack-form";
@@ -75,6 +78,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   });
 
   const summary = pack?.summary;
+  const kept = keptFromStore(useMe(), summary?.official);
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "stamps" }));
 
   /** Shows the pack as the server now has it, and lets every list that includes it catch up. */
@@ -130,14 +134,8 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     },
   });
 
-  const saveListing = async (listing: PackListing) => {
-    const response = await studioClient().updatePack({
-      packId: summary!.id,
-      name: listing.name,
-      description: listing.description,
-      tags: { tags: listing.tags },
-      price: listing.price,
-    });
+  const saveListing = async (_: PackListing, changes: ReturnType<typeof packChanges>) => {
+    const response = await studioClient().updatePack({ packId: summary!.id, ...changes });
     apply(response.pack);
     toast.success(t("toast.packSaved"));
   };
@@ -243,6 +241,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
         <div className="flex flex-col gap-4">
           <StatusPanel
             pack={pack}
+            kept={kept}
             submitting={submit.isPending}
             withdrawing={unpublish.isPending}
             onSubmit={() => submit.mutate()}
@@ -442,7 +441,11 @@ export function StudioPackScreen({ packId }: { packId: string }) {
         open={confirmUnpublish}
         onOpenChange={setConfirmUnpublish}
         title={t("studio.pack.unpublishTitle")}
-        description={t("studio.pack.unpublishBody")}
+        description={
+          kept
+            ? `${t("studio.pack.unpublishBody")} ${t("studio.keptFromStore")}`
+            : t("studio.pack.unpublishBody")
+        }
         confirmLabel={t("studio.pack.unpublish")}
         loading={unpublish.isPending}
         onConfirm={() => unpublish.mutate()}
@@ -462,12 +465,15 @@ const PANEL_TINT: Record<number, string> = {
 /** Where the pack is on its way to the store, and the one step that moves it on. */
 function StatusPanel({
   pack,
+  kept,
   submitting,
   withdrawing,
   onSubmit,
   onWithdraw,
 }: {
   pack: stamp.Pack;
+  /** The store takes none of the creator's packs (under 16). */
+  kept: boolean;
   submitting: boolean;
   withdrawing: boolean;
   onSubmit(): void;
@@ -494,7 +500,7 @@ function StatusPanel({
 
   let action: ReactNode = null;
   if (submittable) {
-    action = (
+    action = !kept && (
       <Button
         icon={<Send className="size-4" />}
         loading={submitting}
@@ -544,7 +550,9 @@ function StatusPanel({
         )}
       </div>
       <p className={cn("text-sm leading-relaxed font-bold", soft)}>
-        {lead[status] ?? lead[stamp.PackStatus.DRAFT]}
+        {kept && status !== stamp.PackStatus.PUBLISHED
+          ? t("studio.keptFromStore")
+          : (lead[status] ?? lead[stamp.PackStatus.DRAFT])}
       </p>
       {declined && review?.note && (
         <blockquote
@@ -560,7 +568,7 @@ function StatusPanel({
           {t("studio.pack.pendingStamps", { count: pendingStamps })}
         </p>
       )}
-      {submittable && summary.stampCount === 0 && (
+      {submittable && !kept && summary.stampCount === 0 && (
         <p className="text-xs font-bold text-ink-faint">{t("studio.pack.needStamps")}</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -606,15 +614,19 @@ function StampEditor({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "stamps" }));
 
+  // The stamp as it was when the editor opened: a save sends only what differs from it.
+  const [opened] = useState({
+    name: ref.name,
+    emoji: item.emoji,
+    keywords: item.keywords.join(" "),
+  });
   const form = useAppForm({
-    defaultValues: { name: ref.name, emoji: item.emoji, keywords: item.keywords.join(" ") },
+    defaultValues: opened,
     onSubmit: async ({ value }) => {
       try {
         await studioClient().updateStamp({
           stampId: ref.id,
-          name: value.name.trim(),
-          emoji: value.emoji,
-          keywords: { keywords: parseStampWords(value.keywords) },
+          ...stampTextChanges(opened, value),
         });
         // The answer carries only the stamp; the pack is read again so every copy of it agrees.
         await packChanged(queryClient, undefined);
@@ -631,7 +643,8 @@ function StampEditor({
     onSuccess: (response) => {
       onChanged(response.pack);
       toast.success(t("toast.coverSet"));
-      onClose();
+      // What was typed is still to be saved.
+      if (Object.keys(stampTextChanges(opened, form.state.values)).length === 0) onClose();
     },
     onError,
   });

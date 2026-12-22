@@ -2,9 +2,21 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
 import { nextCursor } from "@tokuly/core/query";
 import { PACK_FILTERS, type PackFilter, stampKeys } from "@tokuly/core/stamps";
+import { useState } from "react";
+import { type Account, currentAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
 const studioClient = () => api().service(stamp.StampStudioService);
+
+/**
+ * The studio's writes, as the account the screen was opened by: `asAccount` with its owner, so a
+ * price, a submission or a deletion that waited is never sent as the account that took over.
+ */
+export function useStudioWrite() {
+  const [owner] = useState(currentAccount);
+  return <T>(send: (account: Account) => Promise<T>) => asAccount(send, owner);
+}
 
 /** How the person is doing as a creator, and the limits of their packs. */
 export function useCreatorProfile() {

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { media, stamp } from "@tokuly/api";
-import { nameFromFile, packChanged, STAMP_ADD_BATCH } from "@tokuly/core/stamps";
+import { isStampFile, nameFromFile, packChanged, STAMP_ADD_BATCH } from "@tokuly/core/stamps";
 import { router, useFocusEffect } from "expo-router";
 import { FilePlus2, Images, Scissors } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
@@ -13,7 +13,7 @@ import { useAddMedia } from "#/features/media/add-media";
 import { pickFiles } from "#/features/media/files";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { webScreenHref } from "#/features/web/handoff";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, reasonText } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { type LocalFile, uploadAndProcess } from "#/lib/upload";
 import { NS } from "../data";
@@ -76,6 +76,12 @@ export function AddStamps({
     const refusals = new Set<string>();
     for (const [index, { file, name }] of accepted.entries()) {
       // One file that cannot be a stamp does not keep the others out; they are counted at the end.
+      // The chooser offers every file of the phone: what is no picture never leaves it.
+      if (!isStampFile(file.name, file.type)) {
+        refusals.add(reasonText("UNSUPPORTED_CONTENT_TYPE", { namespace: NS }) ?? "");
+        setUpload({ done: index + 1, total: accepted.length });
+        continue;
+      }
       try {
         const asset = await uploadAndProcess(file, {
           purpose: media.AssetPurpose.STAMP,

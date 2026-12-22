@@ -9,14 +9,22 @@ export { stampKeys } from "./keys";
 export { contextKey, statusKey } from "./model";
 export { type ShelfFilter, stampQueries } from "./queries";
 export {
+  carryPackEdits,
+  isStampFile,
+  keptFromStore,
   LISTING_FIELDS,
   nameFromFile,
   netEarnings,
   PACK_FILTERS,
   type PackFilter,
+  type PackForm,
   type PackListing,
   packChanged,
+  packChanges,
+  packForm,
+  packListing,
   packState,
   STAMP_ADD_BATCH,
   STAMP_META_FIELDS,
+  stampTextChanges,
 } from "./studio";

@@ -1,6 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
 import type { stamp } from "@tokuly/api";
-import { LISTING_FIELDS, netEarnings, type PackListing } from "@tokuly/core/stamps";
+import {
+  carryPackEdits,
+  LISTING_FIELDS,
+  netEarnings,
+  type PackListing,
+  packChanges,
+  packForm,
+  packListing,
+} from "@tokuly/core/stamps";
 import {
   PACK_PRICE_MAX,
   PACK_PRICE_MIN,
@@ -8,7 +16,6 @@ import {
   packNameRule,
   packTagsRule,
   paidPriceRule,
-  parseStampWords,
 } from "@tokuly/core/stamps/rules";
 import { formatCoins } from "@tokuly/core/wallet";
 import { useState } from "react";
@@ -27,7 +34,8 @@ type ListingField = (typeof LISTING_FIELDS)[keyof typeof LISTING_FIELDS];
 
 /**
  * A pack's listing in a sheet, for a new pack and for one that is changed: its name,
- * description, tags and price. `onSubmit` saves and closes it; a refusal stays under its field.
+ * description, tags and price. `onSubmit` saves the listing, or of one that is changed only
+ * `changes`; the sheet then closes. A refusal stays under its field.
  */
 export function PackForm({
   title,
@@ -45,15 +53,20 @@ export function PackForm({
   limits?: Pick<stamp.CreatorProfile, "minPrice" | "maxPrice" | "feePercent"> | null;
   /** Official packs earn nobody anything, so the earnings line is left out. */
   official?: boolean;
-  onSubmit(listing: PackListing): Promise<unknown>;
+  onSubmit(listing: PackListing, changes: ReturnType<typeof packChanges>): Promise<unknown>;
   onClose(): void;
 }) {
   const { t } = useTranslation(NS);
-  const [name, setName] = useState(initial?.name ?? "");
-  const [description, setDescription] = useState(initial?.description ?? "");
-  const [tags, setTags] = useState(initial?.tags.map((tag) => `#${tag}`).join(" ") ?? "");
-  const [paid, setPaid] = useState((initial?.price ?? 0) > 0);
-  const [price, setPrice] = useState(initial?.price ? String(initial.price) : "");
+  // What the server last said: a save sends only what differs from it. The pack read again while
+  // the form is open moves it, and with it what was not touched here.
+  const now = packForm(initial);
+  const [before, setBefore] = useState(now);
+  const [form, setForm] = useState(now);
+  if (Object.keys(packChanges(before, now)).length > 0) {
+    setBefore(now);
+    setForm(carryPackEdits(before, form, now));
+  }
+  const { name, description, tags, paid, price } = form;
   const [refused, setRefused] = useState<{ field: ListingField; message: string }>();
 
   const min = limits?.minPrice || PACK_PRICE_MIN;
@@ -70,13 +83,7 @@ export function PackForm({
     (typed && problems[field]) || (refused?.field === field ? refused.message : undefined);
 
   const save = useMutation({
-    mutationFn: () =>
-      onSubmit({
-        name: name.trim(),
-        description: description.trim(),
-        tags: parseStampWords(tags),
-        price: paid ? Number(price.trim()) : 0,
-      }),
+    mutationFn: () => onSubmit(packListing(form), packChanges(before, form)),
     onSuccess: onClose,
     onError: (error) => {
       const { field, message } = refusal(error, LISTING_FIELDS, NS);
@@ -85,10 +92,12 @@ export function PackForm({
     },
   });
   /** A field typed in again is no longer the one that was refused. */
-  const typed = (field: ListingField, set: (text: string) => void) => (text: string) => {
+  const typed = (field: ListingField) => (text: string) => {
     if (refused?.field === field) setRefused(undefined);
-    set(text);
+    setForm((current) => ({ ...current, [field]: text }));
   };
+  // The sheet closes with the answer: nothing is typed into it meanwhile.
+  const editable = !save.isPending;
 
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="pack-form">
@@ -104,7 +113,8 @@ export function PackForm({
           label={t("form.name")}
           placeholder={t("form.namePlaceholder")}
           value={name}
-          onChangeText={typed("name", setName)}
+          onChangeText={typed("name")}
+          editable={editable}
           error={errorOf("name", name)}
         />
         <TextField
@@ -112,7 +122,8 @@ export function PackForm({
           label={t("form.description")}
           placeholder={t("form.descriptionPlaceholder")}
           value={description}
-          onChangeText={typed("description", setDescription)}
+          onChangeText={typed("description")}
+          editable={editable}
           error={errorOf("description", description)}
           multiline
         />
@@ -121,7 +132,8 @@ export function PackForm({
           label={t("form.tags")}
           placeholder={t("form.tagsPlaceholder")}
           value={tags}
-          onChangeText={typed("tags", setTags)}
+          onChangeText={typed("tags")}
+          editable={editable}
           maxLength={280}
           autoCapitalize="none"
           hint={t("form.tagsHint")}
@@ -133,7 +145,8 @@ export function PackForm({
             label={t("form.paid")}
             hint={t("form.paidHint")}
             value={paid}
-            onChange={setPaid}
+            disabled={!editable}
+            onChange={(value) => setForm((current) => ({ ...current, paid: value }))}
           />
         </View>
         {paid && (
@@ -142,7 +155,8 @@ export function PackForm({
               testID="pack-price"
               label={t("form.price")}
               value={price}
-              onChangeText={typed("price", setPrice)}
+              onChangeText={typed("price")}
+              editable={editable}
               keyboardType="number-pad"
               maxLength={6}
               hint={range}

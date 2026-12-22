@@ -100,9 +100,13 @@ const show = (element: React.ReactElement) =>
     </SafeAreaProvider>,
   );
 
-const signIn = (roles: string[]) =>
+const signIn = (roles: string[], limits: { publicPostingLimited?: boolean } = {}) =>
   useSessionStore.setState({
-    state: { status: "signedIn", sessionId: "s", me: { user: { id: "u1" }, roles } } as never,
+    state: {
+      status: "signedIn",
+      sessionId: "s",
+      me: { user: { id: "u1" }, roles, ...limits },
+    } as never,
   });
 
 beforeEach(() => {
@@ -124,7 +128,7 @@ describe("the studio's front page", () => {
     await fireEvent.press(screen.getByTestId("pack-save"));
     expect(createPack).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("pack-price"), "105");
-    expect(screen.getByTestId("pack-net")).toHaveTextContent(/73$/);
+    expect(screen.getByTestId("pack-net")).toHaveTextContent(/74$/);
     await fireEvent.press(screen.getByTestId("pack-save"));
     await waitFor(() =>
       expect(createPack).toHaveBeenCalledWith({
@@ -203,6 +207,49 @@ describe("a pack in the studio", () => {
     expect(screen.queryByTestId("stamp-save")).toBeNull();
   });
 
+  it("is not offered to the store under 16, and says why; an official pack is", async () => {
+    signIn([], { publicPostingLimited: true });
+    serve({});
+    await show(<StudioPackScreen packId="neko" />);
+    await screen.findByText(/^16歳になるまで/);
+    expect(screen.queryByTestId("pack-submit")).toBeNull();
+    await screen.unmount();
+    const official = pack();
+    if (official.summary) official.summary.official = true;
+    serve({ getPack: async () => ({ pack: official }) });
+    await show(<StudioPackScreen packId="neko" />);
+    await screen.findByTestId("pack-submit");
+  });
+
+  it("saves only what was changed of its listing: the price it has stays", async () => {
+    const updatePack = jest.fn(async () => ({ pack: pack({ price: 100 }) }));
+    serve({ updatePack, getPack: async () => ({ pack: pack({ price: 100 }) }) });
+    await show(<StudioPackScreen packId="neko" />);
+    await fireEvent.press(await screen.findByTestId("pack-edit"));
+    await fireEvent.changeText(await screen.findByTestId("pack-name"), "いぬ");
+    await fireEvent.press(screen.getByTestId("pack-save"));
+    await waitFor(() => expect(updatePack).toHaveBeenCalledWith({ packId: "p1", name: "いぬ" }));
+  });
+
+  it("sends nothing once another account took over", async () => {
+    const deletePack = jest.fn(async () => ({}));
+    const submitPack = jest.fn(async () => ({ pack: pack() }));
+    serve({ deletePack, submitPack });
+    await show(<StudioPackScreen packId="neko" />);
+    await fireEvent.press(await screen.findByTestId("studio-pack-menu"));
+    await fireEvent.press(await screen.findByText("パックを削除"));
+    // Another account is in use when the question is answered.
+    const other = { sessionId: "other", api: api() };
+    jest.mocked(currentAccount).mockReturnValue(other as never);
+    jest.mocked(isActive).mockImplementation((account) => account.sessionId === "other");
+    await answerNextConfirm(true);
+    await fireEvent.press(screen.getByTestId("pack-submit"));
+    await act(async () => {});
+    expect(deletePack).not.toHaveBeenCalled();
+    expect(submitPack).not.toHaveBeenCalled();
+    expect(router.dismissTo).not.toHaveBeenCalled();
+  });
+
   it("asks before a published pack leaves the store", async () => {
     const unpublishPack = jest.fn(async () => ({ pack: pack() }));
     serve({
@@ -235,6 +282,7 @@ describe("a pack in the studio", () => {
     jest.mocked(pickFiles).mockResolvedValue([
       { uri: "file:///a", name: "happy_cat.lottie" },
       { uri: "file:///b", name: "broken.png", contentType: "image/png" },
+      { uri: "file:///c", name: "backup.zip", contentType: "application/zip" },
     ]);
     jest.mocked(uploadAndProcess).mockImplementation(async (file) => {
       if (file.name === "broken.png") throw new Error("PROCESSING_FAILED");
@@ -249,6 +297,8 @@ describe("a pack in the studio", () => {
         stamps: [{ assetId: "asset1", name: "happy cat" }],
       }),
     );
+    // What cannot be a stamp stays on the phone.
+    expect(uploadAndProcess).toHaveBeenCalledTimes(2);
     expect(jest.mocked(uploadAndProcess).mock.calls[0]?.[0].type).toBe("application/zip+dotlottie");
     await waitFor(() => expect(said).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId("studio-stamp-s3")).toBeTruthy();
@@ -293,7 +343,6 @@ describe("a pack in the studio", () => {
     await waitFor(() =>
       expect(updateStamp).toHaveBeenCalledWith({
         stampId: "s2",
-        name: "スタンプ2",
         emoji: "😆",
         keywords: { keywords: ["うれしい", "笑顔"] },
       }),
