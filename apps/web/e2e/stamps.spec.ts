@@ -350,7 +350,7 @@ test.describe("store", () => {
     await page.getByRole("button", { name: `${pack.name}1` }).click();
     const preview = page.getByRole("dialog", { name: `${pack.name}1` });
     await preview.getByRole("button", { name: "保存する" }).click();
-    await expect(page.getByText(`「${pack.name}」を追加しました！`)).toBeVisible();
+    await expect(page.getByText(`「${pack.name}」を追加したよ！`)).toBeVisible();
     // Saved: nothing left to save, and the stamp can be a favourite now.
     await expect(preview.getByRole("button", { name: "保存する" })).toHaveCount(0);
     await expect(preview.getByRole("button", { name: "お気に入りに追加" })).toBeVisible();
@@ -495,7 +495,7 @@ test.describe("library", () => {
       .getByRole("dialog", { name: "このスタンプを削除する？" })
       .getByRole("button", { name: "削除する" })
       .click();
-    await expect(page.getByText("削除しました")).toBeVisible();
+    await expect(page.getByText("削除したよ")).toBeVisible();
     await page.getByRole("searchbox", { name: "持ってるスタンプをさがす" }).fill("");
     await expect(page.getByText("じぶんのスタンプはまだないよ")).toBeVisible();
   });
@@ -570,7 +570,7 @@ test.describe("studio", () => {
   }) => {
     const name = unique("つくったぱっく");
     await open(page, "/stamps/studio");
-    await expect(page.getByText("公開には審査があります")).toBeVisible();
+    await expect(page.getByText("公開には審査があるよ")).toBeVisible();
     await expect(page.getByText("まだパックがないよ")).toBeVisible();
 
     await page.getByRole("button", { name: "新しいパック" }).first().click();
@@ -595,7 +595,7 @@ test.describe("studio", () => {
         stampPicture("にこにこ.png", RED, [0, 0, 0, 0]),
         stampPicture("わくわく.png", BLUE, [0, 0, 0, 0]),
       ]);
-    await expect(page.getByText("2個のスタンプを追加しました！")).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByText("2個のスタンプを追加したよ！")).toBeVisible({ timeout: 40_000 });
     await expect(stampTiles(page)).toHaveCount(2);
     await expect(page.getByRole("button", { name: "にこにこ" })).toBeVisible();
 
@@ -616,7 +616,7 @@ test.describe("studio", () => {
     await expect(page.getByRole("button", { name: "どきどき" })).toBeVisible();
     await page.getByRole("button", { name: "どきどき" }).click();
     await editor.getByRole("button", { name: "カバーにする" }).click();
-    await expect(page.getByText("カバーにしました")).toBeVisible();
+    await expect(page.getByText("カバーにしたよ")).toBeVisible();
     await expect(
       stampTiles(page)
         .filter({ has: page.getByRole("button", { name: "どきどき" }) })
@@ -624,7 +624,7 @@ test.describe("studio", () => {
     ).toBeVisible();
 
     await status.getByRole("button", { name: "審査に出す" }).click();
-    await expect(page.getByText("審査に出しました！結果を待っててね")).toBeVisible();
+    await expect(page.getByText("審査に出したよ！結果を待っててね")).toBeVisible();
     await expect(status.getByText("審査中")).toBeVisible();
     await expect(status.getByRole("button", { name: "審査を取り下げる" })).toBeVisible();
     // While it waits, nothing can be changed.
@@ -707,7 +707,7 @@ test.describe("studio", () => {
     await page
       .locator('input[type="file"][multiple]')
       .setInputFiles(pulsingLottie("どきどき.lottie"));
-    await expect(page.getByText("1個のスタンプを追加しました！")).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByText("1個のスタンプを追加したよ！")).toBeVisible({ timeout: 40_000 });
 
     const stored = await rpc<{
       pack: {
@@ -740,7 +740,7 @@ test.describe("studio", () => {
     await page
       .locator('input[type="file"][multiple]')
       .setInputFiles(pulsingLottie("しずか.lottie"));
-    await expect(page.getByText("1個のスタンプを追加しました！")).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByText("1個のスタンプを追加したよ！")).toBeVisible({ timeout: 40_000 });
 
     const canvas = stampTiles(page).locator("canvas");
     await expect(canvas).toHaveAttribute("data-ready", "");
@@ -783,7 +783,7 @@ test.describe("review", () => {
       await page.keyboard.press("Escape");
 
       await item.getByRole("button", { name: "承認" }).click();
-      await expect(page.getByText(`「${pack.name}」を承認しました`)).toBeVisible();
+      await expect(page.getByText(`「${pack.name}」を承認したよ`)).toBeVisible();
       await expect(page.getByRole("article", { name: pack.name })).toHaveCount(0);
 
       // Published: anyone can open it in the store and add it.
@@ -800,7 +800,7 @@ test.describe("review", () => {
       const shelf = page.getByTestId("shelf-pack").filter({ hasText: pack.name });
       await expect(shelf).toBeVisible();
       await shelf.getByRole("switch").click();
-      await expect(page.getByText(`「${pack.name}」をおすすめにのせました`)).toBeVisible();
+      await expect(page.getByText(`「${pack.name}」をおすすめにのせたよ`)).toBeVisible();
       await expect
         .poll(async () =>
           (
@@ -813,7 +813,7 @@ test.describe("review", () => {
         .toBe(true);
       // Off again: the featured shelf is shared with every other test.
       await shelf.getByRole("switch").click();
-      await expect(page.getByText(`「${pack.name}」をおすすめからはずしました`)).toBeVisible();
+      await expect(page.getByText(`「${pack.name}」をおすすめからはずしたよ`)).toBeVisible();
     } finally {
       await withdraw(request, pack);
     }
@@ -832,7 +832,7 @@ test.describe("review", () => {
       await expect(page.getByText("理由を入力してね")).toBeVisible();
       await dialog.getByLabel("却下の理由").fill("背景が切り抜かれていません");
       await dialog.getByRole("button", { name: "却下" }).click();
-      await expect(page.getByText(`「${pack.name}」を却下しました`)).toBeVisible();
+      await expect(page.getByText(`「${pack.name}」を却下したよ`)).toBeVisible();
       await expect(page.getByRole("article", { name: pack.name })).toHaveCount(0);
 
       // The creator reads why in the studio, and can submit again.
@@ -878,9 +878,9 @@ test.describe("review", () => {
       const item = await queueItem(page, pack.name);
       await expect(item.getByText("このクリエイターを信頼する")).toBeVisible();
       await item.getByRole("switch").click();
-      await expect(page.getByText("信頼クリエイターにしました")).toBeVisible();
+      await expect(page.getByText("信頼クリエイターにしたよ")).toBeVisible();
       await item.getByRole("button", { name: "承認" }).click();
-      await expect(page.getByText(`「${pack.name}」を承認しました`)).toBeVisible();
+      await expect(page.getByText(`「${pack.name}」を承認したよ`)).toBeVisible();
 
       // The studio says so, and a new pack goes live with one tap.
       const next = await draftPack(request, pack.creator, { stamps: 1 });
@@ -890,7 +890,7 @@ test.describe("review", () => {
       await page.getByTestId("studio-pack").filter({ hasText: next.name }).click();
       const status = page.getByTestId("pack-status");
       await status.getByRole("button", { name: "公開する" }).click();
-      await expect(page.getByText("公開しました！🎉")).toBeVisible();
+      await expect(page.getByText("公開したよ！🎉")).toBeVisible();
       await expect(status.getByText("公開中")).toBeVisible();
       await expect(
         page

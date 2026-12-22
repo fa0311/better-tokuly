@@ -157,7 +157,7 @@ describe("PackScreen", () => {
     await fireEvent.press(await screen.findByTestId("pack-install"));
     await waitFor(() => expect(calls).toEqual(["install"]));
     expect(await screen.findByTestId("pack-uninstall")).toBeOnTheScreen();
-    expect(said).toHaveBeenCalledWith("追加しました！ピッカーから使えるよ");
+    expect(said).toHaveBeenCalledWith("追加したよ！ピッカーから使えるよ");
   });
 
   it("shows nothing of an answer that came after the person switched accounts", async () => {

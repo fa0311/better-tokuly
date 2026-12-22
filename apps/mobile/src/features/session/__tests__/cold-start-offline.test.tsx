@@ -145,6 +145,6 @@ test("a cold start with the network off shows the chat list and a conversation",
   await app();
   await waitFor(() => expect(screen.getByTestId("list")).toHaveTextContent("放課後メンバー"));
   expect(screen.getByTestId("messages")).toHaveTextContent("またあした！");
-  expect(screen.getByTestId("offline-note")).toHaveTextContent("オフラインです");
+  expect(screen.getByTestId("offline-note")).toHaveTextContent("オフラインだよ");
   expect(mockAsked).toEqual([]);
 });

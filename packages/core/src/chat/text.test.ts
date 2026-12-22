@@ -49,7 +49,7 @@ describe("message text", () => {
 
   it("finds the mention being typed at the caret", () => {
     expect(mentionAt("こんにちは @ao", 9)).toEqual({ query: "ao", start: 6 });
-    expect(mentionAt("こんにちは @ao です", 9)).toEqual({ query: "ao", start: 6 });
+    expect(mentionAt("こんにちは @ao だよ", 9)).toEqual({ query: "ao", start: 6 });
     expect(mentionAt("@", 1)).toEqual({ query: "", start: 0 });
     expect(mentionAt("mail@ao", 7)).toBeNull();
     expect(mentionAt("@aoi おはよ", 8)).toBeNull();

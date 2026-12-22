@@ -675,11 +675,11 @@ impl Quest {
             order.friend_id,
             "quest.streak_restored",
             Localized::new(
-                format!("{name}さんがストリークを復活させました！"),
+                format!("{name}さんがストリークを復活させたよ！"),
                 format!("{name} brought your streak back!"),
             ),
             Localized::new(
-                format!("🔥 {restored}日連続に戻りました。今日もつなごう！"),
+                format!("🔥 {restored}日連続に戻ったよ。今日もつなごう！"),
                 format!("🔥 Back to {restored} days. Keep it going today!"),
             ),
             "/quest/streaks",

@@ -7,7 +7,7 @@ export default {
     empty: "まだともだちがいないよ",
     emptyBody: "ともだちを追加すると、ここからさそえるよ！",
     search: "なまえ または @ハンドル",
-    noMatch: "見つかりませんでした",
+    noMatch: "見つからなかったよ",
     remove: "{{name}}をはずす",
   },
   free: {
@@ -130,7 +130,7 @@ export default {
     remindDayBefore: "前の日にお知らせ",
     remindMinutes: "{{count}}分前にお知らせ",
     hostedBy: "主催：{{name}}",
-    notFound: "この予定は見つかりませんでした",
+    notFound: "この予定は見つからなかったよ",
     notFoundBody: "中止になったか、もうメンバーじゃないのかも。",
     backToPlans: "予定にもどる",
     cancelTitle: "この予定を中止する？",
@@ -139,7 +139,7 @@ export default {
     cancelReasonPlaceholder: "雨だから、また今度！",
     cancelConfirm: "中止する",
     cancelledToast: "予定を中止したよ",
-    cancelledBanner: "{{date}}に中止になりました",
+    cancelledBanner: "{{date}}に中止になったよ",
     leaveTitle: "この予定から抜ける？",
     leaveBody:
       "抜けると、この予定にはもうさそってもらえなくなるよ。行けないだけなら「行けない」で返事しよう。",
@@ -346,7 +346,7 @@ export default {
   },
   poll: {
     title: "日程調整",
-    notFound: "この日程調整は見つかりませんでした",
+    notFound: "この日程調整は見つからなかったよ",
     notFoundBody: "削除されたか、あなたは参加者じゃないのかも。",
     new: "日程調整をつくる",
     newTitle: "あたらしい日程調整",
@@ -484,7 +484,7 @@ export default {
     celebrate: "もう一回お祝いする",
     momentKicker: "今日がその日！",
     momentClose: "やったー！",
-    notFound: "このカウントダウンは見つかりませんでした",
+    notFound: "このカウントダウンは見つからなかったよ",
     notFoundBody: "削除されたか、共有がおわったのかも。",
     presets: {
       exam: "テスト",
@@ -558,7 +558,7 @@ export default {
     ended: "カウンターをおわりにしたよ",
     momentKicker: "{{name}}と",
     momentDetail: "{{days}}日、おめでとう！",
-    notFound: "この記念日は見つかりませんでした",
+    notFound: "この記念日は見つからなかったよ",
     notFoundBody: "おわりになったか、おさそいが取り消されたのかも。",
   },
   birthday: {
@@ -605,7 +605,7 @@ export default {
     TEXT_TOO_LONG: "100文字までだよ",
     TOO_MANY_ITEMS: "リストがいっぱいだよ（100コまで）",
     SLOT_INVALID: "候補の日時を見直してね",
-    POLL_NOT_FOUND: "この日程調整は見つかりませんでした",
+    POLL_NOT_FOUND: "この日程調整は見つからなかったよ",
     ANSWER_INVALID: "○△×からえらんでね",
     TOO_MANY_PINNED: "ピン留めできるのは3つまでだよ。どれかはずしてね",
   },

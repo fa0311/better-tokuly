@@ -535,7 +535,7 @@ test("a message is answered, reacted to, edited and unsent", async ({ page, requ
   await page.getByRole("menuitem", { name: "送信取消" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "送信取消" }).click();
   await expect(
-    page.getByTestId("message").filter({ hasText: "メッセージの送信を取り消しました" }),
+    page.getByTestId("message").filter({ hasText: "メッセージの送信を取り消したよ" }),
   ).toBeVisible();
   await expect(bubble(page, "やっぱ11時で！")).toHaveCount(0);
   await expectMessage(
@@ -569,7 +569,7 @@ test("a message's menu from its hover button stays at the button, and unsends fr
   await menu.getByRole("menuitem", { name: "送信取消" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "送信取消" }).click();
   await expect(
-    page.getByTestId("message").filter({ hasText: "メッセージの送信を取り消しました" }),
+    page.getByTestId("message").filter({ hasText: "メッセージの送信を取り消したよ" }),
   ).toBeVisible();
 });
 
@@ -610,7 +610,7 @@ test("a message edited or unsent while its page was on its way shows as it is no
   newer.release();
   await expect(bubble(page, "集合は改札で！")).toContainText("編集済み");
   await expect(
-    page.getByTestId("message").filter({ hasText: "メッセージの送信を取り消しました" }),
+    page.getByTestId("message").filter({ hasText: "メッセージの送信を取り消したよ" }),
   ).toBeVisible();
   await expect(bubble(page, "集合は駅前で")).toHaveCount(0);
   await expect(bubble(page, "ごめん今のなし")).toHaveCount(0);
@@ -669,7 +669,7 @@ test("a pinned message is kept at the top and found again; search finds old mess
   // The conversation notes who pinned it, down at the newest messages.
   await page.getByTestId("jump-to-latest").click();
   await expect(
-    page.getByTestId("system-message").filter({ hasText: "ピン留めしました" }),
+    page.getByTestId("system-message").filter({ hasText: "ピン留めしたよ" }),
   ).toBeVisible();
 });
 
@@ -889,7 +889,7 @@ test("a POV request arrives, counts down, and can be declined", async ({ page, r
   await expect(page.getByTestId("pov-banner")).toBeVisible();
 
   await card.getByRole("button", { name: "ごめんね" }).click();
-  await expect(card).toContainText("今回はパスしました");
+  await expect(card).toContainText("今回はパスしたよ");
   await expect(page.getByTestId("pov-banner")).toHaveCount(0);
   const asked = await expectMessage(
     request,
@@ -960,7 +960,7 @@ test("a POV is asked for from the composer and withdrawn again", async ({ page, 
   expect(asked.povRequest?.state).toBe("POV_STATE_OPEN");
 
   await card.getByRole("button", { name: "リクエストを取り消す" }).click();
-  await expect(card).toContainText("リクエストは取り消されました");
+  await expect(card).toContainText("リクエストは取り消されたよ");
 });
 
 test("the first hello: a wave opens a conversation that is still empty", async ({
@@ -973,7 +973,7 @@ test("the first hello: a wave opens a conversation that is still empty", async (
 
   await expect(page.getByTestId("empty-conversation")).toContainText("aoiと話してみよう！");
   await page.getByRole("button", { name: "👋 手を振る" }).click();
-  await expect(page.getByTestId("hello-message")).toContainText("手を振りました！");
+  await expect(page.getByTestId("hello-message")).toContainText("手を振ったよ！");
   await expectMessage(
     request,
     friend,
@@ -1031,7 +1031,7 @@ test("a map whose code cannot load says so in the dialog, and shows once the dev
   await expect(
     dialog.getByText("うまく読み込めなかった… つながったらもう一度ためしてね！"),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toHaveCount(0);
 
   await letThrough();
   await backOnline(page);
@@ -1058,7 +1058,7 @@ test("a message is forwarded to another conversation and to a friend without one
   // A friend there is no conversation with yet can be picked too.
   await dialog.getByRole("button", { name: "mio" }).click();
   await dialog.getByRole("button", { name: /転送する/ }).click();
-  await expect(page.getByText("2件のトークに転送しました！")).toBeVisible();
+  await expect(page.getByText("2件のトークに転送したよ！")).toBeVisible();
 
   const forwarded = await expectMessage(
     request,

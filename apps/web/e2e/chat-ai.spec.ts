@@ -72,7 +72,7 @@ test("an operator offers a local model, a person picks it, and other people's me
     // A private address on its own port is refused without the allowance.
     await form.getByRole("button", { name: "保存" }).click();
     await expect(
-      adminPage.getByText("このアドレスには接続できません", { exact: false }),
+      adminPage.getByText("このアドレスには接続できないよ", { exact: false }),
     ).toBeVisible();
     await adminPage
       .getByRole("form", { name: "OpenAI互換（LM Studio など）" })

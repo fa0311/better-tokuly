@@ -104,7 +104,7 @@ describe("account settings", () => {
     await waitFor(() =>
       expect(main.calls).toEqual([{ method: "requestEmailVerification", request: {} }]),
     );
-    expect(said).toHaveBeenCalledWith("mio@example.com に確認メールを送りました！");
+    expect(said).toHaveBeenCalledWith("mio@example.com に確認メールを送ったよ！");
   });
 
   it("asks for a new address with the password, and keeps the old one until it is verified", async () => {
@@ -125,7 +125,7 @@ describe("account settings", () => {
         },
       ]),
     );
-    expect(await screen.findByText(/new@example.com に確認メールを送りました/)).toBeTruthy();
+    expect(await screen.findByText(/new@example.com に確認メールを送ったよ/)).toBeTruthy();
     expect(screen.getByTestId("account-email")).toHaveTextContent("mio@example.com");
   });
 
@@ -140,7 +140,7 @@ describe("account settings", () => {
     await fireEvent.changeText(screen.getByTestId("account-new-email"), "new@example.com");
     await fireEvent.changeText(screen.getByTestId("account-email-password"), "wrong");
     await fireEvent.press(screen.getByTestId("account-email-submit"));
-    expect(await screen.findByText("いまのパスワードがちがいます")).toBeTruthy();
+    expect(await screen.findByText("いまのパスワードがちがうよ")).toBeTruthy();
   });
 
   it("changes the password with the current one, clears the form and reads the account again", async () => {
@@ -162,9 +162,7 @@ describe("account settings", () => {
       ]),
     );
     await waitFor(() => expect(main.updateMe).toHaveBeenCalled());
-    expect(said).toHaveBeenCalledWith(
-      "パスワードを変えました！ほかのデバイスはログアウトされました",
-    );
+    expect(said).toHaveBeenCalledWith("パスワードを変えたよ！ほかのデバイスはログアウトされたよ");
     expect(screen.getByTestId("account-password-new").props.value).toBe("");
   });
 

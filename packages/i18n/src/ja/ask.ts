@@ -88,7 +88,7 @@ export default {
   },
   box: {
     title: "{{name}}の質問箱",
-    notFound: "質問箱が見つかりません",
+    notFound: "質問箱が見つからないよ",
     notFoundBody: "リンクがまちがっているか、見られない質問箱みたい",
     closed: "いまは質問をお休み中だよ",
     friendsOnly: "ともだちだけが質問できるよ",
@@ -211,7 +211,7 @@ export default {
   },
   question: {
     title: "Q&A",
-    notFound: "この質問は見られません",
+    notFound: "この質問は見られないよ",
     notFoundBody: "削除されたか、見られる人が限られているみたい",
     waiting: "回答まち",
     waitingBody: "回答がきたらお知らせするね",
@@ -272,7 +272,7 @@ export default {
       ],
     },
     page: {
-      notFound: "お題が見つかりません",
+      notFound: "お題が見つからないよ",
       notFoundBody: "削除されたか、ともだちだけが見られるお題みたい",
       tabs: { received: "届いた回答", published: "公開中", held: "フィルター" },
       emptyReceived: "まだ回答は届いてないよ",

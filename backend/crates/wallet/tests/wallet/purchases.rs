@@ -85,7 +85,7 @@ async fn development_purchase_completes_on_the_spot() {
     assert_eq!(entries.len(), 1);
     assert_eq!(
         (entries[0].id.as_str(), entries[0].reason.as_str(), entries[0].coins_delta, entries[0].description.as_str()),
-        (purchase.entry_id.as_str(), "purchase", 1060, "コインを購入しました")
+        (purchase.entry_id.as_str(), "purchase", 1060, "コインを購入したよ")
     );
 
     // A receipt lands in the inbox (no push: the buyer watched it happen)...

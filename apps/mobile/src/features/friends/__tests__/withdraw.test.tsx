@@ -42,7 +42,7 @@ beforeEach(() => jest.clearAllMocks());
 describe("withdrawing a friend request from a profile", () => {
   it("names the person, so the 31st request is found, and goes out as the account that tapped", async () => {
     await withdraw();
-    await waitFor(() => expect(said).toHaveBeenCalledWith("取り消しました"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("取り消したよ"));
     // No list of sent requests is read: the server finds the request by the person.
     expect(mockCancel).toHaveBeenCalledWith({ toUserId: "aoi" });
     expect(mockOtherCancel).not.toHaveBeenCalled();
@@ -61,7 +61,7 @@ describe("withdrawing a friend request from a profile", () => {
     );
     await withdraw();
     await waitFor(() => expect(said).toHaveBeenCalled());
-    expect(said).not.toHaveBeenCalledWith("取り消しました");
+    expect(said).not.toHaveBeenCalledWith("取り消したよ");
     expect(screen.getByTestId("friend-button")).toHaveTextContent("申請中");
   });
 });

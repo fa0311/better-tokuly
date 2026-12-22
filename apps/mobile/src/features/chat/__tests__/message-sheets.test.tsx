@@ -131,7 +131,7 @@ describe("forwarding a message", () => {
     await fireEvent.press(screen.getByTestId("forward-send"));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(sent).toEqual(["open ren", "forward m1 to g1,d-ren"]);
-    expect(said).toHaveBeenCalledWith("2件のトークに転送しました！");
+    expect(said).toHaveBeenCalledWith("2件のトークに転送したよ！");
   });
 
   it("finds a conversation by a member's name", async () => {

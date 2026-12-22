@@ -44,7 +44,7 @@ test("a streamer makes a stream, sees its key and moderates the chat", async ({
 
   // Slow mode, as the stream's page reads it back.
   await page.getByTestId("slow-mode").selectOption({ label: "30秒" });
-  await expect(page.getByText("チャットの設定を保存しました")).toBeVisible();
+  await expect(page.getByText("チャットの設定を保存したよ")).toBeVisible();
   const read = await rpc<{ stream: { chat: { slowModeSeconds?: number } } }>(
     request,
     "tokuly.live.v1.LiveStreamService/GetStream",

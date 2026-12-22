@@ -166,7 +166,7 @@ fn edited_with_owner(
     event.data["owner_notice"] = serde_json::json!({
         "user_id": owner.id,
         "kind": "engagement.comment",
-        "title": { "ja": "bobがコメントしたよ！", "en": "bob commented" },
+        "title": { "ja": "bobさんがコメントしたよ！", "en": "bob commented" },
     });
     event
 }
@@ -186,7 +186,7 @@ async fn an_owner_who_was_mentioned_keeps_a_notification_when_the_mention_goes()
     assert_eq!(inbox.len(), 1, "the owner still hears about the comment");
     assert_eq!(
         (inbox[0].kind.as_str(), inbox[0].title.as_str(), inbox[0].body.as_str()),
-        ("engagement.comment", "bobがコメントしたよ！", "みて")
+        ("engagement.comment", "bobさんがコメントしたよ！", "みて")
     );
     assert!(bodies(&ctx, &carol).await.is_empty(), "anyone else's mention goes");
 

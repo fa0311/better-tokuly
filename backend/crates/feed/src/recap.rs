@@ -316,7 +316,7 @@ fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) 
     if data.new_friend_count > 0 {
         let n = data.new_friend_count;
         let text = Localized::new(
-            format!("新しいともだちが{n}人できました！"),
+            format!("新しいともだちが{n}人できたよ！"),
             if n == 1 { "You made a new friend!".to_owned() } else { format!("You made {n} new friends!") },
         );
         lines.push(highlight(H::RECAP_HIGHLIGHT_TYPE_NEW_FRIENDS, text, n, locale));
@@ -324,7 +324,7 @@ fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) 
     if data.region_count > 0 {
         let n = data.region_count;
         let text = Localized::new(
-            format!("{n}つの新しい地域に足をのばしました！"),
+            format!("{n}つの新しい地域に足をのばしたよ！"),
             if n == 1 { "You explored a new region!".to_owned() } else { format!("You explored {n} new regions!") },
         );
         lines.push(highlight(H::RECAP_HIGHLIGHT_TYPE_REGIONS, text, n, locale));
@@ -332,7 +332,7 @@ fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) 
     if data.place_count > 0 {
         let n = data.place_count;
         let text = Localized::new(
-            format!("{n}か所の場所でログを残しました！"),
+            format!("{n}か所の場所でログを残したよ！"),
             if n == 1 {
                 "You left your mark on one place!".to_owned()
             } else {
@@ -359,7 +359,7 @@ fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) 
     if data.activity_count > 0 {
         let n = data.activity_count;
         let text = Localized::new(
-            format!("ぜんぶで{n}件のログが残りました！"),
+            format!("ぜんぶで{n}件のログが残ったよ！"),
             if n == 1 { "You logged one moment!".to_owned() } else { format!("You logged {n} moments!") },
         );
         lines.push(highlight(H::RECAP_HIGHLIGHT_TYPE_TOTAL_ACTIVITY, text, n, locale));
@@ -528,7 +528,7 @@ impl Feed {
             let year = Period::containing(RecapPeriod::RECAP_PERIOD_YEAR, period.start).unwrap_or(*period);
             (
                 Localized::new(
-                    format!("{}年のまとめができました！", period.start.year()),
+                    format!("{}年のまとめができたよ！", period.start.year()),
                     format!("Your {} recap is ready!", period.start.year()),
                 ),
                 Localized::new("この1年のTokulyをふりかえってみよう！", "Look back on your year on Tokuly!"),
@@ -537,7 +537,7 @@ impl Feed {
         } else {
             (
                 Localized::new(
-                    format!("{}月のまとめができました！", period.start.month()),
+                    format!("{}月のまとめができたよ！", period.start.month()),
                     format!("Your {} recap is ready!", month_name(period.start.month())),
                 ),
                 Localized::new("この1か月のTokulyをふりかえってみよう！", "Look back on your month on Tokuly!"),
@@ -866,12 +866,12 @@ mod tests {
             texts,
             vec![
                 "一番バンプしたともだちはさくらさん！(2回)",
-                "新しいともだちが1人できました！",
-                "1つの新しい地域に足をのばしました！",
-                "1か所の場所でログを残しました！",
+                "新しいともだちが1人できたよ！",
+                "1つの新しい地域に足をのばしたよ！",
+                "1か所の場所でログを残したよ！",
                 "一番アクティブだったのは10月2日！(4件)",
                 "いちばん多かったのは「バンプ」！(2回)",
-                "ぜんぶで5件のログが残りました！",
+                "ぜんぶで5件のログが残ったよ！",
             ]
         );
         assert_eq!(ja[0].r#type, RecapHighlightType::RECAP_HIGHLIGHT_TYPE_MOST_BUMPED_FRIEND);

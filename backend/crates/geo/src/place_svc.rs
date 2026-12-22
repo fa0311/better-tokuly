@@ -855,7 +855,7 @@ impl PlaceService for Geo {
                 let notification = NotificationRequest::new(
                     *friend,
                     "geo.checkin_tagged",
-                    Localized::new(format!("{name}さんが{where_ja}であなたと一緒にチェックインしました！"), format!("{name} checked in at {where_en} with you")),
+                    Localized::new(format!("{name}さんが{where_ja}であなたと一緒にチェックインしたよ！"), format!("{name} checked in at {where_en} with you")),
                     Localized::same(message.clone()),
                     "/map",
                 )
@@ -869,7 +869,7 @@ impl PlaceService for Geo {
                 let notification = NotificationRequest::new(
                     friend,
                     "geo.checkin",
-                    Localized::new(format!("{name}さんが{where_ja}にチェックインしました！"), format!("{name} checked in at {where_en}")),
+                    Localized::new(format!("{name}さんが{where_ja}にチェックインしたよ！"), format!("{name} checked in at {where_en}")),
                     Localized::same(message.clone()),
                     "/map",
                 )

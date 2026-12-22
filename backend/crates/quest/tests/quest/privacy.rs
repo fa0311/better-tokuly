@@ -174,7 +174,7 @@ async fn studying_counts_only_as_far_as_the_player_shows_it() {
     // player who shows their studying: only `open` gets one.
     let shown = json!({
         "user_id": open.id, "kind": "school.studied", "audience": "friends",
-        "summary": { "ja": "50分勉強しました", "en": "Studied for 50 min" },
+        "summary": { "ja": "50分勉強したよ", "en": "Studied for 50 min" },
         "data": { "session_id": Uuid::now_v7(), "minutes": 50, "subject": "math", "in_room": false },
     });
     let entry = event("activity.recorded", Some(open.id), shown);

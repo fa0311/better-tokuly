@@ -224,7 +224,7 @@ test("a failed request for someone's footprints offers another try, not a verdic
     failing ? route.abort() : route.continue(),
   );
   await page.goto(`/footprints?user=${friend.userId}`);
-  await expect(page.getByText("読み込めませんでした")).toBeVisible();
+  await expect(page.getByText("読み込めなかったよ")).toBeVisible();
   await expect(page.getByText("Soraのあしあとはひみつ")).toHaveCount(0);
 
   failing = false;

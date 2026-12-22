@@ -452,10 +452,10 @@ impl School {
         {
             let summary = match subject {
                 Some(subject) => Localized::new(
-                    format!("{}を{minutes}分勉強しました", subject.name),
+                    format!("{}を{minutes}分勉強したよ", subject.name),
                     format!("Studied {} for {minutes} min", subject.name),
                 ),
-                None => Localized::new(format!("{minutes}分勉強しました"), format!("Studied for {minutes} min")),
+                None => Localized::new(format!("{minutes}分勉強したよ"), format!("Studied for {minutes} min")),
             };
             let entry = ActivityEntry::new(user_id, "school.studied", ActivityAudience::Friends, summary)
                 .path("/school/study")

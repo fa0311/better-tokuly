@@ -215,7 +215,7 @@ pub fn event_update(
         ),
         EventUpdate::Cancelled { reason } => (
             Localized::new(
-                format!("「{}」は中止になりました", event.title),
+                format!("「{}」は中止になったよ", event.title),
                 format!("\"{}\" was cancelled", event.title),
             ),
             Localized::same(reason.clone()),
@@ -251,7 +251,7 @@ pub fn join_request(
             format!("New request to join {}", community.name),
         ),
         Localized::new(
-            format!("{}さんが参加したがっています", display_name(requester)),
+            format!("{}さんが参加したがっているよ", display_name(requester)),
             format!("{} wants to join", display_name(requester)),
         ),
         format!("{}/requests", community.path()),
@@ -298,7 +298,7 @@ pub enum MembershipNotice {
 }
 
 pub fn membership(recipient: Uuid, community: &CommunityRow, notice: &MembershipNotice) -> NotificationRequest {
-    let name = &community.name;
+    let place = &community.name;
     let (title, body, what) = match notice {
         MembershipNotice::Role(role) => {
             let (ja, en) = match role {
@@ -308,28 +308,28 @@ pub fn membership(recipient: Uuid, community: &CommunityRow, notice: &Membership
                 Role::Member => ("メンバー", "member"),
             };
             (
-                Localized::new(format!("{name}での役割が変わったよ"), format!("Your role in {name} changed")),
-                Localized::new(format!("{ja}になりました"), format!("You are now a {en}")),
+                Localized::new(format!("{place}での役割が変わったよ"), format!("Your role in {place} changed")),
+                Localized::new(format!("{ja}になったよ"), format!("You are now a {en}")),
                 "role",
             )
         }
         MembershipNotice::Ownership => (
-            Localized::new(format!("{name}のオーナーになったよ！"), format!("You now own {name}")),
+            Localized::new(format!("{place}のオーナーになったよ！"), format!("You now own {place}")),
             Localized::new("コミュニティをよろしくね 👑", "Take good care of it 👑"),
             "ownership",
         ),
         MembershipNotice::Removed { reason } => (
-            Localized::new(format!("{name}から退出になりました"), format!("You were removed from {name}")),
+            Localized::new(format!("{place}から退出になったよ"), format!("You were removed from {place}")),
             Localized::same(reason.clone()),
             "removed",
         ),
         MembershipNotice::Banned { reason, .. } => (
-            Localized::new(format!("{name}に参加できなくなりました"), format!("You were banned from {name}")),
+            Localized::new(format!("{place}に参加できなくなったよ"), format!("You were banned from {place}")),
             Localized::same(reason.clone()),
             "banned",
         ),
         MembershipNotice::TimedOut { reason, .. } => (
-            Localized::new(format!("{name}でしばらく投稿できなくなりました"), format!("You were timed out in {name}")),
+            Localized::new(format!("{place}でしばらく投稿できなくなったよ"), format!("You were timed out in {place}")),
             Localized::same(reason.clone()),
             "timed_out",
         ),
@@ -370,11 +370,11 @@ pub fn moderation(
     let (heading, body, what) = match notice {
         PostNotice::Held => (
             Localized::new(
-                format!("「{post}」の投稿は確認待ちです"),
+                format!("「{post}」の投稿は確認待ちだよ"),
                 format!("Your post in \"{post}\" is waiting for review"),
             ),
             Localized::new(
-                "モデレーターが確認するまで、ほかの人には表示されません",
+                "モデレーターが確認するまで、ほかの人には表示されないよ",
                 "It is hidden from others until a moderator has looked at it",
             ),
             "held",
@@ -384,12 +384,12 @@ pub fn moderation(
                 format!("「{post}」の投稿が公開されたよ"),
                 format!("Your post in \"{post}\" is visible again"),
             ),
-            Localized::new("確認が終わりました", "The review is done"),
+            Localized::new("確認が終わったよ", "The review is done"),
             "restored",
         ),
         PostNotice::Removed { reason } => (
             Localized::new(
-                format!("「{post}」の投稿が削除されました"),
+                format!("「{post}」の投稿が削除されたよ"),
                 format!("Your post in \"{post}\" was removed by the moderators"),
             ),
             Localized::same(reason.clone()),
@@ -409,7 +409,7 @@ pub fn review(recipient: Uuid, community: &CommunityRow) -> NotificationRequest 
         recipient,
         "community.review",
         Localized::new(
-            format!("{}で確認待ちの投稿があります", community.name),
+            format!("{}で確認待ちの投稿があるよ", community.name),
             format!("A post in {} is waiting for review", community.name),
         ),
         Localized::new("非表示になった投稿を確認してね", "Have a look at the hidden post"),
@@ -435,7 +435,7 @@ pub fn author_revealed(
         recipient,
         "community.author_revealed",
         Localized::new(
-            format!("{}さんが匿名投稿の投稿者を確認しました", display_name(actor)),
+            format!("{}さんが匿名投稿の投稿者を確認したよ", display_name(actor)),
             format!("{} looked up the author of an anonymous post", display_name(actor)),
         ),
         Localized::new(

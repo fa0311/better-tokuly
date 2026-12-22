@@ -1166,7 +1166,7 @@ test("a box that does not exist says so, signed in and signed out", async ({
   baseURL,
 }) => {
   await open(page, "/ask/u/nobody_here_0000");
-  await expect(page.getByText("質問箱が見つかりません")).toBeVisible();
+  await expect(page.getByText("質問箱が見つからないよ")).toBeVisible();
 
   const guest = await browser.newContext({
     baseURL,
@@ -1176,7 +1176,7 @@ test("a box that does not exist says so, signed in and signed out", async ({
   try {
     const visitor = await guest.newPage();
     await visitor.goto("/q/nobody_here_0000");
-    await expect(visitor.getByText("質問箱が見つかりません")).toBeVisible({ timeout: 45_000 });
+    await expect(visitor.getByText("質問箱が見つからないよ")).toBeVisible({ timeout: 45_000 });
   } finally {
     await guest.close();
   }

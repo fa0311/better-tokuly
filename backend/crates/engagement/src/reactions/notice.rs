@@ -122,26 +122,26 @@ pub(super) fn applause(
     let people = people(others);
     let title = match (reaction.kind == EMOJI, subject.key.is_comment(), others.is_none()) {
         (true, _, true) => Localized::new(
-            format!("{actor_name}が{}でリアクションしたよ！", reaction.emoji),
+            format!("{actor_name}さんが{}でリアクションしたよ！", reaction.emoji),
             format!("{actor_name} reacted {}", reaction.emoji),
         ),
         (true, _, false) => Localized::new(
-            format!("{actor_name}と他{count}人がリアクションしたよ！ {}", reaction.emoji),
+            format!("{actor_name}さんとほか{count}人がリアクションしたよ！ {}", reaction.emoji),
             format!("{actor_name} and {count} {people} reacted {}", reaction.emoji),
         ),
         (false, true, true) => Localized::new(
-            format!("{actor_name}がコメントにいいねしたよ！"),
+            format!("{actor_name}さんがコメントにいいねしたよ！"),
             format!("{actor_name} liked your comment"),
         ),
         (false, true, false) => Localized::new(
-            format!("{actor_name}と他{count}人がコメントにいいねしたよ！"),
+            format!("{actor_name}さんとほか{count}人がコメントにいいねしたよ！"),
             format!("{actor_name} and {count} {people} liked your comment"),
         ),
         (false, false, true) => {
-            Localized::new(format!("{actor_name}がいいねしたよ！"), format!("{actor_name} liked your post"))
+            Localized::new(format!("{actor_name}さんがいいねしたよ！"), format!("{actor_name} liked your post"))
         }
         (false, false, false) => Localized::new(
-            format!("{actor_name}と他{count}人がリアクションしたよ！"),
+            format!("{actor_name}さんとほか{count}人がリアクションしたよ！"),
             format!("{actor_name} and {count} {people} reacted to your post"),
         ),
     };

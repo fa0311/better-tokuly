@@ -117,7 +117,7 @@ describe("searching a conversation", () => {
     server({ search: [] });
     await show(<ChatSearchScreen conversationId="c1" />);
     await fireEvent.changeText(screen.getByTestId("chat-search-input"), "ねこ");
-    expect(await screen.findByText("見つかりませんでした")).toBeTruthy();
+    expect(await screen.findByText("見つからなかったよ")).toBeTruthy();
   });
 
   it("says why the search failed", async () => {

@@ -107,7 +107,7 @@ async fn a_one_time_alert_fires_once_when_the_friend_arrives() {
     ctx.at(&ren, offset(station, 0.0, 40.0)).await;
     let fired = ctx.notifications_for(aoi.id, "geo.place_alert").await;
     assert_eq!(fired.len(), 1);
-    assert_eq!(fired[0].data["title"]["ja"], "renさんが「駅」に到着しました！");
+    assert_eq!(fired[0].data["title"]["ja"], "renさんが「駅」に到着したよ！");
     assert_eq!(fired[0].data["title"]["en"], "ren arrived at 駅");
     assert_eq!(fired[0].actor_id, Some(ren.id));
     let event = pushes(&mut aois, QUIET)
@@ -180,7 +180,7 @@ async fn a_recurring_alert_on_the_friends_home_needs_their_approval() {
     ctx.at(&ren, offset(home, 0.0, 1000.0)).await;
     let fired = ctx.notifications_for(aoi.id, "geo.place_alert").await;
     assert_eq!(fired.len(), 1);
-    assert_eq!(fired[0].data["title"]["ja"], "renさんが自宅を出発しました");
+    assert_eq!(fired[0].data["title"]["ja"], "renさんが自宅を出発したよ");
     let mine = alerts(&ctx, &aoi).await.mine;
     assert_eq!(mine[0].status, AlertStatus::ALERT_STATUS_ACTIVE);
     assert!(mine[0].last_fired_at.as_option().is_some());

@@ -37,7 +37,7 @@ describe("list previews", () => {
     );
     expect(previewText(link, ME, false)).toBe(text);
     expect(previewText(message({ text, deleted: true }), ME, false, { name: "すごろく" })).toBe(
-      "メッセージの送信を取り消しました",
+      "メッセージの送信を取り消したよ",
     );
   });
 
@@ -47,16 +47,16 @@ describe("list previews", () => {
 
   it("describes what cannot be shown as text", () => {
     expect(previewText(message({ kind: chat.MessageKind.STAMP, text: "" }), ME, false)).toBe(
-      "スタンプを送信しました",
+      "スタンプを送信したよ",
     );
     expect(previewText(message({ kind: chat.MessageKind.LOCATION, text: "" }), ME, false)).toBe(
       "📍 位置情報",
     );
     expect(previewText(message({ kind: chat.MessageKind.HELLO, text: "" }), ME, false)).toBe(
-      "👋 手を振りました",
+      "👋 手を振ったよ",
     );
     expect(previewText(message({ deleted: true, text: "" }), ME, false)).toBe(
-      "メッセージの送信を取り消しました",
+      "メッセージの送信を取り消したよ",
     );
   });
 
@@ -81,23 +81,23 @@ describe("system notices", () => {
 
   it("builds the sentence from who did what to whom", () => {
     expect(systemText(event(chat.SystemEventType.GROUP_CREATED, { text: "放課後" }), ME)).toBe(
-      "あおいがグループ「放課後」をつくりました",
+      "あおいがグループ「放課後」をつくったよ",
     );
     expect(
       systemText(
         event(chat.SystemEventType.MEMBERS_ADDED, { targets: [user("ren", "れん"), user(ME)] }),
         ME,
       ),
-    ).toBe("あおいがれん、あなたを追加しました");
+    ).toBe("あおいがれん、あなたを追加したよ");
     expect(systemText(event(chat.SystemEventType.MEMBER_LEFT, { actor: user(ME) }), ME)).toBe(
-      "あなたが退出しました",
+      "あなたが退出したよ",
     );
   });
 
   it("tells a hand-over from an inherited ownership", () => {
     expect(
       systemText(event(chat.SystemEventType.OWNER_CHANGED, { targets: [user("ren", "れん")] }), ME),
-    ).toBe("あおいがれんにオーナーをゆずりました");
+    ).toBe("あおいがれんにオーナーをゆずったよ");
     expect(
       systemText(
         event(chat.SystemEventType.OWNER_CHANGED, {
@@ -106,7 +106,7 @@ describe("system notices", () => {
         }),
         ME,
       ),
-    ).toBe("れんがオーナーになりました");
+    ).toBe("れんがオーナーになったよ");
   });
 
   it("shows a notice from the server in the app's language", () => {
@@ -122,7 +122,7 @@ describe("system notices", () => {
   it("shortens long lists of people", () => {
     const targets = ["a", "b", "c", "d", "e"].map((id) => user(id));
     expect(systemText(event(chat.SystemEventType.MEMBERS_ADDED, { targets }), ME)).toBe(
-      "あおいがa、b ほか3人を追加しました",
+      "あおいがa、b ほか3人を追加したよ",
     );
   });
 });
@@ -160,9 +160,7 @@ describe("reply quotes", () => {
 
   it("quotes the text, or says what the message was", () => {
     expect(replyText(reply({ text: "明日ひま？" }), ME)).toBe("明日ひま？");
-    expect(replyText(reply({ kind: chat.MessageKind.STAMP }), ME)).toBe("スタンプを送信しました");
-    expect(replyText(reply({ unavailable: true, text: "" }), ME)).toBe(
-      "メッセージは削除されました",
-    );
+    expect(replyText(reply({ kind: chat.MessageKind.STAMP }), ME)).toBe("スタンプを送信したよ");
+    expect(replyText(reply({ unavailable: true, text: "" }), ME)).toBe("メッセージは削除されたよ");
   });
 });

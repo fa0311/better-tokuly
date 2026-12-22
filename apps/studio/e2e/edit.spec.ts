@@ -27,7 +27,7 @@ test("a streamer edits a scheduled stream's title, description and start", async
   const day = new Date(Date.now() + 7 * 86_400_000 + 9 * 3_600_000).toISOString().slice(0, 10);
   await form.getByLabel("開始日時").fill(`${day}T21:30`);
   await form.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("配信を保存しました")).toBeVisible();
+  await expect(page.getByText("配信を保存したよ")).toBeVisible();
   await expect(page.getByRole("heading", { name: "金曜の夜はまったり雑談！" })).toBeVisible();
 
   type Read = {
@@ -70,7 +70,7 @@ test("editing only the title leaves a planned start as it was", async ({ page, r
   const form = page.getByTestId("edit-stream");
   await form.getByLabel("タイトル").fill("ちょっと遅れます！");
   await form.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("配信を保存しました")).toBeVisible();
+  await expect(page.getByText("配信を保存したよ")).toBeVisible();
 
   const read = await rpc<{ stream: { summary: { title: string; scheduledAt?: string } } }>(
     request,
@@ -145,7 +145,7 @@ test("a stream gets its genre, game, tags, thumbnail and delivery in the studio,
   await form.getByRole("button", { name: "はずす" }).click();
   await page.screenshot({ path: testInfo.outputPath("edit-details.png") });
   await form.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("配信を保存しました")).toBeVisible();
+  await expect(page.getByText("配信を保存したよ")).toBeVisible();
 
   await expect.poll(async () => (await read()).tags).toEqual(["雑談", "夜ふかし"]);
   const changed = await read();

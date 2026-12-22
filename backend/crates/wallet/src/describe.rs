@@ -56,29 +56,29 @@ pub fn describe(kind: &str, reason: &str, coins_delta: i64, earnings_delta: i64)
     let topic = topic(reason);
     let received = coins_delta > 0 || earnings_delta > 0;
     let (ja, en) = match (kind, topic) {
-        ("grant", Topic::Purchase) => ("コインを購入しました", "Bought coins"),
+        ("grant", Topic::Purchase) => ("コインを購入したよ", "Bought coins"),
         ("grant", Topic::DailyBonus) => ("ログインボーナス", "Daily login bonus"),
-        ("grant", Topic::Impressions) => ("インプレッション収益を受け取りました", "Impression earnings received"),
-        ("grant", _) => ("コインをもらいました", "Coins received"),
+        ("grant", Topic::Impressions) => ("インプレッション収益を受け取ったよ", "Impression earnings received"),
+        ("grant", _) => ("コインをもらったよ", "Coins received"),
 
-        ("spend", Topic::StampPack) => ("スタンプパックを購入しました", "Bought a stamp pack"),
-        ("spend", _) => ("コインを使いました", "Coins spent"),
+        ("spend", Topic::StampPack) => ("スタンプパックを購入したよ", "Bought a stamp pack"),
+        ("spend", _) => ("コインを使ったよ", "Coins spent"),
 
-        ("transfer", Topic::LiveGift) if received => ("ライブギフトを受け取りました", "Received a live gift"),
-        ("transfer", Topic::LiveGift) => ("ライブギフトを送りました", "Sent a live gift"),
-        ("transfer", Topic::StampPack) if received => ("スタンプパックが売れました", "Sold a stamp pack"),
-        ("transfer", Topic::StampPack) => ("スタンプパックを購入しました", "Bought a stamp pack"),
-        ("transfer", _) if received => ("コインを受け取りました", "Coins received"),
-        ("transfer", _) => ("コインを送りました", "Coins sent"),
+        ("transfer", Topic::LiveGift) if received => ("ライブギフトを受け取ったよ", "Received a live gift"),
+        ("transfer", Topic::LiveGift) => ("ライブギフトを送ったよ", "Sent a live gift"),
+        ("transfer", Topic::StampPack) if received => ("スタンプパックが売れたよ", "Sold a stamp pack"),
+        ("transfer", Topic::StampPack) => ("スタンプパックを購入したよ", "Bought a stamp pack"),
+        ("transfer", _) if received => ("コインを受け取ったよ", "Coins received"),
+        ("transfer", _) => ("コインを送ったよ", "Coins sent"),
 
         ("refund", Topic::PayoutRejected) => {
-            ("出金申請が却下され、売上に戻りました", "Payout request rejected; earnings returned")
+            ("出金申請が却下され、売上に戻ったよ", "Payout request rejected; earnings returned")
         }
-        ("refund", Topic::PayoutCancelled) => ("出金申請を取り消しました", "Payout request cancelled"),
-        ("refund", _) if received => ("返金されました", "Refund"),
-        ("refund", _) => ("返金のため売上が取り消されました", "Earnings reversed by a refund"),
+        ("refund", Topic::PayoutCancelled) => ("出金申請を取り消したよ", "Payout request cancelled"),
+        ("refund", _) if received => ("返金されたよ", "Refund"),
+        ("refund", _) => ("返金のため売上が取り消されたよ", "Earnings reversed by a refund"),
 
-        ("payout", _) => ("出金を申請しました", "Payout requested"),
+        ("payout", _) => ("出金を申請したよ", "Payout requested"),
         ("adjustment", _) => ("運営による残高の調整", "Balance adjusted by Tokuly staff"),
         ("closure", _) => ("アカウント削除による残高の失効", "Balance forfeited on account deletion"),
         _ => ("残高の変動", "Balance change"),
@@ -102,8 +102,8 @@ mod tests {
 
     #[test]
     fn transfers_read_differently_for_each_side() {
-        assert_eq!(describe("transfer", "live.gift", -300, 0).ja, "ライブギフトを送りました");
-        assert_eq!(describe("transfer", "live.gift", 0, 210).ja, "ライブギフトを受け取りました");
+        assert_eq!(describe("transfer", "live.gift", -300, 0).ja, "ライブギフトを送ったよ");
+        assert_eq!(describe("transfer", "live.gift", 0, 210).ja, "ライブギフトを受け取ったよ");
         assert_eq!(describe("transfer", "stamp.pack", -120, 0).en, "Bought a stamp pack");
         assert_eq!(describe("transfer", "stamp.pack", 0, 84).en, "Sold a stamp pack");
     }

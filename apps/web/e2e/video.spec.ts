@@ -162,7 +162,7 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   await page.getByRole("link", { name: "チャンネルを作る" }).click();
   await page.getByLabel("チャンネル名").fill("ゆるっとゲーム部");
   await page.getByLabel("ハンドル（@からはじまるID）").fill(handle);
-  await expect(page.getByText("このハンドルは使えます！")).toBeVisible();
+  await expect(page.getByText("このハンドルは使えるよ！")).toBeVisible();
   await page.getByLabel("紹介文").fill("毎日ゆるっとゲームしてるよ！");
   await page.getByRole("button", { name: "チャンネルを作る" }).click();
   await expect(page.getByText("チャンネルができたよ！🎉")).toBeVisible();
@@ -188,7 +188,7 @@ test("a new creator makes a channel, uploads a video and publishes it; a subscri
   await expect(player(page)).toBeVisible();
   await page.getByTestId("video-status").getByRole("button", { name: "公開する" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "いますぐ公開" }).click();
-  await expect(page.getByText("動画を公開しました！🎉")).toBeVisible();
+  await expect(page.getByText("動画を公開したよ！🎉")).toBeVisible();
   await expect(page.getByTestId("video-status")).toContainText("公開中");
 
   // It is on the channel page…
@@ -239,7 +239,7 @@ test("the handle of a new channel is checked while it is typed", async ({ page, 
   await page.goto("/studio/channels/new");
   await page.getByLabel("チャンネル名").fill("あとからのチャンネル");
   await page.getByLabel("ハンドル（@からはじまるID）").fill(taken.handle);
-  await expect(page.getByText("このハンドルはもう使われています")).toBeVisible();
+  await expect(page.getByText("このハンドルはもう使われているよ")).toBeVisible();
   // Pressed anyway, nothing is made, and the button waits for the handle to change.
   await page.getByRole("button", { name: "チャンネルを作る" }).click();
   await expect(page.getByRole("button", { name: "チャンネルを作る" })).toBeDisabled();
@@ -280,7 +280,7 @@ test("a channel is edited — name, art, links — and deleted after typing its 
   // Saving waits for the icon to finish uploading.
   await expect(page.getByRole("button", { name: "保存する" })).toBeEnabled({ timeout: 30_000 });
   await page.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("チャンネルを保存しました")).toBeVisible();
+  await expect(page.getByText("チャンネルを保存したよ")).toBeVisible();
   await expect(page.getByTestId("studio-channel")).toContainText("編集したなまえ");
 
   // The public page shows the new name, the icon and the link.
@@ -305,7 +305,7 @@ test("a channel is edited — name, art, links — and deleted after typing its 
   await expect(dialog.getByRole("button", { name: "チャンネルを削除する" })).toBeDisabled();
   await dialog.getByRole("textbox").fill(channel.handle);
   await dialog.getByRole("button", { name: "チャンネルを削除する" }).click();
-  await expect(page.getByText("チャンネルを削除しました")).toBeVisible();
+  await expect(page.getByText("チャンネルを削除したよ")).toBeVisible();
   await expect(page.getByRole("heading", { name: "クリエイターデビューしよう！" })).toBeVisible();
 });
 
@@ -427,7 +427,7 @@ test("chapters, a thumbnail and subtitles set in the studio show up for viewers"
   await page.getByLabel("チャプター2の開始時間").fill("0:20");
   await page.getByLabel("チャプター2のなまえ").fill("本編スタート");
   await page.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("保存しました！")).toBeVisible();
+  await expect(page.getByText("保存したよ！")).toBeVisible();
 
   // Thumbnail: a moment picked from the video, then an uploaded picture, then back to the automatic one.
   await page.getByRole("button", { name: "動画からえらぶ" }).click();
@@ -439,15 +439,15 @@ test("chapters, a thumbnail and subtitles set in the studio show up for viewers"
     )
     .toBeGreaterThanOrEqual(2);
   await picker.getByRole("button", { name: "この場面を使う" }).click();
-  await expect(page.getByText("サムネイルを変更しました！")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("サムネイルを変更したよ！")).toBeVisible({ timeout: 30_000 });
   await expect(picker).toHaveCount(0);
   await page.getByLabel("画像をアップロード").setInputFiles(picture("thumbnail.png"));
   await cropToFrame(page);
-  await expect(page.getByText("サムネイルを変更しました！").last()).toBeVisible({
+  await expect(page.getByText("サムネイルを変更したよ！").last()).toBeVisible({
     timeout: 30_000,
   });
   await page.getByRole("button", { name: "自動に戻す" }).click();
-  await expect(page.getByText("サムネイルを自動に戻しました")).toBeVisible();
+  await expect(page.getByText("サムネイルを自動に戻したよ")).toBeVisible();
   await expect(page.getByRole("button", { name: "自動に戻す" })).toHaveCount(0);
 
   // Subtitles: add a Japanese track by typing it.
@@ -458,7 +458,7 @@ test("chapters, a thumbnail and subtitles set in the studio show up for viewers"
     .getByLabel("字幕の内容")
     .fill("WEBVTT\n\n00:00:00.000 --> 00:00:30.000\nこんにちは、字幕です\n");
   await dialog.getByRole("button", { name: "字幕を追加" }).click();
-  await expect(page.getByText("字幕を追加しました！")).toBeVisible();
+  await expect(page.getByText("字幕を追加したよ！")).toBeVisible();
   await expect(page.getByTestId("subtitle-track")).toContainText("日本語");
   await expect(page.getByTestId("subtitle-track")).toContainText("デフォルト");
 
@@ -493,7 +493,7 @@ test("liking a video and saving it for later fill the built-in playlists", async
   await expect(like).toHaveText("1");
   await actions.getByRole("button", { name: "保存する" }).click();
   await page.getByRole("menuitem", { name: "あとで見る" }).click();
-  await expect(page.getByText("「あとで見る」に追加しました！")).toBeVisible();
+  await expect(page.getByText("「あとで見る」に追加したよ！")).toBeVisible();
 
   // Both stay after a reload…
   await page.reload();
@@ -534,7 +534,7 @@ test("videos are saved to a new playlist, reordered and played through it", asyn
   await dialog.getByRole("button", { name: "新しい再生リスト" }).click();
   await dialog.getByLabel("タイトル").fill(listName);
   await dialog.getByRole("button", { name: "作成する" }).click();
-  await expect(page.getByText(`「${listName}」に追加しました！`)).toBeVisible();
+  await expect(page.getByText(`「${listName}」に追加したよ！`)).toBeVisible();
 
   // The second one goes in through the same dialog, from its card's menu.
   await page.goto(`/c/${creator.channel.handle}/videos`);
@@ -544,7 +544,7 @@ test("videos are saved to a new playlist, reordered and played through it", asyn
     .getByRole("dialog")
     .getByRole("checkbox", { name: new RegExp(listName) })
     .click();
-  await expect(page.getByText(`「${listName}」に追加しました！`)).toBeVisible();
+  await expect(page.getByText(`「${listName}」に追加したよ！`)).toBeVisible();
   await page.keyboard.press("Escape");
 
   // The library lists it; its page shows both videos in the order they were added.
@@ -621,7 +621,7 @@ test("feeds: subscriptions filtered by genre, trending, and a recommendation tur
   await expect(card(music)).toBeVisible();
   await expect(card(gaming)).toHaveCount(0);
   await genres.getByRole("button", { name: /ペット/ }).click();
-  await expect(page.getByText("このジャンルの動画は見つかりませんでした")).toBeVisible();
+  await expect(page.getByText("このジャンルの動画は見つからなかったよ")).toBeVisible();
   await genres.getByRole("button", { name: "すべて" }).click();
   await expect(card(gaming)).toBeVisible();
 
@@ -629,7 +629,7 @@ test("feeds: subscriptions filtered by genre, trending, and a recommendation tur
   await page.getByRole("tab", { name: "急上昇" }).click();
   await expect(page).toHaveURL(/feed=trending/);
   await expect(
-    page.getByTestId("video-card").first().or(page.getByText("急上昇中の動画はまだありません")),
+    page.getByTestId("video-card").first().or(page.getByText("急上昇中の動画はまだないよ")),
   ).toBeVisible();
 
   // Home recommends the subscribed channel's videos. Turn one away, then take it back.
@@ -639,7 +639,7 @@ test("feeds: subscriptions filtered by genre, trending, and a recommendation tur
     .getByRole("button", { name: /のメニュー$/ })
     .click();
   await page.getByRole("menuitem", { name: "興味なし" }).click();
-  await expect(page.getByTestId("video-dismissed")).toContainText("この動画はもうおすすめしません");
+  await expect(page.getByTestId("video-dismissed")).toContainText("この動画はもうおすすめしないよ");
   await expect(card(music)).toHaveCount(0);
   await page.getByTestId("video-dismissed").getByRole("button", { name: "元に戻す" }).click();
   await expect(card(music)).toBeVisible();
@@ -650,7 +650,7 @@ test("feeds: subscriptions filtered by genre, trending, and a recommendation tur
     .click();
   await page.getByRole("menuitem", { name: "このチャンネルをおすすめしない" }).click();
   await expect(page.getByTestId("video-dismissed")).toContainText(
-    `「${channel.name}」の動画はもうおすすめしません`,
+    `「${channel.name}」の動画はもうおすすめしないよ`,
   );
   await expect(card(music)).toHaveCount(0);
   await expect(card(gaming)).toHaveCount(0);
@@ -682,14 +682,14 @@ test("watch history keeps what was watched; entries can be removed and recording
 
   // Pausing is a setting of the account.
   await page.getByRole("switch").click();
-  await expect(page.getByText("履歴の記録を止めました")).toBeVisible();
+  await expect(page.getByText("履歴の記録を止めたよ")).toBeVisible();
   await expect(async () => {
     expect(
       (await rpc<{ paused?: boolean }>(request, `${PLAYBACK}/GetWatchHistorySettings`, {}, me))
         .paused,
     ).toBe(true);
   }).toPass();
-  await expect(page.getByText("履歴の記録を止めています")).toBeVisible();
+  await expect(page.getByText("履歴の記録を止めているよ")).toBeVisible();
 });
 
 test("a viewer subscribes on the channel page and chooses notifications; the owner sees them", async ({
@@ -719,7 +719,7 @@ test("a viewer subscribes on the channel page and chooses notifications; the own
   ).toBeVisible();
 
   await page.getByRole("button", { name: "登録", exact: true }).click();
-  await expect(page.getByText(`「${channel.name}」を登録しました！`)).toBeVisible();
+  await expect(page.getByText(`「${channel.name}」を登録したよ！`)).toBeVisible();
   await expect(page.getByTestId("subscriber-count")).toHaveText("1 登録者");
 
   // Every upload, please.
@@ -780,11 +780,11 @@ test("drafts and scheduled videos are the owner's alone; a video can be unpublis
 
   // The owner can open the watch page of a draft and is told what it is.
   await page.goto(`/watch/${draft.shortId}`);
-  await expect(page.getByTestId("owner-notice")).toContainText("この動画はまだ下書きです");
+  await expect(page.getByTestId("owner-notice")).toContainText("この動画はまだ下書きだよ");
   // Nobody else can.
   const visitorPage = await secondBrowser(browser, page, baseURL, visitor);
   await visitorPage.goto(`/watch/${draft.shortId}`);
-  await expect(visitorPage.getByText("この動画は見られません")).toBeVisible();
+  await expect(visitorPage.getByText("この動画は見られないよ")).toBeVisible();
 
   // Schedule it from the editor.
   await page.goto(`/studio/videos/${draft.shortId}`);
@@ -792,7 +792,7 @@ test("drafts and scheduled videos are the owner's alone; a video can be unpublis
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("tab", { name: "日時を予約" }).click();
   await dialog.getByRole("button", { name: "予約する" }).click();
-  await expect(page.getByText("公開を予約しました！")).toBeVisible();
+  await expect(page.getByText("公開を予約したよ！")).toBeVisible();
   await expect(page.getByTestId("video-status")).toContainText("に公開");
   await page.goto("/studio/videos");
   await page.getByRole("tab", { name: "公開予約" }).click();
@@ -801,10 +801,10 @@ test("drafts and scheduled videos are the owner's alone; a video can be unpublis
   // Cancel the schedule, publish now, and the visitor can watch.
   await page.goto(`/studio/videos/${draft.shortId}`);
   await page.getByRole("button", { name: "予約を取り消す" }).click();
-  await expect(page.getByText("下書きに戻しました")).toBeVisible();
+  await expect(page.getByText("下書きに戻したよ")).toBeVisible();
   await page.getByTestId("video-status").getByRole("button", { name: "公開する" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "いますぐ公開" }).click();
-  await expect(page.getByText("動画を公開しました！🎉")).toBeVisible();
+  await expect(page.getByText("動画を公開したよ！🎉")).toBeVisible();
   await visitorPage.goto(`/watch/${draft.shortId}`);
   await expect(visitorPage.getByTestId("video-title")).toHaveText(draft.title);
   await visitorPage.context().close();
@@ -815,10 +815,10 @@ test("drafts and scheduled videos are the owner's alone; a video can be unpublis
   await row.getByRole("button", { name: /のメニュー$/ }).click();
   await page.getByRole("menuitem", { name: "削除する" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
-  await expect(page.getByText("動画を削除しました")).toBeVisible();
+  await expect(page.getByText("動画を削除したよ")).toBeVisible();
   await expect(row).toHaveCount(0);
   await page.goto(`/c/${channel.handle}/videos`);
-  await expect(page.getByText("動画はまだありません")).toBeVisible();
+  await expect(page.getByText("動画はまだないよ")).toBeVisible();
 });
 
 test("studio analytics show a channel's and a video's numbers", async ({ page, me, request }) => {
@@ -899,7 +899,7 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
     .getByRole("button", { name: new RegExp(friend.handle) })
     .click();
   await page.getByRole("dialog").getByRole("button", { name: "1人に招待を送る" }).click();
-  await expect(page.getByText("1人に招待を送りました！")).toBeVisible();
+  await expect(page.getByText("1人に招待を送ったよ！")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // A friend opens the link, sees what is on, and joins.
@@ -911,7 +911,7 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   await expect(friendPage.getByTestId("party-room")).toBeVisible();
   await expect(page.getByTestId("party-count")).toHaveText("2人が参加中");
   // Only the host drives: the friend's player says so.
-  await expect(friendPage.getByText("ホストが再生を操作しています")).toBeVisible();
+  await expect(friendPage.getByText("ホストが再生を操作しているよ")).toBeVisible();
 
   // The host plays: the friend's player starts and stays close.
   await expect(player(page)).toBeVisible();
@@ -973,7 +973,7 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   await guestPage.getByRole("button", { name: "ゲストで参加する" }).click();
   await expect(guestPage.getByTestId("party-room")).toBeVisible();
   await expect(page.getByTestId("party-count")).toHaveText("3人が参加中");
-  await expect(page.getByTestId("party-chat")).toContainText("とおりすがりさんが参加しました");
+  await expect(page.getByTestId("party-chat")).toContainText("とおりすがりさんが参加したよ");
   await expect(player(guestPage)).toBeVisible();
 
   // The member list names everyone with their role; the host removes the guest.
@@ -984,7 +984,7 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   await page.getByRole("menuitem", { name: "退出させる" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "退出させる" }).click();
   await expect(guestPage.getByTestId("party-farewell")).toContainText(
-    "ホストがあなたを退出させました",
+    "ホストがあなたを退出させたよ",
   );
   await expect(page.getByTestId("party-member")).toHaveCount(2);
   await guestPage.context().close();
@@ -993,9 +993,9 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   await page.getByRole("button", { name: "パーティーのメニュー" }).click();
   await page.getByRole("menuitem", { name: "パーティーを終了する" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "パーティーを終了する" }).click();
-  await expect(page.getByTestId("party-farewell")).toContainText("パーティーは終了しました");
+  await expect(page.getByTestId("party-farewell")).toContainText("パーティーは終了したよ");
   await expect(friendPage.getByTestId("party-farewell")).toContainText(
-    "ホストがパーティーを終了しました",
+    "ホストがパーティーを終了したよ",
   );
   await friendPage.context().close();
 });
@@ -1055,7 +1055,7 @@ test("a video is reported from its card's menu and from the watch page, and sent
   const sheet = page.getByRole("dialog", { name: "ともだちに送る" });
   await sheet.getByRole("button", { name: friend.displayName }).click();
   await sheet.getByRole("button", { name: "送る（1）" }).click();
-  await expect(page.getByText("1件のトークに送りました！")).toBeVisible();
+  await expect(page.getByText("1件のトークに送ったよ！")).toBeVisible();
 
   await page.goto(`/c/${creator.channel.handle}`);
   await page.getByTestId("profile-more").click();

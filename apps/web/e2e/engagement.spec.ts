@@ -467,7 +467,7 @@ test("a note is sent to a friend in chat from its share menu", async ({ page, me
   await sheet.getByRole("button", { name: friend.displayName }).click();
   await sheet.getByLabel("ひとこと添える（なくてもOK）").fill("これ見て！");
   await sheet.getByRole("button", { name: "送る（1）" }).click();
-  await expect(page.getByText("1件のトークに送りました！")).toBeVisible();
+  await expect(page.getByText("1件のトークに送ったよ！")).toBeVisible();
   await expect(sheet).toBeHidden();
 
   // The friend has the link in the conversation, and the note counts one share.

@@ -68,7 +68,7 @@ async fn a_received_gift_is_pushed_and_announced_once() {
     let entry = pushed.entry.as_option().unwrap();
     assert_eq!(
         (entry.id.as_str(), entry.earnings_delta, entry.description.as_str()),
-        (gift.entry_id.to_string().as_str(), 210, "ライブギフトを受け取りました")
+        (gift.entry_id.to_string().as_str(), 210, "ライブギフトを受け取ったよ")
     );
     assert_eq!(entry.counterpart.as_option().unwrap().id, fan.id.to_string());
 
@@ -76,7 +76,7 @@ async fn a_received_gift_is_pushed_and_announced_once() {
     let notices = notifications(&app, &streamer, "wallet.received").await;
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0]["actor_id"], fan.id.to_string());
-    assert_eq!(notices[0]["title"]["ja"], "コインを受け取りました！");
+    assert_eq!(notices[0]["title"]["ja"], "コインを受け取ったよ！");
     assert_eq!(notices[0]["body"]["ja"], "ファンさんから +210コイン（ライブギフトを受け取りました）");
     assert_eq!(notices[0]["body"]["en"], "+210 coins from ファン (Received a live gift)");
     assert_eq!(notices[0]["data"]["coins"], 210);

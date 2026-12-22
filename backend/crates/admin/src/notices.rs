@@ -71,19 +71,19 @@ pub(crate) fn content_removed(user_id: Uuid, subject: (i32, Uuid), title: &str, 
 pub(crate) fn report_resolved(reporter_id: Uuid, case_id: Uuid, action_taken: bool) -> NotificationRequest {
     let body = if action_taken {
         Localized::new(
-            "通報いただいた内容を確認し、対応しました。Tokulyを安心して楽しめる場所にするご協力に感謝します！",
+            "通報してくれた内容を確認して、対応したよ。Tokulyを安心して楽しめる場所にしてくれてありがとう！",
             "We reviewed what you reported and took action. Thanks for helping keep Tokuly safe!",
         )
     } else {
         Localized::new(
-            "通報いただいた内容を確認しましたが、今回はルール違反にはあたらないと判断しました。",
+            "通報してくれた内容を確認したけど、今回はルール違反にはあたらなかったよ。",
             "We reviewed what you reported and found that it does not break our rules this time.",
         )
     };
     NotificationRequest::new(
         reporter_id,
         KIND_REPORT_RESOLVED,
-        Localized::new("通報ありがとうございます！", "Thanks for your report!"),
+        Localized::new("通報ありがとう！", "Thanks for your report!"),
         body,
         INBOX_PATH,
     )

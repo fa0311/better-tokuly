@@ -453,9 +453,9 @@ impl Dev {
             let notice = NotificationRequest::new(
                 user_id,
                 "dev.app_authorized",
-                Localized::new("アプリにアクセスを許可しました", "You gave an app access"),
+                Localized::new("アプリにアクセスを許可したよ", "You gave an app access"),
                 Localized::new(
-                    format!("「{}」があなたのアカウントにアクセスできます。設定からいつでも取り消せます。", app.name),
+                    format!("「{}」があなたのアカウントにアクセスできるよ。設定からいつでも取り消せるよ。", app.name),
                     format!(
                         "\"{}\" can now access your account. You can withdraw this in settings at any time.",
                         app.name

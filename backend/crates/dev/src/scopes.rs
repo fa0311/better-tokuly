@@ -29,11 +29,11 @@ const DOMAINS: &[Domain] = &[
         name: "geo",
         sensitive: true,
         read: (
-            "あなたの現在地と、ともだちがあなたに共有している現在地をリアルタイムで見る。位置履歴・よく行く場所・移動ルートも含まれます",
+            "あなたの現在地と、ともだちがあなたに共有している現在地をリアルタイムで見る。位置履歴・よく行く場所・移動ルートも含まれるよ",
             "See your live location and the live locations your friends share with you, in real time, plus your location history, places and routes",
         ),
         write: Some((
-            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する（位置情報の閲覧を含む）。SOSの発信・解除はできません",
+            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する（位置情報の閲覧を含む）。SOSの発信・解除はできないよ",
             "Update and share your location, change ghost mode, places and place alerts, delete location history (includes seeing all location data). Never sends or ends an SOS",
         )),
     },
@@ -53,11 +53,11 @@ const DOMAINS: &[Domain] = &[
         name: "identity",
         sensitive: true,
         read: (
-            "プロフィール（プロフ帳を含む）・メールアドレス・設定を見る、ユーザーを検索する。ともだちとの距離を含むプロフィール詳細には位置情報の許可も必要です",
+            "プロフィール（プロフ帳を含む）・メールアドレス・設定を見る、ユーザーを検索する。ともだちとの距離を含むプロフィール詳細には位置情報の許可も必要だよ",
             "See your profile (プロフ帳 included), email address and settings; look up and search users. Full profiles, which show how far away a friend is, also take the location permission",
         ),
         write: Some((
-            "プロフィール・プロフ帳・ステータス・プライバシー設定を変更する（パスワード・メールアドレス・外部サービス連携・この端末のアカウントは変更できません）",
+            "プロフィール・プロフ帳・ステータス・プライバシー設定を変更する（パスワード・メールアドレス・外部サービス連携・この端末のアカウントは変更できないよ）",
             "Change your profile, プロフ帳, status and privacy settings (never your password, email address, linked services or the accounts on your device)",
         )),
     },
@@ -66,7 +66,7 @@ const DOMAINS: &[Domain] = &[
         sensitive: true,
         read: ("コイン残高・取引履歴・収益を見る", "See your coin balance, transaction history and earnings"),
         write: Some((
-            "コインを使う・デイリーボーナスを受け取る（コインの購入や出金はできません）",
+            "コインを使う・デイリーボーナスを受け取る（コインの購入や出金はできないよ）",
             "Spend coins and claim the daily bonus (never buys coins or cashes out)",
         )),
     },
@@ -87,7 +87,7 @@ const DOMAINS: &[Domain] = &[
         // The inbox repeats what other domains sent: who wrote, where a friend arrived.
         sensitive: true,
         read: (
-            "通知設定と未読数を見る。通知の内容（メッセージの冒頭や見守りアラートを含む）を読むには、チャットと位置情報の許可も必要です",
+            "通知設定と未読数を見る。通知の内容（メッセージの冒頭や見守りアラートを含む）を読むには、チャットと位置情報の許可も必要だよ",
             "See your notification settings and unread count. Reading the notifications themselves, which quote messages and place alerts, also takes the chat and location permissions",
         ),
         write: Some((
@@ -100,7 +100,7 @@ const DOMAINS: &[Domain] = &[
         // Notes and stories can be tagged with the place they were posted from.
         sensitive: true,
         read: (
-            "あなたが見られるノート・ストーリー・タイムラインを読む。投稿に付けられた場所（位置情報）も含まれます",
+            "あなたが見られるノート・ストーリー・タイムラインを読む。投稿に付けられた場所（位置情報）も含まれるよ",
             "Read the notes, stories and timelines you can see, including the places posts are tagged with",
         ),
         write: Some((
@@ -113,7 +113,7 @@ const DOMAINS: &[Domain] = &[
         // Photos of people and, for friends who may see it, where they were taken.
         sensitive: true,
         read: (
-            "あなたとともだちの「いまの瞬間」（写真・リアクション・カレンダー）と2秒Vlogを見る。ともだちの撮影場所を見るには位置情報の許可も必要です",
+            "あなたとともだちの「いまの瞬間」（写真・リアクション・カレンダー）と2秒Vlogを見る。ともだちの撮影場所を見るには位置情報の許可も必要だよ",
             "See your and your friends' moments (photos, reactions, calendar) and 2-second vlogs. Seeing where friends took theirs also takes the location permission",
         ),
         write: Some((
@@ -129,7 +129,7 @@ const DOMAINS: &[Domain] = &[
             "See audio rooms and hangouts, and who is inside them right now",
         ),
         write: Some((
-            "スペースの予定の変更・終了・進行、たまり場の作成と管理、招待（入室して聞く・話すことはできません）",
+            "スペースの予定の変更・終了・進行、たまり場の作成と管理、招待（入室して聞く・話すことはできないよ）",
             "Change, end and moderate your rooms, create and manage hangouts, invite people (cannot enter a room to listen or talk)",
         )),
     },
@@ -138,11 +138,11 @@ const DOMAINS: &[Domain] = &[
         // Who watches which stream, and who is in whose chat.
         sensitive: true,
         read: (
-            "ライブ配信・チャット・アンケート・クリップと、あなたの配信の視聴者リストや分析を見る（配信キーの取得や限定公開の配信の再生はできません。ギフトの履歴にはコインの許可も必要です）",
+            "ライブ配信・チャット・アンケート・クリップと、あなたの配信の視聴者リストや分析を見る（配信キーの取得や限定公開の配信の再生はできないよ。ギフトの履歴にはコインの許可も必要だよ）",
             "See live streams, their chat, polls and clips, and who is watching your own streams and how they did (never your stream key, and it cannot play a restricted stream; gift history also takes the coin permission)",
         ),
         write: Some((
-            "配信の作成・編集・終了・削除、あなたとしてチャットに投稿、チャットのモデレーション、アンケート、クリップの作成（配信の開始、配信キーやオーバーレイの管理、モデレーターの任命はできません。ギフトを送るにはコインの許可も必要です）",
+            "配信の作成・編集・終了・削除、あなたとしてチャットに投稿、チャットのモデレーション、アンケート、クリップの作成（配信の開始、配信キーやオーバーレイの管理、モデレーターの任命はできないよ。ギフトを送るにはコインの許可も必要だよ）",
             "Create, edit, end and delete your streams, chat as you, moderate chats, run polls and cut clips (cannot go on air, get your stream key, manage overlays or appoint moderators; sending gifts also takes the coin permission)",
         )),
     },
@@ -150,7 +150,7 @@ const DOMAINS: &[Domain] = &[
         name: "feed",
         sensitive: false,
         read: (
-            "ニュースとフィードの設定を見る。アクティビティログ・ともだちのフィード・マップストーリー（ともだちがいた場所を含む）には位置情報の許可も必要です",
+            "ニュースとフィードの設定を見る。アクティビティログ・ともだちのフィード・マップストーリー（ともだちがいた場所を含む）には位置情報の許可も必要だよ",
             "See news and feed settings. The activity log, your friends' feed and map stories, which show where friends were, also take the location permission",
         ),
         write: Some((
@@ -232,7 +232,7 @@ const DOMAINS: &[Domain] = &[
             "See free-time status, plans, date polls, anniversaries and cost splits",
         ),
         write: Some((
-            "予定や日程調整の作成・参加・回答、ひま状況の変更、割り勘の記録（コインは動きません）",
+            "予定や日程調整の作成・参加・回答、ひま状況の変更、割り勘の記録（コインは動かないよ）",
             "Create, join and answer plans and date polls, change your free-time status, record cost splits (no coins move)",
         )),
     },
@@ -244,7 +244,7 @@ const DOMAINS: &[Domain] = &[
             "See your communities, their posts, events and members",
         ),
         write: Some((
-            "コミュニティへの参加・投稿・イベント参加・管理（匿名投稿の投稿者を明かすことはできません）",
+            "コミュニティへの参加・投稿・イベント参加・管理（匿名投稿の投稿者を明かすことはできないよ）",
             "Join communities, post, attend events and moderate (never reveals who wrote an anonymous post)",
         )),
     },
@@ -268,7 +268,7 @@ const DOMAINS: &[Domain] = &[
             "See your level, XP, missions, badges, streaks and leaderboards",
         ),
         write: Some((
-            "ミッションの入れ替え、バッジと称号の表示設定（報酬の受け取りとストリーク復活にはコインの許可も必要です）",
+            "ミッションの入れ替え、バッジと称号の表示設定（報酬の受け取りとストリーク復活にはコインの許可も必要だよ）",
             "Reroll missions, choose the badges and title you show (claiming rewards and restoring a streak also need the coin permission)",
         )),
     },
@@ -280,7 +280,7 @@ const DOMAINS: &[Domain] = &[
             "See your federation settings (Misskey, Mastodon and other servers), your followers and the accounts you follow there, and look accounts up",
         ),
         write: Some((
-            "他のサーバーのアカウントをフォロー・フォロー解除・ブロックする、フォロワーを外す（連合のオン・オフと鍵の更新はできません）",
+            "他のサーバーのアカウントをフォロー・フォロー解除・ブロックする、フォロワーを外す（連合のオン・オフと鍵の更新はできないよ）",
             "Follow, unfollow and block accounts on other servers, remove followers (never turns federation on or off, never renews its key)",
         )),
     },
@@ -294,7 +294,7 @@ const DOMAINS: &[Domain] = &[
         name: "dev",
         sensitive: false,
         read: (
-            "Webhookの一覧とAPI利用状況を見る。配信ログの内容は、そのイベントを読める許可がある場合のみ見られます",
+            "Webhookの一覧とAPI利用状況を見る。配信ログの内容は、そのイベントを読める許可がある場合のみ見られるよ",
             "See your webhooks and API usage. A delivery in the log can be read only with the permissions its event needs",
         ),
         write: None,

@@ -568,7 +568,7 @@ test("a ban takes a member's access away at once and says why", async ({
   await expect(staff.getByRole("button", { name: `${me.displayName}のメニュー` })).toBeHidden();
 
   // The banned member's open page closes by itself.
-  await expect(page.getByText("このコミュニティには参加できなくなっています")).toBeVisible();
+  await expect(page.getByText("このコミュニティには参加できなくなっているよ")).toBeVisible();
   await expect(page.getByText("理由: ルール違反がつづいたため")).toBeVisible();
   await expect(page.getByText("メンバー限定のおはなし")).toBeHidden();
   await page.goto(`/g/${community.handle}?tab=members`);

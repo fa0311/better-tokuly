@@ -24,7 +24,7 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 /**
- * Copies `text` and says how it went in a toast: `copied` (default 「コピーしました！」), or that it
+ * Copies `text` and says how it went in a toast: `copied` (default 「コピーしたよ！」), or that it
  * could not be copied. Answers whether it was.
  */
 export async function copyAndSay(text: string, copied?: string): Promise<boolean> {

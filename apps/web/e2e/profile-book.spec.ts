@@ -24,7 +24,7 @@ test("the プロフ帳 is filled in and each part reaches its own audience", asy
   await page.getByRole("option", { name: "ともだち", exact: true }).click();
   await page.locator("#profile-book").getByRole("button", { name: "保存する" }).first().click();
   await expect(
-    page.locator("[data-sonner-toast]").filter({ hasText: "プロフ帳を保存しました" }).first(),
+    page.locator("[data-sonner-toast]").filter({ hasText: "プロフ帳を保存したよ" }).first(),
   ).toBeVisible();
 
   // A question card from the bank, answered and saved.

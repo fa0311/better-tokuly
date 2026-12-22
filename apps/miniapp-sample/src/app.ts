@@ -103,6 +103,6 @@ try {
   $("hello").textContent =
     error instanceof BridgeError && error.code === "NOT_IN_TOKULY"
       ? "Tokulyのチャットから開いてね"
-      : "Tokulyにつながりませんでした";
+      : "Tokulyにつながらなかったよ";
   render();
 }

@@ -277,10 +277,10 @@ impl Geo {
         {
             let name = tokuly_identity::summary(&self.core, before.user_id).await?.display_name;
             let title = if before.dest_name.is_empty() {
-                Localized::new(format!("{name}さんが到着しました！"), format!("{name} has arrived"))
+                Localized::new(format!("{name}さんが到着したよ！"), format!("{name} has arrived"))
             } else {
                 Localized::new(
-                    format!("{name}さんが{}に到着しました！", before.dest_name),
+                    format!("{name}さんが{}に到着したよ！", before.dest_name),
                     format!("{name} arrived at {}", before.dest_name),
                 )
             };
@@ -491,9 +491,9 @@ impl TripService for Geo {
             if !told.is_empty() {
                 let mut tx = self.core.db.begin().await?;
                 let title = if row.dest_name.is_empty() {
-                    Localized::new(format!("{name}さんが移動を開始しました"), format!("{name} is on the way"))
+                    Localized::new(format!("{name}さんが移動を開始したよ"), format!("{name} is on the way"))
                 } else {
-                    Localized::new(format!("{name}さんが{}に向かっています", row.dest_name), format!("{name} is heading to {}", row.dest_name))
+                    Localized::new(format!("{name}さんが{}に向かっているよ", row.dest_name), format!("{name} is heading to {}", row.dest_name))
                 };
                 for recipient in &told {
                     let notification = NotificationRequest::new(*recipient, "geo.trip_started", title.clone(), Localized::default(), "/map")

@@ -163,7 +163,7 @@ async fn a_stopwatch_counts_what_the_server_saw() {
     assert_eq!(activity.len(), 1);
     assert_eq!(
         (activity[0].data["audience"].as_str(), activity[0].data["summary"]["ja"].as_str()),
-        (Some("friends"), Some("数学を16分勉強しました"))
+        (Some("friends"), Some("数学を16分勉強したよ"))
     );
 
     // Product analytics got the session too.

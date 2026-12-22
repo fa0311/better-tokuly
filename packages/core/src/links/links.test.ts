@@ -40,7 +40,7 @@ describe("findLinks", () => {
 
   it("ends a link where Japanese text or sentence punctuation follows it", () => {
     expect(urls("https://example.com/を見て")).toEqual(["https://example.com/"]);
-    expect(urls("詳しくは https://tokuly.example/a?b=1. です")).toEqual([
+    expect(urls("詳しくは https://tokuly.example/a?b=1. だよ")).toEqual([
       "https://tokuly.example/a?b=1",
     ]);
     expect(urls("「https://x.example/y」、次")).toEqual(["https://x.example/y"]);
@@ -51,7 +51,7 @@ describe("findLinks", () => {
     expect(urls("(https://en.wikipedia.org/wiki/Tokyo_(disambiguation)).")).toEqual([
       "https://en.wikipedia.org/wiki/Tokyo_(disambiguation)",
     ]);
-    expect(urls("見て(https://ja.wikipedia.org/wiki/Tokyo_(city))です")).toEqual([
+    expect(urls("見て(https://ja.wikipedia.org/wiki/Tokyo_(city))だよ")).toEqual([
       "https://ja.wikipedia.org/wiki/Tokyo_(city)",
     ]);
   });
@@ -74,7 +74,7 @@ describe("findLinks", () => {
       "https://x.example/c",
     ]);
     // Taken by both, as other link finders take them.
-    expect(urls("見て https://x.example/x{y}z です")).toEqual(["https://x.example/x{y}z"]);
+    expect(urls("見て https://x.example/x{y}z だよ")).toEqual(["https://x.example/x{y}z"]);
     expect(urls("https://x.example/a\\b https://x.example/a^b")).toEqual([
       "https://x.example/a\\b",
       "https://x.example/a^b",

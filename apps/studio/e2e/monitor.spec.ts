@@ -22,7 +22,7 @@ test("a streamer watches their stream as viewers get it, and reaches its archive
     await expect(video).toHaveAttribute("data-playing", "true", { timeout: 30_000 });
     await expect(monitor.getByTestId("monitor-latency")).toHaveText("遅延ほぼなし");
     await expect(monitor.getByRole("button", { name: "音を出す" })).toBeVisible();
-    await expect(monitor).toContainText("視聴者は低遅延で見ています");
+    await expect(monitor).toContainText("視聴者は低遅延で見ているよ");
 
     // Over HLS too, with how far behind it is.
     await monitor.getByRole("button", { name: "HLS" }).click();

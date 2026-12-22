@@ -568,7 +568,7 @@ test("a plan the person is taken out of while it loads does not come back", asyn
   await expect.poll(aboutThePlan).toBeGreaterThan(0);
 
   await read.release();
-  await expect(page.getByText("この予定は見つかりませんでした")).toBeVisible();
+  await expect(page.getByText("この予定は見つからなかったよ")).toBeVisible();
   await expect(page.getByRole("heading", { name: "映画いこ" })).toHaveCount(0);
 });
 
@@ -598,11 +598,11 @@ test("an answer to a plan the person was taken out of meanwhile does not bring i
   const before = aboutThePlan();
   await rpc(request, `${PLAN}/RemovePlanParticipant`, { planId: plan.id, userId: me.userId }, host);
   await expect.poll(aboutThePlan).toBeGreaterThan(before);
-  await expect(page.getByText("この予定は見つかりませんでした")).toBeVisible();
+  await expect(page.getByText("この予定は見つからなかったよ")).toBeVisible();
 
   await answer.release();
   await page.waitForTimeout(1000);
-  await expect(page.getByText("この予定は見つかりませんでした")).toBeVisible();
+  await expect(page.getByText("この予定は見つからなかったよ")).toBeVisible();
   await expect(page.getByRole("heading", { name: "カラオケいこ", level: 1 })).toHaveCount(0);
 });
 
@@ -631,6 +631,6 @@ test("a poll deleted while its link loads does not come back", async ({ page, re
   await expect.poll(aboutThePoll).toBeGreaterThan(0);
 
   await read.release();
-  await expect(page.getByText("この日程調整は見つかりませんでした")).toBeVisible();
+  await expect(page.getByText("この日程調整は見つからなかったよ")).toBeVisible();
   await expect(page.getByRole("heading", { name: "遊園地いつ？" })).toHaveCount(0);
 });

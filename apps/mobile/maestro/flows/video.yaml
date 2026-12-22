@@ -23,7 +23,7 @@ env:
 - takeScreenshot: 08-video-home
 - tapOn: { id: "video-feed-subscriptions" }
 - extendedWaitUntil:
-    visible: "(登録チャンネルの動画はまだありません|No videos from your subscriptions yet).*"
+    visible: "(登録チャンネルの動画はまだないよ|No videos from your subscriptions yet).*"
     timeout: 15000
 
 # A link to a channel opens its page in the app; subscribing shows at once.

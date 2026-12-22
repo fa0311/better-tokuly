@@ -16,7 +16,7 @@ test("follow an open account: the button turns into フォロー中 and the numb
   await expect(page.getByRole("button", { name: /フォロー中/ })).toBeVisible();
   await expect(page.getByTestId("profile-followers")).toContainText("1");
 
-  // Aoi's followers list has me in it; Aoi sees "フォローされています" and a follow-back on me.
+  // Aoi's followers list has me in it; Aoi sees "フォローされているよ" and a follow-back on me.
   await page.getByTestId("profile-followers").click();
   await expect(page).toHaveURL(new RegExp(`/u/${aoi.handle}/followers$`));
   await expect(page.getByTestId("follow-row").filter({ hasText: me.displayName })).toBeVisible();
@@ -121,7 +121,7 @@ test("remove a follower from your own followers list", async ({ page, request, m
 
   await page.goto(`/u/${me.handle}/followers`);
   const row = page.getByTestId("follow-row").filter({ hasText: mio.displayName });
-  await expect(row).toContainText("フォローされています");
+  await expect(row).toContainText("フォローされているよ");
   await row.getByRole("button", { name: "削除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
   await expect(page.getByText("フォロワーから削除したよ")).toBeVisible();

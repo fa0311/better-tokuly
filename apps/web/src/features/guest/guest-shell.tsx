@@ -23,7 +23,7 @@ export default function GuestShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation("auth");
   const redirect = useLocation({ select: (location) => location.pathname + location.searchStr });
   const open = useGuestPrompt((state) => state.open);
-  // The refusal's own toast (「ログインが必要です」) says less than the prompt does: it leaves.
+  // The refusal's own toast (「ログインが必要だよ」) says less than the prompt does: it leaves.
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => toast.dismiss(), 0);

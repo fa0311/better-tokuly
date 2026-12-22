@@ -357,7 +357,7 @@ test("a toast on a phone leaves the page header and its controls free", async ({
   await page.goto("/friends");
   await page.getByRole("tab", { name: "招待" }).click();
   await page.getByRole("button", { name: "リンクをコピー" }).click();
-  const shown = page.locator("[data-sonner-toast]", { hasText: "コピーしました！" });
+  const shown = page.locator("[data-sonner-toast]", { hasText: "コピーしたよ！" });
   await expect(shown).toBeVisible();
 
   // Once it has slid in, it lies below the header (back, title, menu) and above the tab bar.
@@ -441,7 +441,7 @@ test("what is typed while the sign-up page is still the server's HTML stays once
   arrive();
   // The form is alive (it asked whether the handle is free) and holds what was typed, the
   // handle lower-cased as when typed into the running page.
-  await expect(page.getByText("このハンドルは使えます！")).toBeVisible();
+  await expect(page.getByText("このハンドルは使えるよ！")).toBeVisible();
   await expect(page.getByLabel("なまえ")).toHaveValue("せっかちな人");
   await expect(page.getByLabel("ハンドル")).toHaveValue(handle);
   await expect(page.getByLabel("メールアドレス")).toHaveValue(`${handle}@e2e.tokuly.test`);
@@ -450,7 +450,7 @@ test("what is typed while the sign-up page is still the server's HTML stays once
   await page.locator('form button[type="submit"]').click();
   await expect(page.getByText("パスワードは8文字以上にしてね")).toBeVisible();
   await expect(page.getByText("なまえは1〜40文字で入力してね")).toHaveCount(0);
-  await expect(page.getByText("利用規約への同意が必要です")).toHaveCount(0);
+  await expect(page.getByText("利用規約への同意が必要だよ")).toHaveCount(0);
 });
 
 test("sign-up says what is wrong under each field, and puts the server's refusal under its field", async ({
@@ -467,10 +467,10 @@ test("sign-up says what is wrong under each field, and puts the server's refusal
   for (const text of [
     "なまえは1〜40文字で入力してね",
     "ハンドルは3〜24文字の a-z、0-9、_、- で、最初は英数字にしてね",
-    "メールアドレスの形式が正しくありません",
+    "メールアドレスの形式が正しくないよ",
     "パスワードは8文字以上にしてね",
     "誕生日を正しく入力してね",
-    "利用規約への同意が必要です",
+    "利用規約への同意が必要だよ",
   ])
     await expect(page.getByText(text)).toBeVisible();
   await expect(page).toHaveURL(/\/signup$/);
@@ -478,13 +478,13 @@ test("sign-up says what is wrong under each field, and puts the server's refusal
   // Everything right by the rules, but the address belongs to someone already.
   await page.getByLabel("なまえ").fill("フォームの人");
   await page.getByLabel("ハンドル").fill(handle);
-  await expect(page.getByText("このハンドルは使えます！")).toBeVisible();
+  await expect(page.getByText("このハンドルは使えるよ！")).toBeVisible();
   await page.getByLabel("メールアドレス").fill(other.email);
   await page.getByLabel("パスワード").fill(PASSWORD);
   await page.getByLabel("誕生日").fill("2000-04-02");
   await page.getByRole("checkbox").check();
   await submit.click();
-  const taken = page.getByText("このメールアドレスはすでに登録されています");
+  const taken = page.getByText("このメールアドレスはすでに登録されているよ");
   await expect(taken).toBeVisible();
   // Only changing the address takes it away: leaving the field as it is keeps it.
   await page.getByLabel("メールアドレス").focus();
@@ -511,7 +511,7 @@ test("signing in with a field left empty says which, before asking the server", 
   await page.getByLabel("パスワード").fill("not a password");
   await page.locator('form button[type="submit"]').click();
   await expect(
-    page.getByText("メールアドレス、ハンドル、またはパスワードがちがいます"),
+    page.getByText("メールアドレス、ハンドル、またはパスワードがちがうよ"),
   ).toBeVisible();
 });
 
@@ -569,7 +569,7 @@ test("a page whose code cannot load says so inside the app, with the navigation,
     .getByRole("navigation", { name: "お知らせのメニュー" })
     .getByRole("link", { name: "アップデート情報" })
     .click();
-  await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "main" })).toBeVisible();
   expect(navigations).toBe(0);
 
@@ -577,7 +577,7 @@ test("a page whose code cannot load says so inside the app, with the navigation,
   await page.getByRole("button", { name: "もう一度ためす" }).click();
   await expect(page).toHaveURL(/\/announcements$/);
   await expect(page.getByRole("heading", { level: 1, name: "お知らせ" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toHaveCount(0);
 });
 
 test("a page the server rendered is taken over as it is, its words loaded first", async ({

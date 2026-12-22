@@ -1,7 +1,7 @@
 /** The screens only the phone app has: tabs, location permission, background sharing, chat and push, the camera, posts on their way, notes, settings. */
 export default {
   failed: {
-    title: "うまくいきませんでした",
+    title: "うまくいかなかったよ",
     body: "この画面でエラーが起きちゃった… もう一度ためすと直ることがあるよ！",
   },
   welcome: {
@@ -10,17 +10,17 @@ export default {
   },
   server: {
     title: "どのサーバーにつなぐ？",
-    lead: "Tokuly はだれでもサーバーを立てられます。使っているサーバーのアドレスを入れてね（例: tokuly.example）。",
+    lead: "Tokuly はだれでもサーバーを立てられるよ。使っているサーバーのアドレスを入れてね（例: tokuly.example）。",
     label: "サーバーのアドレス",
     submit: "このサーバーにつなぐ",
     change: "サーバーを変える · {{host}}",
-    switchNote: "いまのアカウントはこの端末に残ります。このサーバーにもどると、また続けられるよ。",
+    switchNote: "いまのアカウントはこの端末に残るよ。このサーバーにもどると、また続けられるよ。",
     invalid:
       "アドレスの形がちがうみたい。tokuly.example や https://tokuly.example のように入れてね。",
-    insecure: "https のサーバーにだけつなげます。アドレスが https:// ではじまるか確認してね。",
-    unreachable: "サーバーにつながりませんでした。アドレスとネットワークを確認してね。",
+    insecure: "https のサーバーにだけつなげるよ。アドレスが https:// ではじまるか確認してね。",
+    unreachable: "サーバーにつながらなかったよ。アドレスとネットワークを確認してね。",
     notTokuly: "ここは Tokuly のサーバーではないみたい。アドレスを確認してね。",
-    failed: "サーバーを切り替えられませんでした。もう一度ためしてね。",
+    failed: "サーバーを切り替えられなかったよ。もう一度ためしてね。",
   },
   accounts: {
     continueTitle: "この端末のアカウント",
@@ -102,8 +102,7 @@ export default {
     signOutAll: "すべての端末からログアウト",
     signOutAllPending:
       "オフラインだったので、ほかの端末のログアウトはスマホがオンラインに戻ったときにやるよ！",
-    signOutConfirm:
-      "このアカウントをこの端末からログアウトしますか？ほかのアカウントはそのままです。",
+    signOutConfirm: "このアカウントをこの端末からログアウトする？ほかのアカウントはそのままだよ。",
     version: "バージョン {{version}}",
     server: "サーバー {{url}}",
   },
@@ -438,11 +437,11 @@ export default {
       title: "ミニアプリを送る",
       lead: "えらんだミニアプリがこのトークにカードで届くよ。みんなで開いて使おう！",
       search: "ミニアプリをさがす",
-      empty: "まだミニアプリがありません",
+      empty: "まだミニアプリがないよ",
       noMatch: "見つからなかったよ。ちがうことばでさがしてみてね",
-      failed: "ミニアプリを読みこめませんでした",
+      failed: "ミニアプリを読みこめなかったよ",
     },
-    unavailable: "このミニアプリは開けません",
+    unavailable: "このミニアプリは開けないよ",
     left: "ミニアプリの外のページは開けないよ",
     menu: {
       open: "メニュー",
@@ -453,14 +452,14 @@ export default {
     },
     consent: {
       title: "「{{name}}」に許可する？",
-      lead: "Tokulyの外の人がつくったアプリです。許可するのは、このアプリにだけ・ここに書いてあることだけ。",
+      lead: "Tokulyの外の人がつくったアプリだよ。許可するのは、このアプリにだけ・ここに書いてあることだけ。",
       revokeHint: "許可は、ミニアプリの画面のメニューからいつでも取り消せるよ。",
       allow: "許可する",
       deny: "今はしない",
     },
     friends: {
       title: "ともだちをえらぼう",
-      lead: "えらんだともだちの表示名とアイコンだけを「{{name}}」にわたすよ（最大{{max}}人）。ユーザー名やTokulyのIDはわたりません。",
+      lead: "えらんだともだちの表示名とアイコンだけを「{{name}}」にわたすよ（最大{{max}}人）。ユーザー名やTokulyのIDはわたらないよ。",
       search: "ともだちをさがす",
       none: "まだともだちがいないよ",
       noMatch: "見つからなかったよ",
@@ -469,7 +468,7 @@ export default {
     },
     share: {
       title: "チャットに送る？",
-      lead: "「{{name}}」がこのカードを「{{to}}」に送ろうとしています。",
+      lead: "「{{name}}」がこのカードを「{{to}}」に送ろうとしているよ。",
       send: "送る",
     },
     card: { label: "ミニアプリ", open: "開く" },

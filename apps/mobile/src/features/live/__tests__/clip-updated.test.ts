@@ -32,6 +32,6 @@ describe("a clip the viewer cut", () => {
 
   it("says so when it could not be made", () => {
     applyClipUpdated(testQueryClient(), clip(live.ClipStatus.FAILED));
-    expect(toast.error).toHaveBeenCalledWith("クリップ「神プレイ」を作れませんでした");
+    expect(toast.error).toHaveBeenCalledWith("クリップ「神プレイ」を作れなかったよ");
   });
 });

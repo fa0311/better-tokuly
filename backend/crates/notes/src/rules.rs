@@ -37,7 +37,7 @@ const RULES: &[((&str, &str), (&str, &str))] = &[
     (
         ("危険なこと・違法なことは投稿しない", "Nothing dangerous or illegal"),
         (
-            "暴力的・性的な内容、危険な行為、法律に違反する内容は投稿できません。",
+            "暴力的・性的な内容、危険な行為、法律に違反する内容は投稿しないでね。",
             "Violent or sexual content, dangerous acts and anything against the law do not belong here.",
         ),
     ),
@@ -51,7 +51,7 @@ const RULES: &[((&str, &str), (&str, &str))] = &[
     (
         ("困ったときは通報してね", "Report what does not belong"),
         (
-            "ルールに合わない投稿を見つけたら通報しよう。違反した投稿は削除され、アカウントが停止されることがあります。",
+            "ルールに合わない投稿を見つけたら通報しよう。違反した投稿は削除され、アカウントが停止されることがあるよ。",
             "Report notes that break these rules. They are removed, and the accounts behind them may be suspended.",
         ),
     ),

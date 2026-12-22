@@ -208,7 +208,7 @@ test.describe("buying coins", () => {
     await expect(page.getByRole("heading", { name: "コインを買う" })).toBeVisible();
     // Honest about what this environment is: nobody is charged.
     await expect(
-      page.getByText("開発用の決済です。お金はかからず、コインがすぐに届きます。"),
+      page.getByText("開発用の決済だよ。お金はかからず、コインがすぐに届くよ。"),
     ).toBeVisible();
     await expect(page.getByText("おトク")).toBeVisible();
 
@@ -240,7 +240,7 @@ test.describe("buying coins", () => {
 
   test("an unknown purchase says so instead of failing", async ({ page, me: _me }) => {
     await page.goto("/wallet/purchases/00000000-0000-7000-8000-000000000000");
-    await expect(page.getByText("この購入は見つかりませんでした")).toBeVisible();
+    await expect(page.getByText("この購入は見つからなかったよ")).toBeVisible();
   });
 
   // The development provider settles instantly, so a purchase that waits for a
@@ -301,7 +301,7 @@ test.describe("buying coins", () => {
       );
       await page.goto("/wallet/buy");
       // A real provider: no development note, and the button names the price.
-      await expect(page.getByText("開発用の決済です")).toHaveCount(0);
+      await expect(page.getByText("開発用の決済だよ")).toHaveCount(0);
       await page.getByRole("button", { name: /^520コインのパック/ }).click();
       const dialog = page.getByRole("dialog", { name: "コインの購入" });
       await dialog.getByRole("button", { name: /500で購入する/ }).click();
@@ -333,7 +333,7 @@ test.describe("buying coins", () => {
 
       // Asking before the money arrived changes nothing and says so.
       await dialog.getByRole("button", { name: "支払ったので確認する" }).click();
-      await expect(page.getByText("まだお支払いが確認できていません")).toBeVisible();
+      await expect(page.getByText("まだお支払いが確認できていないよ")).toBeVisible();
       await expect(dialog.getByText("お支払いを完了してね")).toBeVisible();
 
       paid = true;
@@ -357,8 +357,8 @@ test.describe("buying coins", () => {
       const dialog = await startPendingPurchase(page);
 
       await dialog.getByRole("button", { name: "購入をやめる" }).click();
-      await expect(dialog.getByText("この購入はキャンセルされました")).toBeVisible();
-      await expect(dialog.getByText("コインは増えていません。")).toBeVisible();
+      await expect(dialog.getByText("この購入はキャンセルされたよ")).toBeVisible();
+      await expect(dialog.getByText("コインは増えていないよ。")).toBeVisible();
       // Trying again starts over at the confirmation.
       await dialog.getByRole("button", { name: "もう一度ためす" }).click();
       await expect(
@@ -400,7 +400,7 @@ test.describe("earnings", () => {
     await expect(form.getByText("受け取り先を500文字以内で入力してね")).toBeVisible();
     await form.getByLabel("受け取り先").fill("みずほ銀行 渋谷支店 普通 1234567 トクリー タロウ");
     await form.getByRole("button", { name: "申請する" }).click();
-    await expect(page.getByText("出金を申請しました！")).toBeVisible();
+    await expect(page.getByText("出金を申請したよ！")).toBeVisible();
 
     try {
       // The coins are locked, the request waits for review, and a second one has to wait.
@@ -411,10 +411,10 @@ test.describe("earnings", () => {
       expect((await balanceOf(request, me)).earnings).toBe("1300");
 
       await page.getByRole("button", { name: "申請を取り消す" }).click();
-      const confirm = page.getByRole("dialog", { name: "出金申請を取り消しますか？" });
-      await expect(confirm.getByText(/1,200コインは収益にもどります/)).toBeVisible();
+      const confirm = page.getByRole("dialog", { name: "出金申請を取り消す？" });
+      await expect(confirm.getByText(/1,200コインは収益にもどるよ/)).toBeVisible();
       await confirm.getByRole("button", { name: "取り消す" }).click();
-      await expect(page.getByText("申請を取り消しました")).toBeVisible();
+      await expect(page.getByText("申請を取り消したよ")).toBeVisible();
 
       await expect(available.getByText(coins(2500))).toBeVisible();
       await expect(page.getByText("取り消し", { exact: true })).toBeVisible();
@@ -517,7 +517,7 @@ test.describe("earnings", () => {
       await page.goto(`/wallet/payouts/${payout.id}`);
       await expect(page.getByRole("heading", { name: "出金申請" })).toBeVisible();
       await expect(
-        page.getByText("運営が内容を確認しています。もう少し待っててね！"),
+        page.getByText("運営が内容を確認しているよ。もう少し待っててね！"),
       ).toBeVisible();
 
       const admin = await adminAccount(request);
@@ -530,11 +530,11 @@ test.describe("earnings", () => {
 
       // Pushed live: no reload.
       const main = page.getByRole("main");
-      await expect(main.getByText("却下されました", { exact: true })).toBeVisible({
+      await expect(main.getByText("却下されたよ", { exact: true })).toBeVisible({
         timeout: 20_000,
       });
       await expect(main.getByText("口座名義がプロフィールと一致しません")).toBeVisible();
-      await expect(main.getByText("1,500コインは収益にもどりました。")).toBeVisible();
+      await expect(main.getByText("1,500コインは収益にもどったよ。")).toBeVisible();
       await expect(page.getByRole("button", { name: "申請を取り消す" })).toHaveCount(0);
     } finally {
       await withdraw(request, me, payout.id);
@@ -557,17 +557,17 @@ test.describe("staff", () => {
       await expect(page.getByText(`@${creator.handle}`).last()).toBeVisible();
       await expect(page.getByText(`${creator.handle}@paypal.example`)).toBeVisible();
       await approve.click();
-      const approval = page.getByRole("dialog", { name: "この出金申請を承認しますか？" });
+      const approval = page.getByRole("dialog", { name: "この出金申請を承認する？" });
       await approval.getByLabel("申請者へのメッセージ（任意）").fill("おつかれさまです！");
       await approval.getByRole("button", { name: "承認する" }).click();
-      await expect(page.getByText("承認しました")).toBeVisible();
+      await expect(page.getByText("承認したよ")).toBeVisible();
       await expect(page.getByText("承認済み").first()).toBeVisible();
 
       await page.getByRole("button", { name: "支払い済みにする" }).click();
-      const paid = page.getByRole("dialog", { name: "支払い済みにしますか？" });
+      const paid = page.getByRole("dialog", { name: "支払い済みにする？" });
       await paid.getByLabel("支払いの控え（任意）").fill("TX-E2E-0001");
       await paid.getByRole("button", { name: "支払い済みにする" }).click();
-      await expect(page.getByText("支払い済みにしました")).toBeVisible();
+      await expect(page.getByText("支払い済みにしたよ")).toBeVisible();
       await expect(page.getByText("TX-E2E-0001")).toBeVisible();
       await expect(page.getByRole("button", { name: "却下する" })).toHaveCount(0);
 
@@ -598,13 +598,13 @@ test.describe("staff", () => {
       await page.getByRole("button", { name: new RegExp(`@${creator.handle}`) }).click();
 
       await page.getByRole("button", { name: "却下する" }).click();
-      const dialog = page.getByRole("dialog", { name: "この出金申請を却下しますか？" });
+      const dialog = page.getByRole("dialog", { name: "この出金申請を却下する？" });
       // No reason, no rejection.
       await dialog.getByRole("button", { name: "却下する" }).click();
-      await expect(dialog.getByText("却下の理由を入力してください")).toBeVisible();
+      await expect(dialog.getByText("却下の理由を入力してね")).toBeVisible();
       await dialog.getByLabel("却下の理由").fill("本人確認が完了していません");
       await dialog.getByRole("button", { name: "却下する" }).click();
-      await expect(page.getByText("却下しました")).toBeVisible();
+      await expect(page.getByText("却下したよ")).toBeVisible();
       await expect(
         page.getByRole("definition").filter({ hasText: "本人確認が完了していません" }),
       ).toBeVisible();
@@ -641,16 +641,16 @@ test.describe("staff", () => {
     await dialog.getByLabel("コインの数").fill("500");
     // A correction without a reason does not get to the confirmation.
     await dialog.getByRole("button", { name: "内容を確認する" }).click();
-    await expect(dialog.getByText("理由を入力してください")).toBeVisible();
+    await expect(dialog.getByText("理由を入力してね")).toBeVisible();
     const reason = `e2e 補填 ${user.handle}`;
     await dialog.getByLabel("理由").fill(reason);
     await dialog.getByRole("button", { name: "内容を確認する" }).click();
 
-    const review = page.getByRole("dialog", { name: "この内容で調整しますか？" });
+    const review = page.getByRole("dialog", { name: "この内容で調整する？" });
     await expect(review.getByText(coins(500, true))).toBeVisible();
     await expect(review.getByText("10 → 510")).toBeVisible();
     await review.getByRole("button", { name: "調整を実行する" }).click();
-    await expect(page.getByText("残高を調整しました")).toBeVisible();
+    await expect(page.getByText("残高を調整したよ")).toBeVisible();
 
     // The wallet, its ledger and the user's own balance all show the correction.
     await expect(page.getByText(coins(510))).toBeVisible();
@@ -676,16 +676,14 @@ test.describe("staff", () => {
       const editor = page.getByRole("dialog", { name: "新しいコインパック" });
       // Nothing is saved while the form is incomplete.
       await editor.getByRole("button", { name: "保存する" }).click();
-      await expect(
-        editor.getByText("半角英小文字・数字・_ - . で3〜64文字にしてください"),
-      ).toBeVisible();
+      await expect(editor.getByText("半角英小文字・数字・_ - . で3〜64文字にしてね")).toBeVisible();
       await editor.getByLabel("SKU").fill(sku);
       await editor.getByLabel("コイン", { exact: true }).fill("77");
       await editor.getByLabel("ボーナスコイン").fill("3");
       await editor.getByLabel("価格（通貨の最小単位）").fill("90");
       await expect(editor.getByText(/表示: [¥￥]90/)).toBeVisible();
       await editor.getByRole("button", { name: "保存する" }).click();
-      await expect(page.getByText("パックを作成しました")).toBeVisible();
+      await expect(page.getByText("パックを作成したよ")).toBeVisible();
 
       const row = page.getByRole("listitem").filter({ hasText: sku });
       await expect(row.getByText("販売中")).toBeVisible();
@@ -700,15 +698,15 @@ test.describe("staff", () => {
       await expect(edit.getByLabel("SKU")).toHaveValue(sku);
       await edit.getByLabel("ボーナスコイン").fill("13");
       await edit.getByRole("button", { name: "保存する" }).click();
-      await expect(page.getByText("パックを保存しました")).toBeVisible();
+      await expect(page.getByText("パックを保存したよ")).toBeVisible();
       await expect(row.getByText("+13")).toBeVisible();
 
       await row.getByRole("button", { name: `${sku} を販売終了にする` }).click();
       await page
-        .getByRole("dialog", { name: `${sku} を販売終了にしますか？` })
+        .getByRole("dialog", { name: `${sku} を販売終了にする？` })
         .getByRole("button", { name: "販売終了" })
         .click();
-      await expect(page.getByText("販売終了にしました")).toBeVisible();
+      await expect(page.getByText("販売終了にしたよ")).toBeVisible();
       await expect(row.getByRole("button", { name: `${sku} の販売を再開する` })).toBeVisible();
 
       // Buyers no longer get it (the shop's own view of this was checked above).

@@ -156,7 +156,7 @@ describe("the coin shop", () => {
   it("says the shop is closed when the server has no provider", async () => {
     server({ providers: [] });
     await show(<BuyScreen />);
-    expect(await screen.findByText("ただいまコインを購入できません")).toBeTruthy();
+    expect(await screen.findByText("ただいまコインを購入できないよ")).toBeTruthy();
   });
 
   it("keeps a package past the month's limit from being bought", async () => {
@@ -231,10 +231,10 @@ describe("one purchase", () => {
     await show(<PurchaseScreen purchaseId="buy1" />);
     await waitFor(() => expect(api.confirmed).toHaveLength(1));
     await fireEvent.press(await screen.findByTestId("wallet-purchase-check"));
-    await waitFor(() => expect(said).toHaveBeenCalledWith("まだお支払いが確認できていません"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("まだお支払いが確認できていないよ"));
     await fireEvent.press(screen.getByTestId("wallet-purchase-cancel"));
     await waitFor(() => expect(api.cancelled).toEqual(["buy1"]));
-    expect(await screen.findByText("この購入はキャンセルされました")).toBeTruthy();
+    expect(await screen.findByText("この購入はキャンセルされたよ")).toBeTruthy();
   });
 
   it("shows nothing of a cancel answered after an account switch", async () => {
@@ -246,7 +246,7 @@ describe("one purchase", () => {
     await act(async () => {});
     // The request goes out as the account that asked; only its answer is dropped.
     expect(api.cancelled).toEqual(["buy1"]);
-    expect(screen.queryByText("この購入はキャンセルされました")).toBeNull();
+    expect(screen.queryByText("この購入はキャンセルされたよ")).toBeNull();
   });
 });
 

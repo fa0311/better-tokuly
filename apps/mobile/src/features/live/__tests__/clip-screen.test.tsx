@@ -99,7 +99,7 @@ describe("a clip", () => {
   it("says so when the clip is gone", async () => {
     serve({ clip: null });
     await show();
-    expect(await screen.findByText("このクリップは見つかりません")).toBeOnTheScreen();
+    expect(await screen.findByText("このクリップは見つからないよ")).toBeOnTheScreen();
   });
 
   it("is deleted as the account that asked, and not left for another", async () => {

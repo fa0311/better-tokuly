@@ -34,11 +34,11 @@ describe("my invite", () => {
     await show();
     expect(await screen.findByText(URL)).toBeOnTheScreen();
     expect(screen.getByTestId("my-invite-qr")).toBeOnTheScreen();
-    expect(screen.getByText("あなたの招待で 2人が参加しました")).toBeOnTheScreen();
+    expect(screen.getByText("あなたの招待で 2人が参加したよ")).toBeOnTheScreen();
 
     await act(() => fireEvent.press(screen.getByTestId("my-invite-copy")));
     expect(copyText).toHaveBeenCalledWith(URL);
-    expect(said).toHaveBeenCalledWith("コピーしました！");
+    expect(said).toHaveBeenCalledWith("コピーしたよ！");
 
     await act(() => fireEvent.press(screen.getByTestId("my-invite-share")));
     expect(share).toHaveBeenCalledWith({ message: expect.stringContaining(URL) });

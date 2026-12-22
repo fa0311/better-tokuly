@@ -194,7 +194,7 @@ impl School {
                 KIND_CHEER,
                 Localized::new("がんばれ！", "You've got this!"),
                 Localized::new(
-                    format!("{}さんが応援しています📣", sender.display_name),
+                    format!("{}さんが応援しているよ📣", sender.display_name),
                     format!("{} is cheering you on 📣", sender.display_name),
                 ),
                 "/school/study",

@@ -69,7 +69,7 @@ test("a badge whose count cannot load leaves the hub alone, and counts once the 
   await page.goto("/me");
   const friends = page.getByTestId("me-hub").getByRole("link", { name: /ともだち/ });
   await expect(friends).toHaveAccessibleName("ともだち");
-  await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toHaveCount(0);
 
   await letThrough();
   await backOnline(page);
@@ -138,7 +138,7 @@ test("a hub card whose code cannot load says so in its place, and shows once tri
     main.getByText("うまく読み込めなかった… つながったらもう一度ためしてね！"),
   ).toBeVisible();
   await expect(main.getByTestId("me-hub").getByRole("link", { name: "ともだち" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "うまくいきませんでした" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toHaveCount(0);
 
   await letThrough();
   await main.getByRole("button", { name: "もう一度" }).click();

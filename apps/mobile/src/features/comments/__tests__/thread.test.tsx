@@ -165,7 +165,7 @@ describe("CommentThread", () => {
     await act(() => fireEvent.press(screen.getByTestId("sheet-delete")));
     expect(pendingConfirms().at(-1)).toMatchObject({
       title: "このコメントを削除する？",
-      description: "削除すると元に戻せません。",
+      description: "削除すると元に戻せないよ。",
       danger: true,
     });
     await answerNextConfirm(true);

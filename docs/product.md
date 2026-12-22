@@ -31,9 +31,14 @@ Every feature, in every app and every domain, follows these.
 - **Parity.** Every feature of the original Tokuly is carried over. Look and implementation are free: this is a
   rebuild, not a clone.
 - **UI copy** is Japanese first, English second, in a casual, friendly, exclamatory voice (「ともだちと位置情報共有を
-  楽しもう！」). One word for friends, ともだち (never 友達), and the full-width ！ and ？ in Japanese sentences, so
-  screens read as written by one hand (`packages/i18n/src/copy.test.ts` checks the catalogues). A short label in a
-  narrow card is worded so that no single character is left alone on a line.
+  楽しもう！」). The voice is the plain one with よ and ね (「保存したよ」「もう一度ためしてね」),
+  never です / ます, errors, settings and the admin and developer pages included; with several sentences in a row, not
+  every one ends in よ. What stays polite: legal text, mail bodies, the permission prompts of the operating system, and
+  the notice that tells a person of a decision against them (a warning, a removal, a suspension). One word for friends,
+  ともだち (never 友達), and the full-width ！ and ？ in Japanese sentences, so screens read as written by one hand. A
+  notice the server sends (inbox, push) names a person with さん (「はるさんがコメントしたよ！」); buttons, menus and
+  toasts of a screen may use the bare display name. `packages/i18n/src/copy.test.ts` checks the catalogues and the
+  server's notices. A short label in a narrow card is worded so that no single character is left alone on a line.
 - **Minors.** What is protected is unknown adults reaching minors, not minors meeting each other or people they met
   in person, so that junior-high and high-school students can find their classmates. Three bands by the age today:
   13–15, 16–17 and 18 and over; an answer under 13 makes the account "too young": it can only read why and delete

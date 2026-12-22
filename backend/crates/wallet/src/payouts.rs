@@ -536,21 +536,21 @@ impl Wallet {
         let money = format_money(payout.payout_minor, &payout.currency);
         let (title, body) = match payout.status.as_str() {
             "approved" => (
-                Localized::new("出金申請が承認されました！", "Payout request approved!"),
+                Localized::new("出金申請が承認されたよ！", "Payout request approved!"),
                 Localized::new(
                     format!("{money}（{coins}コイン）の送金を準備しているよ。"),
                     format!("We are preparing your payout of {money} ({coins} coins)."),
                 ),
             ),
             "rejected" => (
-                Localized::new("出金申請が却下されました", "Payout request rejected"),
+                Localized::new("出金申請が却下されたよ", "Payout request rejected"),
                 Localized::new(
-                    format!("{coins}コインは売上に戻りました。理由: {}", payout.review_note),
+                    format!("{coins}コインは売上に戻ったよ。理由: {}", payout.review_note),
                     format!("{coins} coins are back in your earnings. Reason: {}", payout.review_note),
                 ),
             ),
             "paid" => (
-                Localized::new("出金が完了しました！", "Payout sent!"),
+                Localized::new("出金が完了したよ！", "Payout sent!"),
                 Localized::new(format!("{money}を送金したよ！"), format!("{money} is on its way to you.")),
             ),
             _ => return Ok(()),

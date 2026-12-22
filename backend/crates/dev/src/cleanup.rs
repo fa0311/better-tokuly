@@ -170,9 +170,9 @@ impl Dev {
         let notice = NotificationRequest::new(
             owner_id,
             "dev.app_disabled",
-            Localized::new("アプリが停止されました", "Your application was disabled"),
+            Localized::new("アプリが停止されたよ", "Your application was disabled"),
             Localized::new(
-                format!("「{name}」は利用規約違反の報告により停止されました。トークンはすべて無効になっています。"),
+                format!("「{name}」は利用規約違反の報告により停止されたよ。トークンはすべて無効になっているよ。"),
                 format!("\"{name}\" was disabled after a moderation review. All of its tokens have stopped working."),
             ),
             format!("/settings/developer/apps/{app_id}"),

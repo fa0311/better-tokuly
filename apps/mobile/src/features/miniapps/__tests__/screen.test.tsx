@@ -396,7 +396,7 @@ describe("MiniAppScreen", () => {
     const card = { title: "割り勘: ¥3,600 を2人で", text: "1人 ¥1,800", path: "/?total=3600&n=2" };
     await ask("1", { method: "shareCard", card });
     expect(
-      await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしています。"),
+      await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。"),
     ).toBeOnTheScreen();
     expect(screen.getByText(card.title)).toBeOnTheScreen();
     await pressArmed("mini-app-send");
@@ -489,7 +489,7 @@ describe("MiniAppScreen", () => {
     });
     await open();
     await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
-    await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしています。");
+    await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。");
     await pressArmed("mini-app-send");
     await waitFor(() => expect(said).toHaveBeenCalled());
     expect(answerTo("1")).toBeUndefined();

@@ -27,7 +27,7 @@ const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
 /// Maintenance rounds between two prunings (once an hour).
 const PRUNE_EVERY: u64 = 60;
 /// The note on an emoji taken down without a stated reason.
-const TAKEDOWN_WITHOUT_REASON: &str = "通報により非公開になりました (removed after a report)";
+const TAKEDOWN_WITHOUT_REASON: &str = "通報により非公開になったよ (removed after a report)";
 
 impl Emoji {
     /// Starts the emoji workers (worker processes only):
