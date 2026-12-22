@@ -108,6 +108,9 @@ export default {
     signOutAll: "すべての端末からログアウト",
     signOutAllPending:
       "オフラインだったので、ほかの端末のログアウトはスマホがオンラインに戻ったときにやるよ！",
+    signOutDevice: "この端末のすべてのアカウントからログアウト",
+    signOutDeviceConfirm:
+      "この端末のすべてのアカウントからログアウトする？切り替えで入っているほかのアカウントもログアウトするよ。ほかの端末はそのまま！",
     signOutConfirm: "このアカウントをこの端末からログアウトする？ほかのアカウントはそのままだよ。",
     version: "バージョン {{version}}",
     server: "サーバー {{url}}",

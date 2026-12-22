@@ -23,7 +23,6 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { webScreenHref } from "#/features/web/handoff";
 import { errorMessage } from "#/lib/errors";
 import { useMyChannels } from "./data";
 
@@ -70,7 +69,7 @@ export function NewStreamScreen() {
           action={
             <Button
               testID="live-create-channel"
-              onPress={() => router.push(webScreenHref("/studio/channels/new"))}
+              onPress={() => router.push("/studio/channels/new")}
             >
               {t("studio.createChannel")}
             </Button>

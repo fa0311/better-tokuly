@@ -24,8 +24,28 @@ export default [
     options: () => ({ title: i18n.t("settings:sections.appearance.title") }),
   },
   {
+    name: "settings/data",
+    options: () => ({ title: i18n.t("settings:sections.data.title") }),
+  },
+  {
     name: "settings/security",
     options: () => ({ title: i18n.t("settings:sections.security.title") }),
+  },
+  {
+    name: "settings/security-log",
+    options: () => ({ title: i18n.t("settings:security.log.title") }),
+  },
+  {
+    name: "settings/device-login",
+    options: () => ({ title: i18n.t("settings:security.device.title") }),
+  },
+  {
+    name: "settings/connections",
+    options: () => ({ title: i18n.t("settings:sections.connections.title") }),
+  },
+  {
+    name: "settings/connection-callback",
+    options: () => ({ title: i18n.t("settings:sections.connections.title") }),
   },
   {
     name: "settings/totp",

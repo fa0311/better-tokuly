@@ -1063,6 +1063,211 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
 }
 
 #[tokio::test]
+async fn a_short_goes_with_the_clip_it_was_posted_from() {
+    let ctx = start().await;
+    let streamer = ctx.app.user("streamer").await;
+    let (alice, viewer) = (ctx.app.user("alice").await, ctx.app.user("viewer").await);
+    let a = ctx.channel(&alice, "a").await;
+    let from_clip = async |caption: &str| {
+        let media = clip_media(&ctx, &streamer).await;
+        let clip = Uuid::now_v7();
+        assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}")).await.unwrap();
+        ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&media))])));
+        let request = CreateShortRequest {
+            channel_id: a.summary.id.clone(),
+            asset_id: media.clone(),
+            source: subject(SubjectType::SUBJECT_TYPE_CLIP, &clip.to_string()),
+            visibility: Visibility::VISIBILITY_PUBLIC.into(),
+            caption: caption.into(),
+            ..Default::default()
+        };
+        (ctx.create(&alice, &request).await.unwrap(), clip, id(&media))
+    };
+    let report = async |short: &Short| {
+        sqlx::query("UPDATE shorts SET reported_at = now() WHERE id = $1")
+            .bind(id(&short.id))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    let (short, clip, media) = from_clip("クリップから").await;
+    let (reported, reported_clip, reported_media) = from_clip("通報された").await;
+    let (hers, her_clip, her_media) = from_clip("自分で消した").await;
+    let (removed, removed_clip, removed_media) = from_clip("運営が消した").await;
+    report(&reported).await;
+    report(&removed).await;
+    // Her own upload that only says which clip it was cut from is her footage.
+    let own = ctx.short(&alice, &a, "自分の動画").await;
+    sqlx::query("UPDATE shorts SET source_type = $2, source_id = $3 WHERE id = $1")
+        .bind(id(&own.id))
+        .bind(SubjectType::SUBJECT_TYPE_CLIP as i32)
+        .bind(clip)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let gone = |clip: Uuid, media: Uuid, actor: Option<Uuid>, taken_down: bool| tokuly_core::events::Event {
+        id: Uuid::now_v7(),
+        topic: "live.clip.deleted".into(),
+        actor_id: actor,
+        occurred_at: chrono::Utc::now(),
+        data: serde_json::json!({
+            "clip_id": clip, "short_id": "x", "creator_id": alice.id, "channel_id": Uuid::now_v7(),
+            "asset_id": media, "owner_id": streamer.id, "taken_down": taken_down,
+        }),
+    };
+    let notices = async || {
+        ctx.app
+            .events("notify.requested")
+            .await
+            .into_iter()
+            .filter(|e| e.data["kind"] == "shorts.source_deleted" && e.data["user_id"] == alice.id.to_string())
+            .count()
+    };
+    let reasons = async |short: &Short| {
+        let deleted = ctx.app.events("shorts.short.deleted").await;
+        deleted
+            .into_iter()
+            .filter(|e| e.data["id"] == short.id)
+            .map(|e| e.data["reason"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let media_left = async |media: Uuid| assets::find(&ctx.app.core, media).await.unwrap().is_some();
+
+    // The clip's row is gone before the event arrives: nobody plays the
+    // footage in between, its owner keeps the card.
+    ctx.shorts.set_clip_directory(Arc::new(GoneClips));
+    assert_eq!(ctx.get(Some(&viewer), &short.short_id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+    assert!(ctx.get(Some(&alice), &short.short_id).await.unwrap().playback.as_option().is_none());
+    assert!(ctx.get(Some(&viewer), &own.short_id).await.unwrap().playback.as_option().is_some());
+
+    // The channel's owner deleted the clip: the short goes, the media with
+    // it once nothing holds it, and its owner is told. Twice at once is once.
+    for clip in [clip, reported_clip, her_clip, removed_clip] {
+        assets::detach_holder(&ctx.app.core.db, &format!("live:clip:{clip}")).await.unwrap();
+    }
+    let event = || ctx.shorts.handle_event(gone(clip, media, Some(streamer.id), false));
+    let (first, second) = tokio::join!(event(), event());
+    first.and(second).unwrap();
+    event().await.unwrap();
+    assert_eq!(ctx.get(Some(&alice), &short.short_id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+    assert!(ctx.get(Some(&alice), &own.short_id).await.is_ok());
+    assert!(!media_left(media).await, "footage nothing can vouch for is not kept");
+    assert_eq!((notices().await, reasons(&short).await), (1, vec!["source_deleted".to_owned()]));
+
+    // She deleted the clip herself: nothing to tell her.
+    ctx.shorts.handle_event(gone(her_clip, her_media, Some(alice.id), false)).await.unwrap();
+    assert_eq!(ctx.get(Some(&alice), &hers.short_id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+    assert_eq!(notices().await, 1);
+
+    // A reported short stays for the moderators, with its media, as when she
+    // deletes it.
+    for _ in 0..2 {
+        ctx.shorts.handle_event(gone(reported_clip, reported_media, None, false)).await.unwrap();
+    }
+    assert_eq!(ctx.get(Some(&alice), &reported.short_id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+    let status: i32 = sqlx::query_scalar("SELECT status FROM shorts WHERE id = $1")
+        .bind(id(&reported.id))
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(status, 4);
+    assert!(media_left(reported_media).await);
+    assert_eq!((notices().await, reasons(&reported).await), (2, vec!["source_deleted".to_owned()]));
+
+    // A moderator took the clip down, media included: the short goes as one
+    // whose media was deleted under it (which closes what it still earns),
+    // whichever of the two events comes first.
+    ctx.shorts.handle_event(gone(removed_clip, removed_media, None, true)).await.unwrap();
+    assert!(tokuly_shorts::shorts::find_by_id(&ctx.app.core, id(&removed.id)).await.unwrap().is_none());
+    assert_eq!((notices().await, reasons(&removed).await), (3, vec!["asset_deleted".to_owned()]));
+}
+
+/// The media of a clip as the live domain stores it: an upload for shorts
+/// that the server made, of the owner of the channel the clip was cut from.
+async fn clip_media(ctx: &Ctx, channel_owner: &TestUser) -> String {
+    let media = ctx.upload(channel_owner).await;
+    sqlx::query("UPDATE media_assets SET attrs = attrs || '{\"server_made\": true}' WHERE id = $1")
+        .bind(id(&media))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    media
+}
+
+/// Who cuts a clip from their own channel owns its media too: still the
+/// clip's, not an upload of theirs that follows nothing.
+#[tokio::test]
+async fn a_short_from_a_clip_of_ones_own_channel_plays_the_clips_media() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let a = ctx.channel(&alice, "a").await;
+    let media = clip_media(&ctx, &alice).await;
+    let clip = Uuid::now_v7();
+    assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}")).await.unwrap();
+    let request = CreateShortRequest {
+        channel_id: a.summary.id.clone(),
+        asset_id: media.clone(),
+        source: subject(SubjectType::SUBJECT_TYPE_CLIP, &clip.to_string()),
+        visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        ..Default::default()
+    };
+    // The live domain does not offer it (its video is age-restricted): no
+    // way around that by naming the clip, nor by not naming it.
+    ctx.shorts.set_clip_directory(Arc::new(GoneClips));
+    assert_eq!(ctx.create(&alice, &request).await.unwrap_err().reason, "SOURCE_NOT_FOUND");
+    let unnamed = CreateShortRequest { source: None.into(), ..request.clone() };
+    assert_eq!(ctx.create(&alice, &unnamed).await.unwrap_err().reason, "ASSET_WRONG_PURPOSE");
+
+    ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&media))])));
+    let short = ctx.create(&alice, &request).await.unwrap();
+    let recorded = async || -> (bool, i32, Option<Uuid>) {
+        sqlx::query_as("SELECT owns_asset, source_type, source_id FROM shorts WHERE id = $1")
+            .bind(id(&short.id))
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap()
+    };
+    let from_clip = (false, SubjectType::SUBJECT_TYPE_CLIP as i32, Some(clip));
+    assert_eq!(recorded().await, from_clip);
+    ctx.shorts.set_clip_directory(Arc::new(GoneClips));
+    assert_eq!(ctx.get(None, &short.short_id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+
+    // One recorded as owning it, before that was told apart, is put right;
+    // a real upload stays its owner's.
+    let own = ctx.short(&alice, &a, "自分の動画").await;
+    sqlx::query("UPDATE shorts SET owns_asset = true, source_type = 0, source_id = NULL WHERE id = $1")
+        .bind(id(&short.id))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../../../../migrations/1001_shorts_clip_media.sql"))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(recorded().await, from_clip);
+    let owns: bool = sqlx::query_scalar("SELECT owns_asset FROM shorts WHERE id = $1")
+        .bind(id(&own.id))
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert!(owns);
+}
+
+/// The live domain after every clip was deleted.
+struct GoneClips;
+
+#[async_trait]
+impl ClipDirectory for GoneClips {
+    async fn clip_of(&self, _user_id: Uuid, _clip_id: &str) -> AppResult<Option<ClipMedia>> {
+        Ok(None)
+    }
+
+    async fn withheld(&self, _viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+        Ok(played.iter().map(|(_, media)| *media).collect())
+    }
+}
+
+#[tokio::test]
 async fn a_short_from_a_clip_needs_the_clip_to_be_the_callers() {
     let ctx = start().await;
     let streamer = ctx.app.user("streamer").await;

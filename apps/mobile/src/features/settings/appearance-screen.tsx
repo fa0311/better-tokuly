@@ -39,7 +39,7 @@ export function AppearanceScreen() {
   const settings = useSettings();
   const change = useChangeSettings();
   const appearance = settings.data?.appearance;
-  const save = (patch: Partial<identity.AppearanceSettings>) => change("appearance", patch);
+  const save = (patch: Parameters<typeof change<"appearance">>[1]) => change("appearance", patch);
 
   // Back from the theme editor (a web screen), the colours are the ones made there.
   const { refetch } = settings;
@@ -79,15 +79,19 @@ export function AppearanceScreen() {
         <AccentPicker
           value={appearance.accentColor}
           overridden={overridesBrand(look.custom)}
-          // The brand tokens follow the new accent, also where the theme editor had changed them.
+          // The brand tokens follow the new accent, also where the theme editor had changed them;
+          // what else was made there is the server's, not what this screen last read.
           onChange={(accentColor) =>
-            save({
+            save((now) => ({
               accentColor,
               customColors: create(
                 identity.ThemeColorsSchema,
-                withoutBrand(look.custom) as Record<ThemeName, Record<string, string>>,
+                withoutBrand(accountColors(now).custom) as Record<
+                  ThemeName,
+                  Record<string, string>
+                >,
               ),
-            })
+            }))
           }
         />
         <Row

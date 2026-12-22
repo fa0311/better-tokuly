@@ -12,7 +12,6 @@ import { CreateShortScreen } from "../create-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { replace: jest.fn(), push: jest.fn() },
-  useNavigation: () => ({ dispatch: jest.fn() }),
   usePreventRemove: jest.fn(),
 }));
 // The camera and the library are the device's.

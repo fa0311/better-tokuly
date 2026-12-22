@@ -78,15 +78,26 @@ type GroupValue<G extends Group> = G extends "privacy"
   ? identity.PrivacySettings
   : identity.AppearanceSettings;
 
+/** What a change does to its group: the fields, or how they follow from the group as it is. */
+type Patch<G extends Group> =
+  Partial<GroupValue<G>> | ((now: GroupValue<G>) => Partial<GroupValue<G>>);
+
 /** Saves run one after another, so that each starts from what the one before it stored. */
 let saving: Promise<void> = Promise.resolve();
-let unsaved = 0;
+
+/** An account's changes on their way: what the server is known to have, and what is laid over it. */
+interface Unsaved {
+  known: identity.Settings;
+  changes: ((settings: identity.Settings) => identity.Settings)[];
+}
+const unsavedOf = new WeakMap<QueryClient, Unsaved>();
 
 /**
  * Changes fields of one settings group. The screen shows the new value at once; if the server
- * refuses it, the old one is back and the reason is said. The server replaces a group as
- * a whole, and what is on screen may be old (kept from the last start, changed since on the
- * web): the fields that did not change are therefore read from the server right before the save.
+ * refuses it, the screen is back to what the server is known to have (with the changes still on
+ * their way) and the reason is said. The server replaces a group as a whole, and what is on
+ * screen may be old (kept from the last start, changed since on the web): the fields that did not
+ * change are therefore read from the server right before the save, never taken from the screen.
  * The save speaks as the account that made the change, even when it waits behind another one
  * past a switch (`query` is that account's cache); once that account is no longer the active
  * one, its answer is not shown.
@@ -94,44 +105,61 @@ let unsaved = 0;
 export function changeSettings<G extends Group>(
   query: QueryClient,
   group: G,
-  patch: Partial<GroupValue<G>>,
+  patch: Patch<G>,
 ): void {
+  const read = () => query.getQueryData<identity.Settings>(settingsKeys.settings);
   const account = currentAccount();
+  if (!account || !read()?.[group]) return;
   // A read on its way began before this change and would put the old value back on screen.
   void query.cancelQueries({ queryKey: settingsKeys.settings });
-  const current = query.getQueryData<identity.Settings>(settingsKeys.settings);
-  const before = current?.[group] as GroupValue<G> | undefined;
-  if (!account || !current || !before) return;
-  query.setQueryData<identity.Settings>(settingsKeys.settings, {
-    ...current,
-    [group]: { ...before, ...patch },
-  });
+  const shown = read();
+  if (!shown) return;
 
-  unsaved += 1;
+  const apply = (settings: identity.Settings): identity.Settings => {
+    const now = settings[group] as GroupValue<G> | undefined;
+    if (!now) return settings;
+    return {
+      ...settings,
+      [group]: { ...now, ...(typeof patch === "function" ? patch(now) : patch) },
+    };
+  };
+  const unsaved = unsavedOf.get(query) ?? { known: shown, changes: [] };
+  unsavedOf.set(query, unsaved);
+  if (unsaved.changes.length === 0) unsaved.known = shown;
+  unsaved.changes.push(apply);
+  const show = () =>
+    query.setQueryData<identity.Settings>(
+      settingsKeys.settings,
+      unsaved.changes.reduce((settings, change) => change(settings), unsaved.known),
+    );
+  const settled = () => {
+    unsaved.changes = unsaved.changes.filter((change) => change !== apply);
+  };
+  show();
+
   saving = saving.then(async () => {
     try {
       const service = accountService(account.api);
-      const stored = (await service.getSettings({})).settings?.[group];
-      const response = await service.updateSettings({ [group]: { ...stored, ...patch } });
-      unsaved -= 1;
-      // While later changes are still queued the screen is ahead of this response.
-      if (unsaved === 0 && response.settings && isActive(account))
-        query.setQueryData(settingsKeys.settings, response.settings);
+      const stored = (await service.getSettings({})).settings;
+      // Without the stored group the save would clear every field that was not changed.
+      if (!stored?.[group]) throw new Error("the server sent no settings to change");
+      const next = apply(stored);
+      const response = await service.updateSettings({ [group]: next[group] });
+      unsaved.known = response.settings ?? next;
+      settled();
+      if (!isActive(account)) return;
+      // A read that began before the save would answer after it with the old value.
+      void query.cancelQueries({ queryKey: settingsKeys.settings });
+      show();
     } catch (error) {
-      unsaved -= 1;
+      settled();
       if (!isActive(account)) return;
       toast.error(errorMessage(error, { namespace: "settings" }));
-      // Back to what was there, unless changed again since: without a connection the re-read
-      // below fails too, and the screen must not go on showing what was never saved.
-      query.setQueryData<identity.Settings>(settingsKeys.settings, (shown) => {
-        const now = shown?.[group] as GroupValue<G> | undefined;
-        if (!shown || !now) return shown;
-        const undone = { ...now };
-        for (const field of Object.keys(patch) as (keyof GroupValue<G>)[])
-          if (now[field] === patch[field]) undone[field] = before[field];
-        return { ...shown, [group]: undone };
-      });
-      await query.invalidateQueries({ queryKey: settingsKeys.settings });
+      // At once, and not only by the re-read: without a connection that one fails too, and the
+      // screen must not go on showing what was never saved.
+      show();
+      if (unsaved.changes.length === 0)
+        void query.invalidateQueries({ queryKey: settingsKeys.settings });
     }
   });
 }
@@ -139,8 +167,7 @@ export function changeSettings<G extends Group>(
 /** `changeSettings` bound to the account's query client. */
 export function useChangeSettings() {
   const query = useQueryClient();
-  return <G extends Group>(group: G, patch: Partial<GroupValue<G>>) =>
-    changeSettings(query, group, patch);
+  return <G extends Group>(group: G, patch: Patch<G>) => changeSettings(query, group, patch);
 }
 
 /**

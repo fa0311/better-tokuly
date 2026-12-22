@@ -116,7 +116,7 @@ describe("the too-young gate", () => {
     await fireEvent.press(screen.getByTestId("too-young-delete"));
     await fireEvent.changeText(screen.getByTestId("too-young-password"), "secret pass");
     await fireEvent.press(screen.getByTestId("too-young-confirm"));
-    await waitFor(() => expect(screen.getByTestId("too-young-scheduled")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("deletion-scheduled")).toBeTruthy());
     expect(calls).toEqual(["delete secret pass"]);
   });
 });

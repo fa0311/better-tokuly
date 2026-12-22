@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { quest } from "@tokuly/api";
-import { formatDay, questKeys } from "@tokuly/core/quest";
+import { formatDay, questQueries } from "@tokuly/core/quest";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -40,11 +40,7 @@ function Rules() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
   const { data: progress } = useProgress();
-  const { data, isPending, isError } = useQuery({
-    queryKey: questKeys.rules,
-    queryFn: () => questClient().listEarningRules({}),
-    staleTime: 10 * 60_000,
-  });
+  const { data, isPending, isError } = useQuery(questQueries.rules(questClient));
 
   if (isPending)
     return (
@@ -155,13 +151,7 @@ function History() {
   const text = useLocalized();
   const today = useAccountToday();
   const { data: progress } = useProgress();
-  const query = useInfiniteQuery({
-    queryKey: questKeys.history,
-    queryFn: ({ pageParam }) =>
-      questClient().listXpHistory({ page: { cursor: pageParam, limit: 30 } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => (last.page?.hasMore ? last.page.nextCursor : undefined),
-  });
+  const query = useInfiniteQuery(questQueries.history(questClient));
 
   if (query.isPending)
     return (

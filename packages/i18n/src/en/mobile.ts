@@ -109,6 +109,9 @@ export default {
     signOutAll: "Sign out everywhere",
     signOutAllPending:
       "You were offline: your other devices are signed out as soon as this phone is back online.",
+    signOutDevice: "Sign every account out of this device",
+    signOutDeviceConfirm:
+      "Sign every account out of this device? Accounts you switch between are signed out too. Your other devices stay signed in.",
     signOutConfirm: "Sign this account out of this device? Your other accounts stay.",
     version: "Version {{version}}",
     server: "Server {{url}}",

@@ -19,11 +19,9 @@ describe("video links", () => {
     expect(screenFor("/join/abc")).toBe("/g/join/abc");
   });
 
-  it("leave the studio on the web", () => {
-    expect(screenFor("/studio/channels/new")).toBe(
-      `/web?path=${encodeURIComponent("/studio/channels/new")}`,
-    );
-    // One video's editor is native.
+  it("open the studio's screens", () => {
+    expect(screenFor("/studio/channels/new")).toBe("/studio/channels/new");
+    expect(screenFor("/studio/channels/c1")).toBe("/studio/channels/c1");
     expect(screenFor("/studio/videos/abc123")).toBe("/studio/videos/abc123");
     expect(screenFor("/studio/videos/abc123?tab=subtitles")).toBe(
       "/studio/videos/abc123?tab=subtitles",
