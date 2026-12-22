@@ -1,5 +1,5 @@
 //! The write path: `search.changed` events → registry → Meilisearch.
-use tokuly_core::outbound::SEARCH_TOPIC;
+use tokuly_core::outbound::{SEARCH_TOPIC, SearchDoc};
 use tokuly_proto::search::*;
 use tokuly_search::{
     consumer::{CONSUMER_NAME, TOPICS},
@@ -433,4 +433,45 @@ async fn documents_of_an_owner_under_sixteen_are_not_found() {
     ctx.deliver(event("identity.user.birthdate_given", user_ref(young.id))).await;
     ctx.flush().await;
     assert_eq!(ctx.find(None, &word).await.total, 2);
+}
+
+/// A document in the index whose owner may no longer open things to everyone
+/// (a bot handed to someone under 16, an index not caught up) is not
+/// returned; and a birthdate given brings back what the account's bots own.
+#[tokio::test]
+async fn a_hit_is_checked_against_its_owners_age_and_a_bot_follows_its_owner() {
+    let ctx = start().await;
+    let (adult, young, bot) = (ctx.app.user("adult").await, ctx.app.user("young").await, ctx.app.user("bot").await);
+    let born = async |user: Uuid, years: Option<i32>| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(user)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    let owned_by = async |owner: Uuid| {
+        sqlx::query("UPDATE users SET bot = true, bot_owner_id = $2 WHERE id = $1")
+            .bind(bot.id)
+            .bind(owner)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    born(young.id, None).await;
+    owned_by(adult.id).await;
+    let word = unique("bot");
+    let place = doc("place", Some(bot.id), &word);
+    ctx.index(std::slice::from_ref(&place)).await;
+    assert_eq!(hit_ids(&ctx.find(None, &word).await.hits), vec![place.id.to_string()]);
+
+    owned_by(young.id).await;
+    assert!(ctx.find(None, &word).await.hits.is_empty(), "before the indexer hears of it");
+    ctx.index(&[SearchDoc { score: 1.0, ..place.clone() }]).await;
+    assert_eq!(ctx.find(None, &word).await.total, 0);
+
+    born(young.id, Some(16)).await;
+    ctx.deliver(event("identity.user.birthdate_given", user_ref(young.id))).await;
+    ctx.flush().await;
+    assert_eq!(hit_ids(&ctx.find(None, &word).await.hits), vec![place.id.to_string()]);
 }

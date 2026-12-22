@@ -467,6 +467,7 @@ async fn locking_clip_calls_from_one_account_do_not_starve_the_pool() {
         assert_eq!(ctx.clip_count(note).await, i64::from(public));
     }
 }
+
 /// Sets `user`'s age in whole years as of today.
 async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
     sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
@@ -489,7 +490,8 @@ async fn under_sixteen_a_clip_is_never_shown_to_everyone() {
     assert_eq!(ctx.get_clip(Some(&reader), &clip).await.unwrap_err().reason, "CLIP_NOT_FOUND");
     assert_eq!(ctx.get_clip(None, &clip).await.unwrap_err().reason, "CLIP_NOT_FOUND");
 
-    let open = UpdateClipRequest { clip_id: clip.id.clone(), name: "あとで".into(), public: true, ..Default::default() };
+    let open =
+        UpdateClipRequest { clip_id: clip.id.clone(), name: "あとで".into(), public: true, ..Default::default() };
     let changed: UpdateClipResponse = ctx.clip("UpdateClip", Some(&young), &open).await.unwrap();
     assert!(!changed.clip.public, "a change does not open it either");
 

@@ -32,12 +32,12 @@ use tokuly_core::{
 };
 use tokuly_identity::age::Everyone;
 use tokuly_media::assets;
-use tokuly_social::reach;
 use tokuly_proto::{
     common::{SubjectType, UserSummary},
     media::AssetPurpose,
     notes::{ChannelFilter, ChannelRef, Note, NoteChannel, TimelineEntry},
 };
+use tokuly_social::reach;
 
 use crate::{
     Notes, copy,
@@ -458,9 +458,9 @@ impl Notes {
     /// by anyone, with its owner named), so under 16 the minors' rule gives
     /// none and there is no channel to open.
     pub(crate) async fn channel_owner(&self, user_id: Uuid) -> AppResult<Everyone> {
-        reach::everyone(&self.core, user_id).await?.ok_or_else(|| {
-            AppError::denied("CHANNEL_NOT_ALLOWED", "this account cannot open a channel to everyone")
-        })
+        reach::everyone(&self.core, user_id)
+            .await?
+            .ok_or_else(|| AppError::denied("CHANNEL_NOT_ALLOWED", "this account cannot open a channel to everyone"))
     }
 
     /// Creates a channel owned by `owner` (at most [`MAX_CHANNELS_PER_OWNER`]).

@@ -598,6 +598,7 @@ async fn follows_count_once_and_stop_at_the_limit_under_concurrency() {
         attempts.iter().filter_map(|attempt| attempt.as_ref().err()).all(|e| e.reason == "TOO_MANY_FOLLOWED_LISTS")
     );
 }
+
 /// Sets `user`'s age in whole years as of today.
 async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
     sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
@@ -620,7 +621,8 @@ async fn under_sixteen_a_list_is_never_shown_to_everyone() {
     assert_eq!(get(&ctx, Some(&reader), &list).await.unwrap_err().reason, "LIST_NOT_FOUND");
     assert_eq!(get(&ctx, None, &list).await.unwrap_err().reason, "LIST_NOT_FOUND");
 
-    let open = UpdateListRequest { list_id: list.id.clone(), name: "推し".into(), public: true, ..Default::default() };
+    let open =
+        UpdateListRequest { list_id: list.id.clone(), name: "推し".into(), public: true, ..Default::default() };
     let changed: UpdateListResponse = call(&ctx, "UpdateList", Some(&young), &open).await.expect("update");
     assert!(!changed.list.public, "a change does not open it either");
     assert_eq!(get(&ctx, Some(&reader), &list).await.unwrap_err().reason, "LIST_NOT_FOUND");

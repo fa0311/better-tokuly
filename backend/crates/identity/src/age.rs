@@ -116,8 +116,9 @@ pub struct Everyone {
 }
 
 impl Everyone {
-    /// The proof for `user` in `band`, when the rule gives it.
-    pub const fn granted(user: Uuid, band: AgeBand) -> Option<Self> {
+    /// The proof for `user` in `band`, when the rule gives it. Private: a
+    /// caller that names the band itself has asked nothing ([`everyone`]).
+    const fn granted(user: Uuid, band: AgeBand) -> Option<Self> {
         if band.may_post_publicly() { Some(Self { user }) } else { None }
     }
 

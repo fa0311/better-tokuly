@@ -9,12 +9,14 @@
 //! A document matches when it contains every word of the query (the last
 //! word may be a prefix, and longer words may be misspelt).
 //!
-//! Two filters are applied on our side of the engine, whatever it returns:
-//! content of users hidden from the caller by a block, and content of
-//! suspended or deleted owners. The first is also part of the engine filter
-//! (so counts and pages are right); the second normally never matches,
-//! because the indexer keeps such documents out, and exists for the moments
-//! between a suspension and the indexer catching up.
+//! Three filters are applied on our side of the engine, whatever it returns:
+//! content of users hidden from the caller by a block, content of suspended
+//! or deleted owners, and content of owners who may not open things to
+//! everyone today (the minors' rule, `tokuly_identity::age::Everyone`). The
+//! first is also part of the engine filter (so counts and pages are right);
+//! the others normally never match, because the indexer keeps such documents
+//! out, and exist for the moments before the indexer catches up and for a
+//! bot handed to another owner.
 use std::collections::{HashMap, HashSet};
 
 use meilisearch_sdk::{
@@ -351,6 +353,8 @@ impl Search {
         let known = tokuly_identity::summaries(&self.core, &owner_ids).await?;
         let active: HashSet<Uuid> =
             tokuly_identity::users::filter_active(&self.core, &owner_ids).await?.into_iter().collect();
+        let bands = tokuly_identity::age::bands_among(&self.core, &owner_ids).await?;
+        let may_open = |owner_id: &Uuid| bands.get(owner_id).is_some_and(|band| band.may_post_publicly());
         // An account is found by whom the reach policy lets find it (a
         // minor's by minors, and by adults only as a friend of a friend).
         let people: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kinds::USER).map(|hit| hit.doc.id).collect();
@@ -365,6 +369,9 @@ impl Search {
             let owner = match hit.doc.owner_id {
                 Some(owner_id) if hidden.contains(&owner_id) => continue,
                 Some(owner_id) if known.contains_key(&owner_id) && !active.contains(&owner_id) => continue,
+                Some(owner_id) if kind.name != kinds::USER && known.contains_key(&owner_id) && !may_open(&owner_id) => {
+                    continue;
+                }
                 Some(owner_id) if caller != Some(owner_id) && kinds::hides_owner(kind.name, &hit.doc.extra) => None,
                 Some(owner_id) => known.get(&owner_id).cloned(),
                 None => None,

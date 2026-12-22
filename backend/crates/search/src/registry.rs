@@ -159,6 +159,19 @@ impl Search {
         Ok(done.rows_affected())
     }
 
+    /// [`Self::requeue_owner`] for an account and the bots it owns: a bot
+    /// goes by its owner's age, which decides whether its documents are found.
+    pub(crate) async fn requeue_owner_and_bots(&self, owner_id: Uuid) -> AppResult<()> {
+        let bots: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE bot AND bot_owner_id = $1")
+            .bind(owner_id)
+            .fetch_all(&self.core.db)
+            .await?;
+        for id in std::iter::once(owner_id).chain(bots) {
+            self.requeue_owner(id).await?;
+        }
+        Ok(())
+    }
+
     /// Removes every document of an owner (account deletion). Their versions
     /// move up to `version`, so nothing published before the deletion can
     /// return.

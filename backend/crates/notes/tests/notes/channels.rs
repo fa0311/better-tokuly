@@ -837,6 +837,7 @@ async fn locking_channel_calls_from_one_account_do_not_starve_the_pool() {
     }
     assert_eq!(ctx.get_channel(None, &channel).await.unwrap().note_count, 0);
 }
+
 /// Sets `user`'s age in whole years as of today.
 async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
     sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
@@ -854,7 +855,10 @@ async fn under_sixteen_no_channel_is_opened() {
     let ctx = start().await;
     let young = ctx.member("young").await;
     aged(&ctx, &young, 14).await;
-    assert_eq!(ctx.channel_reason("CreateChannel", Some(&young), &create("ひみつ", |_| {})).await, "CHANNEL_NOT_ALLOWED");
+    assert_eq!(
+        ctx.channel_reason("CreateChannel", Some(&young), &create("ひみつ", |_| {})).await,
+        "CHANNEL_NOT_ALLOWED"
+    );
     let owned = ctx.scalar("SELECT count(*) FROM note_channels WHERE owner_id = $1", young.id).await;
     assert_eq!(owned, 0);
 
