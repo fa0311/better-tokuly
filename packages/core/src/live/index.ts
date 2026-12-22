@@ -11,6 +11,7 @@ export {
   LiveChats,
   liveQueries,
   patchStream,
+  pushedStream,
   raidTargetGone,
   refreshStream,
   storePoll,
@@ -79,4 +80,10 @@ export {
   pollTextLength,
 } from "./poll-rules";
 export { RAID_POLICIES, type RaidPolicyKey, raidPolicyKey } from "./raids";
-export { type StreamForm, streamChanges, streamForm, streamToCreate } from "./stream-form";
+export {
+  carryStreamEdits,
+  type StreamForm,
+  streamChanges,
+  streamForm,
+  streamToCreate,
+} from "./stream-form";

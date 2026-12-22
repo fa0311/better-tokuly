@@ -1,12 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
-import { live } from "@tokuly/api";
+import { common, live } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import {
   LiveChats,
   liveQueries,
   patchStream,
+  pushedStream,
   raidTargetGone,
   refreshStream,
   storePoll,
@@ -132,6 +133,29 @@ describe("pushed events", () => {
     const poll = queryClient.getQueryData<live.Stream>(liveKeys.stream("s1"))?.activePoll;
     expect(poll?.viewerChoice).toBe(2);
     expect(poll?.totalVotes).toBe(3n);
+  });
+
+  it("keep the audience the owner's page has: the pushed card shows a circle as followers", () => {
+    const queryClient = new QueryClient();
+    const { FOLLOWERS, CIRCLE } = common.Visibility;
+    const read = (id: string) => queryClient.getQueryData<live.Stream>(liveKeys.stream(id));
+    for (const [id, isOwner] of [
+      ["mine", true],
+      ["theirs", false],
+    ] as const) {
+      queryClient.setQueryData(
+        liveKeys.stream(id),
+        create(live.StreamSchema, { summary: { id, visibility: CIRCLE }, viewer: { isOwner } }),
+      );
+      pushedStream(
+        queryClient,
+        create(live.StreamSummarySchema, { id, title: "歌枠", visibility: FOLLOWERS }),
+      );
+      expect(read(id)?.summary?.title).toBe("歌枠");
+      expect(queryClient.getQueryState(liveKeys.stream(id))?.isInvalidated).toBe(true);
+    }
+    expect(read("mine")?.summary?.visibility).toBe(CIRCLE);
+    expect(read("theirs")?.summary?.visibility).toBe(FOLLOWERS);
   });
 
   it("leave other streams alone", () => {

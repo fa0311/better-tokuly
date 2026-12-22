@@ -1,7 +1,13 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { common, create, live } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { type StreamForm, streamChanges, streamForm, streamToCreate } from "./stream-form";
+import {
+  carryStreamEdits,
+  type StreamForm,
+  streamChanges,
+  streamForm,
+  streamToCreate,
+} from "./stream-form";
 
 const ZONE = "Asia/Tokyo";
 const { StreamStatus } = live;
@@ -85,6 +91,38 @@ describe("the form of a stream", () => {
     expect(changes({ scheduled: false })).toEqual({ clearSchedule: true });
     const late = { time: "22:30", autoStart: false, title: "歌枠" };
     expect(changes(late, StreamStatus.LIVE)).toEqual({ title: "歌枠" });
-    expect(changes({ scheduled: false }, StreamStatus.ENDED)).toEqual({});
+  });
+
+  it("sends of a stream that is over its words and audience only", () => {
+    const rest = { tags: "", game: "g", autoArchive: true, giftsEnabled: false, scheduled: false };
+    expect(
+      changes(
+        { ...rest, thumbnailAssetId: "", title: "歌枠", visibility: Visibility.PRIVATE },
+        StreamStatus.ENDED,
+      ),
+    ).toEqual({ title: "歌枠", visibility: Visibility.PRIVATE, circleId: "" });
+  });
+});
+
+describe("carryStreamEdits", () => {
+  const before = streamForm(STREAM, ZONE);
+  const narrowed = { ...before, visibility: Visibility.CIRCLE, circleId: "k1" };
+
+  it("follows an audience changed elsewhere and keeps what was typed here", () => {
+    const form = carryStreamEdits(before, { ...before, title: "歌枠 " }, narrowed);
+    expect(form).toEqual({ ...narrowed, title: "歌枠 " });
+    expect(streamChanges(narrowed, form, StreamStatus.UPCOMING, ZONE)).toEqual({ title: "歌枠" });
+  });
+
+  it("keeps an audience chosen here, with its circle", () => {
+    const form = carryStreamEdits(narrowed, { ...narrowed, circleId: "k2" }, before);
+    expect(form).toMatchObject({ visibility: Visibility.CIRCLE, circleId: "k2" });
+  });
+
+  it("keeps a start chosen here whole: the hour suggested later does not replace it", () => {
+    const at = (hour: number) =>
+      streamForm(undefined, ZONE, { now: Date.UTC(2026, 11, 23, hour, 10) });
+    const form = carryStreamEdits(at(9), { ...at(9), scheduled: true }, at(12));
+    expect(form).toMatchObject({ scheduled: true, date: at(9).date, time: at(9).time });
   });
 });

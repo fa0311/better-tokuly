@@ -1,8 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common, live, type video } from "@tokuly/api";
+import { common, errorReason, live, type video } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import {
+  carryStreamEdits,
   defaultChatSettings,
+  refreshStream,
   STREAM_CATEGORIES,
   STREAM_VISIBILITIES,
   type StreamForm,
@@ -106,18 +108,31 @@ function StreamFormScreen({
   const zone = me?.timeZone || DEFAULT_TIME_ZONE;
   // Under 16 a stream is for followers at most: nothing open to everyone is offered.
   const limited = me?.publicPostingLimited ?? false;
-  // The form as it was opened: saving a stream sends what was changed since.
-  const [before] = useState(() => streamForm(stream, zone, { limited }));
-  const [form, setForm] = useState(before);
+  const [form, setForm] = useState(() => streamForm(stream, zone, { limited }));
+  // What the server last said: a save sends only what differs from it. The stream read again
+  // while the form is open moves it, and with it what was not touched here.
+  const [before, setBefore] = useState(form);
+  const [seen, setSeen] = useState(stream);
+  if (seen !== stream) {
+    const now = streamForm(stream, zone, { limited });
+    setSeen(stream);
+    setBefore(now);
+    setForm(carryStreamEdits(before, form, now));
+  }
   const set = (patch: Partial<StreamForm>) => setForm((now) => ({ ...now, ...patch }));
   const [channelId, setChannelId] = useState(channels[0]?.summary?.id ?? "");
-  const [picture, setPicture] = useState(() => stream?.summary && thumbnailOf(stream.summary, 640));
+  /** The picture chosen here, shown while the form holds a choice. */
+  const [chosen, setChosen] = useState<string>();
+  const picture =
+    form.thumbnailAssetId === undefined
+      ? stream?.summary && thumbnailOf(stream.summary, 640)
+      : chosen;
   const [chat, setChat] = useState(defaultChatSettings);
   const [chatChanged, setChatChanged] = useState(false);
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
-  /** The stream as it was saved: the page is left. */
+  /** The stream as it was saved: the page is left, unless more was changed meanwhile. */
   const [saved, setSaved] = useState<live.StreamSummary>();
 
   const editing = stream !== undefined;
@@ -130,9 +145,13 @@ function StreamFormScreen({
     : Boolean(me?.minor);
   const changes = streamChanges(before, form, status, zone);
   const dirty = Object.keys(changes).length > 0 || chatChanged;
+  const unsaved = dirty || uploading;
+  // A new audience of a circle needs the circle.
+  const circleMissing =
+    (editing ? changes.visibility : form.visibility) === common.Visibility.CIRCLE && !form.circleId;
 
   useLeaveGuard(
-    (dirty || uploading) && !saved,
+    unsaved && (editing || !saved),
     (leave) =>
       void confirm({
         title: t("video:studio.editor.unsaved"),
@@ -145,9 +164,11 @@ function StreamFormScreen({
   // Left in an effect: the guard above has to be off by then.
   useEffect(() => {
     if (!saved) return;
-    if (editing && router.canGoBack()) router.back();
+    // Changed while the save was on its way: that is still to be saved.
+    if (editing && unsaved) setSaved(undefined);
+    else if (editing && router.canGoBack()) router.back();
     else router.replace(`/studio/live/${saved.shortId}` as never);
-  }, [saved, editing]);
+  }, [saved, editing, unsaved]);
 
   const save = async () => {
     setBusy(true);
@@ -160,10 +181,18 @@ function StreamFormScreen({
       });
       if (!answer?.stream?.summary) return;
       storeStream(queryClient, answer.stream);
+      if (editing) {
+        const now = streamForm(answer.stream, zone, { limited });
+        setBefore(now);
+        setForm((current) => carryStreamEdits(form, current, now));
+      }
       toast.success(t(editing ? "form.saved" : "form.created"));
       setSaved(answer.stream.summary);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "live" }));
+      // It went on air unseen: read again, the form lets go of the start and the rest can be saved.
+      if (stream?.summary && errorReason(error) === "STREAM_ALREADY_STARTED")
+        refreshStream(queryClient, stream.summary.id);
     } finally {
       setBusy(false);
     }
@@ -237,9 +266,9 @@ function StreamFormScreen({
               <StreamThumbnail
                 picture={picture}
                 onBusy={setUploading}
-                onChange={(thumbnailAssetId, chosen) => {
+                onChange={(thumbnailAssetId, next) => {
                   set({ thumbnailAssetId });
-                  setPicture(chosen);
+                  setChosen(next);
                 }}
               />
             </>
@@ -357,7 +386,7 @@ function StreamFormScreen({
       <Button
         testID={editing ? "form-save" : "form-create"}
         loading={busy}
-        disabled={!form.title.trim() || uploading || busy || (editing && !dirty)}
+        disabled={!form.title.trim() || circleMissing || uploading || busy || (editing && !dirty)}
         onPress={() => void save()}
       >
         {t(editing ? "form.save" : form.scheduled ? "form.createScheduled" : "form.create")}

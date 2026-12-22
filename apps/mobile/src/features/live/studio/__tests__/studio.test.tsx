@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { common, create, live } from "@tokuly/api";
+import { liveKeys } from "@tokuly/core/live";
 import { publishOverWhip } from "@tokuly/webrtc/session";
 import { router, useFocusEffect, usePreventRemove } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -141,7 +142,13 @@ function signIn(who: ReturnType<typeof account>, sessionId: string) {
   });
 }
 
-function show(element: React.ReactElement, retry = true) {
+function show(
+  element: React.ReactElement,
+  retry = true,
+  queryClient = retry
+    ? testQueryClient()
+    : testQueryClient({ defaultOptions: { queries: { retry } } }),
+) {
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -149,13 +156,7 @@ function show(element: React.ReactElement, retry = true) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider
-        client={
-          retry ? testQueryClient() : testQueryClient({ defaultOptions: { queries: { retry } } })
-        }
-      >
-        {element}
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{element}</QueryClientProvider>
     </SafeAreaProvider>,
   );
 }
@@ -334,12 +335,104 @@ describe("editing a stream", () => {
     expect(router.back).toHaveBeenCalled();
   });
 
+  it("keeps what is typed while a save is on its way, and stays to save it", async () => {
+    const a = account("a", planned);
+    let answer = () => {};
+    const slow = {
+      service: () => ({
+        ...a.object.service(),
+        updateStream: (request: live.UpdateStreamRequest) => {
+          a.updated.push(request);
+          const summary = create(live.StreamSummarySchema, {
+            id: "s1",
+            shortId: "abc",
+            title: request.title,
+            status: live.StreamStatus.UPCOMING,
+            visibility: common.Visibility.PUBLIC,
+          });
+          return new Promise((resolve) => {
+            answer = () => resolve({ stream: create(live.StreamSchema, { ...planned, summary }) });
+          });
+        },
+      }),
+    };
+    signIn(a, "session-a");
+    jest.mocked(api).mockReturnValue(slow as never);
+    await show(<EditStreamScreen streamId="abc" />);
+    await fireEvent.changeText(await screen.findByTestId("form-title"), "歌枠");
+    await fireEvent.press(screen.getByTestId("form-save"));
+    await fireEvent.changeText(screen.getByTestId("form-description"), "リクエスト募集");
+    await act(async () => answer());
+    expect(router.back).not.toHaveBeenCalled();
+    expect(screen.getByTestId("form-description")).toHaveProp("value", "リクエスト募集");
+    await fireEvent.press(screen.getByTestId("form-save"));
+    expect(a.updated).toEqual([
+      { streamId: "s1", title: "歌枠" },
+      { streamId: "s1", description: "リクエスト募集" },
+    ]);
+  });
+
+  it("follows the stream while the form is open: narrowed elsewhere, then on air", async () => {
+    const a = account("a", planned);
+    signIn(a, "session-a");
+    const queryClient = testQueryClient();
+    await show(<EditStreamScreen streamId="abc" />, true, queryClient);
+    await fireEvent.changeText(await screen.findByTestId("form-title"), "歌枠");
+    expect(screen.getByTestId("form-scheduled")).toBeOnTheScreen();
+    await act(async () => {
+      queryClient.setQueryData(
+        liveKeys.stream("abc"),
+        create(live.StreamSchema, {
+          ...planned,
+          summary: create(live.StreamSummarySchema, {
+            id: "s1",
+            shortId: "abc",
+            title: "まったり雑談",
+            status: live.StreamStatus.LIVE,
+            visibility: common.Visibility.FRIENDS,
+          }),
+        }),
+      );
+    });
+    expect(await screen.findByText("ともだち限定")).toBeOnTheScreen();
+    expect(screen.queryByTestId("form-scheduled")).not.toBeOnTheScreen();
+    expect(screen.getByTestId("form-title")).toHaveProp("value", "歌枠");
+    await fireEvent.press(screen.getByTestId("form-save"));
+    expect(a.updated).toEqual([{ streamId: "s1", title: "歌枠" }]);
+  });
+
+  it("shows nothing of a save whose account was left meanwhile", async () => {
+    const a = account("a", planned);
+    let answer = () => {};
+    const slow = {
+      service: () => ({
+        ...a.object.service(),
+        updateStream: () =>
+          new Promise((resolve) => {
+            answer = () => resolve({ stream: planned });
+          }),
+      }),
+    };
+    signIn(a, "session-a");
+    jest.mocked(api).mockReturnValue(slow as never);
+    await show(<EditStreamScreen streamId="abc" />);
+    await fireEvent.changeText(await screen.findByTestId("form-title"), "歌枠");
+    await fireEvent.press(screen.getByTestId("form-save"));
+    const b = account("b");
+    await act(async () => signIn(b, "session-b"));
+    await act(async () => answer());
+    expect(b.updated).toEqual([]);
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
   it("narrows who may watch to a circle", async () => {
     const a = account("a", planned);
     signIn(a, "session-a");
     await show(<EditStreamScreen streamId="abc" />);
     await fireEvent.press(await screen.findByTestId("form-visibility"));
     await fireEvent.press(await screen.findByTestId(`form-visibility-${common.Visibility.CIRCLE}`));
+    // Without the circle there is no audience to save.
+    expect(screen.getByTestId("form-save")).toBeDisabled();
     await fireEvent.press(await screen.findByTestId("editor-circle"));
     await fireEvent.press(await screen.findByTestId("editor-circle-k1"));
     await fireEvent.press(screen.getByTestId("form-save"));

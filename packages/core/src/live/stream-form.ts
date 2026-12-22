@@ -74,6 +74,9 @@ function plannedStart(form: StreamForm, zone: string) {
 const circleOf = (form: StreamForm) =>
   form.visibility === common.Visibility.CIRCLE ? form.circleId : "";
 
+const sameAudience = (a: StreamForm, b: StreamForm) =>
+  a.visibility === b.visibility && circleOf(a) === circleOf(b);
+
 /** A new stream from its form (the channel and the chat's rules are the caller's to add). */
 export function streamToCreate(form: StreamForm, zone: string) {
   return {
@@ -99,7 +102,8 @@ export function streamToCreate(form: StreamForm, zone: string) {
  * (`before`). A stream narrowed or renamed on another device meanwhile keeps that, and a start
  * that was not moved is not sent back (the form shows minutes, the stored start has seconds, and
  * one already past would be refused with the whole edit). The start and auto-start are fixed once
- * the stream is on air. An empty object: nothing was changed.
+ * the stream is on air; of one that is over only its words and audience change. An empty object:
+ * nothing was changed.
  */
 export function streamChanges(
   before: StreamForm,
@@ -111,13 +115,19 @@ export function streamChanges(
   const is = streamToCreate(after, zone);
   const changed = <K extends keyof typeof is>(key: K) =>
     is[key] === was[key] ? {} : ({ [key]: is[key] } as Pick<typeof is, K>);
+  const words = {
+    ...changed("title"),
+    ...changed("description"),
+    // The circle goes with the audience: the server reads it only next to one.
+    ...(sameAudience(before, after) ? {} : { visibility: is.visibility, circleId: is.circleId }),
+  };
+  if (status === StreamStatus.ENDED) return words;
   const upcoming = status === StreamStatus.UPCOMING;
   const moved =
     after.scheduled &&
     (!before.scheduled || after.date !== before.date || after.time !== before.time);
   return {
-    ...changed("title"),
-    ...changed("description"),
+    ...words,
     ...changed("category"),
     ...changed("game"),
     ...changed("lowLatency"),
@@ -125,13 +135,42 @@ export function streamChanges(
     ...changed("autoArchive"),
     ...changed("giftsEnabled"),
     ...(is.tags.join() === was.tags.join() ? {} : { tags: { tags: is.tags } }),
-    // The circle goes with the audience: the server reads it only next to one.
-    ...(is.visibility === was.visibility && is.circleId === was.circleId
-      ? {}
-      : { visibility: is.visibility, circleId: is.circleId }),
     ...(after.thumbnailAssetId === undefined ? {} : { thumbnailAssetId: after.thumbnailAssetId }),
     ...(upcoming ? changed("autoStart") : {}),
     ...(upcoming && moved ? { scheduledAt: is.scheduledAt } : {}),
     ...(upcoming && before.scheduled && !after.scheduled ? { clearSchedule: true } : {}),
+  };
+}
+
+/**
+ * The form over a newer state of the stream: what was changed in it since `before` stays, the
+ * rest follows the server. Used when the stream was read again under an open form (it was
+ * narrowed on another device, it went on air), and after a save, during which the person may have
+ * gone on editing. An audience stays with its circle, a planned start is one choice.
+ */
+export function carryStreamEdits(
+  before: StreamForm,
+  form: StreamForm,
+  now: StreamForm,
+): StreamForm {
+  const kept = <K extends keyof StreamForm>(...keys: K[]) =>
+    keys.some((key) => form[key] !== before[key])
+      ? (Object.fromEntries(keys.map((key) => [key, form[key]])) as Pick<StreamForm, K>)
+      : {};
+  return {
+    ...now,
+    ...kept("title"),
+    ...kept("description"),
+    ...kept("tags"),
+    ...kept("category"),
+    ...kept("game"),
+    ...(sameAudience(before, form) ? {} : { visibility: form.visibility, circleId: form.circleId }),
+    ...kept("scheduled", "date", "time"),
+    ...kept("lowLatency"),
+    ...kept("dvrEnabled"),
+    ...kept("autoArchive"),
+    ...kept("autoStart"),
+    ...kept("giftsEnabled"),
+    ...kept("thumbnailAssetId"),
   };
 }

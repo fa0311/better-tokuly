@@ -1,9 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
-import { reread } from "@tokuly/core/query";
+import { pushedStream } from "@tokuly/core/live";
 import type { TFunction } from "i18next";
 import { toast } from "sonner";
-import { liveKeys, patchStream } from "./api";
+import { liveKeys } from "./api";
 
 /**
  * What the live domain tells one person, wherever they are in the app: a clip
@@ -27,9 +27,6 @@ export function applyOwnLiveEvent(
     else if (clip.status === live.ClipStatus.FAILED)
       toast.error(t("clip.failedToast", { title: clip.title }));
   } else if (event.case === "streamUpdated") {
-    const summary = event.value;
-    patchStream(queryClient, summary.id, (stream) => ({ ...stream, summary }));
-    // A list being read may have been answered before the change: it is read again, not joined.
-    void reread(queryClient, [liveKeys.lists]);
+    pushedStream(queryClient, event.value);
   }
 }
