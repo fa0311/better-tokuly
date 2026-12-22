@@ -12,7 +12,7 @@ import {
 import { parseJson } from "@tokuly/core/stored";
 import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
-import { currentAccount } from "#/features/session/account";
+import { currentAccount, ensureActive } from "#/features/session/account";
 import { readKeptFreeAudience, writeKeptFreeAudience } from "#/features/session/kept";
 import { positionSoon } from "#/platform/location";
 import { permissionState } from "#/platform/permissions";
@@ -94,7 +94,11 @@ export function useSetFree() {
         queryClient,
         // The position can take seconds: looked up inside, the status stays the account's that tapped.
         asFreeViewer(async (service) => {
-          if (choice.withArea) area = await roughPosition();
+          if (choice.withArea) {
+            area = await roughPosition();
+            // Someone else took over meanwhile: where the phone is now is not told for them.
+            if (account) ensureActive(account);
+          }
           return service.setFreeStatus({
             window: choice.window,
             startsAt: choice.from && fromDate(choice.from),

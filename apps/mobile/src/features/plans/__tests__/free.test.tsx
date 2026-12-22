@@ -220,6 +220,36 @@ describe("ひま", () => {
     expect(said).toHaveBeenCalledWith("現在地がわからなかったよ");
   });
 
+  it("sends nothing when another account takes over while the position is looked up", async () => {
+    server(
+      create(plans.FreeStatusSchema, {
+        user: user("me"),
+        startsAt: fromDate(new Date()),
+        endsAt: fromDate(new Date(Date.now() + hour)),
+        area: { lat: 35.6, lng: 139.7 },
+      }),
+    );
+    let found = (_: unknown) => {};
+    jest.mocked(positionSoon).mockReturnValueOnce(
+      new Promise((resolve) => {
+        found = resolve;
+      }) as never,
+    );
+    await strip(<FreeScreen />);
+    const edit = await screen.findByTestId("free-edit");
+    await act(() => fireEvent.press(edit));
+    const now = await screen.findByTestId("free-window-now");
+    await act(() => fireEvent.press(now));
+    await act(async () => {
+      useSessionStore.setState({
+        state: { status: "signedIn", sessionId: "other", me: { user: user("other") } },
+      } as never);
+      found({ lat: 35.6, lng: 139.7 });
+    });
+    expect(sets).toEqual([]);
+    expect([...mockKept.keys()].filter((name) => name.endsWith(".free"))).toEqual([]);
+  });
+
   it("publishes a window of one's own", async () => {
     server();
     await strip();
