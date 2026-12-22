@@ -70,6 +70,11 @@ export function Sortable<T>({
         dragActivationDelay={grab === "handle" ? 0 : 260}
         activeItemScale={1.04}
         autoScrollEnabled={false}
+        // No fade in or out (the library's layout animations, the only ones in the app): an item
+        // added while the screen is covered, as a picture comes back from the editor's modal over
+        // the story composer, could stay at the fade's start, laid out but invisible (#1677).
+        itemEntering={null}
+        itemExiting={null}
         onDragStart={() => {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
         }}
