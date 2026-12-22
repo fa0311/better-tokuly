@@ -473,9 +473,27 @@ pub async fn may_tag_place_publicly(core: &Core, author: Uuid) -> AppResult<bool
     Ok(may_tag_place_publicly_as(age::band(core, author).await?))
 }
 
+/// Those of `authors` whose place tag everyone may see today
+/// ([`may_tag_place_publicly_as`]). What is shown follows the author's age
+/// on the day it is read: a place tagged on a public note before the rule,
+/// or by someone whose birthdate changed since, stays stored and is
+/// withheld from everyone but the author until they are 18.
+pub async fn public_place_taggers_among(core: &Core, authors: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    let bands = age::bands_among(core, authors).await?;
+    Ok(bands.into_iter().filter(|(_, band)| may_tag_place_publicly_as(*band)).map(|(id, _)| id).collect())
+}
+
 /// [`may_post_publicly_as`] for `author` today.
 pub async fn may_post_publicly(core: &Core, author: Uuid) -> AppResult<bool> {
     Ok(everyone(core, author).await?.is_some())
+}
+
+/// Those of `authors` who may open something to everyone today
+/// ([`may_post_publicly_as`]), for a reader that filters many owners at
+/// once (search results).
+pub async fn public_posters_among(core: &Core, authors: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    let bands = age::bands_among(core, authors).await?;
+    Ok(bands.into_iter().filter(|(_, band)| may_post_publicly_as(*band)).map(|(id, _)| id).collect())
 }
 
 /// The proof that `author` may open something to everyone today
