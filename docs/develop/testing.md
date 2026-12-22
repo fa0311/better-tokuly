@@ -127,6 +127,15 @@ pnpm --filter @tokuly/web screens --dark                    # the dark theme
 pnpm --filter @tokuly/web screens --check                   # only the catalogue against the route files
 ```
 
+The app's screens go into the same gallery, each beside the web route it is made from, photographed on an
+Android device in the same world:
+
+```sh
+pnpm --filter @tokuly/mobile screens --run <name>              # every screen, in the world of that run
+pnpm --filter @tokuly/mobile screens --run <name> --only chat  # areas, or globs over the files of app/ and addresses
+pnpm --filter @tokuly/mobile screens --check                   # only the catalogue against the files of app/
+```
+
 - **The catalogue** (`apps/web/screens/catalogue.ts`) names every route file of `apps/web/src/routes`: a screen
   (its area, who looks at it: signed out, the main person, the main person on a thing of their own, the admin;
   where each path parameter comes from in the world; several shots for a route with tabs or sections) or why it
@@ -146,6 +155,16 @@ pnpm --filter @tokuly/web screens --check                   # only the catalogue
   spinner in view, fonts and the pictures in view loaded, the map's tiles drawn) and records where the screen
   ended up, console and page errors, failed requests and how long it took. A screen that ended elsewhere, broke
   or never settled is photographed and marked, never skipped.
+- **The app's half** (`apps/mobile/screens`) has a catalogue of its own: every file under `apps/mobile/app` is a
+  screen, with the web route it pairs with, or says why it is not one. `--check` is part of the app's `test`
+  script, so a new screen file gets its entry in the same pull request. The command needs `adb` with one device,
+  the app installed on it and able to reach the world's server, and Maestro; a development build also needs
+  `DEV_CLIENT_URL`, as the flows do. It clears the app's data, signs in as the main person, opens each screen by
+  its `tokuly://` link and waits until it has settled: nothing on it changes but the field with the cursor, and
+  no skeleton or spinner is in view. A screen that never settles, ends elsewhere, throws or logs an error is
+  photographed and marked. A run without a world gets one through the web's command (`TOKULY_WEB_URL` names the
+  server). A screen that forbids screenshots (the two-step sign-in's secret) is listed without a picture.
+- What both halves share (the gallery page, the run's files, the world's shape, the arguments) is `tools/screens`.
 - **The gallery** is `$TOKULY_DEV_HOME/screens/<run>/index.html` (the run's name is the start time unless
   `--run` names it), outside the repository with the images beside it: grouped by area, each screen's shots
   side by side, filters for the area, the client and "has a problem", click to enlarge, left and right to move

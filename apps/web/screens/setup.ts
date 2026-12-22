@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type FullConfig, request } from "@playwright/test";
+import { runDir, writeJson } from "../../../tools/screens/run-files";
 import { chromeArgs } from "../e2e/machine-gate";
 import { routeFiles } from "./routes";
-import { runDir, writeJson } from "./run-files";
 import { seedWorld } from "./world";
 
 /**

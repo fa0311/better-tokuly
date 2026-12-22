@@ -177,6 +177,18 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
   (the first start bundles for a few minutes; dismiss the developer menu's Continue). Maestro flows run against it with
   `--env SERVER=http://localhost:53000 --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'`.
+  The screenshot gallery of the app ([`testing.md`](../../develop/testing.md#screenshot-gallery)) runs against the same client,
+  with those ports reversed, beside the web's shots of the same run (a full run holds the emulator about an hour; `--only` for the
+  areas a change touched):
+
+  ```sh
+  export TOKULY_DEV_HOME=$HOME/tokuly-dev TOKULY_WEB_URL=http://localhost:<a production build> \
+    TOKULY_MAILPIT_URL=http://127.0.0.1:8025 TOKULY_E2E_DATABASE_URL=postgres://tokuly@127.0.0.1:5432/tokuly_dev \
+    DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'
+  pnpm --filter @tokuly/web screens --run <name> --only chat,notes
+  tools/agent/android.sh use pnpm --filter @tokuly/mobile screens --run <name> --only chat,notes
+  ```
+
   A current client is rebuilt in the worktree `$TOKULY_DEV_HOME/wt/debug-apk` (x86_64 only, which is all the emulator
   needs; its `apps/mobile/android/` keeps Gradle's output, which a rebuild reuses: run
   `expo prebuild` without `--clean`; a build from nothing took 8 minutes). When a native module, `app.config.ts` or the Expo SDK changed since the

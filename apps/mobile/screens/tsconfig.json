@@ -1,0 +1,10 @@
+{
+  // The gallery's command runs under Node directly, not in the app: its own types, and imports with
+  // their extension.
+  "extends": "../../../tsconfig.base.json",
+  "include": ["."],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  }
+}
