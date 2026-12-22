@@ -4,6 +4,7 @@ use std::time::Duration;
 use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, engagement::CreateCommentRequest, media::AssetPurpose};
+use tokuly_social::reach;
 use tokuly_stamp::SendContext;
 
 use super::{
@@ -92,7 +93,11 @@ impl Engagement {
             text::MAX_MENTIONS
         );
         let hidden = self.hidden_from(Some(author_id)).await?;
-        Ok(found.into_iter().filter(|id| *id != author_id && !hidden.contains(id)).collect())
+        // Who may be named is the reach policy's (an unknown adult does not
+        // reach a minor by a mention, a reply in their thread included); the
+        // others stay plain text.
+        let reachable = reach::may_many(&self.core, Some(author_id), &found, reach::Action::Mention).await?;
+        Ok(found.into_iter().filter(|id| *id != author_id && !hidden.contains(id) && reachable.contains(id)).collect())
     }
 
     /// Writes a comment or a reply (`CommentService.CreateComment`).

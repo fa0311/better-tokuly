@@ -207,7 +207,7 @@ Inbox + push, `subject` set to the subject, `data` carries the comment and the v
 |---|---|---|
 | `engagement.comment` | subject owner | a top-level comment entered public view (actor: the commenter, none for a channel identity); or a comment awaits review (no actor, not for blocked commenters) |
 | `engagement.reply` | author of the thread; author of the reply answered | a reply entered public view |
-| `engagement.mention` | `@mentioned` users who can see the subject | the comment entered public view, or an edit added the mention; once a day per comment and user |
+| `engagement.mention` | `@mentioned` users who can see the subject and whom the reach policy lets the author name (`reach::Action::Mention`; an unknown adult's `@handle` of a minor stays plain text) | the comment entered public view, or an edit added the mention; once a day per comment and user |
 | `engagement.heart` | comment author | the owner hearted the comment; no actor; once a day per comment |
 | `engagement.like` | subject owner (comment: its author) | someone liked or reacted with an emoji; grouped per subject naming the newest person and how many others (left out: people in a block with the owner, people the owner muted); once a day per user and subject; never for dislikes |
 

@@ -322,6 +322,45 @@ async fn mentions_are_linked_and_announced_to_those_who_can_see_the_subject() {
 }
 
 #[tokio::test]
+async fn an_unknown_adult_s_mention_of_a_minor_in_a_comment_stays_plain_text() {
+    let ctx = start().await;
+    let (owner, minor, classmate, adult, bridge, fof) = (
+        ctx.app.user("Owner").await,
+        ctx.app.user("Minor").await,
+        ctx.app.user("Classmate").await,
+        ctx.app.user("Adult").await,
+        ctx.app.user("Bridge").await,
+        ctx.app.user("Fof").await,
+    );
+    for user in [&minor, &classmate] {
+        sqlx::query("UPDATE users SET birthdate = current_date - interval '14 years' WHERE id = $1")
+            .bind(user.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    for (a, b) in [(&minor, &bridge), (&bridge, &fof)] {
+        sqlx::query("INSERT INTO friendships (user_id, friend_id) VALUES ($1, $2), ($2, $1)")
+            .bind(a.id)
+            .bind(b.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    let video = ctx.video(&owner, "everyone");
+    let named = |comment: &Comment| comment.mentions.iter().map(|user| user.id.clone()).collect::<Vec<_>>();
+
+    let comment = ctx.comment(&adult, &video, &format!("@{} みてる？", minor.handle)).await;
+    assert!(named(&comment).is_empty(), "an adult stranger names nobody");
+    assert!(ctx.notifications(minor.id, "engagement.mention").await.is_empty());
+    for author in [&classmate, &fof] {
+        let comment = ctx.comment(author, &video, &format!("@{} みて！", minor.handle)).await;
+        assert_eq!(named(&comment), vec![minor.id.to_string()]);
+    }
+    assert_eq!(ctx.notifications(minor.id, "engagement.mention").await.len(), 2);
+}
+
+#[tokio::test]
 async fn comments_carry_a_stamp_or_an_image() {
     let ctx = start().await;
     let (owner, bob) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await);

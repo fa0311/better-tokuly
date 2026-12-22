@@ -34,7 +34,9 @@ impl Ask {
     /// minor's box. A guest is not refused here: they are asked to sign in.
     async fn may_reach_box(&self, viewer: Option<Uuid>, owner: Uuid) -> AppResult<bool> {
         match viewer {
-            Some(viewer) if viewer != owner => reach::may(&self.core, Some(viewer), owner, reach::Action::AskQuestion).await,
+            Some(viewer) if viewer != owner => {
+                reach::may(&self.core, Some(viewer), owner, reach::Action::AskQuestion).await
+            }
             _ => Ok(true),
         }
     }
