@@ -454,11 +454,11 @@ export default {
       noteMissing: "Say what the date is known from",
       effects: {
         tooYoung:
-          "They will be {{age}}. Until their 13th birthday the account can only read why and delete itself.",
+          "They will be {{age}}. Until their 13th birthday the account can only read why and delete itself. They leave other servers, and their followers there do not come back if the age is corrected again.",
         under16:
-          "They will be {{age}}, with the limits for 13–15. Their settings go to the defaults for minors (posts for followers at most, a locked account, location sharing off and so on); what they chose themselves may stay.",
+          "They will be {{age}}, with the limits for 13–15. Their settings go to the defaults for minors (posts for followers at most, a locked account, location sharing off and so on); what they chose themselves may stay. They leave other servers, and their followers there do not come back if the age is corrected again.",
         under18:
-          "They will be {{age}}, with the limits for 16–17. Their settings go to the defaults for minors (location sharing off and so on); what they chose themselves may stay.",
+          "They will be {{age}}, with the limits for 16–17. Their settings go to the defaults for minors (location sharing off and so on); what they chose themselves may stay. They leave other servers, and their followers there do not come back if the age is corrected again.",
         adult:
           "They will be {{age}}. The limits for minors no longer apply; their settings stay as they are.",
       },
