@@ -207,6 +207,8 @@ describe("the features on the seams", () => {
       "search",
       "settings/account",
       "settings/blocked",
+      "settings/connection-callback",
+      "settings/connections",
       "settings/federation",
       "settings/import",
       "settings/index",
