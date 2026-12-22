@@ -6,6 +6,7 @@ import {
   OVERLAY_KINDS,
   OVERLAY_LIMIT,
   type OverlayKindKey,
+  overlayCss,
   overlayKindKey,
   overlaySettings,
 } from "@tokuly/core/live";
@@ -368,7 +369,7 @@ function OverlayEditor({
         kind="url"
         hint={t("overlays.urlHint")}
       />
-      <PreviewFrame css={`${presetCss}\n${customCss}`}>
+      <PreviewFrame css={overlayCss(presetCss, customCss)}>
         <SampleWidget settings={settings} />
       </PreviewFrame>
       <div className="grid gap-3 sm:grid-cols-2">

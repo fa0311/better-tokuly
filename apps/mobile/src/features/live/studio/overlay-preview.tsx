@@ -51,6 +51,8 @@ export function OverlayPreview({ draft }: { draft: OverlayDraft }) {
           ref={web}
           source={{ uri: PAGE }}
           incognito
+          sharedCookiesEnabled={false}
+          thirdPartyCookiesEnabled={false}
           // A picture, not a page: nothing in it is pressed, and it leads nowhere.
           pointerEvents="none"
           setSupportMultipleWindows={false}
@@ -60,6 +62,9 @@ export function OverlayPreview({ draft }: { draft: OverlayDraft }) {
           onLoadEnd={() => web.current?.injectJavaScript(hand(latest.current))}
           onError={() => setFailed(true)}
           onHttpError={() => setFailed(true)}
+          // The system took the web view's process (memory): the page is gone.
+          onRenderProcessGone={() => setFailed(true)}
+          onContentProcessDidTerminate={() => setFailed(true)}
         />
       )}
     </View>

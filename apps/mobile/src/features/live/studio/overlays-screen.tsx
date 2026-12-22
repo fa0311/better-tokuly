@@ -414,7 +414,7 @@ function OverlayEditor({
         kind="url"
         hint={t("overlays.urlHint")}
       />
-      <OverlayPreview draft={{ css: `${presetCss}\n${customCss}`, settings }} />
+      <OverlayPreview draft={{ presetCss, customCss, settings }} />
       {overlay.kind === OverlayKind.ALERT_BOX && (
         <View className="flex-row flex-wrap gap-2">
           {(

@@ -103,7 +103,7 @@ describe("the OBS widgets of a channel", () => {
     await fireEvent.changeText(screen.getByTestId("overlay-max-messages"), "12");
     await waitFor(() => {
       const draft = handed();
-      expect(draft?.css).toBe(".plain {}\np { color: red }");
+      expect(draft).toMatchObject({ presetCss: ".plain {}", customCss: "p { color: red }" });
       expect(draft?.settings.widget).toMatchObject({ case: "chatBox", value: { maxMessages: 12 } });
     });
     await fireEvent.press(screen.getByTestId("overlay-save"));

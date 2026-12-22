@@ -49,30 +49,65 @@ export function boundedNumber(text: string, min: number, max: number): number {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : 0;
 }
 
+/** What the server refuses in custom CSS (`validate_css`): anything that loads, and escapes that could spell it. */
+const REFUSED_IN_CSS = [
+  "@import",
+  "url(",
+  "image-set(",
+  "@font-face",
+  "src:",
+  "expression(",
+  "\\",
+  "</style",
+];
+
+/**
+ * The CSS a preview draws: the style's, then the streamer's own. While theirs holds something the
+ * server would refuse to save it is left out whole, so that a preview never shows, or loads, what
+ * the widget cannot.
+ */
+export function overlayCss(presetCss: string, customCss: string): string {
+  const compact = customCss.toLowerCase().replace(/\s+/g, "");
+  return REFUSED_IN_CSS.some((refused) => compact.includes(refused))
+    ? presetCss
+    : `${presetCss}\n${customCss}`;
+}
+
 /**
  * A widget as it would look if it were saved, for `/overlay/preview`: the page that draws a widget
  * with made-up content. The app shows that page in a web view and hands it what the form holds by
  * putting `encodeOverlayDraft` on the page's window and firing the event of the same name.
  */
 export interface OverlayDraft {
-  /** The style's CSS and the streamer's own, in that order. */
-  css: string;
+  /** The CSS of the chosen style. */
+  presetCss: string;
+  /** The streamer's own, as typed: `overlayCss` decides what of it is drawn. */
+  customCss: string;
   settings: live.OverlaySettings;
 }
 
 /** The property of `window` that holds the draft, and the event that says it changed. */
 export const OVERLAY_DRAFT = "tokulyOverlayDraft";
 
-export const encodeOverlayDraft = ({ css, settings }: OverlayDraft): string =>
-  JSON.stringify({ css, settings: toJsonString(live.OverlaySettingsSchema, settings) });
+export const encodeOverlayDraft = ({ presetCss, customCss, settings }: OverlayDraft): string =>
+  JSON.stringify({
+    presetCss,
+    customCss,
+    settings: toJsonString(live.OverlaySettingsSchema, settings),
+  });
 
 /** The draft in what the page was given; `null` when there is none, or none that can be read. */
 export function decodeOverlayDraft(encoded: unknown): OverlayDraft | null {
   if (typeof encoded !== "string") return null;
   try {
-    const { css, settings } = JSON.parse(encoded) as { css: unknown; settings: string };
+    const { presetCss, customCss, settings } = JSON.parse(encoded) as {
+      presetCss: unknown;
+      customCss: unknown;
+      settings: string;
+    };
     return {
-      css: typeof css === "string" ? css : "",
+      presetCss: typeof presetCss === "string" ? presetCss : "",
+      customCss: typeof customCss === "string" ? customCss : "",
       settings: fromJsonString(live.OverlaySettingsSchema, settings, { ignoreUnknownFields: true }),
     };
   } catch {
