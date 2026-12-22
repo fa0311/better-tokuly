@@ -192,7 +192,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
           <Button
             variant="secondary"
             size="sm"
-            onPress={() => router.push(`/live/studio/${summary?.shortId ?? ""}` as never)}
+            onPress={() => router.push(`/studio/live/${summary?.shortId ?? ""}` as never)}
           >
             {t("app.studio")}
           </Button>
@@ -466,7 +466,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           {
             key: "studio",
             label: t("app.studio"),
-            onPress: () => router.push(`/live/studio/${summary.shortId}` as never),
+            onPress: () => router.push(`/studio/live/${summary.shortId}` as never),
           },
         ]
       : []),

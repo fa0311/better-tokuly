@@ -11,10 +11,10 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { useEmojiText } from "#/features/emoji/emoji-text";
+import { useMyChannels } from "#/features/video/studio/data";
 import { tierColors } from "./chat-line";
 import { useCoins, useGiftTiers, useReceivedGifts, useSentGifts } from "./data";
 import { formatMoment } from "./parts";
-import { useMyChannels } from "./studio/data";
 
 const TABS = ["sent", "received"] as const;
 

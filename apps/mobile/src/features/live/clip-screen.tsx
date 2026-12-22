@@ -27,17 +27,16 @@ import {
 } from "#/features/engagement/content-actions";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { api } from "#/lib/api";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { ClipStrip } from "./clips";
+import { clipClient } from "./data";
 import { clock, formatMoment } from "./parts";
 
 const { ClipStatus } = live;
 const TITLE_MAX = 64;
 const PROCESSING_POLL_MS = 4000;
-
-export const clipClient = () => api().service(live.ClipService);
 
 /** One clip; `null` when it does not exist or its source is not the viewer's to see. */
 function useClip(clipId: string) {
@@ -275,6 +274,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
           </Text>
         ) : null}
       </View>
+      {clip.channel && <ClipStrip of="channel" id={clip.channel.id} />}
       {ready && <CommentThread subject={subject} />}
 
       <ConfirmDialog

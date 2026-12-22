@@ -14,8 +14,10 @@ import { api } from "#/lib/api";
 export const streamClient = () => api().service(live.LiveStreamService);
 export const chatClient = () => api().service(live.LiveChatService);
 export const pollClient = () => api().service(live.LivePollService);
+export const clipClient = () => api().service(live.ClipService);
 export const giftClient = () => api().service(live.LiveGiftService);
 const friendClient = () => api().service(social.FriendService);
+export const analyticsClient = () => api().service(live.LiveAnalyticsService);
 const walletClient = () => api().service(wallet.WalletService);
 
 /** A stream page as the viewer sees it; `null` when it is gone or not theirs to see. */
@@ -124,5 +126,16 @@ export function useCoins() {
     ...walletQueries.balance(walletClient, queryClient),
     select: (balance) => balance.coins,
     staleTime: 10_000,
+  });
+}
+
+/** Every stream of a channel, whatever its state, newest first. */
+export function useChannelStreams(channelId: string) {
+  return useInfiniteQuery({
+    queryKey: liveKeys.channelStreams(channelId, live.StreamStatus.UNSPECIFIED),
+    queryFn: ({ pageParam }) =>
+      streamClient().listChannelStreams({ channelId, page: { cursor: pageParam, limit: 30 } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
   });
 }

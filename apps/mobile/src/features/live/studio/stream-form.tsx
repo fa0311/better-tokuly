@@ -23,8 +23,9 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { useMyChannels } from "#/features/video/studio/data";
 import { errorMessage } from "#/lib/errors";
-import { useMyChannels } from "./data";
+import { NoChannel } from "./parts";
 
 const { Visibility } = common;
 
@@ -34,7 +35,7 @@ function suggestedStart(now = Date.now()): Date {
 }
 
 /**
- * `/live/studio/new`: what a stream is called and about, who may watch,
+ * `/studio/live/new`: what a stream is called and about, who may watch,
  * when it starts and how it is delivered; then its control room. The web's
  * stream form, less what needs its own screens (the thumbnail, the chat
  * settings, a circle as the audience).
@@ -62,19 +63,7 @@ export function NewStreamScreen() {
   if (!channels.data?.channels.length)
     return (
       <Page>
-        <EmptyState
-          emoji="📺"
-          title={t("studio.noChannelTitle")}
-          body={t("studio.noChannelBody")}
-          action={
-            <Button
-              testID="live-create-channel"
-              onPress={() => router.push("/studio/channels/new")}
-            >
-              {t("studio.createChannel")}
-            </Button>
-          }
-        />
+        <NoChannel />
       </Page>
     );
   return <StreamForm channels={channels.data.channels} />;
@@ -156,7 +145,7 @@ function StreamForm({ channels }: { channels: video.Channel[] }) {
       if (!made?.stream?.summary) return;
       storeStream(queryClient, made.stream);
       toast.success(t("form.created"));
-      router.replace(`/live/studio/${made.stream.summary.shortId}` as never);
+      router.replace(`/studio/live/${made.stream.summary.shortId}` as never);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "live" }));
     } finally {

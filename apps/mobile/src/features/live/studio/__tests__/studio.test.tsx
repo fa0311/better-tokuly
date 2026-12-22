@@ -240,7 +240,7 @@ describe("the new stream form", () => {
       lowLatency: true,
     });
     expect(a.created[0]?.scheduledAt).toBeUndefined();
-    expect(router.replace).toHaveBeenCalledWith("/live/studio/abc");
+    expect(router.replace).toHaveBeenCalledWith("/studio/live/abc");
   });
 
   it("makes the stream on the channel picked when there are several", async () => {
