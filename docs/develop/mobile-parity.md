@@ -36,13 +36,13 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/comments` | — | missing |
 | `/settings/deck` | — | web only |
 | `/settings/federation` | `settings/federation` | same |
-| `/settings/follows` | — | missing |
+| `/settings/follows` | `settings/follows` | same |
 | `/settings/import` | `settings/import` | same |
 | `/settings/licenses` | `licenses` | same |
 | `/settings/notes` | `settings/notes` | same |
 | `/settings/reactions` | `settings/reactions` | same |
 | `/notifications/settings` | `settings/notifications` | same |
-| `/quest/settings` | — | missing |
+| `/quest/settings` | `quest/settings` | same |
 | `/me` | the profile tab with the hub under it (the same sections and entries) | same |
 | `/activity` | `activity` (じぶん, ともだち, 通報履歴; delete, clear, the kinds others see), from the notes menu | same |
 | `/history` (calendar, visits, nights, stats) | `history` | partial |
@@ -207,7 +207,7 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/places` (reactions and comments on a place) | `places`; neither is there (#1760) | partial |
 | `/spaces`, `/spaces/hangouts/$hangoutId` | see Live, rooms, hangouts; the gaps are in #1759 | partial |
 | `/stamps/$packId` (buying a paid pack), `/stamps/library` (favourites, ordering) | `stamps/[packId]`, `stamps/library`; none of the three (#1761) | partial |
-| `/quest/settings` | web screen | missing |
+| `/quest/settings` | `quest/settings` | same |
 | `/quest/showcase` | — | missing |
 | `/quest/xp` | — | missing |
 | `/quest/u/$handle` | — | missing |

@@ -29,7 +29,6 @@ import { ProgressBar, RewardLine, TitlePill, useRemainingText } from "./parts";
 const WEB_PAGES = [
   { key: "xp", label: "xpGuide.title", path: "/quest/xp", Icon: ListChecks },
   { key: "showcase", label: "showcase.title", path: "/quest/showcase", Icon: Sparkles },
-  { key: "settings", label: "settings.title", path: "/quest/settings", Icon: Settings2 },
 ] as const;
 
 /**
@@ -68,6 +67,12 @@ export function QuestScreen() {
           icon={<Trophy size={20} color={colors.ink} />}
           label={t("quest:nav.ranking")}
           onPress={() => router.push("/quest/ranking")}
+        />
+        <Row
+          testID="quest-settings"
+          icon={<Settings2 size={20} color={colors.ink} />}
+          label={t("quest:settings.title")}
+          onPress={() => router.push("/quest/settings")}
         />
       </Section>
       <Section title={t("mobile:quest.onWeb")}>

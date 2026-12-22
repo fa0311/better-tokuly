@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { create, social } from "@tokuly/api";
-import { followKeys, refreshFollows } from "@tokuly/core/friends";
+import { FOLLOW_PUSHES, followKeys, refreshFollows } from "@tokuly/core/friends";
 import { useEffect } from "react";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
@@ -49,18 +49,6 @@ export function circleBg(color: social.CircleColor): string {
 }
 
 /**
- * The social pushes about follows: a request came or went, one was approved, those waiting at an
- * unlock were, a new follower.
- */
-const FOLLOW_EVENTS = new Set([
-  "followRequestReceived",
-  "followRequestCancelledId",
-  "followRequestApproved",
-  "followRequestsApprovedCount",
-  "newFollower",
-]);
-
-/**
  * Reads counts, requests and relations again when a push says they changed. For every screen that
  * shows them, whether or not the badge (`badges.ts`) runs.
  */
@@ -69,7 +57,7 @@ export function useFollowPushes(): void {
   useEffect(
     () =>
       realtime().onFrame((frame) => {
-        if (frame.body.case === "social" && FOLLOW_EVENTS.has(frame.body.value.event.case ?? ""))
+        if (frame.body.case === "social" && FOLLOW_PUSHES.has(frame.body.value.event.case ?? ""))
           void refreshFollows(queryClient);
       }),
     [queryClient],

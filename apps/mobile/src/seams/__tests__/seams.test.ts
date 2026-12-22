@@ -63,8 +63,10 @@ describe("the features on the seams", () => {
       ["about", "privacy-policy"],
       ["about", "rules"],
       ["about", "licenses"],
+      ["privacy", "follows"],
       ["privacy", "notes-mutes"],
       ["appearance", "reactions"],
+      ["features", "quest"],
     ]);
     // Every group has a row, natively or on the web.
     expect(new Set(SETTINGS_ROWS.map((row) => row.group))).toEqual(
@@ -183,6 +185,7 @@ describe("the features on the seams", () => {
       "quest/badges/index",
       "quest/index",
       "quest/ranking",
+      "quest/settings",
       "quest/streaks",
       "recap/index",
       "scan-friend",
@@ -208,6 +211,7 @@ describe("the features on the seams", () => {
       "settings/account",
       "settings/blocked",
       "settings/federation",
+      "settings/follows",
       "settings/import",
       "settings/index",
       "settings/muted-users",

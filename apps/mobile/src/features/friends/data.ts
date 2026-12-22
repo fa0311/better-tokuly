@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { create, identity, social } from "@tokuly/api";
-import { FRIEND_PUSHES, followKeys, friendKeys, friendQueries } from "@tokuly/core/friends";
+import {
+  FOLLOW_PUSHES,
+  FRIEND_PUSHES,
+  followKeys,
+  friendKeys,
+  friendQueries,
+  refreshFollows,
+} from "@tokuly/core/friends";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "#/components/toast";
@@ -119,7 +126,7 @@ export function useFriendsSync(): void {
   useEffect(() => {
     const client = realtime();
     // What changed before the connection was up, or while it was down, was not announced.
-    const offWelcome = rereadOnWelcome(queryClient, client, [friendKeys.all]);
+    const offWelcome = rereadOnWelcome(queryClient, client, [friendKeys.all, followKeys.all]);
     const off = client.onFrame((frame) => {
       if (frame.topic || frame.body.case !== "social") return;
       const event = frame.body.value.event;
@@ -128,6 +135,7 @@ export function useFriendsSync(): void {
       if (event.case === "friendRemovedUserId" || event.case === "blockedUserId")
         forgetUser(queryClient, event.value);
       else if (FRIEND_PUSHES.has(event.case ?? "")) void reread(queryClient, [friendKeys.all]);
+      else if (FOLLOW_PUSHES.has(event.case ?? "")) void refreshFollows(queryClient);
     });
     client.start();
     return () => {

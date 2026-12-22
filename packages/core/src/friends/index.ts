@@ -14,7 +14,7 @@ export {
   contactsKey,
 } from "./contacts";
 export { FOLLOW_CARD, isCloseFriends, refreshFollows, summaryFromProfile } from "./follows";
-export { FRIEND_PUSHES, forgetUserFriends } from "./forget";
+export { FOLLOW_PUSHES, FRIEND_PUSHES, forgetUserFriends } from "./forget";
 export { friendInviteHref } from "./invite";
 export { circleKeys, followKeys, friendKeys } from "./keys";
 export { friendQueries } from "./queries";
