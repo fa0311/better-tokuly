@@ -150,7 +150,7 @@ export function DetailsForm({
             onChange={(circleId) => set("circleId", circleId)}
           />
         )}
-        {draft.visibility === common.Visibility.FRIENDS && (
+        {draft.visibility === common.Visibility.FRIENDS && (!limited || draft.allowLink) && (
           <SwitchRow
             label={t("studio.editor.allowLink")}
             hint={t("studio.editor.allowLinkHint")}

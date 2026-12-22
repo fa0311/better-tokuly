@@ -360,7 +360,7 @@ impl Community {
                  handle = coalesce($3::citext, handle),
                  description = coalesce($4, description),
                  category = $5,
-                 visibility = coalesce($6, visibility),
+                 visibility = CASE WHEN c.owner_id = $20 THEN coalesce($6, visibility) ELSE visibility END,
                  language = coalesce($7, language),
                  tags = coalesce($8, tags),
                  rules = coalesce($9, rules),
@@ -395,10 +395,17 @@ impl Community {
         .bind(banner.is_some())
         .bind(banner.as_ref().and_then(|(_, image)| image.clone()))
         .bind(banner.as_ref().and_then(|(id, _)| *id))
+        // The visibility was settled for this owner: handed over meanwhile,
+        // it stays as it is (the new owner may not be one who may list it).
+        .bind(current.owner_id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(handle_taken)?
         .ok_or_else(crate::access::community_not_found)?;
+        if updated.owner_id != current.owner_id {
+            // Not applied (above), so the log does not tell it.
+            changes.retain(|field| *field != "visibility");
+        }
         if let Some((new_id, _)) = &icon {
             if let Some(old) = current.icon_asset_id {
                 assets::detach(&mut *tx, old, &icon_holder(current.id)).await?;

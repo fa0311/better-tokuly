@@ -342,6 +342,24 @@ async fn under_sixteen_a_public_video_is_posted_for_followers() {
     let video = ctx.public_video(&teen, &teen_channel, "はじめまして").await;
     assert_eq!(card(&video).visibility, buffa::EnumValue::from(Visibility::VISIBILITY_PUBLIC));
 
+    // A friends' video is not opened to whoever has the link either: not when
+    // it is posted, not by an edit. From 16 it may be.
+    let (young_video, teen_video) = (
+        ctx.published_with(&young, &young_channel, "ともだちへ", Visibility::VISIBILITY_FRIENDS, |r| {
+            r.allow_link = true
+        })
+        .await,
+        ctx.published_with(&teen, &teen_channel, "ともだちへ", Visibility::VISIBILITY_FRIENDS, |r| {
+            r.allow_link = true
+        })
+        .await,
+    );
+    assert!(!young_video.allow_link && teen_video.allow_link);
+    let open =
+        UpdateVideoRequest { video_id: card(&young_video).id.clone(), allow_link: Some(true), ..Default::default() };
+    let opened: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&young), &open).await.unwrap();
+    assert!(!opened.video.as_option().unwrap().allow_link);
+
     // Resending the audience it has changes nothing; a new one is settled.
     let change = |visibility: Visibility| UpdateVideoRequest {
         video_id: card(&earlier).id.clone(),
