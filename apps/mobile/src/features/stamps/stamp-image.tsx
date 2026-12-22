@@ -8,9 +8,9 @@ import { useTheme } from "#/lib/theme";
 
 /**
  * A stamp in a square box, keeping its proportions; its name is what a
- * screen reader says. Animated stamps move (animated WebP); Lottie stamps
- * show their still, as the phone has no Lottie player. A stamp that is gone
- * or fails to load is a dashed frame.
+ * screen reader says. Animated stamps move (animated WebP). A stamp that is
+ * gone or fails to load is a dashed frame, and so is a Lottie stamp: the server
+ * has no still of one, and the app no Lottie player yet.
  */
 export function StampImage({ stamp, size }: { stamp: common.StampRef; size: number }) {
   const { colors } = useTheme();

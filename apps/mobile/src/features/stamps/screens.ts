@@ -9,4 +9,7 @@ export default [
     name: "stamps/creator/[id]",
     options: () => ({ title: i18n.t("stamps:creator.title") }),
   },
+  { name: "stamps/studio/index" },
+  // Titled with the pack's name by the screen.
+  { name: "stamps/studio/[packId]", options: () => ({ title: "" }) },
 ] satisfies ScreenEntry[];

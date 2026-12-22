@@ -238,6 +238,8 @@ export interface RankedBar {
   value: number;
   /** Printed at the end of the line: the value, usually with its share. */
   valueText: string;
+  /** Before the bar: what it stands for (a stamp). */
+  leading?: ReactNode;
 }
 
 /** Parts of a whole compared with each other, largest first: one bar each, on a shared baseline. */
@@ -258,18 +260,21 @@ export function RankedBars({
       {[...bars]
         .sort((a, b) => b.value - a.value)
         .map((bar) => (
-          <View key={bar.key} accessible className="gap-1">
-            <View className="flex-row items-baseline justify-between gap-3">
-              <Text numberOfLines={1} className="min-w-0 shrink text-sm font-bold text-ink">
-                {bar.label}
-              </Text>
-              <Text className="text-sm font-black text-ink">{bar.valueText}</Text>
-            </View>
-            <View className="h-3 overflow-hidden rounded-r-[4px] bg-surface-2">
-              <View
-                className="h-full rounded-r-[4px] bg-brand"
-                style={{ width: `${(bar.value / peak) * 100}%`, minWidth: bar.value > 0 ? 3 : 0 }}
-              />
+          <View key={bar.key} accessible className="flex-row items-center gap-2.5">
+            {bar.leading}
+            <View className="min-w-0 flex-1 gap-1">
+              <View className="flex-row items-baseline justify-between gap-3">
+                <Text numberOfLines={1} className="min-w-0 shrink text-sm font-bold text-ink">
+                  {bar.label}
+                </Text>
+                <Text className="text-sm font-black text-ink">{bar.valueText}</Text>
+              </View>
+              <View className="h-3 overflow-hidden rounded-r-[4px] bg-surface-2">
+                <View
+                  className="h-full rounded-r-[4px] bg-brand"
+                  style={{ width: `${(bar.value / peak) * 100}%`, minWidth: bar.value > 0 ? 3 : 0 }}
+                />
+              </View>
             </View>
           </View>
         ))}

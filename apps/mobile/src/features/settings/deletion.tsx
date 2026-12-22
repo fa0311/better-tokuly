@@ -11,8 +11,8 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
+import { refusal } from "#/lib/field-error";
 import { INK_ON_BRIGHT } from "#/lib/theme";
-import { refusal } from "./account/field-error";
 import { adoptMe } from "./data";
 
 const DAY_MS = 24 * 3600 * 1000;

@@ -261,6 +261,8 @@ describe("the features on the seams", () => {
       "stamps/creator/[id]",
       "stamps/index",
       "stamps/library",
+      "stamps/studio/[packId]",
+      "stamps/studio/index",
       "stories/[userId]",
       "stories/archive/[storyId]",
       "stories/archive/index",
@@ -392,12 +394,12 @@ describe("the features on the seams", () => {
     expect(screenFor("/notes/antennas?tab=mine#top")).toBe(
       `/web?path=${encodeURIComponent("/notes/antennas?tab=mine#top")}`,
     );
-    expect(screenFor("/stamps/studio?tab=official")).toBe(
-      `/web?path=${encodeURIComponent("/stamps/studio?tab=official")}`,
+    expect(screenFor("/studio/live/overlays?tab=chat")).toBe(
+      `/web?path=${encodeURIComponent("/studio/live/overlays?tab=chat")}`,
     );
     // The page the web view opens is the link's, never one its query names.
-    expect(screenFor("/stamps/studio?path=/settings")).toBe(
-      `/web?path=${encodeURIComponent("/stamps/studio?path=/settings")}`,
+    expect(screenFor("/studio/live/overlays?path=/settings")).toBe(
+      `/web?path=${encodeURIComponent("/studio/live/overlays?path=/settings")}`,
     );
     expect(screenFor("/live/abc123?t=90")).toBe("/live/abc123?t=90");
     expect(screenFor("/login?next=/map")).toBeNull();

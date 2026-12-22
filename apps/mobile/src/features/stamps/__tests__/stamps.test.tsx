@@ -331,8 +331,6 @@ describe("the profile's link to a creator's packs", () => {
 });
 
 describe("stamp links", () => {
-  const web = (path: string) => `/web?path=${encodeURIComponent(path)}`;
-
   it("open the store, a pack and the library in the app", () => {
     expect(screenFor("/stamps")).toBe("/stamps");
     expect(screenFor("/stamps/browse?q=neko")).toBe("/stamps?q=neko");
@@ -341,8 +339,8 @@ describe("stamp links", () => {
     expect(screenFor("/stamps/creator/u1")).toBe("/stamps/creator/u1");
   });
 
-  it("leave the studio on the web", () => {
-    expect(screenFor("/stamps/studio")).toBe(web("/stamps/studio"));
-    expect(screenFor("/stamps/studio/p1")).toBe(web("/stamps/studio/p1"));
+  it("open the studio and a pack in it", () => {
+    expect(screenFor("/stamps/studio")).toBe("/stamps/studio");
+    expect(screenFor("/stamps/studio/p1")).toBe("/stamps/studio/p1");
   });
 });

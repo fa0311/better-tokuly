@@ -1,7 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { media, stamp, toDate } from "@tokuly/api";
-import { stampKeys } from "@tokuly/core/stamps";
+import {
+  nameFromFile,
+  netEarnings,
+  type PackListing,
+  packChanged,
+  packState,
+  STAMP_ADD_BATCH,
+  STAMP_META_FIELDS,
+  stampKeys,
+} from "@tokuly/core/stamps";
 import { parseStampWords } from "@tokuly/core/stamps/rules";
 import {
   Crown,
@@ -32,16 +41,14 @@ import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { studioClient, usePack } from "./api";
 import { StampMaker } from "./editor/stamp-maker";
-import { netEarnings, PackFormDialog, type PackListing } from "./pack-form";
+import { PackFormDialog } from "./pack-form";
 import { PackStats } from "./pack-stats";
 import { PackCover, SectionHeading, StampTile, StatusChip } from "./parts";
 import { StampImage } from "./stamp-image";
-import { nameFromFile, STAMP_META_FIELDS, StampMetaFields } from "./stamp-meta";
+import { StampMetaFields } from "./stamp-meta";
 
 /** Files the "add files" button takes: still and animated images, and dotLottie animations. */
 const READY_MADE = "image/png,image/webp,image/gif,image/apng,image/jpeg,.lottie";
-/** Stamps one AddStamps call may carry. */
-const ADD_BATCH = 30;
 
 /** One pack in the creator studio: its listing, its stamps, its way through review, and its numbers. */
 export function StudioPackScreen({ packId }: { packId: string }) {
@@ -71,14 +78,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "stamps" }));
 
   /** Shows the pack as the server now has it, and lets every list that includes it catch up. */
-  const apply = (next: stamp.Pack | undefined) => {
-    if (next?.summary) {
-      for (const key of new Set([packId, next.summary.id, next.summary.shortId]))
-        queryClient.setQueryData(stampKeys.pack(key), next);
-    }
-    for (const queryKey of [stampKeys.studio, stampKeys.library, stampKeys.store, stampKeys.review])
-      void queryClient.invalidateQueries({ queryKey });
-  };
+  const apply = (next: stamp.Pack | undefined) => void packChanged(queryClient, next, packId);
 
   const submit = useMutation({
     mutationFn: () => studioClient().submitPack({ packId: summary!.id }),
@@ -145,10 +145,9 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   /** Uploads ready-made files one after another and adds what made it to the pack. */
   const addFiles = async (files: File[]) => {
     if (!summary || files.length === 0) return;
-    const room = (profile.data?.maxStampsPerPack ?? 120) - summary.stampCount;
-    const accepted = files.slice(0, Math.max(0, room));
-    if (accepted.length < files.length)
-      toast(t("studio.pack.tooMany", { count: Math.max(0, room) }));
+    const { room } = packState(pack!, profile.data);
+    const accepted = files.slice(0, room);
+    if (accepted.length < files.length) toast(t("studio.pack.tooMany", { count: room }));
     if (accepted.length === 0) return;
 
     setUpload({ done: 0, total: accepted.length });
@@ -164,12 +163,12 @@ export function StudioPackScreen({ packId }: { packId: string }) {
       setUpload({ done: index + 1, total: accepted.length });
     }
     try {
-      for (let start = 0; start < ready.length; start += ADD_BATCH) {
+      for (let start = 0; start < ready.length; start += STAMP_ADD_BATCH) {
         apply(
           (
             await studioClient().addStamps({
               packId: summary.id,
-              stamps: ready.slice(start, start + ADD_BATCH),
+              stamps: ready.slice(start, start + STAMP_ADD_BATCH),
             })
           ).pack,
         );
@@ -204,15 +203,8 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     );
   }
 
-  const status = summary.status;
-  const inReview = status === stamp.PackStatus.IN_REVIEW;
-  const live = status === stamp.PackStatus.PUBLISHED;
-  // A published pack takes new stamps only from creators who skip review (and for official packs).
-  const canAdd = !inReview && (!live || summary.official || Boolean(profile.data?.trusted));
-  const full = summary.stampCount >= (profile.data?.maxStampsPerPack ?? 120);
-  const coverId = pack.coverStampId || pack.stamps[0]?.stampRef?.id;
-  // In a pack that never went live every stamp awaits review; the mark only helps once some are approved.
-  const allPending = pack.stamps.every((item) => item.pendingReview);
+  const { inReview, live, canAdd, max, room, coverId, allPending } = packState(pack, profile.data);
+  const full = room === 0;
   const editing = pack.stamps.find((item) => item.stampRef?.id === editingStamp);
 
   return (
@@ -315,7 +307,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
                 <>
                   {t("pack.stamps")}
                   <span className="ml-2 text-sm font-bold text-ink-faint tabular-nums">
-                    {summary.stampCount} / {profile.data?.maxStampsPerPack ?? 120}
+                    {summary.stampCount} / {max}
                   </span>
                 </>
               }
@@ -484,9 +476,7 @@ function StatusPanel({
   const { t, i18n } = useTranslation("stamps");
   const summary = pack.summary!;
   const review = pack.review;
-  const status = summary.status;
-  const declined = status === stamp.PackStatus.REJECTED || status === stamp.PackStatus.REMOVED;
-  const submittable = status === stamp.PackStatus.DRAFT || declined;
+  const { status, declined, submittable, pendingStamps } = packState(pack, undefined);
   const submitted = toDate(review?.submittedAt);
   // On coloured panels the secondary text takes the panel's ink instead of the theme's soft ink.
   const coloured = status === stamp.PackStatus.IN_REVIEW || status === stamp.PackStatus.PUBLISHED;
@@ -565,13 +555,11 @@ function StatusPanel({
           {review.note}
         </blockquote>
       )}
-      {(review?.pendingStampCount ?? 0) > 0 &&
-        (review?.pendingStampCount ?? 0) < summary.stampCount &&
-        status !== stamp.PackStatus.IN_REVIEW && (
-          <p className={cn("text-xs font-bold", soft)}>
-            {t("studio.pack.pendingStamps", { count: review?.pendingStampCount ?? 0 })}
-          </p>
-        )}
+      {pendingStamps > 0 && (
+        <p className={cn("text-xs font-bold", soft)}>
+          {t("studio.pack.pendingStamps", { count: pendingStamps })}
+        </p>
+      )}
       {submittable && summary.stampCount === 0 && (
         <p className="text-xs font-bold text-ink-faint">{t("studio.pack.needStamps")}</p>
       )}
@@ -629,8 +617,7 @@ function StampEditor({
           keywords: { keywords: parseStampWords(value.keywords) },
         });
         // The answer carries only the stamp; the pack is read again so every copy of it agrees.
-        await queryClient.invalidateQueries({ queryKey: ["stamp", "pack"] });
-        onChanged(undefined);
+        await packChanged(queryClient, undefined);
         toast.success(t("toast.renamed"));
         onClose();
       } catch (error) {

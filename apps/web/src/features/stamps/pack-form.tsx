@@ -1,5 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import type { stamp } from "@tokuly/api";
+import { LISTING_FIELDS, netEarnings, type PackListing } from "@tokuly/core/stamps";
 import {
   PACK_PRICE_MAX,
   PACK_PRICE_MIN,
@@ -25,30 +26,8 @@ import {
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 
-/** A pack's listing as edited in the form. */
-export interface PackListing {
-  name: string;
-  description: string;
-  tags: string[];
-  /** Coins; 0 = free. */
-  price: number;
-}
-
 /** The limits the form checks against; the server is the judge. */
 export type PriceLimits = Pick<stamp.CreatorProfile, "minPrice" | "maxPrice" | "feePercent">;
-
-/** What a creator keeps of one sale, after the platform's share. */
-export function netEarnings(price: number, feePercent: number): number {
-  return Math.floor((price * (100 - feePercent)) / 100);
-}
-
-/** The server's refusals of a listing, by the field they are about (`refuseFields`). */
-const LISTING_FIELDS = {
-  PACK_NAME_INVALID: "name",
-  PACK_DESCRIPTION_INVALID: "description",
-  TAGS_INVALID: "tags",
-  PRICE_INVALID: "price",
-} as const;
 
 interface PackFormProps {
   submitLabel: string;

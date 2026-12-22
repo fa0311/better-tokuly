@@ -463,6 +463,10 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/stamps/creator/[id].tsx": member("_app/stamps.creator.$userId.tsx", {
       params: (w) => ({ id: w.stamps.creator }),
     }),
+    "(app)/stamps/studio/index.tsx": owner("_app/stamps.studio.index.tsx"),
+    "(app)/stamps/studio/[packId].tsx": owner("_app/stamps.studio.$packId.tsx", {
+      params: (w) => ({ packId: w.stamps.draft }),
+    }),
   }),
 
   ...area("emoji", {
