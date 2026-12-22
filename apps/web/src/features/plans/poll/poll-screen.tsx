@@ -31,6 +31,7 @@ import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -515,9 +516,9 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });
 
-  const pick = (slotId: string, answer: plans.PollAnswer) => {
+  const pick = (slotId: string, answer: plans.PollAnswer | undefined) => {
     const next = { ...answers };
-    if (next[slotId] === answer) delete next[slotId];
+    if (answer === undefined) delete next[slotId];
     else next[slotId] = answer;
     setEdited(next);
   };
@@ -573,35 +574,32 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
                   ○{slot.yesCount} △{slot.maybeCount} ×{slot.noCount}
                 </p>
               </div>
-              <div
-                role="radiogroup"
-                aria-label={slotText(slot, i18n.language, planTimeZone())}
+              <ChoiceGroup
+                toggle
+                label={slotText(slot, i18n.language, planTimeZone())}
+                value={answers[slot.id]}
+                onChange={(answer) => pick(slot.id, answer)}
+                disabled={!open}
                 className="flex shrink-0 gap-1.5"
               >
-                {ANSWERS.map((choice) => {
-                  const active = answers[slot.id] === choice.answer;
-                  return (
-                    // biome-ignore lint/a11y/useSemanticElements: three marks per row, not a form field.
-                    <button
-                      key={choice.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      aria-label={t(`poll.answer.${choice.key}`)}
-                      disabled={!open}
-                      onClick={() => pick(slot.id, choice.answer)}
-                      className={cn(
-                        "grid size-12 place-items-center rounded-2xl border-[2.5px] text-2xl leading-none font-black transition-colors disabled:opacity-60",
-                        active
+                {ANSWERS.map((choice) => (
+                  <Choice
+                    key={choice.key}
+                    value={choice.answer}
+                    aria-label={t(`poll.answer.${choice.key}`)}
+                    className={(checked) =>
+                      cn(
+                        "grid size-12 place-items-center rounded-2xl border-[2.5px] text-2xl leading-none font-black transition-colors data-[disabled]:opacity-60",
+                        checked
                           ? cn("border-ink shadow-pop-sm", choice.tone)
                           : "border-line bg-surface text-ink-faint",
-                      )}
-                    >
-                      {ANSWER_MARK[choice.answer]}
-                    </button>
-                  );
-                })}
-              </div>
+                      )
+                    }
+                  >
+                    {ANSWER_MARK[choice.answer]}
+                  </Choice>
+                ))}
+              </ChoiceGroup>
             </li>
           );
         })}
@@ -822,37 +820,33 @@ function FinalizeDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <div
-          role="radiogroup"
-          aria-label={t("poll.finalizeSlot")}
+        <ChoiceGroup
+          label={t("poll.finalizeSlot")}
+          value={chosen || undefined}
+          onChange={setSlotId}
           className="flex flex-col gap-1.5"
         >
-          {poll.slots.map((slot) => {
-            const active = slot.id === chosen;
-            return (
-              // biome-ignore lint/a11y/useSemanticElements: rows with tallies, not a form field.
-              <button
-                key={slot.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setSlotId(slot.id)}
-                className={cn(
+          {poll.slots.map((slot) => (
+            <Choice
+              key={slot.id}
+              value={slot.id}
+              className={(checked) =>
+                cn(
                   "flex items-center gap-2 rounded-2xl border-[2.5px] px-3 py-2.5 text-left",
-                  active ? "border-ink bg-lime text-[#17122b]" : "border-line bg-surface",
-                )}
-              >
-                <span className="min-w-0 flex-1 truncate font-black">
-                  {slot.id === poll.bestSlotId && "👑 "}
-                  {slotText(slot, i18n.language, planTimeZone())}
-                </span>
-                <span className="shrink-0 text-sm font-bold">
-                  ○{slot.yesCount} △{slot.maybeCount} ×{slot.noCount}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  checked ? "border-ink bg-lime text-[#17122b]" : "border-line bg-surface",
+                )
+              }
+            >
+              <span className="min-w-0 flex-1 truncate font-black">
+                {slot.id === poll.bestSlotId && "👑 "}
+                {slotText(slot, i18n.language, planTimeZone())}
+              </span>
+              <span className="shrink-0 text-sm font-bold">
+                ○{slot.yesCount} △{slot.maybeCount} ×{slot.noCount}
+              </span>
+            </Choice>
+          ))}
+        </ChoiceGroup>
         <div className="flex items-end gap-3">
           <EmojiPicker
             onPick={setEmoji}

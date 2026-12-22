@@ -4,10 +4,10 @@ import { type feed, fromDate, toMillis } from "@tokuly/api";
 import { CLEAR_RANGES, type ClearRange, filterKinds, rangeStart } from "@tokuly/core/feed";
 import { groupByDay } from "@tokuly/core/format";
 import { CalendarHeart, Ellipsis, EyeOff, Sparkles, Trash2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { chipClass } from "#/components/ui/choice-chips";
+import { Choice, ChoiceChips, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -151,26 +151,25 @@ function MyLog() {
   return (
     <>
       {kinds.length > 1 && (
-        // biome-ignore lint/a11y/useSemanticElements: a row of filter chips, not a form group.
-        <div
-          className="scrollbar-none -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4"
-          role="group"
-          aria-label={t("activity.filter")}
-        >
-          <KindChip active={kind === ""} onClick={() => setKind("")}>
-            {t("activity.allKinds")}
-          </KindChip>
-          {kinds.map((entry) => (
-            <KindChip
-              key={entry.kind}
-              active={kind === entry.kind}
-              onClick={() => setKind(entry.kind)}
-            >
-              {entry.label}
-              <span className="opacity-60 tabular-nums">{entry.entryCount}</span>
-            </KindChip>
-          ))}
-        </div>
+        <ChoiceChips
+          rail
+          label={t("activity.filter")}
+          value={kind}
+          onChange={setKind}
+          className="-mx-4 mb-3 gap-1.5 px-4"
+          options={[
+            { value: "", label: t("activity.allKinds") },
+            ...kinds.map((entry) => ({
+              value: entry.kind,
+              label: (
+                <>
+                  {entry.label}
+                  <span className="opacity-60 tabular-nums">{entry.entryCount}</span>
+                </>
+              ),
+            })),
+          ]}
+        />
       )}
       {query.isPending ? (
         <RowsSkeleton />
@@ -230,22 +229,6 @@ function MyLog() {
         )}
       </ConfirmDialog>
     </>
-  );
-}
-
-function KindChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick(): void;
-  children: ReactNode;
-}) {
-  return (
-    <button type="button" aria-pressed={active} onClick={onClick} className={chipClass(active)}>
-      {children}
-    </button>
   );
 }
 
@@ -309,45 +292,40 @@ function ClearDialog({ onClose }: { onClose(): void }) {
       loading={clear.isPending}
       onConfirm={() => clear.mutate()}
     >
-      <div
-        role="radiogroup"
-        aria-label={t("activity.clear.range")}
+      <ChoiceGroup
+        label={t("activity.clear.range")}
+        value={range}
+        onChange={setRange}
         className="grid grid-cols-2 gap-1.5"
       >
         {CLEAR_RANGES.map((value) => (
-          // biome-ignore lint/a11y/useSemanticElements: a radio drawn as a tile, not a bare radio input.
-          <button
+          <Choice
             key={value}
-            type="button"
-            role="radio"
-            aria-checked={range === value}
-            onClick={() => setRange(value)}
-            className={cn(
-              "rounded-2xl border-2 px-3 py-2.5 text-left text-[15px] font-bold",
-              range === value ? "border-ink bg-brand-soft" : "border-line hover:border-ink-faint",
-            )}
+            value={value}
+            className={(checked) =>
+              cn(
+                "rounded-2xl border-2 px-3 py-2.5 text-left text-[15px] font-bold",
+                checked ? "border-ink bg-brand-soft" : "border-line hover:border-ink-faint",
+              )
+            }
           >
             {t(`activity.clear.ranges.${value}`)}
-          </button>
+          </Choice>
         ))}
-      </div>
+      </ChoiceGroup>
       {kinds.length > 1 && (
         <div className="mt-4">
           <p className="mb-1.5 px-1 text-sm font-bold text-ink-soft">{t("activity.clear.kind")}</p>
-          <div className="flex flex-wrap gap-1.5">
-            <KindChip active={kind === ""} onClick={() => setKind("")}>
-              {t("activity.allKinds")}
-            </KindChip>
-            {kinds.map((entry) => (
-              <KindChip
-                key={entry.kind}
-                active={kind === entry.kind}
-                onClick={() => setKind(entry.kind)}
-              >
-                {entry.label}
-              </KindChip>
-            ))}
-          </div>
+          <ChoiceChips
+            label={t("activity.clear.kind")}
+            value={kind}
+            onChange={setKind}
+            className="gap-1.5"
+            options={[
+              { value: "", label: t("activity.allKinds") },
+              ...kinds.map((entry) => ({ value: entry.kind, label: entry.label })),
+            ]}
+          />
         </div>
       )}
     </ConfirmDialog>

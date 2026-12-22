@@ -1,6 +1,7 @@
 import { admin, common } from "@tokuly/api";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
@@ -99,28 +100,25 @@ export function ResolvePanel({
   return (
     <Section title={t("moderation.resolve.title")}>
       <div className="flex flex-col gap-4 p-4">
-        <div
-          role="radiogroup"
-          aria-label={t("moderation.resolve.title")}
+        <ChoiceGroup
+          label={t("moderation.resolve.title")}
+          value={action ?? undefined}
+          onChange={(next) => {
+            setAction(next);
+            setReasonMissing(false);
+          }}
           className="flex flex-col gap-1.5"
         >
           {ACTIONS.map((candidate) => {
             const blocked = unavailable(candidate);
             const selected = action === candidate;
             return (
-              // biome-ignore lint/a11y/useSemanticElements: a radio that carries a description line.
-              <button
+              <Choice
                 key={candidate}
-                type="button"
-                role="radio"
-                aria-checked={selected}
+                value={candidate}
                 disabled={Boolean(blocked)}
-                onClick={() => {
-                  setAction(candidate);
-                  setReasonMissing(false);
-                }}
                 className={cn(
-                  "flex items-start gap-3 rounded-xl border-2 px-3 py-2 text-left transition-colors disabled:opacity-50",
+                  "flex items-start gap-3 rounded-xl border-2 px-3 py-2 text-left transition-colors data-[disabled]:opacity-50",
                   selected ? "border-brand bg-brand-soft" : "border-line hover:border-ink-faint",
                 )}
               >
@@ -139,10 +137,10 @@ export function ResolvePanel({
                       t(`moderation.resolve.hints.${admin.ModerationActionKind[candidate]}`)}
                   </span>
                 </span>
-              </button>
+              </Choice>
             );
           })}
-        </div>
+        </ChoiceGroup>
 
         {action === admin.ModerationActionKind.SUSPEND && (
           <DurationSelect value={seconds} onChange={setSeconds} />

@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Segmented as PillChoice } from "#/components/ui/choice-chips";
 import { Spinner } from "#/components/ui/spinner";
 import { TextLinkCard } from "#/features/engagement";
 import { useAddMedia } from "#/features/media";
@@ -55,33 +56,22 @@ export function Segmented<T extends string>({
   const hint = options.find((option) => option.value === value)?.hint;
   return (
     <div>
-      <div
-        role="radiogroup"
-        aria-label={label}
-        className="flex gap-1 rounded-full bg-surface-2 p-1"
-      >
-        {options.map((option) => {
-          const active = option.value === value;
-          return (
-            // biome-ignore lint/a11y/useSemanticElements: a styled radio group; the buttons carry the radio role.
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              disabled={option.disabled}
-              onClick={() => onChange(option.value)}
-              className={cn(
-                "flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-bold transition-colors disabled:opacity-40",
-                active ? "sticker-sm bg-surface text-ink" : "text-ink-soft hover:text-ink",
-              )}
-            >
+      <PillChoice
+        className="flex"
+        label={label}
+        value={value}
+        onChange={onChange}
+        options={options.map((option) => ({
+          value: option.value,
+          disabled: option.disabled,
+          label: (
+            <>
               {option.icon}
               <span className="truncate">{option.label}</span>
-            </button>
-          );
-        })}
-      </div>
+            </>
+          ),
+        }))}
+      />
       {hint && <p className="mt-1.5 px-2 text-xs text-ink-soft">{hint}</p>}
     </div>
   );

@@ -226,6 +226,12 @@ view switch and does not swipe; below a tab rail such a choice is `ChoiceChips` 
 never stacks two rails. Pagers are not nested: みる's section rail switches without a swipe, since
 the shorts feeds and the live lists under it swipe.
 
+On the web, one choice among a few is never a hand-built `role="radiogroup"`: chips are `ChoiceChips`
+(`rail` for one row that scrolls sideways, `toggle` where pressing the chosen one again chooses none), a pill
+is `Segmented`, and any other look (tiles, cards, swatches, marks) is `ChoiceGroup` with a `Choice` each, all
+in `components/ui/choice-chips.tsx` on Base UI's radio group: one tab stop, the arrow keys move the choice,
+Space chooses.
+
 A row's swipe is `SwipeableRow`: a swipe to the right takes its `left` action (mark read, pin), a swipe to the
 left its `right` one (delete, archive); swiped past the threshold and let go, the action runs with a light
 haptic and the row comes back. Its actions are the row's accessibility actions too, and the row's long-press

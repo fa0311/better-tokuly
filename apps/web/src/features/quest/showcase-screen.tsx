@@ -5,6 +5,7 @@ import { questKeys } from "@tokuly/core/quest";
 import { Check, GripVertical, X } from "lucide-react";
 import { toast } from "sonner";
 import { UserLink } from "#/components/identity";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { cn } from "#/lib/cn";
@@ -197,29 +198,25 @@ export function ShowcaseScreen() {
       <section aria-label={t("showcase.titles")} className="mt-7">
         <SectionTitle>{t("showcase.titles")}</SectionTitle>
         <p className="mt-1 text-sm text-ink-soft">{t("showcase.titlesHint")}</p>
-        <div
-          role="radiogroup"
-          aria-label={t("showcase.titles")}
+        <ChoiceGroup
+          label={t("showcase.titles")}
+          value={wearing}
+          onChange={(key) => setTitle.mutate(key)}
+          disabled={setTitle.isPending}
           className="sticker mt-3 flex flex-col rounded-card bg-surface p-2"
         >
-          <TitleOption
-            label={t("showcase.noTitle")}
-            checked={wearing === ""}
-            disabled={setTitle.isPending}
-            onSelect={() => wearing !== "" && setTitle.mutate("")}
-          />
+          <TitleOption value="" label={t("showcase.noTitle")} checked={wearing === ""} />
           {titled.map((badge) => (
             <TitleOption
               key={badge.key}
+              value={badge.key}
               label={text(badge.title)}
               from={t("showcase.titleFrom", { emoji: badge.emoji, name: badgeName(badge) })}
               pill
               checked={wearing === badge.key}
-              disabled={setTitle.isPending}
-              onSelect={() => wearing !== badge.key && setTitle.mutate(badge.key)}
             />
           ))}
-        </div>
+        </ChoiceGroup>
         {titled.length === 0 && (
           <p className="mt-2 text-sm font-bold text-ink-soft">{t("showcase.noTitles")}</p>
         )}
@@ -229,30 +226,24 @@ export function ShowcaseScreen() {
 }
 
 function TitleOption({
+  value,
   label,
   from,
   pill,
   checked,
-  disabled,
-  onSelect,
 }: {
+  /** The badge's key; "" for none. */
+  value: string;
   label: string;
   /** The badge the title comes with. */
   from?: string;
   pill?: boolean;
   checked: boolean;
-  disabled: boolean;
-  onSelect(): void;
 }) {
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a row with a title pill and a note, selected like a radio.
-    <button
-      type="button"
-      role="radio"
-      aria-checked={checked}
+    <Choice
+      value={value}
       aria-label={label}
-      disabled={disabled}
-      onClick={onSelect}
       className={cn(
         "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-left",
         checked ? "bg-brand-soft" : "hover:bg-surface-2",
@@ -275,6 +266,6 @@ function TitleOption({
         )}
         {from && <span className="block truncate text-xs font-bold text-ink-faint">{from}</span>}
       </span>
-    </button>
+    </Choice>
   );
 }

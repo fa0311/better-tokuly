@@ -6,9 +6,11 @@ import {
   accountColors,
   DEFAULT_COLORS,
   isHexColor,
+  overridesBrand,
   withoutBrand,
 } from "@tokuly/core/theme";
 import { Check, ChevronRight, Paintbrush } from "lucide-react";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
@@ -94,6 +96,7 @@ export function AppearanceSection() {
           <Group title={t("appearance.accent.title")} lead={t("appearance.accent.lead")}>
             <AccentPicker
               value={settings.accentColor}
+              overridden={overridesBrand(accountColors(settings).custom)}
               // The brand tokens follow the new accent, also where the theme editor had changed them.
               onChange={(accentColor) =>
                 save({
@@ -182,7 +185,16 @@ function ThemeEditorLink() {
 }
 
 /** Swatches of the offered accent colours; a colour set elsewhere shows as an extra swatch. */
-function AccentPicker({ value, onChange }: { value: string; onChange(color: string): void }) {
+function AccentPicker({
+  value,
+  overridden,
+  onChange,
+}: {
+  value: string;
+  /** The theme editor's brand is on screen: no swatch is, and each one takes the brand back. */
+  overridden: boolean;
+  onChange(color: string): void;
+}) {
   const { t } = useTranslation("settings");
   const current = value.toLowerCase();
   const offered: { id: string; color: string }[] = [...ACCENTS];
@@ -190,24 +202,21 @@ function AccentPicker({ value, onChange }: { value: string; onChange(color: stri
     offered.push({ id: "custom", color: current });
 
   return (
-    <div
-      role="radiogroup"
-      aria-label={t("appearance.accent.title")}
+    <ChoiceGroup
+      label={t("appearance.accent.title")}
+      value={overridden ? undefined : current}
+      onChange={onChange}
       className="flex flex-wrap gap-3"
     >
       {offered.map((accent) => {
-        const selected = accent.color === current;
+        const selected = !overridden && accent.color === current;
         const tokens = accentTokens(accent.color).light;
         return (
-          // biome-ignore lint/a11y/useSemanticElements: a colour swatch, not a bare radio input.
-          <button
+          <Choice
             key={accent.id}
-            type="button"
-            role="radio"
-            aria-checked={selected}
+            value={accent.color}
             aria-label={t(`appearance.accent.colors.${accent.id}`)}
             title={t(`appearance.accent.colors.${accent.id}`)}
-            onClick={() => onChange(accent.color)}
             className={cn(
               "pressable grid size-11 place-items-center rounded-full border-[2.5px] border-ink",
               selected && "shadow-pop-sm ring-4 ring-brand-soft",
@@ -215,9 +224,9 @@ function AccentPicker({ value, onChange }: { value: string; onChange(color: stri
             style={{ background: tokens.brand, color: tokens.onBrand }}
           >
             {selected && <Check className="size-5" />}
-          </button>
+          </Choice>
         );
       })}
-    </div>
+    </ChoiceGroup>
   );
 }

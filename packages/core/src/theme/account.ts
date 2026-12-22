@@ -73,6 +73,13 @@ export function withoutBrand(custom: ThemeColors): ThemeColors {
   return { light: drop(custom.light), dark: drop(custom.dark) };
 }
 
+/** The theme editor set a brand colour of its own, so the brand on screen is not the accent's. */
+export function overridesBrand(custom: ThemeColors): boolean {
+  return [custom.light, custom.dark].some((theme) =>
+    BRAND_TOKENS.some((name) => theme[name] !== undefined),
+  );
+}
+
 export function hasCustomColors(custom: ThemeColors): boolean {
   return Object.keys(custom.light).length > 0 || Object.keys(custom.dark).length > 0;
 }

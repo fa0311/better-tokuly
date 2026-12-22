@@ -99,47 +99,7 @@ export function SubjectPill({
 }
 
 /** A row of choices where exactly one is on (week patterns, timer modes, audiences). */
-export function Segmented<T extends string | number>({
-  value,
-  onChange,
-  options,
-  label,
-  className,
-}: {
-  value: T;
-  onChange(value: T): void;
-  options: { value: T; label: string }[];
-  label: string;
-  className?: string;
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className={cn("inline-flex max-w-full gap-1 rounded-full bg-surface-2 p-1", className)}
-    >
-      {options.map((option) => {
-        const active = option.value === value;
-        return (
-          // biome-ignore lint/a11y/useSemanticElements: a segmented control of buttons, as the tabs are.
-          <button
-            key={String(option.value)}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "h-9 min-w-0 flex-1 truncate rounded-full px-3 text-sm font-bold transition-colors",
-              active ? "sticker-sm bg-surface text-ink" : "text-ink-soft hover:text-ink",
-            )}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+export { Segmented } from "#/components/ui/choice-chips";
 
 /** A big number with a caption: study time, a streak, days left. */
 export function Figure({

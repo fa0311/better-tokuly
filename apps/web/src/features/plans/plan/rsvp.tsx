@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -96,21 +97,26 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
           {t("rsvp.capacity", { going: plan.counts?.going ?? 0, capacity: plan.capacity })}
         </p>
       )}
-      <div role="radiogroup" aria-label={t("rsvp.title")} className="mt-3 grid grid-cols-3 gap-2">
+      <ChoiceGroup
+        label={t("rsvp.title")}
+        value={current}
+        onChange={(rsvp) => respond.mutate(rsvp)}
+        disabled={respond.isPending}
+        className="mt-3 grid grid-cols-3 gap-2"
+      >
         {CHOICES.map((choice) => (
-          <RsvpButton
+          <RsvpChoice
             key={choice.key}
-            active={current === choice.rsvp}
+            rsvp={choice.rsvp}
             tone={choice.tone}
             emoji={choice.emoji}
             count={counts[choice.rsvp] ?? 0}
-            disabled={respond.isPending || (isHost && choice.rsvp !== plans.Rsvp.GOING)}
-            onClick={() => respond.mutate(choice.rsvp)}
+            disabled={isHost && choice.rsvp !== plans.Rsvp.GOING}
           >
             {t(`rsvp.${choice.key}`)}
-          </RsvpButton>
+          </RsvpChoice>
         ))}
-      </div>
+      </ChoiceGroup>
       {isHost && <p className="mt-2 text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</p>}
       {answered && (
         <form
@@ -147,41 +153,37 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
   );
 }
 
-function RsvpButton({
-  active,
+function RsvpChoice({
+  rsvp,
   tone,
   emoji,
   count,
   disabled,
-  onClick,
   children,
 }: {
-  active: boolean;
+  rsvp: plans.Rsvp;
   tone: string;
   emoji: string;
   count: number;
   disabled: boolean;
-  onClick(): void;
   children: ReactNode;
 }) {
   return (
-    // biome-ignore lint/a11y/useSemanticElements: three big buttons, not a form field.
-    <button
-      type="button"
-      role="radio"
-      aria-checked={active}
+    <Choice
+      value={rsvp}
       disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "pressable flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-2xl border-[2.5px] px-1 py-2 text-center font-black disabled:opacity-50",
-        active ? cn("border-ink shadow-pop", tone) : "border-line bg-surface text-ink-soft",
-      )}
+      className={(checked) =>
+        cn(
+          "pressable flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-2xl border-[2.5px] px-1 py-2 text-center font-black data-[disabled]:opacity-50",
+          checked ? cn("border-ink shadow-pop", tone) : "border-line bg-surface text-ink-soft",
+        )
+      }
     >
       <span className="text-2xl" aria-hidden>
         {emoji}
       </span>
       <span className="text-sm leading-tight">{children}</span>
       <span className="text-xs opacity-70">{count}</span>
-    </button>
+    </Choice>
   );
 }

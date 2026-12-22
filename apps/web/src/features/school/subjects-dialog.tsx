@@ -5,6 +5,7 @@ import { ArchiveRestore, Check, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
@@ -170,30 +171,29 @@ export function SubjectsDialog({
             </div>
             <div>
               <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("subjects.color")}</p>
-              <div
-                role="radiogroup"
-                aria-label={t("subjects.color")}
+              <ChoiceGroup
+                label={t("subjects.color")}
+                value={draft.color}
+                onChange={(color) => setDraft({ ...draft, color })}
                 className="flex flex-wrap gap-2"
               >
                 {SUBJECT_COLORS.map((color) => (
-                  // biome-ignore lint/a11y/useSemanticElements: colour swatches are buttons.
-                  <button
+                  <Choice
                     key={color}
-                    type="button"
-                    role="radio"
-                    aria-checked={draft.color === color}
+                    value={color}
                     aria-label={color}
-                    onClick={() => setDraft({ ...draft, color })}
-                    className={cn(
-                      "grid size-9 place-items-center rounded-full border-2 text-[#17122b]",
-                      draft.color === color ? "border-ink shadow-pop-sm" : "border-transparent",
-                    )}
+                    className={(checked) =>
+                      cn(
+                        "grid size-9 place-items-center rounded-full border-2 text-[#17122b]",
+                        checked ? "border-ink shadow-pop-sm" : "border-transparent",
+                      )
+                    }
                     style={{ background: color }}
                   >
                     {draft.color === color && <Check className="size-4" />}
-                  </button>
+                  </Choice>
                 ))}
-              </div>
+              </ChoiceGroup>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <TextField

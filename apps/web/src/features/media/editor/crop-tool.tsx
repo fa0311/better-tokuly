@@ -4,6 +4,7 @@ import Cropper, { type Area } from "react-easy-crop";
 import "react-easy-crop/react-easy-crop.css";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Segmented } from "#/components/ui/choice-chips";
 import { Slider } from "#/components/ui/slider";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
@@ -171,35 +172,24 @@ export function CropTool({
       </div>
 
       {aspect === undefined && (
-        <div
-          role="radiogroup"
-          aria-label={t("editor.tool.crop")}
-          className="flex flex-wrap justify-center gap-1 rounded-full bg-surface-2 p-1"
-        >
-          {(["original", "square", "4:3", "3:4", "16:9"] as const).map((value) => (
-            // biome-ignore lint/a11y/useSemanticElements: a segmented control, not a form field.
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={choice === value}
-              onClick={() => {
-                setChoice(value);
-                setCrop({ x: 0, y: 0 });
-              }}
-              className={cn(
-                "h-9 min-w-11 rounded-full px-3 text-sm font-bold",
-                choice === value ? "sticker-sm bg-surface text-ink" : "text-ink-soft",
-              )}
-            >
-              {value === "original"
+        <Segmented
+          label={t("editor.tool.crop")}
+          value={choice}
+          onChange={(value) => {
+            setChoice(value);
+            setCrop({ x: 0, y: 0 });
+          }}
+          className="flex flex-wrap justify-center"
+          options={(["original", "square", "4:3", "3:4", "16:9"] as const).map((value) => ({
+            value,
+            label:
+              value === "original"
                 ? t("editor.aspect.original")
                 : value === "square"
                   ? t("editor.aspect.square")
-                  : value}
-            </button>
-          ))}
-        </div>
+                  : value,
+          }))}
+        />
       )}
 
       <div className="flex justify-end gap-2">

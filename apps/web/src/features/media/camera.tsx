@@ -4,6 +4,7 @@ import { Camera, Flashlight, FlashlightOff, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Segmented } from "#/components/ui/choice-chips";
 import { Sheet } from "#/components/ui/sheet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -397,29 +398,18 @@ function CameraBody({
         />
       </div>
       {canPhoto && canVideo && (
-        <div
-          role="radiogroup"
-          aria-label={t("camera.mode")}
-          className="mx-auto mb-3 flex gap-1 rounded-full bg-white/10 p-1"
-        >
-          {(["photo", "video"] as const).map((value) => (
-            // biome-ignore lint/a11y/useSemanticElements: a segmented control, not a form field.
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={mode === value}
-              disabled={recording}
-              onClick={() => setMode(value)}
-              className={cn(
-                "h-9 rounded-full px-4 text-sm font-black",
-                mode === value ? "bg-white text-black" : "text-white",
-              )}
-            >
-              {t(value === "photo" ? "camera.photo" : "camera.video")}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          dark
+          label={t("camera.mode")}
+          value={mode}
+          onChange={setMode}
+          disabled={recording}
+          className="mx-auto mb-3 flex"
+          options={(["photo", "video"] as const).map((value) => ({
+            value,
+            label: t(value === "photo" ? "camera.photo" : "camera.video"),
+          }))}
+        />
       )}
     </div>
   );

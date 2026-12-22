@@ -28,7 +28,8 @@ const token = (target: Locator, name: string) =>
 /** Presses a control by keyboard only: focus it, then Enter. */
 async function press(control: Locator) {
   await control.focus();
-  await control.press("Enter");
+  // A radio is chosen with Space; Enter is for buttons and links.
+  await control.press((await control.getAttribute("role")) === "radio" ? "Space" : "Enter");
 }
 
 /** Replaces what a field holds by typing. */

@@ -5,6 +5,7 @@ import {
   contrastProblems,
   contrastRatio,
   NO_CUSTOM_COLORS,
+  overridesBrand,
   TOKEN_GROUPS,
   withoutBrand,
 } from ".";
@@ -40,6 +41,10 @@ describe("custom theme colours", () => {
         dark: { "on-brand": "#ffffff" },
       }),
     ).toEqual({ light: { ink: "#111111" }, dark: {} });
+  });
+  it("knows when the editor's brand replaces the accent's", () => {
+    expect(overridesBrand({ light: { ink: "#111111" }, dark: {} })).toBe(false);
+    expect(overridesBrand({ light: {}, dark: { "brand-soft": "#222222" } })).toBe(true);
   });
 });
 

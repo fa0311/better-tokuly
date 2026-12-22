@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { UserHandle, UserName } from "#/components/identity";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -158,21 +159,26 @@ export function VisibilityChoices({
   const selectedId = current.key === "circle" ? `circle:${value.circleId}` : current.key;
   const people = new Set(value.directUserIds ?? []);
   return (
-    <div role="radiogroup" aria-label={t("visibility.title")} className="flex flex-col gap-1.5">
+    <ChoiceGroup
+      label={t("visibility.title")}
+      value={selectedId}
+      onChange={(id) => {
+        const choice = choices.find((entry) => entry.id === id);
+        if (choice) onChange(choice.audience);
+      }}
+      disabled={disabled}
+      className="flex flex-col gap-1.5"
+    >
       {choices.map((choice) => {
         const Icon = AUDIENCE_ICONS[choice.option.key];
         const selected = choice.id === selectedId;
         return (
           <div key={choice.id} className="flex flex-col gap-1.5">
-            {/* biome-ignore lint/a11y/useSemanticElements: a radio that carries an icon and a description, not a bare radio input. */}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              disabled={disabled || choice.option.rank < minRank}
-              onClick={() => onChange(choice.audience)}
+            <Choice
+              value={choice.id}
+              disabled={choice.option.rank < minRank}
               className={cn(
-                "flex items-center gap-3 rounded-2xl border-2 px-3 py-2.5 text-left transition-colors disabled:opacity-50",
+                "flex items-center gap-3 rounded-2xl border-2 px-3 py-2.5 text-left transition-colors data-[disabled]:opacity-50",
                 selected ? "border-ink bg-brand-soft" : "border-line hover:border-ink-faint",
               )}
             >
@@ -189,7 +195,7 @@ export function VisibilityChoices({
                 <span className="block text-sm text-ink-soft">{choice.hint}</span>
               </span>
               {selected && <Check className="size-5 shrink-0 text-brand" strokeWidth={3} />}
-            </button>
+            </Choice>
             {selected && choice.id === "direct" && (
               <fieldset
                 aria-label={t("visibility.direct.pick")}
@@ -224,6 +230,6 @@ export function VisibilityChoices({
           </div>
         );
       })}
-    </div>
+    </ChoiceGroup>
   );
 }

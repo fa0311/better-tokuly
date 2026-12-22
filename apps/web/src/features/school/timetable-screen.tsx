@@ -33,6 +33,7 @@ import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
 import { Menu } from "#/components/ui/menu";
@@ -422,18 +423,14 @@ export function TimetableScreen({
           {editing && (
             <div className="sticker mb-3 flex flex-col gap-3 rounded-card bg-surface p-3">
               <p className="px-1 text-sm font-bold text-ink-soft">{t("timetable.editHint")}</p>
-              <div
-                role="radiogroup"
-                aria-label={t("timetable.brush")}
+              <ChoiceGroup
+                label={t("timetable.brush")}
+                value={activeBrush}
+                onChange={setBrush}
                 className="flex flex-wrap gap-1.5"
               >
                 {subjectList.map((subject) => (
-                  <BrushButton
-                    key={subject.id}
-                    active={activeBrush === subject.id}
-                    onClick={() => setBrush(subject.id)}
-                    label={subject.name}
-                  >
+                  <BrushChoice key={subject.id} value={subject.id} label={subject.name}>
                     <span
                       className="inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink px-2.5 text-sm font-black"
                       style={{ background: subject.color, color: inkOn(subject.color) }}
@@ -441,18 +438,14 @@ export function TimetableScreen({
                       {subject.emoji && <span aria-hidden>{subject.emoji}</span>}
                       {subject.name}
                     </span>
-                  </BrushButton>
+                  </BrushChoice>
                 ))}
-                <BrushButton
-                  active={activeBrush === ERASER}
-                  onClick={() => setBrush(ERASER)}
-                  label={t("timetable.eraser")}
-                >
+                <BrushChoice value={ERASER} label={t("timetable.eraser")}>
                   <span className="inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink bg-surface px-2.5 text-sm font-black">
                     <Eraser className="size-3.5" />
                     {t("timetable.eraser")}
                   </span>
-                </BrushButton>
+                </BrushChoice>
                 <button
                   type="button"
                   onClick={() => setDialog("newSubject")}
@@ -461,7 +454,7 @@ export function TimetableScreen({
                   <Plus className="size-4" />
                   {t("subjects.add")}
                 </button>
-              </div>
+              </ChoiceGroup>
               {alternating && (
                 <Segmented
                   label={t("timetable.pattern")}
@@ -564,32 +557,28 @@ export function TimetableScreen({
   );
 }
 
-function BrushButton({
-  active,
-  onClick,
+function BrushChoice({
+  value,
   label,
   children,
 }: {
-  active: boolean;
-  onClick(): void;
+  value: string;
   label: string;
   children: React.ReactNode;
 }) {
   return (
-    // biome-ignore lint/a11y/useSemanticElements: the brushes are buttons that behave as one radio group.
-    <button
-      type="button"
-      role="radio"
-      aria-checked={active}
+    <Choice
+      value={value}
       aria-label={label}
-      onClick={onClick}
-      className={cn(
-        "rounded-full p-0.5 transition-transform",
-        active ? "scale-105 bg-ink" : "opacity-70 hover:opacity-100",
-      )}
+      className={(checked) =>
+        cn(
+          "rounded-full p-0.5 transition-transform",
+          checked ? "scale-105 bg-ink" : "opacity-70 hover:opacity-100",
+        )
+      }
     >
       {children}
-    </button>
+    </Choice>
   );
 }
 

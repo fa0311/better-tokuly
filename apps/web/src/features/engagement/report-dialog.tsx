@@ -6,6 +6,7 @@ import { Flag } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea } from "#/components/ui/field";
 import { cn } from "#/lib/cn";
@@ -134,21 +135,18 @@ export function ReportDialog({
         </>
       }
     >
-      <div
-        role="radiogroup"
-        aria-label={t("report.reason")}
+      <ChoiceGroup
+        label={t("report.reason")}
+        value={category}
+        onChange={setCategory}
         className="grid grid-cols-1 gap-1.5 sm:grid-cols-2"
       >
         {REPORT_CATEGORIES.map((entry) => {
           const selected = entry.category === category;
           return (
-            // biome-ignore lint/a11y/useSemanticElements: a radio drawn as a tile with an emoji, not a bare radio input.
-            <button
+            <Choice
               key={entry.key}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => setCategory(entry.category)}
+              value={entry.category}
               className={cn(
                 "flex items-center gap-2.5 rounded-2xl border-2 px-3 py-2.5 text-left text-[15px] font-bold transition-colors",
                 selected ? "border-ink bg-brand-soft" : "border-line hover:border-ink-faint",
@@ -158,10 +156,10 @@ export function ReportDialog({
                 {entry.emoji}
               </span>
               {t(`report.categories.${entry.key}`)}
-            </button>
+            </Choice>
           );
         })}
-      </div>
+      </ChoiceGroup>
       <TextArea
         className="mt-4"
         label={t("report.details")}
