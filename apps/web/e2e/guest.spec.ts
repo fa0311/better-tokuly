@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { APIRequestContext } from "@playwright/test";
-import { type Account, createAccount, expect, rpc, test } from "./support";
+import { type Account, createAccount, expect, refusedForGuest, rpc, test } from "./support";
 
 // Someone without an account opens the page of one public thing and reads it; what takes an
 // account opens the one sign-up prompt, and every other page asks to sign in
@@ -11,6 +11,7 @@ const NOTES = "tokuly.notes.v1.NoteService";
 const CHANNELS = "tokuly.video.v1.ChannelService";
 const VIDEOS = "tokuly.video.v1.VideoService";
 const MEDIA = "tokuly.media.v1.MediaService";
+const CLIPS = "tokuly.live.v1.ClipService";
 
 const tag = () => `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -87,9 +88,12 @@ test("a guest reads a public note and profile, is asked to sign up for an action
   const text = `e2e だれでも読めるノート ${tag()}`;
   const noteId = await post(request, author, text);
 
+  const refused = refusedForGuest(page);
   await page.goto(`/notes/${noteId}`);
   await expect(page.getByTestId("guest-shell")).toBeVisible();
   await expect(page.getByText(text)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(refused, "reads a guest may not make").toEqual([]);
 
   // An action that takes an account: the one prompt, without the refusal's own toast.
   await page.getByRole("button", { name: "いいね" }).first().click();
@@ -104,6 +108,9 @@ test("a guest reads a public note and profile, is asked to sign up for an action
   // The byline opens the author's profile, read-only too.
   await page.goto(`/u/${author.handle}`);
   await expect(page.getByRole("heading", { name: author.displayName })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // The like above asked before sending: nothing so far was refused, a profile's reads included.
+  expect(refused, "reads a guest may not make").toEqual([]);
   await page.getByRole("button", { name: "ともだちになる" }).click();
   await expect(prompt).toBeVisible();
 
@@ -141,15 +148,56 @@ test("a guest watches a public video and opens its channel", async ({ page, requ
   const title = `e2e ゲストが見る動画 ${tag()}`;
   const { videoId, channel } = await publish(request, owner, title);
 
+  const refused = refusedForGuest(page);
   await page.goto(`/watch/${videoId}`);
   await expect(page.getByTestId("guest-shell")).toBeVisible();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(refused, "reads a guest may not make").toEqual([]);
   await page.getByRole("button", { name: "登録", exact: true }).click();
   await expect(
     page.getByRole("dialog", { name: "アカウントをつくってつづけよう！" }),
   ).toBeVisible();
   await page.goBack();
 
+  // The subscription was sent and refused, which opened the prompt; the channel reads nothing more.
+  refused.length = 0;
   await page.goto(`/c/${channel}`);
   await expect(page.getByText(title)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(refused, "reads a guest may not make").toEqual([]);
+});
+
+test("a guest plays a clip of a public video", async ({ page, request }) => {
+  test.slow();
+  const owner = await createAccount(request, "clipper");
+  const { videoId } = await publish(request, owner, `e2e クリップの元 ${tag()}`);
+  const title = `e2e ゲストのクリップ ${tag()}`;
+  const { clip } = await rpc<{ clip: { id: string; shortId: string } }>(
+    request,
+    `${CLIPS}/CreateClip`,
+    { videoId, title, startSeconds: 0.5, durationSeconds: 2 },
+    owner,
+  );
+  await expect(async () => {
+    const current = await rpc<{ clip: { status: string } }>(request, `${CLIPS}/GetClip`, {
+      clipId: clip.id,
+    });
+    expect(current.clip.status).toBe("CLIP_STATUS_READY");
+  }).toPass({ timeout: 90_000 });
+
+  const refused = refusedForGuest(page);
+  await page.goto(`/clip/${clip.shortId}`);
+  await expect(page.getByTestId("guest-shell")).toBeVisible();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  // It plays by itself, to the end: two seconds of the video.
+  await expect(page.getByTestId("video-player")).toHaveAttribute("data-state", "ended", {
+    timeout: 20_000,
+  });
+  expect(refused, "reads a guest may not make").toEqual([]);
+
+  await page.getByRole("button", { name: "いいね" }).first().click();
+  await expect(
+    page.getByRole("dialog", { name: "アカウントをつくってつづけよう！" }),
+  ).toBeVisible();
 });

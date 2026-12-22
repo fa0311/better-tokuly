@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { create, social } from "@tokuly/api";
 import { followKeys } from "@tokuly/core/friends";
 import { api } from "#/lib/api";
+import { useGuest } from "#/stores/session";
 
 export const followClient = () => api().service(social.FollowService);
 export const circleClient = () => api().service(social.CircleService);
@@ -18,12 +19,14 @@ export {
 
 /** Someone's follow numbers and the viewer's relation to them (with their prefs when followed). */
 export function useFollowSummary(userId: string | undefined, placeholder?: social.FollowSummary) {
+  // A guest has no relation to anyone: the numbers come from the profile (`placeholder`).
+  const guest = useGuest();
   return useQuery({
     queryKey: followKeys.summary(userId ?? ""),
     queryFn: async () =>
       (await followClient().getFollowSummary({ userId: userId! })).summary ??
       create(social.FollowSummarySchema, { userId }),
-    enabled: !!userId,
+    enabled: !!userId && !guest,
     placeholderData: placeholder,
   });
 }

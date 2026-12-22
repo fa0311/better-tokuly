@@ -2,13 +2,22 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorReason, type live, toMillis } from "@tokuly/api";
 import { slowModeWait } from "@tokuly/core/live";
 import { Gift, Hourglass, SendHorizontal, Sticker } from "lucide-react";
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  type Ref,
+  type SyntheticEvent,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { EmojiSuggestBar, recordEmojiUse, shortcodesIn } from "#/features/emoji";
 import { StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { askToSignUp } from "#/stores/guest-prompt";
+import { useGuest } from "#/stores/session";
 import { chatClient } from "../api";
 import { useNow } from "../parts";
 import { addOwnMessage } from "../room";
@@ -23,7 +32,8 @@ export interface ComposerHandle {
 /**
  * Where a member writes into the live chat: text with emoji suggestions, a
  * stamp, a gift. It says why when writing is not possible (a timeout, a chat
- * for subscribers only) and counts slow mode down.
+ * for subscribers only) and counts slow mode down. A guest reads the chat;
+ * writing, a stamp or a gift asks to sign up before anything opens or is sent.
  */
 export function ChatComposer({
   stream,
@@ -37,6 +47,7 @@ export function ChatComposer({
 }) {
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
+  const guest = useGuest();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
@@ -106,6 +117,13 @@ export function ChatComposer({
     );
   }
 
+  const askGuest = (event: SyntheticEvent, ask = true) => {
+    if (!guest) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (ask) askToSignUp();
+  };
+
   const trimmed = text.trim();
   const canSend = trimmed.length > 0 && wait === 0 && !send.isPending;
   const submit = () => {
@@ -145,6 +163,12 @@ export function ChatComposer({
       )}
       <form
         className="flex items-center gap-1.5"
+        // A press opens nothing for a guest (a stamp picker opens on the press itself).
+        onPointerDownCapture={(event) => askGuest(event, false)}
+        onClickCapture={askGuest}
+        onKeyDownCapture={(event) => {
+          if (event.key.length === 1 || event.key === "Enter") askGuest(event);
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           submit();
@@ -166,6 +190,7 @@ export function ChatComposer({
                 : t("chat.placeholder")
             }
             aria-label={t("chat.inputLabel")}
+            readOnly={guest}
             enterKeyHint="send"
             autoComplete="off"
             className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-faint"

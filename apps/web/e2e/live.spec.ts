@@ -6,6 +6,7 @@ import {
   befriend,
   createAccount,
   RpcError,
+  refusedForGuest,
   rpc,
   signInAs,
   test,
@@ -827,5 +828,45 @@ test("the chat overlay shows a message on a bare page that keeps its address to 
   await expect(page.getByText("マップ")).toHaveCount(0);
   const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   baseExpect(background).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  await studio.context().close();
+});
+
+// ───────────────────────────── Guests ─────────────────────────────
+
+test("a guest watches a stream on air and reads its chat; writing and a gift ask to sign up", async ({
+  page,
+  request,
+  browser,
+}, testInfo) => {
+  const streamer = await createAccount(request, "streamer");
+  await createChannel(request, streamer);
+  const stream = await createStream(request, streamer);
+  const studio = await browserOf(browser, testInfo, streamer);
+  await goLiveFromBrowser(studio, request, streamer, stream);
+  const line = `ゲストにも見える ${suffix()}`;
+  await rpc(request, `${CHAT}/SendChatMessage`, { streamId: stream.id, text: line }, streamer);
+
+  const refused = refusedForGuest(page);
+  await page.goto(`/live/${stream.shortId}`);
+  await expect(page.getByTestId("guest-shell")).toBeVisible();
+  await expect(page.getByTestId("live-room")).toHaveAttribute("data-status", "2");
+  await expect(page.getByTestId("live-player")).toHaveAttribute("data-playing", "true", {
+    timeout: 45_000,
+  });
+  await expect(chatLines(page).filter({ hasText: line })).toBeVisible();
+  expect(refused, "reads a guest may not make (the balance, the viewer's channels)").toEqual([]);
+
+  // Writing and a gift ask first; nothing is sent.
+  const prompt = page.getByRole("dialog", { name: "アカウントをつくってつづけよう！" });
+  await composer(page).click();
+  await expect(prompt).toBeVisible();
+  await page.goBack();
+  await expect(prompt).toBeHidden();
+  await page.getByRole("button", { name: "ギフトを贈る" }).click();
+  await expect(prompt).toBeVisible();
+  expect(refused, "nothing was sent").toEqual([]);
+
+  await endStream(studio);
+  await expect(page.getByTestId("live-room")).toHaveAttribute("data-status", "3");
   await studio.context().close();
 });

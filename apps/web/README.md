@@ -35,9 +35,12 @@ Someone without an account reads the pages of one public thing (`features/guest/
 short, a stream, a clip, a playlist, a channel, a note, a profile, a community's front page) where the
 server lets guests in (`AuthCapabilities.guest_viewing`): the signed-in layout shows them in
 `GuestShell`, without the tab bar and the background features, and they show what the API answers a
-caller without an account. A press that takes an account opens the one sign-up prompt: the shared
-action row asks before anything is sent, and a refusal of the server (`noticeRefusal` in
-`stores/guest-prompt.ts`, called for failed mutations and by `errorMessage`) asks for the rest. Every
+caller without an account. A read the server answers only to an account (the viewer's own
+channels and coins, a person's follows and stories) is not sent: its query takes
+`enabled: !useGuest()` (`stores/session.ts`). A press that takes an account opens the one sign-up
+prompt: the shared action row and the live chat ask before anything is sent, and a refusal of the
+server (`noticeRefusal` in `stores/guest-prompt.ts`, called for failed mutations and by
+`errorMessage`) asks for the rest. Every
 other page leads to `/login` and comes back.
 
 A route file stays thin: it declares the route and renders a screen from `src/features/`. Nested

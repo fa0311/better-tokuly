@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
 import { storyQueries } from "@tokuly/core/stories";
 import { api } from "#/lib/api";
+import { useGuest } from "#/stores/session";
 
 // Keys, query options and cache edits live in `@tokuly/core/stories`; the folder reads them from here.
 export {
@@ -22,9 +23,10 @@ export function useStoryTray() {
 
 /** The live stories of one person that the viewer may see, oldest first. */
 export function useUserStories(userId: string, enabled = true) {
+  const guest = useGuest();
   return useQuery({
     ...storyQueries.user(storyClient, userId),
-    enabled: enabled && Boolean(userId),
+    enabled: enabled && Boolean(userId) && !guest,
   });
 }
 
@@ -49,5 +51,9 @@ export function useArchivedStories(date: string, enabled = true) {
 
 /** The highlights on a profile that hold something the viewer may see. */
 export function useHighlights(userId: string) {
-  return useQuery({ ...storyQueries.highlights(storyClient, userId), enabled: Boolean(userId) });
+  const guest = useGuest();
+  return useQuery({
+    ...storyQueries.highlights(storyClient, userId),
+    enabled: Boolean(userId) && !guest,
+  });
 }

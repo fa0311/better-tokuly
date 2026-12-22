@@ -31,6 +31,7 @@ import {
   profileTabs,
   useProfileMenu,
 } from "#/seams/profile";
+import { useGuest } from "#/stores/session";
 
 /**
  * A person's profile: who they are, how the viewer is tied to them, what one
@@ -81,14 +82,15 @@ function PersonProfile({
   // What every feature's profile section is handed (`src/features/<area>/profile.tsx`).
   const section: ProfileSectionProps = { profile, user, isSelf, isFriend };
 
-  // Count the visit once per open profile (the server de-duplicates per day).
+  // Count the visit once per open profile (the server de-duplicates per day); a guest's is not counted.
   const userId = user.id;
+  const guest = useGuest();
   useEffect(() => {
-    if (!isSelf)
+    if (!isSelf && !guest)
       void profileClient()
         .recordProfileView({ userId })
         .catch(() => {});
-  }, [userId, isSelf]);
+  }, [userId, isSelf, guest]);
 
   const subject = { type: common.SubjectType.USER, id: user.id };
   const share = useSubjectMenu(subject, { title: nameOf({ user }), report: false });
