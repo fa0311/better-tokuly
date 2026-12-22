@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { chat } from "@tokuly/api";
+import type { chat } from "@tokuly/api";
+import { consentStorageKey, REWRITE_TONES } from "@tokuly/core/chat";
 import { Languages, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -12,7 +13,6 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings } from "./ai-settings";
 import { assistClient } from "./api";
-import { consentStorageKey } from "./assist-consent";
 import { errorMessage } from "./errors";
 
 /**
@@ -177,17 +177,6 @@ function languageName(tag: string, displayIn: string): string {
 
 // ───────────────────────────── Rewrite and suggest ─────────────────────────────
 
-const TONES: { tone: chat.RewriteTone; key: string }[] = [
-  { tone: chat.RewriteTone.CASUAL, key: "casual" },
-  { tone: chat.RewriteTone.POLITE, key: "polite" },
-  { tone: chat.RewriteTone.CUTE, key: "cute" },
-  { tone: chat.RewriteTone.FUNNY, key: "funny" },
-  { tone: chat.RewriteTone.COOL, key: "cool" },
-  { tone: chat.RewriteTone.EXCITED, key: "excited" },
-  { tone: chat.RewriteTone.SHORTER, key: "shorter" },
-  { tone: chat.RewriteTone.KANSAI, key: "kansai" },
-];
-
 /**
  * The ✨ button of the composer: rewrites what is typed in a chosen tone
  * (handing the result to `onRewritten`, which can be undone), or asks for
@@ -225,7 +214,7 @@ export function AssistButton({
     );
 
   const actions: MenuAction[] = text
-    ? TONES.map(({ tone, key }) => ({
+    ? REWRITE_TONES.map(({ tone, key }) => ({
         label: t(`assist.tone.${key}`),
         onSelect: () => rewrite(tone),
       }))

@@ -29,6 +29,9 @@ import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
+import { TranslationBlock } from "./assist";
+import { useAssistConsent } from "./assist-consent";
+import { BotOffBanner } from "./bot";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { Composer } from "./composer";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
@@ -287,7 +290,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const active = useAppActive();
-  const { editWindowSeconds, callsEnabled } = useCapabilities();
+  const { editWindowSeconds, callsEnabled, assistEnabled } = useCapabilities();
   const window = useMessageWindow(conversation.id, conversation, me);
   const outgoing = useOutgoing(conversation.id);
   const cursors = useLive((state) => state.cursors[conversation.id]);
@@ -311,6 +314,9 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
   /** The message an emoji is being chosen for, past the quick ones. */
   const [reactingTo, setReactingTo] = useState<chat.Message | null>(null);
+  /** Messages whose translation is shown, while the conversation is open. */
+  const [translated, setTranslated] = useState<ReadonlySet<string>>(new Set());
+  const consent = useAssistConsent();
   const [askingPov, setAskingPov] = useState(false);
   const [answeringPov, setAnsweringPov] = useState<string | null>(null);
   const conversationActions = useConversationActions();
@@ -398,6 +404,14 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
     );
   const toEnd = () => list.current?.scrollToEnd({ animated: true });
 
+  const showTranslation = (messageId: string, shown: boolean) =>
+    setTranslated((before) => {
+      const next = new Set(before);
+      if (shown) next.add(messageId);
+      else next.delete(messageId);
+      return next;
+    });
+
   const abilities = menuFor
     ? abilitiesOf(menuFor, {
         myId: me.id,
@@ -422,6 +436,17 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             (error) => toast.error(errorMessage(error, { namespace: "chat" })),
           ),
       });
+    if (abilities.translate && assistEnabled) {
+      const shown = translated.has(message.id);
+      actions.push({
+        key: "translate",
+        label: shown ? t("assist.hideTranslation") : t("assist.translate"),
+        onPress: () => {
+          if (shown) showTranslation(message.id, false);
+          else void consent().then((agreed) => agreed && showTranslation(message.id, true));
+        },
+      });
+    }
     if (abilities.edit)
       actions.push({ key: "edit", label: t("message.edit"), onPress: () => setEditing(message) });
     if (abilities.forward)
@@ -511,6 +536,14 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             onLongPress={() => setMenuFor(item.message)}
             onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
             onShowReactions={() => setReactionsOf(item.message)}
+            below={
+              translated.has(item.message.id) && !item.message.deleted ? (
+                <TranslationBlock
+                  message={item.message}
+                  onHide={() => showTranslation(item.message.id, false)}
+                />
+              ) : undefined
+            }
             onRetry={() => {
               if (!item_) return;
               setFailed(item_);
@@ -577,6 +610,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               }
             />
           )}
+          <BotOffBanner peer={peerOf(conversation, me.id)} />
           {pendingRequest ? (
             <View className="gap-2 border-t border-line bg-surface px-4 py-3">
               <Text className="font-black text-ink">

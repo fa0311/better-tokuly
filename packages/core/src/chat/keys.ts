@@ -14,6 +14,8 @@ export const chatKeys = {
   all: ["chat"] as const,
   capabilities: ["chat", "capabilities"] as const,
   unread: ["chat", "unread"] as const,
+  /** The viewer's own AI assistant settings. */
+  assistSettings: ["chat", "assist-settings"] as const,
   /** Prefix of the three conversation lists. */
   lists: ["chat", "list"] as const,
   list: (filter: ListFilter) => ["chat", "list", filter] as const,

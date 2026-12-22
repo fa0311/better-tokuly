@@ -1,0 +1,235 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { chat, create } from "@tokuly/api";
+import { useState } from "react";
+import { Pressable, TextInput } from "react-native";
+import { toast } from "#/components/toast";
+import { rememberSession } from "#/features/session/kept";
+import { api } from "#/lib/api";
+import { files } from "#/testing/files";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
+import { testQueryClient } from "#/testing/query";
+import { TranslationBlock, useAssistant } from "../assist";
+
+let mockSession = "main";
+let mockActive = true;
+jest.mock("expo-file-system", () => require("#/testing/files").fileSystem);
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/features/session/account", () => ({
+  ...jest.requireActual<object>("#/features/session/account"),
+  currentAccount: () => ({ sessionId: mockSession, userId: "u1", api: {} }),
+  isActive: () => mockActive,
+}));
+
+let sent: string[];
+let recipient: string;
+let provider: chat.AiProvider;
+let suggestions: { replies: string[]; skippedMessages: number };
+let rewritten: () => Promise<{ text: string }>;
+
+beforeEach(() => {
+  files.clear();
+  sent = [];
+  recipient = "Anthropic";
+  provider = chat.AiProvider.ANTHROPIC;
+  suggestions = { replies: ["いいね", "あとでね"], skippedMessages: 0 };
+  rewritten = async () => ({ text: "ほな5時に駅でな" });
+  signIn("main");
+  mockActive = true;
+  jest.mocked(api).mockReturnValue({
+    service: () => ({
+      getAssistSettings: async () => ({
+        settings: create(chat.AssistSettingsSchema, {
+          effectiveProvider: provider,
+          effectiveRecipient: recipient,
+        }),
+      }),
+      rewriteDraft: ({ text, tone }: { text: string; tone: chat.RewriteTone }) => {
+        sent.push(`rewrite:${chat.RewriteTone[tone]}:${text}`);
+        return rewritten();
+      },
+      suggestReplies: async ({ conversationId }: { conversationId: string }) => {
+        sent.push(`suggest:${conversationId}`);
+        return create(chat.SuggestRepliesResponseSchema, suggestions);
+      },
+      translateMessage: async ({ messageId }: { messageId: string }) => {
+        sent.push(`translate:${messageId}`);
+        return create(chat.TranslateMessageResponseSchema, {
+          text: "5時に駅で",
+          sourceLanguage: "en",
+        });
+      },
+    }),
+  } as never);
+});
+
+function signIn(sessionId: string) {
+  mockSession = sessionId;
+  rememberSession({ status: "signedIn", sessionId, me: { user: { id: "u1" } } } as never);
+}
+
+/** A field with the assistant, as the composer has it. */
+function Field() {
+  const [text, setText] = useState("");
+  const [field, setField] = useState("draft");
+  const assistant = useAssistant({ conversationId: "c1", field, text, onText: setText });
+  return (
+    <>
+      <TextInput testID="field" value={text} onChangeText={setText} />
+      <Pressable testID="assist" onPress={assistant.action.onPress} />
+      <Pressable testID="other-field" onPress={() => setField("m1")} />
+      {assistant.ideas}
+      {assistant.node}
+    </>
+  );
+}
+
+const show = () =>
+  render(
+    <QueryClientProvider client={testQueryClient()}>
+      <Field />
+    </QueryClientProvider>,
+  );
+const press = (id: string) => act(async () => void fireEvent.press(screen.getByTestId(id)));
+const type = (text: string) =>
+  act(async () => void fireEvent.changeText(screen.getByTestId("field"), text));
+const field = () => screen.getByTestId("field").props.value;
+const rewriteAs = async (label: string) => {
+  await press("assist");
+  const tone = await screen.findByText(label);
+  await act(async () => void fireEvent.press(tone));
+};
+
+describe("the agreement before anything is sent", () => {
+  it("names who receives the text, and sends nothing until the person agrees", async () => {
+    await show();
+    await press("assist");
+    await waitFor(() => expect(pendingConfirms()).toHaveLength(1));
+    expect(pendingConfirms()[0]?.description).toContain("Anthropic");
+    expect(sent).toEqual([]);
+    await answerNextConfirm(false);
+    expect(sent).toEqual([]);
+
+    // Asked again: no is not remembered; yes is.
+    await press("assist");
+    await answerNextConfirm(true);
+    await waitFor(() => expect(sent).toEqual(["suggest:c1"]));
+    await press("assist-ideas-close");
+    await press("assist");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(pendingConfirms()).toHaveLength(0);
+  });
+
+  it("is asked again for another recipient and for another account of the phone", async () => {
+    const first = await show();
+    await press("assist");
+    await answerNextConfirm(true);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // The operator pointed the same provider elsewhere since.
+    recipient = "proxy.example";
+    await press("assist");
+    await waitFor(() => expect(pendingConfirms()).toHaveLength(1));
+    expect(pendingConfirms()[0]?.description).toContain("proxy.example");
+    await answerNextConfirm(false);
+    await first.unmount();
+
+    recipient = "Anthropic";
+    signIn("second");
+    await show();
+    await press("assist");
+    await waitFor(() => expect(pendingConfirms()).toHaveLength(1));
+    await answerNextConfirm(false);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends nothing when nothing would receive it, and says so", async () => {
+    provider = chat.AiProvider.UNSPECIFIED;
+    await show();
+    await press("assist");
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(pendingConfirms()).toHaveLength(0);
+    expect(sent).toEqual([]);
+  });
+
+  it("sends nothing once another account took over while it was asked", async () => {
+    await show();
+    await press("assist");
+    await waitFor(() => expect(pendingConfirms()).toHaveLength(1));
+    mockActive = false;
+    await answerNextConfirm(true);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("the composer's assistant", () => {
+  it("rewrites what is typed in the chosen tone, and undo brings it back", async () => {
+    await show();
+    await type("5時に駅で");
+    await rewriteAs("関西弁で");
+    await answerNextConfirm(true);
+    await waitFor(() => expect(field()).toBe("ほな5時に駅でな"));
+    expect(sent).toEqual(["rewrite:KANSAI:5時に駅で"]);
+    const options = jest.mocked(toast.success).mock.calls.at(-1)?.[1] as unknown as {
+      action: { onClick(): void };
+    };
+    await act(async () => options.action.onClick());
+    expect(field()).toBe("5時に駅で");
+  });
+
+  it("leaves alone what was typed, or opened, while the answer was on its way", async () => {
+    let answer = (_: { text: string }) => {};
+    rewritten = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    await show();
+    await type("5時に");
+    await rewriteAs("関西弁で");
+    await answerNextConfirm(true);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await type("5時に駅で");
+    await act(async () => answer({ text: "ほな5時に" }));
+    expect(field()).toBe("5時に駅で");
+
+    await rewriteAs("関西弁で");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await press("other-field");
+    await act(async () => answer({ text: "ほな5時に駅でな" }));
+    expect(field()).toBe("5時に駅で");
+  });
+
+  it("puts a reply idea in the field, after what was typed meanwhile", async () => {
+    await show();
+    await press("assist");
+    await answerNextConfirm(true);
+    await screen.findByText("いいね");
+    await type("おっけー");
+    await press("assist-idea-0");
+    expect(field()).toBe("おっけー いいね");
+    expect(screen.queryByTestId("assist-ideas")).toBeNull();
+  });
+
+  it("says when messages were left out because their author does not allow it", async () => {
+    suggestions = { replies: [], skippedMessages: 3 };
+    await show();
+    await press("assist");
+    await answerNextConfirm(true);
+    expect(await screen.findByText(/3/)).toBeTruthy();
+  });
+});
+
+it("translates a message under its bubble, naming a language the app knows", async () => {
+  const onHide = jest.fn();
+  await render(
+    <QueryClientProvider client={testQueryClient()}>
+      <TranslationBlock
+        message={create(chat.MessageSchema, { id: "m1", text: "At five, station" })}
+        onHide={onHide}
+      />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("5時に駅で")).toBeTruthy();
+  expect(screen.getByText(/English/)).toBeTruthy();
+  await press("translation-hide");
+  expect(onHide).toHaveBeenCalled();
+});

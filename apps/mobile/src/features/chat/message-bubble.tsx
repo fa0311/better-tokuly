@@ -4,6 +4,7 @@ import { isBubble, type PendingState, tokenize } from "@tokuly/core/chat";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import * as WebBrowser from "expo-web-browser";
 import { CornerUpRight, Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -173,6 +174,7 @@ export function MessageBubble({
   onReact,
   onShowReactions,
   onRetry,
+  below,
 }: {
   message: chat.Message;
   myId: string;
@@ -189,6 +191,8 @@ export function MessageBubble({
   /** A long press on a reaction: who reacted. */
   onShowReactions?(): void;
   onRetry(): void;
+  /** Between the bubble and its reactions: the message's translation. */
+  below?: ReactNode;
 }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
@@ -327,6 +331,7 @@ export function MessageBubble({
             <PovReplyFooter message={message} myId={myId} onBrand={onBrand} />
           )}
         </Pressable>
+        {below}
         {message.reactions.length > 0 && (
           <View className="flex-row flex-wrap gap-1">
             {message.reactions.map((reaction) => (

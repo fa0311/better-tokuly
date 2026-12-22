@@ -493,6 +493,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/settings/totp.tsx": owner(undefined, { secure: true }),
     "(app)/settings/privacy.tsx": owner("_app/settings.privacy.index.tsx"),
     "(app)/settings/blocked.tsx": owner("_app/settings.privacy.blocked.tsx"),
+    "(app)/settings/chat-ai.tsx": owner("_app/settings.chat-ai.tsx"),
     "(app)/settings/notes.tsx": owner("_app/settings.notes.tsx"),
     "(app)/settings/reactions.tsx": owner("_app/settings.reactions.tsx"),
     "(app)/settings/federation.tsx": owner("_app/settings.federation.tsx"),

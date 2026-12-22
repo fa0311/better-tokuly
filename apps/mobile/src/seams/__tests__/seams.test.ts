@@ -65,6 +65,7 @@ describe("the features on the seams", () => {
       ["about", "licenses"],
       ["privacy", "notes-mutes"],
       ["appearance", "reactions"],
+      ["features", "chat-ai"],
     ]);
     // Every group has a row, natively or on the web.
     expect(new Set(SETTINGS_ROWS.map((row) => row.group))).toEqual(
@@ -207,6 +208,7 @@ describe("the features on the seams", () => {
       "search",
       "settings/account",
       "settings/blocked",
+      "settings/chat-ai",
       "settings/federation",
       "settings/import",
       "settings/index",

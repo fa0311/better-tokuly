@@ -1,0 +1,281 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import type { chat } from "@tokuly/api";
+import { REWRITE_TONES } from "@tokuly/core/chat";
+import { type Language, LOCALE_METADATA } from "@tokuly/i18n/language";
+import { Languages, Sparkles, X } from "lucide-react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
+import { errorMessage } from "#/lib/errors";
+import { useTheme } from "#/lib/theme";
+import { assistClient } from "./ai-settings";
+import { useAssistConsent } from "./assist-consent";
+
+/**
+ * The AI writing assistant: rewrite the draft in another tone, suggest replies, translate a
+ * message. Each use sends text to an outside AI service, so it happens only when the person
+ * asks for it, and only once they agreed to who receives it (`./assist-consent`).
+ */
+
+export interface Assistant {
+  /** What the assistant offers for the field as it is: rewriting what is typed, or reply ideas while it is empty. */
+  action: SheetAction;
+  /** An answer is on its way. */
+  busy: boolean;
+  /** Above the field: the reply ideas, once asked for. */
+  ideas: ReactNode;
+  /** The sheet of tones; drawn once by the composer. */
+  node: ReactNode;
+  /** The message went out: its undo and the ideas for it go. */
+  sent(): void;
+}
+
+/**
+ * The assistant of one composer. `field` names what is being written (the message being edited,
+ * or the draft): an answer that arrives after the person turned to another one is dropped.
+ */
+export function useAssistant({
+  conversationId,
+  field,
+  text,
+  onText,
+}: {
+  conversationId: string;
+  field: string;
+  text: string;
+  onText(text: string): void;
+}): Assistant {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const consent = useAssistConsent();
+  const [choosing, setChoosing] = useState(false);
+  const now = useRef({ field, text, onText });
+  now.current = { field, text, onText };
+  const undo = useRef<string | number | undefined>(undefined);
+  const forgetUndo = () => {
+    if (undo.current !== undefined) toast.dismiss(undo.current);
+    undo.current = undefined;
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what is undone belongs to the field it was written in.
+  useEffect(() => forgetUndo, [field]);
+
+  const rewriting = useMutation({
+    mutationFn: async (tone: chat.RewriteTone) => {
+      if (!(await consent())) return undefined;
+      return asAccount(() => assistClient().rewriteDraft({ text: text.trim(), tone }));
+    },
+  });
+  const rewrite = (tone: chat.RewriteTone) => {
+    const before = now.current;
+    // These callbacks run only while the composer is on screen.
+    rewriting.mutate(tone, {
+      onSuccess: (answer) => {
+        // What was typed meanwhile is newer than the rewriting of what stood there before.
+        if (!answer || now.current.field !== before.field || now.current.text !== before.text)
+          return;
+        now.current.onText(answer.text);
+        forgetUndo();
+        undo.current = toast.success(t("assist.rewritten"), {
+          // Long enough to read the new words before deciding.
+          duration: 10_000,
+          action: {
+            label: t("assist.undo"),
+            onClick: () => {
+              forgetUndo();
+              now.current.onText(before.text);
+            },
+          },
+        });
+      },
+      onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
+    });
+  };
+
+  const suggesting = useMutation({
+    mutationFn: async () => {
+      if (!(await consent())) return undefined;
+      return asAccount(() => assistClient().suggestReplies({ conversationId }));
+    },
+  });
+
+  const typed = text.trim().length > 0;
+  return {
+    action: {
+      key: "assist",
+      label: typed ? t("assist.rewrite") : t("assist.suggest"),
+      disabled: rewriting.isPending || suggesting.isPending,
+      onPress: () => (typed ? setChoosing(true) : suggesting.mutate()),
+    },
+    busy: rewriting.isPending,
+    ideas: (
+      <Ideas
+        asked={suggesting}
+        onClose={suggesting.reset}
+        onPick={(reply) => {
+          suggesting.reset();
+          onText(typed ? `${text.trimEnd()} ${reply}` : reply);
+        }}
+      />
+    ),
+    node: (
+      <ActionSheet
+        visible={choosing}
+        title={t("assist.rewrite")}
+        onClose={() => setChoosing(false)}
+        actions={REWRITE_TONES.map(({ tone, key }) => ({
+          key: `tone-${key}`,
+          label: t(`assist.tone.${key}`),
+          icon: <Sparkles size={20} color={colors.brand} />,
+          onPress: () => rewrite(tone),
+        }))}
+      />
+    ),
+    sent: () => {
+      forgetUndo();
+      suggesting.reset();
+    },
+  };
+}
+
+/** Reply ideas; a tap puts one in the field. */
+function Ideas({
+  asked,
+  onPick,
+  onClose,
+}: {
+  asked: {
+    status: "idle" | "pending" | "success" | "error";
+    data?: chat.SuggestRepliesResponse;
+    error: unknown;
+  };
+  onPick(reply: string): void;
+  onClose(): void;
+}) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  // Nothing to show for "not agreed" either.
+  if (asked.status === "idle" || (asked.status === "success" && !asked.data)) return null;
+  const said = (text: string, danger = false) => (
+    <Text
+      accessibilityLiveRegion="polite"
+      className={`flex-1 text-sm ${danger ? "text-danger" : "text-ink-soft"}`}
+    >
+      {text}
+    </Text>
+  );
+  return (
+    <View testID="assist-ideas" className="flex-row items-center gap-2">
+      <Sparkles size={18} color={colors.brand} />
+      {!asked.data ? (
+        asked.status === "error" ? (
+          said(errorMessage(asked.error, { namespace: "chat" }), true)
+        ) : (
+          <View className="flex-1 items-start">
+            <ActivityIndicator color={colors.brand} />
+          </View>
+        )
+      ) : asked.data.replies.length === 0 ? (
+        said(
+          asked.data.skippedMessages > 0
+            ? t("assist.skipped", { count: asked.data.skippedMessages })
+            : t("assist.noSuggestions"),
+        )
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          className="flex-1"
+          contentContainerClassName="gap-2"
+        >
+          {asked.data.replies.map((reply, index) => (
+            <Pressable
+              key={reply}
+              testID={`assist-idea-${index}`}
+              accessibilityRole="button"
+              onPress={() => onPick(reply)}
+              className="max-w-64 justify-center rounded-2xl border-2 border-line bg-surface px-3 py-2 active:bg-surface-2"
+            >
+              <Text numberOfLines={2} className="text-sm font-bold text-ink">
+                {reply}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+      <Pressable
+        testID="assist-ideas-close"
+        accessibilityRole="button"
+        accessibilityLabel={t("actions.close")}
+        onPress={onClose}
+        hitSlop={8}
+        className="size-9 items-center justify-center"
+      >
+        <X size={18} color={colors["ink-soft"]} />
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * A language the app itself speaks, in its own name: the phone's JavaScript engine has no names
+ * of languages (`Intl.DisplayNames`), and the heading does without one for the others.
+ */
+function languageName(tag: string): string | undefined {
+  const known = LOCALE_METADATA as Partial<Record<string, { label: string }>>;
+  return (known[tag as Language] ?? known[tag.split("-")[0] ?? ""])?.label;
+}
+
+/** The translation of a message, under its bubble, once the person asked for it. */
+export function TranslationBlock({ message, onHide }: { message: chat.Message; onHide(): void }) {
+  const { t, i18n } = useTranslation("chat");
+  const { colors } = useTheme();
+  const translation = useQuery({
+    queryKey: ["chat", "translation", message.id, i18n.language, message.text],
+    queryFn: () =>
+      assistClient().translateMessage({ messageId: message.id, targetLanguage: i18n.language }),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const from = translation.data && languageName(translation.data.sourceLanguage);
+  return (
+    <View
+      testID="translation"
+      className="max-w-full gap-1 rounded-2xl border-2 border-dashed border-line bg-surface px-3 py-2"
+    >
+      <View className="flex-row items-center gap-1.5">
+        <Languages size={14} color={colors.brand} />
+        <Text className="shrink text-xs font-black text-brand">
+          {from ? t("assist.translatedFrom", { language: from }) : t("assist.translation")}
+        </Text>
+        <Pressable
+          testID="translation-hide"
+          accessibilityRole="button"
+          accessibilityLabel={t("assist.hideTranslation")}
+          onPress={onHide}
+          hitSlop={12}
+          className="ml-auto pl-2"
+        >
+          <X size={16} color={colors["ink-soft"]} />
+        </Pressable>
+      </View>
+      {translation.isPending ? (
+        <ActivityIndicator color={colors.brand} />
+      ) : translation.isError ? (
+        <Text accessibilityRole="alert" className="text-sm text-danger">
+          {errorMessage(translation.error, { namespace: "chat" })}
+        </Text>
+      ) : (
+        <Text
+          style={{ writingDirection: "auto", textAlign: "auto" }}
+          className="text-base text-ink"
+        >
+          {translation.data.text}
+        </Text>
+      )}
+    </View>
+  );
+}
