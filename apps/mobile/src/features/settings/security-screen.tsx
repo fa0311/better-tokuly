@@ -2,14 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, identity, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { router } from "expo-router";
-import {
-  Fingerprint,
-  Globe,
-  Laptop,
-  MonitorSmartphone,
-  ScrollText,
-  Smartphone,
-} from "lucide-react-native";
+import { Fingerprint, Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -26,21 +19,18 @@ import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { adoptTotp } from "./data";
-
-export const securityKeys = {
-  sessions: ["identity", "sessions"] as const,
-};
+import { securityKeys } from "./security-keys";
+import { RecentSecurityEvents } from "./security-log";
 
 /**
  * How the account is protected: two-step verification and the devices
- * signed in to it, as on the web. Passkeys, approving another device's
- * sign-in and the log open on the web.
+ * signed in to it, approving another device's sign-in, and what happened
+ * to its sign-in lately, as on the web. Passkeys open on the web.
  */
 export function SecurityScreen() {
   const { t } = useTranslation("settings");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
-  const web = (path: string) => () => router.push(webScreenHref(path) as never);
   return (
     <Page testID="security-screen">
       <TotpSection />
@@ -51,23 +41,17 @@ export function SecurityScreen() {
           icon={<Fingerprint size={20} color={colors.ink} />}
           label={t("security.passkeys.title")}
           hint={tm("security.onWeb")}
-          onPress={web("/settings/security")}
+          onPress={() => router.push(webScreenHref("/settings/security") as never)}
         />
         <Row
           testID="security-device"
           icon={<MonitorSmartphone size={20} color={colors.ink} />}
           label={t("security.device.linkTitle")}
           hint={t("security.device.linkHint")}
-          onPress={web("/settings/security/device")}
-        />
-        <Row
-          testID="security-log"
-          icon={<ScrollText size={20} color={colors.ink} />}
-          label={t("security.log.title")}
-          hint={tm("security.onWeb")}
-          onPress={web("/settings/security/log")}
+          onPress={() => router.push("/settings/device-login")}
         />
       </Section>
+      <RecentSecurityEvents />
     </Page>
   );
 }

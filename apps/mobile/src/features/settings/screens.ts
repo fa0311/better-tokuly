@@ -24,6 +24,14 @@ export default [
     options: () => ({ title: i18n.t("settings:sections.security.title") }),
   },
   {
+    name: "settings/security-log",
+    options: () => ({ title: i18n.t("settings:security.log.title") }),
+  },
+  {
+    name: "settings/device-login",
+    options: () => ({ title: i18n.t("settings:security.device.title") }),
+  },
+  {
     name: "settings/totp",
     options: () => ({
       title: i18n.t("settings:security.totp.setupTitle"),
