@@ -47,7 +47,7 @@ tools/data-dir.sh scratch /mnt/nas/tokuly/scratch
 Every service in [`compose.yaml`](../../compose.yaml) has a memory limit (`mem_limit`); a service over its limit is
 killed and restarted alone. When the machine itself runs short, the kernel picks PostgreSQL last (`oom_score_adj`).
 
-The defaults are sized for the reference server with room beside them: the limits add up to about 25 GB, so a
+The defaults are sized for the reference server with room beside them: the limits add up to about 29 GB, so a
 development stack or other work fits on the same host. A machine with **4 to 8 GB** adds
 [`compose.small.yaml`](../../compose.small.yaml), which holds the values that fit it:
 
@@ -61,6 +61,7 @@ COMPOSE_FILE=compose.yaml:compose.small.yaml
 | postgres | 6 GB (`shared_buffers` 2 GB, `work_mem` 16 MB) | 768 MB (256 MB, 4 MB) |
 | media (FFmpeg: transcodes, clips; images) | 6 GB | 768 MB |
 | worker (events and every other job) | 2 GB | 512 MB |
+| models (the cut-out, the news ranker) | 4 GB | 512 MB, 4 GB with `compose.gpu.yaml` |
 | clickhouse | 3 GB, 8 threads and 1 GB per query | 768 MB, 2 threads and 256 MB |
 | search (Meilisearch) | 2 GB, indexing with 1 GB and 4 threads | 384 MB, 128 MB and 1 thread |
 | valkey | 1 GB (`maxmemory` 768 MB) | 256 MB (128 MB) |
@@ -74,7 +75,9 @@ with either file: a machine between the two sizes starts from `compose.small.yam
 PostgreSQL (`POSTGRES_SHARED_BUFFERS`, `POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRES_MEM_LIMIT`) and `media` first.
 
 Transcodes have a container of their own because they are what runs out of memory: when `media` is killed, its videos
-are transcoded again after the restart, and the worker goes on publishing events, notifications and feeds.
+are transcoded again after the restart, and the worker goes on publishing events, notifications and feeds. The models
+have one for the same reason: when `models` is killed, the cut-out that was running fails, the editors cut by colour
+until it is back, and the API goes on.
 
 The limits add up to more than a small machine's RAM: the services never all peak together. The `monitoring` profile
 adds about 2.2 GB of limits (under 1 GB in use) and `observability` 2 GB; neither is in the budget
@@ -82,7 +85,7 @@ adds about 2.2 GB of limits (under 1 GB in use) and `observability` 2 GB; neithe
 
 - Valkey never evicts (`noeviction`): it also holds revoked sessions, and losing them would let revoked tokens work.
   At `maxmemory` writes are refused and the server logs it.
-- PostgreSQL connections are 20 each for api, realtime, worker and media (`TOKULY_DATABASE_MAX_CONNECTIONS`); the rest is for
+- PostgreSQL connections are 20 each for api, realtime, worker and media (`TOKULY_DATABASE_MAX_CONNECTIONS`) and 4 for models; the rest is for
   `docker compose run` and backups.
 - Find a service that was killed with
   `docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}}' tokuly-<service>-1`; if it repeats, raise its limit
@@ -91,20 +94,22 @@ adds about 2.2 GB of limits (under 1 GB in use) and `observability` 2 GB; neithe
 ## GPU
 
 The media editor's 「背景を消す」 (in the stamp maker and after taking or choosing a picture anywhere) cuts the subject (pet, dish, thing, person) out of a photo with a segmentation
-model ([BiRefNet](https://github.com/ZhengPeng7/BiRefNet), run by ONNX Runtime) inside the API container.
+model ([BiRefNet](https://github.com/ZhengPeng7/BiRefNet), run by ONNX Runtime) in the `models` container.
 
 1. Install the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) on the host.
 2. Add `COMPOSE_FILE=compose.yaml:compose.gpu.yaml` to `.env` (after `compose.small.yaml`, when that is used) and
    run `docker compose up -d`.
 
-[`compose.gpu.yaml`](../../compose.gpu.yaml) reserves the GPU for the API and raises its memory limit for the model and
-CUDA, and reserves it for `media`, which encodes video on it ([below](#video-encoding)); with the `monitoring`
+[`compose.gpu.yaml`](../../compose.gpu.yaml) reserves the GPU for `models`, with a memory limit that fits the model and
+CUDA also on a small machine, and for `media`, which encodes video on it ([below](#video-encoding)); with the `monitoring`
 profile it also runs an exporter for the card, shown in the Infrastructure dashboard's GPU row
 ([`monitoring.md`](monitoring.md)). The `backend` image carries ONNX Runtime and the CUDA libraries; the model weights are downloaded on first use,
 checked against a pinned SHA-256 and kept in the `stamp-models` volume.
 
 `TOKULY_MEDIA_CUTOUT_DEVICE` is `gpu`, `cpu` or `off`. Without a GPU the editor cuts by colour; `cpu` runs a lighter model
-at tens of seconds and several GB of memory per photo, for servers that can spare them.
+at 10 to 50 seconds a photo, for servers that can spare the memory: `models` then holds 12.5 GB (measured) from the
+first photo until the model is released, so set `MODELS_MEM_LIMIT=16g` with it. It does not fit under the default 4 GB:
+the container is killed and the editor cuts by colour.
 
 ### Video encoding
 
@@ -164,7 +169,7 @@ The load takes 5 to 7 seconds, a cut-out with the model loaded half a second. Th
 `TOKULY_MEDIA_CUTOUT_GPU_MEMORY_MIB` (default 3584) and the context: the model's working memory is taken for each
 cut-out and given back after it, and it does not run in less than 3488. Without a limit (`0`) it takes up to 4376 MiB.
 On a card with room to spare the numbers have not been read: after a deploy, `nvidia-smi` after the start, after a
-cut-out and six minutes later should show nothing, 792 MiB and 264 MiB for the API.
+cut-out and six minutes later should show nothing, 792 MiB and 264 MiB for `models`.
 
 After its models are released a process keeps the CUDA context ONNX Runtime opened (the 264 MiB above). A process
 that never loaded a model on the GPU holds nothing.

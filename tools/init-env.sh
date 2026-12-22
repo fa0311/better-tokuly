@@ -38,7 +38,7 @@ write_config() {
   cat >"$1" <<'TOML'
 # Tokuly settings (created by tools/init-env.sh). Every key, its default and
 # what it does: tokuly.example.toml. Unknown keys stop the backend, so typos
-# show at once. Restart what a change needs: `docker compose restart api worker media`.
+# show at once. Restart what a change needs: `docker compose restart api worker media models`.
 # Settings set here are locked in the staff console (「サーバー設定」); the
 # ones you leave out can be changed there.
 

@@ -9,9 +9,13 @@
 //! `TOKULY_MEDIA_CUTOUT_ONNXRUNTIME`, on the device `TOKULY_MEDIA_CUTOUT_DEVICE`
 //! names: the GPU through CUDA (the full model in half precision, under a
 //! second a photo), or the CPU with the lighter BiRefNet_lite (tens of
-//! seconds and several GB a photo: for a server that has no GPU and can
+//! seconds a photo and 12.5 GB: for a server that has no GPU and can
 //! spare them). Where it cannot run, requests answer `CUTOUT_UNAVAILABLE` and
 //! the editors fall back to cutting by colour.
+//!
+//! [`Cutout`] is the model, which only the models role loads
+//! ([`tokuly_core::model_calls`]); [`Media::cut_out`](crate::Media::cut_out)
+//! asks it from any process.
 //!
 //! The weights are not in the repository: each model is fetched from its
 //! pinned URL on first use, checked against its pinned SHA-256 and kept in
@@ -20,8 +24,10 @@ use std::{
     io::{Cursor, Write as _},
     path::{Path, PathBuf},
     sync::Mutex,
+    time::Duration,
 };
 
+use async_trait::async_trait;
 use image::{GrayImage, ImageFormat, ImageReader, Limits, RgbImage, imageops::FilterType};
 use ndarray::Array4;
 use ort::{
@@ -31,6 +37,7 @@ use ort::{
 };
 use sha2::{Digest as _, Sha256};
 use tokuly_core::{
+    model_calls::ModelService,
     models::{Model, ModelPolicy, onnx},
     prelude::*,
 };
@@ -80,18 +87,16 @@ struct Target {
     gpu_memory: Option<usize>,
 }
 
-/// The cut-out. The weights are fetched when the server starts; the model is
+/// The cut-out. The weights are fetched when the models role starts; the model is
 /// loaded on first use and released when idle ([`tokuly_core::models`]).
-#[derive(Clone)]
 pub struct Cutout {
     device: CutoutDevice,
     models: PathBuf,
     policy: ModelPolicy,
-    /// `None` when the device is `off`.
-    engine: Option<Model<Engine>>,
+    engine: Model<Engine>,
 }
 
-fn unavailable() -> AppError {
+pub(crate) fn unavailable() -> AppError {
     AppError::unavailable("CUTOUT_UNAVAILABLE", "this server does not cut out pictures")
 }
 
@@ -100,25 +105,41 @@ fn weights(device: CutoutDevice) -> &'static Weights {
 }
 
 impl Cutout {
-    pub fn new(cfg: &MediaConfig, policy: ModelPolicy) -> Self {
+    /// The cut-out `cfg` describes, or `None` when its device is `off`.
+    pub(crate) fn new(cfg: &MediaConfig, policy: ModelPolicy) -> Option<Self> {
+        if cfg.cutout_device == CutoutDevice::Off {
+            return None;
+        }
         let (device, runtime, models) = (cfg.cutout_device, cfg.cutout_onnxruntime.clone(), cfg.cutout_models.clone());
         let gpu_memory = (cfg.cutout_gpu_memory_mib > 0).then(|| cfg.cutout_gpu_memory_mib as usize * 1024 * 1024);
         let target = Target { device, gpu_memory };
-        let engine = (device != CutoutDevice::Off).then(|| {
-            let models = models.clone();
-            Model::new("cutout", policy, move || load(target, runtime.clone(), models.clone()))
-        });
-        Self { device, models, policy, engine }
+        let weights_dir = models.clone();
+        let engine = Model::new("cutout", policy, move || load(target, runtime.clone(), weights_dir.clone()));
+        Some(Self { device, models, policy, engine })
     }
+}
 
-    /// Fetches the weights when the server starts rather than on the first
+#[async_trait]
+impl ModelService for Cutout {
+    const NAME: &'static str = "cutout";
+    /// Loading takes several seconds, the CPU tens of seconds a photo. Under
+    /// the API's own limit for a request (two minutes), so that the caller
+    /// hears `CUTOUT_UNAVAILABLE` and the editor goes on by colour.
+    const TIMEOUT: Duration = Duration::from_secs(100);
+    /// A few seconds of waiting on a GPU.
+    const QUEUE: usize = 8;
+    /// `CutOutSubjectRequest` takes less.
+    const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
+    type Request = Vec<u8>;
+    type Answer = Vec<u8>;
+
+    /// Fetches the weights when the process starts rather than on the first
     /// request; with `TOKULY_MODEL_KEEP_LOADED`, loads the model too. A
     /// failure is logged; requests then answer `CUTOUT_UNAVAILABLE` until a
     /// later try succeeds.
-    pub async fn warm_up(&self) {
-        let Some(engine) = &self.engine else { return };
+    async fn warm_up(&self) {
         if self.policy.keep_loaded {
-            if let Ok(engine) = engine.get().await {
+            if let Ok(engine) = self.engine.get().await {
                 tracing::info!(device = ?engine.device, "cut-out ready");
             }
             return;
@@ -132,13 +153,12 @@ impl Cutout {
     /// The mask of the subject of `picture` (JPEG, PNG or WebP, at most
     /// [`MAX_SIDE`] on a side), as an 8-bit greyscale PNG of the same size.
     /// The first after an idle time waits a few seconds for the model.
-    pub async fn cut_out(&self, picture: Vec<u8>) -> AppResult<Vec<u8>> {
+    async fn answer(&self, picture: Vec<u8>) -> AppResult<Vec<u8>> {
         // The header first (cheap, and before anything is allocated), then the model, then the
         // pixels, off the async workers.
         check(&picture)?;
-        let engine = self.engine.as_ref().ok_or_else(unavailable)?;
         // A failed load (a full GPU among others) is logged by the holder.
-        let engine = engine.get().await.map_err(|_| unavailable())?;
+        let engine = self.engine.get().await.map_err(|_| unavailable())?;
         tokio::task::spawn_blocking(move || {
             let image = decode(&picture)?;
             let mut session = engine.session.lock().map_err(|_| unavailable())?;
@@ -189,7 +209,7 @@ async fn load(target: Target, runtime: PathBuf, models: PathBuf) -> anyhow::Resu
 /// Refuses what is not a JPEG, PNG or WebP picture, or declares more than [`MAX_SIDE`] pixels on
 /// a side, from its header alone: no pixel is decoded, so a small file that declares a huge
 /// picture costs nothing.
-fn check(bytes: &[u8]) -> AppResult<()> {
+pub(crate) fn check(bytes: &[u8]) -> AppResult<()> {
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| not_a_picture())?;
     if !matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) {
         return Err(not_a_picture());
@@ -442,8 +462,8 @@ mod tests {
         photo.to_rgb8().write_to(&mut jpeg, ImageFormat::Jpeg).unwrap();
 
         let idle = std::time::Duration::from_secs(10);
-        let cutout = Cutout::new(&cfg, ModelPolicy { idle, keep_loaded: false });
-        let engine = cutout.engine.clone().unwrap();
+        let cutout = Cutout::new(&cfg, ModelPolicy { idle, keep_loaded: false }).unwrap();
+        let engine = cutout.engine.clone();
         let jpeg = jpeg.into_inner();
         cutout.warm_up().await;
         assert!(!engine.is_loaded(), "the start fetches the weights, loads nothing");
@@ -451,7 +471,7 @@ mod tests {
         drop(engine.get().await.unwrap());
         eprintln!("loaded in {:?}", started.elapsed());
         let started = std::time::Instant::now();
-        let mask = cutout.cut_out(jpeg.clone()).await.unwrap();
+        let mask = cutout.answer(jpeg.clone()).await.unwrap();
         let device = engine.get().await.unwrap().device;
         eprintln!("cut out on {device:?} in {:?} once loaded", started.elapsed());
         let mask_png = mask.clone();
@@ -464,6 +484,6 @@ mod tests {
 
         tokio::time::sleep(idle + std::time::Duration::from_secs(2)).await;
         assert!(!engine.is_loaded(), "released after the idle time");
-        assert_eq!(cutout.cut_out(jpeg).await.unwrap(), mask_png, "loaded again, the same mask");
+        assert_eq!(cutout.answer(jpeg).await.unwrap(), mask_png, "loaded again, the same mask");
     }
 }

@@ -1,5 +1,5 @@
 # The GPU for the server, on a host with an NVIDIA GPU and the NVIDIA Container
-# Toolkit (docs/operate/hardware.md, "GPU"): the API cuts the subject out of
+# Toolkit (docs/operate/hardware.md, "GPU"): `models` cuts the subject out of
 # photos (「背景を消す」, in every editor) on it, `media` encodes video on it
 # (NVENC), and the monitoring profile reports the card (utilisation, memory,
 # encoder and decoder load, temperature). For an Intel or AMD GPU: compose.vaapi.yaml.
@@ -7,9 +7,9 @@
 #   COMPOSE_FILE=compose.yaml:compose.gpu.yaml   (in .env)
 
 services:
-  api:
-    # The model, the CUDA libraries and their working memory, beside the API's own.
-    mem_limit: 4g
+  models:
+    # The models, the CUDA libraries and their working memory, also after compose.small.yaml.
+    mem_limit: ${MODELS_MEM_LIMIT:-4g}
     deploy:
       resources:
         reservations:

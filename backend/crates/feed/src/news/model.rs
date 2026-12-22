@@ -8,39 +8,48 @@
 //! when that library has CUDA and the machine can run it, the CPU otherwise.
 //! Anything missing or mismatched leaves the deterministic ranking in place.
 //!
-//! The artifact is checked when the server starts; the session is loaded on
-//! first use and released when idle ([`tokuly_core::models`]). A request that
-//! finds it unloaded is ranked without it while it loads.
+//! Only the models role reads the artifact and loads the model
+//! ([`tokuly_core::model_calls`]); the API sends it the reader's recent clicks
+//! and the candidates. The artifact is checked when that role starts; the
+//! session is loaded on first use and released when idle
+//! ([`tokuly_core::models`]). A list asked for while it loads, or while it
+//! ranks another, is ranked without it.
 use std::{
     collections::{HashMap, HashSet},
     fs::File,
     io::Read,
-    path::Path,
-    sync::Mutex,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use anyhow::{Context as _, ensure};
+use async_trait::async_trait;
 use ort::{
     session::Session,
     value::{DynTensor, Tensor},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use tokenizers::{Tokenizer, utils::truncation::TruncationParams};
+use tokio::sync::OnceCell;
 use tokuly_core::{
-    models::{Lease, Model, ModelPolicy, onnx},
+    error::{AppError, AppResult},
+    model_calls::{Json, ModelService},
+    models::{Model, ModelPolicy, onnx},
     time::Time,
 };
 
 const FORMAT: &str = "tokuly-news-ranker";
 const FORMAT_VERSION: u32 = 1;
 const FEATURE_SCHEMA: &str = "outlet-categories-and-age-v1";
-const MAX_HISTORY: usize = 50;
+/// The most clicks a model may want; it takes the latest ones it was trained for.
+pub(crate) const MAX_HISTORY: usize = 50;
 const MAX_SEQUENCE_LENGTH: usize = 512;
 
 /// Serving-time metadata in the same order and shape used by the trainer:
 /// outlet, then article categories/tags.
-#[derive(Debug, Clone, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub(crate) struct ArticleFeatures {
     pub outlet: String,
     pub categories: Vec<String>,
@@ -82,8 +91,98 @@ struct Manifest {
     tokenizer_sha256: String,
 }
 
-/// An ONNX text classifier trained by `tools/news-recommender`.
+/// Reason of the error when a list is asked for while the model loads.
+pub(crate) const LOADING: &str = "NEWS_RANKER_LOADING";
+
+/// What the ranker is asked: how much a reader of `history` (chronological)
+/// would like each of `candidates`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct RankRequest {
+    pub history: Vec<ArticleFeatures>,
+    pub candidates: Vec<ArticleFeatures>,
+    pub now: Time,
+}
+
+/// The ranker the configuration names; answers a score for each candidate.
 pub(crate) struct NewsRanker {
+    directory: PathBuf,
+    pinned_sha256: String,
+    runtime: PathBuf,
+    policy: ModelPolicy,
+    /// `None` once checked and refused.
+    artifact: OnceCell<Option<Arc<Artifact>>>,
+}
+
+impl NewsRanker {
+    /// The ranker `cfg` describes, or `None` (off): nothing configured, or no
+    /// pinned checksum. Reads no file.
+    pub(crate) fn configured(cfg: &crate::config::FeedConfig, policy: ModelPolicy) -> Option<Self> {
+        let directory = cfg.news_ranker_model_dir.clone()?;
+        let Some(pinned) = cfg.news_ranker_model_sha256.clone().filter(|pin| !pin.trim().is_empty()) else {
+            tracing::warn!(model_dir = %directory.display(), "news ranking model not pinned (TOKULY_NEWS_RANKER_MODEL_SHA256); using non-ML ranking");
+            return None;
+        };
+        let runtime = cfg.news_ranker_onnxruntime.clone();
+        Some(Self { directory, pinned_sha256: pinned, runtime, policy, artifact: OnceCell::new() })
+    }
+
+    /// The artifact, checked the first time; `None` when it does not pass.
+    async fn artifact(&self) -> Option<Arc<Artifact>> {
+        let checked = self.artifact.get_or_init(|| async {
+            let (directory, pinned, runtime, policy) =
+                (self.directory.clone(), self.pinned_sha256.clone(), self.runtime.clone(), self.policy);
+            // Hashing the weights and reading the tokenizer block.
+            let loaded =
+                tokio::task::spawn_blocking(move || Artifact::load(&directory, &pinned, &runtime, policy)).await;
+            match loaded.map_err(anyhow::Error::from).and_then(|loaded| loaded) {
+                Ok(artifact) => {
+                    tracing::info!(model_dir = %self.directory.display(), "news ranking model checked; it loads on first use");
+                    Some(Arc::new(artifact))
+                }
+                Err(error) => {
+                    tracing::warn!(model_dir = %self.directory.display(), error = %format!("{error:#}"), "news ranking model unavailable; using non-ML ranking");
+                    None
+                }
+            }
+        });
+        checked.await.clone()
+    }
+}
+
+#[async_trait]
+impl ModelService for NewsRanker {
+    const NAME: &'static str = "news-ranker";
+    /// A person waits for the list, which has a good order without the model.
+    const TIMEOUT: Duration = Duration::from_secs(5);
+    /// Nobody waits for another reader's list: theirs is ranked without the model.
+    const QUEUE: usize = 0;
+    const MAX_REQUEST_BYTES: usize = 1024 * 1024;
+    type Request = Json<RankRequest>;
+    type Answer = Json<Vec<f32>>;
+
+    async fn warm_up(&self) {
+        self.artifact().await;
+    }
+
+    async fn answer(&self, Json(request): Json<RankRequest>) -> AppResult<Json<Vec<f32>>> {
+        let artifact = self.artifact().await.ok_or_else(|| {
+            AppError::unavailable("NEWS_RANKER_UNAVAILABLE", "the news ranking model did not pass its checks")
+        })?;
+        let session = artifact
+            .session
+            .ready()
+            .ok_or_else(|| AppError::unavailable(LOADING, "the news ranking model is not loaded"))?;
+        let scores = tokio::task::spawn_blocking(move || {
+            artifact.score(&session, &request.history, &request.candidates, request.now)
+        })
+        .await?
+        .map_err(AppError::internal)?;
+        Ok(Json(scores))
+    }
+}
+
+/// An ONNX text classifier trained by `tools/news-recommender`, checked.
+struct Artifact {
     session: Model<RankerSession>,
     tokenizer: Tokenizer,
     pad_id: i64,
@@ -91,19 +190,14 @@ pub(crate) struct NewsRanker {
 }
 
 /// The model in memory, while it is loaded.
-pub(crate) struct RankerSession {
+struct RankerSession {
     session: Mutex<Session>,
 }
 
-impl NewsRanker {
+impl Artifact {
     /// Checks a versioned artifact, rejecting incomplete or mismatched files and
     /// a model other than the pinned one. The session is loaded on first use.
-    pub(crate) fn load(
-        directory: &Path,
-        pinned_sha256: &str,
-        runtime: &Path,
-        policy: ModelPolicy,
-    ) -> anyhow::Result<Self> {
+    fn load(directory: &Path, pinned_sha256: &str, runtime: &Path, policy: ModelPolicy) -> anyhow::Result<Self> {
         let manifest_path = directory.join("manifest.json");
         let manifest: Manifest = serde_json::from_reader(
             File::open(&manifest_path).with_context(|| format!("open {}", manifest_path.display()))?,
@@ -143,18 +237,9 @@ impl NewsRanker {
         Ok(Self { session, tokenizer, pad_id, max_history: manifest.max_history })
     }
 
-    /// The session if it is loaded; otherwise `None` while it loads in the background.
-    pub(crate) fn session(&self) -> Option<Lease<RankerSession>> {
-        self.session.ready()
-    }
-
-    pub(crate) fn max_history(&self) -> usize {
-        self.max_history
-    }
-
     /// Scores a bounded set of candidates against the reader's recent history.
     /// The caller runs this on a blocking thread because ONNX inference is CPU work.
-    pub(crate) fn score(
+    fn score(
         &self,
         session: &RankerSession,
         history: &[ArticleFeatures],
@@ -271,26 +356,6 @@ fn sha256_file(path: &Path) -> anyhow::Result<String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
-/// The ranker the configuration names, or `None` (off): nothing configured, no
-/// pinned checksum, or an artifact that does not load.
-pub(crate) fn load_configured(cfg: &crate::config::FeedConfig, policy: ModelPolicy) -> Option<NewsRanker> {
-    let directory = cfg.news_ranker_model_dir.as_deref()?;
-    let Some(pinned) = cfg.news_ranker_model_sha256.as_deref().filter(|pin| !pin.trim().is_empty()) else {
-        tracing::warn!(model_dir = %directory.display(), "news ranking model not pinned (TOKULY_NEWS_RANKER_MODEL_SHA256); using non-ML ranking");
-        return None;
-    };
-    match NewsRanker::load(directory, pinned, &cfg.news_ranker_onnxruntime, policy) {
-        Ok(model) => {
-            tracing::info!(model_dir = %directory.display(), "news ranking model checked; it loads on first use");
-            Some(model)
-        }
-        Err(error) => {
-            tracing::warn!(model_dir = %directory.display(), error = %error, "news ranking model unavailable; using non-ML ranking");
-            None
-        }
-    }
-}
-
 /// Puts the ids at `positions` (ascending) in the order of their `scores`,
 /// best first, leaving every other position as it was. Equal scores keep their
 /// order.
@@ -307,7 +372,7 @@ pub(crate) fn reorder_by_scores<T: Copy>(order: &mut [T], positions: &[usize], s
 mod tests {
     use super::*;
 
-    const POLICY: ModelPolicy = ModelPolicy { idle: std::time::Duration::from_secs(300), keep_loaded: false };
+    const POLICY: ModelPolicy = ModelPolicy { idle: Duration::from_secs(300), keep_loaded: false };
 
     #[test]
     fn the_model_reorders_only_its_slots_best_first() {
@@ -342,12 +407,11 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         artifact(&directory, b"not really a model");
         let runtime = Path::new("libonnxruntime.so");
-        let error =
-            NewsRanker::load(&directory, &"0".repeat(64), runtime, POLICY).err().expect("another pin is refused");
+        let error = Artifact::load(&directory, &"0".repeat(64), runtime, POLICY).err().expect("another pin is refused");
         assert!(error.to_string().contains("not the pinned one"), "{error}");
         // The right pin gets past the checks to the files themselves (here: not a tokenizer).
         let pinned = hex::encode(Sha256::digest(b"not really a model"));
-        let error = NewsRanker::load(&directory, &pinned, runtime, POLICY).err().expect("not a real artifact");
+        let error = Artifact::load(&directory, &pinned, runtime, POLICY).err().expect("not a real artifact");
         assert!(!error.to_string().contains("pinned"), "{error}");
         std::fs::remove_dir_all(&directory).unwrap();
     }
@@ -355,9 +419,9 @@ mod tests {
     #[test]
     fn nothing_runs_unless_configured_and_pinned() {
         let mut cfg = crate::config::FeedConfig::default();
-        assert!(load_configured(&cfg, POLICY).is_none(), "off by default");
+        assert!(NewsRanker::configured(&cfg, POLICY).is_none(), "off by default");
         cfg.news_ranker_model_dir = Some(std::env::temp_dir());
-        assert!(load_configured(&cfg, POLICY).is_none(), "a directory without a pin stays off");
+        assert!(NewsRanker::configured(&cfg, POLICY).is_none(), "a directory without a pin stays off");
     }
 
     /// Real inference with a trained artifact on the library
@@ -370,7 +434,7 @@ mod tests {
         let directory = std::path::PathBuf::from(std::env::var("TOKULY_NEWS_RANKER_TEST_DIR").unwrap());
         let pinned = std::env::var("TOKULY_NEWS_RANKER_TEST_SHA256").unwrap();
         let runtime = std::path::PathBuf::from(std::env::var("TOKULY_TEST_ONNXRUNTIME").unwrap());
-        let ranker = NewsRanker::load(&directory, &pinned, &runtime, POLICY).expect("the artifact loads");
+        let ranker = Artifact::load(&directory, &pinned, &runtime, POLICY).expect("the artifact loads");
         let session = ranker.session.get().await.expect("the session loads");
         let now = tokuly_core::time::now();
         let article = |outlet: &str, tag: &str, hours: i64| ArticleFeatures {

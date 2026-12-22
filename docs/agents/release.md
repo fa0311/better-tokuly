@@ -33,14 +33,20 @@ what counts.
   publishes under `rehearsal` instead of a version.
 - Give the owner one clock time for the images, tell them when they are there, and with it what changes for
   the deploy: new settings, migrations, Compose defaults, work done at the first start.
-- The images and the Compose files belong together: a deploy takes both from the release. The backend is four
-  services of one image, `api`, `realtime`, `worker` and `media`; `docker compose up -d` starts them all. With a
+- The images and the Compose files belong together: a deploy takes both from the release. The backend is five
+  services of one image, `api`, `realtime`, `worker`, `media` and `models`; `docker compose up -d` starts them all. With a
   `compose.yaml` that has no `media` service nothing transcodes: uploaded videos, images and voice messages, live
   clips and archives stay in processing until `media` runs (the worker's log and the alert `JobsUnserved` say so),
   and are then worked off; a live clip that waited half an hour has failed and is cut again by hand.
+- `models` starts before the API or together with it, never after: the API loads no model itself. With a
+  `compose.yaml` that has no `models` service everything else works, but 「背景を消す」 cuts by colour and news is ranked
+  by its plain rules until `models` runs (the API's log and the alert `ModelsUnserved` say so); nothing is lost.
 - Tell the owner the deploy step by step: [`backup.md`](../operate/backup.md#update), with every variable of `.env`
   that changed its meaning. For a server from before `media`: `WORKER_MEM_LIMIT` was the transcodes' limit and is now
   the limit of events and light jobs, so a value set for transcodes moves to `MEDIA_MEM_LIMIT`.
+  For a server from before `models`: an `API_MEM_LIMIT` raised for the cut-out goes back to its default and the value
+  moves to `MODELS_MEM_LIMIT`, the GPU of `compose.gpu.yaml` is reserved for `models` instead of `api`, and a
+  directory of the news ranker mounted into `api` is mounted into `models`. The weights stay in their volume.
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
   job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 

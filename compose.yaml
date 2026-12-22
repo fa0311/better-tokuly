@@ -138,6 +138,8 @@ x-backend: &backend
     TOKULY_LIVE_RTMP_URL: ${TOKULY_LIVE_RTMP_URL:-rtmp://localhost:1935}
     TOKULY_LIVE_SRT_URL: ${TOKULY_LIVE_SRT_URL:-srt://localhost:8890}
     TOKULY_LIVE_RECORDINGS_DIR: /recordings
+    # The models (the cut-out, the news ranker), inside the stack only: the port is not published.
+    TOKULY_MODELS_URL: http://models:8084
   depends_on:
     migrate:
       condition: service_completed_successfully
@@ -232,11 +234,6 @@ services:
     <<: *backend
     command: ["api"]
     mem_limit: ${API_MEM_LIMIT:-1g}
-    volumes:
-      - ./config:/etc/tokuly:ro # as in x-backend, which this list replaces
-      # The cut-out's weights (models/cutout), fetched once (on a GPU: compose.gpu.yaml). The
-      # volume keeps its first name: weights an older server kept in models/stamp are moved over.
-      - stamp-models:/var/lib/tokuly/models
     healthcheck:
       test: ["CMD", "tokuly", "healthcheck", "http://127.0.0.1:8081/readyz"]
       interval: 10s
@@ -305,6 +302,29 @@ services:
       - ${TOKULY_RECORDINGS_DIR:-recordings}:/recordings
       - ${TOKULY_SCRATCH_DIR:-scratch}:/scratch
 
+  # The models: the cut-out (「背景を消す」) and the news ranker, loaded here and nowhere else, so
+  # that what they take ends this container and not the API. The API asks it over the stack's
+  # network. Without it the editors cut by colour, news is ranked by its plain rules, and the
+  # API's log names the models nobody serves. On a GPU: compose.gpu.yaml.
+  models:
+    <<: *backend
+    command: ["models"]
+    healthcheck:
+      test: ["CMD", "tokuly", "healthcheck", "http://127.0.0.1:8084/healthz"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+    mem_limit: ${MODELS_MEM_LIMIT:-4g}
+    environment:
+      <<: *backend-environment
+      # It hardly asks the database anything.
+      TOKULY_DATABASE_MAX_CONNECTIONS: "4"
+    volumes:
+      - ./config:/etc/tokuly:ro # as in x-backend, which this list replaces
+      # The cut-out's weights (models/cutout), fetched once. The volume keeps its first name:
+      # weights an older server kept in models/stamp are moved over.
+      - stamp-models:/var/lib/tokuly/models
+
   # ── Data ───────────────────────────────────────────────────────────────────
   postgres:
     logging: *logging
@@ -317,7 +337,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run tools/init-env.sh first}
       POSTGRES_DB: tokuly
     # 100 connections: api, realtime, worker and media open up to 20 each (TOKULY_DATABASE_MAX_CONNECTIONS),
-    # the rest is for `docker compose run` and backups.
+    # models up to 4, the rest is for `docker compose run` and backups.
     command:
       - postgres
       - -c

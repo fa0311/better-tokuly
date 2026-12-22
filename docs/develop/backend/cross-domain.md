@@ -196,6 +196,7 @@ person under 16 gets instead.
 | Make something searchable | `outbound::index(&mut *tx, SearchDoc { … })` / `outbound::unindex` |
 | Push to connected clients | `core.rt` ([below](#realtime-pushes)) |
 | Background work | `core.jobs.enqueue(TRANSCODE_JOB, &payload)`, handled by the handler the domain declared with `core.jobs.handle(…)` ([below](#jobs)) |
+| Ask an ML model while a person waits | a `ModelService` registered with `core.models` ([below](#models)) |
 | Fetch a URL that comes from outside (previews, feeds, webhooks, push endpoints) | `tokuly_core::egress`: `check_url`, `client_builder(Some(policy), timeout)` (guarded resolver, no redirects, no proxy), `check_peer`, `read_capped` |
 | Product analytics | `core.analytics.track(AnalyticsEvent::new("video.view").user(…).subject("video", id))` |
 | Comments, likes, reports on your content | a `SubjectResolver` for your `SubjectType` in `core.subjects` |
@@ -234,6 +235,28 @@ memory without stopping events; the worker does everything else.
   each kind with jobs on the queue is taken by someone (`tokuly_core::job_coverage`). A kind nobody takes is an error
   in the log that names it and the role to start, and `tokuly.jobs.unserved`.
 - The media role is healthy while it takes its jobs (`/healthz`, on the same `TOKULY_WORKER_HEALTH_LISTEN`).
+
+## Models
+
+ML models are loaded by one role, `tokuly models`, so that the memory, the GPU and the ONNX Runtime they take never
+stop the API or the worker (`tokuly_core::model_calls`).
+
+- The domain that owns a model implements `ModelService` (name, timeout, how many may wait, request and answer) and
+  registers it while it is constructed (`core.models.register(…)`), so every process knows every model. Registering
+  loads nothing and needs no file. The models role serves what is registered; `tokuly all` answers itself. Which models
+  the role serves is written nowhere else.
+- A person who waits within one request is answered through the `ModelHandle` that registering returns. Work nobody
+  waits for is a [job](#jobs) of this role, not a call.
+- Every way of not getting an answer is `unavailable` with `MODEL_UNREACHABLE`, `MODEL_BUSY` or `MODEL_TIMED_OUT`, and
+  is not tried again. The domain turns it into what its clients already know (the cut-out's `CUTOUT_UNAVAILABLE`) or
+  does without (the news ranker). The timeout is shorter than the API's own.
+- A call that waited in vain (the process hangs or its machine is gone) is followed by 15 seconds in which the model
+  counts as unreachable at once; then one call tries it again. The request of a caller who finds the queue full is
+  not kept in memory.
+- The endpoint (`TOKULY_MODELS_LISTEN`, asked at `TOKULY_MODELS_URL`) is for the internal network: the edge never
+  routes to it, and it takes only calls with a token derived from `TOKULY_SECRET`.
+- The API checks once a minute that each registered model is served. One that is not is an error in the log that names
+  it, and `tokuly.models.unserved`; `tokuly.model.call_duration` counts the calls by outcome.
 
 ## Dead letters
 

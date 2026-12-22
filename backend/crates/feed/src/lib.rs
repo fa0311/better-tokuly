@@ -54,7 +54,7 @@ pub use config::FeedConfig;
 pub use maintenance::RetentionReport;
 pub use news::refresh::RefreshOutcome;
 
-use tokuly_core::egress::Policy;
+use tokuly_core::{egress::Policy, model_calls::ModelHandle};
 
 use crate::news::model::NewsRanker;
 use crate::news::tagging::TagDictionary;
@@ -68,8 +68,8 @@ pub struct FeedInner {
     pub(crate) news_http: reqwest::Client,
     /// Keywords that tag news articles.
     pub(crate) dictionary: TagDictionary,
-    /// The trained news ranker, when one is configured and pinned (off by default).
-    pub(crate) news_ranker: Option<Arc<NewsRanker>>,
+    /// The trained news ranker, which the models role runs, when one is configured and pinned (off by default).
+    pub(crate) news_ranker: Option<ModelHandle<NewsRanker>>,
 }
 
 /// The feed domain. Cheap to clone.
@@ -98,7 +98,8 @@ impl Feed {
         let news_policy = Policy { allow_loopback: cfg.news_allow_loopback };
         let news_http = news::fetch::guarded_client(news_policy, Duration::from_secs(cfg.news_fetch_timeout_seconds))?;
         let dictionary = TagDictionary::from_config(&cfg.news_tag_keywords)?;
-        let news_ranker = news::model::load_configured(&cfg, core.cfg.model_policy()).map(Arc::new);
+        let news_ranker =
+            NewsRanker::configured(&cfg, core.cfg.model_policy()).map(|model| core.models.register(model));
 
         core.exporters.register(Arc::new(maintenance::FeedExporter { core: core.clone() }));
         core.subjects.register(

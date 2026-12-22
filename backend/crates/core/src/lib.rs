@@ -6,7 +6,8 @@
 //! - [`ctx`] gives RPC handlers the caller identity; [`auth`] and
 //!   [`api_tokens`] establish it from a session token or an API token.
 //! - [`events`] / [`jobs`] / [`realtime`] are the three ways domains talk to
-//!   each other and to clients asynchronously.
+//!   each other and to clients asynchronously; [`model_calls`] asks a model
+//!   while somebody waits.
 //! - [`livekit`] mints access tokens for voice and video rooms and talks to
 //!   LiveKit's room service.
 pub mod analytics;
@@ -38,6 +39,7 @@ pub mod language;
 pub mod links;
 pub mod livekit;
 pub mod mail;
+pub mod model_calls;
 pub mod models;
 pub mod outbound;
 pub mod page;

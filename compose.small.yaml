@@ -20,6 +20,9 @@ services:
     mem_limit: ${WORKER_MEM_LIMIT:-512m}
   media:
     mem_limit: ${MEDIA_MEM_LIMIT:-768m}
+  models:
+    # Without a GPU nothing is loaded in it; compose.gpu.yaml, named after this file, gives it more.
+    mem_limit: ${MODELS_MEM_LIMIT:-512m}
 
   postgres:
     # compose.yaml's command with a small machine's defaults (a list replaces the whole command).

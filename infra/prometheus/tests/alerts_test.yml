@@ -180,6 +180,9 @@ tests:
         values: "0 1x20 0x70"
       - series: 'tokuly_jobs_unserved{tokuly_job="notify.push",job="tokuly-worker"}'
         values: "0x90"
+      # `models` is missing for a while.
+      - series: 'tokuly_models_unserved{model="cutout",job="tokuly-api"}'
+        values: "0 1x20 0x70"
     alert_rule_test:
       - eval_time: 10m
         alertname: JobsUnserved
@@ -190,6 +193,16 @@ tests:
               description: "Its jobs wait on the queue and nobody takes them: a container of the backend (`worker`, `media`) is missing or does not start, or another version left them. `docker compose ps` shows which; the worker's log names the role."
       - eval_time: 40m
         alertname: JobsUnserved
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ModelsUnserved
+        exp_alerts:
+          - exp_labels: { severity: warning, model: cutout }
+            exp_annotations:
+              summary: "No process serves the model cutout"
+              description: "People get the plain way instead (background removal by colour, news without the trained ranking). The container `models` is missing, does not start or is not where TOKULY_MODELS_URL points: `docker compose ps` and the API's log say which."
+      - eval_time: 40m
+        alertname: ModelsUnserved
         exp_alerts: []
       - eval_time: 8m
         alertname: OutboxStuck

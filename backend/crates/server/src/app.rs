@@ -43,7 +43,7 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use crate::settings::{ApiConfig, WorkerConfig};
+use crate::settings::{ApiConfig, ModelsConfig, WorkerConfig};
 
 /// Domain-specific settings, flattened into the command line.
 #[derive(Args, Clone)]
@@ -290,8 +290,12 @@ pub async fn migrate(core: &Core, domains: &Domains) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The roles that work behind the API and the gateway: `tokuly all` is all of them.
+pub const BACKGROUND_ROLES: &[Process] = &[Process::Worker, Process::Media, Process::Models];
+
 /// Starts what `roles` do in the background. Which jobs a role does is said by
-/// the jobs' kinds (`tokuly_core::jobs::JobKind`), nowhere here.
+/// the jobs' kinds (`tokuly_core::jobs::JobKind`), and which models are run by
+/// the domains that own one (`tokuly_core::model_calls`), nowhere here.
 pub fn spawn_roles(core: &Core, domains: &Domains, roles: &[Process]) {
     if roles.contains(&Process::Worker) {
         spawn_workers(core, domains);
@@ -299,6 +303,9 @@ pub fn spawn_roles(core: &Core, domains: &Domains, roles: &[Process]) {
     if roles.contains(&Process::Media) {
         domains.media.find_video_encoder();
         domains.media.keep_scratch_tidy();
+    }
+    if roles.contains(&Process::Models) {
+        core.models.start_here();
     }
     core.start_jobs(roles);
 }
@@ -422,28 +429,41 @@ pub fn worker_health_router() -> axum::Router {
     axum::Router::new().route("/healthz", get(worker_healthz))
 }
 
-/// How long a media process may go without taking jobs of all its kinds
+/// How long a process with jobs may go without taking jobs of all its kinds
 /// before it counts as unhealthy (it says so every ten seconds).
 const JOBS_STALE_AFTER: Duration = Duration::from_secs(45);
 
-/// The media role's health: does this process take the jobs it is for?
-async fn media_healthz(State(core): State<Core>) -> (StatusCode, Json<serde_json::Value>) {
+/// The health of the media and the models role: does this process take the
+/// jobs it is for (a role without any does as long as it can say so)?
+async fn jobs_healthz(State(core): State<Core>) -> (StatusCode, Json<serde_json::Value>) {
     let jobs = core.jobs.running(JOBS_STALE_AFTER);
     let status = if jobs { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
     (status, Json(serde_json::json!({ "jobs": jobs })))
 }
 
-pub fn media_health_router(core: Core) -> axum::Router {
-    axum::Router::new().route("/healthz", get(media_healthz)).with_state(core)
+pub fn jobs_health_router(core: Core) -> axum::Router {
+    axum::Router::new().route("/healthz", get(jobs_healthz)).with_state(core)
+}
+
+/// Answers the processes that ask the models, and the health check, until shutdown.
+pub async fn serve_models(core: Core, models: ModelsConfig) -> anyhow::Result<()> {
+    // "Busy" and "still loading" are answers like any other: who asked logs what it makes of them.
+    let trace = TraceLayer::new_for_http().on_failure(());
+    let router = jobs_health_router(core.clone()).merge(core.models.router()).layer(trace);
+    serve(core, models.listen, "TOKULY_MODELS_LISTEN", router).await
 }
 
 /// Serves the health endpoint of a process without an API until shutdown.
 pub async fn serve_health(core: Core, worker: WorkerConfig, router: axum::Router) -> anyhow::Result<()> {
-    let listen = worker.health_listen;
+    serve(core, worker.health_listen, "TOKULY_WORKER_HEALTH_LISTEN", router).await
+}
+
+/// Serves `router` on `listen`, which `setting` names, until shutdown.
+async fn serve(core: Core, listen: SocketAddr, setting: &str, router: axum::Router) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(listen)
         .await
-        .map_err(|e| anyhow::anyhow!("cannot listen on {listen} (TOKULY_WORKER_HEALTH_LISTEN): {e}"))?;
-    tracing::info!(%listen, "health listening");
+        .map_err(|e| anyhow::anyhow!("cannot listen on {listen} ({setting}): {e}"))?;
+    tracing::info!(%listen, "listening");
     let shutdown = core.shutdown.clone();
     axum::serve(listener, router).with_graceful_shutdown(async move { shutdown.cancelled().await }).await?;
     Ok(())
@@ -748,9 +768,32 @@ mod tests {
         let worker = of(Process::Worker);
         assert!(worker.contains("notify.push") && worker.contains("chat.notices"), "{worker:?}");
         assert!(
-            app.core.jobs.declared().iter().all(|kind| tokuly_core::jobs::JOB_ROLES.contains(&kind.role())),
+            app.core.jobs.declared().iter().all(|kind| BACKGROUND_ROLES.contains(&kind.role())),
             "`tokuly all` does every kind"
         );
+    }
+
+    /// Every process but that of the models role starts and serves without
+    /// the models' files and the ONNX Runtime: they are neither read nor
+    /// missed until that role starts.
+    #[tokio::test]
+    async fn the_api_starts_and_serves_without_the_models_files() {
+        let app = TestApp::start(MIGRATIONS, |_, _, router| router).await;
+        let core = app.core.clone();
+        let missing = std::env::temp_dir().join(format!("tokuly-no-models-{}", uuid::Uuid::now_v7()));
+        let mut cfg = Settings::parse_from(["tokuly"]).domains;
+        assert_ne!(cfg.media.cutout_device, tokuly_media::config::CutoutDevice::Off, "on by default");
+        cfg.media.cutout_onnxruntime = missing.join("libonnxruntime.so");
+        cfg.media.cutout_models = missing.join("cutout");
+        cfg.feed.news_ranker_onnxruntime = missing.join("libonnxruntime.so");
+        cfg.feed.news_ranker_model_dir = Some(missing.join("ranker"));
+        cfg.feed.news_ranker_model_sha256 = Some("0".repeat(64));
+        let domains = Domains::new(core.clone(), cfg).expect("domains");
+        assert_eq!(core.models.registered(), ["cutout", "news-ranker"], "what the models role serves");
+        let router = api_router(core.clone(), &domains, &ApiConfig::default());
+        let request = axum::http::Request::get("/readyz").body(axum::body::Body::empty()).unwrap();
+        assert_eq!(router.oneshot(request).await.unwrap().status(), StatusCode::OK);
+        assert!(!missing.exists(), "nothing was fetched");
     }
 
     /// The server plugs the geo domain's check of claimed positions into the

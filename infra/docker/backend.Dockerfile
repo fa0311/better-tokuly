@@ -148,7 +148,7 @@ RUN apt-get update \
  && ln -s "/usr/lib/$(uname -m)-linux-gnu/dri" /usr/local/lib/dri \
  && useradd --system --uid 10001 --home-dir /var/lib/tokuly --create-home tokuly \
  # Where the media server's recordings and the transcodes' scratch space (worker, media) and the
- # cut-out's weights (api) are mounted. Owned by our user so that a fresh volume mounted
+ # cut-out's weights (models) are mounted. Owned by our user so that a fresh volume mounted
  # here is too.
  && install -d -o tokuly -g tokuly /recordings /scratch /var/lib/tokuly/models
 COPY --from=ffmpeg /ffmpeg/bin/ffmpeg /ffmpeg/bin/ffprobe /usr/local/bin/

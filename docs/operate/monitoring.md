@@ -59,7 +59,7 @@ people are affected now, `warning` that they will be unless someone acts.
 
 | Alert | Fires when | Severity |
 |---|---|---|
-| `ServiceDown` | the health address of api, realtime, worker, media, web, edge, storage, search or mediamtx fails for 2 minutes | critical |
+| `ServiceDown` | the health address of api, realtime, worker, media, models, web, edge, storage, search or mediamtx fails for 2 minutes | critical |
 | `PostgresDown`, `ValkeyDown` | the exporter cannot connect for 1 minute | critical |
 | `MetricsTargetDown` | Prometheus cannot read a service or exporter for 5 minutes | warning |
 | `ContainerRestarting` | a container started 3 times in 15 minutes | warning |
@@ -71,6 +71,7 @@ people are affected now, `warning` that they will be unless someone acts.
 | `QueueBacklog` | a consumer has more than 500 messages waiting and has not caught up for 30 minutes | warning |
 | `DeadLetters` | messages were given up on (until they are sent round again or removed) | warning |
 | `JobsUnserved` | no process does a kind of job for 5 minutes: a container of the backend is missing (the worker's log names it) | critical |
+| `ModelsUnserved` | a model has had no process that serves it for 5 minutes: the `models` container is missing or cannot be reached (the API's log names the model) | warning |
 | `JobsFailing` | a job failed for good 3 times in an hour | warning |
 | `TranscodesFailing` | more than half of the video transcodes of 30 minutes failed (at least 3) | warning |
 | `PostgresConnectionsNearLimit` | more than 80% of `max_connections` are used for 5 minutes | warning |

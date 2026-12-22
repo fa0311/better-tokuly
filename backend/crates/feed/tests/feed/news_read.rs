@@ -7,9 +7,13 @@ use std::collections::HashSet;
 use chrono::{Duration, Utc};
 use common::{server::*, *};
 use redis::AsyncCommands as _;
+use tokuly_core::{
+    AppResult,
+    model_calls::{Json, ModelService},
+};
 use tokuly_feed::{FeedConfig, RefreshOutcome};
 use tokuly_proto::{common::SubjectType, feed::*};
-use tokuly_testkit::{RpcError, TestUser};
+use tokuly_testkit::{ModelsProcess, RpcError, TestUser};
 use uuid::Uuid;
 
 /// A source with a language of its own, holding `items`. Returns the source
@@ -333,6 +337,62 @@ async fn signed_in_readers_get_their_interests_with_random_picks_mixed_in() {
     assert!(fresh.recommended);
     assert_eq!(fresh.articles.iter().filter(|a| a.random_pick).count(), 2);
     assert_eq!(fresh.articles[0].title, "Article 1");
+}
+
+/// Stands in for the trained ranker in the models process: the later a
+/// candidate comes, the better it likes it.
+struct LastFirst;
+
+#[async_trait::async_trait]
+impl ModelService for LastFirst {
+    const NAME: &'static str = "news-ranker";
+    const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+    const QUEUE: usize = 0;
+    const MAX_REQUEST_BYTES: usize = 1024 * 1024;
+    type Request = Json<serde_json::Value>;
+    type Answer = Json<Vec<f32>>;
+
+    async fn answer(&self, Json(request): Json<serde_json::Value>) -> AppResult<Json<Vec<f32>>> {
+        assert_eq!(request["history"].as_array().unwrap().len(), 1, "the one article the reader opened: {request}");
+        assert!(request["history"][0]["outlet"].as_str().is_some_and(|outlet| !outlet.is_empty()), "{request}");
+        let candidates = request["candidates"].as_array().unwrap().len();
+        Ok(Json((0..candidates).map(|n| n as f32).collect()))
+    }
+}
+
+/// The API asks the models process for the order; when that process is gone
+/// the list is ranked without it, and neither needs the model's files here.
+#[tokio::test]
+async fn the_models_process_reranks_the_list_and_its_absence_costs_only_the_reranking() {
+    let mut models = ModelsProcess::reserve();
+    let cfg = FeedConfig {
+        news_random_share_percent: 0,
+        news_ranker_model_dir: Some("/nowhere".into()),
+        news_ranker_model_sha256: Some("0".repeat(64)),
+        ..test_config()
+    };
+    let ctx = start_with_models_at(cfg, Some(models.url.clone())).await;
+    models.serve(ctx.app.core.keys.clone(), LastFirst);
+
+    let server = FeedServer::start().await;
+    let (t, admin, reader) = (token(), ctx.admin().await, ctx.app.user("reader").await);
+    let (_, language) = publish(&ctx, &server, &admin, &t, &items(&t, 5, |_| format!("tag-{t}"))).await;
+    let list = || async {
+        ctx.list_news(Some(&reader), ListNewsRequest { language: language.clone(), ..Default::default() }).await
+    };
+    let plain = list().await.articles;
+    assert_eq!(plain[0].title, "Article 1", "without any history the model is not asked");
+    click(&ctx, Some(&reader), &plain.iter().find(|a| a.title == "Article 3").unwrap().id).await.unwrap();
+
+    // The opened article keeps its place at the end.
+    let ranked = list().await;
+    assert!(ranked.recommended);
+    assert_eq!(titles(&ranked.articles), ["Article 5", "Article 4", "Article 2", "Article 1", "Article 3"]);
+
+    models.kill();
+    let without = list().await;
+    assert!(without.recommended);
+    assert_eq!(titles(&without.articles), ["Article 1", "Article 2", "Article 4", "Article 5", "Article 3"]);
 }
 
 #[tokio::test]
