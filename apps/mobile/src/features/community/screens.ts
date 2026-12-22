@@ -7,6 +7,12 @@ export default [
   { name: "g/[handle]/index", options: () => ({ title: i18n.t("community:title") }) },
   { name: "g/[handle]/t/[id]", options: () => ({ title: "" }) },
   { name: "g/[handle]/members", options: () => ({ title: i18n.t("community:tabs.members") }) },
+  { name: "g/[handle]/manage/index", options: () => ({ title: i18n.t("community:manage.title") }) },
+  // The section's own name is its title (set by the screen).
+  {
+    name: "g/[handle]/manage/[section]",
+    options: () => ({ title: i18n.t("community:manage.title") }),
+  },
   { name: "g/[handle]/events", options: () => ({ title: i18n.t("community:event.title") }) },
   { name: "g/[handle]/e/[id]", options: () => ({ title: i18n.t("community:event.title") }) },
   {

@@ -5,13 +5,10 @@ import { community } from "@tokuly/api";
 import {
   can,
   communityKeys,
-  draftFields,
+  draftChanges,
   draftOf,
-  draftQuestions,
-  draftRules,
-  draftTags,
+  dropClosedCommunity,
   FIELD_OF_REASON,
-  refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
 import { useState } from "react";
@@ -34,22 +31,20 @@ export function SettingsSection({ community: c }: { community: community.Communi
   const [closing, setClosing] = useState(false);
   const [confirmHandle, setConfirmHandle] = useState("");
 
+  // What the form was filled with: a save sends what differs from it.
+  const [before, setBefore] = useState(() => draftOf(c));
   const form = useAppForm({
     defaultValues: draftOf(c),
     onSubmit: async ({ value, formApi }) => {
       try {
         const { community: next } = await communityClient().updateCommunity({
           communityId: c.id,
-          ...draftFields(value),
-          tags: { values: draftTags(value) },
-          rules: { rules: draftRules(value) },
-          joinQuestions: { values: draftQuestions(value) },
-          iconAssetId: value.icon === undefined ? undefined : (value.icon?.assetId ?? ""),
-          bannerAssetId: value.banner === undefined ? undefined : (value.banner?.assetId ?? ""),
+          ...draftChanges(before, value),
         });
         if (!next) return;
         storeCommunity(queryClient, next);
         void queryClient.invalidateQueries({ queryKey: communityKeys.my });
+        setBefore(draftOf(next));
         formApi.reset(draftOf(next));
         toast.success(t("saved"));
         // A new handle is a new address.
@@ -71,7 +66,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
     mutationFn: () => communityClient().deleteCommunity({ communityId: c.id }),
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: communityKeys.community(c.handle) });
-      refreshMembership(queryClient, c.id);
+      dropClosedCommunity(queryClient, c.id);
       toast(t("manage.settings.closed"));
       void navigate({ to: "/communities" });
     },

@@ -1,6 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
-import { communityKeys, inviteHref } from "@tokuly/core/community";
+import {
+  communityKeys,
+  INVITE_EXPIRIES,
+  INVITE_EXPIRY_DEFAULT,
+  INVITE_NOTE_LENGTH,
+  INVITE_USES,
+  inviteHref,
+} from "@tokuly/core/community";
 import { Copy, Plus, QrCode, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
@@ -11,6 +18,7 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -19,9 +27,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS, useInvites } from "../api";
 import { Notice, useDurationLabel, useWhen } from "../parts";
-
-const EXPIRIES = [0, 3600, 86_400, 7 * 86_400, 30 * 86_400] as const;
-const USES = [0, 1, 5, 10, 50, 100] as const;
 
 /** The link this app opens an invite at (the QR code carries the same). */
 const linkOf = (invite: community.Invite) => `${window.location.origin}${inviteHref(invite.code)}`;
@@ -59,6 +64,8 @@ export function InvitesSection({ community: c }: { community: community.Communit
       </Button>
       {invites.isPending ? (
         <Skeleton className="h-24" />
+      ) : invites.isLoadingError ? (
+        <LoadFailed error={invites.error} retry={() => void invites.refetch()} namespace={NS} />
       ) : invites.items?.length === 0 ? (
         <EmptyState emoji="💌" title={t("invite.empty")} body={t("invite.emptyBody")} />
       ) : (
@@ -149,7 +156,7 @@ function CreateInviteDialog({
   const { t } = useTranslation(NS);
   const durationLabel = useDurationLabel();
   const queryClient = useQueryClient();
-  const [expiry, setExpiry] = useState("604800");
+  const [expiry, setExpiry] = useState(String(INVITE_EXPIRY_DEFAULT));
   const [uses, setUses] = useState("0");
   const [note, setNote] = useState("");
   const create = useMutation({
@@ -183,7 +190,7 @@ function CreateInviteDialog({
           label={t("invite.expiry")}
           value={expiry}
           onChange={setExpiry}
-          options={EXPIRIES.map((value) => ({
+          options={INVITE_EXPIRIES.map((value) => ({
             value: String(value),
             label: value === 0 ? t("invite.noExpiry") : durationLabel(value),
           }))}
@@ -192,7 +199,7 @@ function CreateInviteDialog({
           label={t("invite.maxUses")}
           value={uses}
           onChange={setUses}
-          options={USES.map((value) => ({
+          options={INVITE_USES.map((value) => ({
             value: String(value),
             label: value === 0 ? t("invite.unlimited") : t("invite.people", { count: value }),
           }))}
@@ -201,7 +208,7 @@ function CreateInviteDialog({
           label={t("invite.note")}
           hint={t("invite.noteHint")}
           value={note}
-          maxLength={100}
+          maxLength={INVITE_NOTE_LENGTH}
           onChange={(event) => setNote(event.target.value)}
         />
       </div>

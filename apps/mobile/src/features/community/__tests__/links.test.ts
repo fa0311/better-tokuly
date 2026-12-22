@@ -12,10 +12,12 @@ describe("community links", () => {
     expect(screenFor("/join/Ab12Cd34Ef")).toBe("/g/join/Ab12Cd34Ef");
   });
 
-  it("leave making one, events and the staff's pages on the web", () => {
-    expect(screenFor("/communities/new")).toBe(web("/communities/new"));
-    expect(screenFor("/g/neko/events/0199-ab")).toBe(web("/g/neko/events/0199-ab"));
-    expect(screenFor("/g/neko/manage/queue")).toBe(web("/g/neko/manage/queue"));
+  it("open making one, events and the staff's pages, and leave what the app has no screen for", () => {
+    expect(screenFor("/communities/new")).toBe("/new-community");
+    expect(screenFor("/g/neko/events/0199-ab")).toBe("/g/neko/e/0199-ab");
+    expect(screenFor("/g/neko/manage")).toBe("/g/neko/manage");
+    expect(screenFor("/g/neko/manage/queue")).toBe("/g/neko/manage/queue");
+    expect(screenFor("/g/neko/else")).toBe(web("/g/neko/else"));
   });
 
   it("are where community notifications go, and a video channel stays one", () => {

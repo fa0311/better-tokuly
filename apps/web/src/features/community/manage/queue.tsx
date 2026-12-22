@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { community, errorReason } from "@tokuly/api";
-import { can, communityKeys } from "@tokuly/core/community";
+import { can, communityKeys, reviewedPost } from "@tokuly/core/community";
 import { Eye, History } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -21,6 +22,8 @@ export function QueueSection({ community: c }: { community: community.Community 
   const { t } = useTranslation(NS);
   const queue = useReviewQueue(c.id);
   if (queue.isPending) return <Skeleton className="h-40" />;
+  if (queue.isLoadingError)
+    return <LoadFailed error={queue.error} retry={() => void queue.refetch()} namespace={NS} />;
   return (
     <div className="flex flex-col gap-3">
       <Notice>{t("manage.queue.hint")}</Notice>
@@ -56,9 +59,7 @@ function QueueItem({
   const [history, setHistory] = useState(false);
   const post = item.post.value;
   const isThread = item.post.case === "thread";
-  const ref: community.PostRef["post"] = isThread
-    ? { case: "threadId", value: post?.id ?? "" }
-    : { case: "replyId", value: post?.id ?? "" };
+  const ref = reviewedPost(item);
   const threadId =
     item.post.case === "thread" ? item.post.value.id : (item.post.value?.threadId ?? "");
 

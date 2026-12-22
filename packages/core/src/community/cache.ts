@@ -2,7 +2,7 @@ import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
 import type { community } from "@tokuly/api";
 import { type ClientSource, pushAfter, pushTo, pushToAll, reread } from "../query";
 import { communityKeys as keys } from "./keys";
-import type { Paged, ThreadPage } from "./queries";
+import type { MyCommunitiesPage, Paged, ThreadPage } from "./queries";
 
 /**
  * Communities, threads and replies in the query cache: what the caller does
@@ -135,6 +135,25 @@ export function refreshMembership(queryClient: QueryClient, communityId?: string
   void queryClient.invalidateQueries({ queryKey: keys.myEvents });
   void queryClient.invalidateQueries({ queryKey: keys.followed });
   if (communityId) void queryClient.invalidateQueries({ queryKey: keys.of(communityId) });
+}
+
+/**
+ * Takes a community that was just closed out of my list at once: read again
+ * only, it stands there as if it still existed until the answer is in.
+ */
+export function dropClosedCommunity(queryClient: QueryClient, communityId: string): void {
+  queryClient.setQueryData<InfiniteData<MyCommunitiesPage>>(
+    keys.my,
+    (loaded) =>
+      loaded && {
+        ...loaded,
+        pages: loaded.pages.map((page) => ({
+          ...page,
+          communities: page.communities.filter((c) => c.id !== communityId),
+        })),
+      },
+  );
+  refreshMembership(queryClient, communityId);
 }
 
 /** Writes a community the server just returned over every copy loaded under an address. */

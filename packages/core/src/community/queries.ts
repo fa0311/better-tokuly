@@ -290,4 +290,12 @@ export const communityQueries = {
       });
       return { items: response.entries, nextCursor: cursorOf(response) };
     }),
+
+  /** What a post or an event says and said before each edit; read when it is opened, kept nowhere. */
+  contentHistory: (client: Moderation, content: community.ContentRef["content"]) => ({
+    queryKey: keys.history(content),
+    queryFn: () => client().getContentHistory({ content: { content } }),
+    staleTime: 0,
+    gcTime: 0,
+  }),
 };

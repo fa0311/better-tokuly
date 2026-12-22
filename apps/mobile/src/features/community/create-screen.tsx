@@ -1,119 +1,62 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type community, errorReason, media } from "@tokuly/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { community } from "@tokuly/api";
 import {
-  CATEGORIES,
-  type CommunityDraft,
   draftFields,
-  draftProblems,
+  draftQuestions,
+  draftRules,
   draftTags,
-  emptyDraft,
-  FIELD_OF_REASON,
-  offeredCommunityVisibilities,
   refreshMembership,
   storeCommunity,
-  usesSchool,
-  VISIBILITY_KEYS,
 } from "@tokuly/core/community";
 import { router } from "expo-router";
-import { ImagePlus } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { SelectField, SwitchRow } from "#/components/form-rows";
-import { Page, Section } from "#/components/page";
-import { Field, TextField } from "#/components/text-field";
+import { Page } from "#/components/page";
 import { toast } from "#/components/toast";
-import { useAddMedia } from "#/features/media/add-media";
-import type { LocalMedia } from "#/features/media/posts";
-import { useMe } from "#/features/session/store";
-import { AVATAR_FRAME, fitToFrame } from "#/features/settings/profile-image";
 import { errorMessage } from "#/lib/errors";
-import { sticker, useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
-import { asAccount, communityClient, NS, useMyCommunities } from "./data";
-
-type FieldName = "name" | "handle" | "description" | "tags" | "schoolName";
+import { CommunityFields, useCommunityForm } from "./community-fields";
+import { NS, useMyCommunities } from "./data";
+import { useStaffWrite } from "./manage/write";
 
 /**
- * `/new-community`: starting a community — its name, handle, introduction,
- * category (and school), who may join, tags, icon and what members may do.
- * The person becomes its owner and lands on its page. The draft and its
- * checks are `@tokuly/core/community`'s, as on the web; rules, join
- * questions and the banner are set later in its settings on the web.
+ * `/new-community`: starting a community, with the fields its settings have (`CommunityFields`).
+ * The person becomes its owner and lands on its page.
  */
 export function CreateCommunityScreen() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const mine = useMyCommunities();
-  const first = mine.data?.pages[0];
+  const first = useMyCommunities().data?.pages[0];
   const atLimit = first !== undefined && first.maxOwned > 0 && first.ownedCount >= first.maxOwned;
-  const limited = useMe()?.publicPostingLimited ?? false;
-  const [draft, setDraft] = useState<CommunityDraft>(() => emptyDraft(limited));
-  const [refused, setRefused] = useState<Partial<Record<FieldName, string>>>({});
-  const [uploading, setUploading] = useState(false);
-  const update = (patch: Partial<CommunityDraft>) => {
-    setDraft({ ...draft, ...patch });
-    setRefused({});
-  };
-  const problems: Partial<Record<FieldName, string>> = { ...draftProblems(draft), ...refused };
-  const problem = (field: FieldName) => {
-    const reason = problems[field];
-    // An empty name is only a problem once something else was typed: not before anything is.
-    if (!reason || (field === "name" && draft.name === "")) return undefined;
-    return t(`errors:${reason}`);
-  };
-
-  const icon = useAddMedia({
-    rules: { kinds: ["image"], max: 1, aspect: 1 },
-    onAdd: ([image]) => void upload(image),
-  });
-  const upload = async (image: LocalMedia) => {
-    setUploading(true);
-    try {
-      const file = await fitToFrame(image, AVATAR_FRAME);
-      const asset = await uploadAndProcess(
-        { ...file, name: "icon.jpg" },
-        { purpose: media.AssetPurpose.COMMUNITY_ICON },
-      );
-      update({ icon: { assetId: asset.id, preview: file.uri } });
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: NS }));
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const create = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        communityClient().createCommunity({
-          ...draftFields(draft),
-          tags: draftTags(draft),
-          rules: [],
-          joinQuestions: [],
-          iconAssetId: draft.icon?.assetId ?? "",
-          bannerAssetId: "",
-        }),
-      ),
-    onSuccess: (answer) => {
-      const made = answer?.community;
+  const form = useCommunityForm();
+  const { draft } = form;
+  const create = useStaffWrite(
+    "new",
+    (account, asked: typeof draft) =>
+      account.api.service(community.CommunityService).createCommunity({
+        ...draftFields(asked),
+        tags: draftTags(asked),
+        rules: draftRules(asked),
+        joinQuestions:
+          asked.visibility === community.CommunityVisibility.RESTRICTED
+            ? draftQuestions(asked)
+            : [],
+        iconAssetId: asked.icon?.assetId ?? "",
+        bannerAssetId: asked.banner?.assetId ?? "",
+      }),
+    ({ community: made }) => {
       if (!made) return;
       storeCommunity(queryClient, made);
       refreshMembership(queryClient);
       router.replace(`/g/${made.handle}`);
     },
-    onError: (error) => {
-      const reason = errorReason(error);
-      const field = reason ? FIELD_OF_REASON[reason as keyof typeof FIELD_OF_REASON] : undefined;
-      if (field && reason) setRefused({ [field]: reason });
-      else toast.error(errorMessage(error, { namespace: NS }));
+    {
+      once: true,
+      failed: (error) => {
+        if (!form.refuse(error)) toast.error(errorMessage(error, { namespace: NS }));
+      },
     },
-  });
-  const ready =
-    Object.keys(problems).length === 0 && draft.handle.trim() !== "" && !uploading && !atLimit;
-
+  );
   return (
     <Page testID="create-community">
       <Text className="px-1 text-sm text-ink-soft">{t("create.lead")}</Text>
@@ -122,136 +65,21 @@ export function CreateCommunityScreen() {
           {t("create.limit", { count: first.maxOwned })}
         </Text>
       )}
-      <View className="flex-row items-center gap-4">
-        <Pressable
-          testID="community-icon"
-          accessibilityRole="button"
-          accessibilityLabel={t("form.icon")}
-          onPress={icon.open}
-          className="size-20 items-center justify-center overflow-hidden rounded-3xl bg-surface"
-          style={sticker(colors, "sm")}
-        >
-          {draft.icon ? (
-            <Image source={{ uri: draft.icon.preview }} className="size-full" />
-          ) : (
-            <ImagePlus size={28} color={colors["ink-soft"]} />
-          )}
-        </Pressable>
-        <Text className="flex-1 text-sm font-bold text-ink-soft">
-          {uploading ? "…" : t("form.icon")}
-        </Text>
+      <View pointerEvents={create.isPending ? "none" : "auto"} className="gap-4">
+        <CommunityFields form={form} />
       </View>
-      <TextField
-        testID="community-name"
-        label={t("form.name")}
-        placeholder={t("form.namePlaceholder")}
-        value={draft.name}
-        maxLength={50}
-        error={problem("name")}
-        onChangeText={(name) => update({ name })}
-      />
-      <TextField
-        testID="community-handle"
-        label={t("form.handle")}
-        hint={t("form.handleHint")}
-        value={draft.handle}
-        maxLength={24}
-        autoCapitalize="none"
-        autoCorrect={false}
-        error={problem("handle")}
-        onChangeText={(handle) => update({ handle })}
-      />
-      <TextField
-        testID="community-description"
-        label={t("form.description")}
-        placeholder={t("form.descriptionPlaceholder")}
-        value={draft.description}
-        multiline
-        error={problem("description")}
-        onChangeText={(description) => update({ description })}
-      />
-      <Field label={t("form.category")}>
-        <View className="flex-row flex-wrap gap-2">
-          {CATEGORIES.map((option) => {
-            const on = option.value === draft.category;
-            return (
-              <Pressable
-                key={option.key}
-                testID={`community-category-${option.key}`}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                onPress={() => update({ category: option.value })}
-                className={`h-10 justify-center rounded-full px-3.5 ${on ? "bg-ink" : "bg-surface"}`}
-                style={on ? sticker(colors, "sm") : undefined}
-              >
-                <Text className={`font-bold ${on ? "text-surface" : "text-ink"}`}>
-                  {`${option.emoji} ${t(`category.${option.key}`)}`}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </Field>
-      {usesSchool(draft.category) && (
-        <TextField
-          testID="community-school"
-          label={t("form.school")}
-          hint={t("form.schoolHint")}
-          value={draft.schoolName}
-          error={problem("schoolName")}
-          onChangeText={(schoolName) => update({ schoolName })}
-        />
-      )}
-      <Section>
-        <SelectField
-          testID="community-visibility"
-          label={t("form.visibility")}
-          value={String(draft.visibility)}
-          options={offeredCommunityVisibilities(limited).map((value) => ({
-            value: String(value),
-            label: t(`visibility.${VISIBILITY_KEYS[value]}`),
-            hint: t(`visibility.${VISIBILITY_KEYS[value]}Hint`),
-          }))}
-          onChange={(value) =>
-            update({ visibility: Number(value) as community.CommunityVisibility })
-          }
-        />
-      </Section>
-      <TextField
-        testID="community-tags"
-        label={t("form.tags")}
-        hint={t("form.tagsHint")}
-        placeholder={t("examples.mobileTags")}
-        value={draft.tags}
-        autoCapitalize="none"
-        error={problem("tags")}
-        onChangeText={(tags) => update({ tags })}
-      />
-      <Section title={t("form.permissions")}>
-        <SwitchRow
-          label={t("form.membersCanInvite")}
-          hint={t("form.membersCanInviteHint")}
-          value={draft.membersCanInvite}
-          onChange={(membersCanInvite) => update({ membersCanInvite })}
-        />
-        <SwitchRow
-          label={t("form.membersCanCreateEvents")}
-          hint={t("form.membersCanCreateEventsHint")}
-          value={draft.membersCanCreateEvents}
-          onChange={(membersCanCreateEvents) => update({ membersCanCreateEvents })}
-        />
-      </Section>
       <Button
         testID="community-create-submit"
         block
         size="lg"
         loading={create.isPending}
-        disabled={!ready}
-        onPress={() => create.mutate()}
+        disabled={!form.ready || atLimit}
+        onPress={() => {
+          if (form.complete()) create.write(draft);
+        }}
       >
         {t("create.action")}
       </Button>
-      {icon.node}
     </Page>
   );
 }

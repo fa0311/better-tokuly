@@ -1,20 +1,25 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
-import { communityKeys } from "@tokuly/core/community";
+import {
+  AUTO_HIDE_REPORTS,
+  changeMutedWords,
+  communityKeys,
+  MUTED_WORD_LENGTH,
+  offeredWith,
+  SLOW_MODES,
+} from "@tokuly/core/community";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useChannels, useSafetySettings } from "../api";
 import { Notice, SectionTitle, useDurationLabel } from "../parts";
-
-const SLOW = [0, 10, 30, 60, 300, 900, 3600, 21_600] as const;
-const THRESHOLDS = [0, 2, 3, 5, 10, 20] as const;
 
 /** Muted words, the auto-hide threshold and each channel's slow mode. */
 export function SafetySection({ community: c }: { community: community.Community }) {
@@ -27,13 +32,13 @@ export function SafetySection({ community: c }: { community: community.Community
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
   const update = useMutation({
-    mutationFn: (change: { mutedWords?: string[]; autoHideReports?: number }) =>
-      moderationClient().updateSafetySettings({
-        communityId: c.id,
-        mutedWords: change.mutedWords ? { values: change.mutedWords } : undefined,
-        autoHideReports: change.autoHideReports,
-      }),
-    onSuccess: ({ settings }) => {
+    mutationFn: async (
+      change: { add: string } | { remove: string } | { autoHideReports: number },
+    ) =>
+      "autoHideReports" in change
+        ? (await moderationClient().updateSafetySettings({ communityId: c.id, ...change })).settings
+        : changeMutedWords(moderationClient, c.id, change),
+    onSuccess: (settings) => {
       queryClient.setQueryData(communityKeys.safety(c.id), settings);
       toast.success(t("saved"));
     },
@@ -50,12 +55,17 @@ export function SafetySection({ community: c }: { community: community.Community
   });
 
   if (safety.isPending) return <Skeleton className="h-48" />;
+  if (safety.isLoadingError)
+    return <LoadFailed error={safety.error} retry={() => void safety.refetch()} namespace={NS} />;
   const words = safety.data?.mutedWords ?? [];
   const add = () => {
     const next = word.trim();
     if (!next || words.includes(next)) return;
-    update.mutate({ mutedWords: [...words, next] });
-    setWord("");
+    // Kept until it is stored: a word refused can be mended, one typed meanwhile stays.
+    update.mutate(
+      { add: next },
+      { onSuccess: () => setWord((typed) => (typed.trim() === next ? "" : typed)) },
+    );
   };
   return (
     <div>
@@ -73,7 +83,7 @@ export function SafetySection({ community: c }: { community: community.Community
           aria-label={t("manage.safety.word")}
           placeholder={t("manage.safety.word")}
           value={word}
-          maxLength={40}
+          maxLength={MUTED_WORD_LENGTH}
           onChange={(event) => setWord(event.target.value)}
         />
         <Button type="submit" className="mt-0.5" disabled={!word.trim() || update.isPending}>
@@ -94,9 +104,7 @@ export function SafetySection({ community: c }: { community: community.Community
                 type="button"
                 aria-label={t("manage.safety.removeWord", { word: each })}
                 disabled={update.isPending}
-                onClick={() =>
-                  update.mutate({ mutedWords: words.filter((other) => other !== each) })
-                }
+                onClick={() => update.mutate({ remove: each })}
                 className="grid size-6 place-items-center rounded-full hover:bg-surface-2"
               >
                 <X className="size-3.5" />
@@ -113,15 +121,13 @@ export function SafetySection({ community: c }: { community: community.Community
         })}
         value={String(safety.data?.autoHideReports ?? 0)}
         onChange={(next) => update.mutate({ autoHideReports: Number(next) })}
-        options={[...new Set([...THRESHOLDS, safety.data?.autoHideReports ?? 0])]
-          .sort((a, b) => a - b)
-          .map((value) => ({
-            value: String(value),
-            label:
-              value === 0
-                ? t("manage.safety.autoHideDefault")
-                : t("manage.safety.autoHideCount", { count: value }),
-          }))}
+        options={offeredWith(AUTO_HIDE_REPORTS, safety.data?.autoHideReports ?? 0).map((value) => ({
+          value: String(value),
+          label:
+            value === 0
+              ? t("manage.safety.autoHideDefault")
+              : t("manage.safety.autoHideCount", { count: value }),
+        }))}
       />
 
       <SectionTitle>{t("manage.safety.slow")}</SectionTitle>
@@ -136,12 +142,10 @@ export function SafetySection({ community: c }: { community: community.Community
               className="w-36"
               value={String(channel.slowModeSeconds)}
               onChange={(next) => slow.mutate({ channelId: channel.id, seconds: Number(next) })}
-              options={[...new Set([...SLOW, channel.slowModeSeconds])]
-                .sort((a, b) => a - b)
-                .map((value) => ({
-                  value: String(value),
-                  label: value === 0 ? t("manage.safety.slowOff") : durationLabel(value),
-                }))}
+              options={offeredWith(SLOW_MODES, channel.slowModeSeconds).map((value) => ({
+                value: String(value),
+                label: value === 0 ? t("manage.safety.slowOff") : durationLabel(value),
+              }))}
             />
           </div>
         ))}

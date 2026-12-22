@@ -1,0 +1,272 @@
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Code, ConnectError, community, create } from "@tokuly/api";
+import { router } from "expo-router";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { currentAccount, isActive } from "#/features/session/account";
+import { api } from "#/lib/api";
+import { answerNextConfirm, said } from "#/testing/overlays";
+import { testQueryClient } from "#/testing/query";
+import { ManageScreen, ManageSectionScreen } from "../manage/manage-screen";
+
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/lib/realtime", () => ({
+  realtime: () => ({ subscribe: () => ({ release: () => {} }), start: () => {} }),
+}));
+jest.mock("#/features/session/store", () => ({ useMe: () => ({ roles: [] }) }));
+jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), dismissTo: jest.fn() },
+  Stack: { Screen: () => null },
+  usePreventRemove: jest.fn(),
+}));
+
+const P = community.Permission;
+const EVERYTHING = [
+  P.CREATE_INVITE,
+  P.MODERATE_CONTENT,
+  P.MANAGE_MEMBERS,
+  P.VIEW_MODERATION_LOG,
+  P.MANAGE_SAFETY,
+  P.MANAGE_CHANNELS,
+  P.MANAGE_COMMUNITY,
+  P.REVEAL_AUTHOR,
+  P.DELETE_COMMUNITY,
+];
+const person = (id: string) => ({ id, handle: `h_${id}`, displayName: `P ${id}` });
+const refused = (reason: string) =>
+  new ConnectError("", Code.FailedPrecondition, { "x-tokuly-error": reason });
+
+function server(methods: Record<string, unknown> = {}, permissions = EVERYTHING) {
+  const neko = create(community.CommunitySchema, {
+    id: "c1",
+    handle: "neko",
+    name: "ねこ部",
+    category: community.CommunityCategory.GAME,
+    visibility: community.CommunityVisibility.PUBLIC,
+    settings: { membersCanInvite: true },
+    viewer: { status: community.MembershipStatus.MEMBER, permissions, pendingRequestCount: 2 },
+  });
+  const service = {
+    getCommunity: async () => ({ community: neko }),
+    checkHandle: async () => ({ available: true, reason: "" }),
+    updateCommunity: jest.fn(async (request: Partial<community.UpdateCommunityRequest>) => ({
+      community: { ...neko, handle: request.handle ?? "neko", name: request.name ?? neko.name },
+    })),
+    deleteCommunity: jest.fn(async () => ({})),
+    ...methods,
+  };
+  const client = { service: () => service };
+  jest.mocked(api).mockReturnValue(client as never);
+  jest.mocked(currentAccount).mockReturnValue({ api: client } as never);
+  jest.mocked(isActive).mockReturnValue(true);
+  return service;
+}
+
+const show = (section?: string) =>
+  render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 800 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        {section ? (
+          <ManageSectionScreen handle="neko" section={section} />
+        ) : (
+          <ManageScreen handle="neko" />
+        )}
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+
+beforeEach(() => jest.clearAllMocks());
+afterEach(() => onlineManager.setOnline(true));
+
+describe("the staff's pages of a community", () => {
+  it("are offered and opened by what the server lets the viewer do", async () => {
+    server({}, [P.CREATE_INVITE, P.MANAGE_MEMBERS]);
+    await show();
+    await fireEvent.press(await screen.findByTestId("manage-requests"));
+    expect(router.push).toHaveBeenCalledWith("/g/neko/manage/requests");
+    expect(screen.getByTestId("manage-bans")).toBeOnTheScreen();
+    expect(screen.queryByTestId("manage-safety")).toBeNull();
+    await screen.unmount();
+    const listed = jest.fn();
+    server({ getSafetySettings: listed }, [P.CREATE_INVITE]);
+    await show("safety");
+    await screen.findByTestId("manage-denied");
+    expect(listed).not.toHaveBeenCalled();
+  });
+
+  it("answers a join request once, and not later when the network was away", async () => {
+    let waiting = [{ id: "r1", user: person("a"), answers: [{ question: "Q", answer: "2-B" }] }];
+    const respondJoinRequest = jest.fn(async () => {
+      waiting = [];
+      return {};
+    });
+    server({ listJoinRequests: async () => ({ requests: waiting }), respondJoinRequest });
+    await show("requests");
+    await screen.findByText("2-B");
+    respondJoinRequest.mockRejectedValueOnce(new ConnectError("", Code.Unavailable));
+    await act(async () => onlineManager.setOnline(false));
+    await fireEvent.press(screen.getByTestId("request-approve"));
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    await act(async () => onlineManager.setOnline(true));
+    expect(respondJoinRequest).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByTestId("request-approve"));
+    await waitFor(() => expect(screen.queryByTestId("request-h_a")).toBeNull());
+    expect(respondJoinRequest).toHaveBeenLastCalledWith({ requestId: "r1", approve: true });
+    expect(respondJoinRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("removes a held post with a reason, and says in the dialog when it may not", async () => {
+    const reviewPost = jest.fn(async (_: unknown) => ({}));
+    server({
+      listReviewQueue: async () => ({
+        items: [
+          create(community.ReviewItemSchema, {
+            post: { case: "reply", value: { id: "p1", threadId: "t1", body: "held" } },
+            threadTitle: "A thread",
+          }),
+        ],
+      }),
+      reviewPost,
+    });
+    await show("queue");
+    await fireEvent.press(await screen.findByTestId("queue-remove"));
+    await fireEvent.changeText(screen.getByTestId("queue-removal-reason"), " rude ");
+    reviewPost.mockRejectedValueOnce(refused("CONFLICT_OF_INTEREST"));
+    await fireEvent.press(screen.getByTestId("queue-removal-ok"));
+    await screen.findByTestId("queue-removal-error");
+    expect(said).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("queue-removal-ok"));
+    await waitFor(() => expect(screen.queryByTestId("queue-removal-reason")).toBeNull());
+    expect(reviewPost).toHaveBeenLastCalledWith({
+      post: { post: { case: "replyId", value: "p1" } },
+      decision: community.ReviewDecision.REMOVE,
+      reason: "rude",
+    });
+  });
+
+  it("looks up an anonymous author only with a reason, and forgets the answer", async () => {
+    const revealAuthor = jest.fn(async () => ({
+      author: person("secret"),
+      role: community.MemberRole.UNSPECIFIED,
+    }));
+    server({
+      listReviewQueue: async () => ({
+        items: [
+          create(community.ReviewItemSchema, {
+            post: { case: "thread", value: { id: "t1", pseudonym: { emoji: "🐧", tag: "k3f9" } } },
+          }),
+        ],
+      }),
+      revealAuthor,
+    });
+    await show("queue");
+    await fireEvent.press(await screen.findByTestId("queue-reveal"));
+    expect(screen.getByTestId("reveal-confirm")).toBeDisabled();
+    await fireEvent.changeText(screen.getByTestId("reveal-reason"), "a report");
+    await fireEvent.press(screen.getByTestId("reveal-confirm"));
+    await screen.findByText("P secret");
+    await fireEvent.press(screen.getByTestId("reveal-close"));
+    expect(screen.queryByText("P secret")).toBeNull();
+    await fireEvent.press(screen.getByTestId("queue-reveal"));
+    expect(screen.queryByText("P secret")).toBeNull();
+    expect(screen.getByTestId("reveal-reason").props.value).toBe("");
+    expect(revealAuthor).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes an invite and shows it to be scanned", async () => {
+    const createInvite = jest.fn(async (_: unknown) => ({
+      invite: create(community.InviteSchema, { id: "i1", code: "Ab12Cd34Ef" }),
+    }));
+    server({ listInvites: async () => ({ invites: [] }), createInvite });
+    await show("invites");
+    await fireEvent.press(await screen.findByTestId("invite-create"));
+    await fireEvent.press(screen.getByTestId("invite-uses-5"));
+    await fireEvent.press(screen.getByTestId("invite-make"));
+    await screen.findByTestId("invite-qr-code");
+    expect(screen.getByText("Ab12Cd34Ef")).toBeOnTheScreen();
+    expect(createInvite).toHaveBeenCalledWith({
+      communityId: "c1",
+      expiresInSeconds: 604_800,
+      maxUses: 5,
+      note: "",
+    });
+  });
+
+  it("does not change the anonymity of a channel that has threads, and asks before deleting", async () => {
+    const channel = { posting: community.PostingPolicy.EVERYONE, emoji: "💬" };
+    const updateChannel = jest.fn(async (_: unknown) => ({}));
+    const deleteChannel = jest.fn(async (_: unknown) => ({}));
+    server({
+      listChannels: async () => ({
+        channels: [
+          create(community.ChannelSchema, { ...channel, id: "a", name: "A", threadCount: 3 }),
+          create(community.ChannelSchema, { ...channel, id: "b", name: "B" }),
+        ],
+      }),
+      updateChannel,
+      deleteChannel,
+    });
+    await show("channels");
+    await fireEvent.press(await screen.findByTestId("channel-edit-a"));
+    await fireEvent.changeText(screen.getByTestId("channel-form-name"), "AA");
+    await fireEvent.press(screen.getByTestId("channel-form-save"));
+    await waitFor(() => expect(updateChannel).toHaveBeenCalledTimes(1));
+    expect(updateChannel.mock.lastCall?.[0]).toMatchObject({
+      channelId: "a",
+      name: "AA",
+      anonymous: undefined,
+    });
+    await fireEvent.press(await screen.findByTestId("channel-delete-b"));
+    await answerNextConfirm(false);
+    expect(deleteChannel).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("channel-delete-b"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(deleteChannel).toHaveBeenCalledWith({ channelId: "b" }));
+  });
+
+  it("saves only what was changed, points at a rule left empty, and follows a new handle", async () => {
+    const service = server();
+    await show("settings");
+    const name = await screen.findByTestId("community-name");
+    expect(screen.getByTestId("community-save")).toBeDisabled();
+    await fireEvent.changeText(name, "いぬ部");
+    await fireEvent.press(screen.getByTestId("community-rule-add"));
+    await fireEvent.press(screen.getByTestId("community-save"));
+    expect(service.updateCommunity).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("community-rule-remove-0"));
+    await fireEvent.press(screen.getByTestId("community-save"));
+    await waitFor(() => expect(service.updateCommunity).toHaveBeenCalledTimes(1));
+    const sent = service.updateCommunity.mock.lastCall?.[0] ?? {};
+    expect(Object.entries(sent).filter(([, value]) => value !== undefined)).toEqual([
+      ["communityId", "c1"],
+      ["name", "いぬ部"],
+    ]);
+    expect(router.dismissTo).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(screen.getByTestId("community-handle"), "Inu");
+    await waitFor(() => expect(screen.getByTestId("community-save")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("community-save"));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenLastCalledWith("/g/inu"));
+    expect(router.dismissTo).toHaveBeenCalledWith("/g/neko");
+  });
+
+  it("closes the community only once its handle was typed", async () => {
+    const service = server();
+    await show("settings");
+    await fireEvent.press(await screen.findByTestId("community-close"));
+    await fireEvent.changeText(screen.getByTestId("community-closing-handle"), "nek");
+    expect(screen.getByTestId("community-closing-ok")).toBeDisabled();
+    await fireEvent.changeText(screen.getByTestId("community-closing-handle"), "neko");
+    await fireEvent.press(screen.getByTestId("community-closing-ok"));
+    await waitFor(() => expect(service.deleteCommunity).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenLastCalledWith("/communities"));
+  });
+});

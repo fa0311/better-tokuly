@@ -1,6 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
-import { communityKeys } from "@tokuly/core/community";
+import {
+  CHANNEL_DESCRIPTION_LENGTH,
+  CHANNEL_NAME_LENGTH,
+  communityKeys,
+} from "@tokuly/core/community";
 import { GripVertical, Lock, Pencil, Plus, Trash2, VenetianMask } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +13,7 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { SwitchRow } from "#/components/ui/switch";
@@ -57,6 +62,10 @@ export function ChannelsSection({ community: c }: { community: community.Communi
   });
 
   if (channels.isPending) return <Skeleton className="h-40" />;
+  if (channels.isLoadingError)
+    return (
+      <LoadFailed error={channels.error} retry={() => void channels.refetch()} namespace={NS} />
+    );
   const list = channels.data ?? [];
   return (
     <div className="flex flex-col gap-3">
@@ -221,14 +230,14 @@ function ChannelDialog({
             className="min-w-0 flex-1"
             label={t("manage.channels.name")}
             value={name}
-            maxLength={30}
+            maxLength={CHANNEL_NAME_LENGTH}
             onChange={(event) => setName(event.target.value)}
           />
         </div>
         <TextField
           label={t("manage.channels.description")}
           value={description}
-          maxLength={200}
+          maxLength={CHANNEL_DESCRIPTION_LENGTH}
           onChange={(event) => setDescription(event.target.value)}
         />
         <div className="rounded-2xl bg-surface-2 p-1">

@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { QueryClient } from "@tanstack/query-core";
 import { community } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
-import { applyCommunityEvent, rereadCommunity, upsertReply } from "./cache";
+import { applyCommunityEvent, dropClosedCommunity, rereadCommunity, upsertReply } from "./cache";
 import { communityKeys } from "./keys";
 import { communityQueries } from "./queries";
 
@@ -214,5 +214,23 @@ describe("reads on their way", () => {
     expect(
       queryClient.getQueryData<community.Thread>(communityKeys.thread("t1-short"))?.likeCount,
     ).toBe(9n);
+  });
+});
+
+describe("closing a community", () => {
+  it("leaves my list before the list is read again", () => {
+    const queryClient = new QueryClient();
+    const page = (...ids: string[]) => ({
+      communities: ids.map((id) => create(community.CommunitySchema, { id })),
+      requested: [],
+    });
+    queryClient.setQueryData(communityKeys.my, {
+      pages: [page("a", "b"), page("c")],
+      pageParams: ["", "next"],
+    });
+    dropClosedCommunity(queryClient, "b");
+    const loaded = queryClient.getQueryData<{ pages: ReturnType<typeof page>[] }>(communityKeys.my);
+    expect(loaded?.pages.map((p) => p.communities.map((c) => c.id))).toEqual([["a"], ["c"]]);
+    expect(queryClient.getQueryState(communityKeys.my)?.isInvalidated).toBe(true);
   });
 });

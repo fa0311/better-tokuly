@@ -19,6 +19,7 @@ export { asAccount };
 export const communityClient = () => api().service(community.CommunityService);
 export const boardClient = () => api().service(community.CommunityBoardService);
 export const discoveryClient = () => api().service(community.CommunityDiscoveryService);
+export const moderationClient = () => api().service(community.CommunityModerationService);
 export const eventClient = () => api().service(community.CommunityEventService);
 
 /** The most pictures a thread or a reply takes (the server's limit). */
@@ -130,3 +131,26 @@ export function useAttendees(
     enabled,
   });
 }
+
+// ───────────── Staff ─────────────
+
+export const useInvites = (communityId: string) =>
+  useInfiniteQuery(communityQueries.invites(communityClient, communityId));
+
+export const useJoinRequests = (communityId: string) =>
+  useInfiniteQuery(communityQueries.joinRequests(communityClient, communityId));
+
+export const useBans = (communityId: string) =>
+  useInfiniteQuery(communityQueries.bans(moderationClient, communityId));
+
+export const useSafetySettings = (communityId: string) =>
+  useQuery(communityQueries.safety(moderationClient, communityId));
+
+export const useReviewQueue = (communityId: string) =>
+  useInfiniteQuery(communityQueries.reviewQueue(moderationClient, communityId));
+
+export const useModerationLog = (communityId: string, action: community.ModerationAction) =>
+  useInfiniteQuery(communityQueries.moderationLog(moderationClient, communityId, action));
+
+export const useContentHistory = (content: community.ContentRef["content"]) =>
+  useQuery(communityQueries.contentHistory(moderationClient, content));
