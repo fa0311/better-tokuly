@@ -2,7 +2,7 @@
 //! except `SetUserRoles` which needs `admin`.
 use chrono::Utc;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{outbound, prelude::*};
 use tokuly_proto::admin::*;
 
 use crate::{
@@ -10,7 +10,7 @@ use crate::{
     accounts::{ROLES, UserFilter, UserQuery, normalize_roles},
     actions::ActionFilter,
     audit::Audit,
-    first_page,
+    first_page, notices,
     sanctions::{Sanction, Target, lock_admin_roles},
     staff::{Staff, note_text, reason_text, suspension_duration},
 };
@@ -176,6 +176,46 @@ impl UserAdminService for Admin {
                 .record(&self.core.db)
                 .await?;
             ok(SetUserVerifiedResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn set_user_birthdate(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, SetUserBirthdateRequest>,
+    ) -> ServiceResult<SetUserBirthdateResponse> {
+        handle(async {
+            let staff = Staff::moderator(&ctx)?;
+            let reason = reason_text(request.reason, true)?;
+            let target = self.target(parse_id(request.user_id)?).await?;
+            // The age decides what an account may do and who reaches it: a
+            // moderator does not set their own or a colleague's.
+            ensure!(
+                staff.may_sanction(&target.roles),
+                denied,
+                "TARGET_IS_STAFF",
+                "only admins can change the birthdate of staff accounts"
+            );
+            // Any age: a date under the minimum age is how an account found
+            // to be too young is held until that birthday.
+            let birthdate = tokuly_identity::users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
+            let previous = self.identity.correct_birthdate(target.id, birthdate).await?;
+            if previous != Some(birthdate) {
+                let mut tx = self.core.db.begin().await?;
+                // Both dates, so that a wrong correction can be put back. The
+                // entry stops naming the person when the account is erased.
+                Audit::by(&staff, "user.birthdate_changed")
+                    .user(target.id)
+                    .reason(reason)
+                    .before(serde_json::json!({ "birthdate": previous.map(|d| d.to_string()) }))
+                    .after(serde_json::json!({ "birthdate": birthdate.to_string() }))
+                    .record(&mut *tx)
+                    .await?;
+                outbound::notify(&mut *tx, &notices::birthdate_corrected(target.id)).await?;
+                tx.commit().await?;
+            }
+            ok(SetUserBirthdateResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
         })
         .await
     }

@@ -45,7 +45,12 @@ beside rotating refresh tokens.
   settings, adults only as friends of friends. Accounts that had the earlier
   defaults keep the friends-of-friends audiences they have stored until they
   change them. *Limits* follow the age today. An account without a birthdate is asked on its
-  next sign-in and counts as a minor until it answers. A birthdate under the
+  next sign-in and counts as a minor until it answers. The answer is given once; a moderator corrects it
+  (`UserAdminService.SetUserBirthdate`, `Identity::correct_birthdate`), and the account is from then on what it
+  would be had it answered so that day: the limits of the new age at once, a minor's defaults where the person
+  did not choose more narrowly (a correction to an adult's age changes no setting), too young under the minimum
+  age. What it already posted for everyone stays where it is: the indexer and the audiences read at the time of
+  reading follow the new age, the rest is the moderator's to remove. A birthdate under the
   minimum age (`TOKULY_MIN_AGE`, 13) makes the account **too young**: it signs
   in only to read why and to delete itself until its 13th birthday (midnight in
   the account's time zone), and cannot answer again. Sign-up refuses under 13.
@@ -189,7 +194,8 @@ Emitted:
   minors; `band` the age band that day (absent in older events: go by `minor`
   as 13–15). Carries `handle` and `invite_code`.
 - `identity.user.birthdate_given` — an account without a birthdate gave one
-  (`SetBirthdate`), or, once, an account under 18 gave it before the minors'
+  (`SetBirthdate`), a moderator corrected the one stored
+  (`Identity::correct_birthdate`, any age to any age), or, once, an account under 18 gave it before the minors'
   defaults existed. Apply what you would have at sign-up, by `minor` and `band`, unless the
   person chose otherwise. Emitted with `identity.user.privacy_changed`.
 - `identity.user.updated` — the account's public face changed (profile fields,

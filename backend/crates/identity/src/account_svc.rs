@@ -11,7 +11,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use crate::{
     Identity,
     mailer::SecurityNotice,
-    maintenance::{BirthdateGiven, EXPORT_LINK_LIFETIME, ExportJob, UserRef},
+    maintenance::{EXPORT_LINK_LIFETIME, ExportJob, UserRef},
     settings, totp,
     users::{self, UserRow},
 };
@@ -323,48 +323,7 @@ impl AccountService for Identity {
             // An answer under the minimum age is stored as well: the account
             // is then too young, and cannot answer again.
             let birthdate = users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
-            let minor = crate::age::minor_on(Some(birthdate), Utc::now().date_naive());
-            let band = crate::age::AgeBand::on(Some(birthdate), Utc::now().date_naive());
-            let mut tx = core.db.begin().await?;
-            let stored: Option<(serde_json::Value, String)> =
-                sqlx::query_as("SELECT privacy, time_zone FROM users WHERE id = $1 AND birthdate IS NULL FOR UPDATE")
-                    .bind(user_id)
-                    .fetch_optional(&mut *tx)
-                    .await?;
-            let Some((stored, time_zone)) = stored else {
-                bail!(precondition, "BIRTHDATE_ALREADY_SET", "the birthdate is already set");
-            };
-            // The defaults of the age group, as at sign-up. A minor's settings so
-            // far were chosen with the defaults for adults in place.
-            let privacy = match minor {
-                true => Some(
-                    serde_json::to_value(settings::minor_defaults(settings::privacy_from_json(&stored)))
-                        .map_err(|e| AppError::internal(anyhow::anyhow!("settings encode: {e}")))?,
-                ),
-                false => None,
-            };
-            sqlx::query("UPDATE users SET birthdate = $2, privacy = COALESCE($3, privacy) WHERE id = $1")
-                .bind(user_id)
-                .bind(birthdate)
-                .bind(&privacy)
-                .execute(&mut *tx)
-                .await?;
-            events::emit(
-                &mut *tx,
-                "identity.user.birthdate_given",
-                Some(user_id),
-                &BirthdateGiven { user_id, minor, band: Some(band) },
-            )
-            .await?;
-            // What applies changed either way: a minor got the defaults, an
-            // adult is out of the limits an account without a birthdate has.
-            events::emit(&mut *tx, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
-            tx.commit().await?;
-            if self.too_young(Some(birthdate), &time_zone) {
-                // Not only from the next token on: the ones that are out
-                // (this device's and the others') reach no more either.
-                core.hold_too_young(user_id).await;
-            }
+            self.store_birthdate(user_id, birthdate, crate::moderation::BirthdateFrom::Owner).await?;
             let user = users::get(core, user_id).await?;
             let me = self.me(&user).await?;
             ok(SetBirthdateResponse {

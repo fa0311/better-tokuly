@@ -71,7 +71,9 @@ Every feature, in every app and every domain, follows these.
   audiences, the locked account and blocks, the same for every age.
 
   Defaults are decided from the age on the day the birthdate is given and stored, never recomputed: turning 16 or 18
-  unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. Every
+  unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. A
+  birthdate is given once; where it is wrong a moderator corrects it from the console, with the grounds in the
+  audit log, and the account is then one that gave the corrected date that day (the person is told). Every
   person-to-person decision is the reach policy's, one table in code
   ([`docs/develop/backend/cross-domain.md`](develop/backend/cross-domain.md#reach-policy)); details:
   [`docs/domains/identity.md`](domains/identity.md).

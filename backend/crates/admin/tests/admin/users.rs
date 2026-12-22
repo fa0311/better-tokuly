@@ -44,9 +44,16 @@ async fn user_administration_is_role_gated() {
     let (app, _admin) = start().await;
     let user = app.user("user").await;
     let moderator = app.user_with_roles("mod", &["moderator"]).await;
-    for rpc in
-        ["SearchUsers", "GetUser", "WarnUser", "SuspendUser", "UnsuspendUser", "SetUserVerified", "RevokeUserSessions"]
-    {
+    for rpc in [
+        "SearchUsers",
+        "GetUser",
+        "WarnUser",
+        "SuspendUser",
+        "UnsuspendUser",
+        "SetUserVerified",
+        "SetUserBirthdate",
+        "RevokeUserSessions",
+    ] {
         assert_role_gated(&app, &format!("{USERS}/{rpc}"), &[&user]).await;
     }
     // Granting roles is for admins only: moderators are refused too.
@@ -550,6 +557,89 @@ async fn verified_badge_is_granted_and_removed() {
         .await
         .unwrap_err();
     assert_eq!(missing.reason, "USER_NOT_FOUND");
+}
+
+#[tokio::test]
+async fn a_moderator_corrects_a_birthdate_and_the_account_is_of_that_age_from_then_on() {
+    let (app, _admin) = start().await;
+    let moderator = app.user_with_roles("mod", &["moderator"]).await;
+    let colleague = app.user_with_roles("colleague", &["moderator"]).await;
+    let boss = app.user_with_roles("boss", &["admin"]).await;
+    let user = app.user("user").await;
+    let today = chrono::Utc::now().date_naive();
+    let born = |years: u32| today.checked_sub_months(chrono::Months::new(12 * years + 1)).unwrap().to_string();
+    let set = |target: &TestUser, birthdate: String, reason: &str| {
+        let (app, moderator) = (&app, &moderator);
+        let request = SetUserBirthdateRequest {
+            user_id: target.id.to_string(),
+            birthdate,
+            reason: reason.into(),
+            ..Default::default()
+        };
+        async move {
+            app.call::<_, SetUserBirthdateResponse>(&format!("{USERS}/SetUserBirthdate"), Some(moderator), &request)
+                .await
+        }
+    };
+    let given = || async {
+        app.events("identity.user.birthdate_given")
+            .await
+            .into_iter()
+            .filter(|e| e.data["user_id"] == user.id.to_string())
+            .collect::<Vec<_>>()
+    };
+
+    // An adult found to be fourteen: the staff view says so, every domain is
+    // told the age group, and the settings get the defaults of a minor.
+    let fourteen = born(14);
+    assert_eq!(set(&user, fourteen.clone(), "学生証で確認").await.unwrap().user.birthdate, fourteen);
+    let told = given().await;
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].data["minor"], true);
+    let privacy = tokuly_identity::settings::privacy_of(&app.core, user.id).await.unwrap();
+    assert!(!privacy.nearby_discoverable);
+    assert_eq!(
+        privacy.default_note_visibility.as_known(),
+        Some(tokuly_proto::common::Visibility::VISIBILITY_FOLLOWERS)
+    );
+    let notices: Vec<_> = app
+        .events("notify.requested")
+        .await
+        .into_iter()
+        .filter(|e| e.data["user_id"] == user.id.to_string() && e.data["kind"] == "system.birthdate_corrected")
+        .collect();
+    assert_eq!(notices.len(), 1);
+    // The date is not in what a lock screen shows.
+    assert!(!notices[0].data.to_string().contains(&fourteen));
+
+    // The same date again changes nothing, tells nobody and is not logged.
+    set(&user, fourteen.clone(), "もう一度").await.unwrap();
+    assert_eq!(given().await.len(), 1);
+
+    // Back to an adult's: the limits go with the age, the settings stay.
+    let twenty = born(20);
+    assert_eq!(set(&user, twenty.clone(), "入力の誤り").await.unwrap().user.birthdate, twenty);
+    assert_eq!(given().await[1].data["minor"], false);
+    assert!(!tokuly_identity::settings::privacy_of(&app.core, user.id).await.unwrap().nearby_discoverable);
+
+    let audit = audit_by(&app, &boss, moderator.id).await;
+    assert_eq!(audit.len(), 2);
+    assert_eq!(audit[0].action, "user.birthdate_changed");
+    assert_eq!(audit[0].reason, "入力の誤り");
+    assert_eq!(
+        (audit[0].before_json.clone(), audit[0].after_json.clone()),
+        (format!(r#"{{"birthdate":"{fourteen}"}}"#), format!(r#"{{"birthdate":"{twenty}"}}"#))
+    );
+
+    // Under the minimum age: stored, and the account is held as too young.
+    set(&user, born(11), "保護者からの連絡").await.unwrap();
+    assert!(!can_call(&app, &user).await);
+
+    // Why is asked for; a date that is none is refused; a moderator does
+    // not set a colleague's age.
+    assert_eq!(set(&user, twenty.clone(), " ").await.unwrap_err().reason, "REASON_REQUIRED");
+    assert_eq!(set(&user, "2999-01-01".into(), "x").await.unwrap_err().reason, "BIRTHDATE_INVALID");
+    assert_eq!(set(&colleague, twenty, "x").await.unwrap_err().reason, "TARGET_IS_STAFF");
 }
 
 #[tokio::test]

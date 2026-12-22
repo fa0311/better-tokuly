@@ -23,6 +23,7 @@ macro_rules! admin_user_select {
     () => {
         "SELECT u.id, u.email::text AS email, u.email_verified_at, u.roles, u.locale, u.banned_at, u.ban_reason,
             u.deletion_scheduled_at, u.deleted_at, u.created_at,
+            CASE WHEN u.bot THEN NULL ELSE u.birthdate END AS birthdate,
             s.last_active_at, COALESCE(s.active_sessions, 0) AS active_session_count,
             sp.id AS suspension_id, sp.reason AS suspension_reason, sp.moderator_id AS suspension_moderator_id,
             sp.created_at AS suspension_started_at, sp.expires_at AS suspension_expires_at, sp.case_id AS suspension_case_id
@@ -47,6 +48,7 @@ pub(crate) struct AdminUserRow {
     pub deletion_scheduled_at: Option<DateTime<Utc>>,
     pub deleted_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    pub birthdate: Option<chrono::NaiveDate>,
     pub last_active_at: Option<DateTime<Utc>>,
     pub active_session_count: i64,
     pub suspension_id: Option<Uuid>,
@@ -213,6 +215,7 @@ impl Admin {
                     last_active_at: opt_ts(row.last_active_at),
                     active_session_count: row.active_session_count as i32,
                     locale: row.locale.clone(),
+                    birthdate: row.birthdate.map(|d| d.to_string()).unwrap_or_default(),
                     ..Default::default()
                 }
             })

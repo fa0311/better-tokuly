@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea } from "#/components/ui/field";
+import { TextArea, TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -12,11 +12,12 @@ import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
 import { roleKey } from "../labels";
 import { STAFF_ROLES } from "../roles";
-import { ActionDialog, NOTE_MAX } from "../ui/action-dialog";
+import { ActionDialog, NOTE_MAX, REASON_MAX } from "../ui/action-dialog";
 import { DurationSelect } from "../ui/duration";
 
 /** The actions the account page offers; one dialog is open at a time. */
-export type UserAction = "warn" | "suspend" | "unsuspend" | "verify" | "roles" | "revoke";
+export type UserAction =
+  "warn" | "suspend" | "unsuspend" | "verify" | "birthdate" | "roles" | "revoke";
 
 interface DialogProps {
   account: admin.AdminUser;
@@ -183,6 +184,124 @@ export function RevokeSessionsDialog({ account, open, onOpenChange, onDone }: Di
       loading={revoke.isPending}
       onConfirm={(texts) => revoke.mutate(texts.note)}
     />
+  );
+}
+
+/** Full years from `birthdate` (`YYYY-MM-DD`) to `today`; undefined for no date. */
+export function ageOn(birthdate: string, today: Date): number | undefined {
+  const [year, month, day] = birthdate.split("-").map(Number);
+  if (!year || !month || !day) return undefined;
+  const before =
+    today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day);
+  return today.getFullYear() - year - (before ? 1 : 0);
+}
+
+const isoDate = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+/** Corrects the account's date of birth; says what the new age changes before it is saved. */
+export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogProps) {
+  const { t } = useTranslation(["admin", "common", "errors"]);
+  const [birthdate, setBirthdate] = useState(account.birthdate);
+  const [reason, setReason] = useState("");
+  const [missing, setMissing] = useState(false);
+  // Every opening starts from the date the account has now.
+  useEffect(() => {
+    if (!open) return;
+    setBirthdate(account.birthdate);
+    setReason("");
+    setMissing(false);
+  }, [open, account.birthdate]);
+
+  const save = useMutation({
+    mutationFn: () =>
+      userAdminClient().setUserBirthdate({
+        userId: account.user?.id,
+        birthdate,
+        reason: reason.trim(),
+      }),
+    onSuccess: (response) => {
+      toast.success(t("admin:users.toast.birthdateChanged"));
+      onOpenChange(false);
+      onDone(response.user);
+    },
+    onError,
+  });
+  const today = new Date();
+  const age = ageOn(birthdate, today);
+  const changed = birthdate !== "" && birthdate !== account.birthdate;
+  const effect =
+    age === undefined || !changed
+      ? undefined
+      : age < 13
+        ? "tooYoung"
+        : age < 16
+          ? "under16"
+          : age < 18
+            ? "under18"
+            : "adult";
+  const confirm = () => {
+    if (!reason.trim()) {
+      setMissing(true);
+      return;
+    }
+    save.mutate();
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("admin:users.birthdate.title", { handle: handleOf(account) })}
+      description={t("admin:users.birthdate.description")}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={save.isPending}>
+            {t("common:actions.cancel")}
+          </Button>
+          <Button
+            variant={effect === "tooYoung" ? "danger" : "primary"}
+            onClick={confirm}
+            disabled={!changed}
+            loading={save.isPending}
+          >
+            {t("admin:users.birthdate.confirm")}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <TextField
+          label={t("admin:users.facts.birthdate")}
+          type="date"
+          max={isoDate(today)}
+          value={birthdate}
+          onChange={(event) => setBirthdate(event.target.value)}
+        />
+        {effect && (
+          <p
+            className={
+              effect === "tooYoung"
+                ? "rounded-xl bg-sun px-3 py-2 text-sm font-bold text-[#17122b]"
+                : "text-sm text-ink-soft"
+            }
+          >
+            {t(`admin:users.birthdate.effects.${effect}`, { age })}
+          </p>
+        )}
+        <TextArea
+          label={t("admin:users.birthdate.reason")}
+          hint={t("admin:users.birthdate.reasonHint")}
+          error={missing ? t("errors:REASON_REQUIRED") : undefined}
+          value={reason}
+          maxLength={REASON_MAX}
+          onChange={(event) => {
+            setReason(event.target.value);
+            setMissing(false);
+          }}
+        />
+      </div>
+    </Dialog>
   );
 }
 

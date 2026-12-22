@@ -479,6 +479,19 @@ service UserAdminService {
   // staff account (the caller's own included) only an admin changes.
   // Errors: USER_NOT_FOUND, NOTE_INVALID, TARGET_IS_STAFF.
   rpc SetUserVerified(SetUserVerifiedRequest) returns (SetUserVerifiedResponse);
+  // Corrects the account's date of birth, also where none is stored. The
+  // account is from then on what it would be had it given that date today:
+  // the limits for its age apply at once, a minor gets the defaults for
+  // minors where they did not choose more narrowly (a correction to an
+  // adult's age changes no setting), and a date under the minimum age holds
+  // the account as too young until that birthday. The person is told
+  // (notification kind `system.birthdate_corrected`, without the date). The
+  // same date again changes nothing. Role: `moderator`; the birthdate of a
+  // staff account (the caller's own included) only an admin changes.
+  // Errors: USER_NOT_FOUND, BIRTHDATE_INVALID, REASON_REQUIRED,
+  // REASON_TOO_LONG, TARGET_IS_STAFF, BOT_HAS_NO_BIRTHDATE (a bot goes by its
+  // owner's).
+  rpc SetUserBirthdate(SetUserBirthdateRequest) returns (SetUserBirthdateResponse);
   // Replaces the account's roles. Granted roles apply when the user's access
   // token is next refreshed; when a role is removed the user is signed out so
   // it stops applying at once. Changes take turns, and each needs the caller
@@ -543,6 +556,9 @@ message AdminUser {
   int32 active_session_count = 11;
   // Preferred language (BCP 47).
   string locale = 12;
+  // Date of birth, `YYYY-MM-DD`; empty when the account has not given one
+  // (it then counts as 13–15) and for a bot, which goes by its owner's.
+  string birthdate = 13;
 }
 
 message SearchUsersRequest {
@@ -622,6 +638,19 @@ message SetUserVerifiedRequest {
 }
 
 message SetUserVerifiedResponse {
+  AdminUser user = 1;
+}
+
+message SetUserBirthdateRequest {
+  string user_id = 1;
+  // `YYYY-MM-DD`, not in the future.
+  string birthdate = 2;
+  // Why, for the audit log: what the date is known from. Required; at most
+  // 500 characters. Not shown to the person.
+  string reason = 3;
+}
+
+message SetUserBirthdateResponse {
   AdminUser user = 1;
 }
 

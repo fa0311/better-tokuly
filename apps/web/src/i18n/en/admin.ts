@@ -365,6 +365,9 @@ export default {
     facts: {
       title: "Account",
       locale: "Language",
+      birthdate: "Date of birth",
+      birthdateAge: "{{date}} (age {{age}})",
+      birthdateMissing: "Not given (treated as 13–15)",
       sessionCount: "Signed in on {{count}}",
       deletionAt: "Deletion planned",
       deletedAt: "Deleted",
@@ -440,6 +443,25 @@ export default {
       grant: "Grant badge",
       remove: "Remove badge",
     },
+    birthdate: {
+      open: "Correct date of birth",
+      title: "Correct the date of birth of @{{handle}}?",
+      description:
+        "From the moment it is saved the account is treated as that age. The person is told that it was corrected (the notification does not show the date).",
+      confirm: "Correct",
+      reason: "Grounds",
+      reasonHint: "What the date is known from. Kept in the audit log; not shown to the person.",
+      effects: {
+        tooYoung:
+          "They will be {{age}}. Until their 13th birthday the account can only read why and delete itself.",
+        under16:
+          "They will be {{age}}. The limits for 13–15 apply, and the defaults for minors (posts for followers at most, a locked account and so on) are put in place where they did not choose more narrowly.",
+        under18:
+          "They will be {{age}}. The limits for 16–17 apply, and the defaults for minors are put in place where they did not choose more narrowly.",
+        adult:
+          "They will be {{age}}. The limits for minors no longer apply; their settings stay as they are.",
+      },
+    },
     revoke: {
       open: "Sign out everywhere",
       title: "Sign @{{handle}} out of every device?",
@@ -468,6 +490,7 @@ export default {
       unverified: "Verified badge removed",
       revoked: "Devices signed out: {{count}}",
       rolesChanged: "Roles changed",
+      birthdateChanged: "Date of birth corrected",
     },
   },
   flags: {
@@ -719,6 +742,7 @@ export default {
         unsuspended: "Suspension lifted",
         suspension_expired: "Suspension expired",
         verified_changed: "Verified badge changed",
+        birthdate_changed: "Date of birth corrected",
         roles_changed: "Roles changed",
         sessions_revoked: "Signed out everywhere",
       },

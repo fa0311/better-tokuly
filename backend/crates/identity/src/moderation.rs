@@ -1,8 +1,24 @@
 //! Account-level moderation actions, called by the admin domain.
+use chrono::{NaiveDate, Utc};
 use sqlx::PgConnection;
 use tokuly_core::{events, prelude::*};
 
-use crate::{Identity, maintenance::UserRef};
+use crate::{
+    Identity,
+    age::{self, AgeBand},
+    maintenance::{BirthdateGiven, UserRef},
+    settings,
+};
+
+/// Whose word a birthdate is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BirthdateFrom {
+    /// The account's own answer (`SetBirthdate`): once, where none is stored.
+    Owner,
+    /// A moderator's correction ([`Identity::correct_birthdate`]): replaces
+    /// the answer.
+    Moderator,
+}
 
 impl Identity {
     /// Suspends an account (`reason` set) or lifts the suspension (`None`).
@@ -35,6 +51,85 @@ impl Identity {
         events::emit(&mut *tx, "identity.user.updated", None, &UserRef { user_id }).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Replaces the birthdate of an account with what a moderator found it to
+    /// be, and returns the one stored before. The account is from then on
+    /// what it would be had it answered so today: the limits follow the new
+    /// age at once, the defaults of a minor are put in place where the person
+    /// did not choose more narrowly (they only narrow, so a correction to an
+    /// adult's age changes no setting), and a date under the minimum age
+    /// holds the account as too young. A bot has no birthdate of its own: it
+    /// goes by its owner's.
+    pub async fn correct_birthdate(&self, user_id: Uuid, birthdate: NaiveDate) -> AppResult<Option<NaiveDate>> {
+        self.store_birthdate(user_id, birthdate, BirthdateFrom::Moderator).await
+    }
+
+    /// Stores `birthdate` for `user_id` and tells every domain which age
+    /// group the account is in on this day (`identity.user.birthdate_given`).
+    /// Returns the birthdate stored before; the same date again changes
+    /// nothing and tells nobody.
+    pub(crate) async fn store_birthdate(
+        &self,
+        user_id: Uuid,
+        birthdate: NaiveDate,
+        from: BirthdateFrom,
+    ) -> AppResult<Option<NaiveDate>> {
+        let core = &self.core;
+        let today = Utc::now().date_naive();
+        let minor = age::minor_on(Some(birthdate), today);
+        let band = AgeBand::on(Some(birthdate), today);
+        let mut tx = core.db.begin().await?;
+        let stored: Option<(Option<NaiveDate>, serde_json::Value, String, bool)> = sqlx::query_as(
+            "SELECT birthdate, privacy, time_zone, bot FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (previous, stored, time_zone, bot) = stored.or_not_found("USER_NOT_FOUND", "user not found")?;
+        match from {
+            BirthdateFrom::Owner => {
+                ensure!(previous.is_none(), precondition, "BIRTHDATE_ALREADY_SET", "the birthdate is already set");
+            }
+            BirthdateFrom::Moderator => {
+                ensure!(!bot, precondition, "BOT_HAS_NO_BIRTHDATE", "a bot goes by the birthdate of its owner");
+                if previous == Some(birthdate) {
+                    return Ok(previous);
+                }
+            }
+        }
+        // The defaults of the age group, as at sign-up. A minor's settings so
+        // far were chosen with the defaults for adults in place.
+        let privacy = match minor {
+            true => Some(
+                serde_json::to_value(settings::minor_defaults(settings::privacy_from_json(&stored)))
+                    .map_err(|e| AppError::internal(anyhow::anyhow!("settings encode: {e}")))?,
+            ),
+            false => None,
+        };
+        sqlx::query("UPDATE users SET birthdate = $2, privacy = COALESCE($3, privacy) WHERE id = $1")
+            .bind(user_id)
+            .bind(birthdate)
+            .bind(&privacy)
+            .execute(&mut *tx)
+            .await?;
+        events::emit(
+            &mut *tx,
+            "identity.user.birthdate_given",
+            Some(user_id),
+            &BirthdateGiven { user_id, minor, band: Some(band) },
+        )
+        .await?;
+        // What applies changed either way: a minor got the defaults, an
+        // adult is out of the limits an account without a birthdate has.
+        events::emit(&mut *tx, "identity.user.privacy_changed", Some(user_id), &UserRef { user_id }).await?;
+        tx.commit().await?;
+        if self.too_young(Some(birthdate), &time_zone) {
+            // Not only from the next token on: the ones that are out
+            // (this device's and the others') reach no more either.
+            core.hold_too_young(user_id).await;
+        }
+        Ok(previous)
     }
 }
 
