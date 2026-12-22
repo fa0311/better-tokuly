@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, errorReason, isNotFound, live } from "@tokuly/api";
+import { common, errorReason, isNotFound, live, video } from "@tokuly/api";
+import { blockKind } from "@tokuly/core/video";
 import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -133,6 +134,8 @@ function ClipView({ clip }: { clip: live.Clip }) {
     <div data-testid="clip-page" data-status={clip.status}>
       {clip.status === ClipStatus.READY && clip.playback ? (
         <VideoPlayer source={clip.playback} title={clip.title} autoPlay shortcuts />
+      ) : clip.playbackBlock !== video.PlaybackBlock.UNSPECIFIED ? (
+        <ClipBlocked clip={clip} />
       ) : (
         <div className="grid aspect-video w-full place-items-center rounded-2xl bg-surface-3 p-6 text-center">
           {clip.status === ClipStatus.FAILED ? (
@@ -274,6 +277,26 @@ function ClipView({ clip }: { clip: live.Clip }) {
         loading={remove.isPending}
         onConfirm={() => remove.mutate()}
       />
+    </div>
+  );
+}
+
+/** What stands in for the player when the clip's source may not be played by the caller (an age-restricted video). */
+function ClipBlocked({ clip }: { clip: live.Clip }) {
+  const { t } = useTranslation("video");
+  const kind = blockKind({ playbackBlock: clip.playbackBlock, summary: undefined });
+  return (
+    <div
+      data-testid="clip-blocked"
+      className="grid aspect-video w-full place-items-center rounded-2xl bg-surface-3 p-6 text-center"
+    >
+      <div className="flex flex-col items-center gap-2 text-ink-soft">
+        <p className="text-4xl" aria-hidden>
+          🔞
+        </p>
+        <p className="font-black">{t(`watch.blocked.${kind}Title`)}</p>
+        <p className="text-sm">{t(`watch.blocked.${kind}Body`)}</p>
+      </div>
     </div>
   );
 }

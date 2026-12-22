@@ -518,6 +518,73 @@ async fn make_ready(ctx: &Ctx, clip_id: &str) {
 }
 
 #[tokio::test]
+async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video() {
+    use tokuly_proto::video::PlaybackBlock;
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let owner = ctx.app.user("owner").await;
+    let fan = ctx.app.user("fan").await;
+    let minor = ctx.app.user("minor").await;
+    let undated = ctx.app.user("undated").await;
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(minor.id)
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1").bind(undated.id).execute(db).await.unwrap();
+    let channel = ctx.channel(&owner, "R18ch").await;
+    let source = video(&ctx, &owner, &channel, Visibility::VISIBILITY_PUBLIC).await;
+    sqlx::query("UPDATE videos SET age_restricted = true WHERE id = $1").bind(source.id).execute(db).await.unwrap();
+    let cut = CreateClipRequest {
+        video_id: source.short_id.clone(),
+        title: "切り抜き".into(),
+        start_seconds: 0.0,
+        duration_seconds: 5.0,
+        ..Default::default()
+    };
+    // Who may not play the video may not cut it either.
+    for user in [&minor, &undated] {
+        assert_eq!(ctx.reason(CLIPS, "CreateClip", Some(user), &cut).await, "CLIP_SOURCE_AGE_RESTRICTED");
+    }
+    let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&fan), &cut).await.unwrap();
+    let clip = created.clip.as_option().unwrap().clone();
+    sqlx::query(
+        "UPDATE live_clips SET status = 2, asset_id = $2, playback = '{\"hlsUrl\": \"https://media.test/clip.m3u8\"}' WHERE id = $1",
+    )
+    .bind(id(&clip.id))
+    .bind(Uuid::now_v7())
+    .execute(db)
+    .await
+    .unwrap();
+
+    let get = GetClipRequest { clip_id: clip.short_id.clone(), ..Default::default() };
+    let list = ListClipsRequest { filter: Some(Filter::VideoId(source.short_id.clone())), ..Default::default() };
+    let cases: [(&str, Option<&TestUser>, PlaybackBlock); 5] = [
+        ("guest", None, PlaybackBlock::PLAYBACK_BLOCK_SIGN_IN_REQUIRED),
+        ("minor", Some(&minor), PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED),
+        ("no birthdate", Some(&undated), PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED),
+        ("adult creator", Some(&fan), PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED),
+        ("the video's owner", Some(&owner), PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED),
+    ];
+    for (name, viewer, block) in cases {
+        let got: GetClipResponse = ctx.call(CLIPS, "GetClip", viewer, &get).await.unwrap();
+        let listed: ListClipsResponse = ctx.call(CLIPS, "ListClips", viewer, &list).await.unwrap();
+        for seen in [got.clip.as_option().unwrap(), &listed.clips[0]] {
+            assert_eq!(seen.playback_block, block, "{name}");
+            assert_eq!(seen.playback.is_set(), block == PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED, "{name}");
+            // A short has no age restriction: nobody is handed the media to post one.
+            assert!(seen.asset_id.is_empty(), "{name}");
+        }
+    }
+
+    // The restriction is read at every read: lifted, the clip plays for everyone again.
+    sqlx::query("UPDATE videos SET age_restricted = false WHERE id = $1").bind(source.id).execute(db).await.unwrap();
+    let got: GetClipResponse = ctx.call(CLIPS, "GetClip", Some(&minor), &get).await.unwrap();
+    let seen = got.clip.as_option().unwrap();
+    assert!(seen.playback.is_set() && seen.playback_block == PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED);
+}
+
+#[tokio::test]
 async fn clips_follow_their_source_and_belong_to_their_creator() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;
