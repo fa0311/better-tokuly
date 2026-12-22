@@ -466,8 +466,8 @@ async fn a_followers_video_is_not_in_the_feed_of_someone_who_only_subscribed() {
     let (young, subscriber, follower) =
         (ctx.app.user("young").await, ctx.app.user("subscriber").await, ctx.app.user("follower").await);
     let channel = ctx.channel(&young, "中学生").await;
-    aged(&ctx, &young, 14).await;
     ctx.follow(&follower, &young).await;
+    aged(&ctx, &young, 14).await;
     for user in [&subscriber, &follower] {
         ctx.subscribe(user, &channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
     }
